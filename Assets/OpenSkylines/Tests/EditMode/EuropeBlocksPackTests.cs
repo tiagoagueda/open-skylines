@@ -152,6 +152,32 @@ namespace OpenSkylines.Tests
             Assert.That(block.Households, Is.InRange((int)(upper / 120), (int)(upper / 70)));
         }
 
+        /// <summary>The glTF JSON chunk of a .glb (after the 12-byte header and the chunk's 8-byte header).</summary>
+        static string GlbJson(byte[] glb)
+        {
+            int length = BitConverter.ToInt32(glb, 12);
+            return System.Text.Encoding.UTF8.GetString(glb, 20, length);
+        }
+
+        [Test]
+        public void ShopsHaveSignsThatLightUpAtNight()
+        {
+            // Issue #589: materials named fascia_* are shop signs the game lights after dark
+            // while shops are open (LitWindows.IsSignMaterial); these base models carry one.
+            using ModPackage package = ModPackage.Open(PackageFolder());
+            Dictionary<string, AssetDefinition> a = ReadAssets(package).ToDictionary(x => x.Id);
+            foreach (string id in new[] { "shopfront-end-left", "shopfront-end-right", "corner-shop-left", "corner-shop-right" })
+            {
+                AssetDefinition asset = a[id];
+                string json = GlbJson(package.ReadBytes($"{AssetDefinition.Folder}/{asset.Id}/{asset.Model}"));
+                int at = json.IndexOf("\"name\":\"fascia_", StringComparison.Ordinal);
+                Assert.That(at, Is.GreaterThanOrEqualTo(0), $"{id}: a fascia_* sign material");
+                string name = json.Substring(at + 8, json.IndexOf('"', at + 8) - (at + 8));
+                Assert.That(LitWindows.IsSignMaterial(name), Is.True, $"{id}: {name}");
+                Assert.That(LitWindows.UseOf(asset.Type), Is.Not.EqualTo(WindowUse.None), $"{id}: a building, so its sign and glass light up");
+            }
+        }
+
         [Test]
         public void ThePackageGoesIntoAnOsmodThatReadsBack()
         {

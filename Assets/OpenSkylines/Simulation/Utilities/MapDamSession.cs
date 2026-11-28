@@ -156,6 +156,31 @@ namespace OpenSkylines.Simulation.Utilities
                     UnityEngine.Debug.Log($"OpenSkylines: dam {dam.Id}'s {typeId} could not be placed ({reason}); its readout keeps what it was mapped with");
                 }
             }
+
+            if ((site.Purposes & MapDamPurposes.Irrigation) != 0) PlaceIrrigation(dam);
+        }
+
+        /// <summary>
+        /// A real irrigation dam's outlet (issue #582): an irrigation scheme fed from the dam (#398), its main canal
+        /// down the valley below the wall (<see cref="MapDamReadout.IrrigationCanal"/>), serving the farm fields
+        /// within its reach; the map's own, free to build (its upkeep as any scheme's). Saved with the schemes.
+        /// </summary>
+        static void PlaceIrrigation(Dam dam)
+        {
+            TerrainMap map = MapSession.Current;
+            if (map == null) return;
+            MapDefinition d = map.Definition;
+            List<(float x, float z)> course = MapDamReadout.IrrigationCanal(dam, d.SamplesX, d.SamplesZ, d.Min.x, d.Min.y, d.CellSize, (i, j) => map.Sample(0, i, j));
+            var canal = new float2[course.Count];
+            for (int k = 0; k < canal.Length; k++) canal[k] = new float2(course[k].x, course[k].z);
+            OpenSkylines.Core.Farming.IrrigationScheme planned = Zoning.IrrigationSession.Plan(OpenSkylines.Core.Farming.IrrigationSource.Reservoir, dam.Id, canal, 0f, out string reason);
+            if (planned == null)
+            {
+                UnityEngine.Debug.Log($"OpenSkylines: dam {dam.Id}'s irrigation outlet could not be laid out ({reason}); its readout keeps what it was mapped with");
+                return;
+            }
+
+            Zoning.IrrigationSession.Build(planned, GameCalendar.DayNumber(dam.DoneMs));
         }
 
         // ------------------------------------------------------------------ saving

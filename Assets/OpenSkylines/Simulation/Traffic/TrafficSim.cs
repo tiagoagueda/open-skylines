@@ -565,12 +565,13 @@ namespace OpenSkylines.Simulation.Traffic
             m_OutsideFlows.Advance(tick); // the summed flows beyond the municipality forget what is an hour old
             SpawnPending();
             RunEvents();
+            StepIncidents(); // crashes and stalls in flood water, once a second: TrafficSim.Incidents.cs (#580)
             MoveTicked();
             ChangeLanes(); // TrafficSim.LaneChanges.cs
             foreach (int id in m_Active)
             {
                 TrafficAgent agent = m_Agents[id];
-                if (!agent.Finished && agent.RequestedTurn < 0)
+                if (!agent.Finished && agent.RequestedTurn < 0 && !IsStoppedByIncident(agent))
                 {
                     MaybeRequest(agent);
                 }
@@ -816,6 +817,7 @@ namespace OpenSkylines.Simulation.Traffic
             sim.m_Agents.SetCount(old.m_Agents.Count);
             sim.QueueFinishedKept();
             sim.m_Active.RemoveAll(id => !sim.m_Agents[id].Spawned); // put back on a lane beyond the municipality: handed over
+            sim.CarryIncidentsFrom(old); // vehicles stopped by incidents stay stopped (TrafficSim.Incidents.cs, #580)
             return sim;
         }
 
@@ -1365,6 +1367,11 @@ namespace OpenSkylines.Simulation.Traffic
 
         void MoveOne(TrafficAgent agent, float accel)
         {
+            if (m_Incidents.Count > 0 && HoldIfStopped(agent))
+            {
+                return; // stopped in its lane by a crash or flood water (TrafficSim.Incidents.cs, #580)
+            }
+
             int trav = agent.CurrentStep.Traversable;
             float v0 = FreeSpeed(agent, trav);
             float stop = StopLimit(agent);

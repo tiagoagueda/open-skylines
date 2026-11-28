@@ -28,6 +28,9 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Road vehicles' speed over their lane's limit, summed over the samples the traffic took (#590), and how many.</summary>
         public double SpeedShareSum;
         public long SpeedSamples;
+
+        /// <summary>Household trips on foot that arrived (counted in <see cref="Arrived"/> too; version 3).</summary>
+        public long Walks;
     }
 
     /// <summary>One closed month of traffic (issue #590).</summary>
@@ -47,8 +50,11 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Road vehicles' average speed against their lane's limit over the month, 0 to 1 (NaN with no sample; version 2).</summary>
         public double AverageSpeedShare;
 
-        /// <summary>Trips by car and the other road vehicles: arrived trips that were not bike rides.</summary>
-        public long Driven => Math.Max(0, Arrived - Bikes);
+        /// <summary>Trips on foot that arrived; -1 for a month from before version 3, which did not count them.</summary>
+        public long Walks;
+
+        /// <summary>Trips by car and the other road vehicles: arrived trips that were neither bike rides nor on foot.</summary>
+        public long Driven => Math.Max(0, Arrived - Bikes - Math.Max(0, Walks));
     }
 
     /// <summary>What the utility networks report at one solve: each utility's demand and supply, and the outages.</summary>
@@ -96,8 +102,8 @@ namespace OpenSkylines.Core.Utilities
     /// </summary>
     public sealed class NetworkHistory
     {
-        /// <summary>1: the first; 2 (#590): speed against the limit in the totals and each month.</summary>
-        public const int Version = 2;
+        /// <summary>1: the first; 2 (#590): speed against the limit in the totals and each month; 3 (#590): trips on foot.</summary>
+        public const int Version = 3;
 
         /// <summary>Ten years of months.</summary>
         public const int Kept = 120;
@@ -127,6 +133,7 @@ namespace OpenSkylines.Core.Utilities
         {
             m_Month.Arrived += Grown(now.Arrived, m_Seen.Arrived);
             m_Month.Bikes += Grown(now.Bikes, m_Seen.Bikes);
+            m_Month.Walks += Grown(now.Walks, m_Seen.Walks);
             m_Month.Riders += Grown(now.Riders, m_Seen.Riders);
             m_Month.GivenUp += Grown(now.GivenUp, m_Seen.GivenUp);
             m_Month.Gridlocks += Grown(now.Gridlocks, m_Seen.Gridlocks);
@@ -170,6 +177,7 @@ namespace OpenSkylines.Core.Utilities
                 Gridlocks = m_Month.Gridlocks,
                 AverageTripSeconds = m_Month.Arrived > 0 ? m_Month.TripSeconds / m_Month.Arrived : 0,
                 AverageSpeedShare = m_Month.SpeedSamples > 0 ? m_Month.SpeedShareSum / m_Month.SpeedSamples : double.NaN,
+                Walks = m_Month.Walks,
             });
             Trim(m_Traffic);
             m_Month = default;
@@ -244,6 +252,7 @@ namespace OpenSkylines.Core.Utilities
                 o.Write(t.Gridlocks);
                 o.Write(t.AverageTripSeconds);
                 o.Write(t.AverageSpeedShare); // version 2
+                o.Write(t.Walks); // version 3
             }
 
             o.Write(m_Utilities.Count);
@@ -295,10 +304,16 @@ namespace OpenSkylines.Core.Utilities
                     Month = i.ReadInt32(), Arrived = i.ReadInt64(), Bikes = i.ReadInt64(), Riders = i.ReadInt64(),
                     GivenUp = i.ReadInt64(), Gridlocks = i.ReadInt64(), AverageTripSeconds = i.ReadDouble(),
                     AverageSpeedShare = double.NaN, // a month from before version 2 has none
+                    Walks = -1, // nor one from before version 3 its trips on foot
                 };
                 if (version >= 2)
                 {
                     month.AverageSpeedShare = i.ReadDouble();
+                }
+
+                if (version >= 3)
+                {
+                    month.Walks = Math.Max(0, i.ReadInt64());
                 }
 
                 m_Traffic.Add(month);
@@ -343,6 +358,7 @@ namespace OpenSkylines.Core.Utilities
             o.Write(t.TripSeconds);
             o.Write(t.SpeedShareSum); // version 2
             o.Write(t.SpeedSamples);
+            o.Write(t.Walks); // version 3
         }
 
         static TrafficTotals ReadTotals(BinaryReader i, int version)
@@ -356,6 +372,11 @@ namespace OpenSkylines.Core.Utilities
             {
                 t.SpeedShareSum = i.ReadDouble();
                 t.SpeedSamples = i.ReadInt64();
+            }
+
+            if (version >= 3)
+            {
+                t.Walks = i.ReadInt64();
             }
 
             return t;

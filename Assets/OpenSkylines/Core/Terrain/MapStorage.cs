@@ -159,6 +159,78 @@ namespace OpenSkylines.Core.Terrain
             }
         }
 
+        /// <summary>The map's real mean flows of rivers (issue #581), beside the lines: written by the importer from the tags, editable by hand.</summary>
+        public const string RiverMeansFile = "river-means.json";
+
+        [Serializable]
+        class RiverMeansData
+        {
+            public int Version = 1;
+            public string Attribution;
+            public RiverMeanEntry[] Rivers;
+        }
+
+        [Serializable]
+        class RiverMeanEntry
+        {
+            public string Name;
+
+            /// <summary>A point on the river's line, map metres east and north.</summary>
+            public float X, Z;
+
+            /// <summary>Its mean flow, m³/s.</summary>
+            public double MeanM3s;
+        }
+
+        /// <summary>
+        /// Writes the mean flows tagged on the map's rivers (a point on each:
+        /// its line's middle) to <c>water/river-means.json</c>; nothing when
+        /// none is tagged.
+        /// </summary>
+        public static void WriteRiverMeans(string folder, IReadOnlyList<Import.WaterLine> lines)
+        {
+            var entries = new List<RiverMeanEntry>();
+            foreach (Import.WaterLine line in lines)
+            {
+                if (line.Points == null || line.Points.Length < 2 || double.IsNaN(line.MeanFlowM3s) || line.MeanFlowM3s <= 0d) continue;
+                float2 mid = line.Points[line.Points.Length / 2];
+                entries.Add(new RiverMeanEntry { Name = line.Name ?? string.Empty, X = mid.x, Z = mid.y, MeanM3s = line.MeanFlowM3s });
+            }
+
+            if (entries.Count == 0) return;
+            string dir = Path.Combine(folder, WaterFolder);
+            Directory.CreateDirectory(dir);
+            var data = new RiverMeansData { Attribution = "Mean flows: (c) OpenStreetMap contributors, ODbL 1.0.", Rivers = entries.ToArray() };
+            File.WriteAllText(Path.Combine(dir, RiverMeansFile), JsonUtility.ToJson(data, prettyPrint: true));
+        }
+
+        /// <summary>The map's real mean flows of rivers, in the file's order; empty without the file. A damaged file is reported and read as none.</summary>
+        public static List<RiverMeanFlow> ReadRiverMeans(string folder)
+        {
+            var means = new List<RiverMeanFlow>();
+            string path = folder == null ? null : Path.Combine(folder, WaterFolder, RiverMeansFile);
+            if (path == null || !File.Exists(path)) return means;
+            RiverMeansData data;
+            try
+            {
+                data = JsonUtility.FromJson<RiverMeansData>(File.ReadAllText(path));
+            }
+            catch (ArgumentException e)
+            {
+                Debug.LogWarning($"{path} could not be read ({e.Message}); the rivers' flows are estimated instead.");
+                return means;
+            }
+
+            if (data?.Rivers == null) return means;
+            foreach (RiverMeanEntry e in data.Rivers)
+            {
+                if (e == null || !(e.MeanM3s > 0d) || float.IsNaN(e.X) || float.IsNaN(e.Z)) continue;
+                means.Add(new RiverMeanFlow(e.X, e.Z, e.MeanM3s, string.IsNullOrEmpty(e.Name) ? null : e.Name));
+            }
+
+            return means;
+        }
+
         public static List<Import.WaterLine> ReadWaterLines(string folder)
         {
             var lines = new List<Import.WaterLine>();
@@ -671,6 +743,7 @@ namespace OpenSkylines.Core.Terrain
             {
                 map.Climate = ReadClimate(folder);
                 map.WaterLines = ReadWaterLines(folder);
+                map.RiverMeans = ReadRiverMeans(folder);   // real mean flows (#581)
                 LoadCategoryLayers(folder, map);
 
                 // The protected views the map ships with (issue #573); a saved game's own replace them when it is read.

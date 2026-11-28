@@ -67,6 +67,15 @@ namespace OpenSkylines.UI
             AddPathTool(HeliLine("heli.shuttle"), buses, 45, "Helicopter shuttle between two pads", IconKind.Departures);
             AddPathTool(HeliLine("heli.charter"), buses, 45, "Helicopter charter between two pads", IconKind.Departures);
             AddPathTool(HeliLine("heli.evtol"), buses, 45, "Electric air taxi between two pads", IconKind.Departures);
+            // Robotaxi service areas (#423): draw, paint or erase where the operator picks up and drops off, or give it the whole municipality.
+            AddPathTool(RobotaxiPolygon(), buses, 46, "Robotaxi service area: draw", IconKind.DrawArea);
+            AddPathTool(RobotaxiBrush(true), buses, 46, "Robotaxi service area: paint", IconKind.Paint);
+            AddPathTool(RobotaxiBrush(false), buses, 46, "Robotaxi service area: erase", IconKind.Remove);
+            AddPathTool(RobotaxiWhole(), buses, 46, "Robotaxi service area: whole municipality", IconKind.District);
+            RobotaxiOptions(buses);
+            // Flight corridors (#425): lines over the town the helicopters may follow over its dense parts.
+            AddPathTool(HeliCorridor(), buses, 45, "Helicopter flight corridor", IconKind.Departures);
+            AddPathTool(RemoveHeliCorridor(), buses, 45, "Remove a helicopter flight corridor", IconKind.Remove);
             AddPathTool(RemoveMonorail(), buses, 45, "Take down a monorail", IconKind.Remove, MonorailEditor.Feature);
             AddPathTool(RemoveLift(), buses, 45, "Take down a street lift", IconKind.Remove);
             AddPathTool(CloseAirport(), buses, 45, "Close an airport", IconKind.Remove);
@@ -89,6 +98,7 @@ namespace OpenSkylines.UI
             AddPathTool(Wall(WallKind.Quay), waterworks, 70, "Quay", IconKind.Water);
             AddPathTool(Canal(CanalUse.Navigation), waterworks, 71, "Navigation canal", IconKind.Water);
             AddPathTool(Canal(CanalUse.Drainage), waterworks, 71, "Drainage channel", IconKind.StormDrain);
+            AddPathTool(ReshapeCanal(), waterworks, 71, "Reshape a canal: its width and depth at a point", IconKind.Ruler);
             AddPathTool(AddGate(), waterworks, 72, "Add a flood gate to a wall", IconKind.Link);
             AddPathTool(SwitchGates(), waterworks, 72, "Open or close a wall's gates", IconKind.Link);
             AddPathTool(RepairWall(), waterworks, 72, "Repair a breached wall", IconKind.Construction);
@@ -108,6 +118,21 @@ namespace OpenSkylines.UI
         /// <summary>How near a click must be to a pad's middle to pick it, metres.</summary>
         const float PadPickMetres = 60f;
 
+        static HeliAirspace s_Airspace;
+        static float s_AirspaceAt = float.NegativeInfinity;
+
+        /// <summary>The town as helicopters see it for the line tool's preview (#425), built again every few seconds (the command plans afresh).</summary>
+        static HeliAirspace Airspace(EntityManager em)
+        {
+            if (s_Airspace == null || UnityEngine.Time.unscaledTime - s_AirspaceAt > 5f)
+            {
+                s_Airspace = HeliShuttleSystem.BuildAirspace(em);
+                s_AirspaceAt = UnityEngine.Time.unscaledTime;
+            }
+
+            return s_Airspace;
+        }
+
         static PathToolSpec HeliLine(string typeId) => new PathToolSpec
         {
             Id = "transport." + typeId,
@@ -124,10 +149,36 @@ namespace OpenSkylines.UI
                 if (!system.NearestPad(em, points[1].x, points[1].z, PadPickMetres, out HeliPad to)) return (Translations.Mark("Click on a helipad."), null);
                 string reason = HeliShuttles.Refusal(from, to, type);
                 if (reason != null) return (reason, null);
-                double km = HeliShuttles.Km(from, to);
-                return (null, Translations.T("{0} km, up to {1} flights a day each way, {2} a seat.", km.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
-                    type.DeparturesPerDay, Money(type.FareCents(km))));
+                // The way it would fly over the town (#425), shown on the map by the overlay.
+                HeliRoute route = HeliCorridors.Plan(Airspace(em), from, to, TransitRules.Current.Helicopters);
+                if (!route.Ok) return (route.Refusal, null);
+                if (route.Km > type.RangeKm) return (Translations.Mark("The pads are beyond the craft's range."), null);
+                double km = route.Km;
+                string quote = Translations.T("{0} km, up to {1} flights a day each way, {2} a seat.", km.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
+                    type.DeparturesPerDay, Money(type.FareCents(km)));
+                if (route.ViaCorridor) quote += " " + Translations.T("Round the dense town along a corridor.");
+                else if (route.High) quote += " " + Translations.T("Over the dense town at {0}, {1} minutes longer.", DisplayUnits.Height(route.CruiseM), (int)math.ceil(route.ExtraMinutes));
+                return (null, quote);
             },
+            Overlay = (em, points) =>
+            {
+                HeliShuttleSystem system = HeliShuttleSystem.Of(em.World);
+                if (system == null || points.Count < 2 || !system.NearestPad(em, points[0].x, points[0].z, PadPickMetres, out HeliPad from)
+                    || !system.NearestPad(em, points[1].x, points[1].z, PadPickMetres, out HeliPad to) || from.Id == to.Id)
+                {
+                    return null;
+                }
+
+                HeliRoute route = HeliCorridors.Plan(Airspace(em), from, to, TransitRules.Current.Helicopters);
+                var segments = new List<(float2, float2)>(CorridorSegments(em));
+                for (int i = 1; i < route.Points.Count; i++)
+                {
+                    segments.Add((new float2(route.Points[i - 1].x, route.Points[i - 1].z), new float2(route.Points[i].x, route.Points[i].z)));
+                }
+
+                return segments;
+            },
+            OverlayHalfWidth = 6f,
             Make = (points, _) =>
             {
                 EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
@@ -139,6 +190,56 @@ namespace OpenSkylines.UI
             Result = c => c is AddHeliLineCommand add && (add.Number > 0 || add.Reason != null)
                 ? add.Reason != null ? Translations.T(add.Reason) : Translations.T("Helicopter line {0} is open.", add.Number)
                 : null,
+        };
+
+        /// <summary>The flight corridors the player drew (#425), as segments for the overlay.</summary>
+        static List<(float2 a, float2 b)> CorridorSegments(EntityManager em)
+        {
+            var segments = new List<(float2, float2)>();
+            HeliShuttleSystem system = HeliShuttleSystem.Of(em.World);
+            if (system == null) return segments;
+            foreach (KeyValuePair<int, List<(float x, float z)>> c in system.Lines.Corridors.All)
+            {
+                for (int i = 1; i < c.Value.Count; i++) segments.Add((new float2(c.Value[i - 1].x, c.Value[i - 1].z), new float2(c.Value[i].x, c.Value[i].z)));
+            }
+
+            return segments;
+        }
+
+        static PathToolSpec HeliCorridor() => new PathToolSpec
+        {
+            Id = "transport.heli.corridor",
+            MaxPoints = HeliCorridorSet.MaxPoints,
+            HalfWidth = 4f,
+            Instructions = Translations.Mark("Click a flight corridor's line over the town, point by point; Enter draws it. Helicopter lines may follow it over the dense town."),
+            Check = (em, points, _) =>
+            {
+                float metres = 0f;
+                for (int i = 1; i < points.Count; i++) metres += math.distance(points[i - 1].xz, points[i].xz);
+                if (metres < HeliCorridorSet.MinLengthM) return (Translations.Mark("A flight corridor is at least 200 m long."), null);
+                return (null, Translations.T("A corridor {0} long.", DisplayUnits.Length(metres)));
+            },
+            Make = (points, _) => new AddHeliCorridorCommand(Line(points)),
+            Result = c => c is AddHeliCorridorCommand add && (add.Number > 0 || add.Reason != null)
+                ? add.Reason != null ? Translations.T(add.Reason) : Translations.T("Flight corridor {0} is drawn.", add.Number)
+                : null,
+            Overlay = (em, _) => CorridorSegments(em),
+        };
+
+        static PathToolSpec RemoveHeliCorridor() => new PathToolSpec
+        {
+            Id = "transport.heli.corridor.remove",
+            HalfWidth = 4f,
+            Instructions = Translations.Mark("Click a flight corridor to take it away."),
+            Pick = (em, at) =>
+            {
+                HeliShuttleSystem system = HeliShuttleSystem.Of(em.World);
+                int n = system?.Lines.Corridors.Nearest(at.x, at.z, 100f) ?? 0;
+                if (n == 0) return (null, null);
+                return (Translations.T("Take away flight corridor {0}.", n), new RemoveHeliCorridorCommand(n));
+            },
+            Result = c => c is RemoveHeliCorridorCommand rm && rm.Removed ? Translations.T("Flight corridor {0} is taken away.", rm.Number) : null,
+            Overlay = (em, _) => CorridorSegments(em),
         };
 
         static PathToolSpec Monorail(string typeId) => new PathToolSpec

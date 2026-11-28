@@ -48,9 +48,10 @@ namespace OpenSkylines.Tests
             HeightLimitSet limits = WithRunway();
             Assert.That(limits.LimitAt(0f, 3000f), Is.EqualTo(Elevation + 45f).Within(1e-3f), "inner horizontal, 45 m");
             Assert.That(limits.LimitAt(0f, 4500f), Is.EqualTo(Elevation + 45f + 500f * 0.05f).Within(1e-3f), "conical, 5 %");
-            Assert.That(limits.LimitAt(0f, -6100f), Is.EqualTo(float.PositiveInfinity), "past the conical surface, beside the approaches");
+            Assert.That(limits.LimitAt(0f, -6100f), Is.EqualTo(Elevation + 150f).Within(1e-3f), "past the conical surface, beside the approaches: the outer horizontal (#573)");
+            Assert.That(limits.LimitAt(0f, -15100f), Is.EqualTo(float.PositiveInfinity), "past the outer horizontal surface");
             Assert.That(limits.SourceAt(0f, 3000f), Is.EqualTo(HeightLimitSource.Airport));
-            Assert.That(limits.SourceAt(0f, -6100f), Is.EqualTo(HeightLimitSource.None));
+            Assert.That(limits.SourceAt(0f, -15100f), Is.EqualTo(HeightLimitSource.None));
         }
 
         [Test]
@@ -64,7 +65,8 @@ namespace OpenSkylines.Tests
             Assert.That(limits.LimitAt(1560f + 12000f, 0f), Is.EqualTo(Elevation + 150f).Within(1e-3f));
             // The approach widens 15 % a side: 12 km out it is 150 + 1800 m wide each side.
             Assert.That(limits.LimitAt(1560f + 12000f, 1900f), Is.EqualTo(Elevation + 150f).Within(1e-3f));
-            Assert.That(limits.LimitAt(1560f + 12000f, 2400f), Is.EqualTo(float.PositiveInfinity));
+            Assert.That(limits.LimitAt(1560f + 12000f, 2400f), Is.EqualTo(Elevation + 150f).Within(1e-3f), "beside it, the outer horizontal surface at the same height");
+            Assert.That(limits.LimitAt(1560f + 14000f, 6000f), Is.EqualTo(float.PositiveInfinity), "beside the approach and past the outer horizontal");
         }
 
         [Test]

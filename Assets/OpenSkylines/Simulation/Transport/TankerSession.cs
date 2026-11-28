@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Transport;
@@ -54,25 +55,65 @@ namespace OpenSkylines.Simulation.Transport
             {
                 TankerType type = TankerTerminals.Largest(line, port, TankerTerminals.Types);
                 if (type == null) continue;
-                seconds = Trade.Book(line.Id, line.X, line.Z, port, kg, type, line.PerHour[(int)PortUnit.Tonnes]);
-                // The tank lorries' gate: at the line's tank farm when it has one, else behind the jetty on land.
-                PortFacility at = line.Tanks.Count > 0 ? ports.Get(line.Tanks[0]) : null;
-                if (at != null)
-                {
-                    gate = new MapPoint((int)Unity.Mathematics.math.round(at.X), (int)Unity.Mathematics.math.round(at.Z));
-                }
-                else
-                {
-                    PortFacility jetty = ports.Get(line.Id);
-                    (double fx, double fz) = jetty.Front;
-                    double back = jetty.DepthMetres * 0.5 + 20.0;
-                    gate = new MapPoint((int)Unity.Mathematics.math.round(jetty.X - fx * back), (int)Unity.Mathematics.math.round(jetty.Z - fz * back));
-                }
-
+                seconds = Trade.Book(line.Id, line.X, line.Z, port, kg, type, line.PerHour[(int)PortUnit.Tonnes], PortSession.NowMs);
+                gate = GateOf(ports, line);
                 return true;
             }
 
             return false;
+        }
+
+        /// <summary>Where the cargo comes ashore at a jetty line: its tank farm when it has one, else behind the jetty on land (the tank lorries' gate and the pipelines' end).</summary>
+        public static MapPoint GateOf(PortFacilities ports, PortLine line)
+        {
+            PortFacility at = line.Tanks.Count > 0 ? ports.Get(line.Tanks[0]) : null;
+            if (at != null) return new MapPoint((int)Unity.Mathematics.math.round(at.X), (int)Unity.Mathematics.math.round(at.Z));
+            PortFacility jetty = ports.Get(line.Id);
+            (double fx, double fz) = jetty.Front;
+            double back = jetty.DepthMetres * 0.5 + 20.0;
+            return new MapPoint((int)Unity.Mathematics.math.round(jetty.X - fx * back), (int)Unity.Mathematics.math.round(jetty.Z - fz * back));
+        }
+
+        /// <summary>The gates of the jetties that take a tanker of liquids (for the oil-fired plants' pipelines, issue #428), by line id.</summary>
+        public static List<MapPoint> LiquidGates()
+        {
+            var gates = new List<MapPoint>();
+            PortFacilities ports = PortSession.Current;
+            if (ports == null) return gates;
+            foreach (PortLine line in ports.Handling(PortCargo.Liquid))
+            {
+                if (TankerTerminals.Largest(line, PortCargo.Liquid, TankerTerminals.Types) != null) gates.Add(GateOf(ports, line));
+            }
+
+            return gates;
+        }
+
+        /// <summary>
+        /// The oil products network feeding an oil-fired plant at a point from a tank farm, or -1
+        /// (its fuel by road tanker): <see cref="TankFarmPipelines.PlantNetwork"/> on the city's pipelines.
+        /// </summary>
+        public static int OilPlantNetwork(float x, float z, Core.Utilities.FacilityType type)
+        {
+            if (type == null || type.Fuel != Core.Utilities.PlantFuel.Oil) return -1;
+            var at = new MapPoint((int)Unity.Mathematics.math.round(x), (int)Unity.Mathematics.math.round(z));
+            return TankFarmPipelines.PlantNetwork(Economy.OilPipelineSession.Current, LiquidGates(), at, Core.Utilities.PowerPlants.OilKgPerDay(type, type.Capacity));
+        }
+
+        /// <summary>The LNG jetty an LNG regasification terminal at a point takes its cargoes from, or null (issue #428).</summary>
+        public static PortLine LngJettyNear(float x, float z) =>
+            TankerTerminals.LngJettyNear(PortSession.Current?.Lines, TankerTerminals.Types, x, z, Core.Utilities.Regasification.JettyReachMetres);
+
+        /// <summary>
+        /// The LNG a regasification terminal at a point sent out, which came in by tanker at its jetty:
+        /// booked on the trade (the calls it fills, their fires), as a sea shipment of gas would be.
+        /// </summary>
+        public static void ShipLng(float x, float z, long kg, long nowMs)
+        {
+            if (kg <= 0) return;
+            PortLine line = LngJettyNear(x, z);
+            TankerType type = line == null ? null : TankerTerminals.Largest(line, PortCargo.Gas, TankerTerminals.Types);
+            if (type == null) return;
+            Trade.Book(line.Id, line.X, line.Z, PortCargo.Gas, kg, type, line.PerHour[(int)PortUnit.Tonnes], nowMs);
         }
 
         /// <summary>
@@ -82,15 +123,41 @@ namespace OpenSkylines.Simulation.Transport
         public static bool InExclusionZone(float x, float z)
         {
             PortFacilities ports = PortSession.Current;
-            if (ports == null) return false;
-            var point = new System.Collections.Generic.List<(float x, float z)> { (x, z) };
-            foreach (PortFacility f in ports.All)
+            return ports != null && TankerSafety.InsideAny(ports.All, x, z);
+        }
+
+        /// <summary>Quality of life a household living there loses to a safety distance (issue #428, <see cref="TankerSafety.QualityPenalty"/>).</summary>
+        public static int QualityPenaltyAt(Unity.Mathematics.float3 home) => InExclusionZone(home.x, home.z) ? TankerSafety.QualityPenalty : 0;
+
+        /// <summary>What a plot there is worth against the same plot elsewhere, thousandths (<see cref="TankerSafety.LandValuePermille"/> inside a safety distance).</summary>
+        public static int LandValuePermilleAt(float x, float z) => InExclusionZone(x, z) ? TankerSafety.LandValuePermille : 1000;
+
+        /// <summary>Whether a building's homes or shops stand inside a safety distance (they wear faster and are not renovated: <see cref="Core.Zoning.BuildingAgeing.SafetyZoneDecay"/>).</summary>
+        public static bool InSafetyZone(in Core.Zoning.Building b)
+        {
+            if (!TankerSafety.Sensitive(b.Homes, b.ShopsArea)) return false;
+            Unity.Mathematics.float2 c = b.Footprint.Centre;
+            return InExclusionZone(c.x, c.y);
+        }
+
+        /// <summary>
+        /// The finished buildings with homes or shops that would stand inside a facility's safety
+        /// distance (for the placing tool's warning: they are not refused, but empty over the years).
+        /// </summary>
+        public static int SensitiveInside(Unity.Entities.EntityManager em, PortFacility f)
+        {
+            if (f?.Spec == null || f.Spec.ExclusionMetres <= 0) return 0;
+            using Unity.Entities.EntityQuery q = em.CreateEntityQuery(Unity.Entities.ComponentType.ReadOnly<Core.Zoning.Building>());
+            using Unity.Collections.NativeArray<Core.Zoning.Building> all = q.ToComponentDataArray<Core.Zoning.Building>(Unity.Collections.Allocator.Temp);
+            int n = 0;
+            foreach (Core.Zoning.Building b in all)
             {
-                if (f.Spec == null || f.Spec.ExclusionMetres <= 0) continue;
-                if (PortSiting.InExclusionZone(f, point).Count > 0) return true;
+                if (!TankerSafety.Sensitive(b.Homes, b.ShopsArea)) continue;
+                Unity.Mathematics.float2 c = b.Footprint.Centre;
+                if (TankerSafety.Inside(f, c.x, c.y)) n++;
             }
 
-            return false;
+            return n;
         }
 
         /// <summary>

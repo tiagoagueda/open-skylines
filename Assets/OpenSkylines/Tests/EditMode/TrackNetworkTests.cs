@@ -445,5 +445,47 @@ namespace OpenSkylines.Tests
             LaneNetwork through = LaneNetworkBuilder.Build(Junction((west, RoadPresets.TramStreet), (east, RoadPresets.TramStreet), (north, RoadPresets.LocalStreet)));
             Assert.That(through.Turns.Any(t => t.Junction == 0 && t.Type == TurnType.UTurn && through.Lanes[t.From].Type == LaneType.LightRail), Is.False);
         }
+
+        [Test]
+        public void TheRailEditorKeepsMetroTrackOffTheMainLine()
+        {
+            using var world = new Unity.Entities.World("systems apart");
+            Unity.Entities.EntityManager em = world.EntityManager;
+            CrossSection commuter = RoadPresets.Get(Commuter);
+            CrossSection heavy = RoadPresets.Get(RailPresets.DefaultId(RailKind.Heavy, 2, Electrification.Overhead, RailRules.Current));
+            CrossSection metro = RoadPresets.Get(RailPresets.DefaultId(RailKind.Metro, 2, Electrification.ThirdRail, RailRules.Current));
+            Assert.That(OpenSkylines.Simulation.Roads.RoadNetworkEditor.BuildRoad(em, Bezier3.Line(new float3(0, 0, 0), new float3(400, 0, 0)), commuter,
+                Core.Terrain.TerraformContext.ScenarioEditor, out _), Is.GreaterThan(0));
+
+            OpenSkylines.Simulation.Roads.RoadPlan Plan(Bezier3 curve, CrossSection section) =>
+                OpenSkylines.Simulation.Roads.RoadNetworkEditor.Plan(em, curve, section, RoadVerticalMode.FollowTerrain, Core.Terrain.TerraformContext.ScenarioEditor);
+
+            // A metro ending on the commuter line's end, or on its middle, or crossing it on the level: refused, with the kinds.
+            Bezier3 fromTheEnd = Bezier3.Line(new float3(400, 0, 0), new float3(800, 0, 0));
+            OpenSkylines.Simulation.Roads.RoadPlan end = Plan(fromTheEnd, metro);
+            Assert.That(end.Issue, Is.EqualTo(OpenSkylines.Simulation.Roads.RoadPlan.Problem.SystemsApart));
+            Assert.That(end.ApartKinds, Is.EqualTo((RailKind.Metro, RailKind.Commuter)));
+            Assert.That(Plan(Bezier3.Line(new float3(200, 0, 0), new float3(200, 0, 400)), metro).Issue,
+                Is.EqualTo(OpenSkylines.Simulation.Roads.RoadPlan.Problem.SystemsApart));
+            Assert.That(Plan(Bezier3.Line(new float3(200, 0, -300), new float3(200, 0, 300)), metro).Issue,
+                Is.EqualTo(OpenSkylines.Simulation.Roads.RoadPlan.Problem.SystemsApart));
+            Assert.That(OpenSkylines.Simulation.Roads.RoadNetworkEditor.BuildRoad(em, fromTheEnd, metro, Core.Terrain.TerraformContext.ScenarioEditor, out _),
+                Is.EqualTo(0), "the build refuses what the plan does");
+
+            // The main line joins it (a train runs on both), and so does metro track where the rules name an interchange.
+            Assert.That(Plan(fromTheEnd, heavy).Issue, Is.EqualTo(OpenSkylines.Simulation.Roads.RoadPlan.Problem.None));
+            RailRules before = RailRules.Current;
+            try
+            {
+                RailRules link = RailRules.Default();
+                link.Kind(RailKind.Metro).JoinsWith = new[] { RailKind.Commuter };
+                RailRules.Current = link;
+                Assert.That(Plan(fromTheEnd, metro).Issue, Is.Not.EqualTo(OpenSkylines.Simulation.Roads.RoadPlan.Problem.SystemsApart));
+            }
+            finally
+            {
+                RailRules.Current = before;
+            }
+        }
     }
 }

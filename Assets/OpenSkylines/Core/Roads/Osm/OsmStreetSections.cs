@@ -49,7 +49,7 @@ namespace OpenSkylines.Core.Roads.Osm
             var lanes = new List<LaneSpec>(profile.Lanes.Count);
             foreach (OsmLane lane in profile.Lanes)
             {
-                lanes.Add(new LaneSpec(lane.Type, lane.Direction, lane.Width, lane.Surface, lane.Turns));
+                lanes.Add(new LaneSpec(lane.Type, lane.Direction, lane.Width, lane.Surface, lane.Turns) { Change = lane.Change });
             }
 
             var section = new CrossSection(Id, Translations.Mark("Street from OpenStreetMap"), profile.Class, profile.SpeedLimit, lanes);

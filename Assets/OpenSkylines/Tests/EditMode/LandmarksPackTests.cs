@@ -150,6 +150,85 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheBridgeAndItsViaductCarryTheMotorwayAndTheLinhaDoSulAsOne()
+        {
+            using ModPackage package = ModPackage.Open(PackageFolder(Pack));
+            AssetCatalog catalog = AssetCatalog.Build(new[] { package });
+            var placed = catalog.LocatedOn(38.7110, -9.1370, 40_000, 30_000);
+            var ends = new Dictionary<string, List<(double X, double Y, double Z)>>();
+            foreach (string id in new[] { Ponte, Viaduto })
+            {
+                (CatalogAsset asset, double x, double z, double heading) = placed.Single(p => p.Asset.Definition.Id == id);
+                AssetDefinition d = asset.Definition;
+                Assert.That(d.Decks.Select(k => k.Name), Is.EqualTo(new[] { "motorway", "railway" }), id);
+                StructureDeck road = d.Decks[0], rail = d.Decks[1];
+                // The A2: three lanes each way at 70 km/h, 40 advised on the bridge; the Linha do Sul: double
+                // track, Iberian gauge, 25 kV 50 Hz, at 60 km/h.
+                Assert.That(road.Network, Is.EqualTo(DeckNetwork.Road));
+                Assert.That((road.LanesForward, road.LanesBackward), Is.EqualTo((3, 3)), id);
+                Assert.That(StructureSpec.SpeedOf(d.Structure, road), Is.EqualTo(70), id);
+                Assert.That(rail.Network, Is.EqualTo(DeckNetwork.Rail));
+                Assert.That((rail.RailKind, rail.Tracks, rail.Electrification, rail.GaugeMm), Is.EqualTo(("heavy", 2, "overhead", 1668)), id);
+                Assert.That(StructureSpec.SpeedOf(d.Structure, rail), Is.EqualTo(60), id);
+                foreach (StructureDeck deck in d.Decks)
+                {
+                    List<(double X, double Y, double Z)> line = deck.Place(x, z, heading, 0);
+                    ends[$"{id} {deck.Name} start"] = new List<(double, double, double)> { line[0] };
+                    ends[$"{id} {deck.Name} end"] = new List<(double, double, double)> { line[line.Count - 1] };
+                }
+            }
+
+            Assert.That(StructureSpec.AdvisoryOf(placed.Single(p => p.Asset.Definition.Id == Ponte).Asset.Definition.Structure,
+                placed.Single(p => p.Asset.Definition.Id == Ponte).Asset.Definition.Decks[0]), Is.EqualTo(40));
+
+            // At Pilar 7 each deck of the viaduct starts where the bridge's starts, at its level (the game
+            // joins ends within 8 m across and 2 m up or down): one motorway and one railway, so the
+            // glTF mirror of the viaduct's curving line is right.
+            foreach (string deck in new[] { "motorway", "railway" })
+            {
+                (double X, double Y, double Z) a = ends[$"{Ponte} {deck} start"][0], b = ends[$"{Viaduto} {deck} start"][0];
+                Assert.That(Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z)), Is.LessThan(1.5), deck);
+                Assert.That(a.Y, Is.EqualTo(b.Y).Within(0.05), deck);
+            }
+
+            // Where the railway leaves each structure it is well away from the road's end, so a railway
+            // built on from it does not take the road's node instead.
+            foreach (string id in new[] { Ponte, Viaduto })
+            {
+                (double X, double Y, double Z) r = ends[$"{id} railway end"][0], m = ends[$"{id} motorway end"][0];
+                Assert.That(Math.Sqrt((r.X - m.X) * (r.X - m.X) + (r.Z - m.Z) * (r.Z - m.Z)), Is.GreaterThan(10), id);
+            }
+
+            // The viaduct lands on the hillside, 47.5 m above the sea, north-east of the bridge.
+            Assert.That(ends[$"{Viaduto} motorway end"][0].Y, Is.EqualTo(47.5).Within(0.01));
+        }
+
+        [Test]
+        public void TheBridgeKeepsClearOfItsTowersAndUnderItsDeck()
+        {
+            Dictionary<string, AssetDefinition> a = Assets();
+            ClearanceSpec c = a[Ponte].Clearance;
+            Assert.That(c, Is.Not.Null);
+            // The two main towers, 190.5 m above the river and 1012.9 m apart.
+            var towers = c.Solids.Where(s => s.Top > 150).ToList();
+            Assert.That(towers.Count, Is.EqualTo(2));
+            Assert.That(towers.All(t => Math.Abs(t.Top - 190.47) < 0.01), Is.True);
+            Assert.That(Math.Abs(towers[1].Z - towers[0].Z), Is.EqualTo(1012.88).Within(0.01));
+            Assert.That(c.Solids.Count, Is.GreaterThanOrEqualTo(8), "towers, bents, piers and both anchorages");
+            // The deck's underside: 70 m up at mid-span, lower towards its ends.
+            (double Z, double Underside) mid = c.Deck.OrderBy(p => Math.Abs(p.Z)).First();
+            Assert.That(mid.Underside, Is.EqualTo(70).Within(0.1));
+            Assert.That(c.Deck[0].Underside, Is.LessThan(62));
+
+            // The viaduct: its piers, and a deck that curves with it, falling to the hillside.
+            ClearanceSpec v = a[Viaduto].Clearance;
+            Assert.That(v.Solids.Count, Is.GreaterThanOrEqualTo(10));
+            Assert.That(v.DeckXs.Count, Is.EqualTo(v.Deck.Count), "points given with their x");
+            Assert.That(v.Deck[0].Underside, Is.EqualTo(c.Deck[0].Underside).Within(0.05), "it meets the bridge's at Pilar 7");
+            Assert.That(v.Deck[v.Deck.Count - 1].Underside, Is.LessThan(v.Deck[0].Underside - 20));
+        }
+
+        [Test]
         public void TheProjectionMatchesTheMapImporter()
         {
             var l = new AssetLocation { Latitude = 38.7272065, Longitude = -9.1890835 };

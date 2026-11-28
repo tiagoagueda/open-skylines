@@ -218,7 +218,56 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
-            return null;
+            return HeightRefusal(em, type, stations, layout);
+        }
+
+        /// <summary>A tower's head above the rope where the type has no tower model, metres.</summary>
+        public const float TowerHeadAboveRope = 2f;
+
+        /// <summary>A station's roof above the rope where the type has no station model, metres (the bullwheel's housing).</summary>
+        public const float StationRoofAboveRope = 4f;
+
+        /// <summary>
+        /// Why a line laid out so may not be built under the height limits
+        /// (issue #573), with the wording the service tool gives a building, or
+        /// null: each station as a building on its footprint (its model's
+        /// height, or the rope's plus a roof), each tower to its head (its
+        /// model's height over its foot, the rope <see cref="RopewayType.TowerHeight"/>
+        /// up that model), and the rope from support to support, the cabins
+        /// hanging below it. A ski lift is a cable car of another kind, checked the same.
+        /// </summary>
+        public static string HeightRefusal(EntityManager em, RopewayType type, IReadOnlyList<float3> stations, RopewayLayout layout)
+        {
+            if (!MapSession.HasMap || MapSession.Current.HeightLimits.IsEmpty || type == null || layout == null) return null;
+            float stationHeight = OpenSkylines.Simulation.Roads.OverheadStructures.ModelHeight(type.StationAsset, type.StationRopeHeight + StationRoofAboveRope);
+            for (int i = 0; i < stations.Count; i++)
+            {
+                if (OpenSkylines.Simulation.Roads.OverheadStructures.FootprintHeightLimitRefusal(StationFootprint(type, stations, i), stationHeight) is string station)
+                {
+                    return station;
+                }
+            }
+
+            float head = math.max(0f, OpenSkylines.Simulation.Roads.OverheadStructures.ModelHeight(type.TowerAsset, type.TowerHeight + TowerHeadAboveRope) - type.TowerHeight);
+            var rope = new List<(float x, float z, float top)>(layout.Supports.Count);
+            foreach (RopewaySupport s in layout.Supports)
+            {
+                rope.Add((s.X, s.Z, s.Y));
+                if (s.Station)
+                {
+                    continue;
+                }
+
+                // The tower's foot is wherever the rope's height less the tower's is; its head stands above the rope.
+                var footprint = new Rect2(new float2(s.X, s.Z), new float2(0f, 1f), new float2(TowerFootprint, TowerFootprint) * 0.5f);
+                float foot = s.Y - type.TowerHeight;
+                if (OpenSkylines.Simulation.Roads.OverheadStructures.HeightLimitRefusal(MapSession.Current, footprint, foot, type.TowerHeight + head) is string tower)
+                {
+                    return tower;
+                }
+            }
+
+            return OpenSkylines.Simulation.Roads.OverheadStructures.LineHeightRefusal(rope, type.RopeGauge * 0.5f + 1.5f);
         }
 
         /// <summary>

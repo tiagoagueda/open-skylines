@@ -19,6 +19,9 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>Standing flood water (the flood simulation, #344).</summary>
         Flood = 4,
+
+        /// <summary>Flood water left behind a flood wall or levee when the flood went down (#571): rain fills it, pumps drain it.</summary>
+        Pond = 5,
     }
 
     /// <summary>
@@ -192,8 +195,11 @@ namespace OpenSkylines.Core.Terrain
     /// Readers do not call this directly: <see cref="TerrainMap.WaterSurfaceAt"/>,
     /// <see cref="TerrainMap.WaterSample"/> and <see cref="TerrainMap.IsWater"/>
     /// give the effective water (this layer over the fixed one).
+    ///
+    /// Flood water cut off behind a flood wall or levee as a flood goes down
+    /// stays as a pond (issue #571, PlayWater.Ponds.cs).
     /// </summary>
-    public sealed class PlayWater
+    public sealed partial class PlayWater
     {
         /// <summary>Tile size in samples (as the number layers).</summary>
         public const int TileShift = 6;
@@ -206,7 +212,8 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>Most samples one body's extent may hold (a 2048 x 2048 box).</summary>
         public const long MaxExtentSamples = 1L << 22;
 
-        const byte FormatVersion = 1;
+        // 2: the ponds left behind flood defences (#571).
+        const byte FormatVersion = 2;
 
         sealed class Tile
         {
@@ -375,12 +382,15 @@ namespace OpenSkylines.Core.Terrain
             int k = IndexOf(id);
             if (k < 0) return false;
             WaterBody body = m_Bodies[k];
+            List<PendingPond> left = CutOffAtRemoval(body);
             List<WaterBody> after = Overlapping(body);
             ClearCells(body);
             m_Bodies.RemoveAt(k);
             Rebuild(after);
             Touch(body);
             foreach (WaterBody b in after) Touch(b);
+            BodyGone(id);
+            AddPonds(left, 0);
             return true;
         }
 
@@ -403,6 +413,15 @@ namespace OpenSkylines.Core.Terrain
             }
 
             if (gone.Count == 0) return 0;
+            List<PendingPond> left = null;
+            foreach (WaterBody b in gone)
+            {
+                List<PendingPond> cut = CutOffAtRemoval(b);
+                if (cut == null) continue;
+                left ??= new List<PendingPond>();
+                left.AddRange(cut);
+            }
+
             List<WaterBody> set = Closure(gone);
             foreach (WaterBody b in set) ClearCells(b);
             foreach (WaterBody b in gone) m_Bodies.Remove(b);
@@ -420,15 +439,24 @@ namespace OpenSkylines.Core.Terrain
                 Touch(b);
             }
 
+            foreach (WaterBody b in gone) BodyGone(b.Id);
+            AddPonds(left, 0);
             return gone.Count;
         }
 
-        /// <summary>Sets a body's surface (clamped between its bottom and its full level).</summary>
+        /// <summary>
+        /// Sets a body's surface (clamped between its bottom and its full
+        /// level). A flood going down leaves what it cannot drain behind a
+        /// flood defence as a pond; rising over a pond's sill, it takes the
+        /// pond back (issue #571).
+        /// </summary>
         public void SetLevel(int id, float level)
         {
             WaterBody body = Get(id) ?? throw new ArgumentException("No water body " + id, nameof(id));
             float clamped = Clamp(body, level);
             if (clamped == body.Level) return;
+            bool rising = clamped > body.Level;
+            if (!rising && CutOffFalling(body, clamped)) clamped = Clamp(body, level);
             body.Level = clamped;
             Revision++;
             if (Math.Abs(clamped - body.DrawnLevel) >= DrawStep || clamped == body.Table.Bottom || clamped == body.FullLevel)
@@ -436,6 +464,8 @@ namespace OpenSkylines.Core.Terrain
                 body.DrawnLevel = clamped;
                 Changed?.Invoke(Bounds(body));
             }
+
+            if (rising) TakeBackPonds(body);
         }
 
         /// <summary>Sets a body's surface to the level that holds a volume (cubic metres), by its table.</summary>
@@ -524,10 +554,14 @@ namespace OpenSkylines.Core.Terrain
             }
 
             if (i0 == int.MaxValue) return;
+
+            // What floods stand there now: water a closed gate, a mended breach or a new wall cuts off stays as a pond (#571).
+            List<(WaterBody flood, Dictionary<long, float> wet)> before = WetFloodsMeeting(i0 - 1, j0 - 1, i1 + 1, j1 + 1);
             m_Crests.Clear();
             foreach (KeyValuePair<long, float> kv in next) m_Crests.Add(kv.Key, kv.Value);
             Revision++;
             RebuildMeeting(i0 - 1, j0 - 1, i1 + 1, j1 + 1);
+            CutOffByCrests(before);
         }
 
         static long CellKey(int i, int j) => ((long)j << 32) | (uint)i;
@@ -559,6 +593,7 @@ namespace OpenSkylines.Core.Terrain
             var was = new List<WaterBody>(m_Bodies);
             m_Bodies.Clear();
             m_Tiles.Clear();
+            m_Ponds.Clear();
             m_NextId = 1;
             foreach (WaterBody b in was) Touch(b);
             Revision++;
@@ -967,6 +1002,8 @@ namespace OpenSkylines.Core.Terrain
                     writer.Write(j);
                 }
             }
+
+            WritePonds(writer);
         }
 
         /// <summary>Reads what <see cref="Write"/> wrote, replacing every body, and works out their cells again (in id order).</summary>
@@ -992,6 +1029,7 @@ namespace OpenSkylines.Core.Terrain
                 m_NextId = Math.Max(m_NextId, id + 1);
             }
 
+            if (version >= 2) ReadPonds(reader);
             m_Bodies.Sort((a, b) => a.Id.CompareTo(b.Id));
             Rebuild(new List<WaterBody>(m_Bodies));
             foreach (WaterBody b in m_Bodies)

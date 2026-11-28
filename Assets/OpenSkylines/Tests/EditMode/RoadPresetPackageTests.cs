@@ -135,6 +135,45 @@ lanes = [""driving both 3""]
         }
 
         [Test]
+        public void TurnMarkingsAndKerbParkingReachTheCrossSection()
+        {
+            var errors = new List<string>();
+            Assert.That(RoadPresetLoader.Register("test.roads: roads.toml", @"
+[""test.marked""]
+class = ""collector""
+speed = 40
+lanes = [""sidewalk both 3"", ""driving backward 3.25"", ""driving forward 3.25 turns=left"", ""driving forward 3.25 turns=straight+right"", ""parking forward 4.8"", ""sidewalk both 3""]
+parking = ""angled""
+bays = [""taxi 2"", ""ev-charging 1""]
+charger = ""dc-high""
+
+[""test.supplied""]
+class = ""local""
+speed = 30
+lanes = [""sidewalk both 2.5"", ""driving backward 3.25"", ""driving forward 3.25"", ""sidewalk both 2.5""]
+supplements = [""parking""]
+parking = ""perpendicular""
+", errors), Is.EqualTo(2), string.Join("\n", errors));
+
+            CrossSection marked = RoadPresets.Get("test.marked");
+            Assert.That(marked.Lanes.Select(l => l.Turns), Is.EqualTo(new[]
+                { TurnMask.None, TurnMask.None, TurnMask.Left, TurnMask.Straight | TurnMask.Right, TurnMask.None, TurnMask.None }));
+            Assert.That(marked.Kerb.Layout, Is.EqualTo(OpenSkylines.Core.Transport.ParkingLayout.Angled));
+            Assert.That(marked.Kerb.Taxi, Is.EqualTo(2));
+            Assert.That(marked.Kerb.EvCharging, Is.EqualTo(1));
+            Assert.That(marked.Kerb.Charger, Is.EqualTo(OpenSkylines.Core.Transport.ChargerKind.DcHigh));
+            Assert.That(marked.Mirrored().Lanes.Select(l => l.Turns), Has.Member(TurnMask.Straight | TurnMask.Left),
+                "left-hand traffic mirrors the markings");
+
+            CrossSection supplied = RoadPresets.Get("test.supplied");
+            Assert.That(supplied.Kerb.Layout, Is.EqualTo(OpenSkylines.Core.Transport.ParkingLayout.Perpendicular));
+            List<LaneSpec> parking = supplied.Lanes.Where(l => l.Type == LaneType.Parking).ToList();
+            Assert.That(parking.Count, Is.EqualTo(2), "the supplement adds a strip on each side");
+            Assert.That(parking.All(l => l.Width == OpenSkylines.Core.Transport.KerbParking.StripWidth(OpenSkylines.Core.Transport.ParkingLayout.Perpendicular)),
+                Is.True, "as deep as the layout needs");
+        }
+
+        [Test]
         public void AMissingFileIsReported()
         {
             using ModPackage mod = ModPackage.FromMemory("id = \"test.roads\"\nversion = \"1.0.0\"\nroads = [\"nowhere.toml\"]\n");

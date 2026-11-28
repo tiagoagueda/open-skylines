@@ -198,6 +198,7 @@ namespace OpenSkylines.Commands
             o.Write((int)Shape.Bridge);
             o.Write(Shape.StartElevation);
             o.Write(Shape.EndElevation);
+            o.Write(Shape.Walls);   // retaining walls instead of slopes (#571); payloads saved before read without it
         }
 
         /// <summary>Reads it back: the preset by its id (an edited preset comes back as the preset).</summary>
@@ -213,6 +214,7 @@ namespace OpenSkylines.Commands
             string presetId = i.ReadString();
             var vertical = (RoadVerticalMode)i.ReadByte();
             var shape = new RoadShape { Bridge = (BridgeStyle)i.ReadInt32(), StartElevation = i.ReadSingle(), EndElevation = i.ReadSingle() };
+            if (i.BaseStream.Position < i.BaseStream.Length) shape.Walls = i.ReadBoolean();   // #571
             CrossSection section = string.IsNullOrEmpty(presetId) ? null : RoadPresets.Get(presetId, GameSetup.Current.TrafficSides);
             return new StateWorksCommand(new Bezier3(points[0], points[1], points[2], points[3]), section, vertical, shape);
         }

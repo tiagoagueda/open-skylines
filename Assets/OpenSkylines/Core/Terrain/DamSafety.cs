@@ -268,6 +268,17 @@ namespace OpenSkylines.Core.Terrain
         public double SlideWaveM { get; internal set; }
         public long SlideDay { get; internal set; } = long.MinValue;
 
+        /// <summary>
+        /// The valley below has been warned (issue #584, <see cref="DamAlerts"/>): of a large release coming down
+        /// the river, and that the dam is failing (an evacuation along the path a break's wave would take). Kept
+        /// while the danger lasts, so each is said and ordered once. Saved from format 4.
+        /// </summary>
+        public bool ReleaseAlert { get; internal set; }
+        public bool FailingAlert { get; internal set; }
+
+        /// <summary>The game day a large release was last forecast for (<see cref="DamAlerts.Forecast"/>, long.MinValue: none): said once a day ahead. Saved from format 4.</summary>
+        public long ForecastDay { get; internal set; } = long.MinValue;
+
         // ---- the last step's flood
 
         /// <summary>Water standing above the full level, m³, and its height above it, metres.</summary>
@@ -425,6 +436,9 @@ namespace OpenSkylines.Core.Terrain
             w.Write(Gated);        // format 3 (issue #584)
             w.Write((byte)GateMode);
             w.Write(AheadNoticed);
+            w.Write(ReleaseAlert);   // format 4 (issue #584)
+            w.Write(FailingAlert);
+            w.Write(ForecastDay);
         }
 
         internal static DamSafety Read(BinaryReader r, int version = DamSafetyWorks.SaveFormat)
@@ -466,6 +480,13 @@ namespace OpenSkylines.Core.Terrain
                 byte mode = r.ReadByte();
                 s.GateMode = mode == (byte)DamGateMode.AheadOfFlood ? DamGateMode.AheadOfFlood : DamGateMode.RuleCurve;
                 s.AheadNoticed = r.ReadBoolean();
+            }
+
+            if (version >= 4)
+            {
+                s.ReleaseAlert = r.ReadBoolean();
+                s.FailingAlert = r.ReadBoolean();
+                s.ForecastDay = r.ReadInt64();
             }
 
             return s;
@@ -696,6 +717,68 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>The wave ends where it would be shallower than this, metres.</summary>
         public const float MinDepthM = 0.3f;
 
+        /// <summary>
+        /// The valley's path below a dam (issue #582: a real dam's irrigation canal follows it), the way a break's
+        /// wave would go: from just below the wall along the lowest neighbouring ground, away from the reservoir,
+        /// a point every <paramref name="spacingM"/> for <paramref name="lengthM"/> or to the map's edge. World X/Z.
+        /// </summary>
+        public static List<(float x, float z)> ValleyPath(Dam d, float lengthM, float spacingM, int samplesX, int samplesZ, float originX, float originZ,
+            float cellSize, Func<int, int, float> ground)
+        {
+            var points = new List<(float x, float z)>();
+            if (d == null || ground == null || samplesX < 2 || samplesZ < 2 || !(cellSize > 0)) return points;
+            int Cell(float v, float origin, int n) => Math.Max(0, Math.Min(n - 1, (int)Math.Round((v - origin) / cellSize)));
+            var wallSet = new HashSet<long>();
+            foreach ((int i, int j) in d.Wall) wallSet.Add(((long)j << 32) | (uint)i);
+            int ci = Cell(d.BedX - d.UpX * 2 * cellSize, originX, samplesX), cj = Cell(d.BedZ - d.UpZ * 2 * cellSize, originZ, samplesZ);
+            var visited = new HashSet<long> { ((long)cj << 32) | (uint)ci };
+            double along = 0, next = 0;
+            for (int steps = 0; steps < 100_000 && along <= lengthM; steps++)
+            {
+                if (along >= next)
+                {
+                    points.Add((originX + ci * cellSize, originZ + cj * cellSize));
+                    next = along + Math.Max(cellSize, spacingM);
+                }
+
+                int bi = -1, bj = -1;
+                float best = float.MaxValue;
+                for (int dj = -1; dj <= 1; dj++)
+                {
+                    for (int di = -1; di <= 1; di++)
+                    {
+                        if (di == 0 && dj == 0) continue;
+                        int ni = ci + di, nj = cj + dj;
+                        if (ni < 0 || nj < 0 || ni >= samplesX || nj >= samplesZ) continue;
+                        long key = ((long)nj << 32) | (uint)ni;
+                        if (visited.Contains(key) || wallSet.Contains(key)) continue;
+                        float x = originX + ni * cellSize - d.BedX, z = originZ + nj * cellSize - d.BedZ;
+                        if (x * d.UpX + z * d.UpZ > 0 && x * x + z * z < 1000f * 1000f) continue;   // not back into the reservoir
+                        float g = ground(ni, nj);
+                        if (g < best)
+                        {
+                            best = g;
+                            bi = ni;
+                            bj = nj;
+                        }
+                    }
+                }
+
+                if (bi < 0) break;
+                along += (bi != ci && bj != cj ? Math.Sqrt(2) : 1) * cellSize;
+                ci = bi;
+                cj = bj;
+                visited.Add(((long)cj << 32) | (uint)ci);
+                if (ci == 0 || cj == 0 || ci == samplesX - 1 || cj == samplesZ - 1)
+                {
+                    points.Add((originX + ci * cellSize, originZ + cj * cellSize));
+                    break;
+                }
+            }
+
+            return points;
+        }
+
         /// <summary>The breach's peak outflow, m³/s, for the water held and its height above the bed.</summary>
         public static double PeakOutflowM3s(DamType type, double volumeM3, double headM)
         {
@@ -850,9 +933,9 @@ namespace OpenSkylines.Core.Terrain
     /// </summary>
     public sealed class DamSafetyWorks
     {
-        const byte FormatVersion = 3;
+        const byte FormatVersion = 4;
 
-        /// <summary>The save format (<see cref="Write"/>): 2 adds each dam's last landslide wave (issue #584); 3 its spillway gates and how they are worked. Older formats read as none and ungated.</summary>
+        /// <summary>The save format (<see cref="Write"/>): 2 adds each dam's last landslide wave (issue #584); 3 its spillway gates and how they are worked; 4 the valley's release and failing alerts (<see cref="DamAlerts"/>). Older formats read as none and ungated.</summary>
         public const int SaveFormat = FormatVersion;
 
         /// <summary>A wall's condition falls this much a year, thousandths (three times as fast with inspections overdue).</summary>
@@ -1278,7 +1361,31 @@ namespace OpenSkylines.Core.Terrain
             m_ByDam.Clear();
             m_Waves.Clear();
             m_Events.Clear();
+            m_ClosedRoads.Clear();
             Revision++;
+        }
+
+        // ------------------------------------------------------------------ roads closed ahead of a flood (#584)
+
+        readonly List<(float x, float z)> m_ClosedRoads = new List<(float x, float z)>();
+
+        /// <summary>
+        /// The roads closed ahead of a dam's flood (issue #584, <see cref="DamAlerts.ClosingCircles"/>): each road
+        /// segment's middle, sorted. The lane network leaves them out until they open again. Saved from format 4.
+        /// </summary>
+        public IReadOnlyList<(float x, float z)> ClosedRoads => m_ClosedRoads;
+
+        /// <summary>Sets the roads closed (their middles, any order); returns whether that changed anything.</summary>
+        public bool SetClosedRoads(List<(float x, float z)> middles)
+        {
+            middles ??= new List<(float x, float z)>();
+            middles.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.z.CompareTo(b.z));
+            bool same = middles.Count == m_ClosedRoads.Count;
+            for (int k = 0; same && k < middles.Count; k++) same = middles[k].Equals(m_ClosedRoads[k]);
+            if (same) return false;
+            m_ClosedRoads.Clear();
+            m_ClosedRoads.AddRange(middles);
+            return true;
         }
 
         // ------------------------------------------------------------------ saving
@@ -1291,6 +1398,12 @@ namespace OpenSkylines.Core.Terrain
             foreach (DamSafety s in m_ByDam.Values) s.Write(w);
             w.Write(m_Waves.Count);
             foreach (DamBreakWave wave in m_Waves) wave.Write(w);
+            w.Write(m_ClosedRoads.Count);   // format 4 (issue #584)
+            foreach ((float x, float z) in m_ClosedRoads)
+            {
+                w.Write(x);
+                w.Write(z);
+            }
         }
 
         /// <summary>Reads what <see cref="Write"/> wrote. The dams link up again at the next <see cref="Attach"/>.</summary>
@@ -1311,8 +1424,383 @@ namespace OpenSkylines.Core.Terrain
 
             int waves = r.ReadInt32();
             for (int k = 0; k < waves; k++) m_Waves.Add(DamBreakWave.Read(r));
+            m_ClosedRoads.Clear();
+            if (version >= 4)
+            {
+                int closed = r.ReadInt32();
+                if (closed < 0 || closed > 1_000_000) throw new InvalidDataException("The roads closed ahead of a dam's flood are damaged.");
+                for (int k = 0; k < closed; k++) m_ClosedRoads.Add((r.ReadSingle(), r.ReadSingle()));
+            }
+
             Revision++;
         }
+    }
+
+    /// <summary>What a dam told the valley below (issue #584, <see cref="DamAlerts.Step"/>), for notices.</summary>
+    public enum DamAlertKind : byte
+    {
+        /// <summary>A large release is coming down the river: an alert zone along its banks.</summary>
+        Release = 1,
+
+        /// <summary>The release is back to what the river carries: the alert is lifted.</summary>
+        ReleaseOver = 2,
+
+        /// <summary>The dam is failing: the valley a break's wave would take is evacuated.</summary>
+        Failing = 3,
+
+        /// <summary>The dam held and the water is back under the crest: the evacuation is lifted.</summary>
+        FailingOver = 4,
+
+        /// <summary>Tomorrow's rain makes a large release likely: the valley is told a day ahead.</summary>
+        Forecast = 5,
+    }
+
+    public struct DamAlertEvent
+    {
+        public DamAlertKind Kind;
+        public int DamId;
+        public DamType Type;
+        public float X, Z;
+
+        /// <summary>The release expected below, m³/s, and how many times the river's mean flow it is.</summary>
+        public double FlowM3s, TimesMean;
+
+        /// <summary>How far down the valley the zone reaches, metres; its id in the evacuation (0: none ordered).</summary>
+        public float LengthM;
+        public int ZoneId;
+    }
+
+    /// <summary>
+    /// The valley below a dam warned before the water comes (issue #584):
+    /// <list type="bullet">
+    /// <item><b>Release warnings.</b> When a dam is about to let a large flow
+    /// down the river (<see cref="LargeReleaseTimesMean"/> times its mean or
+    /// more, or a flood that big coming into a reservoir that is all but full,
+    /// so it must pass it on), a notice and an alert zone along the banks below
+    /// (<see cref="ReleaseZone"/>: the first <see cref="ReleaseZoneM"/> of the
+    /// path the valley's lowest ground takes, as wide as the water over the
+    /// banks), heard by the alerts' share; lifted once the release falls under
+    /// <see cref="ReleaseClearTimesMean"/> times the mean.</item>
+    /// <item><b>Dam-break evacuation.</b> When a dam is failing (an embankment
+    /// overtopped and wearing away past <see cref="FailingErosionPermille"/>, a
+    /// concrete wall with <see cref="FailingOvertopM"/> of water over its
+    /// crest), the whole valley a break's wave would flood is evacuated
+    /// (<see cref="FailingZone"/>): everyone hears it with the dam's sirens and
+    /// warning plan, the alerts' share without. Lifted when the water is back
+    /// under the crest and the dam held, or once a break's wave has passed.</item>
+    /// </list>
+    /// Zones go through the city's evacuation (<see cref="People.EvacuationLedger"/>,
+    /// as a warning's, with ids of their own: <see cref="IsDamZone"/>). Pure and
+    /// deterministic: dams in id order; what was said is kept with each dam's
+    /// safety (<see cref="DamSafety.ReleaseAlert"/>, <see cref="DamSafety.FailingAlert"/>).
+    /// </summary>
+    public static class DamAlerts
+    {
+        /// <summary>A release this many times the river's mean flow is large: the banks below are warned.</summary>
+        public const double LargeReleaseTimesMean = 3;
+
+        /// <summary>The alert is lifted once the release falls under this many times the mean.</summary>
+        public const double ReleaseClearTimesMean = 2;
+
+        /// <summary>A reservoir at least this full (thousandths) must pass on a flood coming in: warned before it does.</summary>
+        public const int ForecastFullPermille = 970;
+
+        /// <summary>The river keeps to its banks up to about this many times its mean flow.</summary>
+        public const double BankfullTimesMean = 2;
+
+        /// <summary>An embankment worn away this far (thousandths) by water over it is failing.</summary>
+        public const double FailingErosionPermille = 250;
+
+        /// <summary>A concrete wall with this much water over its crest, metres, is failing.</summary>
+        public const double FailingOvertopM = 1;
+
+        /// <summary>A release's alert zone reaches this far down the valley, metres.</summary>
+        public const float ReleaseZoneM = 10_000f;
+
+        /// <summary>A release's zone is at least and at most this wide either side, metres.</summary>
+        public const float MinReleaseRadiusM = 100f, MaxReleaseRadiusM = 400f;
+
+        /// <summary>Evacuation source ids of the dams' zones lie at or below this (the river floods' plains are -1000 and down, warnings' own ids positive).</summary>
+        public const int ZoneIdBase = -1_000_000_000;
+
+        public static int FailingZoneId(int damId) => ZoneIdBase - 2 * damId;
+
+        public static int ReleaseZoneId(int damId) => ZoneIdBase - 2 * damId - 1;
+
+        /// <summary>Whether an evacuation's source id is one of a dam's zones.</summary>
+        public static bool IsDamZone(int sourceId) => sourceId <= ZoneIdBase;
+
+        /// <summary>The dam a zone's source id belongs to, and whether it is the release's (else the failing dam's).</summary>
+        public static int DamOf(int sourceId, out bool release)
+        {
+            long k = (long)ZoneIdBase - sourceId;
+            release = (k & 1) != 0;
+            return (int)(k >> 1);
+        }
+
+        static double MeanOf(Dam d, DamSafety s) => s != null && s.MeanM3s > 0 ? s.MeanM3s : d.StandInMeanM3s;
+
+        /// <summary>What a dam is about to let down the river, m³/s: what it lets out now, or a flood coming into a reservoir all but full.</summary>
+        public static double ExpectedReleaseM3s(Dam d)
+        {
+            if (d == null) return 0;
+            double q = Math.Max(0, d.ReleaseM3s);
+            if (d.FullPermille >= ForecastFullPermille) q = Math.Max(q, d.InflowM3s);
+            return q;
+        }
+
+        /// <summary>Whether a dam's release is large (with the alert <paramref name="standing"/>, until it falls under <see cref="ReleaseClearTimesMean"/>).</summary>
+        public static bool LargeRelease(Dam d, DamSafety s, bool standing)
+        {
+            if (d == null || s == null || !d.Built || s.Unlimited) return false;   // a weir passes the river as it comes
+            double mean = MeanOf(d, s);
+            if (!(mean > 0)) return false;
+            return ExpectedReleaseM3s(d) >= (standing ? ReleaseClearTimesMean : LargeReleaseTimesMean) * mean;
+        }
+
+        /// <summary>Whether a dam is failing: an embankment overtopped and wearing away, a concrete wall deeply overtopped.</summary>
+        public static bool Failing(Dam d, DamSafety s)
+        {
+            if (d == null || s == null || !d.Built || s.Unlimited || !(s.OvertopM > 0)) return false;
+            return d.Type == DamType.Embankment ? s.ErosionPermille >= FailingErosionPermille : s.OvertopM >= FailingOvertopM;
+        }
+
+        /// <summary>How deep a release stands over the river's banks, metres (as a break's wave at its foot: 0.35 Q^0.4 of what the banks do not hold).</summary>
+        public static double OverBankDepthM(double releaseM3s, double meanM3s)
+        {
+            double over = releaseM3s - BankfullTimesMean * Math.Max(0, meanM3s);
+            return over > 0 ? 0.35 * Math.Pow(over, 0.4) : 0;
+        }
+
+        /// <summary>A release's alert zone: circles along the first <see cref="ReleaseZoneM"/> of the valley's path below the dam (<paramref name="path"/>'s stations), as wide as the water over the banks. Null without a path.</summary>
+        public static EvacuationZoneSpec ReleaseZone(DamBreakWave path, double releaseM3s, double meanM3s)
+        {
+            if (path == null || path.Stations.Count == 0) return null;
+            float radius = (float)Math.Max(MinReleaseRadiusM, Math.Min(MaxReleaseRadiusM, 60 + 40 * OverBankDepthM(releaseM3s, meanM3s)));
+            var zone = new EvacuationZoneSpec { Reason = Translations.Mark("Dam release"), BroadcastOnly = true };
+            foreach (DamBreakStation st in path.Stations)
+            {
+                if (st.DistanceM > ReleaseZoneM) break;
+                zone.Circles.Add((st.X, st.Z, radius));
+                zone.LengthM = st.DistanceM;
+            }
+
+            return zone.Circles.Count > 0 ? zone : null;
+        }
+
+        /// <summary>A failing dam's evacuation: the whole valley its break's wave would flood (<paramref name="path"/>, planned now), each station as wide as its flood. Null without a path.</summary>
+        public static EvacuationZoneSpec FailingZone(DamBreakWave path, float cellSize, bool warningPlan)
+        {
+            if (path == null || path.Stations.Count == 0) return null;
+            var zone = new EvacuationZoneSpec { Reason = Translations.Mark("Dam failing"), BroadcastOnly = !warningPlan };
+            foreach (DamBreakStation st in path.Stations)
+            {
+                zone.Circles.Add((st.X, st.Z, Math.Max(100f, st.Radius * cellSize)));
+                zone.LengthM = st.DistanceM;
+            }
+
+            return zone;
+        }
+
+        /// <summary>
+        /// One look at every dam (after the safety's step): orders the zones newly needed
+        /// (<paramref name="order"/> gets the zone and its source id, returns the zone's id or -1; null with no
+        /// evacuation), and returns what to say. <paramref name="path"/> plans the valley's path below a dam (the
+        /// map of what a break would flood); <paramref name="cellSize"/> is its grid's. Zones no longer needed are
+        /// for <see cref="StillNeeded"/>.
+        /// </summary>
+        public static List<DamAlertEvent> Step(DamWorks works, Func<Dam, DamBreakWave> path, float cellSize, Func<EvacuationZoneSpec, int, int> order)
+        {
+            var events = new List<DamAlertEvent>();
+            if (works == null) return events;
+            foreach (Dam d in works.Dams)
+            {
+                DamSafety s = d.Safety;
+                if (s == null) continue;
+
+                bool failing = Failing(d, s);
+                if (failing && !s.FailingAlert)
+                {
+                    s.FailingAlert = true;
+                    EvacuationZoneSpec zone = path != null ? FailingZone(path(d), cellSize, s.WarningPlan) : null;
+                    int id = zone != null && order != null ? order(zone, FailingZoneId(d.Id)) : -1;
+                    events.Add(new DamAlertEvent { Kind = DamAlertKind.Failing, DamId = d.Id, Type = d.Type, X = d.BedX, Z = d.BedZ, LengthM = zone?.LengthM ?? 0, ZoneId = Math.Max(0, id) });
+                }
+                else if (!failing && s.FailingAlert && !(s.OvertopM > 0))
+                {
+                    s.FailingAlert = false;   // it held: the water is back under the crest
+                    events.Add(new DamAlertEvent { Kind = DamAlertKind.FailingOver, DamId = d.Id, Type = d.Type, X = d.BedX, Z = d.BedZ });
+                }
+
+                bool large = LargeRelease(d, s, s.ReleaseAlert);
+                double q = ExpectedReleaseM3s(d), mean = MeanOf(d, s);
+                if (large && !s.ReleaseAlert)
+                {
+                    s.ReleaseAlert = true;
+                    EvacuationZoneSpec zone = path != null ? ReleaseZone(path(d), q, mean) : null;
+                    int id = zone != null && order != null ? order(zone, ReleaseZoneId(d.Id)) : -1;
+                    events.Add(new DamAlertEvent
+                    {
+                        Kind = DamAlertKind.Release, DamId = d.Id, Type = d.Type, X = d.BedX, Z = d.BedZ, FlowM3s = q, TimesMean = mean > 0 ? q / mean : 0,
+                        LengthM = zone?.LengthM ?? 0, ZoneId = Math.Max(0, id),
+                    });
+                }
+                else if (!large && s.ReleaseAlert)
+                {
+                    s.ReleaseAlert = false;
+                    events.Add(new DamAlertEvent { Kind = DamAlertKind.ReleaseOver, DamId = d.Id, Type = d.Type, X = d.BedX, Z = d.BedZ, FlowM3s = q });
+                }
+            }
+
+            return events;
+        }
+
+        // ---------------- a release forecast a day ahead
+
+        /// <summary>The share of the rain that runs off to the river: on dry ground, and on soaked ground.</summary>
+        public const double RunoffDry = 0.25, RunoffWet = 0.6;
+
+        /// <summary>A catchment's runoff in a year when none is known, metres: its area is the mean flow over this.</summary>
+        public const double StandInRunoffM = 0.3;
+
+        /// <summary>
+        /// The flood a day's rain of <paramref name="rainMm"/> would bring to a dam, m³/s at its peak: the river's
+        /// mean, plus what runs off the catchment (a share from <see cref="RunoffDry"/> on dry ground to
+        /// <see cref="RunoffWet"/> on soaked, <paramref name="wetness"/> 0 to 1) coming down as a flood over about a
+        /// day, its peak twice the day's average (a triangle). Without the catchment's size, the area whose
+        /// <see cref="StandInRunoffM"/> a year makes the mean flow.
+        /// </summary>
+        public static double ForecastPeakM3s(double meanM3s, double catchmentM2, double rainMm, double wetness)
+        {
+            if (!(meanM3s >= 0) || !(rainMm > 0)) return Math.Max(0, meanM3s);
+            double area = catchmentM2 > 0 ? catchmentM2 : meanM3s * 365.25 * 86_400 / StandInRunoffM;
+            double share = RunoffDry + (RunoffWet - RunoffDry) * Math.Max(0, Math.Min(1, wetness));
+            return meanM3s + 2 * share * rainMm / 1000 * area / 86_400;
+        }
+
+        /// <summary>
+        /// Whether a flood peaking at <paramref name="peakM3s"/> would make dam <paramref name="d"/> let
+        /// <see cref="LargeReleaseTimesMean"/> times its mean or more down the river: its gates open ahead of such a
+        /// flood, or the flood's water above the mean (about a day of it at half the peak's excess) is more than the
+        /// room left in the reservoir, so it must pass it on.
+        /// </summary>
+        public static bool ReleaseLikely(Dam d, DamSafety s, double peakM3s)
+        {
+            if (d == null || s == null || !d.Built || s.Unlimited) return false;
+            double mean = MeanOf(d, s);
+            if (!(mean > 0) || peakM3s < LargeReleaseTimesMean * mean) return false;
+            if (s.Gated && s.GateMode == DamGateMode.AheadOfFlood) return true;
+            double floodM3 = (peakM3s - mean) * 86_400;   // a triangle two days long at its base: half the excess for two days
+            double room = Math.Max(0, d.FullVolumeM3 - d.VolumeM3);
+            return floodM3 > room;
+        }
+
+        /// <summary>
+        /// Tomorrow's weather forecast (<paramref name="rainMm"/> of rain on game day <paramref name="day"/>, the
+        /// ground's <paramref name="wetness"/>): each dam that would have to let a large release down the river
+        /// tells the valley a day ahead, once for that day (<see cref="DamSafety.ForecastDay"/>). Not while its
+        /// release alert already stands.
+        /// </summary>
+        public static List<DamAlertEvent> Forecast(DamWorks works, long day, double rainMm, double wetness)
+        {
+            var events = new List<DamAlertEvent>();
+            if (works == null || !(rainMm > 0)) return events;
+            foreach (Dam d in works.Dams)
+            {
+                DamSafety s = d.Safety;
+                if (s == null || s.ReleaseAlert || s.ForecastDay >= day) continue;
+                double mean = MeanOf(d, s);
+                double peak = ForecastPeakM3s(mean, s.CatchmentM2, rainMm, wetness);
+                if (!ReleaseLikely(d, s, peak)) continue;
+                s.ForecastDay = day;
+                events.Add(new DamAlertEvent
+                {
+                    Kind = DamAlertKind.Forecast, DamId = d.Id, Type = d.Type, X = d.BedX, Z = d.BedZ, FlowM3s = peak, TimesMean = mean > 0 ? peak / mean : 0,
+                });
+            }
+
+            return events;
+        }
+
+        // ---------------- roads closed ahead of the water
+
+        /// <summary>A road is closed this long before a break's wave reaches it, seconds (and on a failing dam, the stretch the wave would reach in that time).</summary>
+        public const double CloseAheadS = 1_800;
+
+        /// <summary>
+        /// Where roads are closed now ahead of a dam's flood (issue #584): along a failing dam's valley, the
+        /// stations a break's wave would reach within <see cref="CloseAheadS"/> (<paramref name="path"/>); along a
+        /// wave going down the valley, each station from <see cref="CloseAheadS"/> before the wave arrives until
+        /// its water has gone again. Circles (x, z, radius), in dam and station order.
+        /// </summary>
+        public static List<(float x, float z, float radiusM)> ClosingCircles(DamWorks works, IReadOnlyList<DamBreakWave> waves, Func<Dam, DamBreakWave> path,
+            float cellSize, long nowMs)
+        {
+            var circles = new List<(float x, float z, float radiusM)>();
+            if (works != null && path != null)
+            {
+                foreach (Dam d in works.Dams)
+                {
+                    if (d.Safety == null || !d.Safety.FailingAlert) continue;
+                    DamBreakWave p = path(d);
+                    if (p == null) continue;
+                    foreach (DamBreakStation st in p.Stations)
+                    {
+                        if (st.ArrivalS > CloseAheadS) break;
+                        circles.Add((st.X, st.Z, Math.Max(100f, st.Radius * cellSize)));
+                    }
+                }
+            }
+
+            if (waves != null)
+            {
+                foreach (DamBreakWave w in waves)
+                {
+                    double elapsed = (nowMs - w.StartMs) / 1000d;
+                    foreach (DamBreakStation st in w.Stations)
+                    {
+                        if (st.ArrivalS - elapsed > CloseAheadS) continue;                 // not yet: further down
+                        if (elapsed > st.ArrivalS && w.ShareAt(st, nowMs) <= 0) continue;  // the water has gone
+                        circles.Add((st.X, st.Z, Math.Max(100f, st.Radius * cellSize)));
+                    }
+                }
+            }
+
+            return circles;
+        }
+
+        /// <summary>
+        /// Whether a dam's zone (by its source id) is still needed: a release's while its alert stands; a failing
+        /// dam's while its alert stands or, once it broke, while its wave is still going down the valley.
+        /// </summary>
+        public static bool StillNeeded(int sourceId, DamWorks works, IReadOnlyList<DamBreakWave> waves)
+        {
+            if (!IsDamZone(sourceId)) return true;
+            int damId = DamOf(sourceId, out bool release);
+            DamSafety s = works?.Get(damId)?.Safety;
+            if (release) return s != null && s.ReleaseAlert;
+            if (s != null && s.FailingAlert) return true;
+            if (waves != null)
+            {
+                foreach (DamBreakWave w in waves)
+                {
+                    if (w.DamId == damId) return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>An evacuation zone a dam asks for (issue #584): circles on the map, why, and whether only the alerts' share hears it (no sirens).</summary>
+    public sealed class EvacuationZoneSpec
+    {
+        public string Reason = string.Empty;
+        public readonly List<(float x, float z, float radiusM)> Circles = new List<(float, float, float)>();
+        public bool BroadcastOnly;
+
+        /// <summary>How far down the valley it reaches, metres.</summary>
+        public float LengthM;
     }
 
     /// <summary>A dam's safety in words (issue #401), for the dam tool's hover and the console. Translated.</summary>

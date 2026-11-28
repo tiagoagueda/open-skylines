@@ -137,6 +137,21 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void APadCutDeepIntoItsPlotIsLevelToTheWallAtItsEdge()
+        {
+            const float level = 20f;
+            // Walled (#571): the cut is level across the plot instead of battered, still no deeper than MaxCut; the fill keeps its batters.
+            Assert.That(SlopedSite.PadHeight(23f, level, 3f, true, true), Is.EqualTo(20f));
+            Assert.That(SlopedSite.PadHeight(25f, level, 6f, true, true), Is.EqualTo(25f - SlopedSite.MaxCut));
+            Assert.That(SlopedSite.PadHeight(17f, level, 3f, true, true), Is.EqualTo(SlopedSite.PadHeight(17f, level, 3f, true)));
+            Assert.That(SlopedSite.PadHeight(23f, level, 3f, false, true), Is.EqualTo(23f), "outside the plot nothing changes");
+
+            Assert.That(SlopedSite.WallsFor(SlopeSurvey.Level(20f, 10f, 10f), 20f), Is.False, "level ground needs no wall");
+            var hill = new SlopeSurvey(22f, 22f, 20f, 20f, 21f, 10f, 10f);
+            Assert.That(SlopedSite.WallsFor(hill, SlopedSite.GroundLevel(hill)), Is.True, "two metres up the hill behind the floor");
+        }
+
+        [Test]
         public void EarthworksAddDaysAndCostByTheGround()
         {
             Assert.That(SlopedSite.EarthworksDays(0), Is.EqualTo(0));

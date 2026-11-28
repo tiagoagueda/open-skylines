@@ -103,6 +103,9 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         public TurnMask Turns;
 
+        /// <summary>Lane changes it forbids, sides as its drivers see them (issue #566, OSM's change:lanes).</summary>
+        public LaneChangeBan Change;
+
         /// <summary>Parking lanes: the road's bay layout and reservations.</summary>
         public OpenSkylines.Core.Transport.KerbParking Kerb;
 

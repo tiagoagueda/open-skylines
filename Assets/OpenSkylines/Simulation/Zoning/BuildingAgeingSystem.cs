@@ -93,6 +93,7 @@ namespace OpenSkylines.Simulation.Zoning
             int year = GameCalendar.YearOf(clock.CalendarMs);
             Random random = SimRandom.ForTick(clock.WorldSeed, Stream, clock.Tick);
             Core.Terrain.Layers.NumberLayer landValue = LandValueSession.Layer(em);
+            Transport.PortSession.Refresh(em); // the jetties' and tank farms' safety distances as placed now (#428)
             bool changed = false;
             foreach (int i in order)
             {
@@ -119,6 +120,8 @@ namespace OpenSkylines.Simulation.Zoning
                     // and the municipality's renovation grant (issue #312).
                     IncentivePermille = IncentivePermille * BuildingOwners.RenovationPermille(em, e, b) / 1000 * BuildingOwners.RenovationGrantPermille(em, e) / 1000,
                     Abandoned = condition.Abandoned,
+                    // Homes and shops inside a tanker terminal's safety distance wear out unrenovated (issue #428).
+                    InSafetyZone = Transport.TankerSession.InSafetyZone(b),
                 };
 
                 AgeingOutcome outcome = BuildingAgeing.Step(weighed, roll, out int after, out bool abandoned);

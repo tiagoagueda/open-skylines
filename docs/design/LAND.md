@@ -249,7 +249,10 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   month, in persistent-id order with a seeded stream of its own, each one
   wears: 2 thousandths a month (about 2.4 % a year), 1 more per 40 years of
   age (at most 2), 2 more when less than half of it is in use, 1 more on
-  blighted land (land value below 700). Buildings found without one (just
+  blighted land (land value below 700), 6 more for homes and shops inside a
+  tanker jetty's or tank farm's safety distance, which are never renovated
+  or brought back either (issue #428, see "Tankers and their terminals" in
+  [TRANSIT.md](../TRANSIT.md)). Buildings found without one (just
   finished, or from older saves) start as new less the wear of their years,
   never below 400 (800 when the age is unknown). Below 600 a building is
   **worn**, and its owner may **renovate** it when that pays (land value at

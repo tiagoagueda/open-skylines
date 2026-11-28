@@ -299,11 +299,13 @@ namespace OpenSkylines.Simulation.Zoning
             // Foundations and basements by geology (issue #232, Core.Geology.Groundworks): the ground under the footprint,
             // read before the pad changes it, times the works below ground and may put a developer off.
             Core.Geology.GroundColumn column = Core.Geology.MapGeology.Current?.ColumnAt(building.Footprint.Centre.x, building.Footprint.Centre.y);
+            bool padWalls = false;   // a pad cut deep into the hill is held by retaining walls at the plot's edge (#571)
             if (map != null)
             {
                 SlopeSurvey ground = Survey(map, building.Footprint);
                 if (!SlopedSite.Fits(ground, SlopedSite.MaxSlope((int)building.MainUse))) return Entity.Null;
                 building.GroundLevel = SlopedSite.GroundLevel(ground);
+                padWalls = SlopedSite.WallsFor(ground, building.GroundLevel);
             }
             else building.GroundLevel = 0f;
 
@@ -326,7 +328,7 @@ namespace OpenSkylines.Simulation.Zoning
             int padDig = 10_000;
             if (column != null)
             {
-                double padVolume = map != null ? Terraformer.GradePad(map, plot.Area, building.Footprint, building.GroundLevel, TerraformContext.Game, apply: false).Volume : 0.0;
+                double padVolume = map != null ? Terraformer.GradePad(map, plot.Area, building.Footprint, building.GroundLevel, TerraformContext.Game, apply: false, walls: padWalls).Volume : 0.0;
                 Core.Geology.BuildingGroundworks works = Core.Geology.Groundworks.For(column, building.Height, building.BasementLevels, building.BasementDepth,
                     building.FloorArea + building.BasementArea, padVolume, ZoneCatalog.Construction.DaysPerBasementLevel);
                 int goAhead = Core.Geology.Groundworks.GoAheadBp(works.CostFactorBp);
@@ -337,7 +339,9 @@ namespace OpenSkylines.Simulation.Zoning
 
             if (map != null)
             {
-                TerraformResult pad = Terraformer.GradePad(map, plot.Area, building.Footprint, building.GroundLevel, TerraformContext.Game);
+                // The pad's retaining walls, from the ground before it is graded: a developer's, saved and drawn with the waterworks (#571).
+                if (padWalls) OpenSkylines.Simulation.Utilities.WaterworksSession.PadWalls(PadWallEdges(map, plot.Area, building.Footprint, building.GroundLevel), clock.CalendarMs, true);
+                TerraformResult pad = Terraformer.GradePad(map, plot.Area, building.Footprint, building.GroundLevel, TerraformContext.Game, walls: padWalls);
                 building.BuildDays += SlopedSite.EarthworksDays(pad.Volume, padDig);
             }
 
@@ -454,6 +458,53 @@ namespace OpenSkylines.Simulation.Zoning
             float high = map.HeightAt(area.Centre);
             foreach (float2 c in corners) high = math.max(high, map.HeightAt(c));
             return high;
+        }
+
+        /// <summary>Metres between the points a pad's walls are worked out at along the plot's edges (#571).</summary>
+        const float PadWallStep = 2f;
+
+        /// <summary>
+        /// The plot's back and side edges (not the street's) for a pad cut with
+        /// walls (issue #571): along each, the pad's graded height just inside
+        /// and the ground just outside, from the ground as it is now (before the
+        /// pad is graded), with which side of the line the outside is.
+        /// </summary>
+        static List<(float[] xs, float[] zs, float[] inner, float[] outer, bool outerLeft)> PadWallEdges(TerrainMap map, in Rect2 plot, in Rect2 footprint, float level)
+        {
+            var edges = new List<(float[], float[], float[], float[], bool)>();
+            System.Span<float2> c = stackalloc float2[4];
+            plot.Corners(c);
+            // Back (outside: behind the plot), right, left; corners back left, back right, front right, front left.
+            (float2 a, float2 b, float2 outward)[] sides =
+            {
+                (c[0], c[1], -plot.Forward),
+                (c[1], c[2], plot.Right),
+                (c[3], c[0], -plot.Right),
+            };
+
+            foreach ((float2 a, float2 b, float2 outward) in sides)
+            {
+                float length = math.distance(a, b);
+                int n = math.max(2, (int)math.ceil(length / PadWallStep) + 1);
+                var xs = new float[n];
+                var zs = new float[n];
+                var inner = new float[n];
+                var outer = new float[n];
+                for (int k = 0; k < n; k++)
+                {
+                    float2 p = math.lerp(a, b, k / (float)(n - 1));
+                    float2 inside = p - outward * 0.5f;
+                    xs[k] = p.x;
+                    zs[k] = p.y;
+                    inner[k] = Terraformer.PadHeight(plot, footprint, level, inside, map.HeightAt(inside), walls: true);
+                    outer[k] = map.HeightAt(p + outward * 0.5f);
+                }
+
+                float2 d = b - a;
+                edges.Add((xs, zs, inner, outer, math.dot(new float2(-d.y, d.x), outward) > 0f));
+            }
+
+            return edges;
         }
 
         public static SlopeSurvey Survey(TerrainMap map, in Rect2 footprint)

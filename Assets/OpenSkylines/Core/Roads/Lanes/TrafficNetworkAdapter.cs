@@ -152,6 +152,12 @@ namespace OpenSkylines.Core.Roads.Lanes
                     builder.SetHeavySpeedLimit(trafficLane[i], lane.HeavySpeedLimit * SurfaceInfo.Of(lane.Surface).SpeedFactor);
                 }
 
+                // Solid lines on one side or both (OSM's change:lanes, issue #566).
+                if (lane.Change != LaneChangeBan.None && (kind == LaneKind.Driving || kind == LaneKind.Bus))
+                {
+                    builder.SetChangeBan(trafficLane[i], lane.Change);
+                }
+
                 // In a road tunnel drivers keep to their lane (solid lines) and keep further apart.
                 if (lane.Tunnel && (kind == LaneKind.Driving || kind == LaneKind.Bus || kind == LaneKind.Bike))
                 {

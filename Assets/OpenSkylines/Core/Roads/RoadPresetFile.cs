@@ -5,6 +5,7 @@ using System.Text;
 using OpenSkylines.Core.Modding;
 using OpenSkylines.Core.Rail;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Transport;
 
 namespace OpenSkylines.Core.Roads
 {
@@ -16,12 +17,16 @@ namespace OpenSkylines.Core.Roads
         public readonly float Width;
         public readonly Surface? Surface;
 
-        public PresetLane(LaneType type, LaneDirection direction, float width, Surface? surface)
+        /// <summary>Movements marked on the lane at the junction it leads into; None for no marking (every movement the junction offers).</summary>
+        public readonly TurnMask Turns;
+
+        public PresetLane(LaneType type, LaneDirection direction, float width, Surface? surface, TurnMask turns = TurnMask.None)
         {
             Type = type;
             Direction = direction;
             Width = width;
             Surface = surface;
+            Turns = turns;
         }
     }
 
@@ -50,6 +55,9 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>Gauge of its tram track in millimetres; 0 for standard gauge.</summary>
         public int TrackGaugeMm;
+
+        /// <summary>How the bays of its parking strips are laid out and reserved (the default: parallel, none reserved).</summary>
+        public KerbParking Kerb;
     }
 
     /// <summary>
@@ -62,9 +70,13 @@ namespace OpenSkylines.Core.Roads
     /// name = "Boulevard"
     /// class = "arterial"          # local, collector, arterial, rural, motorway, footway, trunk
     /// speed = 50                  # km/h
-    /// lanes = ["sidewalk both 4 calcada", "driving backward 3.5", "median both 2", "driving forward 3.5", "sidewalk both 4 calcada"]
+    /// lanes = ["sidewalk both 4 calcada", "parking backward 4.8", "driving backward 3.5", "median both 2",
+    ///          "driving forward 3.5 turns=left+straight", "driving forward 3.5 turns=right", "sidewalk both 4 calcada"]
     /// supplements = ["water", "trees"]   # optional, switched on in order
     /// overhead = ["trolleybus"]          # optional
+    /// parking = "angled"                 # optional: bay layout of every parking strip
+    /// bays = ["disabled 2", "ev-charging 1"]  # optional: reserved bays per 100 m of kerb
+    /// charger = "dc-fast"                # optional, with ev-charging bays
     ///
     /// ["someone.rail.heritage"]
     /// network = "rail"
@@ -164,26 +176,227 @@ namespace OpenSkylines.Core.Roads
                 preset.Overhead.Add(wire);
             }
 
+            preset.Kerb = ReadKerb(table, preset);
             return preset;
+        }
+
+        /// <summary>
+        /// The kerb parking keys: <c>parking</c> (bay layout), <c>bays</c>
+        /// ("&lt;use&gt; &lt;per 100 m&gt;") and <c>charger</c>. They apply to every
+        /// parking strip, so a preset that gives them needs one, in its lanes
+        /// or from the "parking" supplement; a strip given in its lanes must be
+        /// as deep as the layout needs.
+        /// </summary>
+        static KerbParking ReadKerb(Dictionary<string, object> table, RoadPresetData preset)
+        {
+            var kerb = default(KerbParking);
+            string layout = Text(table, "parking", false);
+            List<string> bays = List(table, "bays", false);
+            string charger = Text(table, "charger", false);
+            if (layout == null && bays.Count == 0 && charger == null)
+            {
+                return kerb;
+            }
+
+            bool strip = preset.Supplements.Contains("parking");
+            foreach (PresetLane lane in preset.Lanes)
+            {
+                strip |= lane.Type == LaneType.Parking;
+            }
+
+            if (!strip)
+            {
+                throw new FormatException("kerb parking (parking, bays, charger) needs a parking strip in lanes or the \"parking\" supplement");
+            }
+
+            if (layout != null)
+            {
+                kerb.Layout = Word<ParkingLayout>(layout, "parking");
+            }
+
+            float depth = KerbParking.StripWidth(kerb.Layout);
+            foreach (PresetLane lane in preset.Lanes)
+            {
+                if (lane.Type == LaneType.Parking && lane.Width < depth - 1e-3f)
+                {
+                    throw new FormatException(
+                        $"a parking strip {lane.Width.ToString("0.##", CultureInfo.InvariantCulture)} m deep is too shallow for {Kebab(kerb.Layout.ToString())} bays " +
+                        $"({depth.ToString("0.##", CultureInfo.InvariantCulture)} m)");
+                }
+            }
+
+            if (bays.Count > KerbParking.Reserved.Length)
+            {
+                throw new FormatException($"\"bays\" lists at most {KerbParking.Reserved.Length} uses");
+            }
+
+            foreach (string bay in bays)
+            {
+                string[] parts = Split(bay);
+                if (parts.Length != 2)
+                {
+                    throw new FormatException($"bays \"{bay}\" should read \"<use> <bays per 100 m>\"");
+                }
+
+                BayUse use = Word<BayUse>(parts[0], "bay use");
+                if (use == BayUse.General)
+                {
+                    throw new FormatException("general bays are what the reserved ones leave; list only reserved uses");
+                }
+
+                if (kerb.PerHundred(use) > 0)
+                {
+                    throw new FormatException($"bays '{parts[0]}' is listed twice");
+                }
+
+                if (!int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int perHundred)
+                    || perHundred < 1 || perHundred > KerbParking.MaxPerHundred)
+                {
+                    throw new FormatException($"bays \"{bay}\" should give 1 to {KerbParking.MaxPerHundred} bays per 100 m");
+                }
+
+                kerb = kerb.With(use, perHundred);
+            }
+
+            if (charger != null)
+            {
+                if (kerb.EvCharging == 0)
+                {
+                    throw new FormatException("\"charger\" needs ev-charging bays");
+                }
+
+                kerb.Charger = Word<ChargerKind>(charger, "charger");
+            }
+
+            return kerb;
         }
 
         /// <summary>The words <c>overhead</c> takes.</summary>
         public static readonly string[] OverheadWords = { "trolleybus", "tram", "rail", "third-rail" };
 
-        /// <summary>Reads "driving forward 3.5" or "sidewalk both 4 calcada": type, direction, width in metres, optional surface.</summary>
+        /// <summary>
+        /// Reads "driving forward 3.5", "sidewalk both 4 calcada" or "driving
+        /// forward 3.25 setts turns=left+straight": type, direction, width in
+        /// metres, then an optional surface and optional turn markings.
+        /// </summary>
         public static PresetLane ReadLane(string text)
         {
             string[] parts = Split(text);
-            if (parts.Length < 3 || parts.Length > 4)
+            if (parts.Length < 3 || parts.Length > 5)
             {
-                throw new FormatException($"lane \"{text}\" should read \"<type> <direction> <width> [surface]\"");
+                throw new FormatException($"lane \"{text}\" should read \"<type> <direction> <width> [surface] [turns=<turn>+<turn>...]\"");
             }
 
-            return new PresetLane(
-                Word<LaneType>(parts[0], "lane type"),
-                Word<LaneDirection>(parts[1], "direction"),
-                Width(parts[2], text),
-                parts.Length == 4 ? Word<Surface>(parts[3], "surface") : (Surface?)null);
+            LaneType type = Word<LaneType>(parts[0], "lane type");
+            LaneDirection direction = Word<LaneDirection>(parts[1], "direction");
+            float width = Width(parts[2], text);
+            Surface? surface = null;
+            TurnMask turns = TurnMask.None;
+            bool turnsGiven = false;
+            for (int i = 3; i < parts.Length; i++)
+            {
+                if (parts[i].StartsWith(TurnsPrefix, StringComparison.Ordinal))
+                {
+                    if (turnsGiven)
+                    {
+                        throw new FormatException($"lane \"{text}\" gives turns twice");
+                    }
+
+                    turnsGiven = true;
+                    turns = ReadTurns(parts[i].Substring(TurnsPrefix.Length), text);
+                }
+                else if (surface != null || turnsGiven)
+                {
+                    throw new FormatException($"lane \"{text}\" should read \"<type> <direction> <width> [surface] [turns=<turn>+<turn>...]\"");
+                }
+                else
+                {
+                    surface = Word<Surface>(parts[i], "surface");
+                }
+            }
+
+            if (turnsGiven)
+            {
+                if (!LaneStripChoices.HasTurns(type))
+                {
+                    throw new FormatException($"lane \"{text}\": only driving, bus and biking lanes take turn markings");
+                }
+
+                if (direction == LaneDirection.Both)
+                {
+                    throw new FormatException($"lane \"{text}\": turn markings need a lane that runs one way");
+                }
+            }
+
+            return new PresetLane(type, direction, width, surface, turns);
+        }
+
+        const string TurnsPrefix = "turns=";
+
+        /// <summary>Reads "left+straight": turn words joined by '+', each at most once.</summary>
+        static TurnMask ReadTurns(string words, string text)
+        {
+            var turns = TurnMask.None;
+            string[] parts = words.Split('+');
+            if (parts.Length > LaneStripChoices.Turns.Length)
+            {
+                throw new FormatException($"lane \"{text}\" lists more turns than there are ({TurnWordList()})");
+            }
+
+            foreach (string word in parts)
+            {
+                TurnMask turn = TurnMask.None;
+                foreach (TurnMask known in LaneStripChoices.Turns)
+                {
+                    if (string.Equals(TurnWord(known), word, StringComparison.Ordinal))
+                    {
+                        turn = known;
+                    }
+                }
+
+                if (turn == TurnMask.None)
+                {
+                    throw new FormatException($"turn '{word}' in \"{text}\" is not one of {TurnWordList()}");
+                }
+
+                if ((turns & turn) != 0)
+                {
+                    throw new FormatException($"turn '{word}' in \"{text}\" is given twice");
+                }
+
+                turns |= turn;
+            }
+
+            return turns;
+        }
+
+        /// <summary>A single turn's word: "u-turn", "left", "slight-left", "straight", "slight-right", "right".</summary>
+        public static string TurnWord(TurnMask turn) => Kebab(turn.ToString());
+
+        static string TurnWordList()
+        {
+            var words = new List<string>();
+            foreach (TurnMask turn in LaneStripChoices.Turns)
+            {
+                words.Add(TurnWord(turn));
+            }
+
+            return string.Join(", ", words);
+        }
+
+        /// <summary>"left+straight" for a lane's turn markings (in the lane editor's order, u-turn to right); empty for none.</summary>
+        public static string TurnWords(TurnMask turns)
+        {
+            var words = new List<string>();
+            foreach (TurnMask turn in LaneStripChoices.Turns)
+            {
+                if ((turns & turn) != 0)
+                {
+                    words.Add(TurnWord(turn));
+                }
+            }
+
+            return string.Join("+", words);
         }
 
         static RailCrossSection ReadRail(string id, Dictionary<string, object> table)
@@ -253,6 +466,171 @@ namespace OpenSkylines.Core.Roads
             int second = gauges.Length == 2 ? int.Parse(gauges[1], CultureInfo.InvariantCulture) : 0;
             return new RailStrip(RailStripType.Track, Width(parts[3], text),
                 Word<TrackDirection>(parts[1], "direction"), Word<TrackRole>(parts[2], "track role"), gauge, second);
+        }
+
+        /// <summary>
+        /// A preset file holding these presets, roads then railways, that
+        /// <see cref="Parse"/> reads back to the same presets: what a tool or a
+        /// player's exported road writes. Keys at their defaults are left out.
+        /// </summary>
+        public static string Write(IEnumerable<RoadPresetData> roads, IEnumerable<RailCrossSection> rails = null)
+        {
+            var sb = new StringBuilder();
+            foreach (RoadPresetData road in roads ?? Array.Empty<RoadPresetData>())
+            {
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append("[").Append(Quote(road.Id)).Append("]\n");
+                sb.Append("name = ").Append(Quote(road.Name ?? road.Id)).Append('\n');
+                sb.Append("class = ").Append(Quote(Kebab(road.Class.ToString()))).Append('\n');
+                sb.Append("speed = ").Append(KmhText(road.SpeedLimit)).Append('\n');
+                if (road.TrackGaugeMm != 0)
+                {
+                    sb.Append("gauge = ").Append(road.TrackGaugeMm.ToString(CultureInfo.InvariantCulture)).Append('\n');
+                }
+
+                var lanes = new List<string>();
+                foreach (PresetLane lane in road.Lanes)
+                {
+                    lanes.Add(WriteLane(lane));
+                }
+
+                AppendList(sb, "lanes", lanes, true);
+                AppendList(sb, "supplements", road.Supplements, false);
+                AppendList(sb, "overhead", road.Overhead, false);
+                KerbParking kerb = road.Kerb;
+                if (kerb.Layout != ParkingLayout.Parallel)
+                {
+                    sb.Append("parking = ").Append(Quote(Kebab(kerb.Layout.ToString()))).Append('\n');
+                }
+
+                var bays = new List<string>();
+                foreach (BayUse use in KerbParking.Reserved)
+                {
+                    if (kerb.PerHundred(use) > 0)
+                    {
+                        bays.Add($"{Kebab(use.ToString())} {kerb.PerHundred(use).ToString(CultureInfo.InvariantCulture)}");
+                    }
+                }
+
+                AppendList(sb, "bays", bays, false);
+                if (kerb.EvCharging > 0 && kerb.Charger != default(ChargerKind))
+                {
+                    sb.Append("charger = ").Append(Quote(Kebab(kerb.Charger.ToString()))).Append('\n');
+                }
+            }
+
+            foreach (RailCrossSection rail in rails ?? Array.Empty<RailCrossSection>())
+            {
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append("[").Append(Quote(rail.Id)).Append("]\n");
+                sb.Append("network = \"rail\"\n");
+                sb.Append("name = ").Append(Quote(rail.Name ?? rail.Id)).Append('\n');
+                sb.Append("kind = ").Append(Quote(rail.Kind.IdPart())).Append('\n');
+                sb.Append("electrification = ").Append(Quote(rail.Electrification.IdPart())).Append('\n');
+                if (!rail.Power.IsNone)
+                {
+                    sb.Append("power = ").Append(Quote(rail.Power.ToString())).Append('\n');
+                }
+
+                sb.Append("speed = ").Append(KmhText(rail.SpeedLimit)).Append('\n');
+                if (rail.Clearance > 0f)
+                {
+                    sb.Append("clearance = ").Append(Metres(rail.Clearance)).Append('\n');
+                }
+
+                var strips = new List<string>();
+                foreach (RailStrip strip in rail.Strips)
+                {
+                    strips.Add(WriteStrip(strip));
+                }
+
+                AppendList(sb, "strips", strips, true);
+            }
+
+            return sb.ToString();
+        }
+
+        /// <summary>A lane as <see cref="ReadLane"/> reads it: "driving forward 3.25 setts turns=left+straight".</summary>
+        public static string WriteLane(PresetLane lane)
+        {
+            string text = $"{Kebab(lane.Type.ToString())} {Kebab(lane.Direction.ToString())} {Metres(lane.Width)}";
+            if (lane.Surface.HasValue)
+            {
+                text += " " + Kebab(lane.Surface.Value.ToString());
+            }
+
+            if (lane.Turns != TurnMask.None)
+            {
+                text += " " + TurnsPrefix + TurnWords(lane.Turns);
+            }
+
+            return text;
+        }
+
+        /// <summary>A strip as <see cref="ReadStrip"/> reads it: "cess 3" or "track both main 4 1668+1435".</summary>
+        public static string WriteStrip(RailStrip strip)
+        {
+            if (!strip.IsTrack)
+            {
+                return $"{Kebab(strip.Type.ToString())} {Metres(strip.Width)}";
+            }
+
+            string gauge = strip.GaugeMm.ToString(CultureInfo.InvariantCulture);
+            if (strip.SecondGaugeMm > 0)
+            {
+                gauge += "+" + strip.SecondGaugeMm.ToString(CultureInfo.InvariantCulture);
+            }
+
+            return $"track {Kebab(strip.Direction.ToString())} {Kebab(strip.Role.ToString())} {Metres(strip.Width)} {gauge}";
+        }
+
+        static void AppendList(StringBuilder sb, string key, List<string> items, bool always)
+        {
+            if (items.Count == 0 && !always)
+            {
+                return;
+            }
+
+            sb.Append(key).Append(" = [");
+            if (items.Count > 0)
+            {
+                sb.Append('\n');
+                foreach (string item in items)
+                {
+                    sb.Append("  ").Append(Quote(item)).Append(",\n");
+                }
+            }
+
+            sb.Append("]\n");
+        }
+
+        /// <summary>A speed in metres per second as the km/h the file gives, to the thousandth.</summary>
+        static string KmhText(float metresPerSecond) =>
+            Math.Round(metresPerSecond * 3.6, 3).ToString("0.###", CultureInfo.InvariantCulture);
+
+        /// <summary>Metres, written so they read back to the same float.</summary>
+        static string Metres(float metres) => metres.ToString("R", CultureInfo.InvariantCulture);
+
+        static string Quote(string text)
+        {
+            var sb = new StringBuilder("\"");
+            foreach (char c in text ?? string.Empty)
+            {
+                switch (c)
+                {
+                    case '"': sb.Append("\\\""); break;
+                    case '\\': sb.Append("\\\\"); break;
+                    case '\n': sb.Append("\\n"); break;
+                    case '\t': sb.Append("\\t"); break;
+                    case '\r': sb.Append("\\r"); break;
+                    default:
+                        if (c < ' ') sb.Append("\\u").Append(((int)c).ToString("X4", CultureInfo.InvariantCulture));
+                        else sb.Append(c);
+                        break;
+                }
+            }
+
+            return sb.Append('"').ToString();
         }
 
         /// <summary>An enum value from its name in lower case with hyphens: "shared-left-turn" is SharedLeftTurn.</summary>

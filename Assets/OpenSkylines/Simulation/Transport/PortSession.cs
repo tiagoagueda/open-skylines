@@ -134,7 +134,15 @@ namespace OpenSkylines.Simulation.Transport
             string refusal = Refusal(em, asset, position, yaw);
             if (refusal != null) return Translations.T(refusal);
             PortFacility f = Measure(MapSession.Current, 0, asset, position, yaw);
-            return f.Kind == PortKind.Crane ? Translations.T("It works the quay it stands on.") : PortFacilities.Describe(f);
+            string text = f.Kind == PortKind.Crane ? Translations.T("It works the quay it stands on.") : PortFacilities.Describe(f);
+            // A jetty or tank farm is not refused for the homes and shops inside its safety distance (#428): they empty over the years.
+            int inside = TankerSession.SensitiveInside(em, f);
+            if (inside > 0)
+            {
+                text += "\n" + Translations.T("{0} buildings with homes or shops stand inside its safety distance: their people will feel unsafe, the land will lose value and they will empty over the years.", inside);
+            }
+
+            return text;
         }
 
         /// <summary>The calendar time of the last tick <see cref="PortSystem"/> ran (ms), for readers outside the simulation (the cranes' parts).</summary>

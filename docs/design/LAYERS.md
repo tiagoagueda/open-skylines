@@ -1001,6 +1001,13 @@ aerodrome's elevation:
 | Conical | 5 %, to 55 m above it | 5 %, 75 m | 5 %, 100 m |
 | Approach (from the strip's end) | 40 m half edge, 10 % a side, 4 % for 2.5 km | 140 m, 15 %, 3.33 % for 3 km then 2.5 % to 150 m, 15 km | 150 m, 15 %, 2 % for 3 km then 2.5 % to 150 m, 15 km |
 | Transitional (up to the inner horizontal) | 20 % | 14.3 % | 14.3 % |
+| Outer horizontal (past the conical, #573) | none | 150 m, out to 10 km | 150 m, out to 15 km |
+
+A helipad (`Heliport`, ICAO Annex 14 vol. II, scaled to a city's pads):
+nothing above its 22 m pad, the approach and departure along its heading
+at one in eight for 1 km (15 % a side), transitional surfaces of one in
+two, an inner horizontal surface 45 m over the pad out to 300 m and a
+conical one rising 5 % for 55 m beyond it (#573).
 
 The limit at a point is the lowest surface there; where none reaches,
 there is none. **The hook for airports (#219):** an airport sets its
@@ -1061,11 +1068,43 @@ when the limits or the ground change).
   suspension or lift span's ends, stays falling to the deck mid-span, a
   suspension bridge's main cable, a tied arch's crown). A road on the
   ground or in a tunnel is not checked: it raises nothing above the ground.
+- Cable cars and ski lifts (`RopewayEditor.HeightRefusal`, from `Check`):
+  each station to its model's height on the lowest ground under its
+  footprint, each tower to its head (its model's height over its foot,
+  2 m over the rope without one), and the rope from support to support.
+- Monorails (`MonorailEditor.HeightRefusal`): each station to its model's
+  top as `MonorailView` stands it, and the beam with its trains along the
+  whole line (4 m over the running surface astride it, 1.5 m for the beam
+  of a suspended line); a pier is under the beam it carries.
+- Street lifts (`StreetLiftEditor.HeightRefusal`): the tower to its
+  model's top with its upper landing at the upper street (or the machine
+  room over the shaft), and the footbridge.
+- Airports (`AirportEditor.HeightRefusal`): every building of the layout
+  (control tower, terminal, fire station, hangar, jet bridges) to its
+  model's height, against the limits already on the map (another
+  airport's cones, a heliport's, a protected view); its own are set once built.
+- Air tour sites (`AirTourEditor.HeightRefusal`): an airship's hangar and
+  mast, a helicopter on its pad. Heliports and rooftop helipads are placed
+  assets, checked as every placed asset is.
+- Underground stations' stair heads (`UndergroundStationEditor`, 3.6 m):
+  a spot over the limits is passed over for the next, as one with no room.
+- Underground malls' stair pavilions (`UndergroundMallEditor.PavilionHeightRefusal`,
+  `UndergroundMalls.EntranceHeight` over each of `Entrances()`).
+- Funicular stations (`FunicularLines.HeightRefusal`): each round its
+  berth, to its model's size; the track lies on the ground.
+- Ferry piers (`FerryEditor.PierHeightRefusal`): the pier model's height
+  over the water or the shore; a port's berth was checked when the port's
+  terminal was placed.
 
-All of them read the surfaces along their line with
+All of these are checked in the editors' `Check`, so a command from a
+script, a peer or the console is refused as the tool is, in the service
+tool's words. They read the surfaces along their line with
 `HeightLimitSet.WorstExcessAlong` (each stretch between two points as a
 footprint, against the higher of its tops), which says by how much the
-worst stretch is over.
+worst stretch is over; a structure whose top runs straight from point to
+point (a rope, a beam, a footbridge) with `WorstExcessAlongLine` and
+`RefusalAlongLine`, cut into 10 m pieces so a long span is not held to
+its higher end.
 
 **Drawing views**: the Planning toolbar's "Protected views" tool
 (`ProtectedViewTool`): click the viewpoint, then the landmark (seen from
@@ -1080,10 +1119,7 @@ with its views; a saved game's own replace them. Writing a map from the
 scenario editor writes the views drawn then. Airport cones are not in the
 file: an airport sets its own.
 
-Not yet: background areas behind a landmark; the horizontal surfaces of
-heliports and the outer horizontal surface; transport facilities placed
-by their own editors (stations, depots) beyond the overhead check those
-already make; ropeway and monorail pylons.
+Not yet: background areas behind a landmark.
 
 ## Flood depth (#123)
 

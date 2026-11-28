@@ -85,7 +85,7 @@ namespace OpenSkylines.UI
 
         void Start()
         {
-            m_Root = Ui.CreateDocument(gameObject, 1);
+            m_Root = Ui.CreateDocument(gameObject, HudLayers.Windows);
             m_Panel = Ui.Box("os-panel", "os-stats-panel", "os-col", "os-hidden");
             m_Root.Add(m_Panel);
             Tooltips.Enable(m_Root);
@@ -127,8 +127,11 @@ namespace OpenSkylines.UI
 
         void SetOpen(bool open)
         {
+            bool was = m_Open;
             m_Open = open;
             m_Panel.SetShown(open);
+            if (open) HudLayout.Open(HudSlot.Manage, "statistics", () => SetOpen(false), shown => m_Panel.SetShown(shown));   // one window in the Manage slot (#454)
+            else if (was) HudLayout.Closed("statistics");
             if (open)
             {
                 PopulationStatsSystem.RecountNow = true;
@@ -565,13 +568,14 @@ namespace OpenSkylines.UI
             var labels = new string[n];
             var titles = new string[n];
             double[] driven = new double[n], bikes = new double[n], riders = new double[n], givenUp = new double[n], gridlocks = new double[n], minutes = new double[n],
-                speed = new double[n];
+                speed = new double[n], walks = new double[n];
             for (int i = 0; i < n; i++)
             {
                 TrafficMonth m = history[i];
                 labels[i] = MonthLabel(m.Month);
                 titles[i] = MonthTitle(m.Month);
                 driven[i] = m.Driven;
+                walks[i] = m.Walks < 0 ? double.NaN : m.Walks; // a gap for months from before trips on foot were kept
                 bikes[i] = m.Bikes;
                 riders[i] = m.Riders;
                 givenUp[i] = m.GivenUp;
@@ -582,7 +586,8 @@ namespace OpenSkylines.UI
 
             Heading(body, IconKind.Traffic, "Trips by mode, by month");
             AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
-                new ChartSeries("By road vehicle", driven), new ChartSeries("By bike", bikes), new ChartSeries("By public transport", riders));
+                new ChartSeries("By road vehicle", driven), new ChartSeries("By bike", bikes), new ChartSeries("On foot", walks),
+                new ChartSeries("By public transport", riders));
 
             Heading(body, IconKind.Clock, "Average trip, by month");
             AddChart(body, ChartKind.Line, labels, titles, v => Translations.T("{0} min", DisplayUnits.Number(v, "0.#")), v => DisplayUnits.Number(v, "0.#"),

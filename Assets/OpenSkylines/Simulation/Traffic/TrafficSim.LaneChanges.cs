@@ -44,7 +44,7 @@ namespace OpenSkylines.Simulation.Traffic
         public int LaneChangeTarget(TrafficAgent agent)
         {
             if (!m_Network.HasLaneChanges || !agent.IsVehicle || !agent.Spawned || agent.Finished || agent.Standing ||
-                !TrafficNetwork.ChangesLanes(agent.Mode))
+                !TrafficNetwork.ChangesLanes(agent.Mode) || IsStoppedByIncident(agent)) // a crashed or stalled vehicle stays put (#580)
             {
                 return -1;
             }
@@ -122,7 +122,8 @@ namespace OpenSkylines.Simulation.Traffic
             for (int i = 0; i < m_Active.Count; i++)
             {
                 TrafficAgent agent = m_Agents[m_Active[i]];
-                if (agent.Finished || !agent.Ticked || !agent.IsVehicle || agent.RequestedTurn >= 0 || agent.Standing || !TrafficNetwork.ChangesLanes(agent.Mode))
+                if (agent.Finished || !agent.Ticked || !agent.IsVehicle || agent.RequestedTurn >= 0 || agent.Standing || !TrafficNetwork.ChangesLanes(agent.Mode) ||
+                    IsStoppedByIncident(agent)) // nor one stopped by a crash or flood water (#580)
                 {
                     continue; // (a van or lorry standing at the kerb to load stays put, issue #182)
                 }

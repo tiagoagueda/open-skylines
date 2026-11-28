@@ -1125,3 +1125,53 @@
 .os-stat-value.os-plugin-tone-good { color: var(--os-on); }
 .os-stat-value.os-plugin-tone-warning { color: var(--os-warn); }
 .os-stat-value.os-plugin-tone-bad { color: var(--os-danger); }
+
+/* HUD slots (issue #454, UI/Hud/HudLayout.cs): where a panel placed in a slot sits.
+   After the panels' own anchors, so a panel moved into a slot takes the slot's place. */
+.os-slot { position: absolute; }
+.os-slot-status { left: 0; right: 0; top: 0; }
+.os-slot-selected { left: 10px; right: auto; top: 74px; bottom: auto; max-height: 70%; }
+.os-slot-manage { right: 10px; left: auto; top: 74px; bottom: 100px; }
+.os-slot-lens { right: 10px; left: auto; bottom: 100px; top: auto; }
+.os-slot-dock { left: 0; right: 0; bottom: 0; }
+.os-slot-toasts { left: 35%; right: 35%; top: 74px; }
+.os-slot-tutorial { left: 10px; right: auto; bottom: 100px; top: auto; }
+.os-slot-modal { left: 0; right: 0; top: 0; bottom: 0; }
+
+/* The shared panel frame (issue #455, UI/Common/PanelFrame.cs). */
+.os-frame { padding: 10px; }
+.os-frame-header { align-items: center; margin-bottom: 6px; }
+.os-frame-picture {
+    width: 48px;
+    height: 48px;
+    margin-right: 8px;
+    border-radius: 8px;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    background-color: var(--os-panel-3);
+}
+.os-root .os-icon.os-frame-icon { width: 28px; height: 28px; }
+.os-frame-image { width: 100%; height: 100%; }
+.os-frame-title { -unity-font-style: bold; font-size: 17px; white-space: normal; }
+.os-frame-subtitle { white-space: normal; }
+.os-frame-tools { align-items: center; }
+.os-root .unity-button.os-icon-button.os-frame-button { width: 30px; height: 28px; margin: 0 1px; }
+.os-root .unity-button.os-icon-button.os-frame-button > .os-icon { width: 16px; height: 16px; }
+.os-frame-under { align-items: center; margin-bottom: 4px; }
+.os-root .unity-button.os-frame-trail {
+    font-size: 12px;
+    padding: 1px 4px;
+    margin: 0;
+    border-width: 0;
+    background-color: rgba(0, 0, 0, 0);
+    color: var(--os-info);
+}
+.os-root .unity-button.os-frame-trail:hover { background-color: rgba(255, 255, 255, 0.06); }
+.os-frame-trail-here { font-size: 12px; -unity-font-style: bold; padding: 1px 4px; }
+.os-frame-trail-sep { font-size: 12px; margin: 0 1px; }
+.os-frame-role { margin-bottom: 4px; }
+.os-frame-scroll { flex-shrink: 1; }
+.os-frame-actions { margin-top: 6px; padding-top: 6px; border-top-width: 1px; border-color: var(--os-line); }
+.os-root .unity-button.os-frame-action { flex-direction: row; align-items: center; padding: 3px 8px; margin: 2px; }
+.os-frame-chart { margin-top: 6px; margin-bottom: 4px; }

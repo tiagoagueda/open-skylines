@@ -349,7 +349,37 @@ namespace OpenSkylines.Simulation.Traffic
                 landLeg.Mode = TransportMode.Road;
                 if (shipment.FromFirm < 0) landLeg.From = jettyGate;
                 else landLeg.To = jettyGate;
+                // An oil pipeline joining the tank farm to the firm carries it instead, as far as its pipes have room today;
+                // the rest goes by tank lorry, and the shipment is delivered when both parts are in.
+                EconomyWorld economy = EconomySession.Current;
+                IPipelines pipes = economy?.Services?.Pipelines;
+                IReadOnlyList<GoodDef> goods = economy?.Catalog?.Goods;
+                GoodDef good = goods != null && shipment.Good >= 0 && shipment.Good < goods.Count ? goods[shipment.Good] : null;
+                long day = OpenSkylines.Core.Calendar.GameCalendar.DayNumber(economy?.NowMs ?? 0);
+                long piped = TankFarmPipelines.PipedKg(pipes, good, jettyGate, shipment.FromFirm < 0 ? shipment.To : shipment.From, shipment.MassKg, day, out int network);
+                if (piped > 0)
+                {
+                    pipes.Carry(network, piped, day);
+                    OpenSkylines.Simulation.Transport.TankerSession.Trade.Piped(piped);
+                }
+
+                if (piped >= shipment.MassKg)
+                {
+                    landLeg.Mode = TransportMode.Pipeline;
+                    Dispatch(landLeg);
+                    return;
+                }
+
+                landLeg.MassKg = shipment.MassKg - piped;
                 Dispatch(landLeg);
+                if (piped > 0)
+                {
+                    // The piped part: one more part of the shipment, arriving at pipeline speed.
+                    Stats.Estimated++;
+                    m_Remaining[shipment.Id] = (m_Remaining.TryGetValue(shipment.Id, out int parts) ? parts : 0) + 1;
+                    m_Arrivals.Add((now + (ulong)math.ceil(EstimateSeconds(landLeg.From, landLeg.To, TransportMode.Pipeline) * SimConstants.TicksPerSecond), m_Sequence++, shipment.Id));
+                }
+
                 return;
             }
 

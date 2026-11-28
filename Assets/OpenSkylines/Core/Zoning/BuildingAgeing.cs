@@ -45,6 +45,9 @@ namespace OpenSkylines.Core.Zoning
 
         /// <summary>Whether it stands abandoned.</summary>
         public bool Abandoned;
+
+        /// <summary>Whether it has homes or shops inside a tanker terminal's safety distance (issue #428): it wears faster and nobody renovates it.</summary>
+        public bool InSafetyZone;
     }
 
     /// <summary>
@@ -89,6 +92,12 @@ namespace OpenSkylines.Core.Zoning
         /// <summary>Extra wear a month on blighted land (below <see cref="Redevelopment.MinLandValuePermille"/>).</summary>
         public const int BlightDecay = 1;
 
+        /// <summary>
+        /// Extra wear a month for homes and shops inside a tanker terminal's safety distance (issue #428):
+        /// with the base wear and the blight there, a new building goes derelict in some 6 years and is abandoned in some 8.
+        /// </summary>
+        public const int SafetyZoneDecay = 6;
+
         /// <summary>Owners do not renovate on land worth less than this, thousandths.</summary>
         public const int RenovateMinLandValuePermille = 500;
 
@@ -117,6 +126,7 @@ namespace OpenSkylines.Core.Zoning
             if (c.AgeYears > 0) decay += Math.Min(MaxAgeDecay, c.AgeYears / OldAgeYears);
             if (c.OccupiedPermille < 500) decay += EmptyDecay;
             if (c.LandValuePermille < Redevelopment.MinLandValuePermille) decay += BlightDecay;
+            if (c.InSafetyZone) decay += SafetyZoneDecay;
             return decay;
         }
 
@@ -138,6 +148,8 @@ namespace OpenSkylines.Core.Zoning
         {
             int land = Clamp(c.LandValuePermille, 0, 1000);
             int incentive = Clamp(c.IncentivePermille, 0, 5000);
+            // Nobody puts money into homes or shops inside a tanker terminal's safety distance (issue #428).
+            if (c.InSafetyZone) return 0;
             if (c.Abandoned)
             {
                 if (c.DemandPermille < RehabilitateMinDemandPermille || land < Redevelopment.MinLandValuePermille) return 0;

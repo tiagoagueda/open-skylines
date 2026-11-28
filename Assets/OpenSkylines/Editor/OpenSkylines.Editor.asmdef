@@ -4,6 +4,7 @@
   "references": [
     "OpenSkylines.Core",
     "OpenSkylines.Presentation",
+    "OpenSkylines.Scripting",
     "Unity.Mathematics",
     "Unity.RenderPipelines.Core.Runtime",
     "Unity.RenderPipelines.Universal.Runtime"

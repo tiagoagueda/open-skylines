@@ -12,7 +12,8 @@ namespace OpenSkylines.Commands
     /// <c>helicopters</c> type) between two pads (<see cref="HeliShuttleSystem.Pads"/>:
     /// a placed asset's id, or an airport's negative id). Refused, with
     /// <see cref="Reason"/>, when a pad or the type is unknown or the hop is not one
-    /// a shuttle flies (<see cref="HeliShuttles.Refusal"/>).
+    /// a shuttle flies (<see cref="HeliShuttles.Refusal"/>), or when no flight corridor goes
+    /// round the dense town and the rules forbid flying over it (<see cref="HeliCorridors.Plan"/>).
     /// </summary>
     public sealed class AddHeliLineCommand : ISimCommand
     {
@@ -47,7 +48,9 @@ namespace OpenSkylines.Commands
                 return;
             }
 
-            Number = system.Lines.Add(Type, from, to, type, out string reason);
+            // The way it flies over the town (#425): round the dense town along a corridor, high over it, or refused, as the rules say.
+            HeliRoute route = HeliShuttles.Refusal(from, to, type) == null ? HeliShuttleSystem.Route(entityManager, from, to) : null;
+            Number = system.Lines.Add(Type, from, to, type, out string reason, route);
             Reason = reason;
         }
     }
@@ -65,5 +68,73 @@ namespace OpenSkylines.Commands
         }
 
         public void Apply(EntityManager entityManager, ulong tick) => Removed = HeliShuttleSystem.Of(entityManager.World)?.Lines.Remove(Number) ?? false;
+    }
+
+    /// <summary>
+    /// Draws a flight corridor (issue #425): a line over the town helicopters may follow
+    /// over the dense cells, as they follow rivers and main roads (<see cref="HeliCorridorSet"/>).
+    /// Lines are planned along it from their next day. Refused, with <see cref="Reason"/>,
+    /// for fewer than two or more than 64 points, shorter than 200 m, or a 65th corridor.
+    /// Permission <c>transport.lines</c>.
+    /// </summary>
+    public sealed class AddHeliCorridorCommand : ISimCommand, IValidatedCommand
+    {
+        public const float MaxCoordinate = 1_000_000f;
+
+        public readonly Unity.Mathematics.float2[] Points;
+
+        public int Number { get; private set; }
+        public string Reason { get; private set; }
+
+        public AddHeliCorridorCommand(Unity.Mathematics.float2[] points)
+        {
+            Points = points;
+        }
+
+        public string Validate()
+        {
+            string problem = CommandLimits.First(CommandLimits.Given("Points", Points), CommandLimits.Count("Points", Points, HeliCorridorSet.MaxPoints),
+                Points != null && Points.Length < 2 ? "a corridor needs two points" : null);
+            if (problem != null) return problem;
+            foreach (Unity.Mathematics.float2 p in Points)
+            {
+                problem = CommandLimits.First(CommandLimits.Range("X", p.x, -MaxCoordinate, MaxCoordinate), CommandLimits.Range("Z", p.y, -MaxCoordinate, MaxCoordinate));
+                if (problem != null) return problem;
+            }
+
+            return null;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            HeliShuttleSystem system = HeliShuttleSystem.Of(entityManager.World);
+            if (system == null || Points == null)
+            {
+                Reason = Translations.Mark("A flight corridor needs from two to 64 points.");
+                return;
+            }
+
+            var points = new List<(float x, float z)>();
+            foreach (Unity.Mathematics.float2 p in Points) points.Add((p.x, p.y));
+            Number = system.Lines.Corridors.Add(points, out string reason);
+            Reason = reason;
+        }
+    }
+
+    /// <summary>Takes away a flight corridor the player drew (issue #425), by number. Permission <c>transport.lines</c>.</summary>
+    public sealed class RemoveHeliCorridorCommand : ISimCommand, IValidatedCommand
+    {
+        public readonly int Number;
+
+        public bool Removed { get; private set; }
+
+        public RemoveHeliCorridorCommand(int number)
+        {
+            Number = number;
+        }
+
+        public string Validate() => CommandLimits.Range("Number", Number, 1, int.MaxValue);
+
+        public void Apply(EntityManager entityManager, ulong tick) => Removed = HeliShuttleSystem.Of(entityManager.World)?.Lines.Corridors.Remove(Number) ?? false;
     }
 }

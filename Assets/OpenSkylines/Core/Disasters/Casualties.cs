@@ -90,8 +90,17 @@ namespace OpenSkylines.Core.Disasters
         /// <summary>At their school or university (<c>Person.School</c>).</summary>
         School = 2,
 
-        /// <summary>Out and about: on the way, shopping, visiting. Not where a blow on a building or a point finds them.</summary>
+        /// <summary>Out, indoors somewhere else: shopping, visiting. Not where a blow on a building or a point finds them.</summary>
         Out = 3,
+
+        /// <summary>
+        /// Out of doors in their neighbourhood (issue #580): on foot, on a bike,
+        /// in a car, in a park; a share of those out by the time of day
+        /// (<see cref="PeopleWhereabouts.OutdoorsShare"/>), placed round their
+        /// home (<see cref="PeopleWhereabouts.OutdoorsOffset"/>). Found by the
+        /// water, the wind and the blast where they are, by no building's roof.
+        /// </summary>
+        Outdoors = 4,
     }
 
     /// <summary>
@@ -143,6 +152,43 @@ namespace OpenSkylines.Core.Disasters
             bool night = m >= NightFromMinute || m < NightToMinute;
             return u < (night ? 0.97 : 0.7) ? Whereabouts.Home : Whereabouts.Out;
         }
+
+        /// <summary>People out of doors are placed within this far of their home, metres.</summary>
+        public const float OutdoorsRadiusM = 400f;
+
+        /// <summary>
+        /// Of the people out (<see cref="Whereabouts.Out"/>) at
+        /// <paramref name="minuteOfDay"/>, the share out of doors rather than
+        /// inside somewhere else (issue #580): most of them on the way at the
+        /// rush hours (7:00 to 9:30 and 16:30 to 19:00, 60 %), half at night
+        /// (those out then are mostly going home), 40 % through the day
+        /// (shopping, at work's lunch) and 30 % in the evening (visiting, at a
+        /// restaurant). Rounded shares, as for the rest.
+        /// </summary>
+        public static double OutdoorsShare(int minuteOfDay)
+        {
+            int m = ((minuteOfDay % 1440) + 1440) % 1440;
+            if (m >= 7 * 60 && m < 9 * 60 + 30 || m >= 16 * 60 + 30 && m < 19 * 60) return 0.6;
+            if (m >= NightFromMinute || m < NightToMinute) return 0.5;
+            if (m >= 19 * 60) return 0.3;
+            return 0.4;
+        }
+
+        /// <summary>Where a person out is, by a second uniform draw <paramref name="u"/>: out of doors (by <see cref="OutdoorsShare"/>) or inside somewhere else.</summary>
+        public static Whereabouts OutOf(int minuteOfDay, double u) => u < OutdoorsShare(minuteOfDay) ? Whereabouts.Outdoors : Whereabouts.Out;
+
+        /// <summary>
+        /// Where round their home a person out of doors is, by two uniform draws:
+        /// evenly over a disc <see cref="OutdoorsRadiusM"/> across (the square
+        /// root of the first is the distance's share, the second the bearing).
+        /// </summary>
+        public static void OutdoorsOffset(double uDistance, double uBearing, out float dx, out float dz)
+        {
+            double r = OutdoorsRadiusM * Math.Sqrt(Math.Max(0, Math.Min(1, uDistance)));
+            double a = 2 * Math.PI * uBearing;
+            dx = (float)(r * Math.Cos(a));
+            dz = (float)(r * Math.Sin(a));
+        }
     }
 
     /// <summary>
@@ -162,6 +208,9 @@ namespace OpenSkylines.Core.Disasters
 
         /// <summary>What sheltering after a warning leaves of the injuries (an earthquake's early warning: people take cover).</summary>
         public const double ShelteredInjuryShare = 0.75;
+
+        /// <summary>What of the chances inside a damaged building falls on someone out of doors beside it (issue #580): glass, tiles and facades in the street.</summary>
+        public const double InTheStreetShare = 0.25;
 
         /// <summary>The chances inside a building ruined this much, thousandths.</summary>
         public static CasualtyChance At(int severityPermille)

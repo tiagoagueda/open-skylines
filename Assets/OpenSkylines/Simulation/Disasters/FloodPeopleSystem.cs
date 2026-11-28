@@ -138,7 +138,7 @@ namespace OpenSkylines.Simulation.Disasters
                 // The flood is over: our zones lifted.
                 foreach (EvacuationZone z in ledger.Zones)
                 {
-                    if (z.InForce && z.Source == EvacuationSource.Warning && z.SourceId <= ZoneIdOf(0)) ledger.Lift(z.Id, nowMs);
+                    if (z.InForce && z.Source == EvacuationSource.Warning && z.SourceId <= ZoneIdOf(0) && !DamAlerts.IsDamZone(z.SourceId)) ledger.Lift(z.Id, nowMs);   // a dam's zones are its own (#584)
                 }
 
                 return;
@@ -229,10 +229,11 @@ namespace OpenSkylines.Simulation.Disasters
             int target = FloodDisaster();
             bool riverWarned = RiverFloodSession.Current?.Active == true;
             uint stream = CasualtyStream ^ (uint)(exposure.EventId * 0x9E3779B1u);
+            FloodFlowField flow = FlowField(MapSession.Current, clock.CalendarMs);
             CasualtyCount c = DisasterCasualties.TakePeople(em, target, stream, clock, (p, spot) =>
                 {
-                    if (spot.Where == Whereabouts.Out) return default;
-                    double rating = RatingAt(layer, spot.X, spot.Z);
+                    if (spot.Where == Whereabouts.Out) return default; // inside somewhere else; out of doors (#580) they stand in the water where they are
+                    double rating = RatingAt(layer, flow, spot.X, spot.Z);
                     int centis = FloodHazard.Centis(rating);
                     int worst = exposure.WorstOf(p.Id);
                     if (rating < FloodHazard.SomeFrom || centis <= worst) return default;
@@ -256,15 +257,101 @@ namespace OpenSkylines.Simulation.Disasters
             Notify(exposure, hour, clock.CalendarMs);
         }
 
-        /// <summary>The flood water's hazard rating at a point: its depth and its speed down the ground's slope.</summary>
-        static double RatingAt(NumberLayer layer, float x, float z)
+        static readonly FloodFlowField s_Flow = new FloodFlowField();
+
+        /// <summary>
+        /// Where the water's own flow is known (issue #580): beside each place
+        /// of a river over its banks, the flow over the banks, the water
+        /// surface's fall along the river (between the stretch's places) and
+        /// the wet width across at the flood's level; beside each station of a
+        /// dam break's wave, the wave's own speed by the share of its depth
+        /// standing there (<see cref="FloodHazard.DamBreakVelocityMs"/>); over a
+        /// storm surge's coast, the front's speed from the surge's own rise or
+        /// fall (<see cref="FloodHazard.SurgeLevelRateMs"/>). Worked out afresh
+        /// each hour stepped, in the reaches', waves', stations' and disasters' order.
+        /// </summary>
+        static FloodFlowField FlowField(TerrainMap map, long nowMs)
+        {
+            s_Flow.Clear();
+            if (map == null) return s_Flow;
+            float cell = map.PlayWater.CellSize;
+            DamSafetyWorks safety = DamSafetySession.Current;
+            if (safety != null)
+            {
+                foreach (DamBreakWave wave in safety.Waves)
+                {
+                    foreach (DamBreakStation s in wave.Stations)
+                    {
+                        double share = wave.ShareAt(s, nowMs);
+                        if (share > 0) s_Flow.AddSpeed(s.X, s.Z, s.Radius * cell, FloodHazard.DamBreakVelocityMs(share));
+                    }
+                }
+            }
+
+            foreach (Disaster d in DisasterSession.Scheduler?.Active ?? (IEnumerable<Disaster>)Array.Empty<Disaster>())
+            {
+                if (d.KindId != DisasterIds.CoastalFlood || d.Phase != DisasterPhase.Impact) continue;
+                double rate = FloodHazard.SurgeLevelRateMs(CoastalFloodKind.SurgeOf(d), nowMs);
+                s_Flow.AddFront(d.Place.X, d.Place.Z, d.RadiusM + CoastalFloodKind.StationRadiusM, rate);
+            }
+
+            RiverFloods floods = RiverFloodSession.Current;
+            if (floods == null || !floods.Active) return s_Flow;
+            Func<float, float, float> ground = (x, z) => map.HeightAt(new float2(x, z));
+            foreach (RiverFloodReach r in floods.Reaches)
+            {
+                double overbank = r.FlowM3s - r.BankfullM3s;
+                if (r.Stage != RiverFloodStage.Flooding || !(overbank > 0)) continue;
+                List<RiverFloodStation> st = r.Stations;
+                for (int k = 0; k < st.Count; k++)
+                {
+                    RiverFloodStation s = st[k];
+                    if (s.BodyId <= 0) continue;
+                    RiverFloodStation n = k + 1 < st.Count ? st[k + 1] : k > 0 ? st[k - 1] : null;
+                    double slope = double.NaN, width = 0;
+                    float half = s.Radius * cell;
+                    if (n != null && math.abs(n.Along - s.Along) > 1f)
+                    {
+                        slope = math.abs(s.BaseLevel - n.BaseLevel) / math.abs(n.Along - s.Along);
+                        float dx = n.X - s.X, dz = n.Z - s.Z, len = math.sqrt(dx * dx + dz * dz);
+                        if (len > 0f)
+                        {
+                            float level = s.BaseLevel + r.RiseM;
+                            float nx = -dz / len, nz = dx / len;
+                            width = FloodPlain.ReachM(ground, s.X, s.Z, nx, nz, level, half) + FloodPlain.ReachM(ground, s.X, s.Z, -nx, -nz, level, half) + FloodPlain.StepM;
+                        }
+                    }
+
+                    s_Flow.Add(s.X, s.Z, half, slope, overbank, width);
+                }
+            }
+
+            return s_Flow;
+        }
+
+        /// <summary>
+        /// The flood water's hazard rating at a point: its depth and its speed,
+        /// from the water's own flow where the river flood model knows it
+        /// (<see cref="FloodFlowField"/>: river floods, dam breaks, storm
+        /// surges), else down the ground's slope (other high waters).
+        /// </summary>
+        static double RatingAt(NumberLayer layer, FloodFlowField flow, float x, float z)
         {
             float depth = FloodDepth.DepthAt(layer, x, z);
             if (!(depth >= IgnoreBelowM)) return 0;
+            if (flow != null && flow.Count > 0 && flow.TryVelocity(x, z, depth, out double own, s_SlopeAt)) return FloodHazard.Rating(depth, own);
+            double v = FloodHazard.VelocityMs(depth, GroundSlope(x, z));
+            return FloodHazard.Rating(depth, v);
+        }
+
+        static readonly Func<float, float, double> s_SlopeAt = GroundSlope;
+
+        /// <summary>The ground's slope at a point, read <see cref="SlopeStepM"/> either side.</summary>
+        static double GroundSlope(float x, float z)
+        {
             float gx = (MapSession.GroundHeight(x + SlopeStepM, z) - MapSession.GroundHeight(x - SlopeStepM, z)) / (2f * SlopeStepM);
             float gz = (MapSession.GroundHeight(x, z + SlopeStepM) - MapSession.GroundHeight(x, z - SlopeStepM)) / (2f * SlopeStepM);
-            double v = FloodHazard.VelocityMs(depth, math.sqrt(gx * gx + gz * gz));
-            return FloodHazard.Rating(depth, v);
+            return math.sqrt(gx * gx + gz * gz);
         }
 
         /// <summary>The flood disaster striking whose toll the drowned go to (the oldest river flood, coastal flood or dam break), or 0.</summary>
@@ -281,6 +368,26 @@ namespace OpenSkylines.Simulation.Disasters
             }
 
             return best;
+        }
+
+        /// <summary>
+        /// People drowned or hurt in vehicles stalled in flood water (issue #580,
+        /// drawn by the traffic, TrafficSystem.Incidents.cs): counted with the
+        /// flood's event and toll, told in the next "Caught in the flood" notice.
+        /// </summary>
+        public static void CaughtInVehicles(int deaths, int injured, long nowMs)
+        {
+            if (deaths + injured <= 0) return;
+            FloodExposure exposure = FloodPeopleSession.Exposure;
+            exposure.Exposed(GameCalendar.FloorDiv(nowMs, GameCalendar.MsPerHour));
+            exposure.Deaths += deaths;
+            exposure.Injured += injured;
+            exposure.UnreportedDeaths += deaths;
+            exposure.UnreportedInjured += injured;
+            int target = FloodDisaster();
+            DisasterScheduler scheduler = DisasterSession.Scheduler;
+            Disaster d = target > 0 ? scheduler?.Get(target) : null;
+            if (d != null) scheduler.Report(d, new DisasterToll { Deaths = deaths, Injured = injured }, nowMs);
         }
 
         static void Notify(FloodExposure e, long hour, long nowMs)

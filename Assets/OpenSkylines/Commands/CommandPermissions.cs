@@ -121,12 +121,17 @@ namespace OpenSkylines.Commands
             { typeof(RemoveAirTourSiteCommand), Permissions.TransportRemove },
             { typeof(AddHeliLineCommand), Permissions.TransportLines },
             { typeof(RemoveHeliLineCommand), Permissions.TransportLines },
+            { typeof(AddHeliCorridorCommand), Permissions.TransportLines }, // flight corridors the player draws (#425)
+            { typeof(RemoveHeliCorridorCommand), Permissions.TransportLines },
+            // A robotaxi service's service area (issue #423): where the operator may pick up and drop off.
+            { typeof(SetServiceAreaCommand), Permissions.TransportLines },
             { typeof(TakeIntoSocialHousingCommand), Permissions.ServicesBuild },
             { typeof(ReleaseSocialHousingCommand), Permissions.ServicesBuild },
             // Public service buildings name their own (services.build, services.level or
             // state.services, by who runs the service): ServiceCommands.cs.
             { typeof(PlaceAssetsCommand), Permissions.PropsPlace },
             { typeof(RemovePlacedAssetsCommand), Permissions.PropsPlace },
+            { typeof(MovePlacedAssetCommand), Permissions.PropsPlace }, // issue #591
             { typeof(ClearPlacedAssetsCommand), Permissions.PropsPlace },
 
             // Utilities.

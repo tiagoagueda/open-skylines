@@ -266,6 +266,7 @@ namespace OpenSkylines.Simulation.Utilities
             if (works.Dams.Count == 0)
             {
                 DamSafetySession.AfterStep(works, nowMs, elapsedMs);   // a broken dam's wave goes on (#401)
+                DamSafetySession.Alerts(em, hasWorld, nowMs);           // and its evacuation is lifted once it has passed (#584)
                 return;
             }
 
@@ -314,6 +315,7 @@ namespace OpenSkylines.Simulation.Utilities
             DamSafetySession.BeforeStep(works);   // spillways and floods (#401)
             works.Step(nowMs, elapsedMs / 1000d, map.PlayWater, River, SetRelease, Released, weather, Chain);
             DamSafetySession.AfterStep(works, nowMs, elapsedMs);
+            DamSafetySession.Alerts(em, hasWorld, nowMs);   // release warnings and a failing dam's evacuation (#584)
             NotifyDrought(works, nowMs);
             if (works.Revision != before) s_Upkeep = -1;
 

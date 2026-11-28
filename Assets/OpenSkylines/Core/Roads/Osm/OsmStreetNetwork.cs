@@ -392,6 +392,8 @@ namespace OpenSkylines.Core.Roads.Osm
             Dictionary<long, OsmStreetControl> controls = null, List<List<long>> trams = null)
         {
             controls ??= new Dictionary<long, OsmStreetControl>();
+            // A way with no profile (tags that are neither a street nor a railway) builds nothing.
+            SkippedWays += ways.RemoveAll(w => w == null || w.Profile == null || w.Nodes == null);
             if (given != null)
             {
                 foreach (KeyValuePair<long, Vector2> pair in given) positions[pair.Key] = pair.Value;

@@ -226,12 +226,20 @@ namespace OpenSkylines.Presentation.Sky
             light.cookie = m_CloudTexture;
             m_CookieLight = light;
             UniversalAdditionalLightData data = light.GetUniversalAdditionalLightData();
-            data.lightCookieSize = new Vector2(CloudTileMetres, CloudTileMetres);
-            // The cookie lies across the light's beam: move it by the drift seen along the light's own axes.
+            // The cookie lies across the light's beam, but the clouds are a level layer and their
+            // shadows fall on level ground the same shape, only moved. A light at elevation e
+            // stretches its cookie along the ground by 1 / sin(e) towards and away from it (the
+            // light has no roll, so its right axis is level and its up axis tilts), which drew
+            // long streaks under a winter sun (issue #589): shrink the tile along up by sin(e).
+            float sinElevation = Mathf.Max(0.05f, -light.transform.forward.y);
+            float tileUp = CloudTileMetres * sinElevation;
+            data.lightCookieSize = new Vector2(CloudTileMetres, tileUp);
+            // Move it by the drift seen along the light's own axes (up's level part is sin(e) long,
+            // which is the same shrink).
             Vector3 right = light.transform.right, up = light.transform.up;
             double ox = m_DriftX * right.x + m_DriftZ * right.z;
             double oy = m_DriftX * up.x + m_DriftZ * up.z;
-            data.lightCookieOffset = new Vector2((float)Repeat(ox, CloudTileMetres), (float)Repeat(oy, CloudTileMetres));
+            data.lightCookieOffset = new Vector2((float)Repeat(ox, CloudTileMetres), (float)Repeat(oy, tileUp));
         }
 
         void BuildCloudTexture(float cover)
@@ -327,7 +335,9 @@ namespace OpenSkylines.Presentation.Sky
             m_MoonMaterial.SetVector(MoonParamsId, new Vector4(
                 Mathf.Tan(MoonRadiusDegrees * Mathf.Deg2Rad),
                 opacity,
-                0.06f * (1f - daylight),
+                // Earthshine: faint. At 0.06 the dark side of a crescent stood out brighter than the
+                // evening sky around it in a player build (issue #589).
+                0.025f * (1f - daylight),
                 Mathf.Lerp(1.15f, 0.9f, daylight)));
             m_Moon.transform.position = at;
         }

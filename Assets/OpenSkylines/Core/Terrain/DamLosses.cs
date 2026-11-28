@@ -203,9 +203,128 @@ namespace OpenSkylines.Core.Terrain
         Cleared = 3,
     }
 
+    /// <summary>What a drowned remain was (issue #583); kept in saves, so values never change.</summary>
+    public enum DrownedKind : byte
+    {
+        /// <summary>A building's foundations and walls' stumps: its footprint.</summary>
+        Building = 1,
+
+        /// <summary>A stretch of road's surface.</summary>
+        Road = 2,
+
+        /// <summary>A stretch of railway's bed.</summary>
+        Railway = 3,
+    }
+
+    /// <summary>
+    /// What is left of something the reservoir drowned (issue #583), drawn on the banks when the water is low
+    /// (as the villages under Alqueva and Vilarinho da Furna show again in dry years) and seen under the water
+    /// when it is high. A building: its footprint (centre, forward and half size) at its ground level; a road or
+    /// railway: a piece from (X, Z, Y) to (X2, Z2, Y2), <see cref="HalfWidth"/> either side.
+    /// </summary>
+    public struct DrownedRemain
+    {
+        public DrownedKind Kind;
+        public float X, Z, Y;
+        public float X2, Z2, Y2;
+        public float ForwardX, ForwardZ;
+        public float HalfWidth, HalfDepth;
+    }
+
+    /// <summary>
+    /// A new village for the people a reservoir drowns out (issue #583, as Aldeia da Luz for Alqueva): a site the
+    /// dam's builder chose near the reservoir, above its full level, where a street is laid, the land zoned for
+    /// houses and the homes built as one project paid with the dam, and where the households it resettles are
+    /// rehoused first.
+    /// </summary>
+    public sealed class DamVillage
+    {
+        /// <summary>The site's middle, world X/Z, and how far round it the village goes, metres.</summary>
+        public float X, Z, RadiusM;
+
+        /// <summary>Homes it is to have (the households to resettle when it was chosen), and the homes started so far.</summary>
+        public int HomesWanted, HomesStarted;
+
+        /// <summary>Households moved in from below the water.</summary>
+        public int Rehoused;
+
+        /// <summary>What it has cost so far, cents (the homes and the street).</summary>
+        public long SpentCents;
+
+        /// <summary>Its street is laid and its land zoned.</summary>
+        public bool Laid;
+
+        public bool Contains(float x, float z)
+        {
+            double dx = x - (double)X, dz = z - (double)Z;
+            return dx * dx + dz * dz <= (double)RadiusM * RadiusM;
+        }
+
+        public bool Built => HomesStarted >= HomesWanted;
+    }
+
+    /// <summary>The rules of a resettlement village (issue #583), today's euros.</summary>
+    public static class DamVillageRules
+    {
+        /// <summary>A home built for a resettled household, cents (a small house, its share of the street and services).</summary>
+        public const long HomeCents = 12_000_000;
+
+        /// <summary>The site must stand this far above the reservoir's full level, metres, and within this of the wall, metres.</summary>
+        public const float AboveFullM = 3f, MaxFromDamM = 6_000f;
+
+        /// <summary>A village's reach: room for each home's plot, at least and at most this, metres.</summary>
+        public const float MinRadiusM = 120f, MaxRadiusM = 600f;
+
+        /// <summary>Ground for a home, m² (its plot and its share of the street).</summary>
+        public const float PlotM2PerHome = 600f;
+
+        /// <summary>At most this many homes' buildings are started a step.</summary>
+        public const int StartsPerStep = 4;
+
+        /// <summary>How far round a site its village goes for <paramref name="homes"/> homes.</summary>
+        public static float RadiusFor(int homes) =>
+            Math.Max(MinRadiusM, Math.Min(MaxRadiusM, (float)Math.Sqrt(Math.Max(1, homes) * PlotM2PerHome / Math.PI) * 1.5f));
+
+        /// <summary>Why a site will not do for a dam's village (English, marked), or null.</summary>
+        public static string Refusal(float siteGround, float fullLevel, double distanceToDamM, bool underWater)
+        {
+            if (underWater || siteGround < fullLevel + AboveFullM) return Localization.Translations.Mark("The village must stand above the reservoir's full level.");
+            if (distanceToDamM > MaxFromDamM) return Localization.Translations.Mark("Too far from the dam for its village.");
+            return null;
+        }
+    }
+
     /// <summary>One dam's clearing (issue #399).</summary>
     public sealed class DamClearingEntry
     {
+        /// <summary>The new village for the resettled (issue #583), or null when none was chosen. Saved from format 3.</summary>
+        public DamVillage Village { get; set; }
+
+        /// <summary>At most this many remains are kept for a reservoir (the first ones drowned).</summary>
+        public const int MaxRemains = 4000;
+
+        readonly List<DrownedRemain> m_Remains = new List<DrownedRemain>();
+        readonly SortedSet<ulong> m_Fields = new SortedSet<ulong>();
+
+        /// <summary>What the reservoir drowned, in the order it went under (issue #583), saved from format 3.</summary>
+        public IReadOnlyList<DrownedRemain> Remains => m_Remains;
+
+        /// <summary>Keeps a remain; false when the reservoir already keeps <see cref="MaxRemains"/>.</summary>
+        public bool AddRemain(DrownedRemain remain)
+        {
+            if (m_Remains.Count >= MaxRemains) return false;
+            m_Remains.Add(remain);
+            return true;
+        }
+
+        /// <summary>The farm fields the water has reached (issue #583): their crops are lost while it stands on them. Saved from format 3.</summary>
+        public int FieldsLost => m_Fields.Count;
+
+        /// <summary>Records a field under the water; false when it was already.</summary>
+        public bool DrownField(ulong fieldId) => m_Fields.Add(fieldId);
+
+        public bool FieldDrowned(ulong fieldId) => m_Fields.Contains(fieldId);
+
         public int DamId { get; }
         public DamClearingStage Stage { get; internal set; } = DamClearingStage.Waiting;
 
@@ -259,6 +378,36 @@ namespace OpenSkylines.Core.Terrain
             paid.Sort();
             w.Write(paid.Count);
             foreach (uint id in paid) w.Write(id);
+            w.Write(m_Remains.Count);   // version 3 (issue #583)
+            foreach (DrownedRemain m in m_Remains)
+            {
+                w.Write((byte)m.Kind);
+                w.Write(m.X);
+                w.Write(m.Z);
+                w.Write(m.Y);
+                w.Write(m.X2);
+                w.Write(m.Z2);
+                w.Write(m.Y2);
+                w.Write(m.ForwardX);
+                w.Write(m.ForwardZ);
+                w.Write(m.HalfWidth);
+                w.Write(m.HalfDepth);
+            }
+
+            w.Write(m_Fields.Count);
+            foreach (ulong id in m_Fields) w.Write(id);
+            w.Write(Village != null);
+            if (Village != null)
+            {
+                w.Write(Village.X);
+                w.Write(Village.Z);
+                w.Write(Village.RadiusM);
+                w.Write(Village.HomesWanted);
+                w.Write(Village.HomesStarted);
+                w.Write(Village.Rehoused);
+                w.Write(Village.SpentCents);
+                w.Write(Village.Laid);
+            }
         }
 
         internal static DamClearingEntry Read(BinaryReader r, byte version)
@@ -279,6 +428,32 @@ namespace OpenSkylines.Core.Terrain
 
             int n = r.ReadInt32();
             for (int k = 0; k < n; k++) e.m_Paid.Add(r.ReadUInt32());
+            if (version >= 3)
+            {
+                int remains = r.ReadInt32();
+                if (remains < 0 || remains > MaxRemains) throw new InvalidDataException("A reservoir's drowned remains are damaged.");
+                for (int k = 0; k < remains; k++)
+                {
+                    e.m_Remains.Add(new DrownedRemain
+                    {
+                        Kind = (DrownedKind)r.ReadByte(), X = r.ReadSingle(), Z = r.ReadSingle(), Y = r.ReadSingle(), X2 = r.ReadSingle(), Z2 = r.ReadSingle(),
+                        Y2 = r.ReadSingle(), ForwardX = r.ReadSingle(), ForwardZ = r.ReadSingle(), HalfWidth = r.ReadSingle(), HalfDepth = r.ReadSingle(),
+                    });
+                }
+
+                int fields = r.ReadInt32();
+                if (fields < 0 || fields > 10_000_000) throw new InvalidDataException("A reservoir's drowned fields are damaged.");
+                for (int k = 0; k < fields; k++) e.m_Fields.Add(r.ReadUInt64());
+                if (r.ReadBoolean())
+                {
+                    e.Village = new DamVillage
+                    {
+                        X = r.ReadSingle(), Z = r.ReadSingle(), RadiusM = r.ReadSingle(), HomesWanted = r.ReadInt32(), HomesStarted = r.ReadInt32(),
+                        Rehoused = r.ReadInt32(), SpentCents = r.ReadInt64(), Laid = r.ReadBoolean(),
+                    };
+                }
+            }
+
             return e;
         }
     }
@@ -292,8 +467,23 @@ namespace OpenSkylines.Core.Terrain
     /// </summary>
     public sealed class DamClearingBook
     {
-        /// <summary>2: the month the filling began waiting only for the homeless, and whether it stopped waiting (version 1 reads as not waiting yet).</summary>
-        const byte FormatVersion = 2;
+        /// <summary>2: the month the filling began waiting only for the homeless, and whether it stopped waiting (version 1 reads as not waiting yet). 3: the drowned remains and fields (issue #583; older reads as none).</summary>
+        const byte FormatVersion = 3;
+
+        /// <summary>The save format (<see cref="Write"/>).</summary>
+        public const int SaveFormat = FormatVersion;
+
+        /// <summary>Goes up when a remain is kept or a dam's entry goes (for drawing).</summary>
+        public uint Revision { get; private set; }
+
+        /// <summary>Keeps a remain of what dam <paramref name="damId"/>'s reservoir drowned (issue #583); false when the dam is not kept or keeps as many as it may.</summary>
+        public bool AddRemain(int damId, DrownedRemain remain)
+        {
+            DamClearingEntry e = Get(damId);
+            if (e == null || !e.AddRemain(remain)) return false;
+            Revision++;
+            return true;
+        }
 
         readonly SortedDictionary<int, DamClearingEntry> m_Entries = new SortedDictionary<int, DamClearingEntry>();
 
@@ -368,6 +558,7 @@ namespace OpenSkylines.Core.Terrain
             }
 
             foreach (int id in gone) m_Entries.Remove(id);
+            if (gone.Count > 0) Revision++;
         }
 
         public void Clear() => m_Entries.Clear();
@@ -390,6 +581,8 @@ namespace OpenSkylines.Core.Terrain
                 DamClearingEntry e = DamClearingEntry.Read(r, version);
                 m_Entries[e.DamId] = e;
             }
+
+            Revision++;
         }
     }
 }

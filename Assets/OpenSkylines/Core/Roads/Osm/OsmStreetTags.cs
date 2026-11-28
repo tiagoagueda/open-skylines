@@ -23,6 +23,9 @@ namespace OpenSkylines.Core.Roads.Osm
         public Surface Surface;
         public TurnMask Turns;
 
+        /// <summary>Lane changes it forbids (<c>change:lanes</c>, issue #566), sides as its drivers see them.</summary>
+        public LaneChangeBan Change;
+
         public OsmLane(LaneType type, LaneDirection direction, float width, Surface surface, TurnMask turns = TurnMask.None)
         {
             Type = type;
@@ -30,6 +33,7 @@ namespace OpenSkylines.Core.Roads.Osm
             Width = width;
             Surface = surface;
             Turns = turns;
+            Change = LaneChangeBan.None;
         }
     }
 
@@ -142,6 +146,7 @@ namespace OpenSkylines.Core.Roads.Osm
                     _ => "",
                 });
                 if (lane.Turns != TurnMask.None) text.Append('{').Append((int)lane.Turns).Append('}');
+                if (lane.Change != LaneChangeBan.None) text.Append('!').Append((int)lane.Change);
                 if (lane.Surface != lane.Type.DefaultSurface()) text.Append('/').Append(lane.Surface);
             }
 
@@ -382,6 +387,7 @@ namespace OpenSkylines.Core.Roads.Osm
                 PerLaneBus(tags, forwardLanes, fSuffix);
                 PerLaneTurns(Tag(tags, "turn:lanes" + fSuffix), forwardLanes);
                 laneWidths |= PerLaneWidths(Tag(tags, "width:lanes" + fSuffix), forwardLanes);
+                PerLaneChange(Tag(tags, "change:lanes" + fSuffix), Tag(tags, "change" + fSuffix) ?? Tag(tags, "change"), forwardLanes);
             }
 
             if (bwd > 0)
@@ -389,6 +395,7 @@ namespace OpenSkylines.Core.Roads.Osm
                 PerLaneBus(tags, backwardLanes, bSuffix);
                 PerLaneTurns(Tag(tags, "turn:lanes" + bSuffix), backwardLanes);
                 laneWidths |= PerLaneWidths(Tag(tags, "width:lanes" + bSuffix), backwardLanes);
+                PerLaneChange(Tag(tags, "change:lanes" + bSuffix), Tag(tags, "change" + bSuffix) ?? Tag(tags, "change"), backwardLanes);
             }
 
             // Left to right looking along the way: the forward drivers' order is ours, the backward drivers' reversed.
@@ -650,6 +657,7 @@ namespace OpenSkylines.Core.Roads.Osm
             var bus = new OsmLane(LaneType.Bus, direction, Math.Max(LaneType.Bus.MinWidth(), outer.Width), road, outer.Turns);
             if (outer.Type == LaneType.Driving && outer.Direction == direction && sameWay > 1)
             {
+                bus.Change = outer.Change;
                 motorLanes[index] = bus;
             }
             else
@@ -732,6 +740,33 @@ namespace OpenSkylines.Core.Roads.Osm
                 lanes[i] = lane;
             }
         }
+
+        /// <summary>
+        /// change:lanes (issue #566), in the drivers' order; ignored when it does
+        /// not count the same lanes. <paramref name="all"/> (<c>change=*</c>) is
+        /// for every lane that way, when there is no per-lane list.
+        /// </summary>
+        static void PerLaneChange(string value, string all, List<OsmLane> lanes)
+        {
+            string[] parts = string.IsNullOrEmpty(value) ? null : value.Split('|');
+            if (parts != null && parts.Length != lanes.Count) parts = null;
+            if (parts == null && string.IsNullOrEmpty(all)) return;
+            for (int i = 0; i < lanes.Count; i++)
+            {
+                OsmLane lane = lanes[i];
+                lane.Change = Change(parts != null ? parts[i] : all);
+                lanes[i] = lane;
+            }
+        }
+
+        /// <summary>One lane's change:lanes value: yes, no, not_left, not_right (only_left and only_right ban the other side).</summary>
+        public static LaneChangeBan Change(string value) => (value ?? string.Empty).Trim() switch
+        {
+            "no" => LaneChangeBan.Both,
+            "not_left" or "only_right" => LaneChangeBan.Left,
+            "not_right" or "only_left" => LaneChangeBan.Right,
+            _ => LaneChangeBan.None, // yes, or anything else: as the road allows
+        };
 
         /// <summary>One lane's turn:lanes value, such as "left;through".</summary>
         public static TurnMask Turns(string value)

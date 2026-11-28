@@ -111,6 +111,12 @@ return {
       role = "producer", rating = 150, capacity = 10000000, output = "dispatched", fuel = "biomass",
       efficiency_permille = 280, min_load_permille = 400, ramp_permille_per_minute = 30, waste_heat_permille = 2000,
       size = 110, cost = 35000000 },
+    -- Fuel oil (issue #428): through an oil products pipeline from a tanker jetty's
+    -- tank farm, else by road tanker. Drawn with the combined-cycle plant's model.
+    { id = "power.oil", name = "Oil-fired power plant, 40 MW", kind = "power", layer = "power_generation",
+      role = "producer", rating = 600, capacity = 40000000, output = "dispatched", fuel = "oil",
+      efficiency_permille = 380, min_load_permille = 300, ramp_permille_per_minute = 50, waste_heat_permille = 1200,
+      size = 160, cost = 32000000, model = "core.europe-utilities/power-gas-ccgt" },
     -- The powerhouse of a large hydro scheme, at a dam's reservoir (issues #394 to #396).
     { id = "power.large_hydro", name = "Hydroelectric power station, 40 MW", kind = "power", layer = "power_generation",
       role = "producer", rating = 600, capacity = 40000000, output = "reservoir", fuel = "water", site = "fresh_water",

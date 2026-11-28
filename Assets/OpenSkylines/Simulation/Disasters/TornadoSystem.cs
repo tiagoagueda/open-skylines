@@ -104,7 +104,7 @@ namespace OpenSkylines.Simulation.Disasters
                             // The people inside, by the share it destroyed and the share warned (issue #580).
                             CasualtyChance chance = TornadoDamage.ChanceBetween(e.BeforePermille, e.DamagePermille, e.WarnedBp);
                             if (chance.None) break;
-                            hits ??= new BuildingHits();
+                            hits ??= new BuildingHits { OutdoorsShare = 1.0 }; // out of doors by a building it wrecks, the flying debris is as deadly as the roof coming in (#580)
                             AddHit(hits, entity, chance);
                             break;
                     }

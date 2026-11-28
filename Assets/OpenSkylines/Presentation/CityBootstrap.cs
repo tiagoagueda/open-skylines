@@ -80,6 +80,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<FunicularView>(city);
             AddIfMissing<BoatView>(city);   // boats on the water network (#214)
             AddIfMissing<CargoShipView>(city);   // the sea services' cargo ships on it (#216)
+            AddIfMissing<TankerShipView>(city);   // tankers coming in to the jetties and lying alongside (#428)
             AddIfMissing<AirportView>(city);
             AddIfMissing<AircraftView>(city);   // planes landing, taxiing, parked and taking off (#220)
             AddIfMissing<HeliShuttleView>(city);   // passenger helicopters flying their shuttle lines (#425)

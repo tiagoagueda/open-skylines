@@ -57,13 +57,26 @@ namespace OpenSkylines.Simulation.Transport
             Dictionary<long, HeliPad> pads = Pads(EntityManager, out int airportPassengers);
             m_LastPads = pads;
             TrafficTravelTimes driving = World.GetExistingSystemManaged<TrafficSystem>()?.TravelTimes;
+            // The town as the helicopters see it (#425), built afresh once on a day the lines fly (never kept, so a loaded game plans the same).
+            HeliAirspace space = null;
+            bool built = false;
             Lines.Update(clock.CalendarMs, id => pads.TryGetValue(id, out HeliPad p) ? p : (HeliPad?)null,
                 (a, b) =>
                 {
                     int s = driving?.DriveSeconds(new MapPoint((int)math.round(a.X), (int)math.round(a.Z)), new MapPoint((int)math.round(b.X), (int)math.round(b.Z))) ?? 0;
                     return s > 0 ? s / 60f : (float)(HeliShuttles.Km(a, b) * 1.3 / 30.0 * 60.0);
                 },
-                residents, airportPassengers, id => TransportContent.Current.Helicopters.Find(id));
+                residents, airportPassengers, id => TransportContent.Current.Helicopters.Find(id),
+                (a, b) =>
+                {
+                    if (!built)
+                    {
+                        space = BuildAirspace(EntityManager);
+                        built = true;
+                    }
+
+                    return HeliCorridors.Plan(space, a, b, TransitRules.Current.Helicopters);
+                });
             Lines.TakeMoney(out long income, out long cost);
             MunicipalBudget budget = EconomySession.Current?.Budget;
             budget?.Receive(FareIncomeLine, income);
@@ -119,6 +132,62 @@ namespace OpenSkylines.Simulation.Transport
             m_Limited.UnionWith(now);
         }
 
+        /// <summary>
+        /// The town as passenger helicopters see it (issue #425, <see cref="HeliAirspace"/>):
+        /// every building's floor area and height in its cell, marked dense under the rules
+        /// (<see cref="HelicopterRules.DenseFloorAreaRatio"/>), and the corridors over it, the
+        /// water and the main roads (arterials, trunk roads, motorways). Null without a map.
+        /// Built from the saved state only, so every machine and a loaded game get the same.
+        /// </summary>
+        public static HeliAirspace BuildAirspace(EntityManager em)
+        {
+            Core.Terrain.TerrainMap map = Core.Terrain.MapSession.Current;
+            if (map == null) return null;
+            float2 min = map.Definition.Min, max = map.Definition.Max;
+            var space = new HeliAirspace(min.x, min.y, max.x, max.y);
+            using (EntityQuery buildings = em.CreateEntityQuery(ComponentType.ReadOnly<Core.Zoning.Building>()))
+            {
+                using Unity.Collections.NativeArray<Core.Zoning.Building> all = buildings.ToComponentDataArray<Core.Zoning.Building>(Unity.Collections.Allocator.Temp);
+                foreach (Core.Zoning.Building b in all) space.AddBuilding(b.Footprint.Centre.x, b.Footprint.Centre.y, b.FloorArea, b.Height);
+            }
+
+            using (EntityQuery roads = em.CreateEntityQuery(ComponentType.ReadOnly<Core.Roads.RoadSegment>(), ComponentType.ReadOnly<Core.Roads.RoadCrossSectionInfo>()))
+            {
+                using Unity.Collections.NativeArray<Core.Roads.RoadSegment> segments = roads.ToComponentDataArray<Core.Roads.RoadSegment>(Unity.Collections.Allocator.Temp);
+                using Unity.Collections.NativeArray<Core.Roads.RoadCrossSectionInfo> kinds = roads.ToComponentDataArray<Core.Roads.RoadCrossSectionInfo>(Unity.Collections.Allocator.Temp);
+                for (int i = 0; i < segments.Length; i++)
+                {
+                    Core.Roads.Lanes.RoadClass c = kinds[i].Class;
+                    if (c != Core.Roads.Lanes.RoadClass.Arterial && c != Core.Roads.Lanes.RoadClass.Trunk && c != Core.Roads.Lanes.RoadClass.Motorway) continue;
+                    Core.Roads.Bezier3 curve = segments[i].Curve;
+                    int steps = math.max(1, (int)math.ceil(segments[i].Length / HeliAirspace.CellMetres));
+                    for (int s = 0; s < steps; s++)
+                    {
+                        float3 p0 = curve.Position(s / (float)steps), p1 = curve.Position((s + 1) / (float)steps);
+                        space.AddCorridorLine(p0.x, p0.z, p1.x, p1.z);
+                    }
+                }
+            }
+
+            // Water under a cell's middle: rivers, estuaries, lakes and the sea.
+            for (int cz = 0; cz < space.Height; cz++)
+            {
+                for (int cx = 0; cx < space.Width; cx++)
+                {
+                    (float x, float z) = space.Centre(cx, cz);
+                    if (map.IsWater(new float2(x, z))) space.AddCorridor(x, z);
+                }
+            }
+
+            // And the corridors the player drew.
+            Of(em.World)?.Lines.Corridors.AddTo(space);
+            space.Finish(TransitRules.Current.Helicopters.DenseFloorAreaRatio);
+            return space;
+        }
+
+        /// <summary>The way a line would fly between two pads over the town as it is now (issue #425), for the line tool and the command.</summary>
+        public static HeliRoute Route(EntityManager em, in HeliPad from, in HeliPad to) => HeliCorridors.Plan(BuildAirspace(em), from, to, TransitRules.Current.Helicopters);
+
         /// <summary>The pad nearest a point within <paramref name="withinMetres"/>, for the line tool; false when none.</summary>
         public bool NearestPad(EntityManager em, float x, float z, float withinMetres, out HeliPad pad)
         {
@@ -142,7 +211,8 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>
         /// The pads' take-offs and landings for the noise layer (issue #425): each flying
         /// line's movements a day at both its pads, at its craft's noise
-        /// (<see cref="HeliShuttles.PadNoise"/>). Nothing without the system or lines.
+        /// (<see cref="HeliShuttles.PadNoise"/>), and its flights along the way between
+        /// them at their cruise height (<see cref="HeliCorridors.PathNoise"/>). Nothing without the system or lines.
         /// </summary>
         public static void NoiseLines(World world, List<Core.Traffic.NoiseLine> into)
         {
@@ -158,6 +228,13 @@ namespace OpenSkylines.Simulation.Transport
                     if (!system.m_LastPads.TryGetValue(padId, out HeliPad p)) continue;
                     float ground = Core.Terrain.MapSession.HasMap ? Core.Terrain.MapSession.GroundHeight(p.X, p.Z) : 0f;
                     into.Add(HeliShuttles.PadNoise(p.X, ground + p.HeightM, p.Z, l.Stats.LastDay.Movements / 2, db));
+                }
+
+                // And under the way between them (#425): every flight passing at its cruise height.
+                if (l.Route != null && l.Route.Ok)
+                {
+                    into.AddRange(HeliCorridors.PathNoise(l.Route, l.Stats.LastDay.Departures, db, type?.CruiseSpeedMs ?? 60f,
+                        (x, z) => Core.Terrain.MapSession.HasMap ? Core.Terrain.MapSession.GroundHeight(x, z) : 0f));
                 }
             }
         }

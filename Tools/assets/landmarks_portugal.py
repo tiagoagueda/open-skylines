@@ -849,6 +849,168 @@ def viaduto(m):
 
 
 # =============================================================================
+# What the bridge and the viaduct carry (#591, [deck-*]) and keep clear (#571, [clearance])
+# =============================================================================
+
+# Extra asset.toml tables per asset id, written after [lights].
+TABLES = {}
+
+
+def rows(points):
+    """A TOML list of number rows."""
+    return "[" + ", ".join("[" + ", ".join(num(v) for v in p) + "]" for p in points) + "]"
+
+
+def deck_table(name, line, **keys):
+    """A [deck-<name>] table: the keys in order, then the running surface's line in model axes."""
+    out = [f"[deck-{name}]"]
+    for key, value in keys.items():
+        if isinstance(value, str):
+            out.append(f"{key} = {quote(value)}")
+        elif isinstance(value, (list, tuple)):
+            out.append(f"{key} = [" + ", ".join(quote(v) if isinstance(v, str) else str(v) for v in value) + "]")
+        else:
+            out.append(f"{key} = {value}")
+    out.append(f"line = {rows(line)}")
+    return "\n".join(out) + "\n"
+
+
+# The motorway (A2, three lanes each way, 70 km/h, 40 advised) on the upper deck and the
+# Linha do Sul (double track, Iberian gauge, 25 kV 50 Hz, 60 km/h) on the lower one: the
+# limits are [structure]'s. Lanes as the model's markings, about 3.4 m.
+MOTORWAY = dict(network="road", preset="core.motorway", lanes=[3, 3], lane_width_m=3.4)
+LINHA_DO_SUL = dict(network="rail", rail="heavy", tracks=2, electrification="overhead", power="25kV 50Hz", gauge_mm=1668)
+
+
+def ponte_tables():
+    """The bridge's decks and clearance, in the model's (mirrored) axes: everything here
+    lies on x = 0 or is symmetric about it, so the mirror changes nothing but is kept."""
+    b = BRIDGE
+    z_n, z_face, z_s = b["north_end"], b["south_face"], b["south_end"]
+    half_main = b["main"] / 2
+    under = b["truss_depth"] + 0.6                    # the truss's bottom chord, this far under the road
+    # The road's vertical curve is a parabola: its ends and the middle give it exactly. The
+    # railway runs from Pilar 7 into the Pragal tunnel in the Almada anchorage (its gallery,
+    # 45 m in), 34 m short of the road's end there, so the two ends are not one place.
+    gallery = z_face + 45.0
+    road = [(0.0, road_y(z), z) for z in (z_n, 0.0, z_s)]
+    rail = [(0.0, road_y(z) - RAIL_UNDER_ROAD, z) for z in (z_n, 0.0, gallery)]
+    text = deck_table("motorway", road, **MOTORWAY) + "\n" + deck_table("railway", rail, **LINHA_DO_SUL)
+
+    def mirrored(x):
+        return -x + 0.0
+
+    # Solids: the two towers on their caissons, the cable bents, Pilar 6, Pilar 7 with its
+    # lift, the two anchorages. Boxes [x, z, half_x, half_z, top].
+    solids = [(0.0, zt, 23.0, 12.0, b["tower_top"]) for zt in (-half_main, half_main)]
+    solids += [(0.0, zb, 17.5, 3.5, road_y(zb) + b["bent_rise"] + 1.9) for zb in (b["bent_north"], b["bent_south"])]
+    solids.append((0.0, b["pier_6"], b["truss_x"] + 1.5, 2.0, road_y(b["pier_6"]) - under))
+    solids.append((0.0, z_n, 14.5, 6.0, road_y(z_n)))
+    solids.append((mirrored(18.25), z_n + 3.5, 3.75, 8.5, road_y(z_n) - under - 2.4))    # the lift and viewing platform
+    solids.append((0.0, (-1259.0 + z_n - 6.0) / 2, 39.0, (z_n - 6.0 + 1259.0) / 2, 38.0))  # the Lisbon anchorage
+    solids.append((0.0, (z_face - 14.0 + z_s) / 2, 40.0, (z_s - z_face + 14.0) / 2, road_y(z_face) + 0.5))  # Almada's
+    # The deck's underside (the truss's bottom chord) from Pilar 7 to the Almada anchorage, every
+    # 50 m or so; its depth reaches over the road's traffic and gantries.
+    steps = round((z_face - z_n) / 50.0)
+    deck = [(z_n + (z_face - z_n) * k / steps, road_y(z_n + (z_face - z_n) * k / steps) - under) for k in range(steps + 1)]
+    text += "\n".join([
+        "",
+        "[clearance]",
+        f"solids = {rows(solids)}",
+        f"deck = {rows(deck)}",
+        f"deck_half_width_m = {num(b['cable_x'])}",
+        "deck_x = 0.0",
+        f"deck_depth_m = {num(under + 7.4)}",
+        "",
+    ])
+    TABLES["ponte-25-de-abril"] = text
+
+
+def viaduct_road():
+    """The viaduct's axis (bridge axes), its length, and the road's level s metres from Pilar 7,
+    as viaduto_norte draws them."""
+    v, b = VIADUCT, BRIDGE
+    pts, along = viaduct_axis()
+    length = along[-1]
+    road0, fall0 = road_y(b["north_end"]), road_fall(b["north_end"])
+    bend = (road0 - fall0 * length - v["end_road"]) / length ** 2
+
+    def at(s):
+        s = min(max(s, 0.0), length)
+        i = max(1, min(len(along) - 1, bisect.bisect_left(along, s)))
+        (x0, z0), (x1, z1) = pts[i - 1], pts[i]
+        seg = along[i] - along[i - 1]
+        u = (s - along[i - 1]) / seg if seg > 0 else 0.0
+        return x0 + (x1 - x0) * u, z0 + (z1 - z0) * u, (x1 - x0) / seg, (z1 - z0) / seg
+
+    return length, at, lambda s: road0 - fall0 * s - bend * s * s
+
+
+def viaduct_tables():
+    """The viaduct's decks and clearance in its model's axes: centred on its ground plan, x mirrored
+    as the game draws glTF (the viaduct curves to the bridge's -X, so the mirror matters here)."""
+    v = VIADUCT
+    length, at, yr = viaduct_road()
+    ox, oz = viaduct_origin()
+    under = RAIL_UNDER_ROAD + 1.4                      # the railway truss's bottom chord under the road
+
+    def model(x, y, z):
+        return (-(x - ox) + 0.0, y, z - oz)
+
+    def on_axis(s, dy):
+        x, z, _, _ = at(s)
+        return model(x, yr(s) + dy, z)
+
+    # Points every 75 m or so along the curve (the Bezier pieces through them keep within a few
+    # centimetres of the drawn axis). The railway ends 15 m before the road lands on the hillside
+    # (it carries on to Campolide on a viaduct of its own), so its end and the road's are apart.
+    # Under the road there it would be some 9 m inside the hillside: the game cuts a deck's end
+    # back to where its line meets the map's terrain (StructureDeck.TrimToGround), so on a real
+    # map of Lisbon the railway ends at the ground, for a cutting or tunnel built on from it.
+    n = round(length / 75.0)
+    road = [on_axis(length * k / n, 0.0) for k in range(n + 1)]
+    rail_end = length - 15.0
+    rail = [on_axis(rail_end * k / n, -RAIL_UNDER_ROAD) for k in range(n + 1)]
+    text = deck_table("motorway", road, **MOTORWAY) + "\n" + deck_table("railway", rail, **LINHA_DO_SUL)
+
+    # Solids: each pier (its twin columns and cross beam) as the box round it, and the abutment.
+    def box(s, half_along, half_across, top):
+        x, z, dx, dz = at(s)
+        hx = abs(dz) * half_across + abs(dx) * half_along
+        hz = abs(dx) * half_across + abs(dz) * half_along
+        mx, _, mz = model(x, 0.0, z)
+        return (mx, mz, hx, hz, top)
+
+    spans = max(2, round(length / v["span"]))
+    solids = [box(length * k / spans, 3.0, v["column_t"] + 2.0, yr(length * k / spans) - 1.0) for k in range(1, spans)]
+    solids.append(box(length, 3.0, 13.0, yr(length) - 0.6))
+    # The deck's underside (the railway truss's bottom chord) along the curve, every 30 m or so, to
+    # 30 m short of where the road lands: there the deck is at the ground, and a road built on from
+    # its end (at the deck's level, inside the deck's depth) must not be taken for one passing under.
+    covered = length - 30.0
+    m = round(covered / 30.0)
+    deck = []
+    for k in range(m + 1):
+        x, y, z = on_axis(covered * k / m, -under)
+        deck.append((x, z, y))
+    text += "\n".join([
+        "",
+        "[clearance]",
+        f"solids = {rows(solids)}",
+        f"deck = {rows(deck)}",
+        "deck_half_width_m = 12.6",
+        "deck_x = 0.0",
+        f"deck_depth_m = {num(under + 7.4)}",
+        "",
+    ])
+    TABLES[VIADUCT_ID] = text
+
+
+ponte_tables()
+viaduct_tables()
+
+
+# =============================================================================
 # Writing
 # =============================================================================
 
@@ -897,6 +1059,9 @@ def asset_toml(a, lo, hi):
             if of:
                 lines.append(f"{kind} = [" + ", ".join(f"[{num(x)}, {num(y)}, {num(z)}]" for _, x, y, z in of) + "]")
         lines.append("")
+    extra = TABLES.get(a["id"])
+    if extra:
+        lines.append(extra)
     return text + "\n" + "\n".join(lines)
 
 

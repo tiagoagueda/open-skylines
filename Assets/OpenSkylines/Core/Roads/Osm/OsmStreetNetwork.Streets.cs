@@ -112,7 +112,8 @@ namespace OpenSkylines.Core.Roads.Osm
         /// side, at most <see cref="DualCarriagewayGap"/> apart for most of their
         /// length, become one two-way street along their middle line with a
         /// median between its directions, as osm2streets does. Other ways that
-        /// met the dropped carriageway are moved to the kept one's nearest node.
+        /// met the dropped carriageway meet the merged street at the same place
+        /// along it (<see cref="JoinOnMerged"/>).
         /// Pairs are taken by way id, so the result does not depend on the order of ways.
         /// </summary>
         void MergeDualCarriageways(List<Way> ways, Dictionary<long, Vector2> positions)
@@ -155,6 +156,17 @@ namespace OpenSkylines.Core.Roads.Osm
                 }
             }
 
+            // The ways at each node, so streets that met a dropped carriageway still join the merged one.
+            var waysAt = new Dictionary<long, List<Way>>();
+            foreach (Way w in ways)
+            {
+                foreach (long n in w.Nodes)
+                {
+                    if (!waysAt.TryGetValue(n, out List<Way> list)) waysAt[n] = list = new List<Way>();
+                    if (!list.Contains(w)) list.Add(w);
+                }
+            }
+
             var used = new HashSet<long>();
             var remap = new Dictionary<long, long>();
             var dropped = new HashSet<Way>();
@@ -170,7 +182,7 @@ namespace OpenSkylines.Core.Roads.Osm
                     List<Vector2> pb = points[j];
                     if (!BoxesMeet(pa, pb.ToArray(), DualCarriagewayGap)) continue;
                     if (!SideBySide(pa, pb, out bool bOnLeft, out float gap)) continue;
-                    Merge(a, b, pa, pb, bOnLeft, gap, positions, remap);
+                    Merge(a, b, pa, pb, bOnLeft, gap, positions, remap, waysAt);
                     used.Add(a.Id);
                     used.Add(b.Id);
                     dropped.Add(b);
@@ -254,7 +266,8 @@ namespace OpenSkylines.Core.Roads.Osm
             return near / (float)points.Count;
         }
 
-        void Merge(Way a, Way b, List<Vector2> pa, List<Vector2> pb, bool bOnLeft, float gap, Dictionary<long, Vector2> positions, Dictionary<long, long> remap)
+        void Merge(Way a, Way b, List<Vector2> pa, List<Vector2> pb, bool bOnLeft, float gap, Dictionary<long, Vector2> positions, Dictionary<long, long> remap,
+            Dictionary<long, List<Way>> waysAt)
         {
             OsmStreetProfile pA = a.Profile, pB = b.Profile;
             var merged = Copy(pA);
@@ -299,25 +312,101 @@ namespace OpenSkylines.Core.Roads.Osm
 
             foreach (KeyValuePair<long, Vector2> m in moved) positions[m.Key] = m.Value;
 
-            // b's nodes join a's nearest (ties: the lower id), so streets that met b still meet the merged street.
+            // Where other streets met b, they meet the merged street at the same place along it.
             foreach (long n in b.Nodes)
             {
-                if (remap.ContainsKey(n) || !positions.TryGetValue(n, out Vector2 p)) continue;
-                long best = 0;
-                float bestSq = float.MaxValue;
-                foreach (long m in a.Nodes)
+                if (remap.ContainsKey(n) || a.Nodes.Contains(n) || !positions.TryGetValue(n, out Vector2 p)) continue;
+                if (!waysAt.TryGetValue(n, out List<Way> at) || at.Count < 2) continue; // only b: nothing to join
+                long to = JoinOnMerged(n, p, a, b, at, positions, waysAt);
+                if (to != n) remap[n] = to;
+            }
+        }
+
+        /// <summary>The most a node of b may lie from a node of the merged street along it and join it, metres.</summary>
+        const float JoinAlong = 2f;
+
+        /// <summary>
+        /// Where a street that met the dropped carriageway <paramref name="b"/> at
+        /// node <paramref name="n"/> meets the merged street <paramref name="a"/>
+        /// (issue #566): a street crossing both carriageways at its junction on
+        /// a; else the merged street's node at the same place along it (within
+        /// <see cref="JoinAlong"/>, or a junction or an end within
+        /// <see cref="MinPiece"/>, which would be merged anyway); else n itself,
+        /// moved onto the merged line and made one of its nodes. Ties go to the
+        /// lower node id, so the result depends only on the data.
+        /// </summary>
+        static long JoinOnMerged(long n, Vector2 p, Way a, Way b, List<Way> at, Dictionary<long, Vector2> positions, Dictionary<long, List<Way>> waysAt)
+        {
+            // A street crossing both carriageways: from its junction on a straight to n.
+            long crossing = 0;
+            float crossingSq = (DualCarriagewayGap + MinPiece) * (DualCarriagewayGap + MinPiece);
+            foreach (Way w in at)
+            {
+                if (w == a || w == b) continue;
+                for (int k = 0; k < w.Nodes.Count; k++)
                 {
-                    if (!positions.TryGetValue(m, out Vector2 q)) continue;
-                    float d = Vector2.DistanceSquared(p, q);
-                    if (d < bestSq || (d == bestSq && m < best))
+                    if (w.Nodes[k] != n) continue;
+                    for (int s = -1; s <= 1; s += 2)
                     {
-                        bestSq = d;
-                        best = m;
+                        int j = k + s;
+                        if (j < 0 || j >= w.Nodes.Count || !a.Nodes.Contains(w.Nodes[j]) || !positions.TryGetValue(w.Nodes[j], out Vector2 q)) continue;
+                        float d = Vector2.DistanceSquared(p, q);
+                        if (d < crossingSq || (d == crossingSq && w.Nodes[j] < crossing))
+                        {
+                            crossingSq = d;
+                            crossing = w.Nodes[j];
+                        }
                     }
                 }
-
-                if (bestSq < float.MaxValue) remap[n] = best;
             }
+
+            if (crossing != 0) return crossing;
+
+            // The nearest point of the merged line (ties: the earlier piece of it).
+            int piece = -1;
+            float t = 0f, bestSq = float.MaxValue;
+            Vector2 onLine = p;
+            for (int i = 1; i < a.Nodes.Count; i++)
+            {
+                if (!positions.TryGetValue(a.Nodes[i - 1], out Vector2 s0) || !positions.TryGetValue(a.Nodes[i], out Vector2 s1)) continue;
+                Vector2 ab = s1 - s0;
+                float u = ab.LengthSquared() > 1e-9f ? Math.Max(0f, Math.Min(1f, Vector2.Dot(p - s0, ab) / ab.LengthSquared())) : 0f;
+                Vector2 q = s0 + ab * u;
+                float d = Vector2.DistanceSquared(p, q);
+                if (d < bestSq)
+                {
+                    bestSq = d;
+                    piece = i;
+                    t = u;
+                    onLine = q;
+                }
+            }
+
+            if (piece < 0) return n;
+            long before = a.Nodes[piece - 1], after = a.Nodes[piece];
+            if (piece == 1 && t <= 0f) return before;                      // beyond its start: its end
+            if (piece == a.Nodes.Count - 1 && t >= 1f) return after;       // beyond its end
+            long near = 0;
+            float nearSq = float.MaxValue;
+            foreach (long m in new[] { before, after })
+            {
+                float d = Vector2.DistanceSquared(positions[m], onLine);
+                if (d < nearSq || (d == nearSq && m < near))
+                {
+                    nearSq = d;
+                    near = m;
+                }
+            }
+
+            bool junction = near == a.Nodes[0] || near == a.Nodes[a.Nodes.Count - 1] || (waysAt.TryGetValue(near, out List<Way> there) && there.Count >= 2);
+            float reach = junction ? MinPiece : JoinAlong;
+            if (nearSq <= reach * reach) return near;
+
+            // A junction of its own on the merged street, where the street met b.
+            a.Nodes.Insert(piece, n);
+            positions[n] = onLine;
+            at.Add(a);
+            return n;
         }
 
         static Vector2 ClosestOnPolyline(Vector2 p, Vector2[] line)

@@ -181,6 +181,31 @@ namespace OpenSkylines.Simulation.Underground
         }
 
         /// <summary>
+        /// Why a mall's stair pavilions (<see cref="UndergroundMalls.Entrances"/>,
+        /// <see cref="UndergroundMalls.EntranceHeight"/> tall; the front pair
+        /// along the mall, the side pair across it, as the tool draws them) may
+        /// not stand under the height limits (issue #573), with the wording the
+        /// service tool gives a building, or null. The mall itself is below ground.
+        /// </summary>
+        public static string PavilionHeightRefusal(MallType type, in UndergroundMall mall)
+        {
+            if (type == null || !MapSession.HasMap || MapSession.Current.HeightLimits.IsEmpty) return null;
+            float2 forward = mall.Forward, right = new float2(forward.y, -forward.x);
+            List<Vector2> entrances = UndergroundMalls.Entrances(type, mall.Position.x, mall.Position.z, V(forward));
+            for (int i = 0; i < entrances.Count; i++)
+            {
+                var footprint = new Rect2(new float2(entrances[i].X, entrances[i].Y), i < 2 ? forward : right,
+                    new float2(UndergroundMalls.EntranceWidth, UndergroundMalls.EntranceDepth) * 0.5f);
+                if (OpenSkylines.Simulation.Roads.OverheadStructures.FootprintHeightLimitRefusal(footprint, UndergroundMalls.EntranceHeight) is string refusal)
+                {
+                    return refusal;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Why a mall cannot go here, or null if it can; <paramref name="relocateCents"/>
         /// is the price of moving the utility lines in its way. <paramref name="position"/>.y
         /// should be the ground at its centre.
@@ -216,6 +241,11 @@ namespace OpenSkylines.Simulation.Underground
             if (!StreetWithinReach(em, footprint))
             {
                 return Translations.Mark("Its stairs must reach a street.");
+            }
+
+            if (PavilionHeightRefusal(type, mall) is string tooTall)
+            {
+                return tooTall;
             }
 
             var candidate = new List<UndergroundVolume> { Volume(-1, type, mall) };

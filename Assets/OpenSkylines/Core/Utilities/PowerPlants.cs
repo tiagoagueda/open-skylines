@@ -18,6 +18,11 @@ namespace OpenSkylines.Core.Utilities
         Biomass,
         /// <summary>Water from a reservoir behind a dam (large hydro): free, but only as much as the reservoir gives.</summary>
         Water,
+        /// <summary>
+        /// Fuel oil (issue #428): through an oil products pipeline from a tanker jetty's tank farm at
+        /// <see cref="PowerPlants.OilPipedCentsPerKwh"/>, else delivered by road at <see cref="PowerPlants.OilTruckedCentsPerKwh"/>.
+        /// </summary>
+        Oil,
     }
 
     /// <summary>
@@ -68,6 +73,18 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Wood chips at about €30 a MWh, cents a kWh of fuel.</summary>
         public const double BiomassCentsPerKwh = 3.0;
 
+        /// <summary>Fuel oil delivered by road tanker, cents a kWh of fuel (about €450 a tonne at 11.4 kWh a kilogram, and the haul).</summary>
+        public const double OilTruckedCentsPerKwh = 4.6;
+
+        /// <summary>Fuel oil through a pipeline from a tank farm, cents a kWh of fuel: no haul.</summary>
+        public const double OilPipedCentsPerKwh = 4.0;
+
+        /// <summary>Energy in a kilogram of fuel oil, watt-hours (lower heating value).</summary>
+        public const long OilWhPerKg = 11_400;
+
+        /// <summary>Kilograms of fuel oil a day a plant burns at <paramref name="outputWatts"/>.</summary>
+        public static long OilKgPerDay(FacilityType type, long outputWatts) => FuelWatts(type, outputWatts) * 24 / OilWhPerKg;
+
         /// <summary>What a megawatt-hour of large hydro is worth holding back in the reservoir, cents: it runs after sun, wind and rivers.</summary>
         public const long HydroWaterValueCentsPerMwh = 1_500;
 
@@ -104,16 +121,18 @@ namespace OpenSkylines.Core.Utilities
         {
             PlantFuel.Gas => 202,
             PlantFuel.Coal => 341,
+            PlantFuel.Oil => 279,
             _ => 0,
         };
 
-        /// <summary>What a kWh of fuel costs a plant, cents; gas at the ruleset's bulk price.</summary>
-        public static double FuelCentsPerKwh(PlantFuel fuel, RoadCostRules prices) => fuel switch
+        /// <summary>What a kWh of fuel costs a plant, cents; gas at the ruleset's bulk price; fuel oil delivered by road unless <paramref name="piped"/>.</summary>
+        public static double FuelCentsPerKwh(PlantFuel fuel, RoadCostRules prices, bool piped = false) => fuel switch
         {
             PlantFuel.Gas => (prices ?? RoadCostRules.Current).BulkGasCentsPerKwh,
             PlantFuel.Coal => CoalCentsPerKwh,
             PlantFuel.Uranium => UraniumCentsPerKwh,
             PlantFuel.Biomass => BiomassCentsPerKwh,
+            PlantFuel.Oil => piped ? OilPipedCentsPerKwh : OilTruckedCentsPerKwh,
             _ => 0,
         };
 
@@ -137,7 +156,7 @@ namespace OpenSkylines.Core.Utilities
         /// costs in fuel and emission allowances, cents. Hydro at
         /// <see cref="HydroWaterValueCentsPerMwh"/>; 0 for anything not dispatched.
         /// </summary>
-        public static long MeritCentsPerMwh(FacilityType type, RoadCostRules prices)
+        public static long MeritCentsPerMwh(FacilityType type, RoadCostRules prices, bool piped = false)
         {
             if (!IsDispatched(type))
             {
@@ -155,7 +174,7 @@ namespace OpenSkylines.Core.Utilities
             }
 
             // A MWh of fuel: its price and its allowances (grams a kWh are kilograms a MWh).
-            double perMwhFuel = FuelCentsPerKwh(type.Fuel, prices) * 1000 + Co2GramsPerKwhFuel(type.Fuel) * (double)CarbonCentsPerTonne / 1000;
+            double perMwhFuel = FuelCentsPerKwh(type.Fuel, prices, piped) * 1000 + Co2GramsPerKwhFuel(type.Fuel) * (double)CarbonCentsPerTonne / 1000;
             return (long)Math.Round(perMwhFuel * 1000 / type.EfficiencyPermille);
         }
 
@@ -166,7 +185,7 @@ namespace OpenSkylines.Core.Utilities
         /// paid for there with the rest of the town's (<see cref="UtilityCosts.BoughtMonth"/>),
         /// so it pays only its allowances here.
         /// </summary>
-        public static double MonthFuelCents(FacilityType type, long outputWatts, double hours)
+        public static double MonthFuelCents(FacilityType type, long outputWatts, double hours, bool piped = false)
         {
             long fuel = FuelWatts(type, outputWatts);
             if (fuel <= 0)
@@ -175,7 +194,7 @@ namespace OpenSkylines.Core.Utilities
             }
 
             double kwh = fuel / 1000.0 * hours;
-            double price = type.Fuel == PlantFuel.Gas ? 0 : FuelCentsPerKwh(type.Fuel, null);
+            double price = type.Fuel == PlantFuel.Gas ? 0 : FuelCentsPerKwh(type.Fuel, null, piped);
             return kwh * price + kwh * Co2GramsPerKwhFuel(type.Fuel) / 1_000_000.0 * CarbonCentsPerTonne;
         }
 

@@ -276,9 +276,34 @@ namespace OpenSkylines.Simulation.Transport
                 {
                     return Translations.Mark("A building is in the way of a pier.");
                 }
+
+                if (PierHeightRefusal(type, footprint) is string tooTall)
+                {
+                    return tooTall;
+                }
             }
 
             return null;
+        }
+
+        /// <summary>The pier models the view draws (core.europe-ports), and a pier's height without one, metres.</summary>
+        const string PierModel = "core.europe-ports/ferry-pier", CarPierModel = "core.europe-ports/car-ferry-pier";
+        const float StandInPierHeight = 4f;
+
+        /// <summary>
+        /// Why a pier (its terminal building, issue #573) may not stand on a
+        /// footprint under the height limits, with the wording the service tool
+        /// gives a building, or null: its model's height over the water or the
+        /// shore, whichever is higher there.
+        /// </summary>
+        public static string PierHeightRefusal(FerryType type, in Rect2 footprint)
+        {
+            if (type == null || !MapSession.HasMap || MapSession.Current.HeightLimits.IsEmpty) return null;
+            float height = OpenSkylines.Simulation.Roads.OverheadStructures.ModelHeight(type.CarriesCars ? CarPierModel : PierModel, StandInPierHeight);
+            float ground = MapSession.GroundHeight(footprint.Centre.x, footprint.Centre.y);
+            float water = MapSession.Current.WaterSurfaceAt(footprint.Centre);
+            float floor = float.IsNaN(water) ? ground : math.max(ground, water);
+            return OpenSkylines.Simulation.Roads.OverheadStructures.HeightLimitRefusal(MapSession.Current, footprint, floor, height);
         }
 
         /// <summary>

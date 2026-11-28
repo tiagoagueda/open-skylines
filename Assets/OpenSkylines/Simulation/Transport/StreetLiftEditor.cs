@@ -174,7 +174,37 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
-            return null;
+            return HeightRefusal(type, bottom, top);
+        }
+
+        /// <summary>The footbridge's railings over its deck, and half its width, metres.</summary>
+        const float BridgeTop = 1.2f, BridgeHalfWidth = 1.5f;
+
+        /// <summary>
+        /// Why a lift from <paramref name="bottom"/> to <paramref name="top"/>
+        /// (both on the ground) may not be built under the height limits (issue
+        /// #573), with the wording the service tool gives a building, or null:
+        /// the tower to its model's top as the view stands it (its upper
+        /// landing at the upper street) or to the machine room over the shaft,
+        /// and the footbridge to the upper street.
+        /// </summary>
+        public static string HeightRefusal(StreetLiftType type, float3 bottom, float3 top)
+        {
+            if (type == null || !MapSession.HasMap || MapSession.Current.HeightLimits.IsEmpty) return null;
+            float rise = math.max(0f, top.y - bottom.y);
+            float2 toTop = top.xz - bottom.xz;
+            float2 forward = math.lengthsq(toTop) > 1e-4f ? math.normalize(toTop) : new float2(0f, 1f);
+            var footprint = new Core.Zoning.Rect2(bottom.xz, forward, new float2(type.Width, type.Depth) * 0.5f);
+            float raise = type.ModelRise > 0f ? rise - type.ModelRise : 0f;
+            float model = OverheadStructures.ModelHeight(type.AssetId, float.NaN);
+            float height = float.IsNaN(model) ? rise + StreetLifts.Headroom : raise + model;
+            if (OverheadStructures.HeightLimitRefusal(MapSession.Current, footprint, bottom.y, math.max(0f, height)) is string tower)
+            {
+                return tower;
+            }
+
+            var bridge = new List<(float x, float z, float top)> { (bottom.x, bottom.z, top.y + BridgeTop), (top.x, top.z, top.y + BridgeTop) };
+            return OverheadStructures.LineHeightRefusal(bridge, BridgeHalfWidth);
         }
 
         /// <summary>

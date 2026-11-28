@@ -87,6 +87,7 @@ namespace OpenSkylines.UI
             var results = Ui.Box("os-col");
             Button updateAll = null;
             List<ModPackage> installedCache = null;
+            ModVerificationStore checksCache = null;
 
             void ShowRepositories()
             {
@@ -147,6 +148,9 @@ namespace OpenSkylines.UI
                         item.Badges.Add(signed);
                     }
                     item.Details.Add(Ui.Raw(Translations.T("From {0} · {1} MB", newest.Package.Index.Name, (newest.Size / (1024.0 * 1024.0)).ToString("0.0")), "os-tiny", "os-faint"));
+                    ModPackage installedNewest = installed.FirstOrDefault(p => p.Id == id && p.Version == newest.Version);
+                    ModVerificationResult localCheck = installedNewest == null ? null : (checksCache ??= ModVerificationStore.Load(ModPaths.UserModsFolder)).Find(installedNewest);
+                    AddRepositoryCheck(item, newest, localCheck);
                     if (!string.IsNullOrEmpty(newest.Package.Homepage))
                     {
                         string page = newest.Package.Homepage;
@@ -256,6 +260,7 @@ namespace OpenSkylines.UI
                 if (wasBusy && !busy)
                 {
                     installedCache = null;
+                    checksCache = null;
                     if (s_RefreshList)
                     {
                         // After an install or update: what is installed changed, so are the updates (cheap: no download).
@@ -398,6 +403,40 @@ namespace OpenSkylines.UI
 
         /// <summary>The keys signatures are checked against, read on the main thread before a job.</summary>
         static void CaptureTrust() => s_Trust = ModTrust.Current;
+
+        /// <summary>
+        /// The repository's signed check of a version (#409): a "Verified by"
+        /// or "Failed check by" badge when its key is one the player trusts and
+        /// the player has not checked that version here (a local check wins);
+        /// a faint note when the key is not trusted; nothing when the signature fails.
+        /// </summary>
+        static void AddRepositoryCheck(PackageListItem item, RepositoryVersion version, ModVerificationResult localCheck)
+        {
+            RepositoryVerification check = version.Verification;
+            if (check == null) return;
+            ModTrust trust = s_Trust ?? ModTrust.Current;
+            RepositoryVerificationStatus status = check.Check(trust);
+            if (status == RepositoryVerificationStatus.UnknownKey)
+            {
+                Label note = Ui.Raw(Translations.T("Checked by {0}, whose key you have not trusted.", check.Signer), "os-tiny", "os-faint");
+                note.tooltip = Translations.T("Its key {0} is not one you trust, so its check does not count. Once you trust that key (\"Trust this signer\" on a package signed with it), its checks show here.", check.Fingerprint);
+                item.Details.Add(note);
+                return;
+            }
+
+            if (!RepositoryVerification.Shows(check, trust, localCheck)) return;
+            string name = check.ShownName(trust);
+            string date = check.CheckedUtc.ToString("yyyy-MM-dd");
+            bool thisGame = check.Game == GameVersion.Current;
+            Label badge = check.Passed
+                ? Ui.Raw(Translations.T("Verified by {0} on {1}", name, check.Game), "os-badge", thisGame ? "os-badge--compatible" : "os-badge--untested")
+                : Ui.Raw(Translations.T("Failed check by {0} on {1}", name, check.Game), "os-badge", "os-badge--incompatible");
+            var lines = new List<string> { Translations.T("{0} checked this file on game version {1} on {2} and signed the result with the key {3}.", name, check.Game, date, ModPublicKey.ShortFingerprint(check.Fingerprint)) };
+            if (!thisGame) lines.Add(Translations.T("This game is version {0}; \"Check\" after installing tests it here.", GameVersion.Current));
+            lines.AddRange(check.Failures);
+            badge.tooltip = string.Join("\n", lines);
+            item.Badges.Add(badge);
+        }
 
         /// <summary>What an install or update brought is verified on this game version when the Content page next fills (#409).</summary>
         static void QueueCheck(RepositoryInstallResult r)

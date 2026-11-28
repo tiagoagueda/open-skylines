@@ -531,6 +531,13 @@ transit = {
     autonomous_park_factor = 0.3,     -- parking time left with a self-driving car
     min_driver_hour = 0,        -- euros a ride-hailing driver earns at least an online hour; 0: no rule
   },
+  helicopters = {               -- issue #425: flight paths over the dense town
+    dense_floor_area_ratio = 1.0,     -- a 200 m cell is dense built-up from this floor area to ground
+    min_clearance_m = 300,      -- least height over the tallest building of a dense area
+    no_corridor = "fly_high",   -- or "refuse": where no corridor (water, main roads) goes round it
+    max_detour = 1.6,           -- longest a corridor's way may be, against the straight line
+    climb_rate = 5,             -- m/s, for the longer climb of flying high
+  },
   operators = {
     municipal = { name = "Municipal transport company", kind = "municipal" },
     concession = { name = "Concessionaire", kind = "concession", contract = "gross_cost", price_per_km = 3.20 },
@@ -563,7 +570,11 @@ minute), how the stations are stocked and how often vans rebalance them; and
 "Bike and scooter sharing" in [TRANSIT.md](TRANSIT.md)). `on_demand` sets
 the defaults for ride-hailing, robotaxis, car sharing and self-driving cars
 before any policy (see "On-demand mobility" in [TRANSIT.md](TRANSIT.md));
-the services themselves are content (core.transport's `mobility.toml`). Every entry is optional; what
+the services themselves are content (core.transport's `mobility.toml`).
+`helicopters` sets where passenger helicopter lines may fly over the town:
+what is dense built-up, the height over it, and whether a line with no
+corridor round it is refused or flies higher at a cost (see "Passenger
+helicopters" in [TRANSIT.md](TRANSIT.md)). Every entry is optional; what
 is left out keeps the defaults above. See [TRANSIT.md](TRANSIT.md).
 
 ### Telecommunications
@@ -650,6 +661,8 @@ maglev and vacuum tubes #420). What a kind is can be retuned too:
     max_tracks = 2,                 -- presets of 1 to this many tracks
   },
   rack = { also_runs_on = { "light_rail", "commuter" } },   -- rack trains on adhesion track too
+  light_rail = { also_runs_on = { "commuter" } },           -- tram-trains (Karlsruhe): their track joins the main line too
+  metro = { joins_with = { "commuter" } },                   -- a link track the rail editor allows though no train runs on both (#433)
   vacuum_tube = { airlocks = true, available_from = 2045 },  -- calls only at stations with airlocks; offered from 2045
   -- Rack systems (#427), one rack preset each: retune or add (speed km/h, cost_premium a share of the track's price).
   rack_systems = { locher = { max_grade = 0.48, speed = 12, cost_premium = 0.8 }, abt = { max_grade = 0.25 } },

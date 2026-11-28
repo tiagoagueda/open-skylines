@@ -66,6 +66,18 @@ namespace OpenSkylines.Scripting
                 return false;
             }
 
+            return StartResolved(resolution, scenarioRulesetId, playerRulesetId, errors);
+        }
+
+        /// <summary>
+        /// Puts an already resolved set in force, as a game start does: its
+        /// rulesets, assets, presets, catalogues, policies and plugins. For
+        /// <see cref="PackageSimulationCheck"/> (#409), which checks a package
+        /// that need not be installed; games go through <see cref="StartGame"/>.
+        /// </summary>
+        /// <param name="loadCSharp">False leaves trusted C# plugins out (the package check).</param>
+        public static bool StartResolved(ModResolution resolution, string scenarioRulesetId, string playerRulesetId, List<string> errors, bool loadCSharp = true)
+        {
             // This game's content errors, attributed to their packages for the Content page (#406).
             ModRuntimeErrors.Clear();
             List<string> loadedIds = resolution.LoadOrder.Select(p => p.Id).ToList();
@@ -149,8 +161,15 @@ namespace OpenSkylines.Scripting
 
             // Trusted C# plugins (#368): only code signed by a key the player trusts, and allowed by them.
             // Anything else is reported on the Content page, never loaded quietly.
-            TrustedPlugins.Load(resolution.LoadOrder);
-            foreach (string e in TrustedPlugins.Errors) Debug.LogWarning("OpenSkylines: " + e);
+            if (loadCSharp)
+            {
+                TrustedPlugins.Load(resolution.LoadOrder);
+                foreach (string e in TrustedPlugins.Errors) Debug.LogWarning("OpenSkylines: " + e);
+            }
+            else
+            {
+                TrustedPlugins.Clear(); // the package check (#409) never runs C#: its references are checked from metadata
+            }
 
             ModRuntimeErrors.RecordAll("rules", errors.Skip(firstLoadError), loadedIds); // rulesets, goods, fiscal profiles
             ModRuntimeErrors.RecordAll("assets", AssetErrors, loadedIds);

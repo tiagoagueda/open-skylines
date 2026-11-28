@@ -69,6 +69,12 @@ namespace OpenSkylines.Core.Roads.Lanes
                 float curveSpeed = RailSections.RailOf(seg.Section) == null
                     ? RoadCurves.AdvisedSpeedKmh(seg.Section.Class, RailSections.MinRadius(centre, 16), seg.Section.SpeedLimit * 3.6f) / 3.6f
                     : float.PositiveInfinity;
+                // A structure's advisory speed (#591) is a target as a curve's is.
+                if (seg.AdvisorySpeed > 0f && RailSections.RailOf(seg.Section) == null)
+                {
+                    curveSpeed = math.min(curveSpeed, seg.AdvisorySpeed);
+                }
+
                 // Lorries and buses keep to the class's heavy-vehicle limit where it is lower (m/s, 0 for none).
                 float heavyLimit = RailSections.RailOf(seg.Section) == null && RoadSpeedRules.Current != null
                     ? RoadSpeedRules.Current.HeavyLimitFor(seg.Section.Class, seg.Section.SpeedLimit)
@@ -104,7 +110,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                         Allowed = allowed,
                         AccessOnly = Core.Traffic.LorryBans.AccessOnlyOn(allowed, seg.Lorries),
                         Turns = spec.Turns,
-                        Kerb = spec.Type == LaneType.Parking ? seg.Section.Kerb : default,
+                        Change = spec.Change, // issue #566
+                        Kerb =spec.Type == LaneType.Parking ? seg.Section.Kerb : default,
                         Overhead = seg.Section.Overhead,
                         GaugeMm = spec.Type.IsTrack() ? seg.Section.TrackGaugeMm : 0,
                         RailKind = spec.Type == LaneType.Rail && RailSections.RailOf(seg.Section) is Rail.RailCrossSection rail ? (byte)(rail.Kind + 1) : (byte)0,

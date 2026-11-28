@@ -193,8 +193,19 @@ What the later issues build on:
 | #400 real maps' dams | `DamPlanner.Plan` with the OSM wall line and the reservoir's level as crest plus freeboard; `DamWorks.Add(plan, startMs, startFull: true)` |
 | #401 safety | `Dam.Type`, `HeightM`, `Large`, `VolumeM3`; `DamWorks.Remove` empties first; a break would remove the body and send a `Flood` body down the valley |
 
-Not yet: a crest road, curved arch geometry beyond the drawn points, the
-lock and fish pass, the dam's info panel (the figures are on `Dam`),
+**A crest road** (issue #582): B over a finished dam in the dam tool (the
+road tool's bridge key; not R, which rotates in other tools, #485) builds
+a road along its crest (`Dam.CrestRoad`): from bank to bank over the wall's
+ends (which always meet ground above the crest), 10 m onto each bank so it
+joins the roads there, through the wall's middle point when it was drawn
+curved. It is an ordinary road (`BuildRoadCommand`, the default cross-section,
+priced and permitted as any road) on an even grade on structures (the road
+tools' elevated mode), so it rides the crest; the reservoir never reaches it.
+The road tool does the same by hand: draw from one bank to the other over the
+wall in the elevated mode.
+
+Not yet: curved arch geometry beyond the drawn points, the
+lock and fish pass,
 removal costs, and terrain under the wall is not reshaped (the wall is a
 structure drawn over it).
 
@@ -300,16 +311,26 @@ so a reservoir hovering at the threshold posts once. The dams whose notice
 stands are saved with the dams (`utilities.dams` version 3; older saves take
 them from the reservoirs' state, posting nothing).
 
-The dam's info panel (the dam tool's hover, `DamSession.Describe`) shows its
+The dam's info (`DamSession.Describe`) shows its
 stage, level and volume against the target, the operating mode, the order
 the purposes are served in when short (`DamReadout.Order`), inflows and
 outflows, the days of supply, the drought warning (and while its notice
 still stands), what a real map's dam is mapped with, the past year, its
 safety (with the last landslide wave over the crest and an inspection
-waiting) and the land it drowns.
+waiting) and the land it drowns. The dam tool shows it on hover; with no
+tool in hand a click on the wall opens the dam's own card in the Selected
+slot (issue #581, `UI/Inspect/DamInspector.cs`; docs/UI.md, "Inspecting"):
+how full against the target, the level and the days of supply on top, then
+tabs for the water account (each inflow and outflow, the order of the
+purposes, and buttons for the operating mode and the spillway's gates, the
+same `SetDamRulesCommand` as the tool's M and Y), the past year drawn as a
+chart (how full, a point every few days, the days the river below went
+short marked), and every line of `Describe`. Its river's card
+(`RiverInspector`) links to it, and its Lens is the river flow map mode
+(MAPS.md, "River flow"), where the river carries on across the reservoir
+and each dam is marked.
 
-Not yet: the chart is a line of monthly figures, not a drawn chart;
-natural lakes with the same account;
+Not yet: natural lakes with the same account;
 southern-hemisphere rule curves.
 
 ## Purposes
@@ -618,12 +639,44 @@ saved in `utilities.dam-clearing` (see [SAVES.md](../SAVES.md)).
   utility facilities and anything built below the water since. The dam's
   hover readout says where its clearing stands.
 
-Not yet: drowned villages and roads drawn on the bare banks when the level
-is low (`PlayWater.BankAt` is ready for it); a new village built for the
-resettled as one project; the downstream towns' gain and loss counted in the
-vote beyond a flat figure; a separate warning just before the water reaches
-each road; tiers of protection other than the state; farmland lost from the
-farms (#310) beyond its price.
+**What stays under the water** (issue #583). Each building the clearing or
+the rising water demolishes leaves its foundations, and each road and
+railway the water reaches leaves its bed (pieces of about 20 m on the ground;
+viaducts and tunnels leave nothing): `DrownedRemain`, kept with the dam's
+clearing (`DamClearingBook.AddRemain`, at most 4 000 a reservoir, saved in
+format 3 of `utilities.dam-clearing`). `DamView` draws them as low stone
+blocks and old road strips: under the water when it is high, on the bare
+banks when it is low, as Vilarinho da Furna shows again in dry years. Gone
+with the dam.
+
+**The land's loss to the farms** (issue #583): farm fields the water
+reaches lose their crop at every step it stands on them (`FarmFields.Spoil`),
+so the farms' yield falls with the land; the fields are counted once each
+(`DamClearingEntry.FieldsLost`, saved) and the dam's readout says how many.
+
+**A new village for the resettled** (issue #583, as Aldeia da Luz for
+Alqueva): N over a dam started in a game in the dam tool, then a click on its
+site, chooses it (`ChooseDamVillageCommand`, `utilities.build` or
+`state.grid` as the dam; `DamClearing.ChooseVillage`): above the reservoir's
+full level by 3 m, within 6 km of the wall, for as many homes as households
+live below the water (or, while the wall rises, below its full level within
+the reservoir's reach) plus those resettled still without a home; its reach
+is room for 600 m² a home (120 to 600 m round the site). Chosen again until
+its homes are started. Then, as one project paid with the dam
+(`dams:resettlement` for the municipality's, the state's own otherwise):
+its land is planned residential and zoned for houses, a street is laid
+across it (at half a moved road's price a metre), and homes are started on
+its free plots, a few each step (`BuildingPlacement.Place`, 120 000 EUR a
+home), until it has as many as wanted. The households the dam resettled and
+still homeless move into its vacant homes first (in household id order, at
+the homes' rents), so the reservoir fills sooner. Saved with the clearing
+(`DamVillage`, format 3); the readout shows homes started and households
+moved in.
+
+Not yet: the downstream towns' gain and
+loss counted in the vote beyond a flat figure; a separate warning just before
+the water reaches each road as the reservoir fills; tiers of protection other than the state; the
+farms' land itself taken out of their plots (their fields stay, drowned).
 
 ## Real maps (#400)
 
@@ -712,7 +765,15 @@ see [SAVES.md](../SAVES.md)).
   keeps its lakes (importing it again adds the dams); a game saved before
   (no `utilities.map-dams`) keeps its lakes too.
 
-Not yet: an irrigation outlet from the purposes (#398 reads `MapDamSession.Info`); landmark dams placed as assets (Grande Dixence) are
+- **An irrigation outlet** (issue #582): a dam mapped for irrigation gets an
+  irrigation scheme fed from its outlet (#398, `MapDamSession.PlaceIrrigation`),
+  its main canal 3 km down the valley's floor below the wall
+  (`MapDamReadout.IrrigationCanal`, along `DamBreakPlanner.ValleyPath`, a
+  point every 250 m), serving the farm fields within its reach; the map's own,
+  free to build, with a scheme's upkeep, saved with the schemes
+  (`farming.irrigation`).
+
+Not yet: landmark dams placed as assets (Grande Dixence) are
 not joined to their dam; `start_date` is not read, so a scenario set before
 a dam was built still has it; reservoirs larger than the 8 km a plan reaches
 are cut at its edge, and the stored volume is only what lies above the 2 m
@@ -856,10 +917,58 @@ older saves are ungated, as built).
   leaves the level to the rule curve. Changed on a built dam with
   `SetDamRulesCommand.GateMode` (the dam tool's Y over a gated dam).
 
-Not yet: a map of what a release would flood below; drawing the break's map
-on the terrain (the stations are there, `BreakArea`); counting the people
-warned and moving them (#357, #358); a real flood simulation for the wave
-(#344 may replace the stations).
+**Release warnings and dam-break evacuation** (issue #584, `DamAlerts` in
+`Core/Terrain/DamSafety.cs`, run by `DamSafetySession.Alerts` after each
+safety step; zones through the city's evacuation, #358, as a warning's, with
+source ids of their own, `DamAlerts.IsDamZone`):
+
+- **Before a large release**: when a dam is about to let three times the
+  river's mean flow or more down the river (what it lets out, or a flood that
+  big coming into a reservoir at least 97 % full, which it must pass on), the
+  city hears "Dam release warning" (the flow, how many times the usual) and
+  the banks below are put on alert: an evacuation zone along the first 10 km
+  of the valley's path (the stations of the break map, `BreakArea`), 100 to
+  400 m either side by how deep the water over the banks would stand
+  (0.35 · Q^0.4 of what is beyond twice the mean), heard by the alerts' share
+  (no sirens). Lifted with "Dam release over" once the release falls under
+  twice the mean.
+- **A failing dam**: an embankment overtopped and worn a quarter away, or a
+  concrete wall with a metre of water over its crest, has the whole valley
+  its break would flood evacuated ("Dam failing", each station as wide as its
+  flood), heard by everyone where the dam keeps its sirens and warning plan,
+  by the alerts' share where it does not, before it breaks. If it holds and
+  the water goes back under the crest the order is lifted ("Dam held"); if it
+  breaks, the order stands until its wave has passed (the break's own
+  warning orders its zone too, as before).
+- What was said is kept with each dam's safety (format 4 of
+  `utilities.dam-safety`); the zones are in `people.evacuation`. The warnings'
+  own evacuation (`EvacuationWarnings.Follow`) now lifts only its own zones,
+  so a river's plain (#580) and a dam's valley stand until whoever ordered
+  them lifts them.
+
+- **A day ahead**: each step the weather outlook for tomorrow
+  (`WeatherOutlook.TryForDay`, a plain function of the saved weather) gives
+  the day's rain; the flood it would bring to each dam
+  (`DamAlerts.ForecastPeakM3s`: the mean plus a quarter to six tenths of the
+  rain running off the catchment, by how wet the ground is, peaking at twice
+  the day's average) makes a large release likely when it is three times the
+  mean or more and either the gates open ahead of floods or its water above
+  the mean is more than the room left in the reservoir. Then "Dam release
+  forecast", once for that day (`DamSafety.ForecastDay`, saved).
+- **Roads closed ahead of the water**: the roads whose middle lies where a
+  failing dam's break would reach within half an hour, or where a break's
+  wave arrives within half an hour until its water has gone, are closed
+  (`DamAlerts.ClosingCircles`, `DamSafetySession.CloseRoads`; the road works'
+  closures, `RoadWorksSystem.Closures`, leave them out of the lane network)
+  and opened again after, with a notice each way. Kept as the segments'
+  middles in format 4 of `utilities.dam-safety`.
+- **Drawn**: `DamView` draws the dams' zones in force as outlines on the
+  ground (a failing dam's valley red, a release's banks amber), and over the
+  dam the tool is on, what its break would flood and the banks a large
+  release would put on alert, paler.
+
+Not yet: a real flood simulation for the wave (#344 may replace the
+stations); the forecast's rain over the catchment is the city's own.
 
 ## Open
 

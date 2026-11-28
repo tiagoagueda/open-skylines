@@ -52,6 +52,13 @@ namespace OpenSkylines.Core.Roads.Lanes
             /// </summary>
             public VehicleMask FilterAtStart;
             public VehicleMask FilterAtEnd;
+
+            /// <summary>
+            /// What drivers are asked to keep on it, m/s (issue #591: a landmark bridge's
+            /// advisory speed in wind, below its limit); road traffic takes it as its target
+            /// as on a tight curve. 0 for none; railway track keeps its limit.
+            /// </summary>
+            public float AdvisorySpeed;
         }
 
         public sealed class Node

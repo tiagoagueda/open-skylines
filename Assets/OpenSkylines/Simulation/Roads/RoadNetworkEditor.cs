@@ -65,21 +65,126 @@ namespace OpenSkylines.Simulation.Roads
             }
         }
 
+        // ---------------------------------------------------------------- spatial index (issue #566)
+
+        static World s_IndexWorld;
+        static RoadSpatialGrid s_NodeGrid, s_SegmentGrid;
+        static readonly Dictionary<int, Entity> s_NodeOf = new Dictionary<int, Entity>(), s_SegmentOf = new Dictionary<int, Entity>();
+
+        /// <summary>How much wider than asked the index is searched, metres, so rounding never leaves out what the scan finds.</summary>
+        const float IndexPad = 0.05f;
+
+        /// <summary>
+        /// Runs <paramref name="build"/> with a spatial index of the road nodes and
+        /// segments (a <see cref="RoadSpatialGrid"/>), so <see cref="FindNode"/>,
+        /// <see cref="FindSegment(EntityManager, float3, float, out float)"/> and the
+        /// crossing search look only near where they are asked instead of at every
+        /// road: an import of thousands of streets (<c>ImportStreetsCommand</c>) is
+        /// then about linear rather than quadratic. The answers are the plain scan's
+        /// (candidates are tested as the scan tests them, ties to the lower entity
+        /// index in both). The index is built here from the world and kept up to date
+        /// by the editor's own changes; it is only for a batch of edits that run
+        /// inside <paramref name="build"/>, through this editor, on one world.
+        /// </summary>
+        public static T WithSpatialIndex<T>(EntityManager em, System.Func<T> build)
+        {
+            if (s_IndexWorld != null)
+            {
+                return build(); // already indexed (a nested batch)
+            }
+
+            s_NodeGrid = new RoadSpatialGrid();
+            s_SegmentGrid = new RoadSpatialGrid();
+            s_NodeOf.Clear();
+            s_SegmentOf.Clear();
+            using (var nodes = em.CreateEntityQuery(ComponentType.ReadOnly<RoadNode>()))
+            using (NativeArray<Entity> entities = nodes.ToEntityArray(Allocator.Temp))
+            using (NativeArray<RoadNode> data = nodes.ToComponentDataArray<RoadNode>(Allocator.Temp))
+            {
+                for (int i = 0; i < entities.Length; i++) IndexNode(entities[i], data[i].Position);
+            }
+
+            using (var segments = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>()))
+            using (NativeArray<Entity> entities = segments.ToEntityArray(Allocator.Temp))
+            using (NativeArray<RoadSegment> data = segments.ToComponentDataArray<RoadSegment>(Allocator.Temp))
+            {
+                for (int i = 0; i < entities.Length; i++) IndexSegment(entities[i], data[i].Curve);
+            }
+
+            s_IndexWorld = em.World;
+            try
+            {
+                return build();
+            }
+            finally
+            {
+                s_IndexWorld = null;
+                s_NodeGrid = s_SegmentGrid = null;
+                s_NodeOf.Clear();
+                s_SegmentOf.Clear();
+            }
+        }
+
+        /// <summary>Whether the queries on this world go through the spatial index.</summary>
+        static bool Indexed(EntityManager em) => s_IndexWorld != null && em.World == s_IndexWorld;
+
+        static void IndexNode(Entity node, float3 position)
+        {
+            s_NodeOf[node.Index] = node;
+            s_NodeGrid.Add(node.Index, position.x, position.z);
+        }
+
+        /// <summary>A segment's box is its curve's control points' on the ground, which never change once it is laid (only heights do).</summary>
+        static void IndexSegment(Entity segment, in Bezier3 curve)
+        {
+            float4 b = curve.BoundsXZ();
+            s_SegmentOf[segment.Index] = segment;
+            s_SegmentGrid.Add(segment.Index, b.x, b.y, b.z, b.w);
+        }
+
+        static void Unindex(RoadSpatialGrid grid, Dictionary<int, Entity> of, Entity e)
+        {
+            if (of.TryGetValue(e.Index, out Entity held) && held == e)
+            {
+                of.Remove(e.Index);
+                grid.Remove(e.Index);
+            }
+        }
+
         // ---------------------------------------------------------------- queries
 
-        /// <summary>Closest node within radius of p (on XZ), or Entity.Null.</summary>
+        /// <summary>Closest node within radius of p (on XZ), or Entity.Null; of nodes as near, the lowest entity index.</summary>
         public static Entity FindNode(EntityManager em, float3 p, float radius)
         {
+            Entity best = Entity.Null;
+            float radiusSq = radius * radius, bestSq = radiusSq;
+            if (Indexed(em))
+            {
+                // The spatial index (issue #566): only the nodes near p, tested as the scan below tests them.
+                var near = new List<int>();
+                s_NodeGrid.Query(p.x - radius - IndexPad, p.z - radius - IndexPad, p.x + radius + IndexPad, p.z + radius + IndexPad, near);
+                foreach (int key in near)
+                {
+                    Entity e = s_NodeOf[key];
+                    if (!em.Exists(e) || !em.HasComponent<RoadNode>(e)) continue;
+                    float d = Bezier3.DistanceSqXZ(em.GetComponentData<RoadNode>(e).Position, p);
+                    if (d <= radiusSq && RoadSpatialGrid.Nearer(d, e.Index, bestSq, best.Index, best != Entity.Null))
+                    {
+                        bestSq = d;
+                        best = e;
+                    }
+                }
+
+                return best;
+            }
+
             using var query = em.CreateEntityQuery(typeof(RoadNode));
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<RoadNode> nodes = query.ToComponentDataArray<RoadNode>(Allocator.Temp);
-
-            Entity best = Entity.Null;
-            float bestSq = radius * radius;
             for (int i = 0; i < nodes.Length; i++)
             {
                 float d = Bezier3.DistanceSqXZ(nodes[i].Position, p);
-                if (d <= bestSq)
+                if (d <= radiusSq && RoadSpatialGrid.Nearer(d, entities[i].Index, bestSq, best.Index, best != Entity.Null))
                 {
                     bestSq = d;
                     best = entities[i];
@@ -95,33 +200,54 @@ namespace OpenSkylines.Simulation.Roads
         /// <summary>The nearest segment of one network (roads, tram track or railway) within <paramref name="radius"/>; null network for any.</summary>
         public static Entity FindSegment(EntityManager em, float3 p, float radius, out float t, Core.Roads.Lanes.TrackNetwork? network)
         {
-            using var query = em.CreateEntityQuery(typeof(RoadSegment));
-            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
-            using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
-
             Entity best = Entity.Null;
             float bestDistance = radius;
             t = 0f;
-            for (int i = 0; i < segments.Length; i++)
+            if (Indexed(em))
             {
-                Bezier3 curve = segments[i].Curve;
-                float4 bounds = curve.BoundsXZ();
-                if (p.x < bounds.x - radius || p.x > bounds.z + radius || p.z < bounds.y - radius || p.z > bounds.w + radius)
+                // The spatial index (issue #566): only the segments whose bounds come near p.
+                var near = new List<int>();
+                s_SegmentGrid.Query(p.x - radius - IndexPad, p.z - radius - IndexPad, p.x + radius + IndexPad, p.z + radius + IndexPad, near);
+                foreach (int key in near)
                 {
-                    continue;
+                    Entity e = s_SegmentOf[key];
+                    if (!em.Exists(e) || !em.HasComponent<RoadSegment>(e)) continue;
+                    TrySegment(em, e, em.GetComponentData<RoadSegment>(e).Curve, p, radius, network, ref best, ref bestDistance, ref t);
                 }
 
-                float ct = curve.ClosestT(p);
-                float d = math.sqrt(Bezier3.DistanceSqXZ(curve.Position(ct), p));
-                if (d <= bestDistance && (network == null || SegmentCrossSection.Read(em, entities[i]).Network == network.Value))
-                {
-                    bestDistance = d;
-                    best = entities[i];
-                    t = ct;
-                }
+                return best;
+            }
+
+            using var query = em.CreateEntityQuery(typeof(RoadSegment));
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+            for (int i = 0; i < segments.Length; i++)
+            {
+                TrySegment(em, entities[i], segments[i].Curve, p, radius, network, ref best, ref bestDistance, ref t);
             }
 
             return best;
+        }
+
+        /// <summary>One segment of <see cref="FindSegment(EntityManager, float3, float, out float, Core.Roads.Lanes.TrackNetwork?)"/>: nearer, or as near with a lower entity index.</summary>
+        static void TrySegment(EntityManager em, Entity segment, in Bezier3 curve, float3 p, float radius, Core.Roads.Lanes.TrackNetwork? network,
+            ref Entity best, ref float bestDistance, ref float t)
+        {
+            float4 bounds = curve.BoundsXZ();
+            if (p.x < bounds.x - radius || p.x > bounds.z + radius || p.z < bounds.y - radius || p.z > bounds.w + radius)
+            {
+                return;
+            }
+
+            float ct = curve.ClosestT(p);
+            float d = math.sqrt(Bezier3.DistanceSqXZ(curve.Position(ct), p));
+            if (d <= radius && RoadSpatialGrid.Nearer(d, segment.Index, bestDistance, best.Index, best != Entity.Null) &&
+                (network == null || SegmentCrossSection.Read(em, segment).Network == network.Value))
+            {
+                bestDistance = d;
+                best = segment;
+                t = ct;
+            }
         }
 
         /// <summary>
@@ -130,14 +256,16 @@ namespace OpenSkylines.Simulation.Roads
         /// </summary>
         public static float3 SnapPoint(EntityManager em, float3 p, out bool snapped)
         {
-            Entity node = FindNode(em, p, RoadSpec.SnapRadius);
+            // As BuildRoad snaps an end on the ground: not to a landmark deck's middle overhead (#591).
+            float level = OnGround(p).y;
+            Entity node = FindJoinableNode(em, p, RoadSpec.SnapRadius, level);
             if (node != Entity.Null)
             {
                 snapped = true;
                 return em.GetComponentData<RoadNode>(node).Position;
             }
 
-            Entity segment = FindSegment(em, p, RoadSpec.SnapRadius, out float t);
+            Entity segment = FindJoinableSegment(em, p, RoadSpec.SnapRadius, level, out float t);
             if (segment != Entity.Null)
             {
                 snapped = true;
@@ -330,8 +458,16 @@ namespace OpenSkylines.Simulation.Roads
                 return plan;
             }
 
-            Entity startNode = PeekEndpoint(em, curve.A, out float3 start, out bool startFree);
-            Entity endNode = PeekEndpoint(em, curve.D, out float3 end, out bool endFree);
+            // As BuildRoad resolves them, at the level each new end would stand (a landmark deck joins only at its own, #591).
+            Entity startNode = PeekEndpoint(em, curve.A, out float3 start, out bool startFree, EndElevation(mode, shape.StartElevation));
+            Entity endNode = PeekEndpoint(em, curve.D, out float3 end, out bool endFree, EndElevation(mode, shape.EndElevation));
+
+            // Two systems' running tracks are kept apart outside the depots (#433): no metro end on a main line.
+            if ((!startFree && KeepsApart(em, section, startNode, curve.A, plan)) || (!endFree && KeepsApart(em, section, endNode, curve.D, plan)))
+            {
+                plan.Issue = RoadPlan.Problem.SystemsApart;
+                return plan;
+            }
 
             // A road with an end on a road in the air is a ramp (#164): it comes down on structures
             // where high and on an embankment lower down, never as earth piled under the deck; its
@@ -377,6 +513,9 @@ namespace OpenSkylines.Simulation.Roads
                 switch (DecideCrossing(em, crossing.segment, crossing.tOnSegment, crossing.tOnRoad, crossing.point,
                             start.y, end.y, section, mode, out float height))
                 {
+                    case CrossingKind.Junction when KeepsApart(em, section, crossing.segment, plan):
+                        plan.Issue = RoadPlan.Problem.SystemsApart;
+                        break;
                     case CrossingKind.Junction:
                         plan.Junctions++;
                         stops.Add((crossing.tOnRoad, height));
@@ -479,8 +618,15 @@ namespace OpenSkylines.Simulation.Roads
                     continue;
                 }
 
-                TerraformResult earth = RoadGrading.GradeOutsideTunnels(map, profile,
-                    mode == RoadVerticalMode.FollowTerrain ? null : structure, tunnel, section.HalfWidth, context, apply: false);
+                bool[] graded = mode == RoadVerticalMode.FollowTerrain ? null : structure;
+                TerraformResult earth = RoadGrading.GradeOutsideTunnels(map, profile, graded, tunnel, section.HalfWidth, context, apply: false, walls: plan.Shape.Walls);
+
+                // Retaining walls instead of slopes (issue #571): priced with the road's structures.
+                if (plan.Shape.Walls)
+                {
+                    plan.Structures += new RoadGrading.StructureResult { Cost = RoadGrading.RoadWalls(map, profile, graded, tunnel, section.HalfWidth, context, 0, apply: false) / 100.0 };
+                }
+
                 plan.Earthworks.Volume += earth.Volume;
                 plan.Earthworks.Cost += earth.Cost;
                 plan.Earthworks.Cut += earth.Cut;
@@ -625,21 +771,112 @@ namespace OpenSkylines.Simulation.Roads
         }
 
         /// <summary>
+        /// Whether a railway drawn with <paramref name="section"/> would join, at
+        /// <paramref name="node"/> (or, with none, on the segment under <paramref name="at"/>),
+        /// track of another system no train of its runs on (#433,
+        /// <see cref="Core.Transit.TrainRoutes.TracksJoin"/>): the kinds go in the plan.
+        /// </summary>
+        static bool KeepsApart(EntityManager em, CrossSection section, Entity node, float3 at, RoadPlan plan)
+        {
+            if (RailSections.RailOf(section) == null) return false;
+            if (node == Entity.Null)
+            {
+                Entity under = FindSegment(em, at, s_EndpointSnap, out _);
+                return under != Entity.Null && KeepsApart(em, section, under, plan);
+            }
+
+            return MeetsApart(em, section, node, Entity.Null, plan);
+        }
+
+        /// <summary>Whether <paramref name="segment"/> rebuilt as <paramref name="section"/> would meet, at either end, track it must keep apart from (#433).</summary>
+        static bool SystemsMeetAt(EntityManager em, Entity segment, CrossSection section)
+        {
+            RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+            return MeetsApart(em, section, data.Start, segment, null) || MeetsApart(em, section, data.End, segment, null);
+        }
+
+        /// <summary>Whether a segment other than <paramref name="except"/> at <paramref name="node"/> (its own list of segments) is track to keep apart from.</summary>
+        static bool MeetsApart(EntityManager em, CrossSection section, Entity node, Entity except, RoadPlan plan)
+        {
+            if (node == Entity.Null || !em.Exists(node) || !em.HasBuffer<NodeSegment>(node)) return false;
+            using NativeArray<NodeSegment> at = em.GetBuffer<NodeSegment>(node, isReadOnly: true).ToNativeArray(Allocator.Temp);
+            foreach (NodeSegment s in at)
+            {
+                if (s.Segment != except && em.Exists(s.Segment) && KeepsApart(em, section, s.Segment, plan)) return true;
+            }
+
+            return false;
+        }
+
+        static bool s_AllowSystemLinks;
+
+        /// <summary>
+        /// Junctions between two systems' tracks built while <see cref="AllowingSystemLinks"/>
+        /// ran (#433): a real map's links, counted for the import's summary.
+        /// </summary>
+        public static int SystemLinksBuilt { get; private set; }
+
+        /// <summary>
+        /// Runs <paramref name="build"/> letting railways join track of another system
+        /// (#433), counting each such junction in <see cref="SystemLinksBuilt"/> (reset
+        /// here): a real map's metro-to-main-line links (a depot connection, a shared
+        /// station throat) are imported as they stand, whatever order their pieces come
+        /// in. The player's track tool never does this.
+        /// </summary>
+        public static T AllowingSystemLinks<T>(System.Func<T> build)
+        {
+            bool was = s_AllowSystemLinks;
+            s_AllowSystemLinks = true;
+            if (!was) SystemLinksBuilt = 0;
+            try
+            {
+                return build();
+            }
+            finally
+            {
+                s_AllowSystemLinks = was;
+            }
+        }
+
+        /// <summary>Whether a railway drawn with <paramref name="section"/> may not join <paramref name="segment"/>'s track (#433).</summary>
+        static bool KeepsApart(EntityManager em, CrossSection section, Entity segment, RoadPlan plan)
+        {
+            if (RailSections.RailOf(section) is not Core.Rail.RailCrossSection mine ||
+                RailSections.RailOf(SegmentCrossSection.Read(em, segment)) is not Core.Rail.RailCrossSection theirs ||
+                Core.Transit.TrainRoutes.TracksJoin(mine.Kind, theirs.Kind))
+            {
+                return false;
+            }
+
+            // An import lets a real map's link through, and counts it.
+            if (s_AllowSystemLinks)
+            {
+                if (plan != null) plan.SystemLinks++;
+                return false;
+            }
+
+            if (plan != null) plan.ApartKinds = (mine.Kind, theirs.Kind);
+            return true;
+        }
+
+        /// <summary>
         /// Where a road end would attach, without changing anything: the node it
         /// joins (or null) and the point with its height; <paramref name="free"/>
         /// when it would be a new node standing on its own (not on another road).
         /// </summary>
-        static Entity PeekEndpoint(EntityManager em, float3 p, out float3 position, out bool free)
+        static Entity PeekEndpoint(EntityManager em, float3 p, out float3 position, out bool free, float elevation = 0f)
         {
             free = false;
-            Entity node = FindNode(em, p, s_EndpointSnap);
+            // The same choice as ResolveEndpoint: a landmark deck's middle overhead is not joined (#591).
+            float level = OnGround(p).y + elevation;
+            Entity node = FindJoinableNode(em, p, s_EndpointSnap, level);
             if (node != Entity.Null)
             {
                 position = Position(em, node);
                 return node;
             }
 
-            Entity segment = FindSegment(em, p, s_EndpointSnap, out float t);
+            Entity segment = FindJoinableSegment(em, p, s_EndpointSnap, level, out float t);
             if (segment != Entity.Null)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
@@ -700,6 +937,8 @@ namespace OpenSkylines.Simulation.Roads
             {
                 return 0;
             }
+
+            if (s_AllowSystemLinks) SystemLinksBuilt += checkedPlan.SystemLinks;
 
             // A ramp off a viaduct is built elevated, its free end on the ground (#164).
             mode = checkedPlan.Mode;
@@ -842,7 +1081,7 @@ namespace OpenSkylines.Simulation.Roads
                     works.Length += piece.Length();
                 }
 
-                GradeSegment(em, segment, section.HalfWidth, section.HalfWidth * 2f, context, ref grading, ref structures, shape.Bridge, newRoad: true);
+                GradeSegment(em, segment, section.HalfWidth, section.HalfWidth * 2f, context, ref grading, ref structures, shape.Bridge, newRoad: true, walls: shape.Walls);
 
                 touched.Add(n0);
                 touched.Add(n1);
@@ -892,10 +1131,20 @@ namespace OpenSkylines.Simulation.Roads
 
             float oldHalfWidth = SegmentCrossSection.HalfWidth(em, segment);
             CrossSection old = SegmentCrossSection.Read(em, segment);
+            // A railway changed to another kind keeps apart from the other systems it meets at its ends (#433).
+            if (RailSections.RailOf(section) is Core.Rail.RailCrossSection changed && RailSections.RailOf(old)?.Kind != changed.Kind &&
+                SystemsMeetAt(em, segment, section))
+            {
+                return false;
+            }
+
             SegmentCrossSection.Write(em, segment, section);
             if (section.HalfWidth > oldHalfWidth + 0.01f)
             {
-                GradeSegment(em, segment, section.HalfWidth, (section.HalfWidth - oldHalfWidth) * 2f, context, ref grading, ref structures);
+                // A road built with walls (#571) is widened with walls: the old ones come down and new ones go up at the new kerbs.
+                bool walled = IsWalled(em, segment);
+                if (walled) OpenSkylines.Simulation.Utilities.WaterworksSession.Current?.RemoveRoadWalls(RoadId(em, segment), forget: false);
+                GradeSegment(em, segment, section.HalfWidth, (section.HalfWidth - oldHalfWidth) * 2f, context, ref grading, ref structures, walls: walled);
             }
 
             RoadSegment data = em.GetComponentData<RoadSegment>(segment);
@@ -918,7 +1167,8 @@ namespace OpenSkylines.Simulation.Roads
         /// <paramref name="structureWidth"/> metres of viaduct deck where it is elevated.
         /// </summary>
         static void GradeSegment(EntityManager em, Entity segment, float halfWidth, float structureWidth, TerraformContext context,
-            ref TerraformResult grading, ref RoadGrading.StructureResult structures, BridgeStyle bridge = BridgeStyle.Auto, bool newRoad = false)
+            ref TerraformResult grading, ref RoadGrading.StructureResult structures, BridgeStyle bridge = BridgeStyle.Auto, bool newRoad = false,
+            bool walls = false)
         {
             RoadSegment data = em.GetComponentData<RoadSegment>(segment);
             if (data.Vertical != RoadVerticalMode.FollowTerrain)
@@ -939,7 +1189,14 @@ namespace OpenSkylines.Simulation.Roads
             TerraformResult result;
             if (data.Vertical == RoadVerticalMode.FollowTerrain)
             {
-                result = RoadGrading.Grade(map, data, halfWidth, Position(em, data.Start).y, Position(em, data.End).y, context, out float3[] profile);
+                if (walls)
+                {
+                    // Retaining walls instead of slopes (#571), from the ground before it is graded, along the profile Grade works out.
+                    float3[] planned = RoadGrading.Profile(map, data.Curve, Position(em, data.Start).y, Position(em, data.End).y);
+                    structures += BuildRoadWalls(em, segment, map, planned, null, null, halfWidth, context);
+                }
+
+                result = RoadGrading.Grade(map, data, halfWidth, Position(em, data.Start).y, Position(em, data.End).y, context, out float3[] profile, walls);
 
                 // Keep the curve's inner control points at the profile's heights.
                 data.Curve.B.y = profile[profile.Length / 3].y;
@@ -963,7 +1220,8 @@ namespace OpenSkylines.Simulation.Roads
                 bool[] tunnel = data.Vertical.Tunnels()
                     ? UndergroundTunnels.InTunnel(em, segment, map, profile)
                     : null;
-                result = RoadGrading.GradeOutsideTunnels(map, profile, structure, tunnel, halfWidth, context, apply: true);
+                if (walls) structures += BuildRoadWalls(em, segment, map, profile, structure, tunnel, halfWidth, context);
+                result = RoadGrading.GradeOutsideTunnels(map, profile, structure, tunnel, halfWidth, context, apply: true, walls: walls);
             }
 
             grading.Volume += result.Volume;
@@ -973,11 +1231,70 @@ namespace OpenSkylines.Simulation.Roads
             grading.Applied |= result.Applied;
         }
 
+        /// <summary>Builds a road's retaining walls (issue #571, <see cref="RoadGrading.RoadWalls"/>) and prices them as its structures.</summary>
+        static RoadGrading.StructureResult BuildRoadWalls(EntityManager em, Entity segment, TerrainMap map, float3[] profile, bool[] structure, bool[] tunnel, float halfWidth,
+            TerraformContext context)
+        {
+            long now = 0;
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<OpenSkylines.Core.SimClock>()))
+            {
+                if (q.CalculateEntityCount() == 1) now = q.GetSingleton<OpenSkylines.Core.SimClock>().CalendarMs;
+            }
+
+            ulong id = RoadId(em, segment);
+            long cents = RoadGrading.RoadWalls(map, profile, structure, tunnel, halfWidth, context, now, apply: true, roadId: id);
+            OpenSkylines.Simulation.Utilities.WaterworksSession.Current?.MarkWalledRoad(id, true);
+            return new RoadGrading.StructureResult { Cost = cents / 100.0 };
+        }
+
+        /// <summary>A segment's persistent id, which its walls (#571) are kept under; 0 for none.</summary>
+        static ulong RoadId(EntityManager em, Entity segment) =>
+            em.Exists(segment) && em.HasComponent<PersistentId>(segment) ? em.GetComponentData<PersistentId>(segment).Value : 0;
+
+        /// <summary>Whether a segment was built with retaining walls instead of slopes (#571).</summary>
+        public static bool IsWalled(EntityManager em, Entity segment) =>
+            OpenSkylines.Simulation.Utilities.WaterworksSession.Current?.IsWalledRoad(RoadId(em, segment)) == true;
+
+        /// <summary>
+        /// A segment going (removed, bulldozed, its pieces taken by a split
+        /// already): its walls come down with it (#571). The refund is the
+        /// command's (<see cref="OpenSkylines.Simulation.Utilities.WaterworksSession.RoadWallDemolitionCents"/>).
+        /// </summary>
+        static void RemoveRoadWalls(EntityManager em, Entity segment)
+        {
+            OpenSkylines.Simulation.Utilities.WaterworksSession.Current?.RemoveRoadWalls(RoadId(em, segment), forget: true);
+        }
+
+        /// <summary>A segment split into two pieces: its walls go to the piece nearest each part of them (#571).</summary>
+        static void SplitRoadWalls(EntityManager em, ulong oldId, Entity leftSegment, Entity rightSegment)
+        {
+            Waterworks works = OpenSkylines.Simulation.Utilities.WaterworksSession.Current;
+            if (works == null || oldId == 0 || (!works.IsWalledRoad(oldId) && works.RoadWallsOf(oldId).Count == 0)) return;
+            ulong left = RoadId(em, leftSegment), right = RoadId(em, rightSegment);
+            Bezier3 a = em.GetComponentData<RoadSegment>(leftSegment).Curve, b = em.GetComponentData<RoadSegment>(rightSegment).Curve;
+            works.SplitRoadWalls(oldId, new[] { left, right }, (x, z) =>
+            {
+                var p = new float3(x, 0f, z);
+                return a.DistanceXZ(p) <= b.DistanceXZ(p) ? left : right;
+            });
+        }
+
         /// <summary>Adds the entity index of every segment that ends at a node.</summary>
         static void AddSegmentsAt(EntityManager em, Entity node, HashSet<int> into)
         {
             if (node == Entity.Null)
             {
+                return;
+            }
+
+            if (Indexed(em) && em.HasBuffer<NodeSegment>(node))
+            {
+                // The node's own list of segments: the same set, without a scan (issue #566).
+                foreach (NodeSegment s in em.GetBuffer<NodeSegment>(node, isReadOnly: true))
+                {
+                    into.Add(s.Segment.Index);
+                }
+
                 return;
             }
 
@@ -1102,13 +1419,15 @@ namespace OpenSkylines.Simulation.Roads
 
         static Entity ResolveEndpoint(EntityManager em, float3 p, HashSet<Entity> touched, float elevation = 0f)
         {
-            Entity node = FindNode(em, p, s_EndpointSnap);
+            // The level the new end stands at: a landmark's deck is joined there only at that level (#591).
+            float level = OnGround(p).y + elevation;
+            Entity node = FindJoinableNode(em, p, s_EndpointSnap, level);
             if (node != Entity.Null)
             {
                 return node;
             }
 
-            Entity segment = FindSegment(em, p, s_EndpointSnap, out float t);
+            Entity segment = FindJoinableSegment(em, p, s_EndpointSnap, level, out float t);
             if (segment != Entity.Null)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
@@ -1136,34 +1455,57 @@ namespace OpenSkylines.Simulation.Roads
         {
             var result = new List<(Entity, float, float, float3)>();
             var found = new List<RoadGeometry.Crossing>();
+            Bezier3 road = curve; // an in parameter cannot be used by the local function
 
-            using var query = em.CreateEntityQuery(typeof(RoadSegment));
-            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
-            using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
-
-            for (int i = 0; i < segments.Length; i++)
+            void Cross(Entity other, in RoadSegment data)
             {
                 found.Clear();
-                RoadGeometry.FindCrossings(curve, length, segments[i].Curve, segments[i].Length, found);
+                RoadGeometry.FindCrossings(road, length, data.Curve, data.Length, found);
                 foreach (RoadGeometry.Crossing c in found)
                 {
                     // Crossings at the new road's own ends are already joined.
-                    if (Bezier3.DistanceSqXZ(c.Point, curve.A) < RoadSpec.SnapRadius * RoadSpec.SnapRadius ||
-                        Bezier3.DistanceSqXZ(c.Point, curve.D) < RoadSpec.SnapRadius * RoadSpec.SnapRadius)
+                    if (Bezier3.DistanceSqXZ(c.Point, road.A) < RoadSpec.SnapRadius * RoadSpec.SnapRadius ||
+                        Bezier3.DistanceSqXZ(c.Point, road.D) < RoadSpec.SnapRadius * RoadSpec.SnapRadius)
                     {
                         continue;
                     }
 
-                    result.Add((entities[i], c.TB, c.TA, c.Point));
+                    result.Add((other, c.TB, c.TA, c.Point));
+                }
+            }
+
+            if (Indexed(em))
+            {
+                // The spatial index (issue #566): only segments whose bounds meet the road's (FindCrossings tests no others).
+                float4 bounds = curve.BoundsXZ();
+                var near = new List<int>();
+                s_SegmentGrid.Query(bounds.x - IndexPad, bounds.y - IndexPad, bounds.z + IndexPad, bounds.w + IndexPad, near);
+                foreach (int key in near)
+                {
+                    Entity e = s_SegmentOf[key];
+                    if (em.Exists(e) && em.HasComponent<RoadSegment>(e)) Cross(e, em.GetComponentData<RoadSegment>(e));
+                }
+            }
+            else
+            {
+                using var query = em.CreateEntityQuery(typeof(RoadSegment));
+                using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+                using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+                for (int i = 0; i < segments.Length; i++)
+                {
+                    Cross(entities[i], segments[i]);
                 }
             }
 
             // Split each existing segment from its far end backwards, so a segment
-            // crossed twice still has valid parameters for the second split.
+            // crossed twice still has valid parameters for the second split; then
+            // along the new road, so the order never depends on the order searched.
             result.Sort((x, y) =>
             {
                 int bySegment = x.Item1.Index.CompareTo(y.Item1.Index);
-                return bySegment != 0 ? bySegment : y.Item2.CompareTo(x.Item2);
+                if (bySegment != 0) return bySegment;
+                int along = y.Item2.CompareTo(x.Item2);
+                return along != 0 ? along : x.Item3.CompareTo(y.Item3);
             });
             return result;
         }
@@ -1217,6 +1559,7 @@ namespace OpenSkylines.Simulation.Roads
             Entity node = em.CreateEntity(typeof(RoadNode), typeof(NodeSegment), typeof(JunctionOutline), typeof(PersistentId));
             em.SetComponentData(node, new RoadNode { Position = position });
             em.SetComponentData(node, new PersistentId { Value = PersistentIds.Take(em) });
+            if (Indexed(em)) IndexNode(node, position);
             return node;
         }
 
@@ -1241,6 +1584,7 @@ namespace OpenSkylines.Simulation.Roads
 
             em.GetBuffer<NodeSegment>(start).Add(new NodeSegment { Segment = segment });
             em.GetBuffer<NodeSegment>(end).Add(new NodeSegment { Segment = segment });
+            if (Indexed(em)) IndexSegment(segment, curve);
             return segment;
         }
 
@@ -1278,11 +1622,24 @@ namespace OpenSkylines.Simulation.Roads
             bool filtered = em.HasComponent<RoadModalFilter>(segment);
             RoadModalFilter filter = filtered ? em.GetComponentData<RoadModalFilter>(segment) : default;
             string name = StreetNameEditor.Get(em, segment); // #566: both pieces keep the street's name
+            bool landmark = em.HasComponent<LandmarkDeck>(segment);   // #591: both pieces stay the landmark's deck
+            LandmarkDeck owner = landmark ? em.GetComponentData<LandmarkDeck>(segment) : default;
 
             Entity node = CreateNode(em, left.D);
+            ulong oldId = RoadId(em, segment);
+            var walls = OpenSkylines.Simulation.Utilities.WaterworksSession.Current;
+            List<WaterWall> keptWalls = walls?.RoadWallsOf(oldId);
+            bool walled = walls != null && walls.IsWalledRoad(oldId);
+            foreach (WaterWall kept in keptWalls ?? new List<WaterWall>()) kept.RoadId = 0;   // kept from RemoveSegment: they go to the pieces (#571)
             RemoveSegment(em, segment, touched, removeOrphanNodes: false);
             Entity leftSegment = CreateSegment(em, data.Start, node, left, section, data.Vertical);
             Entity rightSegment = CreateSegment(em, node, data.End, right, section, data.Vertical);
+            if (keptWalls != null && (walled || keptWalls.Count > 0))
+            {
+                foreach (WaterWall kept in keptWalls) kept.RoadId = oldId;
+                walls.MarkWalledRoad(oldId, walled);
+                SplitRoadWalls(em, oldId, leftSegment, rightSegment);
+            }
             SplitBridges(em, bridges, t, leftSegment, rightSegment);
             if (tunnelled)
             {
@@ -1302,6 +1659,7 @@ namespace OpenSkylines.Simulation.Roads
                 if (dated) em.SetComponentData(piece, built);
                 else if (em.HasComponent<RoadBuilt>(piece)) em.RemoveComponent<RoadBuilt>(piece);
                 if (underWorks) em.AddComponentData(piece, works);
+                if (landmark) em.AddComponentData(piece, owner);
             }
             touched.Add(node);
             touched.Add(data.Start);
@@ -1363,6 +1721,9 @@ namespace OpenSkylines.Simulation.Roads
                 touched.Add(node);
             }
 
+            bool indexed = Indexed(em);
+            if (indexed) Unindex(s_SegmentGrid, s_SegmentOf, segment);
+            RemoveRoadWalls(em, segment);   // its retaining walls come down with it (#571)
             em.DestroyEntity(segment);
 
             if (removeOrphanNodes)
@@ -1371,6 +1732,7 @@ namespace OpenSkylines.Simulation.Roads
                 {
                     if (em.Exists(node) && em.GetBuffer<NodeSegment>(node).Length == 0)
                     {
+                        if (indexed) Unindex(s_NodeGrid, s_NodeOf, node);
                         em.DestroyEntity(node);
                     }
                 }

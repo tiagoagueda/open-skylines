@@ -109,10 +109,14 @@ namespace OpenSkylines.Simulation.Utilities
                 for (int i = 0; i < all.Length; i++)
                 {
                     UtilityStatus.Facilities.TryGetValue(entities[i], out FacilityStatus status);
+                    FacilityType runType = UtilityCatalog.Facility(all[i].Type.ToString());
                     runs.Add(new FacilityRun
                     {
-                        Type = UtilityCatalog.Facility(all[i].Type.ToString()), PowerDrawW = status.PowerDraw, Output = status.Output,
+                        Type = runType, PowerDrawW = status.PowerDraw, Output = status.Output,
                         Available = status.Available,
+                        // An oil-fired plant fed through a pipeline from a tank farm (issue #428) pays the pipeline price for its fuel.
+                        FuelPiped = runType != null && runType.Fuel == PlantFuel.Oil
+                            && Transport.TankerSession.OilPlantNetwork(all[i].Position.x, all[i].Position.z, runType) >= 0,
                         // A drawn solar plant's upkeep follows its panels (issue #42).
                         BuiltCents = em.HasComponent<SolarSite>(entities[i]) ? em.GetComponentData<SolarSite>(entities[i]).BuiltCents : 0,
                     });

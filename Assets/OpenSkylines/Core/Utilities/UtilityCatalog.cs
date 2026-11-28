@@ -500,6 +500,12 @@ namespace OpenSkylines.Core.Utilities
                 new FacilityType { Id = "power.biomass", Name = Translations.Mark("Biomass power plant, 10 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
                     Role = FacilityRole.Producer, Rating = 150, Capacity = 10_000_000, Output = OutputProfile.Dispatched, Fuel = PlantFuel.Biomass,
                     EfficiencyPermille = 280, MinLoadPermille = 400, RampPermillePerMinute = 30, WasteHeatPermille = 2_000, Size = 110, CostCents = 3_500_000_000 },
+                // Fuel oil (issue #428): through an oil products pipeline from a tanker jetty's tank farm, else by road tanker.
+                // A steam plant, drawn with the combined-cycle plant's model (the same turbine hall, boiler house and stack).
+                new FacilityType { Id = "power.oil", Name = Translations.Mark("Oil-fired power plant, 40 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = 600, Capacity = 40_000_000, Output = OutputProfile.Dispatched, Fuel = PlantFuel.Oil,
+                    EfficiencyPermille = 380, MinLoadPermille = 300, RampPermillePerMinute = 50, WasteHeatPermille = 1_200, Size = 160, CostCents = 3_200_000_000,
+                    Model = "core.europe-utilities/power-gas-ccgt" },
                 // The powerhouse of a large hydro scheme; the dam and its reservoir come with issues #394 to #396.
                 new FacilityType { Id = "power.large_hydro", Name = Translations.Mark("Hydroelectric power station, 40 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
                     Role = FacilityRole.Producer, Rating = 600, Capacity = 40_000_000, Output = OutputProfile.Reservoir, Fuel = PlantFuel.Water, Site = SiteRequirement.FreshWater,
@@ -583,6 +589,10 @@ namespace OpenSkylines.Core.Utilities
                 // Gas from the map's own deposits (issue #256, GasWells): a wellhead and its processing, feeding the mains.
                 new FacilityType { Id = GasWells.TypeId, Name = Translations.Mark("Natural gas well, 20 MW"), Kind = UtilityKind.Gas, Layer = UtilityLayer.GasDistribution,
                     Role = FacilityRole.Producer, Capacity = 20_000_000, Size = 30, CostCents = 800_000_000 },
+                // LNG from the tankers (issue #428, Regasification): vaporisers beside an LNG jetty's tanks feeding the 20 bar pipeline.
+                // Drawn as the ports pack's tank farm (its LNG tanks).
+                new FacilityType { Id = Regasification.TypeId, Name = Translations.Mark("LNG regasification terminal, 300 MW"), Kind = UtilityKind.Gas, Layer = UtilityLayer.GasTransmission,
+                    Role = FacilityRole.Producer, Capacity = 300_000_000, Size = 110, CostCents = 6_000_000_000, Model = "core.europe-ports/tank-farm" },
                 new FacilityType { Id = "fibre.exchange", Name = Translations.Mark("Fibre exchange, 20 000 premises"), Kind = UtilityKind.Fibre, Layer = UtilityLayer.TelecomBackbone,
                     Role = FacilityRole.OutsideConnection, Capacity = 20_000, Size = 20, CostCents = 80_000_000, PowerWatts = 30_000, Technologies = new[] { TelecomTechnology.Fibre } },
                 new FacilityType { Id = "copper.exchange", Name = Translations.Mark("Telephone exchange, 10 000 lines"), Kind = UtilityKind.Copper, Layer = UtilityLayer.TelecomBackbone,

@@ -220,6 +220,14 @@ namespace OpenSkylines.Tests
 
             Assert.That(loaded.OnTheWay, Is.EqualTo(0));
             Assert.That(trips.OnTheWay, Is.EqualTo(0));
+
+            // The trips on foot that arrived, for the statistics (#590): as the outcomes say, before and after the save alike.
+            int walked = 0;
+            foreach (TripOutcome o in before) if (o.Mode == PeopleMode.Walk && o.Arrived == 1) walked++;
+            foreach (TripOutcome o in original) if (o.Mode == PeopleMode.Walk && o.Arrived == 1) walked++;
+            Assert.That(walked, Is.GreaterThan(0), "the walks arrived");
+            Assert.That(trips.Stats.WalksArrived, Is.EqualTo(walked));
+            Assert.That(loaded.Stats.WalksArrived, Is.EqualTo(trips.Stats.WalksArrived));
         }
 
         // ------------------------------------------------------------ parking (issue 172)

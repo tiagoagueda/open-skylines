@@ -67,16 +67,28 @@ namespace OpenSkylines.Presentation.Transport
                 CatalogAsset model = type != null ? catalog?.Find(type.VehicleAsset) : null;
                 if (model == null) continue;
                 m_InAir.Clear();
-                HeliFlights.InAir(type, HeliShuttles.Km(from, to), minute, m_InAir);
+                // Along its route (#425): round the dense town by a corridor, or higher over it.
+                HeliRoute route = line.Route != null && line.Route.Ok && line.Route.Points.Count >= 2 ? line.Route : null;
+                HeliFlights.InAir(type, line.FlightKm(from, to), minute, m_InAir, route?.ExtraMinutes ?? 0f);
+                float liftScale = route != null ? route.CruiseM / HeliFlights.CruiseHeightM : 1f;
                 foreach (HeliInAir f in m_InAir)
                 {
                     HeliPad a = f.Outbound ? from : to, b = f.Outbound ? to : from;
                     float ya = MapSession.GroundHeight(a.X, a.Z) + a.HeightM, yb = MapSession.GroundHeight(b.X, b.Z) + b.HeightM;
                     float s = (float)f.Share;
-                    var at = new Vector3(math.lerp(a.X, b.X, s), math.lerp(ya, yb, s) + f.Lift, math.lerp(a.Z, b.Z, s));
-                    // Never through the ground between the pads.
-                    at.y = math.max(at.y, MapSession.GroundHeight(at.x, at.z) + f.Lift * 0.5f);
+                    float lift = f.Lift * liftScale;
+                    var at = new Vector3(math.lerp(a.X, b.X, s), math.lerp(ya, yb, s) + lift, math.lerp(a.Z, b.Z, s));
                     float yaw = math.degrees(math.atan2(b.X - a.X, b.Z - a.Z));
+                    if (route != null)
+                    {
+                        (float rx, float rz, float heading) = route.At(f.Outbound ? s : 1.0 - s);
+                        at.x = rx;
+                        at.z = rz;
+                        yaw = math.degrees(heading) + (f.Outbound ? 0f : 180f);
+                    }
+
+                    // Never through the ground between the pads.
+                    at.y = math.max(at.y, MapSession.GroundHeight(at.x, at.z) + lift * 0.5f);
                     float pitch = CruisePitch * math.saturate(f.Lift / HeliFlights.CruiseHeightM);
                     AssetModels.Draw(model.Key, Matrix4x4.TRS(at, Quaternion.Euler(pitch, yaw, 0f), Vector3.one), pose);
                 }

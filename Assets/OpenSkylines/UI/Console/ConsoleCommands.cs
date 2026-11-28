@@ -324,6 +324,7 @@ namespace OpenSkylines.UI
             MonorailConsoleCommands.Register(); // monorails (#199)
             AirTourConsoleCommands.Register(); // balloons and airships (#222)
             HeliConsoleCommands.Register(); // helicopter shuttles (#425)
+            RobotaxiConsoleCommands.Register(); // robotaxi service areas (#423)
             StreetLiftConsoleCommands.Register();
             // follow, view, citizencam, photo, screenshot, bookmark, camera.
             CameraCommands.Register();

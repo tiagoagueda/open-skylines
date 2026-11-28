@@ -107,6 +107,16 @@ namespace OpenSkylines.Core.Rail
         /// </summary>
         public RailKind[] AlsoRunsOn;
 
+        /// <summary>
+        /// Other kinds of track this kind's track may join at a junction although
+        /// no train runs from one onto the other, or null (issue #433): an explicit
+        /// interchange the ruleset allows, such as a link track between a metro and
+        /// a main line for delivering trains. Without it, or a train that runs on
+        /// both (<see cref="AlsoRunsOn"/>, <see cref="OpenSkylines.Core.Transit.TrainRoutes.KindRunsOn"/>),
+        /// the rail editor refuses the junction (<see cref="OpenSkylines.Core.Transit.TrainRoutes.TracksJoin"/>).
+        /// </summary>
+        public RailKind[] JoinsWith;
+
         public RailKindRules Clone()
         {
             var copy = (RailKindRules)MemberwiseClone();
@@ -115,6 +125,7 @@ namespace OpenSkylines.Core.Rail
             copy.OtherGauges = (int[])OtherGauges?.Clone();
             copy.Electrifications = (Electrification[])Electrifications?.Clone();
             copy.AlsoRunsOn = (RailKind[])AlsoRunsOn?.Clone();
+            copy.JoinsWith = (RailKind[])JoinsWith?.Clone();
             return copy;
         }
 
@@ -313,6 +324,12 @@ namespace OpenSkylines.Core.Rail
         /// <summary>Whether trains of one kind also run on another's track by the kind's <see cref="RailKindRules.AlsoRunsOn"/> (rack trains on adhesion track).</summary>
         public bool AlsoRunsOn(RailKind train, RailKind track) =>
             m_Kinds.TryGetValue(train, out RailKindRules k) && k.AlsoRunsOn != null && Array.IndexOf(k.AlsoRunsOn, track) >= 0;
+
+        /// <summary>Whether either kind's <see cref="RailKindRules.JoinsWith"/> names the other: an interchange the rules allow (#433).</summary>
+        public bool Interchange(RailKind a, RailKind b) => Lists(a, b) || Lists(b, a);
+
+        bool Lists(RailKind kind, RailKind other) =>
+            m_Kinds.TryGetValue(kind, out RailKindRules k) && k.JoinsWith != null && Array.IndexOf(k.JoinsWith, other) >= 0;
 
         /// <summary>Whether a kind's guideway drives its trains itself, so no wire or third rail is checked (<see cref="RailKindRules.PoweredGuideway"/>).</summary>
         public bool PoweredGuideway(RailKind kind) => m_Kinds.TryGetValue(kind, out RailKindRules k) && k.PoweredGuideway;

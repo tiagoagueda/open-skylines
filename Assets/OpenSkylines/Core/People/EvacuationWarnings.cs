@@ -65,7 +65,8 @@ namespace OpenSkylines.Core.People
             var lift = new List<int>();
             foreach (EvacuationZone z in ledger.Zones)
             {
-                if (z.InForce && z.Source == EvacuationSource.Warning && !outNow.Contains(z.SourceId)) lift.Add(z.Id);
+                // Only the warnings' own zones (positive ids): a river's plain or a dam's valley (negative ids) is lifted by whoever ordered it.
+                if (z.InForce && z.Source == EvacuationSource.Warning && z.SourceId > 0 && !outNow.Contains(z.SourceId)) lift.Add(z.Id);
             }
 
             foreach (int id in lift)

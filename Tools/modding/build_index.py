@@ -4,6 +4,8 @@
 Usage:
     python Tools/modding/build_index.py <folder> [--name "My packages"] [--base-url https://host/path/] [--pin-keys]
                                         [--homepage id=https://...]
+                                        [--attest KEYFILE [--ossign "dotnet run --project DotNet/OpenSkylines.Sign --"]]
+                                        [--verification results.json]
 
 Every <id>-<version>.osmod in <folder> becomes a version of its package. The
 fields the game needs before downloading (game range, api, kind, category,
@@ -14,6 +16,15 @@ file names, relative to wherever index.json is served, so the folder can be
 uploaded as it is. --pin-keys records the fingerprint of each signed
 package's key (signature.toml), so the game refuses a file signed otherwise.
 
+Verification results (#409): --attest KEYFILE runs the game's own check on
+every file (`ossign attest FILE KEYFILE`, the .NET verification of this
+build) and puts the result, signed with the repository's key, in that
+version's "verified" object. The game shows "Verified by <repository>" only to
+players who trust that key. --verification FILE instead takes results made
+earlier: a JSON object mapping each file name to the "verified" object
+`ossign attest` printed for it. Results are checked for shape and size here
+too; the game checks the signature.
+
 The format is described in docs/MODDING.md ("Repositories"). Writes
 <folder>/index.json. Python 3.11 or later (tomllib).
 """
@@ -22,6 +33,8 @@ import argparse
 import hashlib
 import json
 import pathlib
+import shlex
+import subprocess
 import sys
 import tomllib
 import zipfile
@@ -74,6 +87,55 @@ def version_key(text):
     return (numbers[0], numbers[1], numbers[2], not pre, identifiers)
 
 
+# The bounds the game reads a "verified" object with (Core/Modding/RepositoryVerification.cs).
+MAX_FAILURES = 20
+MAX_FAILURE_LENGTH = 300
+MAX_KEY_LENGTH = 4096
+MAX_SIGNATURE_LENGTH = 2048
+MAX_ATTEST_OUTPUT = 64 * 1024
+ATTEST_TIMEOUT_S = 600
+
+
+def check_verified(value):
+    """The "verified" object if it is one the game would read, else None."""
+    if not isinstance(value, dict):
+        return None
+    fields = {"game", "passed", "checked", "failures", "signer", "key", "signature"}
+    if set(value) - fields or not fields - {"failures"} <= set(value):
+        return None
+    failures = value.get("failures", [])
+    ok = (version_key(value["game"]) is not None and len(value["game"]) <= 100
+          and isinstance(value["passed"], bool)
+          and isinstance(value["checked"], str) and len(value["checked"]) == 20
+          and isinstance(failures, list) and len(failures) <= MAX_FAILURES
+          and all(isinstance(f, str) and len(f) <= MAX_FAILURE_LENGTH for f in failures)
+          and isinstance(value["signer"], str) and 0 < len(value["signer"]) <= 100
+          and isinstance(value["key"], str) and value["key"].startswith("rsa:") and len(value["key"]) <= MAX_KEY_LENGTH
+          and isinstance(value["signature"], str) and 0 < len(value["signature"]) <= MAX_SIGNATURE_LENGTH)
+    return value if ok else None
+
+
+def attest(ossign, path, key_file):
+    """Runs `ossign attest` on one file; its "verified" object, or None (with a message)."""
+    try:
+        run = subprocess.run(ossign + ["attest", str(path), str(key_file)], capture_output=True,
+                             timeout=ATTEST_TIMEOUT_S, check=False)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        print(f"not verified {path.name}: {e}", file=sys.stderr)
+        return None
+    out = run.stdout[:MAX_ATTEST_OUTPUT].decode("utf-8", "replace").strip().splitlines()
+    if run.returncode != 0 or not out:
+        print(f"not verified {path.name}: ossign attest failed: {run.stderr.decode('utf-8', 'replace')[-2000:]}", file=sys.stderr)
+        return None
+    try:
+        value = check_verified(json.loads(out[-1]))
+    except json.JSONDecodeError:
+        value = None
+    if value is None:
+        print(f"not verified {path.name}: ossign attest printed something that is not a result", file=sys.stderr)
+    return value
+
+
 def as_list(value):
     if value is None:
         return []
@@ -87,7 +149,25 @@ def main():
     parser.add_argument("--base-url", default="")
     parser.add_argument("--pin-keys", action="store_true")
     parser.add_argument("--homepage", action="append", default=[], help="id=https://... (repeatable)")
+    parser.add_argument("--attest", type=pathlib.Path, metavar="KEYFILE",
+                        help="run the game's check on every file and sign the results with this .oskey")
+    parser.add_argument("--ossign", default="dotnet run --project DotNet/OpenSkylines.Sign --",
+                        help="how to run ossign (for --attest)")
+    parser.add_argument("--verification", type=pathlib.Path, metavar="FILE",
+                        help="JSON object: file name -> \"verified\" object made earlier by ossign attest")
     args = parser.parse_args()
+    if args.attest and args.verification:
+        parser.error("use --attest or --verification, not both")
+
+    results = {}
+    if args.verification:
+        if args.verification.stat().st_size > 16 * 1024 * 1024:
+            parser.error(f"{args.verification} is larger than 16 MB")
+        loaded = json.loads(args.verification.read_text(encoding="utf-8"))
+        if not isinstance(loaded, dict):
+            parser.error(f"{args.verification} is not a JSON object of file name -> result")
+        results = loaded
+    ossign = shlex.split(args.ossign, posix=True) if args.attest else None
 
     homepages = dict(h.split("=", 1) for h in args.homepage)
     packages = {}
@@ -116,6 +196,13 @@ def main():
                 entry[table] = manifest[table]
         if key and args.pin_keys:
             entry["key"] = key
+        verified = attest(ossign, path, args.attest) if args.attest else None
+        if args.verification and path.name in results:
+            verified = check_verified(results[path.name])
+            if verified is None:
+                print(f"not verified {path.name}: its result in {args.verification} is not well formed", file=sys.stderr)
+        if verified is not None:
+            entry["verified"] = verified
         packages.setdefault(pid, []).append((manifest, entry))
 
     out = []

@@ -74,6 +74,91 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ALineIsReadAlongItsSlopeNotHeldToItsHigherEnd()
+        {
+            HeightLimitSet limits = WithRunway();
+            // A rope climbing out of the inner horizontal surface (95 m) over the conical one (5 %) onto the outer horizontal
+            // (200 m), rising 3 % from 60 m: always under, though its far end is far above the inner horizontal.
+            var rope = new List<(float x, float z, float top)> { (0f, 3000f, 60f), (0f, 7000f, 60f + 0.03f * 4000f) };
+            Assert.That(limits.WorstExcessAlongLine(rope, 3f, out _, out _, out _), Is.EqualTo(0f));
+            Assert.That(limits.RefusalAlongLine(rope, 3f), Is.Null);
+            var ends = new List<(float x, float z)> { (0f, 3000f), (0f, 7000f) };
+            Assert.That(limits.WorstExcessAlong(ends, new List<float> { rope[0].top, rope[1].top }, 3f, out _, out _, out _), Is.GreaterThan(50f),
+                "read only at its ends, the stretch is held to its higher end");
+
+            // Steeper, 4 %: over the inner horizontal before it reaches the conical surface.
+            var steep = new List<(float x, float z, float top)> { (0f, 3000f, 60f), (0f, 6000f, 60f + 0.04f * 3000f) };
+            float over = limits.WorstExcessAlongLine(steep, 3f, out float limit, out _, out float z);
+            Assert.That(over, Is.EqualTo(5f).Within(0.5f), "at 4 km: 100 m against 95 m");
+            Assert.That(limit, Is.EqualTo(Elevation + 45f).Within(0.5f));
+            Assert.That(z, Is.InRange(3950f, 4050f));
+            Assert.That(new HeightLimitSet(null).WorstExcessAlongLine(steep, 3f, out _, out _, out _), Is.EqualTo(0f), "no limits, no problem");
+        }
+
+        [Test]
+        public void AHeliportHasHorizontalSurfacesRoundItsPad()
+        {
+            var limits = new HeightLimitSet(null);
+            const float pad = 30f; // a rooftop pad
+            limits.SetAirport(9, AerodromeClass.Heliport, pad, new[] { (0f, -1f, 0f, 1f) });
+            Assert.That(limits.LimitAt(0f, 0f), Is.EqualTo(pad), "nothing above the pad");
+            Assert.That(limits.LimitAt(200f, 0f), Is.EqualTo(pad + 45f).Within(1e-3f), "inner horizontal, 45 m out to 300 m");
+            Assert.That(limits.LimitAt(31f, 0f), Is.EqualTo(pad + 10f).Within(1e-3f), "transitional, one in two up from the pad's side");
+            Assert.That(limits.LimitAt(700f, 0f), Is.EqualTo(pad + 45f + 400f * 0.05f).Within(1e-3f), "conical, 5 %");
+            Assert.That(limits.LimitAt(1500f, 0f), Is.EqualTo(float.PositiveInfinity), "past the conical surface's 55 m");
+            Assert.That(limits.LimitAt(0f, 1f + 11f + 200f), Is.EqualTo(pad + 25f).Within(1e-3f), "under the inner horizontal the approach is lower: one in eight");
+            Assert.That(limits.LimitAt(0f, 1f + 11f + 800f), Is.EqualTo(pad + 45f + 511f * 0.05f).Within(0.01f), "further out the conical surface is lower than the approach");
+        }
+
+        [Test]
+        public void TheOuterHorizontalSurfaceLiesPastTheConicalOne()
+        {
+            var limits = new HeightLimitSet(null);
+            limits.SetRunway(4, 0, AerodromeClass.Regional, Elevation, -1000f, 0f, 1000f, 0f);
+            Assert.That(limits.LimitAt(0f, 4000f + 1500f), Is.EqualTo(Elevation + 45f + 75f).Within(1e-3f), "the conical surface's top, 75 m above the inner horizontal");
+            Assert.That(limits.LimitAt(0f, 8000f), Is.EqualTo(Elevation + 150f).Within(1e-3f), "outer horizontal, 150 m");
+            Assert.That(limits.LimitAt(0f, 10100f), Is.EqualTo(float.PositiveInfinity), "a regional airport's reaches 10 km");
+            Assert.That(limits.SourceAt(0f, 8000f), Is.EqualTo(HeightLimitSource.Airport));
+
+            var airfield = new HeightLimitSet(null);
+            airfield.SetRunway(5, 0, AerodromeClass.Airfield, Elevation, -400f, 0f, 400f, 0f);
+            Assert.That(airfield.LimitAt(0f, 2500f + 1100f + 500f), Is.EqualTo(float.PositiveInfinity), "a small airfield has none");
+            Assert.That(ObstacleSurfaces.For(AerodromeClass.International).Reach, Is.GreaterThanOrEqualTo(15000f));
+        }
+
+        [Test]
+        public void ALineOverTheLimitIsRefusedWithABuildingsWording()
+        {
+            HeightLimitSet limits = WithRunway();
+            var beam = new List<(float x, float z, float top)> { (-500f, 3000f, 100f), (500f, 3000f, 100f) };
+            string refusal = limits.RefusalAlongLine(beam, 3f);
+            Assert.That(refusal, Is.Not.Null);
+            Assert.That(refusal, Is.EqualTo(HeightLimits.Refusal(Elevation + 45f, Elevation, 50f, HeightLimitSource.Airport)), "5 m too tall, as a building would be");
+            Assert.That(limits.RefusalAlongLine(new List<(float, float, float)> { (-500f, 3000f, 94f), (500f, 3000f, 94f) }, 3f), Is.Null);
+        }
+
+        [Test]
+        public void ACableCarsRopeAndTowersAreCheckedAlongTheLine()
+        {
+            HeightLimitSet limits = WithRunway();
+            OpenSkylines.Core.Transit.RopewayType gondola = OpenSkylines.Core.Transit.RopewayCatalog.Type(OpenSkylines.Core.Transit.RopewayCatalog.Gondola);
+            List<(float x, float z, float top)> Rope(float ground)
+            {
+                var stations = new List<(float x, float z)> { (-1500f, 3000f), (1500f, 3000f) };
+                OpenSkylines.Core.Transit.RopewayLayout layout = OpenSkylines.Core.Transit.RopewayLayout.Plan(gondola, stations, (x, z) => ground);
+                Assert.That(layout.Ok, Is.True, layout.Problem);
+                Assert.That(layout.Towers, Is.GreaterThan(0), "a span that long needs towers");
+                var rope = new List<(float, float, float)>();
+                foreach (OpenSkylines.Core.Transit.RopewaySupport s in layout.Supports) rope.Add((s.X, s.Z, s.Y));
+                return rope;
+            }
+
+            // On ground 50 m up the rope keeps well under the 95 m inner horizontal surface; on a plateau 45 m higher it cannot.
+            Assert.That(limits.RefusalAlongLine(Rope(Elevation), 3f), Is.Null);
+            Assert.That(limits.RefusalAlongLine(Rope(Elevation + 45f), 3f), Is.Not.Null);
+        }
+
+        [Test]
         public void TowersStandOverTheDeckAtTheirSpansEnds()
         {
             BridgeRules rules = BridgeRules.Default();

@@ -187,6 +187,116 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ASideStreetThatMetTheDroppedCarriagewayMeetsTheMergedStreetThere()
+        {
+            // The kept (eastbound) way has nodes only at its ends; the side street met the westbound one half way.
+            var positions = new Dictionary<long, Vector2>
+            {
+                [1] = new Vector2(-300, -8), [3] = new Vector2(300, -8),
+                [4] = new Vector2(300, 8), [5] = new Vector2(0, 8), [6] = new Vector2(-300, 8),
+                [7] = new Vector2(0, 300),
+            };
+            OsmStreetNetwork n = OsmStreetNetwork.FromWays(new[]
+            {
+                (100L, Street("highway", "primary", "oneway", "yes", "lanes", "2", "name", "Avenida"), new long[] { 1, 3 }),
+                (200L, Street("highway", "primary", "oneway", "yes", "lanes", "2", "name", "Avenida"), new long[] { 4, 5, 6 }),
+                (30L, Street("highway", "residential"), new long[] { 7, 5 }),
+            }, positions, Min, Max);
+            Assert.That(n.MergedCarriageways, Is.EqualTo(1));
+            OsmStreetPiece side = n.Pieces.Single(p => p.WayId == 30);
+            Vector2 end = side.A.Y < side.D.Y ? side.A : side.D;
+            Assert.That(Vector2.Distance(end, Vector2.Zero), Is.LessThan(0.01f), "it meets the middle line where it met the westbound way, not at an end");
+            Assert.That(n.Pieces.Count(p => p.WayId == 100 && (p.A.Length() < 0.01f || p.D.Length() < 0.01f)), Is.EqualTo(2), "the merged street has a junction there");
+        }
+
+        [Test]
+        public void AStreetCrossingBothCarriagewaysCrossesTheMergedStreetOnce()
+        {
+            // A cross street over both carriageways, meeting the westbound one 6 m further east than the eastbound one.
+            var positions = new Dictionary<long, Vector2>
+            {
+                [1] = new Vector2(-300, -8), [2] = new Vector2(0, -8), [3] = new Vector2(300, -8),
+                [4] = new Vector2(300, 8), [5] = new Vector2(6, 8), [6] = new Vector2(-300, 8),
+                [8] = new Vector2(0, -300), [9] = new Vector2(6, 300),
+            };
+            OsmStreetNetwork n = OsmStreetNetwork.FromWays(new[]
+            {
+                (100L, Street("highway", "primary", "oneway", "yes", "lanes", "2"), new long[] { 1, 2, 3 }),
+                (200L, Street("highway", "primary", "oneway", "yes", "lanes", "2"), new long[] { 4, 5, 6 }),
+                (40L, Street("highway", "residential"), new long[] { 8, 2, 5, 9 }),
+            }, positions, Min, Max);
+            Assert.That(n.MergedCarriageways, Is.EqualTo(1));
+            var cross = n.Pieces.Where(p => p.WayId == 40).ToList();
+            Assert.That(cross.Count, Is.EqualTo(2), "one piece each side, none along the median");
+            Assert.That(cross.All(p => p.A.Length() < 0.01f || p.D.Length() < 0.01f), Is.True, "both meet the merged street at the one junction");
+        }
+
+        [Test]
+        public void ChangeLanesBanLaneChangesPerLane()
+        {
+            static List<LaneChangeBan> Bans(OsmStreetProfile p) => p.Lanes.Where(l => l.Type == LaneType.Driving).Select(l => l.Change).ToList();
+
+            OsmStreetProfile oneWay = Street("highway", "primary", "oneway", "yes", "lanes", "3", "change:lanes", "not_right|no|yes");
+            Assert.That(Bans(oneWay), Is.EqualTo(new[] { LaneChangeBan.Right, LaneChangeBan.Both, LaneChangeBan.None }), "in the drivers' order");
+
+            OsmStreetProfile twoWay = Street("highway", "primary", "lanes", "4", "change:lanes:forward", "not_left|yes", "change:lanes:backward", "only_left|yes");
+            var lanes = twoWay.Lanes.Where(l => l.Type == LaneType.Driving).ToList();
+            Assert.That(lanes.Single(l => l.Direction == LaneDirection.Forward && l.Change != LaneChangeBan.None).Change, Is.EqualTo(LaneChangeBan.Left));
+            int banned = lanes.FindIndex(l => l.Direction == LaneDirection.Backward && l.Change == LaneChangeBan.Right);
+            Assert.That(banned, Is.EqualTo(1), "the backward drivers' first lane, next to the middle, laid out right to left");
+
+            Assert.That(Bans(Street("highway", "primary", "oneway", "yes", "lanes", "2", "change:lanes", "no|no|no")).All(b => b == LaneChangeBan.None), Is.True,
+                "a list that does not count the lanes is ignored");
+            Assert.That(Bans(Street("highway", "primary", "oneway", "yes", "lanes", "2", "change", "no")).All(b => b == LaneChangeBan.Both), Is.True, "change=* for every lane");
+            Assert.That(oneWay.ToString(), Is.Not.EqualTo(Street("highway", "primary", "oneway", "yes", "lanes", "3").ToString()), "a ban makes its own cross-section");
+        }
+
+        [Test]
+        public void AMergedCarriagewayKeepsItsLaneChangeBans()
+        {
+            var positions = new Dictionary<long, Vector2>
+            {
+                [1] = new Vector2(-300, -8), [2] = new Vector2(300, -8), [3] = new Vector2(300, 8), [4] = new Vector2(-300, 8),
+            };
+            OsmStreetNetwork n = OsmStreetNetwork.FromWays(new[]
+            {
+                (100L, Street("highway", "primary", "oneway", "yes", "lanes", "2"), new long[] { 1, 2 }),
+                (200L, Street("highway", "primary", "oneway", "yes", "lanes", "2", "change:lanes", "not_right|yes"), new long[] { 3, 4 }),
+            }, positions, Min, Max);
+            Assert.That(n.MergedCarriageways, Is.EqualTo(1));
+            List<OsmLane> lanes = n.Pieces[0].Profile.Lanes;
+            int median = lanes.FindIndex(l => l.Type == LaneType.Median);
+            // Westbound lanes on the left, seen eastwards: its drivers' left lane is the one nearer the median.
+            int nearMedian = lanes.FindLastIndex(median, l => l.Type == LaneType.Driving && l.Direction == LaneDirection.Backward);
+            Assert.That(nearMedian, Is.GreaterThanOrEqualTo(0));
+            Assert.That(lanes[nearMedian].Change, Is.EqualTo(LaneChangeBan.Right), "the westbound drivers' left lane keeps its ban");
+            Assert.That(lanes.Count(l => l.Change != LaneChangeBan.None), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void RailwaysAloneBuildWithNoControlsOrTramsAndWaysWithNoProfileAreSkipped()
+        {
+            var positions = new Dictionary<long, Vector2>
+            {
+                [1] = new Vector2(-300, 0), [2] = new Vector2(0, 0), [3] = new Vector2(300, 0), [4] = new Vector2(300, 200), [5] = new Vector2(-300, 200),
+            };
+            OsmStreetProfile main = OsmStreetNetwork.RailProfile(Tags("railway", "rail")), metro = OsmStreetNetwork.RailProfile(Tags("railway", "subway"));
+            Assert.That(main?.Rail, Is.Not.Null);
+            Assert.That(metro?.Rail, Is.Not.Null);
+            foreach (bool metroFirst in new[] { true, false })
+            {
+                var mainWay = (10L, main, new long[] { 1, 2, 3 });
+                var link = (11L, metro, new long[] { 2, 4 });
+                var nothing = (12L, (OsmStreetProfile)null, new long[] { 2, 5 }); // railway=tram, say: no profile of its own
+                OsmStreetNetwork n = OsmStreetNetwork.FromWays(metroFirst ? new[] { link, nothing, mainWay } : new[] { mainWay, nothing, link }, positions, Min, Max);
+                Assert.That(n.Pieces.Count(p => p.A == Vector2.Zero || p.D == Vector2.Zero), Is.EqualTo(3), "the main line's two pieces and the link meet at node 2");
+                Assert.That(n.Pieces.All(p => p.Profile?.Rail != null), Is.True);
+                Assert.That(n.Pieces.Any(p => p.WayId == 12), Is.False);
+                Assert.That(n.SkippedWays, Is.GreaterThanOrEqualTo(1));
+            }
+        }
+
+        [Test]
         public void StreetsThatAreNotAPairStayApart()
         {
             var positions = new Dictionary<long, Vector2>

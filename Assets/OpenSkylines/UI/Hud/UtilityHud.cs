@@ -91,6 +91,7 @@ namespace OpenSkylines.UI
             Family("gas.connection", gas, 34, Translations.Mark("Gas city gate station"), IconKind.Connection, null, UtilityTool.GasConnections);
             Family("gas.regulator", gas, 34, Translations.Mark("Pressure regulating station, from the pipeline to the mains"), IconKind.Transformer, null, UtilityTool.GasRegulators);
             Family("gas.well", gas, 34, Translations.Mark("Natural gas well"), IconKind.Pump, null, UtilityTool.GasWellheads);
+            Family("gas.lng", gas, 34, Translations.Mark("LNG regasification terminal, by an LNG jetty"), IconKind.Connection, null, UtilityTool.GasLngTerminals);
 
             Family("fibre.cable", telecom, 35, Translations.Mark("Fibre cable"), IconKind.Fibre, null, UtilityTool.FibreCables);
             Modules("fibre.road", telecom, 35, Translations.Mark("Fibre ducts under roads"), UtilityKind.Fibre);
@@ -180,6 +181,8 @@ namespace OpenSkylines.UI
                     Show = shown => UtilityView.Overlay = shown ? overlay : UtilityOverlay.Off,
                 });
             }
+
+            PhoneCoverageOverlay.Register(); // mobile coverage and capacity along the streets and tracks (#578)
 
             HudRegistry.Register(new HudOverlay
             {

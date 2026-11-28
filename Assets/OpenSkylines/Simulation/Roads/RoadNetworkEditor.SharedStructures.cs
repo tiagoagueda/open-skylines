@@ -40,6 +40,12 @@ namespace OpenSkylines.Simulation.Roads
             /// <summary>TooLow: metres short.</summary>
             public float Short;
 
+            /// <summary>The deck's line as planned (set once the checks of its line pass), for the road tool's preview (#569).</summary>
+            public Bezier3 Line;
+
+            /// <summary>Whether <see cref="Line"/> was planned.</summary>
+            public bool HasLine;
+
             public readonly bool Built => Problem == ShareProblem.None && Deck != Entity.Null;
         }
 
@@ -138,7 +144,19 @@ namespace OpenSkylines.Simulation.Roads
         /// nodes, for its own approaches. Nothing changes when refused.
         /// </summary>
         public static ShareOutcome AddToStructure(EntityManager em, Entity host, CrossSection section, StructureLevel level, bool left,
-            TerraformContext context)
+            TerraformContext context) => Deck(em, host, section, level, left, context, build: true);
+
+        /// <summary>
+        /// What <see cref="AddToStructure"/> would do, changing nothing: the
+        /// same checks, and the deck's line (<see cref="ShareOutcome.Line"/>)
+        /// when they pass (<see cref="ShareOutcome.Problem"/> None), for the
+        /// road tool's preview of a second deck (issue #569).
+        /// </summary>
+        public static ShareOutcome PlanDeck(EntityManager em, Entity host, CrossSection section, StructureLevel level, bool left) =>
+            Deck(em, host, section, level, left, TerraformContext.Game, build: false);
+
+        static ShareOutcome Deck(EntityManager em, Entity host, CrossSection section, StructureLevel level, bool left,
+            TerraformContext context, bool build)
         {
             var outcome = new ShareOutcome();
             if (host == Entity.Null || !em.Exists(host) || !em.HasComponent<RoadSegment>(host))
@@ -214,6 +232,8 @@ namespace OpenSkylines.Simulation.Roads
 
             Bezier3 deck = hostData.Curve.Sub(g0, g1);
             deck = level == StructureLevel.Beside ? deck.Offset(offset) : Raised(deck, rise);
+            outcome.Line = deck;      // a preview shows it, refused (too low) or not (#569)
+            outcome.HasLine = true;
             float length = deck.Length();
             if (length < SharedStructures.MinLength)
             {
@@ -239,6 +259,13 @@ namespace OpenSkylines.Simulation.Roads
                 {
                     return outcome;
                 }
+            }
+
+            if (!build)
+            {
+                outcome.Length = length;
+                outcome.Rise = rise;
+                return outcome;
             }
 
             // Build it: its own ends, its own network, carried by the host's structure.

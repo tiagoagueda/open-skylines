@@ -61,6 +61,7 @@ namespace OpenSkylines.Simulation.People
 
             var leaving = new List<Entity>();
             OpenSkylines.Simulation.Utilities.RooftopSolarOps.BeginMonth(em);
+            OpenSkylines.Simulation.Transport.PortSession.Refresh(em); // the tanker terminals' safety distances as placed now (#428)
             var movers = new List<(Person person, uint fromHousehold)>();
             var singles = new List<(ulong personId, Entity e, Sex sex)>();
             long qualitySum = 0;
@@ -138,6 +139,8 @@ namespace OpenSkylines.Simulation.People
                     // So does traffic noise at the home (issue #110), and crime around it (issue #287).
                     int quality = math.clamp(CityMarkets.Life.QualityOfLife(h.HomePosition) - hazards.QualityPenalty
                         - OpenSkylines.Simulation.Traffic.NoiseSession.QualityPenaltyAt(h.HomePosition)
+                        // Living inside a tanker jetty's or tank farm's safety distance (issue #428).
+                        - (h.IsHomeless ? 0 : OpenSkylines.Simulation.Transport.TankerSession.QualityPenaltyAt(h.HomePosition))
                         // A private security firm (issue #298) takes its share of the crime penalty away.
                         - OpenSkylines.Core.Economy.PrivateServices.CrimePenaltyFor((int)h.Id, CrimeSession.QualityPenaltyAt(h.HomePosition)), 0, 100);
                     qualitySum += quality;

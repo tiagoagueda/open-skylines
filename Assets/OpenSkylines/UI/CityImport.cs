@@ -91,7 +91,7 @@ namespace OpenSkylines.UI
         int m_InFlightUnits;
 
         // Totals for the closing notification.
-        int m_StreetsBuilt, m_StreetsRefused, m_Segments, m_BuildingsPlaced, m_Households, m_People, m_LinesOpened, m_LinesRefused;
+        int m_StreetsBuilt, m_StreetsRefused, m_Segments, m_BuildingsPlaced, m_Households, m_People, m_LinesOpened, m_LinesRefused, m_SystemLinks;
 
         VisualElement m_Root;
         Label m_Title, m_Line;
@@ -218,6 +218,7 @@ namespace OpenSkylines.UI
                 case ImportStreetsCommand streets:
                     m_StreetsBuilt += streets.Built;
                     m_StreetsRefused += streets.Refused;
+                    m_SystemLinks += streets.SystemLinks;
                     m_Segments += streets.Segments;
                     Progress.Advance(CityImportProgress.Stage.Streets, m_InFlightUnits);
                     m_StreetBatch = Fit(m_StreetBatch, frame, MinStreetBatch, MaxStreetBatch);
@@ -343,6 +344,12 @@ namespace OpenSkylines.UI
             long now = AssetCalendar.Now() ?? GameSetup.Current.StartCalendarMs;
             string body = Translations.T("{0} streets built ({1} road segments), {2} refused; {3} buildings; {4} households, {5} people.",
                 m_StreetsBuilt, m_Segments, m_StreetsRefused, m_BuildingsPlaced, m_Households, m_People);
+            if (m_SystemLinks > 0)
+            {
+                // Links between rail systems the track tool would refuse (#433), kept as the map has them.
+                body += " " + Translations.T("{0} links between rail systems kept as mapped.", m_SystemLinks);
+            }
+
             if (m_LinesOpened + m_LinesRefused > 0)
             {
                 body += " " + Translations.T("{0} public transport lines opened, {1} could not run.", m_LinesOpened, m_LinesRefused);
@@ -350,7 +357,7 @@ namespace OpenSkylines.UI
 
             if (m_Problems.Count > 0) body += " " + string.Join(" ", m_Problems);
             NotificationFeed.Post(now, NotificationArea.Planning, Importance.Notable, Translations.T("The existing city is imported"), body, source: "import");
-            Debug.Log($"OpenSkylines: city import done: {m_StreetsBuilt} streets ({m_Segments} segments, {m_StreetsRefused} refused), " +
+            Debug.Log($"OpenSkylines: city import done: {m_StreetsBuilt} streets ({m_Segments} segments, {m_StreetsRefused} refused, {m_SystemLinks} rail system links), " +
                       $"{m_BuildingsPlaced} buildings, {m_Households} households, {m_People} people");
         }
 

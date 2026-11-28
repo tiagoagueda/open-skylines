@@ -89,6 +89,26 @@ namespace OpenSkylines.Core.Roads.Lanes
         SlightRight = 1 << 5,
     }
 
+    /// <summary>
+    /// Lane changes a lane forbids, like OSM's change:lanes (issue #566): sides
+    /// as its drivers see them (a solid line on that side). None: changes
+    /// either way, as the road allows. Part of the save format.
+    /// </summary>
+    [Flags]
+    public enum LaneChangeBan : byte
+    {
+        None = 0,
+
+        /// <summary>No change into the lane on the drivers' left (<c>not_left</c>).</summary>
+        Left = 1 << 0,
+
+        /// <summary>No change into the lane on the drivers' right (<c>not_right</c>).</summary>
+        Right = 1 << 1,
+
+        /// <summary>No change either way (<c>no</c>).</summary>
+        Both = Left | Right,
+    }
+
     /// <summary>What a lane, sidewalk or strip is paved with. Part of the save format: append only.</summary>
     public enum Surface : byte
     {

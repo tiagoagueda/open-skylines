@@ -205,8 +205,17 @@ namespace OpenSkylines.Simulation.Underground
                 }
             }
 
-            return UndergroundMallEditor.StreetWithinReach(em, footprint, UndergroundStations.StreetReach) ? null : Translations.Mark("Its entrances must reach a street.");
+            if (!UndergroundMallEditor.StreetWithinReach(em, footprint, UndergroundStations.StreetReach))
+            {
+                return Translations.Mark("Its entrances must reach a street.");
+            }
+
+            // Its surface building under the height limits (issue #573), with the service tool's wording.
+            return OpenSkylines.Simulation.Roads.OverheadStructures.FootprintHeightLimitRefusal(footprint, EntranceHeight);
         }
+
+        /// <summary>A stair head's canopy over the ground, metres (the metro-entrance model).</summary>
+        public const float EntranceHeight = 3.6f;
 
         /// <summary>
         /// The tunnelled railway segments that run through the box (their

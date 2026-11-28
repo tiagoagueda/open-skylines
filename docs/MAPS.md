@@ -634,7 +634,8 @@ it (`Core/Terrain/PlayWater.cs`, issue #392; the base of the dam series in
   rebuilt on load, see [SAVES.md](SAVES.md)). Deterministic: fixed visiting
   orders, no time or random input.
 - Not a fluid simulation: water cut off below a sill as the level falls is
-  dry, not a pond of its own. Extents are limited to 2048 x 2048 samples.
+  dry, not a pond of its own, except behind a flood wall or levee (ponds,
+  issue #571, below). Extents are limited to 2048 x 2048 samples.
 
 - **Crests** (issue #38, `PlayWater.SetCrests`): flood walls, levees and
   quays put their crest on the samples along their line; a body's priority
@@ -645,8 +646,11 @@ it (`Core/Terrain/PlayWater.cs`, issue #392; the base of the dam series in
 
 Bodies come from dams (#394), dam breaks (#401), open pits (#135), canals
 and high waters (#38, below), and rivers over their banks (#344, "River
-floods" below). Not yet: river lines (`WaterLines`) are still drawn through a
-reservoir that drowns them; derived layers that read the water (heat island,
+floods" below). A stream's ribbon (`WaterLineRenderer`) stops where a body
+stands more than 25 cm over its own water (`TerrainMap.PlayWaterBodyAt`,
+`RiverMap.Drowned`) and carries on past the shore; its meshes are built
+again, at most every 3 s, when the play-time water changes (issue #581).
+Not yet: derived layers that read the water (heat island,
 land value) see a changed level at their next rebuild.
 
 ## River flow
@@ -672,7 +676,8 @@ drains to it (issue #393; `Core/Terrain/RiverFlow.cs`, in play
   grid cells) of the edge and that nothing flows into brings a river in, with
   a mean flow from its width, (width / 4.5 m)² m³/s (25 m wide: 31 m³/s),
   times the season beyond the map (`StandInClimate.RiverFlowPermille`).
-  `RiverFlow.SetEdgeMean` sets a known real mean instead.
+  The map's real mean flow replaces it where the map gives one (below,
+  "Real mean flows"); `RiverFlow.SetEdgeMean` sets one by hand.
 - **Flow from the weather.** The utility solve adds up the rain and melting
   snow (`WeatherNow`; the stand-in climate without a sky) and the warmth; every
   3 game hours each stretch's land goes through a water account: sealed
@@ -702,9 +707,43 @@ drains to it (issue #393; `Core/Terrain/RiverFlow.cs`, in play
 - **Cost.** The network once per map (one flood over at most 65 536 cells);
   each step is a few dozen operations per stretch.
 
-Not yet: a river's info panel (flow now, yearly mean, lowest of the year; the
-figures are there as `FlowM3s`, `YearlyMeanM3s`, `LowestM3s`) and a map mode
-colouring rivers by flow; real mean flows in the map definition; lakes on a
+A click on a river with no tool in hand opens its stretch's card
+(issue #581, `UI/Inspect/RiverInspector.cs`): the flow now against its yearly mean
+and the lowest of the year (`FlowM3s`, `YearlyMeanM3s`, `LowestM3s`), the
+land draining to it, what comes from upstream and its own land, intakes,
+links to the dams on it and to the stretch it flows into, and where its mean
+comes from. Across a reservoir the stretch carries on: a click on the lake
+away from the drowned line opens the stretch its dam holds back, and the card
+names the reservoir it runs through (with a link to the dam).
+
+- **The river flow map mode** (`UI/Hud/RiverFlowOverlay.cs`, drawn by
+  `RiverFlowView`): every stretch a band over the map as wide as its flow
+  now (`RiverMap.HalfWidthM`: 3 m for a brook, about 12 m at 10 m³/s, 30 m
+  at 1 000 m³/s, at most 40 m) and coloured by its flow against its yearly
+  mean (`RiverMap.Band`: under a quarter red, under half orange, up to twice
+  blue, up to four times violet, beyond that purple, in flood); across a
+  reservoir a narrower pale band on the water; each dam a white disc. The
+  legend (`MapLegend`) counts the stretches very low and in flood. Built
+  again when the flows move on or the water changes, at most once a second.
+- **Real mean flows.** A waterway tagged in OpenStreetMap with `discharge`
+  (or `flow_rate`; m³/s, or l/s) keeps it (`WaterLine.MeanFlowM3s`, with its
+  `name`); the importer writes them to `water/river-means.json` (a point on
+  each river, its name and mean), which a map maker can also fill by hand
+  from gauging data. On load (`MapStorage.ReadRiverMeans`, `TerrainMap.RiverMeans`)
+  each is matched to the line nearest its point (within 100 m) when the
+  network is built (`RiverFlow`'s `knownMeans`, in the file's order, a later
+  entry for the same river winning). A river coming in from beyond the map
+  then brings that mean instead of the width estimate
+  (`RiverMeanSource.MapData`); a river rising on the map keeps the model's
+  catchment flow, the real mean shown beside it. The card says which
+  (`RiverFlow.LineSource`). Built from the map's files, the same on every
+  machine; the water account saved in `utilities.river-flow` keeps the
+  inflow it was saved with.
+
+Not yet: a real mean on a river rising on the map calibrating its
+catchment's runoff; the edge inflow is the gauged mean as such (the map's own land
+adds to it below the edge); river lines (`WaterLines`) with their names in
+`lines.bin` (only those with a mean get one, in `river-means.json`); lakes on a
 river holding water back (reservoirs come with #395); the network does not
 change when the player reshapes the ground.
 
@@ -764,7 +803,12 @@ side a retaining wall holds the high ground on, a canal's width (2 to 40 m)
 and depth (1 to 8 m) and whether its banks are walled. More tools there act
 on what is built, by a click on it: add a 10 m flood gate to a flood wall or
 levee, open or close a wall's gates, repair a breach (priced), remove a wall,
-levee or quay, fill in a canal. `NetworkLinesView` draws them as meshes swept
+levee or quay, fill in a canal. With no tool in hand, a click on a wall,
+levee, quay or canal opens its card in the Selected slot (#569,
+`UI/Inspect/WaterworksInspector.cs`): its size, the water it holds, a quay's
+berth, cost and upkeep, a breach with a priced Repair button, each gate with
+Open or Close, all at once, and Add a gate where it was clicked (priced),
+and Remove or Fill it in, through the same commands. `NetworkLinesView` draws them as meshes swept
 along their lines (#569, `UtilityMeshBuilder.AddExtrusion`): flood and
 retaining walls as 0.6 m concrete walls to their crest (a retaining wall down
 to its low side), levees as grassed banks with a 3 m crest and sides of 1 in
@@ -852,18 +896,75 @@ the map's deltas.
   cost the city nothing and need `state.grid` (god mode); retaining walls
   are the municipality's ground works (`terrain.shape`).
 
-Not yet: a drawing tool and the walls, levees, quays and canals drawn as
-models (levees and retaining walls show in the ground they shape; the
-others only in the water they hold); roads and plots grading against a
-retaining wall instead of a slope, and the detail layer's sharper edge
-for it; width and depth changed along a canal after it is dug; canals
-taking water from the river and giving it back, carrying storm water in
-the drainage model, and the irrigation schemes' canals (#398) dug as
-canals; pumps for the land behind a flood defence (play-time water cut off
-behind a wall goes dry with the flood, not a pond of its own); floods from
-the rivers' own flow (`RiverFlow`) and storm surges from the weather (they
-come from the console or a scenario); the height bridges leave over a
-canal (`MaxAirDraughtM`, issue #35); flood gates closed by a warning.
+- **Walls along roads and building pads** (issue #571): the road tool's
+  "retaining walls instead of slopes" switch (beside the slope pictograms,
+  `road walls on`, `RoadShape.Walls`) grades a road's cuttings and
+  embankments as a vertical step at the kerb instead of 1:1.5 slopes
+  (`Terraformer.GradeRoadBed(..., walls)`, in layer 1 and the detail layer,
+  so the step is as sharp as the detail's 2 m), up to a 10 m step (higher
+  keeps its slope); `Waterworks.PlanRoadWalls` puts a retaining wall along
+  each side wherever the step is 30 cm or more, of the cheapest type that
+  stands it, with its own top and foot at each point (`WaterWall.Tops`,
+  `Feet`), priced as any retaining wall and paid with the road's
+  structures, drawn and saved with the other walls; the city keeps them.
+  Each wall is kept under its road segment (`WaterWall.RoadId`, the
+  segment's persistent id; `Waterworks` keeps the segments built with
+  walls): a junction splitting the road gives each piece the walls along
+  it (`SplitRoadWalls`, the cost shared by length), a road widened later
+  (`SetCrossSectionCommand`) gets new walls at its new kerbs and is graded
+  with walls again, and a road removed takes its walls with it; bulldozing
+  it gives back or charges for them by the road rules' refund
+  (`RoadCostRules.DemolitionCents`, each wall by its own cost and age).
+  A building pad cut a metre or more into its plot (`SlopedSite.WallsFor`)
+  is levelled to the plot's back and side edges instead of battered, and
+  its developer builds retaining walls there (`WaterworksSession.PadWalls`,
+  `WaterWall.Private`: no upkeep for the city).
+- **Ponds behind flood defences** (issue #571, `Core/Terrain/PlayWater.Ponds.cs`):
+  a flood that goes down (or is taken away, or is cut off by a gate shut or
+  a breach mended) leaves the water it cannot drain from basins against a
+  flood wall or levee as a `Pond` body up to the basin's sill, instead of
+  letting it vanish. While the flood stands, it gives the pond's samples
+  up as its barrier; rising over the sill again, it takes the pond back.
+  Rain fills a pond over its basin, 8 mm a day go to the sun and the
+  ground, and a powered storm pump (lift station) within 60 m of one takes
+  its water in at its inlet and pumps it through the storm drains to an
+  outfall, as much as the pump and the drains carry
+  (`UtilitySystem.AddPondInflow`, `PlayWater.DrainPond`); pumped dry, the
+  pond goes. Storm drains that end at an outfall in a pond's basin (within
+  20 m of the land below its sill, wet or not) let their water into the
+  pond instead of a river (`UtilitySystem.FillPondsFromOutfalls`,
+  `PlayWater.FillPond`); what the sill cannot hold spills. Flood damage reads ponds as flood water (the flood depth
+  raster). Saved with the bodies (`core.play-water` version 2); the
+  samples of flood walls and levees (`PlayWater.SetDefences`) come back
+  with the crests.
+- **Canals along their line** (issue #571): `ReprofileCanalCommand`
+  (`Waterworks.PlanReprofile`, the "reshape a canal" tool: the sizes row's
+  width and depth at the point clicked; `canal reshape <id> <width> <depth>
+  [x z]`) gives a dug canal a new width and depth at each point: its
+  levels and locks stay, the channel is dug wider or deeper, and where it
+  gets narrower the old channel's edge is filled to the bank; priced for
+  the earth and the extra wall of walled banks. A canal filling from a
+  river takes water from the stretch at its first point and gives it back
+  at its last (`Waterworks.AddRiverExchanges`): a navigable one its locks'
+  water (1 500 m² chambers, 12 lockings a day) and its losses (10 mm a day
+  over its water), a mill race its section at 0.5 m/s, an irrigation canal
+  at 0.3 m/s (kept by its fields); drainage and storm channels take nothing
+  and are outlets of the storm drains passing within 30 m of them, up to
+  their section at 1 m/s (`UtilitySystem.AddCanalOutlets`), carrying that
+  water to their last point and into the river there.
+
+Canals are drawn at each point's own width (`NetworkLinesView.AddCanal`,
+every 10 m between the points of the line): their water at the pound's
+level, walled banks as concrete walls from the bed to the bank's top.
+
+Not yet: the walls, levees and quays drawn as models (they are swept
+meshes); a road narrowed keeps its walls where they stood; rain on the
+land around a pond's basin beyond the drains; a storm pump whose outfall
+lies in the same basin pumps round in a circle; the irrigation schemes'
+canals (#398) dug as canals; floods from the rivers' own flow (`RiverFlow`) and storm surges
+from the weather (they come from the console or a scenario); the height
+bridges leave over a canal (`MaxAirDraughtM`, issue #35); flood gates
+closed by a warning.
 
 ## Map layers and the land-use plan
 

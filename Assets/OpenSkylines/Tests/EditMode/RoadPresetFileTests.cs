@@ -6,6 +6,7 @@ using OpenSkylines.Core.Modding;
 using OpenSkylines.Core.Rail;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Transport;
 
 namespace OpenSkylines.Tests
 {
@@ -188,6 +189,174 @@ lanes = [""driving forward 3""]
             Assert.That(broken.Count, Is.EqualTo(1));
             var (_, _, loose) = Parse("speed = 3\n");
             StringAssert.Contains("give each preset its own", loose.Single());
+        }
+
+        const string MarkedStreet = @"
+[""test.marked""]
+name = ""Marked \""high\"" street""
+class = ""collector""
+speed = 40
+lanes = [
+  ""sidewalk both 3 calcada"",
+  ""parking backward 4.8"",
+  ""driving backward 3.25"",
+  ""driving forward 3.25 setts turns=u-turn+left"",
+  ""bus forward 3.5 turns=straight+right"",
+  ""biking forward 1.75 turns=slight-right"",
+  ""parking forward 5"",
+  ""sidewalk both 3"",
+]
+parking = ""angled""
+bays = [""disabled 2"", ""ev-charging 3"", ""loading 1""]
+charger = ""dc-fast""
+";
+
+        [Test]
+        public void ReadsTurnMarkingsAndKerbParking()
+        {
+            var (roads, _, errors) = Parse(MarkedStreet);
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
+            RoadPresetData road = roads.Single();
+            Assert.That(road.Name, Is.EqualTo("Marked \"high\" street"));
+            Assert.That(road.Lanes.Select(l => l.Turns), Is.EqualTo(new[]
+            {
+                TurnMask.None, TurnMask.None, TurnMask.None, TurnMask.UTurn | TurnMask.Left,
+                TurnMask.Straight | TurnMask.Right, TurnMask.SlightRight, TurnMask.None, TurnMask.None,
+            }));
+            Assert.That(road.Lanes[3].Surface, Is.EqualTo(Surface.Setts), "a surface and markings together");
+            Assert.That(road.Kerb.Layout, Is.EqualTo(ParkingLayout.Angled));
+            Assert.That(road.Kerb.Disabled, Is.EqualTo(2));
+            Assert.That(road.Kerb.EvCharging, Is.EqualTo(3));
+            Assert.That(road.Kerb.Loading, Is.EqualTo(1));
+            Assert.That(road.Kerb.Taxi + road.Kerb.Police + road.Kerb.Ambulance, Is.EqualTo(0));
+            Assert.That(road.Kerb.Charger, Is.EqualTo(ChargerKind.DcFast));
+
+            // Without the keys: no markings, parallel bays and none reserved.
+            var (plain, _, plainErrors) = Parse("[\"test.plain\"]\nclass = \"local\"\nspeed = 30\nlanes = [\"parking forward 2.2\", \"driving forward 3\"]\n");
+            Assert.That(plainErrors, Is.Empty);
+            Assert.That(plain.Single().Kerb, Is.EqualTo(default(KerbParking)));
+            Assert.That(plain.Single().Lanes.All(l => l.Turns == TurnMask.None), Is.True);
+
+            // Kerb parking on strips the "parking" supplement adds.
+            var (supplied, _, suppliedErrors) = Parse(
+                "[\"test.supplied\"]\nclass = \"local\"\nspeed = 30\nlanes = [\"driving forward 3\"]\nsupplements = [\"parking\"]\nparking = \"perpendicular\"\n");
+            Assert.That(suppliedErrors, Is.Empty, string.Join("\n", suppliedErrors));
+            Assert.That(supplied.Single().Kerb.Layout, Is.EqualTo(ParkingLayout.Perpendicular));
+        }
+
+        [Test]
+        public void BadTurnMarkingsAndKerbParkingAreRefused()
+        {
+            string Road(string id, string lanes, string extra = "") =>
+                $"[\"test.{id}\"]\nclass = \"local\"\nspeed = 30\nlanes = [{lanes}]\n{extra}\n";
+
+            var (roads, _, errors) = Parse(
+                Road("good", "\"driving forward 3 turns=left\"") +
+                Road("bad-turn", "\"driving forward 3 turns=sideways\"") +
+                Road("twice", "\"driving forward 3 turns=left+left\"") +
+                Road("empty", "\"driving forward 3 turns=\"") +
+                Road("none", "\"driving forward 3 turns=none\"") +
+                Road("on-sidewalk", "\"sidewalk both 3 turns=left\"") +
+                Road("both-ways", "\"biking both 2 turns=left\"") +
+                Road("turns-twice", "\"driving forward 3 turns=left turns=right\"") +
+                Road("surface-after", "\"driving forward 3 turns=left setts\"") +
+                Road("too-many", "\"driving forward 3 setts turns=left extra\"") +
+                Road("no-strip", "\"driving forward 3\"", "parking = \"angled\"") +
+                Road("shallow", "\"parking forward 2.2\", \"driving forward 3\"", "parking = \"angled\"") +
+                Road("bad-layout", "\"parking forward 5\"", "parking = \"diagonal\"") +
+                Road("bad-use", "\"parking forward 2.2\"", "bays = [\"valet 1\"]") +
+                Road("general", "\"parking forward 2.2\"", "bays = [\"general 4\"]") +
+                Road("use-twice", "\"parking forward 2.2\"", "bays = [\"taxi 1\", \"taxi 2\"]") +
+                Road("zero", "\"parking forward 2.2\"", "bays = [\"taxi 0\"]") +
+                Road("over", "\"parking forward 2.2\"", "bays = [\"taxi 21\"]") +
+                Road("huge", "\"parking forward 2.2\"", "bays = [\"taxi 99999999999\"]") +
+                Road("bays-shape", "\"parking forward 2.2\"", "bays = [\"taxi\"]") +
+                Road("charger-alone", "\"parking forward 2.2\"", "charger = \"dc-fast\"") +
+                Road("bad-charger", "\"parking forward 2.2\"", "bays = [\"ev-charging 1\"]\ncharger = \"nuclear\"") +
+                Road("many-bays", "\"parking forward 2.2\"",
+                    "bays = [\"taxi 1\", \"police 1\", \"loading 1\", \"disabled 1\", \"ambulance 1\", \"ev-charging 1\", \"taxi 1\"]"));
+            Assert.That(roads.Select(r => r.Id), Is.EqualTo(new[] { "test.good" }));
+            string[] expected =
+            {
+                "turn 'sideways'", "turn 'left' in", "turn '' in", "turn 'none' in", "only driving, bus and biking lanes",
+                "need a lane that runs one way", "gives turns twice", "should read", "should read",
+                "needs a parking strip", "too shallow for angled bays (4.8 m)", "parking 'diagonal'", "bay use 'valet'",
+                "general bays", "listed twice", "1 to 20 bays", "1 to 20 bays", "1 to 20 bays", "<use> <bays per 100 m>",
+                "\"charger\" needs ev-charging bays", "charger 'nuclear'", "at most 6 uses",
+            };
+            Assert.That(errors.Count, Is.EqualTo(expected.Length), string.Join("\n", errors));
+            for (int i = 0; i < expected.Length; i++)
+            {
+                StringAssert.Contains(expected[i], errors[i]);
+            }
+        }
+
+        static void AssertSameRoads(List<RoadPresetData> actual, List<RoadPresetData> expected)
+        {
+            Assert.That(actual.Select(r => r.Id), Is.EqualTo(expected.Select(r => r.Id)));
+            for (int i = 0; i < expected.Count; i++)
+            {
+                RoadPresetData a = actual[i], e = expected[i];
+                Assert.That(a.Name, Is.EqualTo(e.Name), e.Id);
+                Assert.That(a.Class, Is.EqualTo(e.Class), e.Id);
+                Assert.That(a.SpeedLimit, Is.EqualTo(e.SpeedLimit), e.Id);
+                Assert.That(a.TrackGaugeMm, Is.EqualTo(e.TrackGaugeMm), e.Id);
+                Assert.That(a.Lanes, Is.EqualTo(e.Lanes), e.Id);
+                Assert.That(a.Supplements, Is.EqualTo(e.Supplements), e.Id);
+                Assert.That(a.Overhead, Is.EqualTo(e.Overhead), e.Id);
+                Assert.That(a.Kerb, Is.EqualTo(e.Kerb), e.Id);
+            }
+        }
+
+        [Test]
+        public void WritesWhatItReads()
+        {
+            const string rails = @"
+[""test.rail.dual""]
+network = ""rail""
+name = ""Dual gauge""
+kind = ""commuter""
+electrification = ""overhead""
+power = ""1.5kV DC""
+speed = 100
+clearance = 4.8
+strips = [""cess 3"", ""track backward main 4 1000"", ""interspace 1.5"", ""track forward slow 4.25 1668+1435"", ""cess 3""]
+";
+            var (roads, railPresets, errors) = Parse(MarkedStreet + @"
+[""test.tram""]
+class = ""local""
+speed = 47.5
+gauge = 1000
+lanes = [""light-rail forward 3.2 grass"", ""light-rail backward 3.2 grass""]
+overhead = [""tram""]
+" + rails);
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
+            string written = RoadPresetFile.Write(roads, railPresets);
+            StringAssert.Contains("\"driving forward 3.25 setts turns=u-turn+left\"", written);
+            StringAssert.Contains("parking = \"angled\"", written);
+            StringAssert.Contains("\"ev-charging 3\"", written);
+            StringAssert.Contains("charger = \"dc-fast\"", written);
+
+            var (again, railsAgain, againErrors) = Parse(written);
+            Assert.That(againErrors, Is.Empty, written + "\n" + string.Join("\n", againErrors));
+            AssertSameRoads(again, roads);
+            Assert.That(railsAgain.Count, Is.EqualTo(1));
+            Assert.That(railsAgain[0].Name, Is.EqualTo("Dual gauge"));
+            Assert.That(railsAgain[0].Kind, Is.EqualTo(railPresets[0].Kind));
+            Assert.That(railsAgain[0].Electrification, Is.EqualTo(railPresets[0].Electrification));
+            Assert.That(railsAgain[0].Power, Is.EqualTo(PowerSystem.Dc1500V));
+            Assert.That(railsAgain[0].SpeedLimit, Is.EqualTo(railPresets[0].SpeedLimit));
+            Assert.That(railsAgain[0].Clearance, Is.EqualTo(4.8f));
+            Assert.That(railsAgain[0].Strips, Is.EqualTo(railPresets[0].Strips));
+            Assert.That(RoadPresetFile.Write(again, railsAgain), Is.EqualTo(written), "writing is stable");
+
+            // Every base preset survives the trip too.
+            using ModPackage package = ModPackage.Open(Path.Combine(PackagesFolder(), "core.roads"));
+            var (core, _, coreErrors) = Parse(package.ReadText("roads/presets.toml"));
+            Assert.That(coreErrors, Is.Empty);
+            var (coreAgain, _, coreAgainErrors) = Parse(RoadPresetFile.Write(core));
+            Assert.That(coreAgainErrors, Is.Empty, string.Join("\n", coreAgainErrors));
+            AssertSameRoads(coreAgain, core);
         }
 
         [Test]

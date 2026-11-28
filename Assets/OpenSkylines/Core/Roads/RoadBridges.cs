@@ -55,17 +55,24 @@ namespace OpenSkylines.Core.Roads
         public float StartElevation;
         public float EndElevation;
 
+        /// <summary>
+        /// Cuttings and embankments held by retaining walls instead of slopes
+        /// (issue #571): the road takes only its own width, at the walls' price.
+        /// </summary>
+        public bool Walls;
+
         /// <summary>Highest end the road tool offers, metres above the ground.</summary>
         public const float MaxElevation = 120f;
 
         /// <summary>Deepest a new end may start below the ground, metres (tunnelling modes only).</summary>
         public const float MaxDepth = 120f;
 
-        public RoadShape(BridgeStyle bridge, float startElevation = 0f, float endElevation = 0f)
+        public RoadShape(BridgeStyle bridge, float startElevation = 0f, float endElevation = 0f, bool walls = false)
         {
             Bridge = bridge;
             StartElevation = startElevation;
             EndElevation = endElevation;
+            Walls = walls;
         }
     }
 }

@@ -31,6 +31,9 @@ namespace OpenSkylines.Presentation.Roads
 
             /// <summary>The turn pockets it was drawn with (#563), so a segment is drawn again when the lanes give it new ones.</summary>
             public int Pockets;
+
+            /// <summary>The submesh (and material index) of its carriageway's surface, which snow whitens.</summary>
+            public int Carriageway;
         }
 
         readonly Dictionary<Entity, View> m_Segments = new Dictionary<Entity, View>();
@@ -135,13 +138,14 @@ namespace OpenSkylines.Presentation.Roads
         static readonly int BaseColorId = Shader.PropertyToID("_BaseColor");
         static readonly Color AsphaltColor = new Color(0.22f, 0.22f, 0.24f);
         static readonly Color SnowColor = new Color(0.86f, 0.88f, 0.92f);
+        MaterialPropertyBlock m_NoTint;
         readonly HashSet<Entity> m_Snowy = new HashSet<Entity>();
         readonly List<Entity> m_Thawed = new List<Entity>();
         MaterialPropertyBlock m_SnowBlock;
         uint m_SnowRevision;
 
         /// <summary>
-        /// Whitens the carriageway (submesh 0) of each road with snow on it
+        /// Whitens the carriageway (its surface's submesh) of each road with snow on it
         /// (<see cref="RoadSnowSession"/>), ploughed roads staying dark, with a
         /// property block on that one submesh; only when the snow changed or the
         /// meshes were rebuilt. Junctions are not tinted.
@@ -172,7 +176,7 @@ namespace OpenSkylines.Presentation.Roads
                 m_Snowy.Remove(e);
                 if (m_Segments.TryGetValue(e, out View view) && view.Renderer != null)
                 {
-                    view.Renderer.SetPropertyBlock(m_SnowBlock, 0);
+                    view.Renderer.SetPropertyBlock(m_SnowBlock, view.Carriageway);
                 }
             }
 
@@ -184,8 +188,11 @@ namespace OpenSkylines.Presentation.Roads
                     continue;
                 }
 
-                m_SnowBlock.SetColor(BaseColorId, Color.Lerp(AsphaltColor, SnowColor, 0.85f * cover));
-                view.Renderer.SetPropertyBlock(m_SnowBlock, 0);
+                // On the carriageway's own surface: gravel, setts and earth roads whiten too, not only asphalt (#589).
+                Material surface = view.Carriageway < m_Materials.Length ? m_Materials[view.Carriageway] : null;
+                Color bare = surface != null && surface.HasProperty(BaseColorId) ? surface.GetColor(BaseColorId) : AsphaltColor;
+                m_SnowBlock.SetColor(BaseColorId, Color.Lerp(bare, SnowColor, 0.85f * cover));
+                view.Renderer.SetPropertyBlock(m_SnowBlock, view.Carriageway);
                 m_Snowy.Add(kv.Key);
             }
         }
@@ -221,6 +228,25 @@ namespace OpenSkylines.Presentation.Roads
                 float trimmedLength = math.max(0.01f, s.Length - s.StartTrim - s.EndTrim);
                 bool elevated = s.Vertical.Elevates();
                 CrossSection section = SegmentCrossSection.Read(em, entities[i]);
+                int carriageway = RoadMeshBuilder.SurfaceSubMesh(RoadMeshBuilder.CarriagewaySurface(section));
+                if (carriageway != view.Carriageway && view.Renderer != null)
+                {
+                    // Resurfaced: the snow tint belongs on the new surface's submesh (TintSnow runs after the rebuild).
+                    m_NoTint ??= new MaterialPropertyBlock();
+                    view.Renderer.SetPropertyBlock(m_NoTint, view.Carriageway);
+                }
+
+                view.Carriageway = carriageway;
+                if (RoadNetworkEditor.IsLandmarkDeck(em, entities[i]))
+                {
+                    // A landmark's deck (#591): the landmark's model is the bridge, so nothing of the road is drawn.
+                    m_Builder.Pockets.Clear();
+                    m_Builder.DeckGaps.Clear();
+                    m_Builder.ToMesh(view.Mesh);
+                    view.Revision = math.max(1u, s.Revision);
+                    continue;
+                }
+
                 List<RoadBridgeSpan> bridges = elevated ? RoadNetworkEditor.BridgeSpans(em, entities[i]) : null;
                 if (!elevated && RoundaboutDesign.IsRing(section))
                 {
@@ -394,6 +420,17 @@ namespace OpenSkylines.Presentation.Roads
 
                 m_Arms.Clear();
                 DynamicBuffer<NodeSegment> buffer = em.GetBuffer<NodeSegment>(entities[i], isReadOnly: true);
+                bool landmarkOnly = buffer.Length > 0;
+                for (int k = 0; k < buffer.Length && landmarkOnly; k++) landmarkOnly = RoadNetworkEditor.IsLandmarkDeck(em, buffer[k].Segment);
+                if (landmarkOnly)
+                {
+                    // Between a landmark's own decks (#591): its model draws the deck.
+                    m_Builder.Clear();
+                    m_Builder.ToMesh(view.Mesh);
+                    view.Revision = math.max(1u, nodes[i].Revision);
+                    continue;
+                }
+
                 for (int k = 0; k < buffer.Length; k++)
                 {
                     RoadSegment s = em.GetComponentData<RoadSegment>(buffer[k].Segment);

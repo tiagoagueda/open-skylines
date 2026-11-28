@@ -123,6 +123,24 @@ messages. Keep translations about as short as the English; buttons have little
 room. Use the informal or formal register your players expect, and keep it
 the same across the file.
 
+## Glossary: European Portuguese (pt-PT)
+
+Terms settled by the maintainer (issue #452). Use them everywhere in `pt-PT.po`
+so the same thing always has the same name.
+
+| English | pt-PT | Notes |
+| --- | --- | --- |
+| host (multiplayer) | anfitrião | Also for the verb: "Host a game" is "Ser anfitrião de um jogo". A repository's or server's host (Git LFS) is "alojamento" or "servidor": not the multiplayer sense |
+| lobby (multiplayer) | sala | "Lobby the state" (asking the state for something) is another sense: "fazer pedidos ao Estado" |
+| office (a position a player holds) | cargo | "o cargo de presidente", "não compete ao seu cargo" |
+| office or department (of the municipality: a department or portfolio, including the budget's departments) | pelouro | "definida pelo pelouro do trânsito", "o pelouro do urbanismo" (planning), "Pelouros: a sua parte do orçamento", "o pelouro dos transportes". A firm's or other non-municipal department stays "departamento"; an office as a room in a building stays "escritório" or "gabinete" |
+| district (a player's district) | bairro | Never "freguesia"; a real Portuguese freguesia, the civil parish, stays "freguesia" |
+| AI mayor | presidente virtual | Plural "presidentes virtuais" |
+| pounds (of a canal, between locks) | patamares | |
+| vent (of a volcano) | cratera | |
+| not sandboxed (C# plugins) | não isolado | "plugin não isolado", "código C# não isolado". The sandbox game mode is "modo livre" |
+| permission | autorização | Plural "autorizações"; feminine: "a autorização", "esta autorização" |
+
 ## Check your file
 
 Look at it in the game: switch to your language, and also try

@@ -746,8 +746,12 @@ Coarse lanes keep the same order (the queues), and their drawn positions
 are never past the vehicle ahead on the same lane. Nothing new is saved:
 all of it is worked out from positions.
 
-**Open:** crashes as events (incidents that block a lane for a while, with
-police and ambulances), which would come with emergency services; the drawn positions of coarse vehicles across a junction (the tail of one
+Crashes as events are not collisions between agents: a lane's draw stops
+one vehicle where it is (issue #580, `TrafficSim.Incidents.cs`, see
+DISASTERS.md "Road incidents"), and the others keep out of it as they would
+of any stopped vehicle.
+
+**Open:** the drawn positions of coarse vehicles across a junction (the tail of one
 can be drawn over the next for a moment).
 
 ## Lane changes (28 November 2026)
@@ -1017,9 +1021,9 @@ in `OutsideFlowsTests`), `Simulation/Traffic/TrafficSim.Outside.cs` and
   follow them block by block), and so does an emergency vehicle while the
   services say it is on an emergency run (`TrafficSim.IsEmergency`, #579):
   on a neighbour's land it keeps its signal pre-emption and others give way to
-  it, as at home (dispatch never filtered by municipality). Skidding on ash or
-  ice as accidents is not modelled yet (#580: there is no traffic accident to
-  raise). Vehicles already on an outside lane when the
+  it, as at home (dispatch never filtered by municipality). Road incidents
+  (#580: crashes, more likely on ash, snow or ice, and stalls in flood water)
+  happen to agents only, so not in the summed flows. Vehicles already on an outside lane when the
   territory changes go on as agents until their next lane.
 - **Summed flows.** Each outside lane counts the vehicles that entered it in
   twelve five-minute buckets (the last hour, rolling), plus a background flow.

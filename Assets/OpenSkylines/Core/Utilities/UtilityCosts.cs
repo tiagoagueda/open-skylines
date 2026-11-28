@@ -21,6 +21,9 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>The most it could have given at the last solve (after sun, river flow and power): what it could still sell to a neighbour is this less <see cref="Output"/> (issue #245).</summary>
         public long Available;
+
+        /// <summary>An oil-fired plant fed through a pipeline from a tank farm (issue #428), not by road: its fuel at the pipeline price.</summary>
+        public bool FuelPiped;
     }
 
     /// <summary>A month of the utilities the municipality pays for, in euro cents.</summary>
@@ -127,6 +130,8 @@ namespace OpenSkylines.Core.Utilities
             "power.coal" => 60,
             "power.nuclear" => 90,
             "power.biomass" => 20,
+            "power.oil" => 25,                         // fed by pipeline or road tanker (issue #428)
+            Regasification.TypeId => 30,               // an LNG terminal's regasification and send-out (issue #428)
             "power.large_hydro" => 6,
             PowerStorage.BatteryTypeId => 0.5,         // storage (issue #248): a battery is run remotely and visited
             PowerStorage.PumpedTypeId => 6,
@@ -258,7 +263,9 @@ namespace OpenSkylines.Core.Utilities
                 "heat.biomass_plant" => kwh(run.Output) / BiomassEfficiency * BiomassCentsPerKwh,
                 // Dispatched power plants (issue #247): coal, uranium and chips bought in, and the allowances for their CO2;
                 // a gas plant's gas comes through the city gate and is bought there with the town's.
-                _ when PowerPlants.IsDispatched(f) => PowerPlants.MonthFuelCents(f, run.Output, HoursPerMonth),
+                _ when PowerPlants.IsDispatched(f) => PowerPlants.MonthFuelCents(f, run.Output, HoursPerMonth, run.FuelPiped),
+                // An LNG regasification terminal (issue #428): the cargoes it sends out, at the LNG price.
+                _ when Regasification.IsTerminal(f) => kwh(run.Output) * Regasification.LngCentsPerKwh(null),
                 _ => 0,
             };
 

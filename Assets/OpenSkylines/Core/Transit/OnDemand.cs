@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.Core.Transit
 {
@@ -289,6 +290,9 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Ride pick-ups at a pick-up zone, and at the kerb (stopping in the traffic lane) (issue #422).</summary>
         public long ZonePickups;
         public long KerbPickups;
+
+        /// <summary>Rides it would have quoted that started or ended outside its service area (issue #423), trips asked about.</summary>
+        public long OutsideArea;
     }
 
     /// <summary>One service in play: its cars, this hour's work, the surge, the totals. Read only outside <see cref="OnDemandMobility"/>.</summary>
@@ -393,8 +397,8 @@ namespace OpenSkylines.Core.Transit
     public sealed class OnDemandMobility
     {
         /// <summary>Format of <see cref="Write"/>.</summary>
-        /// <summary>2: collisions, pick-up zones and the drives waiting for the traffic (#422, #423).</summary>
-        public const int SaveVersion = 3;
+        /// <summary>2: collisions, pick-up zones and the drives waiting for the traffic (#422, #423). 4: the robotaxis' service areas (#423).</summary>
+        public const int SaveVersion = 5; // 5: rides refused outside a service area, a count by type (#423)
 
         /// <summary>Seconds to book a ride on the app and for the car to set off.</summary>
         public const float BookSeconds = 60f;
@@ -685,9 +689,9 @@ namespace OpenSkylines.Core.Transit
         /// the passenger walks to it and the car waits there, off the traffic lane (issue #422).
         /// </summary>
         public RideQuote QuoteRide(float metres, float driveSeconds, OnDemandPolicy at, OnDemandRules rules, IReadOnlyList<MobilityServiceType> types, long centsPerHour,
-            float fromX, float fromZ)
+            float fromX, float fromZ, float toX = float.NaN, float toZ = float.NaN)
         {
-            RideQuote q = QuoteBestRide(metres, driveSeconds, at, rules, types, centsPerHour);
+            RideQuote q = QuoteBestRide(metres, driveSeconds, at, rules, types, centsPerHour, fromX, fromZ, toX, toZ);
             if (q.Ok && !float.IsNaN(fromX) && NearestZone(fromX, fromZ, out float walk))
             {
                 q.AtZone = true;
@@ -696,6 +700,73 @@ namespace OpenSkylines.Core.Transit
             }
 
             return q;
+        }
+
+        readonly SortedDictionary<string, ServiceArea> m_Areas = new SortedDictionary<string, ServiceArea>(StringComparer.Ordinal);
+
+        /// <summary>The service area of a type (issue #423), or null when it runs in the whole municipality.</summary>
+        public ServiceArea Area(string typeId) => typeId != null && m_Areas.TryGetValue(typeId, out ServiceArea a) ? a : null;
+
+        /// <summary>The types with a service area of their own, by id.</summary>
+        public IEnumerable<string> AreaTypes => m_Areas.Keys;
+
+        /// <summary>Whether a service may pick up or drop off at (x, z): anywhere without an area, and anywhere when the point is not known (NaN).</summary>
+        public bool InServiceArea(string typeId, float x, float z)
+        {
+            if (float.IsNaN(x) || float.IsNaN(z)) return true;
+            ServiceArea a = Area(typeId);
+            return a == null || a.Contains(x, z);
+        }
+
+        /// <summary>Most corners of a drawn service area, and the brush's radius, metres (a command keeps to them).</summary>
+        public const int MaxAreaCorners = 256;
+        public const float MinBrushMetres = 25f;
+        public const float MaxBrushMetres = 2_000f;
+
+        /// <summary>
+        /// Changes a robotaxi type's service area (issue #423, <c>SetServiceAreaCommand</c>):
+        /// the whole municipality again, a polygon added, a brush's circle painted or
+        /// erased. A type that had none starts from an empty area. The cells changed;
+        /// <paramref name="reason"/> says why not (marked for translation) when refused.
+        /// </summary>
+        public int EditArea(string typeId, ServiceAreaEdit edit, IReadOnlyList<(float x, float z)> points, float radius, IReadOnlyList<MobilityServiceType> types, out string reason)
+        {
+            MobilityServiceType t = FindType(types, typeId);
+            reason = t == null ? Translations.Mark("There is no such on-demand service.")
+                : t.Kind != MobilityKind.Robotaxi ? Translations.Mark("Only robotaxi services have a service area.") : null;
+            if (reason != null) return 0;
+            if (edit == ServiceAreaEdit.WholeMunicipality)
+            {
+                int had = Area(typeId)?.Count ?? 0;
+                m_Areas.Remove(typeId);
+                return had;
+            }
+
+            if (edit == ServiceAreaEdit.AddPolygon && (points == null || points.Count < 3 || points.Count > MaxAreaCorners))
+            {
+                reason = Translations.Mark("A service area needs at least three corners.");
+                return 0;
+            }
+
+            if (edit != ServiceAreaEdit.AddPolygon && (points == null || points.Count < 1 || !(radius >= MinBrushMetres && radius <= MaxBrushMetres)))
+            {
+                reason = Translations.Mark("The brush needs a point and a radius.");
+                return 0;
+            }
+
+            ServiceArea area = Area(typeId);
+            if (area == null)
+            {
+                area = new ServiceArea();
+                m_Areas[typeId] = area;
+            }
+
+            return edit switch
+            {
+                ServiceAreaEdit.AddPolygon => area.Polygon(points),
+                ServiceAreaEdit.Paint => area.Brush(points[0].x, points[0].z, radius, true),
+                _ => area.Brush(points[0].x, points[0].z, radius, false),
+            };
         }
 
         /// <summary>Furthest a passenger walks to a pick-up zone rather than wait at the kerb, metres.</summary>
@@ -730,7 +801,8 @@ namespace OpenSkylines.Core.Transit
             return found;
         }
 
-        RideQuote QuoteBestRide(float metres, float driveSeconds, OnDemandPolicy at, OnDemandRules rules, IReadOnlyList<MobilityServiceType> types, long centsPerHour)
+        RideQuote QuoteBestRide(float metres, float driveSeconds, OnDemandPolicy at, OnDemandRules rules, IReadOnlyList<MobilityServiceType> types, long centsPerHour,
+            float fromX, float fromZ, float toX, float toZ)
         {
             var best = default(RideQuote);
             double bestCost = double.PositiveInfinity;
@@ -739,6 +811,12 @@ namespace OpenSkylines.Core.Transit
             {
                 MobilityServiceType t = FindType(types, s.TypeId);
                 if (t == null || !t.IsRide || !at.Allows(t) || s.Vehicles <= 0) continue;
+                // A service area (#423): a ride starting or ending outside it is refused (where the trip's ends are known).
+                if (!InServiceArea(s.TypeId, fromX, fromZ) || !InServiceArea(s.TypeId, toX, toZ))
+                {
+                    s.Stats.OutsideArea++;
+                    continue;
+                }
                 // Cars free now: those not busy, by this hour's busy seconds so far.
                 long busyNow = Math.Min((long)s.Vehicles * 3_600, s.BusySeconds);
                 int free = s.Vehicles - (int)(busyNow / 3_600);
@@ -1103,6 +1181,7 @@ namespace OpenSkylines.Core.Transit
             Residents = 0;
             m_Drives.Clear();
             m_NewAccidents = 0;
+            m_Areas.Clear();
         }
 
         // ---------------------------------------------------------------- saved games
@@ -1176,6 +1255,22 @@ namespace OpenSkylines.Core.Transit
                 w.Write(d.ToX);
                 w.Write(d.ToZ);
                 w.Write(d.Shared);
+            }
+
+            // 4: the service areas (#423), by type.
+            w.Write(m_Areas.Count);
+            foreach (KeyValuePair<string, ServiceArea> a in m_Areas)
+            {
+                w.Write(a.Key);
+                a.Value.Write(w);
+            }
+
+            // 5: rides refused outside a service area, by service.
+            w.Write(m_Services.Count);
+            foreach (OnDemandService s in m_Services.Values)
+            {
+                w.Write(s.TypeId);
+                w.Write(s.Stats.OutsideArea);
             }
         }
 
@@ -1265,6 +1360,23 @@ namespace OpenSkylines.Core.Transit
                     StartX = r.ReadSingle(), StartZ = r.ReadSingle(), FromX = r.ReadSingle(), FromZ = r.ReadSingle(),
                     ToX = r.ReadSingle(), ToZ = r.ReadSingle(), Shared = r.ReadBoolean(),
                 });
+            }
+
+            if (version < 4) return;
+            int areas = Count(r);
+            for (int i = 0; i < areas; i++)
+            {
+                string type = r.ReadString();
+                m_Areas[type] = ServiceArea.Read(r);
+            }
+
+            if (version < 5) return;
+            int refused = Count(r);
+            for (int i = 0; i < refused; i++)
+            {
+                string type = r.ReadString();
+                long outside = r.ReadInt64();
+                if (m_Services.TryGetValue(type, out OnDemandService s)) s.Stats.OutsideArea = outside;
             }
         }
 

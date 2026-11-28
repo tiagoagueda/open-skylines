@@ -24,8 +24,8 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "heli",
-                Usage = "[pads | line <from pad> <to pad> [<type>] | remove <number>]",
-                Help = "Lists the helicopter shuttle lines, or the pads they may use (heliports, rooftop helipads, airports), opens a line between two pads, or closes one.",
+                Usage = "[pads | corridors | line <from pad> <to pad> [<type>] | remove <number>]",
+                Help = "Lists the helicopter shuttle lines, the pads they may use (heliports, rooftop helipads, airports) or the flight corridors drawn, opens a line between two pads, or closes one.",
                 Run = Run,
             });
         }
@@ -69,6 +69,20 @@ namespace OpenSkylines.UI
                     return Translations.T("Opening a helicopter shuttle between pads {0} and {1}.", from, to);
                 }
 
+                case "corridors":
+                {
+                    // The flight corridors the player drew (#425).
+                    if (system.Lines.Corridors.Count == 0) return Translations.T("No flight corridors drawn: the lines follow the water and the main roads.");
+                    var sb = new StringBuilder();
+                    foreach (KeyValuePair<int, List<(float x, float z)>> c in system.Lines.Corridors.All)
+                    {
+                        sb.Append(Translations.T("Corridor {0}: {1} points from {2}, {3}", c.Key, c.Value.Count,
+                            ((int)c.Value[0].x).ToString(CultureInfo.InvariantCulture), ((int)c.Value[0].z).ToString(CultureInfo.InvariantCulture))).Append('\n');
+                    }
+
+                    return sb.ToString().TrimEnd();
+                }
+
                 case "remove":
                     if (args.Length != 2 || !int.TryParse(args[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int number))
                     {
@@ -88,7 +102,13 @@ namespace OpenSkylines.UI
                         HeliShuttleDay d = l.Stats.LastDay;
                         sb.Append(Translations.T("Line {0}: {1}, pads {2} to {3}{4} · last day {5} flights, {6} passengers ({7} to or from planes), {8} in fares, {9} in costs",
                             l.Number, t != null ? Translations.T(t.Name) : l.TypeId, l.FromPad, l.ToPad, l.Flying ? string.Empty : Translations.T(" (not flying)"),
-                            d.Departures, d.Passengers, d.AirportPassengers, MunicipalBudget.Money(d.FareCents), MunicipalBudget.Money(d.CostCents))).Append('\n');
+                            d.Departures, d.Passengers, d.AirportPassengers, MunicipalBudget.Money(d.FareCents), MunicipalBudget.Money(d.CostCents)));
+                        // Its way over the town (#425).
+                        HeliRoute r = l.Route;
+                        if (r != null && r.Ok && r.ViaCorridor) sb.Append(Translations.T(" · round the dense town by a corridor"));
+                        else if (r != null && r.Ok && r.High) sb.Append(Translations.T(" · over the dense town at {0} m", (int)r.CruiseM));
+                        else if (r != null && !r.Ok) sb.Append(Translations.T(" · no corridor round the dense town"));
+                        sb.Append('\n');
                     }
 
                     return sb.ToString().TrimEnd();

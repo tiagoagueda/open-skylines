@@ -427,7 +427,8 @@ household trips to the traffic on the player's roads (not a demo grid):
 - **Saved** in `people.trips-in-traffic` (after the traffic): every trip on
   the road with its agent and held bay, outcomes not yet handed over, the
   totals, and where every household car stands (version 2), and each car
-  trip's cruise for a space (version 3).
+  trip's cruise for a space (version 3), and the trips on foot that arrived,
+  which the statistics window charts by month (version 4, #590).
 - **Cruising for a space** (#173). A car trip with no free bay near where it
   goes drives to the door and cruises from there: it looks again after every
   loop round the block, a little further each time, and after 6 loops or 15

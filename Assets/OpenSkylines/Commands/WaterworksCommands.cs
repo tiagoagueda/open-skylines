@@ -316,6 +316,98 @@ namespace OpenSkylines.Commands
         }
     }
 
+    /// <summary>
+    /// Gives a dug canal a new width and depth at each point of its line
+    /// (issue #571, <see cref="Waterworks.PlanReprofile"/>): its levels and
+    /// locks stay, the channel is dug wider or deeper, or filled where it gets
+    /// narrower. Paid at once (free in the scenario editor; the state's canals
+    /// cost the city nothing); as digging it, <c>utilities.build</c> or
+    /// <c>state.grid</c>.
+    /// </summary>
+    public sealed class ReprofileCanalCommand : ISimCommand, IWorldGovernedCommand, IValidatedCommand
+    {
+        /// <summary>The limits a peer's copy is checked against (issue #500): a width and depth per point at most, each within the canal's limits.</summary>
+        public string Validate()
+        {
+            string problem = CommandLimits.First(CommandLimits.Count("Widths", Widths, WaterworksDesign.MaxPoints, false),
+                CommandLimits.Count("Depths", Depths, WaterworksDesign.MaxPoints, false));
+            if (problem != null) return problem;
+            foreach (float w in Widths)
+            {
+                if ((problem = CommandLimits.Range("Width", w, WaterworksDesign.MinCanalWidthM, WaterworksDesign.MaxCanalWidthM)) != null) return problem;
+            }
+
+            foreach (float d in Depths)
+            {
+                if ((problem = CommandLimits.Range("Depth", d, WaterworksDesign.MinCanalDepthM, WaterworksDesign.MaxCanalDepthM)) != null) return problem;
+            }
+
+            return null;
+        }
+
+        public readonly int CanalId;
+        public readonly float[] Widths, Depths;
+        [Net.RulesOnly] public readonly bool Editor;
+
+        public long CostCents { get; private set; }
+        public CanalPlan Plan { get; private set; }
+        public string Reason { get; private set; }
+
+        public ReprofileCanalCommand(int canalId, float[] widths, float[] depths)
+            : this(canalId, widths, depths, GameSession.IsScenarioEditor)
+        {
+        }
+
+        public ReprofileCanalCommand(int canalId, float[] widths, float[] depths, bool editor)
+        {
+            CanalId = canalId;
+            Widths = Clamped(widths, WaterworksDesign.MinCanalWidthM, WaterworksDesign.MaxCanalWidthM);
+            Depths = Clamped(depths, WaterworksDesign.MinCanalDepthM, WaterworksDesign.MaxCanalDepthM);
+            Editor = editor;
+        }
+
+        static float[] Clamped(float[] values, float min, float max)
+        {
+            if (values == null) return new float[0];
+            var r = new float[math.min(values.Length, WaterworksDesign.MaxPoints)];
+            for (int k = 0; k < r.Length; k++) r[k] = float.IsNaN(values[k]) ? min : math.clamp(values[k], min, max);
+            return r;
+        }
+
+        public string PermissionIn(EntityManager em)
+        {
+            WaterCanal c = WaterworksSession.Current?.Canal(CanalId);
+            return WaterworksCommandRules.BuildPermission(null, c != null && c.StateOwned);
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Waterworks works = WaterworksSession.Current;
+            WaterCanal canal = works?.Canal(CanalId);
+            if (canal == null)
+            {
+                Reason = Translations.Mark("No such canal.");
+                return;
+            }
+
+            CanalPlan plan = WaterworksSession.PlanReprofile(CanalId, Widths, Depths, Editor);
+            Plan = plan;
+            if (plan == null)
+            {
+                Reason = Translations.Mark("No map is open.");
+                return;
+            }
+
+            if ((Reason = plan.Reason) != null) return;
+            if (!canal.StateOwned && (Reason = WaterworksCommandRules.CannotAfford(plan.CostCents, Editor)) != null) return;
+            works.Reprofile(CanalId, plan, WaterworksSession.Ground(MapSession.Current));
+            CostCents = canal.StateOwned ? 0 : WaterworksCommandRules.Pay(plan.CostCents, Editor);
+
+            // Boats sail its new narrowest width and shallowest depth.
+            if (canal.Navigable) Waterworks.LinkToShipping(Simulation.Shipping.ShippingSession.Network, canal);
+        }
+    }
+
     /// <summary>Takes a canal away (issue #38): its water goes; the dug channel stays, dry.</summary>
     public sealed class RemoveCanalCommand : ISimCommand, IWorldGovernedCommand
     {

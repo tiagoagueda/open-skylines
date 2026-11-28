@@ -1133,6 +1133,21 @@ namespace OpenSkylines.Scripting
                 };
             }
 
+            // Helicopter flight paths over the dense town (issue #425).
+            LuaTableReader heli = t.Table("helicopters");
+            if (heli != null)
+            {
+                Core.Transit.HelicopterRules d = rules.Helicopters;
+                rules.Helicopters = new Core.Transit.HelicopterRules
+                {
+                    DenseFloorAreaRatio = heli.Fixed("dense_floor_area_ratio", 100, (long)Math.Round(d.DenseFloorAreaRatio * 100), 10, 2_000) / 100f,
+                    MinClearanceM = heli.Integer("min_clearance_m", (long)Math.Round(d.MinClearanceM), 0, 3_000),
+                    NoCorridor = heli.Enum("no_corridor", d.NoCorridor),
+                    MaxDetour = heli.Fixed("max_detour", 100, (long)Math.Round(d.MaxDetour * 100), 100, 400) / 100f,
+                    ClimbRateMs = heli.Fixed("climb_rate", 10, (long)Math.Round(d.ClimbRateMs * 10), 5, 200) / 10f,
+                };
+            }
+
             LuaTableReader ops = t.Table("operators");
             if (ops != null)
             {
@@ -1761,6 +1776,7 @@ namespace OpenSkylines.Scripting
                     LevelCrossings = c.Bool("level_crossings", d.LevelCrossings),
                     MaxTracks = (int)c.Integer("max_tracks", d.MaxTracks, 1, 4),
                     AlsoRunsOn = ReadKinds(c, "also_runs_on", d.AlsoRunsOn),
+                    JoinsWith = ReadKinds(c, "joins_with", d.JoinsWith),   // interchanges the rail editor allows (#433)
                     Look = d.Look,
                     Airlocks = c.Bool("airlocks", d.Airlocks),
                     AvailableYear = (int)c.Integer("available_from", d.AvailableYear, 0, 3000),

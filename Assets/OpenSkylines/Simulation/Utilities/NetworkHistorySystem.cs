@@ -2,6 +2,7 @@ using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Utilities;
+using OpenSkylines.Simulation.People;
 using OpenSkylines.Simulation.Traffic;
 using OpenSkylines.Simulation.Transport;
 using Unity.Entities;
@@ -69,6 +70,7 @@ namespace OpenSkylines.Simulation.Utilities
                     TripSeconds = st.TripSeconds,
                     SpeedShareSum = st.SpeedShareSum, // speed against the limit (#590)
                     SpeedSamples = st.SpeedSamples,
+                    Walks = HouseholdTrafficSystem.Of(World)?.Stats.WalksArrived ?? 0, // household trips on foot (#590)
                 });
             }
 
@@ -114,8 +116,8 @@ namespace OpenSkylines.Simulation.Utilities
 
         public override string Id => SectionId;
 
-        /// <summary>1; 2 (#590): speed against the limit (the history's own layout says which, <see cref="NetworkHistory.Version"/>).</summary>
-        public override int Version => 2;
+        /// <summary>1; 2 (#590): speed against the limit; 3 (#590): trips on foot (the history's own layout says which, <see cref="NetworkHistory.Version"/>).</summary>
+        public override int Version => 3;
 
         public override void Write(SaveWriter w) => NetworkHistorySession.Current.Write(w.Out);
 

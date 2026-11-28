@@ -222,9 +222,25 @@ namespace OpenSkylines.Core.Zoning
         /// <param name="groundLevel">The building's ground floor level.</param>
         /// <param name="outside">How far the sample is outside the footprint, metres (0 or less: under it).</param>
         /// <param name="inPlot">Whether the sample is inside the plot.</param>
-        public static float PadHeight(float ground, float groundLevel, float outside, bool inPlot)
+        public static float PadHeight(float ground, float groundLevel, float outside, bool inPlot) => PadHeight(ground, groundLevel, outside, inPlot, false);
+
+        /// <summary>A pad cut this far or more into the hill behind it (ground floor below the highest ground) is held by retaining walls at the plot's edge (issue #571), metres.</summary>
+        public const float PadWallsFrom = 1f;
+
+        /// <summary>Whether a building's pad is cut deep enough into its plot to be held by retaining walls (<see cref="PadWallsFrom"/>).</summary>
+        public static bool WallsFor(in SlopeSurvey ground, float groundLevel) => ground.Highest - groundLevel >= PadWallsFrom;
+
+        /// <summary>
+        /// As <see cref="PadHeight(float, float, float, bool)"/>; with
+        /// <paramref name="walled"/> (issue #571) the cut is level with the
+        /// ground floor across the whole plot, down to <see cref="MaxCut"/>,
+        /// and a retaining wall at the plot's edge holds the step instead of a
+        /// batter. The fill side keeps its batters.
+        /// </summary>
+        public static float PadHeight(float ground, float groundLevel, float outside, bool inPlot, bool walled)
         {
             if (!inPlot) return ground;
+            if (walled && ground > groundLevel) return Math.Max(groundLevel, ground - MaxCut);
             float slack = Math.Max(0f, outside) * PadBatter;
             float graded = Math.Clamp(ground, groundLevel - slack, groundLevel + slack);
             return Math.Clamp(graded, ground - MaxCut, ground + MaxPadFill);

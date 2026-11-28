@@ -57,7 +57,7 @@ COUNTRIES = {
     "spain": ("Spain", "Iberian-gauge commuter and regional trains at 3 kV DC, standard-gauge high-speed and variable-gauge trains, metre-gauge units of the north, metro and trams."),
     "france": ("France", "Standard-gauge double-deck suburban, bi-mode regional, intercity and double-deck high-speed trains for 25 kV and 1.5 kV DC, rubber-tyred and steel-wheeled metros, trams, and city and articulated buses."),
     "italy": ("Italy", "Standard-gauge commuter, regional and intercity trains at 3 kV DC, high-speed trains for 25 kV lines, metro and trams."),
-    "switzerland": ("Switzerland", "Standard-gauge double-deck trains at 15 kV 16.7 Hz, metre-gauge regional and rack railcars, a rubber-tyred metro and metre-gauge trams."),
+    "switzerland": ("Switzerland", "Standard-gauge double-deck trains at 15 kV 16.7 Hz, metre-gauge regional and rack railcars, a rack locomotive pushing its coaches, a rubber-tyred metro and metre-gauge trams."),
     "germany": ("Germany", "Standard-gauge S-Bahn units for overhead wire and third rail, double-deck regional, intercity and high-speed trains at 15 kV 16.7 Hz, U-Bahn and trams."),
     "united-kingdom": ("United Kingdom", "Trains for Britain's smaller loading gauge: third-rail and dual-voltage commuter units, bi-mode intercity, high-speed and diesel trains, deep-level tube and trams; double-deck and single-deck buses in versions for either side of the road."),
     "united-states": ("United States", "Trains for the large North American loading gauge: diesel push-pull bilevel commuter trains, electric commuter units, diesel intercity trains, a high-speed trainset, subway, light rail and streetcars."),
@@ -382,7 +382,7 @@ def add(country, vid, name, description, role, speed, build, **f):
 
 BASE = dict(
     seats=0, standing=0, wheelchair=0, crew=1, doors=0, boarding=0.0, step_free=False, max_units=1,
-    gauge=1435, second_gauge=0, cabs=0, power=(), kind="", cars=0, end_cars=0, middle="",
+    gauge=1435, second_gauge=0, cabs=0, power=(), kind="", cars=0, end_cars=0, middle="", rack_only=False, pushes=False,
     acc=0.0, brake=0.6, emergency=1.0, power_kw=0.0, empty=40.0, gross=45.0, axles=4, turn=150.0, grade=3.5,
     primary="none", per_km=0.0, range_km=0.0, secondary=None, s_km=0.0, s_range=0.0, powertrain="single",
     co2=0.0, nox=0.0, pm=0.0, noise=0.0,
@@ -733,6 +733,14 @@ emu(CH, "ch-metre-gauge-unit", "Metre-gauge regional unit", "A three-car metre-g
 emu(CH, "ch-rack-railcar", "Rack railcar", "A two-car metre-gauge railcar with a cogwheel for rack sections up to 25 %, at 1.5 kV DC.",
     cars=2, speed=40, gauge=METRE, power=[DC15], L=17.0, W=2.65, H=3.7, liv=dict(body="livery_red", band="livery_cream", front="livery_cream"),
     doors=2, seats=48, standing=40, turn=60.0, grade=25.0, acc=0.6, kwh_car=6.0, kind="rack", available="1989")
+# A rack-only locomotive below its two coaches (#427): it pushes them up and leads them down, as on the Brienz Rothorn
+# and Austria's Schafberg and Schneeberg; no adhesion drive, so its trains keep to rack track.
+hauled(CH, "ch-rack-loco", "Rack locomotive, pushing", "A diesel rack-only locomotive that pushes its two coaches up rack track of up to 25 % and leads them down.",
+       "ch-rack-coach", "Rack railway coach", "A 12 m open-windowed coach for a pushed rack train.",
+       cars=3, speed=15, gauge=METRE, power=[], kind="rack", electric=False, L_loco=10.5, W=2.6, H=3.6, L_coach=12.0, coach_H=3.4,
+       coach_W=2.6, coach_seats=48, kw=600, loco_mass=24.0, per_km=3.0, loco_liv=dict(body="livery_red", band="livery_cream", front="livery_cream"),
+       coach_liv=dict(body="livery_cream", band="livery_red", lower="livery_red"), loco_dates=("1975", None), coach_dates=("1975", None),
+       max_units=1, turn=60.0, grade=25.0, acc=0.3, rack_only=True, pushes=True, price=3_500_000, maint_y=40_000)
 metro(CH, "ch-rubber-metro", "Automated rubber-tyred metro", "A two-car driverless rubber-tyred metro unit for steep city lines, 750 V from a third rail.",
       cars=2, speed=60, gauge=STANDARD, power=[DC750], tyres=True, L=15.3, W=2.45, H=3.4, doors=3, crew=0,
       liv=dict(body="paint_white", band="livery_red", front="livery_red"), grade=12.0, acc=1.3, available="2008")
@@ -964,6 +972,10 @@ def vehicle_toml(v, lo, hi):
             lines.append(f"end_cars = {f['end_cars']}")
         if f["middle"]:
             lines.append(f"middle_car = {quote(f['middle'])}")
+        if f["rack_only"]:
+            lines.append("rack_only = true")
+        if f["pushes"]:
+            lines.append("pushes_uphill = true")
     lines += [
         "",
         "[vehicle_performance]",

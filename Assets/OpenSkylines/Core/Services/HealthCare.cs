@@ -56,8 +56,24 @@ namespace OpenSkylines.Core.Services
         /// <summary>The dispatcher's handler key of ambulance calls.</summary>
         public const string AmbulanceCall = "health.emergency";
 
-        /// <summary>Accidents needing an ambulance, per million people a day (about 3 % of people a year).</summary>
-        public const int AccidentPpm = 90;
+        /// <summary>
+        /// Accidents needing an ambulance, per million people a day, leaving out
+        /// road crashes (issue #580): falls, at work, at home, sport (about 3 %
+        /// of people a year with the road's). The road's share,
+        /// <see cref="RoadAccidentPpm"/>, is drawn by the traffic's own crashes
+        /// (<c>RoadIncidentRules</c>), so it is not counted twice.
+        /// </summary>
+        public const int AccidentPpm = TotalAccidentPpm - RoadAccidentPpm;
+
+        /// <summary>All accidents needing an ambulance, per million people a day, the road's among them.</summary>
+        public const int TotalAccidentPpm = 90;
+
+        /// <summary>
+        /// The road's share of <see cref="TotalAccidentPpm"/>: about 11 hurt in
+        /// road crashes per million people a day (some 4 000 per million a year,
+        /// Portugal's rate, rounded), now the traffic's crashes'.
+        /// </summary>
+        public const int RoadAccidentPpm = 11;
 
         /// <summary>
         /// Illness needing an ambulance, per million people a day, at the

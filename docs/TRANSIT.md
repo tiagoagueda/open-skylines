@@ -243,10 +243,26 @@ Old saves keep working: a metro line that already runs from a train depot
 keeps running from it (the depot is checked only when a line is made), and
 once after the game loads a notice names each such line
 (`TransportSystem.NoticeSharedDepots`, `DepotYards.SharesDepot`); new metro
-lines need a metro depot. The yard's roads are part of the model: the game
-does not keep two systems' running tracks apart outside it (the player lays
-them apart: joining, say, metro and commuter track at a junction is not
-refused, though no train can cross from one to the other). **The line
+lines need a metro depot. The yard's roads are part of the model. **Running
+tracks apart:** outside the depots two systems' tracks never join. The rail
+editor refuses a railway whose end, or a junction where it crosses track on
+the level, would join track of a kind none of its trains runs on (metro and
+commuter or main-line track, light rail and the main line, a maglev and
+anything): "Metro track cannot join Commuter rail track: no train runs on
+both. Keep the two systems apart, or take one over or under the other."
+(`TrainRoutes.TracksJoin`, `RoadNetworkEditor.KeepsApart`,
+`RoadPlan.Problem.SystemsApart`); changing a built railway to another kind
+that would meet such track at its ends is refused too. Kinds where some
+train runs on both join: the main lines and high speed, rack track and the
+light-rail and commuter track rack trains also take (the rack entries), and
+a ruleset's tram-trains (`light_rail = { also_runs_on = { "commuter" } }`).
+An explicit interchange where no train runs through (a link track for
+delivering metro trains) is the ruleset's `joins_with` on a kind
+(`RailKindRules.JoinsWith`, see RULESETS.md). Junctions built before this
+stay as they are, and a real city's import keeps its mapped links (a metro
+depot's connection to the main line, a shared station throat) whatever
+order the pieces come in (`RoadNetworkEditor.AllowingSystemLinks`,
+`ImportStreetsCommand.SystemLinks`, counted in the import's summary). Tram track is street lanes and never joins a railway. **The line
 tool** says before the depot is clicked which kinds of line the depot under
 the cursor runs (`DepotYards.KindsOf`), and with a kind chosen that it
 cannot run, why not, refusing the click, and which depots can
@@ -1271,7 +1287,25 @@ the member). A type runs from its `available_year` where the rules allow it.
   of the fleet with none (the operator swaps batteries by van). Their
   energy is in those chargers' average draw.
 
-Not yet: robotaxi operating zones other than districts.
+- **Robotaxi service areas** (#423, `ServiceArea`): besides the districts'
+  `autonomous_vehicles` policy, a robotaxi service may be given an area of
+  its own, kept as 100 m cells: the player draws it as polygons ("Robotaxi
+  service area: draw" in the buses menu, Enter adds the polygon), paints or
+  erases it with a brush ("paint", "erase"; a ring round the cursor shows it, `[` and `]` step it from 50 m to 1.5 km), or gives the service the
+  whole municipality again ("whole municipality", the default: no area). A
+  ride starting or ending outside the area is not offered
+  (`OnDemandMobility.InServiceArea`, checked in the quote with both ends of
+  the trip); another service may still take it. An area with no cells
+  serves nowhere. The tools send `SetServiceAreaCommand` (permission
+  `transport.lines`, validated: at most 256 corners, a brush of 25 m to
+  2 km) for the robotaxi service chosen in the buses menu's options row (click
+  for the next); while one is open the area's edge is drawn on the map. Rides
+  refused for an end outside are counted (`OnDemandStats.OutsideArea`), shown
+  by the tools and the `robotaxi` console command with each service's area
+  and km². Saved with the fleets (version 5).
+
+Not yet: a panel of its own for the areas (the console and the tools' hint
+list them).
 
 ### Fares and fare zones set by the player
 
@@ -1866,9 +1900,23 @@ the adhesion track's speed between them. **Mountain lines draw tourists:**
 a rack railway's line climbing 50 m or more is an attraction at its top
 station (`AttractionSource.MountainRailway`, `SkiRuns.MountainLine`: 20
 points and one more for every 5 m it climbs, up to 300; a EUR 25 excursion
-ticket to `attractions:tickets`; three hours). Rack-only locomotives pushing
-coaches (a rack engine below its coaches on the climb, as on the Brienz
-Rothorn) are not modelled: rack lines run self-propelled railcars.
+ticket to `attractions:tickets`; three hours).
+
+**Pushed trains.** A rack line can run a rack locomotive and its coaches
+instead of railcars: the Swiss pack's `ch-rack-loco` (a diesel rack-only
+locomotive, 15 km/h, 25 %) pushing two `ch-rack-coach` (48 seats each), as
+on the Brienz Rothorn and Austria's Schafberg and Schneeberg. A
+`rack_only` locomotive has no adhesion drive, so its train keeps to rack
+track the whole way (`TrainRoutes.CanRun`); a railcar still runs on
+adhesion track between rack sections. A locomotive that `pushes_uphill`
+stays at the downhill end of its train, never coupled above its coaches:
+on the climb it pushes from behind, coming down it leads, and on the level
+(a station) it keeps the end it had (`RackTrains.LocoAtFront`, drawn so by
+`TrafficPresenter.DrawConsist`). On the rack a pushed train runs at the
+rack's speed (the lane's limit: Abt 30 km/h, Locher 12) or its
+locomotive's own top speed, whichever is lower. Not yet: a locomotive
+running round its coaches, or a steam locomotive's tilted boiler and water
+stops.
 
 
 ## Maglev and vacuum tubes (issue #420)
@@ -2280,25 +2328,93 @@ replay spills the same.
   from the jetty's gate (its tank farm when it has one), through the
   freight dispatch as any road shipment; the tank farm holds the cargo
   between the ship and the lorries.
+- **Pipelines to the tank farm**: when an oil pipeline (the `pipeline`
+  tool and its networks, "Oil pipelines" in [ECONOMY.md](ECONOMY.md))
+  has an end or joint within 250 m of the jetty's gate and another within
+  250 m of the firm (a refinery, a chemical plant, a fuel depot), and the
+  good is one that network's product carries (`crude` for crude oil,
+  `products` for fuel), the land leg goes through it at pipeline speed
+  instead of by tank lorry (`TankFarmPipelines.PipedKg`, in
+  `TrafficEconomy.Dispatch`). The network's daily capacity is its
+  narrowest kind of pipe (8 000 t a day for crude 300 mm, 40 000 t for
+  600 mm, 5 000 t for products 250 mm), shared with the trade inside the
+  city, its outside links and the oil-fired power plants. A shipment the
+  pipe has room for only in part is **split**: the day's room by pipe, the
+  rest by tank lorry, and the shipment is delivered when both parts are in
+  (one more part in the freight dispatch's count, saved with it); room
+  under a tonne is not worth a part. The day's use is saved with the
+  pipelines (`economy.pipelines`); the land legs that went by pipe and
+  their kilograms are counted in `transport.tankers`. Gases have no oil
+  pipeline (natural gas is the utilities' grid), so LPG keeps the lorries
+  and LNG goes to the grid through a regasification terminal (below).
+- **Oil-fired power plants** (`power.oil`, 40 MW, fuel oil at 38 %): fed
+  through an oil products pipeline from a tank farm when a network reaches
+  the plant and the gate of a jetty that takes a tanker of liquids, and
+  its pipes carry the plant's full day's burn (some 220 t,
+  `TankFarmPipelines.PlantNetwork`); else its fuel comes by road tanker.
+  Piped fuel oil is cheaper (4.0 against 4.6 cents a kWh), in the merit
+  order and on its bill (`FacilityRun.FuelPiped`), and what the plant
+  burns at each utility solve is booked on the pipeline's day
+  (`UtilitySystem.KeepTankerFuel`). The road tankers are a price, not
+  lorries on the roads. Gas-fired plants burn gas from the gas network,
+  which an LNG terminal can feed.
+- **LNG regasification** (`gas.regasification`, 300 MW, `Regasification`,
+  drawn as the ports pack's tank farm): a gas producer on the 20 bar
+  pipeline that gives gas only while a jetty within 2 km handles gas and
+  takes an LNG carrier (`TankerTerminals.LngJettyNear`). It comes after
+  the city gate in the gas network's merit order, so it makes up what the
+  gate and the wells cannot give, or supplies a town with no gate. What it
+  sends out at each solve came in by tanker: it is booked on the trade at
+  that jetty (13 500 kWh a tonne), filling LNG carriers whose calls may
+  burn like any other, and the city pays for the LNG at the bulk gas price
+  and 0.8 cents a kWh more.
+- **Tankers drawn at sea** (`TankerShipView`): the trade keeps its last
+  64 port calls (jetty, class, when; `TankerTrade.Calls`, saved). Each
+  call's ship is drawn with its class's model coming in straight off the
+  jetty's front over its last 6 km, alongside at the head of the trestle
+  while it pumps, and going out again (`TankerTrade.ShipAt`). The calls
+  come from the shiploads the trade books, not from the sea lanes'
+  services, so tankers do not use the container feeder's routes or
+  anchorage.
 - **Fires**: a call that burns sets alight the building nearest the jetty
   within 400 m through the fire service (`TankerHazardSystem`), so engines
   are sent and the damage done as for any fire.
 - **Safety distance**: developers build no homes or shops on plots inside
   a jetty's or tank farm's `exclusion_m` (`TankerSession.DevelopmentPermille`,
   in the zoning's growth).
+- **Buildings already standing inside one** when a jetty or tank farm is
+  placed: the placement is **allowed**, as for every other hazard in the
+  game (an airport's noise, industry's air, a waste facility's smell
+  never refuse a placement; they fall on the homes already there). The
+  placing tool's hint says how many buildings with homes or shops would
+  stand inside (`TankerSession.SensitiveInside`). Then, while the
+  terminal stands (`TankerSafety`, `Core/Transport/Tankers.cs`):
+  households living inside lose 15 points of quality of life (feeling
+  unsafe, as with loud traffic: `TankerSession.QualityPenaltyAt`, in
+  `HouseholdMonthSystem`); plots inside are worth 65 % of what they would
+  be (`LandValuePermilleAt`, in `LandValueSession.PlotPermille`), below
+  what developers redevelop on; and buildings with homes or shops inside
+  wear 6 thousandths a month faster and are never renovated or brought
+  back (`BuildingAgeing.SafetyZoneDecay`, `AgeingCase.InSafetyZone`), so a
+  new one is derelict in some 6 years and abandoned in some 8 (its
+  households evicted with notice, its shops gone, as for any abandoned
+  building). Removing the terminal ends all three. Industry and offices
+  inside are left alone, but the land under them loses value too.
 - **Spills** go into the water: `TankerSpills`, added to the water
   pollution's sources at the utility system's next step, a tonne of oil
   counting as 100 000 m³ of raw sewage.
 
-Not yet: pipelines joined to tank farms, refineries and power plants,
-tankers drawn at sea, buildings already standing in a safety distance
-(only new ones are refused), and grouping under Water → Cargo (#419).
+Not yet: grouping under Water → Cargo (#419, M12). Smaller gaps: tankers
+follow a straight line off the jetty rather than the water network's
+routes, ships of one jetty may overlap when their calls do, river tank
+barges are not booked (sea-going classes only), and an oil-fired plant's
+road-tanker fuel is a price rather than lorries in the traffic.
 
 ## Passenger helicopters (issue #425)
 
 **Drawn** (`HeliShuttleView`, `Core/Transit/HeliFlights.cs`): every flight of
-a line's timetable in the air now, each way, along the straight line between
-its pads: climbing to 300 m over the first fifth of the flight, level, and
+a line's timetable in the air now, each way, along its route between its
+pads (straight, or round the dense town; see "Flight corridors" below): climbing to 300 m over the first fifth of the flight, level, and
 down onto the other pad over the last, nosed down a little in cruise, rotors
 turning. The model is the type's `vehicle_asset`; charter lines have no
 timetable and are not drawn.
@@ -2344,11 +2460,49 @@ timetable and are not drawn.
 - **Height limits** (#119): every placed passenger helipad sets an obstacle
   surface in the map's height limits (`AerodromeClass.Heliport`: nothing
   above the pad, then one in eight along its heading and back for 1 km,
-  widening 15 % a side), so buildings and structures are refused there as
-  under an airport cone.
+  widening 15 % a side; round it an inner horizontal surface 45 m over the
+  pad out to 300 m and a conical one rising 5 % for 55 m beyond, #573), so
+  buildings and structures are refused there as under an airport cone.
 
-Not yet: flight corridors over dense areas, and shuttles drawn in the air
-(the rendering agent's).
+- **Flight corridors over dense areas** (`Core/Transit/HeliCorridors.cs`):
+  the town as helicopters see it (`HeliAirspace`, built afresh by
+  `HeliShuttleSystem.BuildAirspace` from the saved state) is 200 m cells,
+  dense built-up where the buildings' floor area is at least
+  `dense_floor_area_ratio` of the ground, with corridors over the water
+  (rivers, estuaries, the sea) and the main roads (arterials, trunk roads,
+  motorways). A line may not cross dense cells below `min_clearance_m` over
+  their tallest building (1 000 ft, SERA.5005), so at its 300 m cruise it
+  goes round them: straight where it can, else the shortest way over the
+  cells that are not dense or are a corridor (an A* with the corners cut),
+  within `max_detour` of the straight line; the cells next to each pad are
+  free (the approach surface). Where no corridor does, the ruleset's
+  `no_corridor` says: `refuse` (the line does not open, or stops flying when
+  the town grows over its way) or `fly_high` (straight over at the tallest
+  dense building plus the clearance, the extra climb and descent at
+  `climb_rate` added to every flight's minutes, so its flight hours cost
+  more and fewer people take it). The route is planned when the line opens
+  (`AddHeliLineCommand`) and again each day it flies, is what the fare and
+  the flight are by (`HeliShuttles.Day`), is drawn (`HeliShuttleView`
+  follows it, higher when flown high) and saved with the line (version 2).
+- **Noise under the way**: besides the pads, every leg of a line's route is
+  a line source at its cruise height (`HeliCorridors.PathNoise`: the
+  craft's sound power left on each metre as it passes, a day's flights as
+  the mean).
+- **The line tool's preview**: the way it would fly is drawn on the map
+  (`PathToolSpec.Overlay`), and the quote says whether it goes round by a
+  corridor or over at a height, or why it is refused.
+
+- **Corridors the player draws**: "Helicopter flight corridor" in the buses
+  menu (click the line, Enter draws it; `AddHeliCorridorCommand`, permission
+  `transport.lines`, 2 to 64 points, at least 200 m) and "Remove a helicopter
+  flight corridor" (`RemoveHeliCorridorCommand`). `HeliCorridorSet`, kept
+  with the lines and saved with them (version 3), marks their cells as
+  corridor in the airspace like a river; lines are planned along them from
+  their next day. `heli corridors` lists them; the line and corridor tools
+  draw them.
+
+Not yet: corridors with names, and the noise of flying high weighed lower than
+at 300 m beyond the height of its line source.
 
 ## Balloons and airships
 

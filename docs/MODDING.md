@@ -154,12 +154,27 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     assemblies loaded now; an assembly the game has not loaded is not
     checked); a damaged or hostile file is refused, not trusted. The asset
     editor runs the check before it packs and does not pack a package that
-    fails it. Not done, by choice: a headless simulation tick with the
-    package on (the simulation needs Unity's entity world and a map; the
-    load checks above catch what fails to load, and runtime errors show in
-    the Content page's health panel after a game). Still to do:
-    repositories publishing signed results in their index ("Verified by
-    &lt;repository&gt; on &lt;version&gt;", a local result winning). Members
+    fails it. *Simulation tick* (Unity only, `Scripting/PackageSimulationCheck.cs`):
+    puts the package's content in force as a game start does
+    (`GameContent.StartResolved`: rulesets, assets, presets, catalogues,
+    policies, Lua plugins) with the core packages and its dependencies, makes
+    a throwaway entity world with every game system (simulation, commands,
+    scripting) on an empty flat 1 km map, and runs N ticks (300 by default)
+    with the clock set so a new day starts half way, collecting exceptions,
+    errors the systems log and plugin hooks that fail. The same run without
+    the package goes first, and what fails there too is not counted. It is
+    slow next to the load checks, so it runs only from its test
+    (`PackageSimulationCheckTests`), the editor menu *OpenSkylines >
+    Packages > Check a package…* and headless:
+    `Unity -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.PackageCheckMenu.RunFromCommandLine -ospackage PATH [-osticks N]`
+    (exit 0 passed, 1 failed), never on install, and refuses in play mode
+    (it replaces the content in force; afterwards no game is loaded). Not
+    covered: trusted C# plugins (never run by any check), presentation,
+    month and year hooks, and what only a built city reaches (an empty map
+    has no roads, buildings or people for content to act on); `ossign`
+    cannot run it (no Unity). *Repository results*: a repository can
+    publish its own signed check per version in the index (see
+    "Repositories", `verified`); a check run here wins. Members
     used on generic instantiations (`List<T>.Add`, a game's generic type)
     are read through their TypeSpec signatures (GENERICINST of a TypeRef;
     other TypeSpecs, such as arrays, are not followed). After an install or
@@ -483,7 +498,9 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     overwrites a file), `fingerprint my.oskey` prints what players check,
     `sign FOLDER my.oskey` writes `FOLDER/signature.toml`, `pack FOLDER
     out.osmod my.oskey` signs and packs, `verify PACKAGE [--trusted FILE]`
-    checks one. `check PACKAGE [--git] [--require-signature]` runs the
+    checks one. `attest FILE.osmod repo.oskey` runs the game's verification
+    on a package file and prints the result signed for a repository index
+    ("Repositories", *Verification results*). `check PACKAGE [--git] [--require-signature]` runs the
     game's own checks on a folder or `.osmod` (it opens as the game opens
     it; the asset editor's checks on every asset; the signature, unsigned
     being a warning unless `--require-signature`; with `--git`, what "Add
@@ -536,6 +553,27 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     file must carry. Entries that are not valid are skipped and listed, not
     the whole index; an index of another format is refused with a hint to
     update the game. At most 16 MB.
+  - *Verification results* (#409, `RepositoryVerification` in
+    `Core/Modding/RepositoryVerification.cs`): a version may carry
+    `verified`, the repository's run of the game's check
+    (`ModVerification`, as `ossign check`) on that file:
+    `{ "game": "0.5.0", "passed": true, "checked": "2026-11-28T10:30:00Z",
+    "failures": [], "signer": "…", "key": "rsa:…", "signature": "…" }`.
+    It is signed with a package signing key (RSA PKCS#1 v1.5 over SHA-256)
+    over a text naming the package id, version and the file's `sha256` from
+    the same entry, the game version, the outcome, the date and every
+    failure line, so it cannot be moved to another file or edited. The
+    Content page shows **Verified by &lt;name&gt; on &lt;version&gt;** (or
+    **Failed check by …**, with the failures on hover) only when the
+    signature checks against a key the player trusts (the same trusted keys
+    as package signatures; the name is the one the player gave the key);
+    a result from another game version shows with the untested colour; an
+    untrusted key gives only a faint note; a broken signature nothing. A
+    check the player ran here on the same version takes precedence. Read
+    bounded: at most 20 failure lines of 300 characters, a key of 4096 and
+    a signature of 2048 characters, a valid signer and date; a malformed
+    result is dropped and listed, the version stays. The signature is
+    checked when shown, once per trust change.
 
     ```json
     { "format": 1, "name": "Open Skylines community content",
@@ -551,7 +589,17 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     every `<id>-<version>.osmod` in it (fields copied from each manifest,
     checksums computed; `--pin-keys` records each signed package's key).
     Upload the folder as it is. Declare `category` in the manifest: a
-    listing cannot look inside the package to infer one.
+    listing cannot look inside the package to infer one. `--attest KEYFILE`
+    adds each version's signed `verified` result: it runs
+    `ossign attest FILE KEYFILE` per file (the .NET check of the ossign
+    build; `--ossign "…"` says how to run it, by default `dotnet run
+    --project DotNet/OpenSkylines.Sign --`), which prints the JSON object.
+    `--verification results.json` takes results made earlier instead (a
+    JSON object of file name to that object). Either way each result is
+    checked for shape and the same bounds as the game reads; one that is not
+    is left out with a message. The game version in a result is the one
+    ossign was built as, so rebuild it for each release. The Lua half and the
+    simulation tick need Unity and are not part of a repository's result.
   - *Installing* (`RepositoryClient.Plan`, `Install`): the same resolver a
     game start uses, over the installed packages plus every indexed
     version, picks the newest version that loads on this game with its
@@ -623,15 +671,21 @@ name = "Boulevard"                  # translated through the package's languages
 class = "arterial"                  # local, collector, arterial, rural, motorway, footway, trunk
 speed = 50                          # signed limit, km/h (a class's usual limit takes the ruleset's)
 lanes = [                           # left to right looking forward, right-hand traffic
-  "sidewalk both 4 calcada",        # <type> <direction> <width m> [surface]
+  "sidewalk both 4 calcada",        # <type> <direction> <width m> [surface] [turns=<turn>+<turn>...]
+  "parking backward 4.8",
   "driving backward 3.5",
   "median both 2",
-  "driving forward 3.5",
+  "driving forward 3.5 turns=left+straight",
+  "driving forward 3.5 turns=right",
+  "parking forward 4.8",
   "sidewalk both 4 calcada",
 ]
 supplements = ["water", "trees"]    # optional: road menu supplements switched on in order
 overhead = ["trolleybus"]           # optional: trolleybus, tram, rail, third-rail
 gauge = 1000                        # optional: tram track gauge, mm (default standard)
+parking = "angled"                  # optional: bays of every parking strip: parallel (default), angled, perpendicular
+bays = ["disabled 2", "ev-charging 1"]  # optional: reserved bays per 100 m of kerb, 1 to 20 each
+charger = "dc-fast"                 # optional, with ev-charging bays: ac-slow (default), ac-fast, dc-fast, dc-high
 
 ["someone.rail.heritage"]
 network = "rail"                    # a railway preset (default "road")
@@ -648,15 +702,43 @@ Lane types: `driving`, `parking`, `sidewalk`, `shoulder`, `biking`, `bus`,
 `shared-left-turn`, `construction`, `buffer`, `median`, `light-rail`,
 `planting`; directions `forward`, `backward`, `both`; surfaces `asphalt`,
 `concrete`, `setts`, `calcada`, `gravel`, `dirt`, `pavers`, `grass`,
-`ballast`. Supplements take the `road` console words (`water`, `gas`, `fibre`,
+`ballast`.
+
+*Turn markings* (`turns=`, after the surface if there is one) are the
+arrows painted on a lane before the junction it leads into, like OSM's
+`turn:lanes`: `u-turn`, `left`, `slight-left`, `straight`, `slight-right`,
+`right`, joined by `+`, each at most once. Traffic in that lane makes only
+those movements; a lane without markings makes every movement the junction
+offers. Only `driving`, `bus` and `biking` lanes running one way take them;
+they are written for right-hand traffic like the lanes and mirrored with
+them (left becomes right) for left-hand traffic. These are the markings the
+lane editor sets (`LaneSpec.Turns`).
+
+*Kerb parking* (`parking`, `bays`, `charger`) is the kerb layout the road
+menu sets (`CrossSection.Kerb`, `KerbParking`), and applies to every parking
+strip of the road. Its sides are where the `parking` strips stand in
+`lanes` (or both sides, from the `parking` supplement), so a preset that
+gives these keys needs a parking strip; a strip in `lanes` must be as deep as
+its layout's bays (2.2 m parallel, 4.8 m angled, 5 m perpendicular), and the
+supplement lays its strips out at that depth. `bays` reserves bays per 100 m
+of kerb for `disabled`, `ev-charging`, `loading`, `taxi`, `police` and
+`ambulance` drivers (each use once; the rest of the kerb is general bays);
+`charger` is the charger at the charging bays. A bad word, a value out of
+range, a key that does not fit the lane, or a shallow strip leaves the preset
+out with the reason.
+
+`RoadPresetFile.Write` writes presets (road and railway) back in this format,
+leaving keys at their defaults out, and reading what it wrote gives the same
+presets. Supplements take the `road` console words (`water`, `gas`, `fibre`,
 `low-voltage`, `sewer`, `storm`, `parking`, `bike`, `bus`, `trees`, `tram`,
 `trolleybus`...). Track roles: `main`, `fast`, `slow`, `reversible`. The
 game's railway presets are not in `core.roads`: they are composed from the
 ruleset's engineering rules for every kind, track count, electrification,
 power system and gauge (`RailPresets`, rail rules in [RULESETS.md](RULESETS.md)), and package
 railway presets follow them. A package that declares no category and lists
-`roads` is sorted under Transport. Not yet: turn markings and kerb parking
-layouts per lane in the file.
+`roads` is sorted under Transport. Not yet: a different kerb layout on each
+side of one road (the game's model has one layout per road), and exporting a
+player-built road to a preset file from the game.
 
 **Transport types.** Car parks, bus, tram and train depots, stops and
 stations, coach terminals and freight yards, ferries, monorails, cable cars,

@@ -120,6 +120,12 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Steepest slope it climbs, rise per thousand (the spec's percent times ten); 0 when not given.</summary>
         public int MaxGradientPermille;
 
+        /// <summary>Trains: drawn by a rack-only locomotive (#427), so it keeps to rack track (<see cref="TrainRoutes.CanRun"/>).</summary>
+        public bool RackOnly;
+
+        /// <summary>Trains: its locomotive stays at the downhill end, pushing the coaches up (#427, <see cref="RackTrains"/>).</summary>
+        public bool PushesUphill;
+
         /// <summary>Whether it takes power from overhead wire (trams, trolleybuses).</summary>
         public bool UsesWire;
 
@@ -613,6 +619,8 @@ namespace OpenSkylines.Core.Transit
                 SecondEnergy = rail && spec.Powertrain == PowertrainKind.DualMode ? spec.Secondary : EnergySource.None,
                 DoubleEnded = rail && spec.Cabs != 1,
                 MaxGradientPermille = (int)Math.Round(spec.MaxGradientPercent * 10),
+                RackOnly = rail && spec.RackOnly,
+                PushesUphill = rail && spec.PushesUphill,
                 UsesWire = wire,
                 NeedsWire = wire && !battery && !(rail && spec.Powertrain == PowertrainKind.DualMode && spec.Secondary != EnergySource.None),
                 BatteryRangeMetres = battery ? (int)Math.Round(spec.SecondaryRangeKm * 1000) : 0,

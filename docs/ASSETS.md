@@ -262,6 +262,8 @@ cabs = 2               # rail only: driving cabs, 1 single-ended (a tram turns o
 # train_cars = 8                  # rail only: cars in its usual train (a whole unit or trainset)
 # end_cars = 2                    # rail only: cars of this model at the ends, 2 (a cab each end) or 1 (a locomotive)
 # middle_car = "my-trainset-car"  # rail only: the asset (same package) of the cars between, when they differ
+# rack_only = true               # rail only: a rack-only locomotive, no adhesion drive: its train keeps to rack track (#427)
+# pushes_uphill = true           # rail only: the locomotive stays at the downhill end, pushing its coaches up (#427)
 
 [vehicle_performance]
 acceleration_ms2 = 1.3       # from standstill at full load; 0 when hauled
@@ -338,8 +340,9 @@ The same keys serve every mode:
   secondary source, diesel or `third_rail`), `line_kind` the kind of line it
   is built for (it then joins lines of that kind), and its usual formation:
   `train_cars`, `end_cars` and the `middle_car` model, so a line runs it as
-  a whole train (docs/TRANSIT.md, "Choosing a line's vehicle"). Only rail
-  vehicles take these keys; a second gauge must differ from the first.
+  a whole train (docs/TRANSIT.md, "Choosing a line's vehicle"); a rack
+  locomotive may be `rack_only` and push its coaches (`pushes_uphill`,
+  docs/TRANSIT.md, "Rack railways"). Only rail vehicles take these keys; a second gauge must differ from the first.
 - **Water.** Acceleration and braking are tiny (a ferry's crash stop is
   about 0.1 m/s²); `turning_radius_m` is the turning circle; no axles.
 - **Air.** Acceleration is on the take-off run and braking on the landing
@@ -490,7 +493,65 @@ services, utility works, transport facilities, placed assets and growing
 buildings fit under it with `building_clearance`. A new elevated road keeps
 clear of the solids and, where it passes over the deck, over its top plus
 `building_clearance`. At most 256 solids and 512 deck points, numbers within
-100 km; a wrong key or value refuses the asset.
+100 km; a wrong key or value refuses the asset. A deck that curves (a
+viaduct) gives its points as `[x, z, underside_m]`, in the deck's order
+(issue #591; the Ponte 25 de Abril's north viaduct), and `deck_x` is then
+unused.
+
+### Decks a structure carries
+
+A bridge, viaduct or tunnel placed by hand may carry its own networks
+(issue #591, `StructureDeck`): one `[deck-<name>]` table per deck. Placing
+the asset puts each deck into its network at its own level, joined to the
+roads, railways or paths built up to its ends, as segments the game does not
+draw (the model is the bridge); removing the asset removes them (docs/ROADS.md,
+"Landmark structures carry their own networks"). The line is the centre of
+the running surface (the road, the top of the rails) in the model's axes,
+as `[lights]` and `[clearance]` (glTF's: the game mirrors x, so a generator
+that draws in real-world axes mirrors its line with its model), heights
+above the asset's base, from the deck's start to its end; forward lanes and
+tracks run that way. Curves through its points follow a vertical curve (a
+parabola) exactly with three points, and a curving line smoothly; each point
+is a node.
+
+```toml
+[deck-motorway]
+network = "road"                  # road, rail, path or utility
+preset = "core.motorway"          # road and path: the road preset (its lanes, class, pavements)
+lanes = [3, 3]                    # optional, road: driving lanes forward and backward, replacing the preset's
+lane_width_m = 3.4                # optional, road: their width, 2.5 to 5
+speed_kmh = 70                    # optional: the limit; [structure]'s road or rail speed otherwise
+advisory_speed_kmh = 40           # optional, road: drivers' target; [structure]'s otherwise
+utilities = ["water:600", "power:150"]   # optional, up to 8: kind:rating along it, as under a road
+line = [[0.0, 71.01, -1198.0], [0.0, 81.27, 0.0], [0.0, 72.0, 1138.82]]
+join = "both"                     # both (the default), start, end or none: which ends join
+
+[deck-railway]
+network = "rail"
+rail = "heavy"                    # light_rail, metro, commuter, heavy, high_speed, rack...
+tracks = 2                        # 1 to 4
+electrification = "overhead"      # none, overhead or third-rail
+power = "25kV 50Hz"               # optional: the rules' system for the kind otherwise
+gauge_mm = 1668                   # optional: the kind's gauge otherwise
+line = [[0.0, 61.14, -1198.0], [0.0, 71.4, 0.0], [0.0, 62.67, 1105.0]]
+```
+
+A railway is the rules' preset for its kind, tracks, electrification, power
+and gauge (or `preset`, a railway preset's id); a path's preset is a footway
+or cycle track (no driving or bus lanes). Utility kinds are water, power,
+sewage, heating, fibre, gas, storm, copper and coax; the rating is the
+line's (`UndergroundModule.Rating`: pipes in millimetres, power in units of
+100 V, so 150 is 15 kV). At most 16 decks, 256 points a line, points at
+least 1 m apart across the ground; a wrong key or value refuses the asset,
+and a deck whose preset the game does not have is left out when placed.
+A road deck's preset may be tram track of its own (`core.tram-track`) or a
+road with trolleybus wires or tram track (`core.trolleybus-avenue`); a deck
+with `network = "utility"` is a pipe or cable bridge of its own, one line
+(its one `utilities` entry, no preset), joined at its ends to the utility
+network. A joining end under the map's terrain is cut back to where the line
+comes out of it. The Ponte 25 de Abril and its north viaduct carry the A2 motorway (three
+lanes each way) and the Linha do Sul (double track, Iberian gauge, 25 kV
+50 Hz); Tower Bridge its road and footways.
 
 ### Self-driving vehicles
 
@@ -549,8 +610,9 @@ At dusk each light gets a halo, the street lamps' glow, so it shows from
 far off, and beacons flash. Materials named `light_*` or `beacon_*` in the
 model (the generators' `light_warm` and `beacon_red`) glow the same way
 close to, so a lamp's head lights up as well as its halo. The structure's
-speeds become the lanes' limits when traffic runs across a structure asset
-(#34); until then they are its data. A structure with `datum = "sea"`
+speeds are the limits of the decks it carries (`[deck-*]`, issue #591,
+"Decks a structure carries"): roads take the road speed, with the advisory
+speed as drivers' target, railways the rail speed. A structure with `datum = "sea"`
 stands on the map's sea level instead of on the ground under its origin
 (`StructureSpec.BaseHeight`): a bridge's origin is over a river bed and a
 viaduct's over a slope, and two assets that meet, such as the 25 de Abril
@@ -1006,7 +1068,7 @@ liveries. Ids start with the country's code (`pt-`, `es-`, `fr-`, `it-`,
 | `core.vehicles-spain` | Iberian-gauge 3 kV commuter unit and diesel unit, metre-gauge units of the north (1977-2008 and current), standard-gauge high-speed train, a variable-gauge high-speed train (1435 and 1668 mm, 25 kV and 3 kV) | Metro (overhead), tram |
 | `core.vehicles-france` | Double-deck suburban unit and regional bi-mode unit (25 kV and 1.5 kV DC), double-deck high-speed trainset with power cars, dual-voltage locomotive and coaches | Rubber-tyred and steel-wheeled metros, 43 m tram, city bus and battery articulated bus |
 | `core.vehicles-italy` | 3 kV double-deck and single-deck regional units, high-speed train (25 kV and 3 kV), locomotive and coaches | Metro (overhead), 600 V tram |
-| `core.vehicles-switzerland` | 15 kV 16.7 Hz double-deck commuter unit, locomotive and double-deck coaches, metre-gauge mountain unit (7 %), metre-gauge rack railcar (25 %) | Automated rubber-tyred metro, metre-gauge tram |
+| `core.vehicles-switzerland` | 15 kV 16.7 Hz double-deck commuter unit, locomotive and double-deck coaches, metre-gauge mountain unit (7 %), metre-gauge rack railcar (25 %), rack-only locomotive pushing two coaches (25 %) | Automated rubber-tyred metro, metre-gauge tram |
 | `core.vehicles-germany` | S-Bahn units for 15 kV wire and for 750 V third rail, double-deck regional unit, high-speed train, locomotive and coaches | U-Bahn (third rail), tram |
 | `core.vehicles-united-kingdom` | Third-rail and dual-voltage commuter units, regional diesel unit, slam-door unit (1951-1974), bi-mode intercity train, domestic high-speed unit, all to the smaller loading gauge | Deep-level tube, tram, double-deck and single-deck buses with `-lh` versions |
 | `core.vehicles-united-states` | Diesel push-pull bilevel commuter train, overhead and third-rail commuter unit, diesel intercity train with bilevel coaches, high-speed trainset, to the large loading gauge | Subway, light rail, streetcar |

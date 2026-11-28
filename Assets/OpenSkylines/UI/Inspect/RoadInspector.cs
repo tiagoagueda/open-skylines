@@ -56,6 +56,10 @@ namespace OpenSkylines.UI
             view.Title(IconKind.Road, name.Length > 0 ? name : Translations.T("Unnamed road"),
                 section != null ? Translations.T("{0}, {1} km/h", Translations.T(section.Name ?? "Road"), DisplayUnits.Number(math.round(section.SpeedLimit * 3.6f))) : null);
             view.Row(IconKind.Road, Translations.T("{0} long", DisplayUnits.Length(data.Length)));
+            view.GoTo(data.Curve.Position(0.5f));
+            view.Lens("traffic");
+            view.Edit("road.upgrade");   // build mode on it (#412): the road tool's upgrade
+            view.Role("road.upgrade");
 
             // The name field keeps what the player is typing across the panel's refreshes.
             bool fresh = m_Name == null || !m_Shown.Same(target);

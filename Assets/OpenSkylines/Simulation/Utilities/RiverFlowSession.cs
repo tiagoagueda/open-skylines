@@ -83,7 +83,8 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             MapDefinition d = map.Definition;
-            s_Flow = new RiverFlow(lines, d.Min.x, d.Min.y, d.Width, d.Length, d.SeaLevel, (x, z) => map.BaseHeightAt(new float2(x, z)));
+            // The map's real mean flows replace the width estimate of rivers coming in from beyond it (#581); the same files give the same network everywhere.
+            s_Flow = new RiverFlow(lines, d.Min.x, d.Min.y, d.Width, d.Length, d.SeaLevel, (x, z) => map.BaseHeightAt(new float2(x, z)), map.RiverMeans);
         }
 
         /// <summary>

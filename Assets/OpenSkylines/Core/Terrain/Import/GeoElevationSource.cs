@@ -431,6 +431,7 @@ namespace OpenSkylines.Core.Terrain.Import
             if (water != null)
             {
                 MapStorage.WriteWaterLines(outputFolder, water.Lines);
+                MapStorage.WriteRiverMeans(outputFolder, water.Lines);   // the tagged mean flows (#581)
                 WriteDams(osmWaterFile, outputFolder, definition, elevation);
             }
 

@@ -197,7 +197,7 @@ namespace OpenSkylines.Presentation.Sky
             float cloudDim = 1f - 0.75f * m_Cloud * m_Cloud;
 
             UpdateMainLight(sky, sunEl, daylight, cloudDim);
-            UpdateSkyAndAmbient(sunEl, daylight, cloudDim);
+            UpdateSkyAndAmbient(sunEl, daylight, cloudDim, MoonSkyLight(sky.Moon));
             UpdateLightning(weather);
 
             // Shader globals for the terrain, lamps and buildings.
@@ -344,7 +344,17 @@ namespace OpenSkylines.Presentation.Sky
             m_Light.shadowStrength = Mathf.Lerp(0.35f, 0.9f, sunWeight) * (1f - 0.8f * m_Cloud);
         }
 
-        void UpdateSkyAndAmbient(float sunEl, float daylight, float cloudDim)
+        /// <summary>
+        /// How much the moon lights the night sky, 0 (no moon up, or a thin
+        /// crescent low down) to 1 (a full moon 20° or more up).
+        /// </summary>
+        static float MoonSkyLight(in MoonState moon)
+        {
+            float elevation = (float)moon.Position.ElevationDegrees;
+            return elevation <= 0f ? 0f : (float)moon.Illumination * Mathf.InverseLerp(0f, 20f, elevation);
+        }
+
+        void UpdateSkyAndAmbient(float sunEl, float daylight, float cloudDim, float moonSky)
         {
             float twilight = Mathf.Clamp01(1f - Mathf.Abs(sunEl) / 8f);
             Color daySky = new Color(0.55f, 0.68f, 0.88f);
@@ -376,7 +386,12 @@ namespace OpenSkylines.Presentation.Sky
 
             if (m_Skybox != null)
             {
-                m_Skybox.SetFloat("_Exposure", Mathf.Lerp(0.08f, 1.3f, daylight) * Mathf.Lerp(1f, 0.65f, m_Cloud) + flash * 0.4f);
+                // After dark the procedural sky is lit by the main light, which is then the moon (or,
+                // with no moon up, a light straight overhead): at a constant exposure a low moon got a
+                // sunset glow round it and a moonless sky a pale daytime blue (seen in a player build,
+                // issue #589). So the night exposure follows how much the moon lights the sky.
+                float nightExposure = Mathf.Lerp(0.03f, 0.08f, moonSky);
+                m_Skybox.SetFloat("_Exposure", Mathf.Lerp(nightExposure, 1.3f, daylight) * Mathf.Lerp(1f, 0.65f, m_Cloud) + flash * 0.4f);
                 m_Skybox.SetFloat("_AtmosphereThickness", Mathf.Lerp(1f, 2.2f, m_Cloud));
                 m_Skybox.SetColor("_SkyTint", Color.Lerp(new Color(0.5f, 0.5f, 0.5f), new Color(0.6f, 0.6f, 0.6f), m_Cloud));
                 m_Skybox.SetColor("_GroundColor", Color.Lerp(new Color(0.37f, 0.35f, 0.34f), overcast, m_Cloud));

@@ -188,6 +188,11 @@ public transport and by car), and the share of everyday needs within a
 The Traffic map mode (`TrafficHud`, drawn by `TrafficFlowView`) colours
 road lanes by how fast their vehicles go against their free speed, with its
 legend as a `HudPanel` too (see [TRAFFIC.md](design/TRAFFIC.md), "The traffic map mode").
+The Mobile coverage in the streets map mode (`PhoneCoverageOverlay`, issue #578)
+tints the ground along every street, footway, cycle track, tram track,
+railway, monorail, cable car and ferry line by what a phone gets there at the busy hour, with a `MapLegend` of the
+bands and a note of the generations (see [NETWORKS.md](design/NETWORKS.md),
+"Telecommunications").
 The demand indicator (`ZoningHud`) is a `MapLegend` titled Demand, shown
 while a zoning tool is in hand or the zoning map is on: homes, shops,
 offices, industry (and farms when one looked for land), each with its
@@ -252,6 +257,73 @@ and `Delete`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
 scenarios will set `ListScenarios` (M3). The pause menu's Save and Load pages
 use the same code.
 
+## Slots
+
+The HUD's screen is cut into named slots (issue #454, `UI/Hud/HudLayout.cs`,
+the HUD design's "The screen"): `HudSlot.Status` (top), `Selected` (left,
+the card of what was clicked), `Manage` (right, one manager panel), `Lens`
+(bottom right), `Dock` (bottom), `Toasts`, `Tutorial` and `Modal`. A slot
+shows one thing at a time. A panel asks for its slot when it opens and says
+when it closes:
+
+```csharp
+HudLayout.Open(HudSlot.Manage, "statistics", () => SetOpen(false), shown => m_Panel.SetShown(shown));
+...
+HudLayout.Closed("statistics");
+```
+
+Opening something in a held slot closes what was there (its owner's close
+is called), unless that is pinned: a pinned panel steps aside, hidden but
+still open, and comes back when the newcomer closes. Pins are kept by id.
+Esc closes the newest unpinned frame before it reaches the pause menu
+(`HudLayout.CloseNewest`, from the HUD's Esc), and a click on nothing closes
+the selected card unless it is pinned (`CloseUnpinned`). The bookkeeping is
+`HudSlotBook` (`UI/Hud/HudSlots.cs`, Unity-free, `HudSlotsTests`).
+`HudLayout.Place(element, slot)` positions an element by its slot's class
+(`.os-slot-selected`, `.os-slot-manage`... at the end of `Common.uss`, so
+they win over a panel's own anchor).
+
+Documents are drawn in a fixed order (`HudLayers`): the HUD (0), windows
+with a document of their own (1: statistics, budget and economy), the
+camera's (10), the modal layer (80), multiplayer notices (90) and the
+console (100). The pause menu and its pages live in the modal layer
+(`HudLayout.ModalRoot`), so no window covers its backdrop; tools ignore
+clicks on it.
+
+In slots now: the selected card (`Selected`), and the statistics window and
+the notification feed (`Manage`: opening one closes the other). Not yet
+(#456): every other panel moved into its slot and frame (budget and
+economy, politics and team, people, lines, junction, lane editor,
+districts, plugin panels, the scenario editor, the follow chip and photo
+mode), and the status bar, dock, lens box and toasts as slots.
+
+## Panel frame
+
+`PanelFrame` (`UI/Common/PanelFrame.cs`, issue #455) is the frame panels
+share: a picture (a pictogram until the thumbnail service, #466, gives a
+render: `SetPicture`) and a title with a line under it (`SetTitle`), a row
+of tools (`Tools`: back and forward), a pin (keep it open while playing) and
+close, a line under the header (`Under`: the selected card's trail), the
+co-op line saying whose decisions these are (`SetRoleNote(toolId)`, from
+`CoopRoles.PanelNote`; hidden outside co-op and for the player's own), tabs
+through `Ui.TabView` (`SetTabs`) and the body (`Body`, in a scroll view
+unless made without). The frame lives in a slot: `Open` takes it, `Close`
+gives it back, `Closed` tells the owner however it closed. Styles are
+`.os-frame-*` in `Common.uss`.
+
+```csharp
+var frame = new PanelFrame("statistics", HudSlot.Manage, IconKind.Statistics, "Statistics");
+frame.SetTabs(tabs, Tab.Population, (tab, page) => Fill(tab, page));
+frame.SetRoleNote("statistics");
+HudRegistry.Register(new HudPanel { Id = "statistics", Root = frame.Root });
+frame.Open();
+```
+
+Used now by the selected card and the dam and river cards. Not yet (#456):
+the other panels' hand-built headers (`os-politics-header`,
+`os-timeline-header`, `os-econ-header`...) replaced by it, and the
+Politics and Timeline tabs moved to `Ui.TabView`.
+
 ## Charts
 
 `Chart` (`UI/Common/Chart.cs`) is a line or bar chart any panel can use:
@@ -278,7 +350,7 @@ height, and the series, grid and zero-line colours as `--os-chart-1` to
 
 With no tool in hand, a left click on the city opens the inspect panel
 (`InspectPanel`, `UI/Inspect/`) on what is under the cursor, refreshed about
-once a second; a click on nothing closes it. Clicks on panels are left alone,
+once a second; a click on nothing closes it (unless pinned), and so does Esc. Clicks on panels are left alone,
 and so is any click while a toolbar tool is on, except the land-use plan
 (Planning group) and the buttons that only open a window
 (`InspectPanel.Windows`: statistics, budget, economy, politics, team, lines).
@@ -291,6 +363,48 @@ front of the ground) and fills an `InspectView` (a title, sections and rows
 of a pictogram and a value, the explanation as a tooltip). The panel asks
 every inspector and opens the nearest hit, so households, vehicles and firms
 can add theirs without touching the frame.
+
+The panel is the selected card (issue #458): a `PanelFrame` in the
+`Selected` slot. It keeps a history (`SelectionHistory`, Unity-free,
+`SelectionHistoryTests`): every thing opened, by a click or a link, goes
+after the one shown (what was ahead of it is dropped); back and forward in
+the header walk it, and a trail under the title (the last four, school >
+pupil > household) jumps to any of them. Things that are gone leave the
+history, and the card shows the one before. Closing the card forgets it; a
+pinned card stays when the city is clicked where nothing is. While filling,
+an inspector may also call:
+
+- `view.Tab("Homes and jobs")`: the rows after it go on a page behind that
+  tab (`Ui.TabView`); rows before the first tab are the key figures above
+  the tabs. The tab opened stays open across refreshes.
+- the action row along the card's foot: `view.Follow(target, following)`
+  (the camera follows it), `view.GoTo(point)`, `view.Lens(overlayId)` (turns
+  that map mode on, the others off), `view.Edit(toolId)` (takes that build
+  tool in hand, greyed when the player's office may not use it, #412).
+- `view.Role(toolId)` for the co-op line, `view.Picture(texture)` for a
+  rendered picture, `view.Add(element)` for a chart or a row of buttons.
+
+The building card's homes and jobs, services and surroundings are tabs; it
+offers Go to and the land value lens. A road's card offers Go to, the
+traffic lens and Edit (the road tool's upgrade). A vehicle's offers Follow,
+Go to and the traffic lens.
+
+`WaterworksInspector` (#569) picks walls, levees, quays (`InspectTarget.Id`
+the wall's id) and canals (the negative of the canal's id) within 12 m of
+their line, and puts their gates and repairs on the card as buttons: repair
+a breach (priced), open or close each gate or all of them, add a gate where
+the wall was clicked (priced), remove the wall or fill in the canal, each
+through the click tools' command, the command's answer shown under the card.
+`DamInspector` and `RiverInspector` (#581) are the dam's and the river's
+cards (see design/DAMS.md and MAPS.md): the dam's on a click within 30 m of
+its wall, with its water account, operating buttons and the past year drawn;
+a river's on a click on its stretch, with links down the river and to its
+dams.
+
+Not yet: network pieces other than roads, walls and canals (#411, #435),
+Edit opening the edit card on that very piece rather than the tool (#412),
+the follow chip and photo mode in the Selected slot (#456), and rendered
+pictures (#466).
 
 `BuildingInspector` (issue #88) picks buildings by a ray against their boxes
 (no colliders; `InspectMaths.RayBox`, Unity-free and tested in .NET with
@@ -397,7 +511,7 @@ change.
 | Population | Residents and households, workers and job seekers (every month kept, then now); births, deaths and moves (the last 24 months); residents by age, men and women | `PopulationMonth` (ten years), `PopulationStats`, `AgePyramidBand` |
 | Budget | Income and spending; surplus or deficit; balance at the end of each month | `MunicipalBudget.History` (`BudgetMonth`, three years) |
 | Economy | Firms; residents working, commuting in, jobs open, looking for work; imports | `EconomyWorld.History` (`EconomyMonth`, three years, saved; see [ECONOMY.md](ECONOMY.md)) |
-| Traffic | By month: trips by road vehicle, by bike and by public transport; the average trip; trips given up and gridlocks. Now: moving, waiting to leave, average trip, tolls; how trips ended since the game began (arrived, no route, gridlock, stuck, flooded, road works) | `NetworkHistory.Traffic` (`TrafficMonth`, ten years, saved), `TrafficSim.Stats` |
+| Traffic | By month: trips by road vehicle, by bike, on foot and by public transport; the average trip; speed against the limit; trips given up and gridlocks. Now: moving, waiting to leave, average trip, tolls; how trips ended since the game began (arrived, no route, gridlock, stuck, flooded, road works) | `NetworkHistory.Traffic` (`TrafficMonth`, ten years, saved), `TrafficSim.Stats` |
 | Utilities | Now: share of demand met for power, water, sewers, treatment, gas, heat and fibre; buildings not connected, with a problem, flooded. By month: share of demand met for each utility asked for; lines tripped, loads shed, buildings without water, buildings with a supply problem, at their worst | `UtilityStatus`, `NetworkHistory.Utilities` (`UtilityMonth`, ten years, saved) |
 | Before and after | The day after a mark, played without and with the player's changes, side by side | `BeforeAfterSession`, below |
 
@@ -407,8 +521,11 @@ the traffic totals grew by (they restart on a load: a lower total counts from
 zero), each new solve of the networks, and at the start of a month the month
 before is closed (`NetworkHistory.CloseMonth`). It is saved
 (`statistics.networks`, see [SAVES.md](SAVES.md)) but is each machine's own,
-so a multiplayer game does not hash it. Not done yet: speed against the limit
-(the traffic simulation measures no lane speeds for it yet) and walking trips.
+so a multiplayer game does not hash it. Trips on foot are the household
+trips walked through traffic that arrived (`HouseholdTrafficStats.WalksArrived`,
+saved with them in `people.trips-in-traffic` version 4); trips by road vehicle
+are the arrivals that were neither bike rides nor on foot. Months from before
+history version 3 show no trips on foot (a gap in the chart).
 
 ### Before and after
 

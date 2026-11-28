@@ -92,7 +92,8 @@ namespace OpenSkylines.Simulation.Roads
                     if (isSolid)
                     {
                         var f = new Core.Zoning.Rect2(new float2(solid.X, solid.Z), new float2(solid.AxisX, solid.AxisZ), new float2(solid.HalfAcross, solid.HalfAlong));
-                        if (q.y < solid.Top && Inside(f, q.xz, halfWidth))
+                        // On its top (within a deck's join height: the road off the Ponte's Almada anchorage, #591) is over it.
+                        if (q.y < solid.Top - LandmarkDeckJoinHeight && Inside(f, q.xz, halfWidth))
                         {
                             plan.Issue = RoadPlan.Problem.Pier;
                             return;

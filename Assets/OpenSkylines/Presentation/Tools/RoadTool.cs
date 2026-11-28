@@ -155,7 +155,15 @@ namespace OpenSkylines.Presentation.Tools
         static float s_Elevation;
 
         /// <summary>What new roads are built with besides their curve, slope and cross-section.</summary>
-        public static RoadShape Shape => new RoadShape(Bridge, Elevation, Elevation);
+        public static RoadShape Shape => new RoadShape(Bridge, Elevation, Elevation) { Walls = Walls };
+
+        /// <summary>
+        /// New roads hold their cuttings and embankments with retaining walls
+        /// instead of slopes (issue #571): they take only their own width, at the
+        /// walls' price. Set by the roads menu's height row and the
+        /// <c>road walls</c> console command.
+        /// </summary>
+        public static bool Walls { get; set; }
         /// How tunnels of new roads are dug, or null for the method the ground
         /// suggests. Set by the roads menu, the M key while drawing a tunnelled
         /// road and the <c>road dig</c> console command.
@@ -216,6 +224,7 @@ namespace OpenSkylines.Presentation.Tools
             RoundaboutSize = RoundaboutSize.SingleLane;
             VerticalChanged = null;
             Bridge = BridgeStyle.Auto;
+            Walls = false;
             s_Elevation = 0f;
             Dig = null;
             Picked = default;
@@ -279,6 +288,53 @@ namespace OpenSkylines.Presentation.Tools
         void OnDestroy()
         {
             Destroy(m_PreviewMesh);
+            if (m_DeckMesh != null) Destroy(m_DeckMesh);
+        }
+
+        // ---------- A second deck in the preview (issue #569) ----------
+
+        static Bezier3 s_DeckLine;
+        static float s_DeckHalfWidth;
+        static bool s_DeckValid;
+        static int s_DeckFrame = -1;
+        Mesh m_DeckMesh;
+        readonly RoadMeshBuilder m_DeckBuilder = new RoadMeshBuilder();
+
+        /// <summary>
+        /// Draws a second deck in the road tool's preview this frame, at its
+        /// own heights (the line <see cref="RoadNetworkEditor.PlanDeck"/> gives,
+        /// the one <see cref="AddStructureDeckCommand"/> builds): the
+        /// structure's colour when it can be built, red when not. The "Second
+        /// deck" tools call it every frame they point at a structure.
+        /// </summary>
+        public static void ShowDeck(in Bezier3 line, float halfWidth, bool valid)
+        {
+            s_DeckLine = line;
+            s_DeckHalfWidth = halfWidth;
+            s_DeckValid = valid;
+            s_DeckFrame = Time.frameCount;
+        }
+
+        void DrawDeck()
+        {
+            if (s_DeckFrame != Time.frameCount) return;
+            if (m_DeckMesh == null)
+            {
+                m_DeckMesh = new Mesh { name = "Road Tool Deck Preview" };
+                m_DeckMesh.MarkDynamic();
+            }
+
+            float3[] profile = RoadGrading.CurveProfile(s_DeckLine);
+            var onStructure = new bool[profile.Length];
+            for (int k = 0; k < onStructure.Length; k++) onStructure[k] = true;
+            m_DeckBuilder.Clear();
+            m_DeckBuilder.AddProfileStrip(profile, onStructure, System.Array.Empty<int>(), s_DeckHalfWidth, 0.3f, piers: false);
+            m_DeckBuilder.ToMesh(m_DeckMesh);
+            var deckParams = new RenderParams(s_DeckValid ? m_StructureMaterial : m_InvalidMaterial)
+            {
+                shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off,
+            };
+            Graphics.RenderMesh(deckParams, m_DeckMesh, RoadMeshBuilder.MarkingSubMesh, Matrix4x4.identity);
         }
 
         public void SetMode(Mode mode)
@@ -426,7 +482,7 @@ namespace OpenSkylines.Presentation.Tools
                 {
                     m_LastBulldozed = Entity.Null;
                 }
-                else if (m_HoverSegment != Entity.Null && m_HoverSegment != m_LastBulldozed)
+                else if (m_HoverSegment != Entity.Null && m_HoverSegment != m_LastBulldozed && !RoadNetworkEditor.IsLandmarkDeck(em, m_HoverSegment))
                 {
                     // Holding the button bulldozes every road the cursor passes over, once each.
                     CommandQueue.Enqueue(new BulldozeRoadCommand(ground));
@@ -548,7 +604,7 @@ namespace OpenSkylines.Presentation.Tools
             uint version = RoadNetworkEditor.GetVersion(em);
             RoadShape shape = Shape;
             bool same = m_Plan != null && m_PlannedMode == Vertical && m_PlannedVersion == version && m_PlannedDig == Dig && m_PlannedLayout == Layout && m_PlannedServices == Services &&
-                        m_PlannedShape.Bridge == shape.Bridge && m_PlannedShape.StartElevation == shape.StartElevation &&
+                        m_PlannedShape.Bridge == shape.Bridge && m_PlannedShape.StartElevation == shape.StartElevation && m_PlannedShape.Walls == shape.Walls &&
                         math.abs(m_PlannedHalfWidth - Section.HalfWidth) < 0.01f &&
                         math.distancesq(m_PlannedCurve.A, m_PreviewCurve.A) < 0.01f && math.distancesq(m_PlannedCurve.B, m_PreviewCurve.B) < 0.25f &&
                         math.distancesq(m_PlannedCurve.C, m_PreviewCurve.C) < 0.25f && math.distancesq(m_PlannedCurve.D, m_PreviewCurve.D) < 0.25f;
@@ -612,6 +668,7 @@ namespace OpenSkylines.Presentation.Tools
 
         void LateUpdate()
         {
+            DrawDeck();
             if (!m_HasHover && !(m_Mode == Mode.Junction && Picked.Has))
             {
                 return;
@@ -771,7 +828,16 @@ namespace OpenSkylines.Presentation.Tools
                         : m_PointCount == 1 ? Translations.T("Click the bend point.") : Translations.T("Click where it ends. Esc to stop."))
                         + "\n" + PlanLine();
                 case Mode.Bulldoze:
+                {
+                    // A landmark's own deck (#591) goes only with the landmark.
+                    World w = World.DefaultGameObjectInjectionWorld;
+                    if (m_HasHover && w != null && w.IsCreated && RoadNetworkEditor.IsLandmarkDeck(w.EntityManager, m_HoverSegment))
+                    {
+                        return Translations.T("Part of {0}: remove the landmark to remove its road.", RoadNetworkEditor.LandmarkNameOf(w.EntityManager, m_HoverSegment));
+                    }
+
                     return Translations.T("Click or drag over roads to remove them.");
+                }
                 case Mode.Roundabout:
                     return RoundaboutLine();
                 case Mode.Upgrade:
@@ -1073,6 +1139,9 @@ namespace OpenSkylines.Presentation.Tools
                 ? Translations.T("Passes too close under a bridge: {0} short of clearance. Lower the road, or raise it to join.", DisplayUnits.Height(plan.ClearanceShort))
                 : Translations.T("Crosses a road at a height where it can neither join nor clear it."),
             RoadPlan.Problem.LevelCrossing => Translations.T("High-speed lines, metros and third-rail lines cannot cross a street on the level: take one over or under the other."),
+            RoadPlan.Problem.SystemsApart => Translations.T("{0} track cannot join {1} track: no train runs on both. Keep the two systems apart, or take one over or under the other.",
+                Translations.T(Core.Rail.RailPresets.NameParts(plan.ApartKinds.drawn, 1, Core.Rail.Electrification.None).kind),
+                Translations.T(Core.Rail.RailPresets.NameParts(plan.ApartKinds.other, 1, Core.Rail.Electrification.None).kind)),
             RoadPlan.Problem.TooTightCurve => plan.Railway
                 ? Translations.T("Too tight a curve for this railway: {0} radius, the least is {1}.",
                     DisplayUnits.Length(plan.Radius), DisplayUnits.Length(plan.LeastRadius))

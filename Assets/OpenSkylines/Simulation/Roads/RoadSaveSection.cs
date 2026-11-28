@@ -26,12 +26,14 @@ namespace OpenSkylines.Simulation.Roads
     /// traffic as the one that ran on (issue #373). Version 7 adds, after
     /// each segment's build date, what its owner paid for it and over how
     /// many metres (issue #543); older roads' is not known, refunded from the price.
+    /// Version 8 adds each lane's lane-change ban (OSM's change:lanes, issue #566);
+    /// older lanes ban none.
     /// </summary>
     [SaveSection]
     public sealed class RoadSaveSection : SaveSection
     {
         public override string Id => "core.roads";
-        public override int Version => 7;
+        public override int Version => 8;
         public override int Order => 100;
 
         public override ComponentType[] OwnedComponents => new[]
@@ -121,6 +123,7 @@ namespace OpenSkylines.Simulation.Roads
                     w.Out.Write(lane.Width);
                     w.Out.Write((byte)lane.Surface);
                     w.Out.Write((byte)lane.Turns);
+                    w.Out.Write((byte)lane.Change); // version 8 (issue #566)
                 }
 
                 w.Out.Write((byte)s.Vertical);
@@ -229,14 +232,22 @@ namespace OpenSkylines.Simulation.Roads
                     int lanes = r.In.ReadInt32();
                     for (int k = 0; k < lanes; k++)
                     {
-                        section.Lanes.Add(new LaneSpec
+                        var lane = new LaneSpec
                         {
                             Type = (LaneType)r.In.ReadByte(),
                             Direction = (LaneDirection)r.In.ReadByte(),
                             Width = r.In.ReadSingle(),
                             Surface = (Surface)r.In.ReadByte(),
                             Turns = (TurnMask)r.In.ReadByte(),
-                        });
+                        };
+
+                        // Version 8: the lane changes it bans (issue #566); older lanes ban none.
+                        if (r.Version >= 8)
+                        {
+                            lane.Change = (LaneChangeBan)(r.In.ReadByte() & (byte)LaneChangeBan.Both);
+                        }
+
+                        section.Lanes.Add(lane);
                     }
                 }
                 else

@@ -14,6 +14,8 @@ namespace OpenSkylines.Sign
     ///   verify PACKAGE [--trusted FILE]  check a .osmod or folder (exit 0 when the signature is valid)
     ///   check PACKAGE [--git] [--require-signature] [--trusted FILE]
     ///                                    the game's checks on a package (see PackageCheck.cs)
+    ///   attest PACKAGE.osmod KEYFILE     run the game's verification on a package file and print the
+    ///                                    result, signed, as the "verified" JSON object of an index entry (#409)
     /// Keep the key file outside every package and repository.
     /// </summary>
     public static class Program
@@ -46,13 +48,15 @@ namespace OpenSkylines.Sign
                         return 0;
                     case "verify" when list.Count == 2:
                         return Verify(list[1], trusted);
+                    case "attest" when list.Count == 3:
+                        return Attest(list[1], list[2]);
                     case "check" when list.Count >= 2:
                         bool git = list.Remove("--git");
                         bool requireSignature = list.Remove("--require-signature");
                         if (list.Count != 2) goto default;
                         return PackageCheck.Run(list[1], git, requireSignature, trusted);
                     default:
-                        Console.Error.WriteLine("usage: ossign keygen KEYFILE --signer NAME | fingerprint KEYFILE | sign FOLDER KEYFILE | pack FOLDER OUT.osmod KEYFILE | verify PACKAGE [--trusted FILE] | check PACKAGE [--git] [--require-signature] [--trusted FILE]");
+                        Console.Error.WriteLine("usage: ossign keygen KEYFILE --signer NAME | fingerprint KEYFILE | sign FOLDER KEYFILE | pack FOLDER OUT.osmod KEYFILE | verify PACKAGE [--trusted FILE] | check PACKAGE [--git] [--require-signature] [--trusted FILE] | attest PACKAGE.osmod KEYFILE");
                         return 2;
                 }
             }
@@ -80,6 +84,34 @@ namespace OpenSkylines.Sign
             key.Save(path);
             Console.WriteLine($"wrote {path}. Keep it private and backed up, outside every package and repository.");
             Console.WriteLine($"fingerprint: {key.PublicKey.Fingerprint}");
+            return 0;
+        }
+
+        /// <summary>
+        /// The repository's check of one package file (#409): <see cref="ModVerification.Verify"/>
+        /// on this build, signed with the repository's key for the file's SHA-256.
+        /// Prints one line of JSON (the index entry's "verified" object); exit 0 whether it passed or not.
+        /// </summary>
+        static int Attest(string path, string keyFile)
+        {
+            if (!File.Exists(path))
+            {
+                Console.Error.WriteLine("ossign: attest takes a .osmod file (the one the index lists)");
+                return 2;
+            }
+
+            ModSigningKey key = ModSigningKey.Load(keyFile);
+            string sha;
+            using (FileStream stream = File.OpenRead(path))
+            using (System.Security.Cryptography.SHA256 hash = System.Security.Cryptography.SHA256.Create())
+            {
+                sha = Convert.ToHexString(hash.ComputeHash(stream)).ToLowerInvariant();
+            }
+
+            using ModPackage package = ModPackage.Open(path);
+            ModVerificationResult result = ModVerification.Verify(package);
+            foreach (string f in result.Failures) Console.Error.WriteLine($"{path}: failure: {f}");
+            Console.WriteLine(RepositoryVerification.Create(result, sha, key).ToJson());
             return 0;
         }
 

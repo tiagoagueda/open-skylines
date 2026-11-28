@@ -307,6 +307,70 @@ namespace OpenSkylines.Tests
             }
         }
 
+        [Test]
+        public void ABanOnOneSideClosesOnlyThatSide()
+        {
+            Fork f = BuildForkWithBan(Core.Roads.Lanes.LaneChangeBan.Left);
+            Assert.That(f.Network.Lanes[f.Right].LeftLane, Is.EqualTo(f.Left), "the test's lanes are neighbours");
+            Assert.That(f.Network.MayChange(f.Right, f.Left, TravelMode.Car), Is.False, "a solid line on its left");
+            Assert.That(f.Network.MayChange(f.Left, f.Right, TravelMode.Car), Is.True, "the lane beside it may still change into it");
+
+            Fork right = BuildForkWithBan(Core.Roads.Lanes.LaneChangeBan.Right);
+            Assert.That(right.Network.MayChange(right.Right, right.Left, TravelMode.Car), Is.True, "a ban on the other side");
+        }
+
+        static Fork BuildForkWithBan(Core.Roads.Lanes.LaneChangeBan ban)
+        {
+            var b = new TrafficNetworkBuilder();
+            int a = b.AddIntersection(new float3(0, 0, 0));
+            int j = b.AddIntersection(new float3(200, 0, 0));
+            var f = new Fork
+            {
+                Right = b.AddLane(LaneKind.Driving, a, j, new Polyline(new float3(0, 0, -1.75f), new float3(200, 0, -1.75f)), 14f, 1),
+                Left = b.AddLane(LaneKind.Driving, a, j, new Polyline(new float3(0, 0, 1.75f), new float3(200, 0, 1.75f)), 14f, 2),
+            };
+            b.SetChangeBan(f.Right, ban);
+            f.Network = b.Build();
+            return f;
+        }
+
+        /// <summary>OSM's change:lanes (issue #566) reaches the traffic: the middle of three lanes may not change to its left.</summary>
+        [Test]
+        public void ChangeLanesFromOsmReachTheTraffic()
+        {
+            var tags = new Dictionary<string, string>
+            {
+                ["highway"] = "primary", ["oneway"] = "yes", ["lanes"] = "3", ["change:lanes"] = "yes|not_left|yes", ["sidewalk"] = "no",
+            };
+            Core.Roads.Osm.OsmStreetProfile profile = Core.Roads.Osm.OsmStreetTags.Read(tags);
+            var input = new Core.Roads.Lanes.NetworkInput();
+            input.Nodes.Add(new Core.Roads.Lanes.NetworkInput.Node { Position = float3.zero });
+            input.Nodes.Add(new Core.Roads.Lanes.NetworkInput.Node { Position = new float3(300, 0, 0) });
+            input.Segments.Add(new Core.Roads.Lanes.NetworkInput.Segment
+            {
+                Key = 1, Start = 0, End = 1, Curve = Core.Roads.Bezier3.Line(float3.zero, new float3(300, 0, 0)),
+                Section = Core.Roads.Osm.OsmStreetSections.Make(profile),
+            });
+            input.ShapeJunctions();
+            TrafficNetwork network = Core.Roads.Lanes.TrafficNetworkAdapter.Build(Core.Roads.Lanes.LaneNetworkBuilder.Build(input)).Network;
+
+            int banned = 0;
+            for (int i = 0; i < network.Lanes.Count; i++)
+            {
+                Lane lane = network.Lanes[i];
+                if (lane.Kind != LaneKind.Driving || lane.ChangeBan == Core.Roads.Lanes.LaneChangeBan.None) continue;
+                banned++;
+                Assert.That(lane.ChangeBan, Is.EqualTo(Core.Roads.Lanes.LaneChangeBan.Left));
+                Assert.That(lane.LeftLane, Is.GreaterThanOrEqualTo(0), "the middle lane");
+                Assert.That(lane.RightLane, Is.GreaterThanOrEqualTo(0), "the middle lane");
+                Assert.That(network.MayChange(i, lane.LeftLane, TravelMode.Car), Is.False);
+                Assert.That(network.MayChange(i, lane.RightLane, TravelMode.Car), Is.True);
+                Assert.That(network.MayChange(lane.LeftLane, i, TravelMode.Car), Is.True, "its neighbour has no ban");
+            }
+
+            Assert.That(banned, Is.EqualTo(1));
+        }
+
         static float GapBehindLorry(float headwayFactor)
         {
             var b = new TrafficNetworkBuilder();

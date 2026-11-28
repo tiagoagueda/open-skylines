@@ -379,8 +379,19 @@ expected numbers. Code: `Core/Disasters/Casualties.cs` (pure:
   hours from their shift's start (85 %; 10 % out, 5 % at home), half of
   them on the way in the hour either side; a pupil or student at school
   (`Person.School`) from 8:30 to 16:00 (90 %); otherwise people are at home,
-  97 % at night (22:00 to 7:00) and 70 % by day, the rest out. Those out
-  are not found by a blow on a building or a point. Rounded shares, not
+  97 % at night (22:00 to 7:00) and 70 % by day, the rest out. Of those
+  out, a share by the time of day is **out of doors** (`Whereabouts.Outdoors`,
+  `PeopleWhereabouts.OutdoorsShare`, by the same person's next draw): 60 %
+  at the rush hours (7:00 to 9:30, 16:30 to 19:00), half at night, 40 % by
+  day and 30 % in the evening, each placed evenly within 400 m of home
+  (`OutdoorsOffset`, the next two draws). The rest out are inside somewhere
+  else and not found by a blow on a building or a point. People out of
+  doors are found where they stand: by the flood water, the tsunami, the
+  meteor's blast and the monster's feet as anyone there; beside a building
+  a blow damages they take a quarter of the chances inside it
+  (`BuildingCasualties.InTheStreetShare`: glass, tiles and facades in the
+  street; the earthquake), all of them by a building a tornado wrecks
+  (flying debris, `BuildingHits.OutdoorsShare`). Rounded shares, not
   the trips the traffic runs: the agents' positions are not read.
 - **The chances.** A kind gives each spot its chances (`CasualtyChance`:
   the share who die, and of those who live the share hurt), from its own
@@ -413,8 +424,9 @@ expected numbers. Code: `Core/Disasters/Casualties.cs` (pure:
   each pass treads on), and the river floods, coastal floods and dam breaks
   ("Flood water and people" below). Landslides, storms and the rest still
   have the response's hurt (#359), and no dead.
-- **Not yet:** people out are not counted (where they are is not known);
-  patients in hospital and visitors from outside the city are not counted;
+- **Not yet:** people out inside somewhere else (a shop, a friend's) are
+  not counted, and those out of doors stand round their home, not on the
+  traffic's trips; patients in hospital and visitors from outside the city are not counted;
   people at work in a building are found by its footprint, so a job's place
   just outside the footprint misses it.
 
@@ -427,10 +439,27 @@ Tests: `Tests/EditMode/DisasterEffectsTests.cs`. Once a calendar hour:
 
 - **The water's speed and danger.** At a point, the flood depth raster's
   water (`FloodDepthSession`: river floods, high waters and storm surges,
-  dam breaks; a street's rain is too shallow to count) runs down the ground's
-  slope (read 8 m either side) at Manning's velocity over a built-up plain,
-  v = d^⅔ √S / 0.06 (the slope taken between 0.0002 and 0.05, at most
-  5 m/s). The hazard rating is FD2320's (Defra and the Environment Agency):
+  dam breaks; a street's rain is too shallow to count) runs at Manning's
+  velocity over a built-up plain, v = d^⅔ √S / 0.06 (the slope taken
+  between 0.0002 and 0.05, at most 5 m/s). **Where the river flood model
+  knows the water's own flow** (`FloodFlowField`, worked out each hour
+  stepped: the square of each flood place, `RiverFloodStation`, of a
+  stretch over its banks), S is the water surface's fall along the river
+  (between the stretch's neighbouring places) and the speed is no more than
+  the flow over the banks spread across the wet width at the flood's level
+  could carry (continuity, v ≤ (Q − Q_bankfull) / (W × d),
+  `FloodHazard.VelocityFromFlowMs`). **Beside each station of a dam
+  break's wave** (`DamBreakWave`) the water runs at the wave's own speed
+  (`DamBreakPlanner.WaveSpeedMs`, 4 m/s) times the share of the station's
+  depth standing there (`FloodHazard.DamBreakVelocityMs`): fastest at its
+  height, slowing as it goes down. **Over a storm surge's coast** (a coastal
+  flood striking: its place, out to its radius plus the stations' 1.5 km)
+  the water spreads at the front's speed, the surge's own rise (its height
+  over its rise time; nothing while it stands; its height over its fall
+  time as it goes, `FloodHazard.SurgeLevelRateMs`) over the ground's slope
+  there (`FrontVelocityMs`, at most 5 m/s). Where squares overlap the
+  nearest centre wins. Elsewhere (other high waters) the ground's slope,
+  read 8 m either side, stands in. The hazard rating is FD2320's (Defra and the Environment Agency):
   HR = d × (v + 0.5) + DF, the debris factor 0.5 from 0.25 m and 1 from
   0.75 m; classes low (below 0.75), danger for some, for most (from 1.25),
   for all (from 2).
@@ -457,9 +486,90 @@ Tests: `Tests/EditMode/DisasterEffectsTests.cs`. Once a calendar hour:
   is not ordered again. Lifted when the flood is over.
 - **Saving**: `disasters.flood-people` (see SAVES.md); the zones are the
   evacuation's.
-- **Not yet:** the velocity from the water's own flow (the flood bodies
-  stand level; the ground's slope stands in); people in cars on flooded
-  roads; the coastal flood's own evacuation is its kind's (#345).
+- **People in cars on flooded roads**: a car or bus on a lane under water
+  too deep for it stalls there and its occupants are drawn by the depth
+  ("Road incidents" below); they count with the flood and its notice.
+- **Not yet:** the water's own flow for high waters that are not a coastal
+  flood disaster (the ground's slope stands in); a real fluid model (the
+  speeds are each model's own rounded ones); the coastal flood's own
+  evacuation is its kind's (#345).
+
+## Road incidents (issue #580)
+
+Traffic has crashes, and vehicles stall in flood water. Code:
+`Core/Traffic/RoadIncidents.cs` (pure: `RoadIncidentRules`,
+`RoadIncidentLog`), `Simulation/Traffic/TrafficSim.Incidents.cs` (the
+traffic's side, with small hooks in the step, the movement, lane changes,
+queue jumps and road edits), `Simulation/Traffic/TrafficSystem.Incidents.cs`
+(the people), `Simulation/Traffic/RoadIncidentsSaveSection.cs`. Tests:
+`Tests/EditMode/DisasterEffectsTests.cs`. On the player's roads only (not on
+a demo grid; off in a bare `TrafficSim`), once a second of the movement clock:
+
+- **Crashes.** Each lane with cars, vans or lorries on it is drawn once,
+  keyed by (world seed, `RoadIncidentRules.Stream`, the tick, the lane),
+  never by entity order: the expected incidents of its moving vehicles in
+  the second, 2 per million vehicle-kilometres on a dry road at 50 km/h,
+  with the square of the speed (nothing under 2 m/s, at most 6 times),
+  times 1 + 10 × the share of speed the lane's snow, ice or ash takes
+  (the lane's snow loss, which counts the ash: 6 times at half the speed
+  lost) and times 1 + 3 × what the weather takes (rain, fog). The vehicle
+  hit is drawn by its share, in the lane's order. How bad, by its speed
+  (Nilsson's power model, rounded): a quarter of crashes at 50 km/h hurt
+  someone (with the square of the speed, 5 % to 60 %), a tenth of those
+  badly (with the cube), a tenth of those kill.
+- **Stalls in flood water.** A car or bus on a lane under water it could
+  not drive through (`TrafficNetwork.IsFloodedFor`: the street flood
+  water, rain or the flood depth raster) stops there.
+- **The lane blocked.** A stopped vehicle stands where it stopped, moved
+  every tick at nought (a vehicle on its free run is caught where it has
+  got to): those behind queue at it or change lanes round it (it changes
+  none, asks for no turn, and no bus jumps the queue past it), and route
+  costs follow the lane's measured speed. A crash with nobody hurt drives
+  on after 15 minutes; a hurt one is towed away (its trip given up) after
+  35, a bad one after 60, a deadly one after 120; a stall 30 minutes after
+  the water falls below what it could drive through. Vehicles taken off
+  some other way (a gridlock, a bulldozed road) end their incident.
+- **The people.** A household's car trip (`HouseholdTraffic.TryTravellerOf`)
+  carries its own traveller in the first seat and members of the same
+  household in the others (each seat by its own draw among those not yet
+  drawn). Any other vehicle (a van, a lorry, a bus, a trip the households
+  did not send), or a seat the household cannot fill, carries residents out
+  now ("Casualties": out, or out of doors), each seat by its own draw keyed
+  by (world seed, the stream, the incident, the seat), households in id
+  order, never one evacuated or already drawn in that step; a seat whose
+  sixteen tries find nobody is a visitor and not counted. A crash's victims once: one hurt; two hurt, one
+  critically, in a bad one; one killed and one hurt critically in a deadly
+  one. The hurt are health emergencies where the vehicle stands
+  (`EmergencyCause.Accident`), the dead leave their households and wait for
+  the hearses. A stall's occupants (a car's driver and, one time in three,
+  a passenger; ten on a bus) are drawn each time the water over it deepens,
+  for what the deeper water adds (`FloodHazard.InVehicle`: nothing under
+  0.3 m, where a car starts to float, a bus 0.2 m later; 2 % drowned and a
+  tenth hurt at 0.6 m, a tenth drowned and a fifth hurt at 1.2 m, a quarter
+  drowned from 2 m); they count with the flood (`FloodPeopleSystem.CaughtInVehicles`:
+  the flood's toll and the "Caught in the flood" notice) and the hurt are
+  the flood's emergencies (`EmergencyCause.Disaster`).
+- **Police and a notice.** A crash with someone hurt calls the police
+  through the services' dispatch (`PoliceDepartment.Report`: a minor
+  incident, a serious one for a bad or deadly crash); the ambulances come
+  for the hurt. A bad or deadly crash puts out a notice ("Serious road
+  crash", "Fatal road crash", the camera to it), at most one an hour in
+  each square kilometre (`RoadIncidentLog.NoticeDue`, saved).
+- **The health service's accidents split.** `HealthRules.TotalAccidentPpm`
+  (90 a million people a day) is the road's (`RoadAccidentPpm`, 11: some
+  4 000 hurt a million a year, rounded, which the traffic's crashes now
+  draw: about 2 per million vehicle-km, a quarter hurting someone, at
+  some 30 km a person a day) and the rest (`AccidentPpm`, 79: falls, at
+  work, at home, sport), which the health service still draws itself, so
+  road crashes are not counted twice.
+- **Drawn** (`Presentation/Traffic/TrafficPresenter.Wrecks.cs`): a crashed
+  vehicle stands skewed across its lane (12 to 28 degrees, its side by its
+  id), and every stopped one flashes amber hazard lights at its corners
+  twice a second.
+- **Saving**: `traffic.incidents` (see SAVES.md), after the traffic; on a
+  road edit the incidents of the vehicles put back on the new lanes go on.
+- **Not yet:** a bus's own riders (ten residents stand in); crashes in the
+  summed flows beyond the municipality; a crashed car's model damaged.
 
 ## Drought (issue #351)
 
@@ -813,7 +923,8 @@ layer each hour stepped (and after a load at the first step):
 - **Roads**: traffic slows as on snow (`VolcanicAsh.RoadSpeedLossPermille`,
   the larger of snow's and ash's counting, `VolcanoSession.AshSpeedLossPermilleOf`):
   a tenth from 0.5 mm, half at 10 mm (skidding, the markings hidden), seven
-  tenths from 50 mm.
+  tenths from 50 mm; and the speed it takes makes crashes likelier ("Road
+  incidents": six times at half the speed lost).
 - **Fields**: a crop in the ground loses condition for each hour ash lies
   on it (`VolcanicAsh.CropLossPermillePerHour`, `FarmFields.Spoil`): nothing
   under 1 mm, 1.5 ‰ an hour a millimetre more, lost at once under 100 mm.
@@ -843,8 +954,7 @@ every 35 m (none where lava set on it); a line a storm brought down
 on the ground and its poles fallen across the line, until it is mended.
 
 **Still to do:** pyroclastic flows and lahars (the deadly part of big
-eruptions); skidding on ash as road accidents (traffic has no accident
-hook yet); lava
+eruptions); lava
 visibly molten (the presentation shows only the risen ground); the road
 rebuilt at the level of the new ground (it keeps its own);
 a volcano monitoring station as a warning facility of its own (the

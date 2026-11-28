@@ -55,11 +55,20 @@ namespace OpenSkylines.Core.Terrain.Layers
         /// <summary>The transitional surfaces' slope, up from the sides of the strip and the approach to the inner horizontal.</summary>
         public readonly float TransitionalSlope;
 
+        /// <summary>
+        /// The outer horizontal surface (issue #573; ICAO Doc 9137 part 6): its
+        /// height and its radius from the runway, beyond the conical surface's
+        /// top. A radius of 0 has none.
+        /// </summary>
+        public readonly float OuterHorizontalHeight, OuterHorizontalRadius;
+
         public ObstacleSurfaces(
             float stripHalfWidth, float stripEnd, float innerHorizontalHeight, float innerHorizontalRadius, float conicalSlope, float conicalHeight,
             float approachHalfWidth, float approachDivergence, float approachLength, float approachFirstLength, float approachFirstSlope,
-            float approachSecondSlope, float approachLevelHeight, float transitionalSlope)
+            float approachSecondSlope, float approachLevelHeight, float transitionalSlope, float outerHorizontalHeight = 0f, float outerHorizontalRadius = 0f)
         {
+            OuterHorizontalHeight = outerHorizontalHeight;
+            OuterHorizontalRadius = Math.Max(0f, outerHorizontalRadius);
             StripHalfWidth = stripHalfWidth;
             StripEnd = stripEnd;
             InnerHorizontalHeight = innerHorizontalHeight;
@@ -77,9 +86,12 @@ namespace OpenSkylines.Core.Terrain.Layers
         }
 
         /// <summary>How far from the runway's centre line any of these surfaces reaches (the approach's outer corners).</summary>
-        public float Reach => Math.Max(
-            InnerHorizontalRadius + (ConicalSlope > 0f ? ConicalHeight / ConicalSlope : 0f),
+        public float Reach => Math.Max(Math.Max(
+            ConicalEnd, OuterHorizontalRadius),
             (float)Math.Sqrt(Sq(StripEnd + ApproachLength) + Sq(ApproachHalfWidth + ApproachDivergence * ApproachLength)));
+
+        /// <summary>How far from the runway the conical surface ends (the inner horizontal's radius with no conical surface).</summary>
+        public float ConicalEnd => InnerHorizontalRadius + (ConicalSlope > 0f ? ConicalHeight / ConicalSlope : 0f);
 
         /// <summary>Height of the approach surface a distance out from its inner edge, above the aerodrome.</summary>
         public float ApproachHeight(float s)
@@ -97,13 +109,16 @@ namespace OpenSkylines.Core.Terrain.Layers
             // approach from an 80 m edge widening 10 % a side at 4 % for 2.5 km, transitional 20 %.
             AerodromeClass.Airfield => new ObstacleSurfaces(40f, 60f, 45f, 2500f, 0.05f, 55f, 40f, 0.10f, 2500f, 2500f, 0.04f, 0.04f, 150f, 0.20f),
             // Code 3, non-precision: strip 280 m, inner horizontal out to 4 km, conical to 75 m, approach 3.33 % for 3 km then 2.5 %
-            // up to 150 m, 15 km long, widening 15 % a side; transitional 14.3 %.
-            AerodromeClass.Regional => new ObstacleSurfaces(140f, 60f, 45f, 4000f, 0.05f, 75f, 140f, 0.15f, 15000f, 3000f, 0.0333f, 0.025f, 150f, 0.143f),
-            // A helipad (#425): an 11 m pad each way, no inner horizontal or conical surface, approach and departure from
-            // the pad's 22 m edge widening 15 % a side at 12.5 % for 1 km (HelipadSpec.Obstructions), transitional 50 %.
-            AerodromeClass.Heliport => new ObstacleSurfaces(11f, 11f, 0f, 0f, 0f, 0f, 11f, 0.15f, 1000f, 1000f, 0.125f, 0.125f, 500f, 0.5f),
-            // Code 4, precision category I: as code 3 with a 300 m inner edge, 2 % for the first 3 km and a 100 m conical surface.
-            _ => new ObstacleSurfaces(140f, 60f, 45f, 4000f, 0.05f, 100f, 150f, 0.15f, 15000f, 3000f, 0.02f, 0.025f, 150f, 0.143f),
+            // up to 150 m, 15 km long, widening 15 % a side; transitional 14.3 %; an outer horizontal surface 150 m up out to 10 km.
+            AerodromeClass.Regional => new ObstacleSurfaces(140f, 60f, 45f, 4000f, 0.05f, 75f, 140f, 0.15f, 15000f, 3000f, 0.0333f, 0.025f, 150f, 0.143f, 150f, 10000f),
+            // A helipad (#425, #573): an 11 m pad each way, approach and departure from the pad's 22 m edge widening 15 % a side
+            // at 12.5 % for 1 km (HelipadSpec.Obstructions), transitional 50 %, and (after ICAO Annex 14 vol. II's surfaces round
+            // an instrument heliport, scaled to a city's pads) an inner horizontal surface 45 m up out to 300 m and a conical
+            // surface rising 5 % for 55 m beyond it.
+            AerodromeClass.Heliport => new ObstacleSurfaces(11f, 11f, 45f, 300f, 0.05f, 55f, 11f, 0.15f, 1000f, 1000f, 0.125f, 0.125f, 500f, 0.5f),
+            // Code 4, precision category I: as code 3 with a 300 m inner edge, 2 % for the first 3 km and a 100 m conical surface;
+            // the outer horizontal surface 150 m up out to 15 km.
+            _ => new ObstacleSurfaces(140f, 60f, 45f, 4000f, 0.05f, 100f, 150f, 0.15f, 15000f, 3000f, 0.02f, 0.025f, 150f, 0.143f, 150f, 15000f),
         };
 
         static float Sq(float v) => v * v;
@@ -166,9 +181,14 @@ namespace OpenSkylines.Core.Terrain.Layers
             {
                 best = Math.Min(best, o.InnerHorizontalHeight);
             }
-            else if (o.ConicalSlope > 0f && d <= o.InnerHorizontalRadius + o.ConicalHeight / o.ConicalSlope)
+            else if (o.ConicalSlope > 0f && d <= o.ConicalEnd)
             {
                 best = Math.Min(best, o.InnerHorizontalHeight + (d - o.InnerHorizontalRadius) * o.ConicalSlope);
+            }
+            else if (d <= o.OuterHorizontalRadius)
+            {
+                // The outer horizontal surface, past the conical surface's top (never below it).
+                best = Math.Min(best, Math.Max(o.OuterHorizontalHeight, o.InnerHorizontalHeight + o.ConicalHeight));
             }
 
             // The approaches, out from both ends, and the transitional surfaces up from their sides.
@@ -536,6 +556,56 @@ namespace OpenSkylines.Core.Terrain.Layers
             return worst;
         }
 
+        /// <summary>
+        /// <see cref="WorstExcessAlong"/> for a structure whose top runs
+        /// straight from point to point (issue #573: a cable car's rope from
+        /// support to support, a monorail's beam with its trains, a
+        /// footbridge): <paramref name="line"/> holds each point (x, z) with
+        /// the world Y of the top there, and every stretch is cut into pieces
+        /// at most <see cref="HeightLimits.LineStep"/> long with the top
+        /// between its ends' tops, so a long span is not held to its higher
+        /// end all the way.
+        /// </summary>
+        public float WorstExcessAlongLine(IReadOnlyList<(float x, float z, float top)> line, float halfWidth,
+            out float limit, out float atX, out float atZ)
+        {
+            limit = float.PositiveInfinity;
+            atX = atZ = 0f;
+            if (IsEmpty || line == null || line.Count == 0) return 0f;
+            var points = new List<(float x, float z)>();
+            var tops = new List<float>();
+            points.Add((line[0].x, line[0].z));
+            tops.Add(line[0].top);
+            for (int k = 1; k < line.Count; k++)
+            {
+                (float x0, float z0, float t0) = line[k - 1];
+                (float x1, float z1, float t1) = line[k];
+                float dx = x1 - x0, dz = z1 - z0;
+                float length = (float)Math.Sqrt(dx * dx + dz * dz);
+                int pieces = Math.Max(1, Math.Min(HeightLimits.MaxLinePieces, (int)Math.Ceiling(length / HeightLimits.LineStep)));
+                for (int p = 1; p <= pieces; p++)
+                {
+                    float f = p / (float)pieces;
+                    points.Add((x0 + dx * f, z0 + dz * f));
+                    tops.Add(t0 + (t1 - t0) * f);
+                }
+            }
+
+            return WorstExcessAlong(points, tops, halfWidth, out limit, out atX, out atZ);
+        }
+
+        /// <summary>
+        /// Why a structure along <paramref name="line"/> (<see cref="WorstExcessAlongLine"/>)
+        /// may not be built under the limits (translated, with the same
+        /// wording and by how much as a building, <see cref="HeightLimits.Refusal"/>),
+        /// or null when it keeps under them.
+        /// </summary>
+        public string RefusalAlongLine(IReadOnlyList<(float x, float z, float top)> line, float halfWidth)
+        {
+            float over = WorstExcessAlongLine(line, halfWidth, out float limit, out float x, out float z);
+            return over <= 0f ? null : HeightLimits.Refusal(limit, limit + over, 0f, SourceAt(x, z));
+        }
+
         // ---- The layers ----------------------------------------------------------------
 
         /// <summary>Rebuilds the layer from the surfaces: every cell their boxes cover gets the lowest of them, the rest no limit.</summary>
@@ -738,6 +808,12 @@ namespace OpenSkylines.Core.Terrain.Layers
 
         /// <summary>How far over a limit a building may reach (rounding), metres.</summary>
         public const float Tolerance = 0.05f;
+
+        /// <summary>Longest piece a line of structure is read in (<see cref="HeightLimitSet.WorstExcessAlongLine"/>), metres.</summary>
+        public const float LineStep = 10f;
+
+        /// <summary>Most pieces one stretch of a line is cut into (a stretch longer than this many steps gets longer pieces).</summary>
+        public const int MaxLinePieces = 1024;
 
         /// <summary>A viewer's eye above the ground at a viewpoint, metres.</summary>
         public const float EyeHeight = 1.6f;

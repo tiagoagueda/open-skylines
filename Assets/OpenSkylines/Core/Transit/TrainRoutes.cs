@@ -54,6 +54,19 @@ namespace OpenSkylines.Core.Transit
         };
 
         /// <summary>
+        /// Whether railway track of one kind may join another's at a junction
+        /// (issue #433): track of the same kind; kinds where some train runs on
+        /// both (<see cref="KindRunsOn"/> either way: main lines and high speed,
+        /// rack and the adhesion track it runs on, a ruleset's tram-trains
+        /// through <see cref="RailKindRules.AlsoRunsOn"/>); or an interchange the
+        /// rules allow (<see cref="RailRules.Interchange"/>). Metro track never
+        /// joins commuter or main-line track otherwise: the two systems' running
+        /// tracks are kept apart outside the depots.
+        /// </summary>
+        public static bool TracksJoin(RailKind a, RailKind b) =>
+            a == b || KindRunsOn(a, b) || KindRunsOn(b, a) || RailRules.Current.Interchange(a, b);
+
+        /// <summary>
         /// Whether a train of these gauges fits a track: either gauge matches,
         /// and a gauge changer takes only trains that have two.
         /// </summary>
@@ -86,6 +99,8 @@ namespace OpenSkylines.Core.Transit
         {
             RailKind? train = KindOf(type.Mode);
             if (train == null) return false;
+            // A rack-only locomotive (#427) has no adhesion drive: its train keeps to the rack.
+            if (type.RackOnly && (gaugeChanger || laneRailKind != (byte)(RailKind.Rack + 1))) return false;
             bool kind = gaugeChanger || (laneRailKind > 0 && KindRunsOn(train.Value, (RailKind)(laneRailKind - 1)));
             if (kind && !gaugeChanger && RailRules.Current.PoweredGuideway((RailKind)(laneRailKind - 1)))
             {
@@ -94,6 +109,37 @@ namespace OpenSkylines.Core.Transit
 
             return kind && GaugeFits(gaugeMm, type.SecondGaugeMm, trackGaugeMm, gaugeChanger) &&
                    PowerFits(type.Energy, type.SecondEnergy, wired, thirdRail, gaugeChanger);
+        }
+    }
+
+    /// <summary>
+    /// Rack locomotives pushing their coaches (issue #427), as on the Brienz
+    /// Rothorn, the Schynige Platte and Austria's Schafberg and Schneeberg:
+    /// the locomotive is never coupled above its coaches, so they cannot run
+    /// away down the rack. It stays at the downhill end: on the climb it pushes
+    /// from behind, coming down it leads. Pure rules; the presenter draws the
+    /// train by them. Its speed on the rack is the rack's
+    /// (<see cref="RackSystemRules.RackSpeed"/>, the lane's limit) or the
+    /// locomotive's own top speed, whichever is lower.
+    /// </summary>
+    public static class RackTrains
+    {
+        /// <summary>Rise over the train's length, metres, below which it counts as level: the locomotive keeps its end (stations, sidings).</summary>
+        public const float LevelRise = 0.5f;
+
+        /// <summary>
+        /// Whether a pushing train's locomotive is at its front, going this way:
+        /// at the front when the front is the lower end (descending), at the back
+        /// when it climbs; on the level where it was (<paramref name="wasAtFront"/>).
+        /// A train whose locomotive does not push always has it at the front.
+        /// </summary>
+        public static bool LocoAtFront(bool pushesUphill, float frontHeight, float backHeight, bool wasAtFront)
+        {
+            if (!pushesUphill) return true;
+            float rise = frontHeight - backHeight;
+            if (rise > LevelRise) return false;
+            if (rise < -LevelRise) return true;
+            return wasAtFront;
         }
     }
 }

@@ -134,7 +134,7 @@ namespace OpenSkylines.UI
             m_Root = Ui.CreateDocument(gameObject);
             Build();
             ToolCoordinator.GameUiShowsToolbar = true;
-            ToolCoordinator.PointerOverUi = screen => Ui.IsPointerOver(m_Root, screen);
+            ToolCoordinator.PointerOverUi = screen => Ui.IsPointerOver(m_Root, screen) || HudLayout.IsPointerOverModal(screen);
             GameFlow.AskBeforeLeaving = AskToSave;
             HudRegistry.Changed += MarkToolbarDirty;
             Translations.Changed += Rebuild;
@@ -306,6 +306,15 @@ namespace OpenSkylines.UI
                 Slope("road.slope.adapt", "Constant slope, adapt the terrain (G)", IconKind.RoadAdaptTerrain, RoadVerticalMode.ConstantSlopeGraded, 201);
                 Slope("road.slope.elevated", "Constant slope, elevated where high (G)", IconKind.RoadElevated, RoadVerticalMode.ConstantSlopeElevated, 202);
                 Slope("road.slope.tunnel", "Constant slope, elevated where high, tunnel where deep (G)", IconKind.RoadTunnel, RoadVerticalMode.ConstantSlopeTunnel, 203);
+
+                // Cuttings and embankments on retaining walls instead of slopes (#571): a switch beside the slopes.
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.slope.walls", Group = "Roads", Row = "vertical", Order = 204, LucideIcon = "brick-wall",
+                    Name = "Retaining walls instead of slopes: the road takes only its own width, at the walls' price",
+                    IsSelected = () => RoadTool.Walls,
+                    Select = () => RoadTool.Walls = !RoadTool.Walls,
+                });
 
                 // Bridges of elevated roads: a pictogram per type. B cycles it while drawing.
                 void Bridge(string id, [Localised] string name, string icon, Core.Roads.Bridges.BridgeStyle style, int order) => HudRegistry.Register(new HudMenuOption
@@ -686,6 +695,7 @@ namespace OpenSkylines.UI
             ResourceAmountsOverlay.Register(); // what is left of each natural resource (#121)
             WaterPollutionOverlay.Register();
             FloodDepthOverlay.Register(); // flood water on the ground: river, coastal, rain, dam breaks (#123)
+            RiverFlowOverlay.Register();  // rivers by their flow now, and the dams (#581)
             GreenCoverOverlay.Register();
             HeatIslandOverlay.Register(); // degrees warmer than the country (#116)
             FireRiskOverlay.Register(); // fire spread risk and wildfires (#125, #347)
@@ -1390,7 +1400,7 @@ namespace OpenSkylines.UI
             panel.Add(Ui.Button("Quit to the main menu", GameFlow.AskThenReturnToMenu, "os-menu-item"));
             panel.Add(Ui.Button("Quit the game", GameFlow.AskThenQuit, "os-menu-item", "os-quiet"));
             m_PauseMenu.Add(panel);
-            m_Root.Add(m_PauseMenu);
+            HudLayout.ModalRoot(gameObject).Add(m_PauseMenu);   // over every window's document (#454)
         }
 
         void ShowSettings()
@@ -1653,7 +1663,7 @@ namespace OpenSkylines.UI
                 {
                     if (!m_OverlayPopup.ClassListContains("os-hidden")) m_OverlayPopup.SetShown(false);
                     else if (m_OpenMenu != null && m_PauseMenu == null) SetOpenMenu(null);
-                    else SetPauseMenu(m_PauseMenu == null);
+                    else if (m_PauseMenu != null || !HudLayout.CloseNewest()) SetPauseMenu(m_PauseMenu == null);   // a frame in a slot closes first (#455)
                 }
 
                 if (keyboard.f10Key.wasPressedThisFrame)

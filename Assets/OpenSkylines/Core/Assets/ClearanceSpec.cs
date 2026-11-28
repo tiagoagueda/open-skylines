@@ -61,6 +61,8 @@ namespace OpenSkylines.Core.Assets
     /// deck_x = 0.0
     /// deck_depth_m = 8.0        # underside to the top of the deck (and what stands on it)
     /// </code>
+    /// A deck that curves (a viaduct) gives its points as [x, z, underside_m] in
+    /// its own order (issue #591), and deck_x is unused.
     /// </summary>
     public sealed class ClearanceSpec
     {
@@ -74,6 +76,9 @@ namespace OpenSkylines.Core.Assets
 
         public readonly List<(double X, double Z, double HalfX, double HalfZ, double Top)> Solids = new List<(double, double, double, double, double)>();
         public readonly List<(double Z, double Underside)> Deck = new List<(double, double)>();
+
+        /// <summary>The x of each deck point when the deck curves (points given as [x, z, underside]); empty when it runs along <see cref="DeckX"/>.</summary>
+        public readonly List<double> DeckXs = new List<double>();
         public double DeckHalfWidthM = 6.0;
         public double DeckX;
         public double DeckDepthM = 3.0;
@@ -100,11 +105,19 @@ namespace OpenSkylines.Core.Assets
 
                         break;
                     case "deck":
-                        foreach (List<object> point in Lists(id, kv, 2, MaxDeckPoints))
+                        // [z, underside] along deck_x, z in order; or [x, z, underside] along a curving deck (#591: a viaduct), in the deck's order.
+                        bool curved = kv.Value is List<object> first && first.Count > 0 && first[0] is List<object> p0 && p0.Count == 3;
+                        foreach (List<object> point in Lists(id, kv, curved ? 3 : 2, MaxDeckPoints))
                         {
-                            double z = N(point[0]);
-                            if (s.Deck.Count > 0 && z <= s.Deck[s.Deck.Count - 1].Z) throw new ModException($"{id}: [clearance] deck points must run along z in order");
-                            s.Deck.Add((z, N(point[1])));
+                            double px = curved ? N(point[0]) : 0, z = N(point[curved ? 1 : 0]);
+                            if (!curved && s.Deck.Count > 0 && z <= s.Deck[s.Deck.Count - 1].Z) throw new ModException($"{id}: [clearance] deck points must run along z in order");
+                            if (curved && s.Deck.Count > 0 && Math.Abs(px - s.DeckXs[s.DeckXs.Count - 1]) + Math.Abs(z - s.Deck[s.Deck.Count - 1].Z) < 0.01)
+                            {
+                                throw new ModException($"{id}: [clearance] deck points must not repeat");
+                            }
+
+                            if (curved) s.DeckXs.Add(px);
+                            s.Deck.Add((z, N(point[curved ? 2 : 1])));
                         }
 
                         break;
@@ -162,7 +175,17 @@ namespace OpenSkylines.Core.Assets
 
             if (HasDeck)
             {
-                w.Set("deck", Deck.ConvertAll(p => (p.Z, p.Underside)));
+                if (DeckXs.Count == Deck.Count)
+                {
+                    var points = new List<(double, double, double)>(Deck.Count);
+                    for (int i = 0; i < Deck.Count; i++) points.Add((DeckXs[i], Deck[i].Z, Deck[i].Underside));
+                    w.Set("deck", points);
+                }
+                else
+                {
+                    w.Set("deck", Deck.ConvertAll(p => (p.Z, p.Underside)));
+                }
+
                 w.Set("deck_half_width_m", DeckHalfWidthM);
                 w.Set("deck_x", DeckX);
                 w.Set("deck_depth_m", DeckDepthM);
@@ -195,12 +218,15 @@ namespace OpenSkylines.Core.Assets
             {
                 (double z0, double u0) = Deck[i - 1];
                 (double z1, double u1) = Deck[i];
-                int pieces = Math.Max(1, Math.Min(4096, (int)Math.Ceiling((z1 - z0) / PieceLength)));
+                bool curved = DeckXs.Count == Deck.Count;
+                double x0 = curved ? DeckXs[i - 1] : DeckX, x1 = curved ? DeckXs[i] : DeckX;
+                double run = Math.Sqrt((x1 - x0) * (x1 - x0) + (z1 - z0) * (z1 - z0));
+                int pieces = Math.Max(1, Math.Min(4096, (int)Math.Ceiling(run / PieceLength)));
                 for (int p = 0; p < pieces; p++)
                 {
                     double t0 = p / (double)pieces, t1 = (p + 1) / (double)pieces;
-                    (float ax, float az) = World(DeckX, z0 + (z1 - z0) * t0);
-                    (float bx, float bz) = World(DeckX, z0 + (z1 - z0) * t1);
+                    (float ax, float az) = World(x0 + (x1 - x0) * t0, z0 + (z1 - z0) * t0);
+                    (float bx, float bz) = World(x0 + (x1 - x0) * t1, z0 + (z1 - z0) * t1);
                     double under = Math.Min(u0 + (u1 - u0) * t0, u0 + (u1 - u0) * t1);
                     double over = Math.Max(u0 + (u1 - u0) * t0, u0 + (u1 - u0) * t1) + DeckDepthM;
                     deck.Add(new ClearanceDeckPiece(ax, az, bx, bz, (float)DeckHalfWidthM, baseY + (float)under, baseY + (float)over));

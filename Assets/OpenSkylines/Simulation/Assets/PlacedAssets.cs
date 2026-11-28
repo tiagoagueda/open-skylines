@@ -95,17 +95,46 @@ namespace OpenSkylines.Simulation.Assets
             using NativeArray<Entity> entities = q.ToEntityArray(Allocator.Temp);
             using NativeArray<PlacedAsset> all = q.ToComponentDataArray<PlacedAsset>(Allocator.Temp);
             int removed = 0;
+            var ids = new HashSet<int>();
             for (int i = 0; i < all.Length; i++)
             {
                 if (math.distancesq(all[i].Position, centre) <= radius * radius)
                 {
+                    ids.Add(all[i].Id);
                     em.DestroyEntity(entities[i]);
                     removed++;
                 }
             }
 
+            // A structure's decks go with it (issue #591), as a demolished road or railway.
+            Simulation.Roads.RoadNetworkEditor.RemoveLandmarkDecks(em, ids);
             if (removed > 0) Bump(em);
             return removed;
+        }
+
+        /// <summary>
+        /// Moves one placed asset (issue #591) to a new position and heading,
+        /// snapped as when placed; false when there is none with that id. Its
+        /// decks are the caller's to rebuild.
+        /// </summary>
+        public static bool Move(EntityManager em, int id, float2 position, float yaw, out PlacedAsset moved)
+        {
+            moved = default;
+            using EntityQuery q = em.CreateEntityQuery(typeof(PlacedAsset));
+            using NativeArray<Entity> entities = q.ToEntityArray(Allocator.Temp);
+            for (int i = 0; i < entities.Length; i++)
+            {
+                PlacedAsset a = em.GetComponentData<PlacedAsset>(entities[i]);
+                if (a.Id != id) continue;
+                a.Position = Snap(position);
+                a.Yaw = SnapYaw(yaw);
+                em.SetComponentData(entities[i], a);
+                moved = a;
+                Bump(em);
+                return true;
+            }
+
+            return false;
         }
 
         /// <summary>Removes every placed asset; returns how many.</summary>
@@ -113,6 +142,13 @@ namespace OpenSkylines.Simulation.Assets
         {
             using EntityQuery q = em.CreateEntityQuery(typeof(PlacedAsset));
             int n = q.CalculateEntityCount();
+            using (NativeArray<PlacedAsset> all = q.ToComponentDataArray<PlacedAsset>(Allocator.Temp))
+            {
+                var ids = new HashSet<int>();
+                for (int i = 0; i < all.Length; i++) ids.Add(all[i].Id);
+                Simulation.Roads.RoadNetworkEditor.RemoveLandmarkDecks(em, ids); // issue #591
+            }
+
             em.DestroyEntity(q);
             if (n > 0) Bump(em);
             return n;

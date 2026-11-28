@@ -199,6 +199,38 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
+            return HeightRefusal(type, bottom, top);
+        }
+
+        /// <summary>A station's size where its type has no model, metres: across, and its height (the length is the car's and a little).</summary>
+        const float StandInStationWidth = 8f, StandInStationHeight = 6f;
+
+        /// <summary>
+        /// Why the stations of a line from <paramref name="bottom"/> to
+        /// <paramref name="top"/> may not stand under the height limits (issue
+        /// #573), with the wording the service tool gives a building, or null:
+        /// each round its berth (a car's length in from the end, as
+        /// <c>FunicularView</c> draws it), to its model's size. The track lies
+        /// on the ground, as a road on the ground does, and is not checked.
+        /// </summary>
+        public static string HeightRefusal(FunicularType type, float3 bottom, float3 top)
+        {
+            if (type == null || !MapSession.HasMap || MapSession.Current.HeightLimits.IsEmpty) return null;
+            float2 d = top.xz - bottom.xz;
+            float2 up = math.lengthsq(d) > 1e-4f ? math.normalize(d) : new float2(0f, 1f);
+            Core.Assets.AssetDefinition model = Core.Assets.AssetCatalog.Current?.Find(type.StationAsset ?? string.Empty)?.Definition;
+            bool sized = model != null && model.WidthMetres > 0 && model.DepthMetres > 0 && model.HeightMetres > 0;
+            var half = sized ? new float2((float)model.WidthMetres, (float)model.DepthMetres) * 0.5f : new float2(StandInStationWidth, type.CarLengthM + 4f) * 0.5f;
+            float height = sized ? (float)model.HeightMetres : StandInStationHeight;
+            foreach ((float3 end, float2 outward) in new[] { (bottom, -up), (top, up) })
+            {
+                var footprint = new Rect2(end.xz - outward * type.CarLengthM, up, half);
+                if (OpenSkylines.Simulation.Roads.OverheadStructures.FootprintHeightLimitRefusal(footprint, height) is string refusal)
+                {
+                    return refusal;
+                }
+            }
+
             return null;
         }
 

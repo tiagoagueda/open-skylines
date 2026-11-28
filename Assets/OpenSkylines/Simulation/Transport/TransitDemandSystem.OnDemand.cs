@@ -38,7 +38,8 @@ namespace OpenSkylines.Simulation.Transport
             o.CarParkFactor = onDemand.Rules.CarParkFactor(GameCalendar.YearOf(calendarMs), at.Autonomous);
             float drive = o.CarSeconds > 0f ? o.CarSeconds : ModeChoice.EstimateCarSeconds(o.Metres);
             var types = MobilityCatalog.Types;
-            ride = onDemand.Mobility.QuoteRide(o.Metres, drive, at, onDemand.Rules, types, centsPerHour, from.x, from.z);
+            // A robotaxi's service area (#423): only rides starting and ending in it are offered.
+            ride = onDemand.Mobility.QuoteRide(o.Metres, drive, at, onDemand.Rules, types, centsPerHour, from.x, from.z, to.x, to.z);
             if (ride.Ok)
             {
                 o.RideHailAvailable = true;

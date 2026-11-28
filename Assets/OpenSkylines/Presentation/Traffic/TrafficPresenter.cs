@@ -23,7 +23,7 @@ namespace OpenSkylines.Presentation.Traffic
     /// swing as they walk, and cyclists ride on their bicycles (<c>rider-</c>);
     /// boxes stand in while none is loaded. Reads the simulation only.
     /// </summary>
-    public sealed class TrafficPresenter : MonoBehaviour
+    public sealed partial class TrafficPresenter : MonoBehaviour
     {
         const int Batch = 1023;
 
@@ -108,6 +108,7 @@ namespace OpenSkylines.Presentation.Traffic
             m_Cars.Clear();
             m_EventCars.Clear();
             m_People.Clear();
+            MapPushingRuns();
             int hidden = AgentSeenFromWithin();
             bool cull = BeginCulling(sim.Network);
             foreach (int id in sim.Active)
@@ -128,6 +129,7 @@ namespace OpenSkylines.Presentation.Traffic
                 sim.GetDrawPose(agent, out float3 position, out float3 direction); // a queue's distances worked out once a frame (#554)
                 // On the ground, follow it; up on a viaduct or down in a tunnel, the lane's own height.
                 position = OnGround(position);
+                if (agent.IsVehicle && sim.IsStoppedByIncident(agent)) direction = Wrecked(sim, agent, position, direction); // TrafficPresenter.Wrecks.cs (#580)
                 var heading = Quaternion.LookRotation(new Vector3(direction.x, 0f, direction.z).normalized + new Vector3(0f, 0f, 1e-4f));
                 if (agent.IsVehicle)
                 {
@@ -136,7 +138,8 @@ namespace OpenSkylines.Presentation.Traffic
                     if (agent.Profile.Cars > 1)
                     {
                         TrafficAgent train = agent;
-                        if (DrawConsist(agent.Profile, agent.Id, back =>
+                        long pushKey = m_PushingRuns.TryGetValue(agent.Id, out long runKey) ? runKey : (1L << 40) + agent.Id;
+                        if (DrawConsist(agent.Profile, pushKey, back =>
                         {
                             sim.GetDrawPoseBehind(train, back, out float3 p, out float3 dir);
                             return (OnGround(p), dir);
@@ -165,6 +168,7 @@ namespace OpenSkylines.Presentation.Traffic
             (m_Odometers, m_OdometersNext) = (m_OdometersNext, m_Odometers);
             m_OdometersNext.Clear();
             DrawStanding(sim);
+            DrawHazardLights();
 
             Draw(m_Cars, CityMaterials.Lit(CarColor));
             Draw(m_EventCars, CityMaterials.Lit(CarEventColor));
@@ -329,7 +333,7 @@ namespace OpenSkylines.Presentation.Traffic
                     sbyte side = DoorSide(sim.Network, line, run, front, path.DirectionAt(d));
                     if (line.Profile.Cars > 1)
                     {
-                        DrawConsist(line.Profile, line.Number * 1000 + i, back =>
+                        DrawConsist(line.Profile, RunKey(line.Number, i), back =>
                         {
                             float b = math.clamp(d - back, 0f, path.Length);
                             return (OnGround(path.PointAt(b)), path.DirectionAt(b));
@@ -410,26 +414,63 @@ namespace OpenSkylines.Presentation.Traffic
             return p;
         }
 
+        /// <summary>How far back a pushing train looks for its slope, metres, so it knows which way it climbs at a short station on the level.</summary>
+        const float PushTrendMetres = 80f;
+
+        /// <summary>The trains (by run) whose pushing locomotive is behind its coaches now (#427, <see cref="DrawConsist"/>).</summary>
+        readonly HashSet<long> m_LocoBehind = new();
+
+        /// <summary>The run each running train of a line with a pushing locomotive is, by its agent: one key whether it runs or stands at a stop.</summary>
+        readonly Dictionary<int, long> m_PushingRuns = new();
+
+        static long RunKey(int line, int run) => ((long)line << 20) + run;
+
+        void MapPushingRuns()
+        {
+            m_PushingRuns.Clear();
+            Simulation.Transport.BusService buses = World.DefaultGameObjectInjectionWorld?.GetExistingSystemManaged<Simulation.Transport.TransportSystem>()?.Buses;
+            if (buses == null) return;
+            foreach (Simulation.Transport.BusService.Line line in buses.Lines)
+            {
+                if (line.Profile == null || line.Profile.EndCars != 1 || line.Profile.AssetKey == null ||
+                    AssetCatalog.Current.Find(line.Profile.AssetKey) is not CatalogAsset lead || !lead.Definition.Spec.PushesUphill) continue;
+                for (int i = 0; i < line.Runs.Count; i++)
+                {
+                    if (line.Runs[i].Agent >= 0) m_PushingRuns[line.Runs[i].Agent] = RunKey(line.Number, i);
+                }
+            }
+        }
+
         /// <summary>
         /// A train: each car a model, one after another back along the way the
         /// front came (<paramref name="behind"/> gives the point and heading so
         /// far behind the front). The end cars are the end model, the last one
         /// turned round when the train has a cab at each end; those between are
-        /// the middle model. False when the models are not loaded.
+        /// the middle model; a pushing rack locomotive is drawn at the downhill
+        /// end (#427). False when the models are not loaded.
         /// </summary>
-
-        bool DrawConsist(AgentProfile profile, int id, System.Func<float, (float3 at, float3 dir)> behind, in ModelPose pose)
+        bool DrawConsist(AgentProfile profile, long pushKey, System.Func<float, (float3 at, float3 dir)> behind, in ModelPose pose)
         {
-            if (profile.AssetKey == null || AssetCatalog.Current.Find(profile.AssetKey) == null) return false;
+            if (profile.AssetKey == null || AssetCatalog.Current.Find(profile.AssetKey) is not CatalogAsset lead) return false;
             float car = profile.Length / profile.Cars;
             string middle = profile.MiddleAssetKey ?? profile.AssetKey;
             // Coupled units (#209): each unit has its own end cars, the back one turned round.
             int unitCars = Core.Transit.TransitVehicleCatalog.CarsPerUnit(profile.AssetKey, profile.Cars);
+            // A rack locomotive that pushes (#427) stays at the downhill end: behind its coaches on the climb.
+            bool locoBehind = false;
+            if (profile.EndCars == 1 && lead.Definition.Spec.PushesUphill)
+            {
+                float front = behind(0f).at.y, back = behind(math.max(profile.Length, PushTrendMetres)).at.y;
+                locoBehind = !Core.Transit.RackTrains.LocoAtFront(true, front, back, !m_LocoBehind.Contains(pushKey));
+                if (locoBehind) m_LocoBehind.Add(pushKey);
+                else m_LocoBehind.Remove(pushKey);
+            }
+
             for (int k = 0; k < profile.Cars; k++)
             {
                 int inUnit = k % unitCars;
                 bool reversed = profile.EndCars >= 2 && inUnit == unitCars - 1;
-                bool end = inUnit == 0 || reversed;
+                bool end = locoBehind ? inUnit == unitCars - 1 : inUnit == 0 || reversed;
                 string key = end ? profile.AssetKey : middle;
                 if (AssetCatalog.Current.Find(key) is not CatalogAsset model) return false;
                 // Each car drawn front at its own front; a turned-round car's front is the back of the train.

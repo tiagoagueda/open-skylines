@@ -137,6 +137,18 @@ namespace OpenSkylines.UI
                 return Height(args.Length > 1 ? args[1] : null);
             }
 
+            // Retaining walls instead of slopes (#571).
+            if (word == "walls")
+            {
+                string arg = args.Length > 1 ? args[1].ToLowerInvariant() : null;
+                if (arg == "on" || arg == "yes") RoadTool.Walls = true;
+                else if (arg == "off" || arg == "no") RoadTool.Walls = false;
+                else if (arg != null) return Translations.T("Usage: road walls [on|off]");
+                return RoadTool.Walls
+                    ? Translations.T("New roads hold their cuttings and embankments with retaining walls.")
+                    : Translations.T("New roads have sloped cuttings and embankments.");
+            }
+
             if (word == "services")
             {
                 return Services(args.Length > 1 ? args[1].ToLowerInvariant() : null);

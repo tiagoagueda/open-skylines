@@ -805,7 +805,8 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             Entity line = FindLine(em, p, radius);
-            if (line == Entity.Null)
+            // A landmark's pipe or cable bridge (#591) goes only with the landmark.
+            if (line == Entity.Null || em.HasComponent<Roads.LandmarkUtilityRun>(line))
             {
                 return null;
             }
@@ -816,6 +817,68 @@ namespace OpenSkylines.Simulation.Utilities
             RemoveIfOrphan(em, l.B);
             Bump(em);
             return l.Type.ToString();
+        }
+
+        /// <summary>
+        /// A placed landmark's pipe or cable bridge (issue #591): a line of
+        /// <paramref name="kind"/> and <paramref name="rating"/> (the catalogue's
+        /// buried type for it, as under a road) through the points, each end that
+        /// joins taking a point of its network (and voltage) within the snap radius,
+        /// the rest new joints. Its lines are marked <see cref="Roads.LandmarkUtilityRun"/>,
+        /// free (the landmark is the structure). Returns the lines made; 0 when the
+        /// catalogue has no such line.
+        /// </summary>
+        public static int BuildCarriedRun(EntityManager em, UtilityKind kind, ushort rating, List<(double X, double Y, double Z)> points,
+            bool joinStart, bool joinEnd, int assetId, byte deck)
+        {
+            LineType type = UtilityCatalog.ForModule(kind, rating);
+            if (type == null || points == null || points.Count < 2) return 0;
+            GetOrCreateNetworks(em);
+            var ends = new Entity[points.Count];
+            for (int i = 0; i < points.Count; i++)
+            {
+                var p = new float3((float)points[i].X, (float)points[i].Y, (float)points[i].Z);
+                bool joins = (i == 0 && joinStart) || (i == points.Count - 1 && joinEnd);
+                ends[i] = joins ? FindPoint(em, p, type.Kind, type.Rating, SnapRadius) : Entity.Null;
+                if (ends[i] == Entity.Null || (i > 0 && ends[i] == ends[i - 1])) ends[i] = CreatePoint(em, p, type.Kind, type.Rating, Entity.Null, 0);
+            }
+
+            int made = 0;
+            for (int i = 1; i < ends.Length; i++)
+            {
+                float3 a = em.GetComponentData<UtilityPoint>(ends[i - 1]).Position, b = em.GetComponentData<UtilityPoint>(ends[i]).Position;
+                Entity line = em.CreateEntity(typeof(UtilityLine));
+                PersistentIds.Assign(em, line);
+                em.SetComponentData(line, new UtilityLine { A = ends[i - 1], B = ends[i], Type = new FixedString64Bytes(type.Id), Length = math.distance(a.xz, b.xz) });
+                em.AddComponentData(line, new Roads.LandmarkUtilityRun { AssetId = assetId, Deck = deck });
+                made++;
+            }
+
+            Bump(em);
+            return made;
+        }
+
+        /// <summary>Removes the pipe and cable bridges of the placed assets named (issue #591), and the joints left with nothing. Returns the lines removed.</summary>
+        public static int RemoveCarriedRuns(EntityManager em, ICollection<int> assetIds)
+        {
+            using var query = em.CreateEntityQuery(ComponentType.ReadOnly<UtilityLine>(), ComponentType.ReadOnly<Roads.LandmarkUtilityRun>());
+            if (query.IsEmpty) return 0;
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            var orphans = new List<Entity>();
+            int removed = 0;
+            foreach (Entity line in entities)
+            {
+                if (!assetIds.Contains(em.GetComponentData<Roads.LandmarkUtilityRun>(line).AssetId)) continue;
+                UtilityLine l = em.GetComponentData<UtilityLine>(line);
+                orphans.Add(l.A);
+                orphans.Add(l.B);
+                em.DestroyEntity(line);
+                removed++;
+            }
+
+            foreach (Entity point in orphans) RemoveIfOrphan(em, point);
+            if (removed > 0) Bump(em);
+            return removed;
         }
 
         static void RemoveLinesAt(EntityManager em, Entity point)

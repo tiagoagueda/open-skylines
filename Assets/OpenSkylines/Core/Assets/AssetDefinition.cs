@@ -244,6 +244,9 @@ namespace OpenSkylines.Core.Assets
         /// <summary>A structure's solid parts and deck, what may stand under it and what passes over it ([clearance], issue #571); null: its whole footprint is solid.</summary>
         public ClearanceSpec Clearance;
 
+        /// <summary>The decks a structure carries by itself ([deck-*], issue #591): roads, railways and paths placed into their networks with it; empty for none.</summary>
+        public List<StructureDeck> Decks = new List<StructureDeck>();
+
         /// <summary>When the real thing first existed (a model's launch, a building's opening): <c>available</c>; null when not given.</summary>
         public AssetDate? Available;
 
@@ -473,6 +476,7 @@ namespace OpenSkylines.Core.Assets
             Port?.Write(w);
             Helipad?.Write(w);
             Clearance?.Write(w);
+            foreach (StructureDeck deck in Decks) deck.Write(w);
             Movable?.Write(w);
             Attraction?.Write(w);
             Commerce?.Write(w);
@@ -694,6 +698,7 @@ namespace OpenSkylines.Core.Assets
             a.Port = vehicle ? null : OpenSkylines.Core.Transport.PortSpec.Read(a.Id, t, a.WidthMetres);
             a.Helipad = vehicle ? null : HelipadSpec.Read(a.Id, t);
             a.Clearance = vehicle ? null : ClearanceSpec.Read(a.Id, t);
+            a.Decks = vehicle ? new List<StructureDeck>() : StructureDeck.ReadAll(a.Id, t);
 
             // Vehicles stand on the ground (or float, or fly): nothing of them is underground.
             Dictionary<string, object> under = Table(a.Id, t, "underground");

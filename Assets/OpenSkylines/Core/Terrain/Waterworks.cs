@@ -149,11 +149,30 @@ namespace OpenSkylines.Core.Terrain
 
         public bool Breached => !float.IsNaN(BreachAlong);
 
+        /// <summary>
+        /// A retaining wall built with a road or a building pad (issue #571):
+        /// the top and the foot at each point of its line, metres (null: one
+        /// <see cref="TopY"/> and <see cref="FootY"/> for the whole wall).
+        /// </summary>
+        public float[] Tops, Feet;
+
+        /// <summary>A developer's wall, built with a building's pad: the city neither paid for it nor keeps it.</summary>
+        public bool Private;
+
+        /// <summary>The road segment (its persistent id) whose cutting or embankment this wall holds (issue #571); 0 for none. It comes down with the road.</summary>
+        public ulong RoadId;
+
+        /// <summary>The top at point <paramref name="k"/> of the line.</summary>
+        public float TopAt(int k) => Tops != null && k >= 0 && k < Tops.Length ? Tops[k] : TopY;
+
+        /// <summary>The foot at point <paramref name="k"/> of the line (NaN: the ground).</summary>
+        public float FootAt(int k) => Feet != null && k >= 0 && k < Feet.Length ? Feet[k] : FootY;
+
         /// <summary>Flood walls, levees and quays hold water back; retaining walls hold ground.</summary>
         public bool HoldsWater => Kind == WallKind.FloodWall || Kind == WallKind.Levee || Kind == WallKind.Quay;
 
-        /// <summary>Upkeep, cents a month.</summary>
-        public long UpkeepCentsPerMonth => CostCents * WaterworksDesign.UpkeepPermillePerYear / 12_000;
+        /// <summary>Upkeep, cents a month (none for a developer's wall).</summary>
+        public long UpkeepCentsPerMonth => Private ? 0 : CostCents * WaterworksDesign.UpkeepPermillePerYear / 12_000;
 
         /// <summary>A quay: water in front of it at a tide (metres above or below mean sea level; 0 where there is none), metres.</summary>
         public float DepthAt(float tideOffset) => Kind == WallKind.Quay ? WaterY + tideOffset - FootY : 0f;
@@ -231,6 +250,13 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>The highest boat above the water it carries (bridges over it, issue #35), metres; NaN while nothing is known to cross it.</summary>
         public float MaxAirDraughtM = float.NaN;
+
+        /// <summary>
+        /// Storm water the drains let into it at the last drainage solve, m³/s
+        /// (drainage and storm channels, issue #571); carried to its last point
+        /// and into the river there. Worked out each solve, not saved.
+        /// </summary>
+        public double StormM3s;
 
         /// <summary>Its waterway class (CEMT, 0 for small craft only) from <see cref="MaxBeamM"/> and <see cref="MaxDraughtM"/>.</summary>
         public int WaterwayClass => WaterworksDesign.CemtClass(MaxBeamM, MaxDraughtM);
@@ -323,6 +349,9 @@ namespace OpenSkylines.Core.Terrain
         public DigClass Ground;
         public int Bollards;
 
+        /// <summary>A wall along a road or a pad (issue #571, <see cref="Waterworks.PlanStepWalls"/>): top and foot at each point; null for one of each.</summary>
+        public float[] Tops, Feet;
+
         /// <summary>Earth dug, filled and dredged, cubic metres.</summary>
         public double CutM3, FillM3, DredgeM3;
 
@@ -414,6 +443,12 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>Clearance a boat keeps from each bank; the widest lock chamber, metres.</summary>
         public const float BankClearanceM = 1f, LockChamberWidthM = 25f;
+
+        /// <summary>Canals and the rivers (issue #571): a lock chamber's water surface, m², and lockings a day; what a canal loses, mm a day over its water.</summary>
+        public const double LockChamberM2 = 1_500d, LockingsPerDay = 12d, CanalLossMmPerDay = 10d;
+
+        /// <summary>How fast water runs along a mill race, an irrigation canal and a drainage or storm channel at its least cross-section, m/s.</summary>
+        public const double MillRaceSpeedMps = 0.5d, IrrigationSpeedMps = 0.3d, StormChannelSpeedMps = 1d;
 
         /// <summary>Upkeep a year, thousandths of the building cost.</summary>
         public const long UpkeepPermillePerYear = 10;
@@ -514,13 +549,18 @@ namespace OpenSkylines.Core.Terrain
     /// </summary>
     public sealed class Waterworks
     {
-        const byte FormatVersion = 1;
+        // 2: walls along roads and pads (#571): their tops and feet at each point, and developers' walls.
+        // 3: the road each wall holds (#571) and the roads built with walls.
+        const byte FormatVersion = 3;
 
         readonly List<WaterWall> m_Walls = new List<WaterWall>();
         readonly List<WaterCanal> m_Canals = new List<WaterCanal>();
         readonly List<HighWater> m_HighWaters = new List<HighWater>();
         readonly List<WaterworksEvent> m_Events = new List<WaterworksEvent>();
         int m_NextId = 1, m_NextHighWater = 1;
+
+        // Road segments (persistent ids) built with retaining walls instead of slopes (#571): widened, they get walls again.
+        readonly SortedSet<ulong> m_WalledRoads = new SortedSet<ulong>();
 
         public IReadOnlyList<WaterWall> Walls => m_Walls;
         public IReadOnlyList<WaterCanal> Canals => m_Canals;
@@ -947,7 +987,15 @@ namespace OpenSkylines.Core.Terrain
         /// writes its ground changes and, for one that holds water, its crest
         /// into the play-time water. Returns it.
         /// </summary>
-        public WaterWall BuildWall(WallPlan plan, IPitGround g, long nowMs, bool stateOwned)
+        public WaterWall BuildWall(WallPlan plan, IPitGround g, long nowMs, bool stateOwned) => BuildWall(plan, g, nowMs, stateOwned, false);
+
+        /// <summary>
+        /// As <see cref="BuildWall(WallPlan, IPitGround, long, bool)"/>;
+        /// <paramref name="g"/> may be null for a wall whose ground was
+        /// graded already (a road's or a pad's, #571), and
+        /// <paramref name="privateWall"/> marks a developer's wall.
+        /// </summary>
+        public WaterWall BuildWall(WallPlan plan, IPitGround g, long nowMs, bool stateOwned, bool privateWall)
         {
             if (plan == null || plan.Reason != null) throw new ArgumentException("The wall's plan was refused", nameof(plan));
             var wall = new WaterWall
@@ -971,12 +1019,278 @@ namespace OpenSkylines.Core.Terrain
                 StateOwned = stateOwned,
                 BuiltMs = nowMs,
                 Bollards = plan.Bollards,
+                Tops = plan.Tops,
+                Feet = plan.Feet,
+                Private = privateWall,
             };
 
-            ApplyChanges(g, plan.Changes);
+            if (g != null) ApplyChanges(g, plan.Changes);
             m_Walls.Add(wall);
-            RefreshCrests(g.Water);
+            if (wall.HoldsWater) RefreshCrests(g?.Water);
             return wall;
+        }
+
+        // ------------------------------------------------------------------ walls along roads and pads (#571)
+
+        /// <summary>Most steps a road or pad wall stands instead of a slope, metres (the tallest cantilever wall); beyond, the slope stays.</summary>
+        public static float MaxStepWallM => WaterworksDesign.MaxRetainingHeightM(RetainingType.Cantilever);
+
+        /// <summary>How far outside the road's edge its walls stand, metres: half the wall's thickness.</summary>
+        public const float RoadWallOffsetM = 0.3f;
+
+        /// <summary>
+        /// Retaining walls along a line holding a step between an inner level
+        /// (a road, a building's pad) and the ground outside it (issue #571):
+        /// <paramref name="inner"/> and <paramref name="outer"/> at each point,
+        /// the outer ground on the left of the line when
+        /// <paramref name="outerLeft"/>. Each run of points whose step is at
+        /// least <see cref="WaterworksDesign.MinStepM"/> one way (a cutting:
+        /// the ground outside higher; an embankment: the inner level higher)
+        /// and at most <see cref="MaxStepWallM"/> is one wall, of the cheapest
+        /// type that stands its highest step, priced by the geology under it
+        /// as any retaining wall (the earth itself is the grading's). Only
+        /// cuttings when <paramref name="cutsOnly"/>. In line order.
+        /// </summary>
+        public static List<WallPlan> PlanStepWalls(float[] xs, float[] zs, float[] inner, float[] outer, bool outerLeft, IGroundModel geology,
+            bool free = false, bool cutsOnly = false)
+        {
+            var plans = new List<WallPlan>();
+            if (xs == null || zs == null || inner == null || outer == null) return plans;
+            int n = Math.Min(Math.Min(xs.Length, zs.Length), Math.Min(inner.Length, outer.Length));
+            geology ??= new StandInGround();
+            int start = -1, sign = 0;
+            for (int k = 0; k <= n; k++)
+            {
+                int s = 0;
+                if (k < n)
+                {
+                    float step = outer[k] - inner[k];
+                    if (!float.IsNaN(step) && Math.Abs(step) >= WaterworksDesign.MinStepM && Math.Abs(step) <= MaxStepWallM) s = step > 0 ? 1 : -1;
+                    if (cutsOnly && s < 0) s = 0;
+                }
+
+                if (s != 0 && start < 0)
+                {
+                    start = k;
+                    sign = s;
+                    continue;
+                }
+
+                if (start >= 0 && s != sign)
+                {
+                    if (k - start >= 2)
+                    {
+                        WallPlan plan = StepWall(xs, zs, inner, outer, start, k, sign > 0 ? outerLeft : !outerLeft, geology, free);
+                        if (plan != null) plans.Add(plan);
+                    }
+
+                    start = s != 0 ? k : -1;
+                    sign = s;
+                }
+            }
+
+            return plans;
+        }
+
+        static WallPlan StepWall(float[] xs, float[] zs, float[] inner, float[] outer, int from, int to, bool highLeft, IGroundModel geology, bool free)
+        {
+            int m = to - from;
+            var plan = new WallPlan
+            {
+                Kind = WallKind.Retaining, HighSideLeft = highLeft,
+                Xs = new float[m], Zs = new float[m], Tops = new float[m], Feet = new float[m],
+                TopY = float.MinValue, FootY = float.MaxValue,
+            };
+
+            float sum = 0f;
+            for (int k = 0; k < m; k++)
+            {
+                plan.Xs[k] = xs[from + k];
+                plan.Zs[k] = zs[from + k];
+                float a = inner[from + k], b = outer[from + k];
+                plan.Tops[k] = Math.Max(a, b);
+                plan.Feet[k] = Math.Min(a, b);
+                float h = plan.Tops[k] - plan.Feet[k];
+                plan.MaxHeightM = Math.Max(plan.MaxHeightM, h);
+                plan.TopY = Math.Max(plan.TopY, plan.Tops[k]);
+                plan.FootY = Math.Min(plan.FootY, plan.Feet[k]);
+                sum += h;
+            }
+
+            plan.MeanHeightM = sum / m;
+            plan.LengthM = WorksLine.Length(plan.Xs, plan.Zs);
+            if (plan.LengthM < 1f) return null;
+
+            long best = long.MaxValue;
+            foreach (RetainingType t in new[] { RetainingType.Gravity, RetainingType.Cantilever, RetainingType.SheetPile })
+            {
+                if (plan.MaxHeightM > WaterworksDesign.MaxRetainingHeightM(t)) continue;
+                long c = WaterworksDesign.RetainingCentsPerM(t, plan.MeanHeightM, WaterworksDesign.RetainingEmbedM(t, plan.MeanHeightM));
+                if (c < best)
+                {
+                    best = c;
+                    plan.Type = t;
+                }
+            }
+
+            if (best == long.MaxValue) return null;
+            plan.FoundationDepthM = WaterworksDesign.RetainingEmbedM(plan.Type, plan.MaxHeightM);
+            plan.Ground = DigClass.Soil;
+            foreach ((float x, float z, float _, float _, float _) in WorksLine.Along(plan.Xs, plan.Zs, Math.Max(4f, plan.LengthM / 64f)))
+            {
+                for (float d = 0.5f; d <= Math.Max(0.5f, plan.FoundationDepthM); d += 1f)
+                {
+                    DigClass c = geology.DigClassAt(x, z, d);
+                    if (c > plan.Ground) plan.Ground = c;
+                }
+            }
+
+            // Sheet piles are not driven into hard rock: the next cheapest that stands it.
+            if (plan.Type == RetainingType.SheetPile && plan.Ground == DigClass.HardRock) plan.Type = RetainingType.Cantilever;
+            Price(plan, free);
+            return plan;
+        }
+
+        /// <summary>
+        /// The walls a road holds its cuttings and embankments with instead of
+        /// slopes (issue #571): along each side, <paramref name="halfWidth"/>
+        /// plus <see cref="RoadWallOffsetM"/> from its centre line
+        /// (<paramref name="xs"/>, <paramref name="zs"/> at heights
+        /// <paramref name="ys"/>), between the road and
+        /// <paramref name="groundAt"/> (the ground before grading, at a map
+        /// point) a metre beyond. Left side first.
+        /// </summary>
+        public static List<WallPlan> PlanRoadWalls(float[] xs, float[] zs, float[] ys, float halfWidth, Func<float, float, float> groundAt,
+            IGroundModel geology, bool free = false)
+        {
+            var plans = new List<WallPlan>();
+            if (xs == null || zs == null || ys == null || groundAt == null) return plans;
+            int n = Math.Min(Math.Min(xs.Length, zs.Length), ys.Length);
+            if (n < 2) return plans;
+            float off = halfWidth + RoadWallOffsetM;
+            foreach (float side in new[] { 1f, -1f })
+            {
+                var wx = new float[n];
+                var wz = new float[n];
+                var inner = new float[n];
+                var outer = new float[n];
+                for (int k = 0; k < n; k++)
+                {
+                    int a = Math.Max(0, k - 1), b = Math.Min(n - 1, k + 1);
+                    float dx = xs[b] - xs[a], dz = zs[b] - zs[a];
+                    float len = (float)Math.Sqrt((double)dx * dx + (double)dz * dz);
+                    if (len < 1e-4f)
+                    {
+                        dx = 1f;
+                        dz = 0f;
+                        len = 1f;
+                    }
+
+                    // The left of the line is (-dz, dx).
+                    float nx = -dz / len * side, nz = dx / len * side;
+                    wx[k] = xs[k] + nx * off;
+                    wz[k] = zs[k] + nz * off;
+                    inner[k] = ys[k];
+                    outer[k] = groundAt(wx[k] + nx, wz[k] + nz);
+                }
+
+                plans.AddRange(PlanStepWalls(wx, wz, inner, outer, side > 0, geology, free));
+            }
+
+            return plans;
+        }
+
+        // ------------------------------------------------------------------ the roads' walls (#571)
+
+        /// <summary>Whether the road segment (persistent id) was built with retaining walls instead of slopes.</summary>
+        public bool IsWalledRoad(ulong roadId) => roadId != 0 && m_WalledRoads.Contains(roadId);
+
+        /// <summary>Marks or unmarks a road segment as built with walls.</summary>
+        public void MarkWalledRoad(ulong roadId, bool walled)
+        {
+            if (roadId == 0) return;
+            if (walled) m_WalledRoads.Add(roadId);
+            else m_WalledRoads.Remove(roadId);
+        }
+
+        /// <summary>The walls holding a road segment's cuttings and embankments, by id.</summary>
+        public List<WaterWall> RoadWallsOf(ulong roadId)
+        {
+            var result = new List<WaterWall>();
+            if (roadId == 0) return result;
+            foreach (WaterWall w in m_Walls)
+            {
+                if (w.RoadId == roadId) result.Add(w);
+            }
+
+            return result;
+        }
+
+        /// <summary>Takes a road segment's walls away (the road removed, or widened and walled again); <paramref name="forget"/> unmarks it too. Returns how many went.</summary>
+        public int RemoveRoadWalls(ulong roadId, bool forget)
+        {
+            if (forget) MarkWalledRoad(roadId, false);
+            return roadId == 0 ? 0 : m_Walls.RemoveAll(w => w.RoadId == roadId);
+        }
+
+        /// <summary>
+        /// A road segment split in pieces (a junction made on it): each of its
+        /// walls is cut where <paramref name="pieceAt"/> (the piece nearest a
+        /// map point) changes, each run going to its piece with its share of the
+        /// cost (by length); a road built with walls passes that on to
+        /// <paramref name="pieces"/>. Runs of a single point are dropped.
+        /// </summary>
+        public void SplitRoadWalls(ulong roadId, IReadOnlyList<ulong> pieces, Func<float, float, ulong> pieceAt)
+        {
+            if (roadId == 0 || pieceAt == null) return;
+            if (m_WalledRoads.Remove(roadId) && pieces != null)
+            {
+                foreach (ulong p in pieces) MarkWalledRoad(p, true);
+            }
+
+            var added = new List<WaterWall>();
+            foreach (WaterWall w in RoadWallsOf(roadId))
+            {
+                m_Walls.Remove(w);
+                int n = Math.Min(w.Xs.Length, w.Zs.Length), start = 0;
+                for (int i = 1; i <= n; i++)
+                {
+                    ulong at = pieceAt(w.Xs[start], w.Zs[start]);
+                    if (i < n && pieceAt(w.Xs[i], w.Zs[i]) == at) continue;
+                    if (i - start >= 2) added.Add(Piece(w, start, i, at));
+                    start = i;
+                }
+            }
+
+            foreach (WaterWall w in added)
+            {
+                w.Id = m_NextId++;
+                m_Walls.Add(w);
+            }
+        }
+
+        static WaterWall Piece(WaterWall w, int from, int to, ulong roadId)
+        {
+            int m = to - from;
+            float[] Sub(float[] v) => v == null ? null : SubArray(v, from, m);
+            var p = new WaterWall
+            {
+                Id = w.Id, Kind = w.Kind, Type = w.Type, Xs = Sub(w.Xs), Zs = Sub(w.Zs), Tops = Sub(w.Tops), Feet = Sub(w.Feet),
+                TopY = w.TopY, FootY = w.FootY, HighSideLeft = w.HighSideLeft, WaterY = w.WaterY, TideFallM = w.TideFallM,
+                MaxHeightM = w.MaxHeightM, MeanHeightM = w.MeanHeightM, FoundationDepthM = w.FoundationDepthM, Ground = w.Ground,
+                StateOwned = w.StateOwned, BuiltMs = w.BuiltMs, Private = w.Private, RoadId = roadId,
+            };
+
+            p.LengthM = WorksLine.Length(p.Xs, p.Zs);
+            p.CostCents = w.LengthM > 0f ? (long)Math.Round(w.CostCents * (double)Math.Min(1f, p.LengthM / w.LengthM)) : 0;
+            return p;
+        }
+
+        static float[] SubArray(float[] v, int from, int count)
+        {
+            var r = new float[Math.Max(0, Math.Min(count, v.Length - from))];
+            Array.Copy(v, from, r, 0, r.Length);
+            return r;
         }
 
         /// <summary>Takes a wall away (the ground it levelled stays as it is); the water it held may spread.</summary>
@@ -1036,7 +1350,18 @@ namespace OpenSkylines.Core.Terrain
         public void RefreshCrests(PlayWater water)
         {
             if (water == null) return;
+            water.SetDefences(Defences(water));
             water.SetCrests(Crests(water));
+        }
+
+        /// <summary>The samples of every flood wall and levee, gates and breaches too: flood water left against them stays as a pond (#571).</summary>
+        IEnumerable<(int i, int j)> Defences(PlayWater water)
+        {
+            foreach (WaterWall w in m_Walls)
+            {
+                if (w.Kind != WallKind.FloodWall && w.Kind != WallKind.Levee) continue;
+                foreach ((int i, int j, float _) in CellsOf(w, water)) yield return (i, j);
+            }
         }
 
         IEnumerable<(int i, int j, float crest)> Crests(PlayWater water)
@@ -1173,8 +1498,38 @@ namespace OpenSkylines.Core.Terrain
             }
 
             plan.Pounds.Add(new CanalPound { Level = level, FromAlong = poundFrom, ToAlong = plan.LengthM });
+            double digCents = DigChannel(g, geology, plan, along, waterAt);
+            if (free) return plan;
 
-            // The channel: the samples within half the width of the line (an unbroken chain at least), each dug to its pound's bed.
+            double cents = digCents + plan.FillM3 * WaterworksDesign.FillCentsPerM3;
+            if (bank == CanalBank.Walled)
+            {
+                cents += 2.0 * plan.LengthM * (Average(plan.Depths) + WaterworksDesign.FreeboardM) * WaterworksDesign.WalledBankCentsPerMPerM;
+            }
+            else
+            {
+                cents += plan.LengthM * (double)WaterworksDesign.EarthLiningCentsPerM;
+            }
+
+            foreach (CanalLock l in plan.Locks) cents += WaterworksDesign.LockCents(l.Navigable, l.RiseM);
+            plan.CostCents = (long)Math.Round(cents);
+            return plan;
+        }
+
+        /// <summary>
+        /// Digs a canal's channel to its pounds' levels (<paramref name="plan"/>'s
+        /// pounds, widths and depths along its line): the samples within half
+        /// the width dug to the bed, the banks raised to the water plus the
+        /// freeboard (not in the water it fills from, <paramref name="waterAt"/>).
+        /// Writes the plan's changes, channels and barriers, cut and fill;
+        /// returns the digging's price, cents.
+        /// </summary>
+        static double DigChannel(IPitGround g, IGroundModel geology, CanalPlan plan, float[] along, Func<int, int, float> waterAt)
+        {
+            float cell = g.CellSize;
+            float[] xs = plan.Xs, zs = plan.Zs;
+
+            // The channel:the samples within half the width of the line (an unbroken chain at least), each dug to its pound's bed.
             float maxHalf = Max(plan.Widths) * 0.5f;
             var channelOf = new Dictionary<long, int>();
             var channelCells = new List<LineCell>();
@@ -1259,21 +1614,7 @@ namespace OpenSkylines.Core.Terrain
 
             plan.CutM3 = cut;
             plan.FillM3 = fill;
-            if (free) return plan;
-
-            double cents = digCents + fill * WaterworksDesign.FillCentsPerM3;
-            if (bank == CanalBank.Walled)
-            {
-                cents += 2.0 * plan.LengthM * (Average(plan.Depths) + WaterworksDesign.FreeboardM) * WaterworksDesign.WalledBankCentsPerMPerM;
-            }
-            else
-            {
-                cents += plan.LengthM * (double)WaterworksDesign.EarthLiningCentsPerM;
-            }
-
-            foreach (CanalLock l in plan.Locks) cents += WaterworksDesign.LockCents(l.Navigable, l.RiseM);
-            plan.CostCents = (long)Math.Round(cents);
-            return plan;
+            return digCents;
         }
 
         /// <summary>
@@ -1303,7 +1644,16 @@ namespace OpenSkylines.Core.Terrain
             };
 
             ApplyChanges(g, plan.Changes);
-            PlayWater water = g.Water;
+            FillPounds(canal, plan, g.Water);
+            m_Canals.Add(canal);
+            return canal;
+        }
+
+        /// <summary>Each pound of the plan as a <see cref="WaterBodyKind.Canal"/> body held in by its banks and gates, and the locks, onto the canal.</summary>
+        static void FillPounds(WaterCanal canal, CanalPlan plan, PlayWater water)
+        {
+            canal.Pounds.Clear();
+            canal.Locks.Clear();
             for (int k = 0; k < plan.Pounds.Count; k++)
             {
                 CanalPound p = plan.Pounds[k];
@@ -1332,9 +1682,219 @@ namespace OpenSkylines.Core.Terrain
             {
                 canal.Locks.Add(new CanalLock { X = l.X, Z = l.Z, Along = l.Along, Upper = l.Upper, Lower = l.Lower, Navigable = l.Navigable });
             }
+        }
 
-            m_Canals.Add(canal);
-            return canal;
+        /// <summary>
+        /// Works out a dug canal with a new width and depth at each point of
+        /// its line (issue #571): its pounds, locks and levels stay; the
+        /// channel is dug wider or deeper where it is now narrower or
+        /// shallower, and where it gets narrower the old channel's edge is
+        /// filled to the bank. Priced for the earth moved and, for walled
+        /// banks, the extra height of wall; nothing when <paramref name="free"/>.
+        /// Null for an unknown canal.
+        /// </summary>
+        public CanalPlan PlanReprofile(IPitGround g, IGroundModel geology, int canalId, float[] widths, float[] depths, Func<int, int, float> waterAt = null,
+            bool free = false)
+        {
+            WaterCanal canal = Canal(canalId);
+            if (canal == null) return null;
+            geology ??= new StandInGround();
+            int n = canal.Xs.Length;
+            var plan = new CanalPlan
+            {
+                Bank = canal.Bank, Use = canal.Use, Xs = canal.Xs, Zs = canal.Zs, LengthM = canal.LengthM, SourceLevel = canal.SourceLevel,
+                Widths = PerPoint(widths, n, 10f, WaterworksDesign.MinCanalWidthM, WaterworksDesign.MaxCanalWidthM),
+                Depths = PerPoint(depths, n, 2f, WaterworksDesign.MinCanalDepthM, WaterworksDesign.MaxCanalDepthM),
+            };
+
+            plan.MinWidthM = Min(plan.Widths);
+            plan.MinDepthM = Min(plan.Depths);
+            if (canal.Navigable && (plan.MinDepthM - WaterworksDesign.UnderKeelM < 0.5f || plan.MinWidthM - 2f * WaterworksDesign.BankClearanceM < 2f))
+            {
+                plan.Reason = Translations.Mark("Too narrow or too shallow for boats: make it at least 4 m wide and 0.8 m deep.");
+                return plan;
+            }
+
+            foreach (CanalPound p in canal.Pounds) plan.Pounds.Add(new CanalPound { Level = p.Level, FromAlong = p.FromAlong, ToAlong = p.ToAlong });
+            foreach (CanalLock l in canal.Locks) plan.Locks.Add(new CanalLock { X = l.X, Z = l.Z, Along = l.Along, Upper = l.Upper, Lower = l.Lower, Navigable = l.Navigable });
+
+            // Its own water is not the water it fills from: the old channel's edge is filled to the bank, not left as a gate.
+            var own = new HashSet<int>();
+            foreach (CanalPound p in canal.Pounds) own.Add(p.BodyId);
+            PlayWater water = g.Water;
+            Func<int, int, float> outside = waterAt == null ? null : (i, j) => water != null && own.Contains(water.BodyAt(i, j)) ? float.NaN : waterAt(i, j);
+            float[] along = WorksLine.Cumulative(plan.Xs, plan.Zs);
+            double digCents = DigChannel(g, geology, plan, along, outside);
+
+            // The old channel beyond the new one (not already a bank) is filled to the bank's height.
+            var kept = new HashSet<long>();
+            foreach (List<(int i, int j)> ch in plan.Channels)
+            {
+                foreach ((int i, int j) in ch) kept.Add(Key(i, j));
+            }
+
+            var changed = new HashSet<long>();
+            foreach ((int i, int j, float _) in plan.Changes) changed.Add(Key(i, j));
+            float cell = g.CellSize;
+            float oldHalf = Max(canal.Widths) * 0.5f;
+            foreach (LineCell c in WorksLine.CellsNear(g.SamplesX, g.SamplesZ, g.MinX, g.MinZ, cell, plan.Xs, plan.Zs, Math.Max(oldHalf, cell * 0.71f)))
+            {
+                long key = Key(c.I, c.J);
+                if (kept.Contains(key) || changed.Contains(key)) continue;
+                if (c.Dist > Math.Max(Interp(canal.Widths, along, c.Along) * 0.5f, cell * 0.71f)) continue;
+                float bank = plan.Pounds[PoundIndex(plan.Pounds, c.Along)].Level + WaterworksDesign.FreeboardM;
+                float now = g.OriginalY(c.I, c.J) + g.Delta(c.I, c.J);
+                if (now >= bank - 0.01f) continue;
+                plan.FillM3 += (bank - now) * (double)cell * cell;
+                plan.Changes.Add((c.I, c.J, bank - g.OriginalY(c.I, c.J)));
+                changed.Add(key);
+            }
+
+            if (free) return plan;
+
+            double cents = digCents + plan.FillM3 * WaterworksDesign.FillCentsPerM3;
+            if (plan.Bank == CanalBank.Walled)
+            {
+                cents += 2.0 * plan.LengthM * Math.Max(0f, Average(plan.Depths) - Average(canal.Depths)) * WaterworksDesign.WalledBankCentsPerMPerM;
+            }
+
+            plan.CostCents = (long)Math.Round(cents);
+            return plan;
+        }
+
+        /// <summary>
+        /// Gives a dug canal the width and depth of a plan from
+        /// <see cref="PlanReprofile"/> (not refused): its pounds' water comes
+        /// out, the ground is dug and filled, and the pounds are filled again
+        /// over the new channel. Adds the plan's cost to the canal's.
+        /// </summary>
+        public bool Reprofile(int canalId, CanalPlan plan, IPitGround g)
+        {
+            WaterCanal canal = Canal(canalId);
+            if (canal == null || plan == null || plan.Reason != null) return false;
+            PlayWater water = g.Water;
+            foreach (CanalPound p in canal.Pounds)
+            {
+                if (p.BodyId > 0) water?.Remove(p.BodyId);
+            }
+
+            ApplyChanges(g, plan.Changes);
+            canal.Widths = plan.Widths;
+            canal.Depths = plan.Depths;
+            canal.MinWidthM = plan.MinWidthM;
+            canal.MinDepthM = plan.MinDepthM;
+            canal.CostCents += plan.CostCents;
+            FillPounds(canal, plan, water);
+            return true;
+        }
+
+        /// <summary>
+        /// The widths and depths of a canal with the point of its line nearest
+        /// (x, z) set to <paramref name="widthM"/> and <paramref name="depthM"/>
+        /// (issue #571: the canal tool's reshaping click); the other points keep theirs.
+        /// </summary>
+        public static (float[] widths, float[] depths) WithPointProfile(WaterCanal canal, float x, float z, float widthM, float depthM)
+        {
+            var widths = (float[])canal.Widths.Clone();
+            var depths = (float[])canal.Depths.Clone();
+            int best = 0;
+            double bestD = double.MaxValue;
+            for (int k = 0; k < canal.Xs.Length; k++)
+            {
+                double dx = canal.Xs[k] - x, dz = canal.Zs[k] - z, d = dx * dx + dz * dz;
+                if (d < bestD)
+                {
+                    bestD = d;
+                    best = k;
+                }
+            }
+
+            if (best < widths.Length) widths[best] = widthM;
+            if (best < depths.Length) depths[best] = depthM;
+            return (widths, depths);
+        }
+
+        // ------------------------------------------------------------------ canals and the rivers (#571)
+
+        /// <summary>
+        /// What a canal takes from the water it fills from, m³/s (issue #571):
+        /// a navigable one its locks' water (each lock's rise over a chamber of
+        /// <see cref="WaterworksDesign.LockChamberM2"/>, <see cref="WaterworksDesign.LockingsPerDay"/>
+        /// times a day) and what it loses; a mill race or irrigation canal what
+        /// runs along it (its least cross-section at <see cref="WaterworksDesign.MillRaceSpeedMps"/>
+        /// or <see cref="WaterworksDesign.IrrigationSpeedMps"/>); drainage and
+        /// storm channels nothing. Nothing for a canal that does not fill from water.
+        /// </summary>
+        public static double IntakeM3s(WaterCanal c)
+        {
+            if (c == null || float.IsNaN(c.SourceLevel)) return 0d;
+            switch (c.Use)
+            {
+                case CanalUse.Navigation:
+                {
+                    double locks = 0d;
+                    foreach (CanalLock l in c.Locks) locks += l.RiseM * WaterworksDesign.LockChamberM2 * WaterworksDesign.LockingsPerDay / 86_400d;
+                    return locks + LossM3s(c);
+                }
+                case CanalUse.MillRace:
+                    return (double)c.MinWidthM * c.MinDepthM * WaterworksDesign.MillRaceSpeedMps;
+                case CanalUse.Irrigation:
+                    return (double)c.MinWidthM * c.MinDepthM * WaterworksDesign.IrrigationSpeedMps;
+                default:
+                    return 0d;
+            }
+        }
+
+        /// <summary>What a canal loses to the sun and the ground along its length, m³/s.</summary>
+        public static double LossM3s(WaterCanal c) =>
+            c == null ? 0d : c.LengthM * (double)Average(c.Widths) * WaterworksDesign.CanalLossMmPerDay / 1000d / 86_400d;
+
+        /// <summary>
+        /// What a canal lets out at its last point, m³/s: what it took less
+        /// what it lost (navigation, mill races; an irrigation canal's water
+        /// goes to its fields), and the storm water the drains let into it.
+        /// </summary>
+        public static double OutletM3s(WaterCanal c)
+        {
+            if (c == null) return 0d;
+            double through = c.Use == CanalUse.Navigation || c.Use == CanalUse.MillRace ? Math.Max(0d, IntakeM3s(c) - LossM3s(c)) : 0d;
+            return through + Math.Max(0d, c.StormM3s);
+        }
+
+        /// <summary>How much storm water a drainage or storm channel carries, m³/s: its least cross-section at <see cref="WaterworksDesign.StormChannelSpeedMps"/>; 0 for other canals.</summary>
+        public static double StormCapacityM3s(WaterCanal c) =>
+            c != null && (c.Use == CanalUse.Drainage || c.Use == CanalUse.StormChannel)
+                ? (double)c.MinWidthM * c.MinDepthM * WaterworksDesign.StormChannelSpeedMps
+                : 0d;
+
+        /// <summary>
+        /// The canals' exchanges with the rivers (issue #571): each takes its
+        /// intake from the stretch at its first point and lets its outlet into
+        /// the stretch at its last (<paramref name="reachAt"/>: the stretch at a
+        /// map point, -1 where there is none; a canal ending in a lake or the
+        /// sea gives nothing back to a river). Canals in id order.
+        /// </summary>
+        public void AddRiverExchanges(Func<float, float, int> reachAt, List<RiverExchange> into)
+        {
+            if (reachAt == null || into == null) return;
+            foreach (WaterCanal c in m_Canals)
+            {
+                int n = c.Xs.Length;
+                if (n < 2) continue;
+                double take = IntakeM3s(c);
+                if (take > 0d)
+                {
+                    int from = reachAt(c.Xs[0], c.Zs[0]);
+                    if (from >= 0) into.Add(new RiverExchange(from, -take));   // from a lake or the sea: no river loses it
+                }
+
+                double give = OutletM3s(c);
+                if (give > 0d)
+                {
+                    int to = reachAt(c.Xs[n - 1], c.Zs[n - 1]);
+                    if (to >= 0) into.Add(new RiverExchange(to, give));
+                }
+            }
         }
 
         /// <summary>Takes a canal away: its water goes (the dug channel stays, dry).</summary>
@@ -1678,6 +2238,14 @@ namespace OpenSkylines.Core.Terrain
                 w.Write(x.OvertopM);
                 w.Write(x.MaxOvertopM);
                 w.Write(x.OvertopNoticed);
+
+                // Version 2 (#571): a road's or pad's wall's top and foot at each point, and whether a developer built it.
+                w.Write(x.Tops != null);
+                if (x.Tops != null) WriteFloats(w, x.Tops);
+                w.Write(x.Feet != null);
+                if (x.Feet != null) WriteFloats(w, x.Feet);
+                w.Write(x.Private);
+                w.Write(x.RoadId);
             }
 
             w.Write(m_Canals.Count);
@@ -1742,6 +2310,10 @@ namespace OpenSkylines.Core.Terrain
                     w.Write(s.BodyId);
                 }
             }
+
+            // Version 3 (#571): the roads built with walls.
+            w.Write(m_WalledRoads.Count);
+            foreach (ulong id in m_WalledRoads) w.Write(id);
         }
 
         /// <summary>Reads what <see cref="Write"/> wrote, replacing everything, and puts the crests back into the play-time water.</summary>
@@ -1789,6 +2361,14 @@ namespace OpenSkylines.Core.Terrain
                 x.OvertopM = r.ReadSingle();
                 x.MaxOvertopM = r.ReadSingle();
                 x.OvertopNoticed = r.ReadBoolean();
+                if (version >= 2)
+                {
+                    if (r.ReadBoolean()) x.Tops = ReadFloats(r);
+                    if (r.ReadBoolean()) x.Feet = ReadFloats(r);
+                    x.Private = r.ReadBoolean();
+                    if (version >= 3) x.RoadId = r.ReadUInt64();
+                }
+
                 m_Walls.Add(x);
             }
 
@@ -1850,6 +2430,13 @@ namespace OpenSkylines.Core.Terrain
                 m_HighWaters.Add(hw);
             }
 
+            m_WalledRoads.Clear();
+            if (version >= 3)
+            {
+                int walled = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 8, what: "the roads built with walls");
+                for (int k = 0; k < walled; k++) m_WalledRoads.Add(r.ReadUInt64());
+            }
+
             m_Walls.Sort((a, b) => a.Id.CompareTo(b.Id));
             m_Canals.Sort((a, b) => a.Id.CompareTo(b.Id));
             m_HighWaters.Sort((a, b) => a.Id.CompareTo(b.Id));
@@ -1865,6 +2452,8 @@ namespace OpenSkylines.Core.Terrain
             m_Events.Clear();
             m_NextId = 1;
             m_NextHighWater = 1;
+            m_WalledRoads.Clear();
+            water?.SetDefences(null);
             water?.SetCrests(null);
         }
 

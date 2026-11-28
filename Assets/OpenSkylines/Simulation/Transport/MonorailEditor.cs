@@ -292,7 +292,53 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
-            return null;
+            return HeightRefusal(em, type, s);
+        }
+
+        /// <summary>
+        /// The top of a train over the running surface, metres: a straddling
+        /// car's roof over the beam's top, or for a suspended line the beam
+        /// its cars hang from over the rail inside it.
+        /// </summary>
+        public const float StraddleTrainTop = 4f, SuspendedBeamTop = 1.5f;
+
+        /// <summary>
+        /// A station model's platforms over its origin and where they meet the
+        /// cars' floors (as <c>MonorailView</c> stands the model), metres, and
+        /// how tall a station is with no model.
+        /// </summary>
+        const float StationModelFloor = 7.5f, StraddleCarFloor = 0.75f, SuspendedCarFloor = 4.5f, StandInStationHeight = 14f;
+
+        /// <summary>
+        /// Why a line laid out so may not be built under the height limits
+        /// (issue #573), with the wording the service tool gives a building, or
+        /// null: each station as a building on its footprint, to its model's
+        /// top as the view stands it, and the beam with its trains along the
+        /// whole line (every pier is under the beam it carries, so its top is checked with it).
+        /// </summary>
+        public static string HeightRefusal(EntityManager em, MonorailType type, IReadOnlyList<MonorailSupport> s)
+        {
+            if (!MapSession.HasMap || MapSession.Current.HeightLimits.IsEmpty || type == null || s == null) return null;
+            float stationHeight = OpenSkylines.Simulation.Roads.OverheadStructures.ModelHeight(type.StationAsset, StandInStationHeight);
+            var beam = new List<(float x, float z, float top)>(s.Count);
+            for (int i = 0; i < s.Count; i++)
+            {
+                beam.Add((s[i].X, s[i].Z, s[i].Y + (type.Suspended ? SuspendedBeamTop : StraddleTrainTop)));
+                if (!s[i].Station)
+                {
+                    continue;
+                }
+
+                float platform = s[i].Y + (type.Suspended ? -SuspendedCarFloor : StraddleCarFloor);
+                float top = platform - StationModelFloor + stationHeight;
+                float ground = MapSession.GroundHeight(s[i].X, s[i].Z);
+                if (OpenSkylines.Simulation.Roads.OverheadStructures.HeightLimitRefusal(MapSession.Current, StationFootprint(type, s, i), ground, math.max(0f, top - ground)) is string station)
+                {
+                    return station;
+                }
+            }
+
+            return OpenSkylines.Simulation.Roads.OverheadStructures.LineHeightRefusal(beam, type.BeamGaugeM * 0.5f + 1.5f);
         }
 
         /// <summary>

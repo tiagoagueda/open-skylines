@@ -101,6 +101,82 @@ namespace OpenSkylines.Simulation.Utilities
             return Waterworks.PlanCanal(Ground(map), GroundModel.Current, xs, zs, widths, depths, bank, use, WaterAt(map), free);
         }
 
+        /// <summary>Plans a dug canal's new width and depth at each point (issue #571) on the open map; null without one or for an unknown canal.</summary>
+        public static CanalPlan PlanReprofile(int canalId, float[] widths, float[] depths, bool free)
+        {
+            TerrainMap map = MapSession.Current;
+            Waterworks works = Current;
+            if (map == null || works == null) return null;
+            return works.PlanReprofile(Ground(map), GroundModel.Current, canalId, widths, depths, WaterAt(map), free);
+        }
+
+        /// <summary>
+        /// Builds the retaining walls a road holds its cuttings and embankments
+        /// with (issue #571, <see cref="Waterworks.PlanRoadWalls"/>) along a
+        /// profile, from the ground before it was graded
+        /// (<paramref name="groundAt"/>); the city's, so their upkeep is. Returns
+        /// what they cost (nothing when <paramref name="free"/>, nor when
+        /// <paramref name="apply"/> is false: then they are only priced).
+        /// </summary>
+        public static long RoadWalls(float[] xs, float[] zs, float[] ys, float halfWidth, System.Func<float, float, float> groundAt, long nowMs, bool free, bool apply,
+            ulong roadId = 0)
+        {
+            Waterworks works = Current;
+            if (works == null) return 0;
+            long cents = 0;
+            foreach (WallPlan plan in Waterworks.PlanRoadWalls(xs, zs, ys, halfWidth, groundAt, GroundModel.Current, free))
+            {
+                cents += plan.CostCents;
+                if (apply) works.BuildWall(plan, null, nowMs, false).RoadId = roadId;
+            }
+
+            if (apply) works.MarkWalledRoad(roadId, true);
+            return cents;
+        }
+
+        /// <summary>
+        /// What taking down a road segment's walls does to the owner's money
+        /// (issue #571), by the road rules' refund (<see cref="Core.Roads.RoadCostRules.DemolitionCents(long, long, long)"/>):
+        /// positive a refund, negative the demolition's price; each wall by its
+        /// own cost and age. 0 without walls.
+        /// </summary>
+        public static long RoadWallDemolitionCents(ulong roadId, long nowMs)
+        {
+            Waterworks works = Current;
+            if (works == null || roadId == 0) return 0;
+            long cents = 0;
+            foreach (WaterWall w in works.RoadWallsOf(roadId))
+            {
+                cents += Core.Roads.RoadCostRules.Current.DemolitionCents(w.CostCents, w.BuiltMs > 0 ? nowMs - w.BuiltMs : -1, w.CostCents);
+            }
+
+            return cents;
+        }
+
+        /// <summary>
+        /// Builds a developer's retaining walls along the edges of a building
+        /// pad cut into the ground (issue #571): <paramref name="edges"/> each a
+        /// line with the pad's level inside and the ground outside it (on the
+        /// left when <c>outerLeft</c>). Cuttings only; returns what they cost
+        /// the developer (the city neither pays nor keeps them).
+        /// </summary>
+        public static long PadWalls(IEnumerable<(float[] xs, float[] zs, float[] inner, float[] outer, bool outerLeft)> edges, long nowMs, bool apply)
+        {
+            Waterworks works = Current;
+            if (works == null || edges == null) return 0;
+            long cents = 0;
+            foreach ((float[] xs, float[] zs, float[] inner, float[] outer, bool outerLeft) in edges)
+            {
+                foreach (WallPlan plan in Waterworks.PlanStepWalls(xs, zs, inner, outer, outerLeft, GroundModel.Current, cutsOnly: true))
+                {
+                    cents += plan.CostCents;
+                    if (apply) works.BuildWall(plan, null, nowMs, false, true);
+                }
+            }
+
+            return cents;
+        }
+
         /// <summary>The crest a flood wall or levee needs to stand that high over the highest ground under its line, metres.</summary>
         public static float CrestFor(float2[] line, float heightM)
         {
@@ -321,7 +397,10 @@ namespace OpenSkylines.Simulation.Utilities
     public sealed class WaterworksSaveSection : SaveSection
     {
         public override string Id => "utilities.waterworks";
-        public override int Version => 1;
+
+        // 2 (#571): walls along roads and pads (per-point tops and feet, developers' walls); 3: the road each wall holds and the roads
+        // built with walls; older formats read as before.
+        public override int Version => 3;
 
         /// <summary>After the map (0), before the play-time water (8).</summary>
         public override int Order => 7;

@@ -54,6 +54,7 @@ namespace OpenSkylines.Presentation.Utilities
         Vector2 m_RightPress;
         ISimCommand m_Pending;
         Dam m_HoverDam;
+        Dam m_VillageFor;   // the dam whose village's site the next click chooses (#583)
 
         Mesh m_Mesh;
         readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(2);
@@ -103,7 +104,10 @@ namespace OpenSkylines.Presentation.Utilities
             m_Points.Clear();
             m_Fixed = false;
             m_Plan = null;
+            m_VillageFor = null;
+            m_HoverDam = null;
             DamView.Preview = null;
+            DamView.Hovered = null;
         }
 
         // ------------------------------------------------------------------ input
@@ -123,7 +127,12 @@ namespace OpenSkylines.Presentation.Utilities
             bool rightClick = mouse.rightButton.wasReleasedThisFrame && (mouse.position.ReadValue() - m_RightPress).sqrMagnitude < 25f;
             if (keyboard.escapeKey.wasPressedThisFrame || rightClick)
             {
-                if (m_Fixed)
+                if (m_VillageFor != null)
+                {
+                    m_VillageFor = null;
+                    LastMessage = null;
+                }
+                else if (m_Fixed)
                 {
                     m_Fixed = false;
                     m_Plan = null;
@@ -146,6 +155,7 @@ namespace OpenSkylines.Presentation.Utilities
 
             // Over a dam's wall (before a new line is started): its water account, and M changes how it is operated (#395).
             m_HoverDam = m_HasHover && (CurrentMode == Mode.Remove || m_Points.Count == 0) ? DamSession.At(m_Hover.xz, 40f) : null;
+            DamView.Hovered = m_HoverDam;   // what its break and a large release would flood, drawn (#584)
             if (m_HoverDam != null && m_HoverDam.Built && keyboard.mKey.wasPressedThisFrame)
             {
                 Send(new SetDamRulesCommand(m_Hover.xz, 40f) { Mode = NextMode(m_HoverDam.Rules.Mode) });
@@ -157,6 +167,35 @@ namespace OpenSkylines.Presentation.Utilities
             {
                 DamGateMode next = m_HoverDam.Safety.GateMode == DamGateMode.AheadOfFlood ? DamGateMode.RuleCurve : DamGateMode.AheadOfFlood;
                 Send(new SetDamRulesCommand(m_Hover.xz, 40f) { GateMode = next });
+                return;
+            }
+
+            // B on a finished dam: a road along its crest (#582), carried bank to bank on an even grade (the road tools' elevated mode,
+            // B being the road tool's bridge key), joined to the roads at its ends. Not R, which rotates in other tools (#485).
+            if (m_HoverDam != null && m_HoverDam.Built && keyboard.bKey.wasPressedThisFrame && ToolCoordinator.PlainKeys(keyboard))
+            {
+                var (ax, az, mx, mz, bx, bz) = m_HoverDam.CrestRoad();
+                var curve = OpenSkylines.Core.Roads.Bezier3.FromQuadratic(new float3(ax, 0f, az), new float3(mx, 0f, mz), new float3(bx, 0f, bz));
+                Send(new BuildRoadCommand(curve, (OpenSkylines.Core.Roads.Lanes.CrossSection)null, OpenSkylines.Core.Roads.RoadVerticalMode.ConstantSlopeElevated));
+                return;
+            }
+
+            // N on a dam started in this game: then click the site of the new village for the people its reservoir puts out (#583).
+            if (m_HoverDam != null && keyboard.nKey.wasPressedThisFrame && ToolCoordinator.PlainKeys(keyboard))
+            {
+                m_VillageFor = m_HoverDam;
+                LastMessage = Translations.T("Click the new village's site: above the reservoir's full level, near the dam. Esc cancels.");
+                return;
+            }
+
+            if (m_VillageFor != null)
+            {
+                if (m_HasHover && mouse.leftButton.wasPressedThisFrame)
+                {
+                    Send(new ChooseDamVillageCommand(new float2(m_VillageFor.BedX, m_VillageFor.BedZ), m_Hover.xz));
+                    m_VillageFor = null;
+                }
+
                 return;
             }
 
@@ -300,6 +339,15 @@ namespace OpenSkylines.Presentation.Utilities
                     LastMessage = rules.Reason != null ? Translations.T(rules.Reason) : null;
                     m_Pending = null;
                     break;
+                case BuildRoadCommand road when road.Reason != null || road.SegmentsCreated > 0:   // it says nothing until it has applied
+                    LastMessage = road.Reason != null ? Translations.T(road.Reason) : Translations.T("A road now runs along the crest.");
+                    m_Pending = null;
+                    break;
+                case ChooseDamVillageCommand village when village.Done:
+                    LastMessage = village.Reason != null ? Translations.T(village.Reason)
+                        : Translations.T("The village is planned: its street, its land and its homes follow, paid with the dam.");
+                    m_Pending = null;
+                    break;
                 case RemoveDamCommand remove when remove.Done:
                     LastMessage = remove.Reason != null ? Translations.T(remove.Reason)
                         : remove.Emptying ? Translations.T("The reservoir empties through the bottom outlet; then the wall comes down.") : null;
@@ -359,7 +407,8 @@ namespace OpenSkylines.Presentation.Utilities
             string hint = ModeHint();
             if (m_HoverDam == null || hint == null) return hint;
             string dam = DamSession.Describe(m_HoverDam);
-            if (m_HoverDam.Built) dam += "\n" + Translations.T("M changes how it is operated.");
+            if (m_HoverDam.Built) dam += "\n" + Translations.T("M changes how it is operated; B builds a road along its crest.");
+            dam += " " + Translations.T("N chooses the site of a new village for the people its reservoir puts out.");
             if (m_HoverDam.Built && m_HoverDam.Safety != null && m_HoverDam.Safety.Gated) dam += " " + Translations.T("Y changes how its gates are worked.");
             return hint + "\n" + dam;
         }

@@ -97,7 +97,10 @@ namespace OpenSkylines.Tests
             Assert.That(g.Water.BodyAt(50, 30), Is.EqualTo(flood.Id), "an open gate lets the flood in");
 
             Assert.That(works.SetGate(wall.Id, gate, true, g.Water), Is.True);
-            Assert.That(g.Water.BodyAt(50, 30), Is.EqualTo(0), "closed, it holds as the wall does");
+            Assert.That(g.Water.BodyAt(50, 30), Is.Not.EqualTo(flood.Id), "closed, it holds as the wall does");
+            int behind = g.Water.BodyAt(50, 30);
+            Assert.That(g.Water.Get(behind)?.Kind, Is.EqualTo(WaterBodyKind.Pond), "what came through stays behind it as a pond (#571)");
+            Assert.That(g.Water.Get(behind).Level, Is.EqualTo(2f).Within(1e-4f));
         }
 
         [Test]
@@ -125,7 +128,307 @@ namespace OpenSkylines.Tests
             long repair = works.RepairBreach(levee.Id, g.Water);
             Assert.That(repair, Is.GreaterThan(0));
             Assert.That(levee.Breached, Is.False);
-            Assert.That(g.Water.BodyAt(50, 30), Is.EqualTo(0), "mended, it holds again");
+            Assert.That(g.Water.BodyAt(50, 30), Is.Not.EqualTo(flood.Id), "mended, it holds again");
+            Assert.That(g.Water.Get(g.Water.BodyAt(50, 30))?.Kind, Is.EqualTo(WaterBodyKind.Pond), "the water that came through stays behind it");
+        }
+
+        [Test]
+        public void FloodWaterLeftBehindALeveeStaysAsAPondThatRainFillsAndPumpsDrain()
+        {
+            var g = new Grid(64, (i, j) => 1f);
+            var works = new Waterworks();
+            (float[] xs, float[] zs) = Across(32, 64);
+            works.BuildWall(Waterworks.PlanWall(g, Soil, WallKind.Levee, null, xs, zs, 3f), g, 0, false);
+            Assert.That(g.Water.IsDefence(32, 30), Is.True);
+
+            WaterBody flood = g.Water.Add(WaterBodyKind.Flood, 5, 30, 0, 0, 63, 63, 5f, 3.5f);
+            Assert.That(g.Water.BodyAt(50, 30), Is.EqualTo(flood.Id), "over the crest the land behind floods");
+
+            g.Water.SetLevel(flood.Id, 2f);
+            Assert.That(g.Water.BodyAt(10, 30), Is.EqualTo(flood.Id), "the river side goes down with the flood");
+            Assert.That(g.Water.Ponds.Count, Is.EqualTo(1));
+            FloodPond pond = g.Water.Ponds[0];
+            WaterBody body = g.Water.Get(pond.BodyId);
+            Assert.That(body.Kind, Is.EqualTo(WaterBodyKind.Pond));
+            Assert.That(g.Water.BodyAt(50, 30), Is.EqualTo(pond.BodyId), "behind the levee the water stays");
+            Assert.That(body.Level, Is.EqualTo(3f).Within(1e-4f), "up to its sill, the crest");
+            Assert.That(pond.FloodId, Is.EqualTo(flood.Id));
+
+            // The flood goes: the pond stays.
+            g.Water.Remove(flood.Id);
+            Assert.That(g.Water.BodyAt(50, 30), Is.EqualTo(pond.BodyId));
+            Assert.That(pond.FloodId, Is.EqualTo(0));
+
+            // Pumps take it down; rain brings some back; pumped dry, it goes.
+            double before = body.Volume;
+            double taken = g.Water.DrainPond(pond.BodyId, before * 0.5);
+            Assert.That(taken, Is.EqualTo(before * 0.5).Within(1e-3));
+            Assert.That(body.Level, Is.LessThan(3f));
+            double half = body.Volume;
+            g.Water.StepPonds(3600, 20);
+            Assert.That(body.Volume, Is.GreaterThan(half), "an hour of 20 mm/h on the basin");
+            Assert.That(pond.RainM3, Is.GreaterThan(0));
+            g.Water.DrainPond(pond.BodyId, 1e12);
+            Assert.That(g.Water.Ponds.Count, Is.EqualTo(0));
+            Assert.That(g.Water.BodyAt(50, 30), Is.EqualTo(0), "pumped dry");
+        }
+
+        [Test]
+        public void AStormSurgeOverTheWallLeavesAPondBehindItWhenItHasGone()
+        {
+            var g = new Grid(64, (i, j) => i < 12 ? -3f : 1f);
+            var works = new Waterworks();
+            (float[] xs, float[] zs) = Across(32, 64);
+            works.BuildWall(Waterworks.PlanWall(g, Soil, WallKind.FloodWall, null, xs, zs, 2f), g, 0, false);
+            HighWater hw = works.StartHighWater(HighWaterKind.StormSurge, new[] { (2 * Cell, 30 * Cell, 0f) }, 3f, 0, 3_600, 3_600, 3_600, 600f, 0f, g.Water);
+            works.Step(2 * 3_600_000L, 600, g.Water);
+            Assert.That(g.Water.BodyAt(45, 30), Is.EqualTo(hw.Stations[0].BodyId), "a metre over the crest, the land behind floods");
+
+            for (long t = 2 * 3_600_000L; t <= 4 * 3_600_000L; t += 600_000L) works.Step(t, 600, g.Water);
+            Assert.That(works.HasHighWater, Is.False, "the surge has gone");
+            Assert.That(g.Water.Bodies.Any(b => b.Kind == WaterBodyKind.Flood), Is.False);
+            int behind = g.Water.BodyAt(45, 30);
+            Assert.That(g.Water.Get(behind)?.Kind, Is.EqualTo(WaterBodyKind.Pond), "what came over stays behind the wall");
+            Assert.That(g.Water.Get(behind).Level, Is.EqualTo(2f).Within(1e-4f), "up to the crest it could not drain over");
+            Assert.That(g.Water.BodyAt(20, 30), Is.EqualTo(0), "the sea side has drained");
+        }
+
+        [Test]
+        public void AFloodRisingOverThePondsSillTakesItBack()
+        {
+            var g = new Grid(64, (i, j) => 1f);
+            var works = new Waterworks();
+            (float[] xs, float[] zs) = Across(32, 64);
+            works.BuildWall(Waterworks.PlanWall(g, Soil, WallKind.FloodWall, null, xs, zs, 3f), g, 0, false);
+            WaterBody flood = g.Water.Add(WaterBodyKind.Flood, 5, 30, 0, 0, 63, 63, 5f, 3.5f);
+            g.Water.SetLevel(flood.Id, 2f);
+            Assert.That(g.Water.Ponds.Count, Is.EqualTo(1));
+
+            g.Water.SetLevel(flood.Id, 2.8f);
+            Assert.That(g.Water.Ponds.Count, Is.EqualTo(1), "below the crest the pond stands apart");
+            g.Water.SetLevel(flood.Id, 3.4f);
+            Assert.That(g.Water.Ponds.Count, Is.EqualTo(0), "over the crest the flood takes it back");
+            Assert.That(g.Water.BodyAt(50, 30), Is.EqualTo(flood.Id));
+            Assert.That(g.Water.Bodies.Any(b => b.Kind == WaterBodyKind.Pond), Is.False);
+        }
+
+        [Test]
+        public void NoPondWithoutAFloodDefence()
+        {
+            // A dip in the plain, no wall: the flood going down takes its water with it.
+            var g = new Grid(64, (i, j) => i > 40 && i < 50 && j > 20 && j < 40 ? 0.2f : 1f);
+            WaterBody flood = g.Water.Add(WaterBodyKind.Flood, 5, 30, 0, 0, 63, 63, 5f, 2f);
+            g.Water.SetLevel(flood.Id, 0.5f);
+            Assert.That(g.Water.Ponds.Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void PondsSaveAndLoadToTheSameBytes()
+        {
+            var g = new Grid(64, (i, j) => 1f);
+            var works = new Waterworks();
+            (float[] xs, float[] zs) = Across(32, 64);
+            works.BuildWall(Waterworks.PlanWall(g, Soil, WallKind.Levee, null, xs, zs, 3f), g, 0, false);
+            WaterBody flood = g.Water.Add(WaterBodyKind.Flood, 5, 30, 0, 0, 63, 63, 5f, 3.5f);
+            g.Water.SetLevel(flood.Id, 2f);
+            g.Water.DrainPond(g.Water.Ponds[0].BodyId, 1000);
+
+            byte[] water = SaveWater(g.Water);
+            byte[] walls = Save(works);
+            var other = new Grid(64, (i, j) => 1f);
+            var loaded = new Waterworks();
+            using (var r = new BinaryReader(new MemoryStream(walls))) loaded.Read(r, other.Water);
+            using (var r = new BinaryReader(new MemoryStream(water))) other.Water.Read(r);
+            Assert.That(SaveWater(other.Water), Is.EqualTo(water));
+            Assert.That(other.Water.Ponds.Count, Is.EqualTo(1));
+            Assert.That(other.Water.BodyAt(50, 30), Is.EqualTo(other.Water.Ponds[0].BodyId));
+            Assert.That(other.Water.BodyAt(10, 30), Is.EqualTo(flood.Id));
+
+            // And it goes on the same: the flood rising over the crest takes it back in both.
+            g.Water.SetLevel(flood.Id, 3.4f);
+            other.Water.SetLevel(flood.Id, 3.4f);
+            Assert.That(SaveWater(other.Water), Is.EqualTo(SaveWater(g.Water)));
+        }
+
+        [Test]
+        public void ADugCanalIsMadeWiderAndDeeperAlongItsLineAndNarrowerAgain()
+        {
+            var g = new Grid(96, (i, j) => 10f);
+            float[] xs = { 8 * Cell, 44 * Cell, 80 * Cell }, zs = { 40 * Cell, 40 * Cell, 40 * Cell };
+            var works = new Waterworks();
+            WaterCanal canal = works.BuildCanal(Waterworks.PlanCanal(g, Soil, xs, zs, new[] { 8f }, new[] { 2f }, CanalBank.Earth, CanalUse.Navigation), g, 0, false);
+            float level = canal.Pounds[0].Level;
+            Assert.That(g.Y(44, 42), Is.GreaterThan(level), "16 m off the line: the bank, not the channel");
+
+            (float[] widths, float[] depths) = Waterworks.WithPointProfile(canal, 44 * Cell, 41 * Cell, 40f, 4f);
+            Assert.That(widths, Is.EqualTo(new[] { 8f, 40f, 8f }), "only the middle point changes");
+            CanalPlan wider = works.PlanReprofile(g, Soil, canal.Id, widths, depths);
+            Assert.That(wider.Reason, Is.Null);
+            Assert.That(wider.CutM3, Is.GreaterThan(0));
+            Assert.That(wider.CostCents, Is.GreaterThan(0));
+            long cost = canal.CostCents;
+            Assert.That(works.Reprofile(canal.Id, wider, g), Is.True);
+            Assert.That(canal.CostCents, Is.EqualTo(cost + wider.CostCents));
+            Assert.That(canal.Widths[1], Is.EqualTo(40f));
+            Assert.That(canal.Pounds[0].Level, Is.EqualTo(level), "the level stays");
+            Assert.That(g.Y(44, 40), Is.EqualTo(level - 4f).Within(1e-3f), "dug 4 m deep in the middle");
+            Assert.That(g.Y(44, 42), Is.LessThan(level), "and 40 m wide there");
+            Assert.That(g.Water.BodyAt(44, 42), Is.EqualTo(canal.Pounds[0].BodyId), "the pound filled again over the new channel");
+            Assert.That(g.Water.Bodies.Count(b => b.Kind == WaterBodyKind.Canal), Is.EqualTo(1));
+
+            CanalPlan narrower = works.PlanReprofile(g, Soil, canal.Id, new[] { 8f }, new[] { 2f });
+            Assert.That(narrower.FillM3, Is.GreaterThan(0), "the old channel's edge is filled to the bank");
+            works.Reprofile(canal.Id, narrower, g);
+            Assert.That(g.Water.BodyAt(44, 42), Is.EqualTo(0));
+            Assert.That(canal.MinWidthM, Is.EqualTo(8f));
+        }
+
+        [Test]
+        public void CanalsTakeFromTheRiverAndGiveBackAtTheirEnd()
+        {
+            var g = new Grid(96, (i, j) => i <= 10 ? 1f : 6f);
+            Func<int, int, float> river = (i, j) => i <= 10 ? 4f : float.NaN;
+            float[] xs = { 8 * Cell, 70 * Cell }, zs = { 40 * Cell, 40 * Cell };
+            var works = new Waterworks();
+            WaterCanal race = works.BuildCanal(Waterworks.PlanCanal(g, Soil, xs, zs, new[] { 4f }, new[] { 1f }, CanalBank.Walled, CanalUse.MillRace, river), g, 0, false);
+            Assert.That(Waterworks.IntakeM3s(race), Is.EqualTo(4d * 1d * WaterworksDesign.MillRaceSpeedMps).Within(1e-9));
+            Assert.That(Waterworks.OutletM3s(race), Is.LessThan(Waterworks.IntakeM3s(race)), "less what it loses on the way");
+
+            var exchanges = new List<RiverExchange>();
+            works.AddRiverExchanges((x, z) => x < 20 * Cell ? 3 : x > 60 * Cell ? 4 : -1, exchanges);
+            Assert.That(exchanges.Count, Is.EqualTo(2));
+            Assert.That(exchanges[0].Reach, Is.EqualTo(3));
+            Assert.That(exchanges[0].M3PerS, Is.EqualTo(-Waterworks.IntakeM3s(race)).Within(1e-9));
+            Assert.That(exchanges[1].Reach, Is.EqualTo(4));
+            Assert.That(exchanges[1].M3PerS, Is.EqualTo(Waterworks.OutletM3s(race)).Within(1e-9));
+
+            // A storm channel takes nothing from the river and carries what the drains give it.
+            WaterCanal storm = works.BuildCanal(Waterworks.PlanCanal(g, Soil, new[] { 30 * Cell, 70 * Cell }, new[] { 60 * Cell, 60 * Cell }, new[] { 6f }, new[] { 2f },
+                CanalBank.Earth, CanalUse.StormChannel), g, 0, false);
+            Assert.That(Waterworks.IntakeM3s(storm), Is.EqualTo(0d));
+            Assert.That(Waterworks.StormCapacityM3s(storm), Is.EqualTo(12d).Within(1e-9));
+            storm.StormM3s = 2.5;
+            exchanges.Clear();
+            works.AddRiverExchanges((x, z) => x > 60 * Cell ? 4 : -1, exchanges);
+            Assert.That(exchanges.Any(e => e.Reach == 4 && Math.Abs(e.M3PerS - 2.5) < 1e-9), Is.True);
+        }
+
+        [Test]
+        public void ARoadInACuttingAndOnAnEmbankmentIsHeldByWallsBothSides()
+        {
+            // A road along x at 5 m on ground rising 0.5 m a metre in z: cut into the hill on its left (+z), built up on its right.
+            float[] xs = { 0f, 20f, 40f, 60f }, zs = { 100f, 100f, 100f, 100f }, ys = { 5f, 5f, 5f, 5f };
+            Func<float, float, float> ground = (x, z) => 5f + (z - 100f) * 0.5f;
+            List<WallPlan> walls = Waterworks.PlanRoadWalls(xs, zs, ys, 4f, ground, Soil);
+            Assert.That(walls.Count, Is.EqualTo(2));
+            WallPlan left = walls[0], right = walls[1];
+            Assert.That(left.Zs[0], Is.EqualTo(104.3f).Within(1e-3f), "beside the kerb on the left");
+            Assert.That(left.HighSideLeft, Is.True, "a cutting: the hill is outside");
+            Assert.That(left.Feet[0], Is.EqualTo(5f).Within(1e-4f));
+            Assert.That(left.Tops[0], Is.EqualTo(5f + 5.3f * 0.5f).Within(1e-3f));
+            Assert.That(right.Zs[0], Is.EqualTo(95.7f).Within(1e-3f));
+            Assert.That(right.HighSideLeft, Is.True, "an embankment on the right: the road, on its left, is high");
+            Assert.That(right.Tops[0], Is.EqualTo(5f).Within(1e-4f));
+            Assert.That(left.CostCents, Is.GreaterThan(0));
+            Assert.That(left.LengthM, Is.EqualTo(60f).Within(1e-3f));
+
+            // Level ground needs none; a step over the tallest wall keeps its slope.
+            Assert.That(Waterworks.PlanRoadWalls(xs, zs, ys, 4f, (x, z) => 5.1f, Soil), Is.Empty);
+            Assert.That(Waterworks.PlanRoadWalls(xs, zs, ys, 4f, (x, z) => 5f + (z - 100f) * 4f, Soil), Is.Empty);
+
+            // Built, a road's wall keeps its heights, saves them and costs the city upkeep; a developer's does not.
+            var works = new Waterworks();
+            WaterWall built = works.BuildWall(left, null, 0, false);
+            WaterWall pad = works.BuildWall(right, null, 0, false, true);
+            Assert.That(built.TopAt(1), Is.EqualTo(left.Tops[1]));
+            Assert.That(pad.Private, Is.True);
+            Assert.That(works.UpkeepCentsPerMonth(), Is.EqualTo(built.UpkeepCentsPerMonth));
+            byte[] saved = Save(works);
+            var loaded = new Waterworks();
+            using (var r = new BinaryReader(new MemoryStream(saved))) loaded.Read(r, null);
+            Assert.That(Save(loaded), Is.EqualTo(saved));
+            Assert.That(loaded.Walls[0].Feet, Is.EqualTo(left.Feet));
+            Assert.That(loaded.Walls[1].Private, Is.True);
+        }
+
+        [Test]
+        public void ARoadsWallsFollowItsPiecesWhenSplitAndComeDownWithIt()
+        {
+            float[] xs = { 0f, 20f, 40f, 60f, 80f }, zs = { 100f, 100f, 100f, 100f, 100f }, ys = { 5f, 5f, 5f, 5f, 5f };
+            List<WallPlan> plans = Waterworks.PlanRoadWalls(xs, zs, ys, 4f, (x, z) => 5f + (z - 100f) * 0.5f, Soil);
+            var works = new Waterworks();
+            foreach (WallPlan p in plans) works.BuildWall(p, null, 0, false).RoadId = 7;
+            works.MarkWalledRoad(7, true);
+            long cost = works.RoadWallsOf(7).Sum(w => w.CostCents);
+            Assert.That(works.RoadWallsOf(7).Count, Is.EqualTo(2));
+
+            // Split at x = 40: the walls go to the piece nearest each part; the pieces are walled roads.
+            works.SplitRoadWalls(7, new ulong[] { 8, 9 }, (x, z) => x < 41f ? 8UL : 9UL);
+            Assert.That(works.IsWalledRoad(7), Is.False);
+            Assert.That(works.IsWalledRoad(8) && works.IsWalledRoad(9), Is.True);
+            Assert.That(works.RoadWallsOf(7), Is.Empty);
+            Assert.That(works.RoadWallsOf(8).Count, Is.EqualTo(2));
+            Assert.That(works.RoadWallsOf(9).Count, Is.EqualTo(2));
+            Assert.That(works.RoadWallsOf(8).All(w => w.Xs.All(x => x < 41f)), Is.True);
+            long split = works.Walls.Sum(w => w.CostCents);
+            Assert.That(split, Is.LessThanOrEqualTo(cost).And.GreaterThan(cost / 2), "the cost shared by length");
+
+            byte[] saved = Save(works);
+            var loaded = new Waterworks();
+            using (var r = new BinaryReader(new MemoryStream(saved))) loaded.Read(r, null);
+            Assert.That(Save(loaded), Is.EqualTo(saved));
+            Assert.That(loaded.IsWalledRoad(9), Is.True);
+            Assert.That(loaded.RoadWallsOf(9).Count, Is.EqualTo(2));
+
+            Assert.That(works.RemoveRoadWalls(8, forget: true), Is.EqualTo(2));
+            Assert.That(works.IsWalledRoad(8), Is.False);
+            Assert.That(works.Walls.Count, Is.EqualTo(2), "the other piece keeps its walls");
+        }
+
+        [Test]
+        public void StormDrainsEndingInAPondsBasinFillIt()
+        {
+            var g = new Grid(64, (i, j) => 1f);
+            var works = new Waterworks();
+            (float[] xs, float[] zs) = Across(32, 64);
+            works.BuildWall(Waterworks.PlanWall(g, Soil, WallKind.Levee, null, xs, zs, 3f), g, 0, false);
+            WaterBody flood = g.Water.Add(WaterBodyKind.Flood, 5, 30, 0, 0, 63, 63, 5f, 3.5f);
+            g.Water.SetLevel(flood.Id, 2f);
+            FloodPond pond = g.Water.Ponds[0];
+            g.Water.DrainPond(pond.BodyId, g.Water.Get(pond.BodyId).Volume * 0.5);
+            WaterBody body = g.Water.Get(pond.BodyId);
+            Assert.That(g.Water.PondBasinNear(50 * Cell, 30 * Cell, 10f), Is.EqualTo(pond.BodyId), "its basin, wet or not");
+            Assert.That(g.Water.PondBasinNear(10 * Cell, 30 * Cell, 10f), Is.EqualTo(0), "not on the river side");
+
+            double before = body.Volume;
+            double taken = g.Water.FillPond(pond.BodyId, 5000);
+            Assert.That(taken, Is.EqualTo(5000).Within(1.0), "the level is a float: to a cubic metre");
+            Assert.That(body.Volume, Is.EqualTo(before + 5000).Within(1.0));
+            Assert.That(pond.DrainedInM3, Is.EqualTo(5000));
+            g.Water.FillPond(pond.BodyId, 1e12);
+            Assert.That(body.Level, Is.EqualTo(body.FullLevel).Within(1e-4f), "what its sill cannot hold spills");
+        }
+
+        [Test]
+        public void StepWallsSplitWhereTheStepTurnsOrFadesAndCanBeCutsOnly()
+        {
+            float[] xs = { 0f, 10f, 20f, 30f, 40f, 50f }, zs = new float[6];
+            float[] inner = { 0f, 0f, 0f, 0f, 0f, 0f };
+            float[] outer = { 2f, 2f, 0.1f, -2f, -2f, -2f };
+            List<WallPlan> both = Waterworks.PlanStepWalls(xs, zs, inner, outer, true, Soil);
+            Assert.That(both.Count, Is.EqualTo(2));
+            Assert.That(both[0].Xs.Length, Is.EqualTo(2));
+            Assert.That(both[0].HighSideLeft, Is.True, "the cut: the outer ground, on the left, is high");
+            Assert.That(both[1].HighSideLeft, Is.False, "the fill: the inner level, on the right, is high");
+            List<WallPlan> cuts = Waterworks.PlanStepWalls(xs, zs, inner, outer, true, Soil, cutsOnly: true);
+            Assert.That(cuts.Count, Is.EqualTo(1));
+        }
+
+        static byte[] SaveWater(PlayWater water)
+        {
+            var ms = new MemoryStream();
+            using (var w = new BinaryWriter(ms)) water.Write(w);
+            return ms.ToArray();
         }
 
         [Test]

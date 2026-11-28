@@ -124,6 +124,23 @@ namespace OpenSkylines.UI
                 : (null, null),
             c => c is RemoveCanalCommand r && (r.Removed || r.Reason != null) ? r.Reason != null ? Translations.T(r.Reason) : Translations.T("Removed.") : null);
 
+        /// <summary>The canal tool's reshaping click (issue #571): the point of a dug canal's line nearest the click takes the sizes row's width and depth.</summary>
+        static PathToolSpec ReshapeCanal() => PickSpec("waterworks.canal.reshape",
+            Translations.Mark("Click a canal: the width and depth of the sizes row there, the rest of it as it is; dug wider or deeper, or filled in at the edge."),
+            (em, p) =>
+            {
+                if (!(WaterworksSession.Current?.CanalAt(p.x, p.z, 15f) is WaterCanal c)) return (null, null);
+                (float[] widths, float[] depths) = Waterworks.WithPointProfile(c, p.x, p.z, s_CanalWidthM, s_CanalDepthM);
+                CanalPlan plan = WaterworksSession.PlanReprofile(c.Id, widths, depths, Editor);
+                if (plan == null) return (Translations.T("No map is open."), null);
+                if (plan.Reason != null) return (Translations.T(plan.Reason), null);
+                return (Translations.T("Canal {0} {1} wide and {2} deep here, {3}.", c.Id, DisplayUnits.Length(s_CanalWidthM), DisplayUnits.Height(s_CanalDepthM),
+                    Money(plan.CostCents)), new ReprofileCanalCommand(c.Id, widths, depths));
+            },
+            c => c is ReprofileCanalCommand r && (r.Plan != null || r.Reason != null)
+                ? r.Reason != null ? Translations.T(r.Reason) : Translations.T("Canal {0} is reshaped.", r.CanalId) + Cost(r.CostCents)
+                : null);
+
         static PathToolSpec AddGate() => PickSpec("waterworks.gate.add", Translations.Mark("Click a flood wall or levee where a gate 10 m wide should go: a road or a river through it."),
             (em, p) => WallNear(p) is WaterWall w && w.Kind != WallKind.Retaining && w.Kind != WallKind.Quay
                 ? (Translations.T("A gate in {0} {1} here.", Translations.T(WaterworksSession.KindName(w.Kind)), w.Id), new FloodGateCommand(w.Id, p.xz, 10f))
@@ -215,6 +232,11 @@ namespace OpenSkylines.UI
                 if (tunnel && level != StructureLevel.Beside) return (Translations.T("This structure cannot carry a deck there."), null);
                 float metres = (t1 - t0) * em.GetComponentData<RoadSegment>(segment).Length;
                 long paving = RoadCosts.Build(section, metres).Total;
+
+                // The deck drawn in the road tool's preview, as the command would add it (worked out again only when the structure or the section changes).
+                RoadNetworkEditor.ShareOutcome plan = PlannedDeck(em, segment, section, level, left);
+                if (plan.HasLine) RoadTool.ShowDeck(plan.Line, section.HalfWidth, plan.Problem == ShareProblem.None);
+                if (plan.Problem != ShareProblem.None && AddStructureDeckCommand.Why(plan.Problem) is string why) return (Translations.T(why), null);
                 string where = level switch
                 {
                     StructureLevel.Below => Translations.T("below"),
@@ -227,5 +249,29 @@ namespace OpenSkylines.UI
             c => c is AddStructureDeckCommand d && (d.Outcome.Built || d.Reason != null)
                 ? d.Reason != null ? Translations.T(d.Reason) : Translations.T("The deck is built.")
                 : null);
+
+        // The last deck planned for the preview, kept while the cursor stays on the same structure with the same choice.
+        static Entity s_DeckHost;
+        static CrossSection s_DeckSection;
+        static StructureLevel s_DeckLevel;
+        static bool s_DeckLeft;
+        static uint s_DeckVersion;
+        static RoadNetworkEditor.ShareOutcome s_DeckPlan;
+
+        static RoadNetworkEditor.ShareOutcome PlannedDeck(EntityManager em, Entity host, CrossSection section, StructureLevel level, bool left)
+        {
+            uint version = RoadNetworkEditor.GetVersion(em);
+            if (host != s_DeckHost || !ReferenceEquals(section, s_DeckSection) || level != s_DeckLevel || left != s_DeckLeft || version != s_DeckVersion)
+            {
+                s_DeckHost = host;
+                s_DeckSection = section;
+                s_DeckLevel = level;
+                s_DeckLeft = left;
+                s_DeckVersion = version;
+                s_DeckPlan = RoadNetworkEditor.PlanDeck(em, host, section, level, left);
+            }
+
+            return s_DeckPlan;
+        }
     }
 }

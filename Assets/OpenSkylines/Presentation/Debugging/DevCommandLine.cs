@@ -17,8 +17,9 @@ namespace OpenSkylines.Presentation.Debugging
     /// checks without a person at the keyboard:
     ///
     ///   -osdemo                      build a small demo town (grid, curve, diagonal)
-    ///   -oscamera x,z,yaw,distance   start the camera at this view (x, z relative to the start point)
-    ///   -oscameraat x,z,yaw,distance the same, in map coordinates
+    ///   -oscamera x,z,yaw,distance[,tilt]   start the camera at this view (x, z relative to the start point; tilt in degrees on the automatic pitch)
+    ///   -oscameraat x,z,yaw,distance[,tilt] the same, in map coordinates
+    ///   -ossurfacedemo               a row of streets, one per carriageway surface, with junctions, north of the start point (with -osdemo)
     ///   -osscreenshot file.png       save a screenshot after a few seconds, then quit
     ///   -osmap / -osnewmap           which map to open (see MapBootstrap)
     ///   -oseditor                    scenario editor pricing (terraforming is free)
@@ -46,6 +47,9 @@ namespace OpenSkylines.Presentation.Debugging
         }
 
         public static bool AnyActive => Has("-osdemo") || Has("-osscreenshot") || Has("-oscamera") || Has("-osfollow");
+
+        /// <summary>A screenshot is scripted from the command line: the camera must not edge-scroll away from its view.</summary>
+        public static bool ScriptedView => Has("-osscreenshot") || Has("-osuishot");
 
         /// <summary>
         /// East of the start point: a tram street over a hump (so the wires need
@@ -175,6 +179,29 @@ namespace OpenSkylines.Presentation.Debugging
             }
         }
 
+        /// <summary>
+        /// North of the start point (issue #589): five local streets side by side, 100 m apart, with
+        /// their carriageways in asphalt, concrete, setts, gravel and earth; each crossed by a short
+        /// street of its own surface (a junction plate of that surface) and all crossed by one asphalt
+        /// street further north (plates where the best-made surface wins: asphalt).
+        /// </summary>
+        static void SurfaceDemo(float3 start)
+        {
+            var context = OpenSkylines.Core.Terrain.TerraformContext.ScenarioEditor;
+            CrossSection street = OpenSkylines.Core.Roads.Lanes.RoadPresets.Get(OpenSkylines.Core.Roads.Lanes.RoadPresets.LocalStreet);
+            float3 P(float x, float z) => new float3(start.x + x, 0f, start.z + z);
+            Surface[] surfaces = { Surface.Asphalt, Surface.Concrete, Surface.Setts, Surface.Gravel, Surface.Dirt };
+            for (int i = 0; i < surfaces.Length; i++)
+            {
+                CrossSection section = street.SetSurface(LaneType.Driving, surfaces[i]);
+                float x = -200f + i * 100f;
+                CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(x, 400f), P(x, 640f)), context, section));
+                CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(x - 40f, 460f), P(x + 40f, 460f)), context, section));
+            }
+
+            CommandQueue.Enqueue(new BuildRoadCommand(Bezier3.Line(P(-260f, 580f), P(260f, 580f)), context, street));
+        }
+
         /// <summary>A hill west of the start point, a tunnelled road through it, and a street with its utility lines over the top.</summary>
         static void TunnelDemo(float3 start)
         {
@@ -283,6 +310,11 @@ namespace OpenSkylines.Presentation.Debugging
                 TunnelDemo(Terrain.MapBootstrap.StartPoint);
             }
 
+            if (Has("-ossurfacedemo"))
+            {
+                SurfaceDemo(Terrain.MapBootstrap.StartPoint);
+            }
+
             string underground = Value("-osunderground");
             if (underground != null)
             {
@@ -304,14 +336,14 @@ namespace OpenSkylines.Presentation.Debugging
                 float[] v = Array.ConvertAll(camera.Split(','), s => float.Parse(s, CultureInfo.InvariantCulture));
                 // Relative to the start point, so the same view works on any map.
                 float3 start = Terrain.MapBootstrap.StartPoint;
-                FindAnyObjectByType<RtsCameraController>()?.SetView(start + new float3(v[0], 0f, v[1]), v[2], v[3]);
+                SetCameraView(start + new float3(v[0], 0f, v[1]), v);
             }
 
             string at = Value("-oscameraat");
             if (at != null)
             {
                 float[] v = Array.ConvertAll(at.Split(','), s => float.Parse(s, CultureInfo.InvariantCulture));
-                FindAnyObjectByType<RtsCameraController>()?.SetView(new float3(v[0], 0f, v[1]), v[2], v[3]);
+                SetCameraView(new float3(v[0], 0f, v[1]), v);
             }
 
             string follow = Value("-osfollow");
@@ -339,6 +371,28 @@ namespace OpenSkylines.Presentation.Debugging
             Debug.Log($"OpenSkylines: screenshot saved to {screenshot}");
             yield return new WaitForSecondsRealtime(1f);
             Application.Quit();
+        }
+
+        /// <summary>
+        /// -oscamera / -oscameraat values: x, z, yaw, distance and an optional fifth, the tilt in
+        /// degrees added to the automatic pitch (negative looks up towards the horizon, so a
+        /// view from far off at about -54 shows the sky: the stars and the moon).
+        /// </summary>
+        static void SetCameraView(float3 focus, float[] v)
+        {
+            var camera = FindAnyObjectByType<RtsCameraController>();
+            if (camera == null)
+            {
+                return;
+            }
+
+            camera.SetView(focus, v[2], v[3]);
+            if (v.Length > 4)
+            {
+                CameraView view = camera.CurrentView;
+                view.Tilt = v[4];
+                camera.Pose(view);
+            }
         }
 
         static void FollowFromCommandLine(string value)

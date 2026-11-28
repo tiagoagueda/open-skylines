@@ -409,17 +409,24 @@ namespace OpenSkylines.Core.Terrain
         /// sample beyond them, so its cuttings and embankments start at the kerb.
         /// </summary>
         public static TerraformResult GradeRoadBed(TerrainMap map, float3[] path, bool[] onStructure, float structureDepth,
-            float halfWidth, TerraformContext context, double budget = double.PositiveInfinity, bool apply = true)
+            float halfWidth, TerraformContext context, double budget = double.PositiveInfinity, bool apply = true, bool walls = false)
         {
             int spacing = GradingSpacing(map);
             float coarseFlat = halfWidth + map.Definition.CellSize * 0.5f;
             float detailFlat = spacing > 0 ? halfWidth + spacing * 0.5f : coarseFlat;
-            return Corridor(map, path, onStructure, structureDepth, coarseFlat, detailFlat, context, budget, apply);
+            return Corridor(map, path, onStructure, structureDepth, coarseFlat, detailFlat, context, budget, apply, walls);
         }
 
-        /// <summary>The height a corridor grades the ground at, or <paramref name="ground"/> beyond its reach.</summary>
+        /// <summary>
+        /// The height a corridor grades the ground at, or <paramref name="ground"/>
+        /// beyond its reach. With <paramref name="walls"/> (issue #571) the
+        /// road's cuttings and embankments stand on retaining walls instead of
+        /// slopes: the ground is the road's level across the flat strip and left
+        /// as it is beyond, a step the wall holds (up to
+        /// <see cref="Waterworks.MaxStepWallM"/>; a higher step keeps its slope).
+        /// </summary>
         static float CorridorHeight(float3[] path, bool[] onStructure, float structureDepth, float flatHalfWidth, float reach,
-            float2 xz, float ground, List<int> candidates = null)
+            float2 xz, float ground, bool walls, List<int> candidates = null)
         {
             float best = float.MaxValue, level = 0f;
             bool structure = false;
@@ -443,6 +450,11 @@ namespace OpenSkylines.Core.Terrain
                 return ground;
             }
 
+            if (walls && !structure && math.abs(ground - level) <= Waterworks.MaxStepWallM)
+            {
+                return best <= flatHalfWidth ? level : ground;
+            }
+
             float slack = math.max(0f, best - flatHalfWidth) * EmbankmentSlope;
             return structure
                 ? math.min(ground, level - structureDepth + slack)
@@ -450,7 +462,7 @@ namespace OpenSkylines.Core.Terrain
         }
 
         static TerraformResult Corridor(TerrainMap map, float3[] path, bool[] onStructure, float structureDepth,
-            float flatHalfWidth, float detailFlatHalfWidth, TerraformContext context, double budget, bool apply)
+            float flatHalfWidth, float detailFlatHalfWidth, TerraformContext context, double budget, bool apply, bool walls = false)
         {
             MapDefinition d = map.Definition;
             float cell = d.CellSize;
@@ -479,7 +491,7 @@ namespace OpenSkylines.Core.Terrain
                     float2 xz = d.Min + new float2(i, j) * cell;
                     float delta = map.Delta(i, j);
                     float ground = map.BaseSample(0, i, j) + delta;
-                    float graded = CorridorHeight(path, onStructure, structureDepth, flatHalfWidth, reach, xz, ground);
+                    float graded = CorridorHeight(path, onStructure, structureDepth, flatHalfWidth, reach, xz, ground, walls);
                     if (math.abs(graded - ground) < 0.01f)
                     {
                         continue;
@@ -495,7 +507,7 @@ namespace OpenSkylines.Core.Terrain
             int spacing = GradingSpacing(map);
             float detailReach = detailFlatHalfWidth + MaxEmbankmentWidth;
             List<DetailTarget> fine = spacing > 0
-                ? CorridorDetail(map, path, onStructure, structureDepth, detailFlatHalfWidth, detailReach, math.max(reach, detailReach) + cell * 1.5f, ref spacing)
+                ? CorridorDetail(map, path, onStructure, structureDepth, detailFlatHalfWidth, detailReach, math.max(reach, detailReach) + cell * 1.5f, ref spacing, walls)
                 : null;
             if (fine != null)
             {
@@ -544,7 +556,7 @@ namespace OpenSkylines.Core.Terrain
         /// boxes, so a long diagonal road does not walk its whole bounding box.
         /// </summary>
         static List<DetailTarget> CorridorDetail(TerrainMap map, float3[] path, bool[] onStructure, float structureDepth,
-            float flatHalfWidth, float reach, float pin, ref int spacing)
+            float flatHalfWidth, float reach, float pin, ref int spacing, bool walls = false)
         {
             TerrainDetail detail = map.Detail;
             int pieces = path.Length - 1;
@@ -598,7 +610,7 @@ namespace OpenSkylines.Core.Terrain
                         }
 
                         float before = map.HeightAt(p);
-                        float target = CorridorHeight(path, onStructure, structureDepth, flatHalfWidth, reach, p, before, near);
+                        float target = CorridorHeight(path, onStructure, structureDepth, flatHalfWidth, reach, p, before, walls, near);
                         targets.Add(new DetailTarget { Sx = sx, Sz = sz, Target = target, Before = before, CoarseBefore = map.CoarseHeightAt(p) });
                     }
 
@@ -655,10 +667,12 @@ namespace OpenSkylines.Core.Terrain
         /// at <see cref="GradingSpacing"/>, to the detail layer (issue #129),
         /// which keeps the plinth's edges sharp and pins the ground around the
         /// plot where layer 1's change would show through; priced like any
-        /// terraforming, by the detail where there is some.
+        /// terraforming, by the detail where there is some. With
+        /// <paramref name="walls"/> (issue #571) the cut is level to the plot's
+        /// edge, where retaining walls hold the step, instead of battered.
         /// </summary>
         public static TerraformResult GradePad(TerrainMap map, in Zoning.Rect2 plot, in Zoning.Rect2 footprint, float groundLevel,
-            TerraformContext context, double budget = double.PositiveInfinity, bool apply = true)
+            TerraformContext context, double budget = double.PositiveInfinity, bool apply = true, bool walls = false)
         {
             MapDefinition d = map.Definition;
             float cell = d.CellSize;
@@ -675,7 +689,7 @@ namespace OpenSkylines.Core.Terrain
                     float2 xz = d.Min + new float2(i, j) * cell;
                     float delta = map.Delta(i, j);
                     float ground = map.BaseSample(0, i, j) + delta;
-                    float graded = PadHeight(plot, footprint, groundLevel, xz, ground);
+                    float graded = PadHeight(plot, footprint, groundLevel, xz, ground, walls);
                     if (math.abs(graded - ground) < 0.01f) continue;
                     changes.Add((i, j, delta + graded - ground));
                     volume += math.abs(graded - ground) * cell * cell;
@@ -703,7 +717,7 @@ namespace OpenSkylines.Core.Terrain
                             fine.Add(new DetailTarget
                             {
                                 Sx = sx, Sz = sz, Before = before, CoarseBefore = map.CoarseHeightAt(p),
-                                Target = PadHeight(plot, footprint, groundLevel, p, before),
+                                Target = PadHeight(plot, footprint, groundLevel, p, before, walls),
                             });
                         }
                     }
@@ -735,7 +749,7 @@ namespace OpenSkylines.Core.Terrain
         }
 
         /// <summary>The height a pad grades the ground at a point: <paramref name="ground"/> outside the plot and on its street edge.</summary>
-        static float PadHeight(in Zoning.Rect2 plot, in Zoning.Rect2 footprint, float groundLevel, float2 xz, float ground)
+        public static float PadHeight(in Zoning.Rect2 plot, in Zoning.Rect2 footprint, float groundLevel, float2 xz, float ground, bool walls = false)
         {
             // Keep off the plot's street edge: the road graded that ground already.
             float2 rel = xz - plot.Centre;
@@ -745,7 +759,7 @@ namespace OpenSkylines.Core.Terrain
             float2 local = xz - footprint.Centre;
             float2 off = math.abs(new float2(math.dot(local, footprint.Right), math.dot(local, footprint.Forward))) - footprint.HalfSize;
             float outside = math.length(math.max(off, 0f));
-            return Zoning.SlopedSite.PadHeight(ground, groundLevel, outside, true);
+            return Zoning.SlopedSite.PadHeight(ground, groundLevel, outside, true, walls);
         }
 
         /// <summary>Largest change <see cref="GradeDetail"/> may make to a detail sample, in metres.</summary>

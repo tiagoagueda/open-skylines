@@ -155,7 +155,8 @@ namespace OpenSkylines.Simulation.Zoning
         /// the land value layer's mean over the plot, times what sewage
         /// problems and floods take off there (<see cref="Utilities.SanitationSession.LandValuePermille"/>),
         /// uncollected waste at the building (<see cref="WasteRules.LandValuePermille"/>, issue #283)
-        /// and a smelly waste facility nearby (<see cref="WasteFacilityRules.LandValuePermille"/>, issue #284).
+        /// a smelly waste facility nearby (<see cref="WasteFacilityRules.LandValuePermille"/>, issue #284)
+        /// and a tanker terminal's safety distance (<see cref="Transport.TankerSession.LandValuePermilleAt"/>, issue #428).
         /// </summary>
         public static int PlotPermille(EntityManager em, in Rect2 footprint) => PlotPermille(Layer(em), footprint);
 
@@ -170,7 +171,9 @@ namespace OpenSkylines.Simulation.Zoning
             int waste = WasteRules.LandValuePermille(Services.WasteCollectionSystem.Of(s_World)?.NuisanceAt(c.x, c.y) ?? 0);
             // The smell and noise of a waste facility nearby (issue #284).
             int facility = WasteFacilityRules.LandValuePermille(Services.WasteFacilitySystem.NuisanceAt(s_World, c.x, c.y));
-            return (int)LandValue.Scale(LandValue.Scale(LandValue.Scale(place, nuisance), waste), facility);
+            // Inside a tanker jetty's or tank farm's safety distance (issue #428).
+            int hazard = Transport.TankerSession.LandValuePermilleAt(c.x, c.y);
+            return (int)LandValue.Scale(LandValue.Scale(LandValue.Scale(LandValue.Scale(place, nuisance), waste), facility), hazard);
         }
 
         static uint RoadVersion(EntityManager em)

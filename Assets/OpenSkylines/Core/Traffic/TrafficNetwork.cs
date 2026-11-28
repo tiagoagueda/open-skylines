@@ -244,6 +244,13 @@ namespace OpenSkylines.Core.Traffic
         public bool NoLaneChange { get; internal set; }
 
         /// <summary>
+        /// Sides vehicles may not change to out of this lane, as its drivers see them (a
+        /// solid line on that side: OSM's change:lanes, issue #566). Changing into it is
+        /// still allowed from a neighbour without its own ban.
+        /// </summary>
+        public Roads.Lanes.LaneChangeBan ChangeBan { get; internal set; }
+
+        /// <summary>
         /// Bicycles may not ride here although the lane's kind lets them (a motorway's
         /// carriageway, <see cref="BikeRules.BikesBarred"/>). Set by the road code.
         /// </summary>
@@ -947,7 +954,11 @@ namespace OpenSkylines.Core.Traffic
 
             Lane a = LaneList[from];
             Lane b = LaneList[to];
-            return (a.LeftLane == to || a.RightLane == to) && !a.NoLaneChange && !b.NoLaneChange && Allows(b, mode, vehicle);
+            // A ban on one side (change:lanes, issue #566) closes only that side of the lane it is on;
+            // a turn pocket the game adds is still entered from the lane it widens out of.
+            bool open = a.LeftLane == to ? (a.ChangeBan & Roads.Lanes.LaneChangeBan.Left) == 0 || b.PocketOf == from
+                : a.RightLane == to && ((a.ChangeBan & Roads.Lanes.LaneChangeBan.Right) == 0 || b.PocketOf == from);
+            return open && !a.NoLaneChange && !b.NoLaneChange && Allows(b, mode, vehicle);
         }
 
         /// <summary>
@@ -1141,6 +1152,9 @@ namespace OpenSkylines.Core.Traffic
 
         /// <summary>Forbids changing lanes into or out of a lane (a solid line, as in tunnels).</summary>
         public void SetNoLaneChange(int lane, bool noChange = true) => m_Network.LaneList[lane].NoLaneChange = noChange;
+
+        /// <summary>Forbids changing out of a lane to one side or both, as its drivers see them (change:lanes, issue #566).</summary>
+        public void SetChangeBan(int lane, Roads.Lanes.LaneChangeBan ban) => m_Network.LaneList[lane].ChangeBan = ban;
 
         /// <summary>
         /// Slows walking on a walkway below <see cref="WalkSpeedLimit"/>, m/s: a street lift's way,

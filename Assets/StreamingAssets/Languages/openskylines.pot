@@ -144,7 +144,7 @@ msgstr ""
 msgid "Make a new package or open one to start."
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Menu/LoadPage.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs Assets/OpenSkylines/UI/Menu/LoadPage.cs
 msgid "Open"
 msgstr ""
 
@@ -455,7 +455,7 @@ msgstr ""
 msgid "Rail"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/DamHud.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/DamHud.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs
 msgid "Water"
 msgstr ""
 
@@ -764,7 +764,7 @@ msgstr ""
 msgid "Version range, such as ^2.1, >=1.0, <2.0 or * for any"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 msgid "Remove"
 msgstr ""
 
@@ -952,6 +952,14 @@ msgstr ""
 msgid "Cheats, demos and the scenario's own events need the cheat turned on, or the host."
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/AssetCommands.cs
+msgid "There is nothing placed with that number."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/AssetCommands.cs Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/ExtractionPermitCommands.cs Assets/OpenSkylines/Commands/HeightLimitCommands.cs Assets/OpenSkylines/Commands/OilPipelineCommands.cs Assets/OpenSkylines/Commands/OpenPitCommands.cs Assets/OpenSkylines/Commands/ResourceSurveyCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "That is off the map."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/BankruptcyCommands.cs Assets/OpenSkylines/Commands/EconomyCommands.cs
 msgid "The economy has not started yet."
 msgstr ""
@@ -1000,10 +1008,6 @@ msgstr ""
 msgid "The coast is already evacuated, or the water has gone."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/ExtractionPermitCommands.cs Assets/OpenSkylines/Commands/HeightLimitCommands.cs Assets/OpenSkylines/Commands/OilPipelineCommands.cs Assets/OpenSkylines/Commands/OpenPitCommands.cs Assets/OpenSkylines/Commands/ResourceSurveyCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
-msgid "That is off the map."
-msgstr ""
-
 #: Assets/OpenSkylines/Commands/ContaminationCommands.cs
 msgid "The ground here is clean."
 msgstr ""
@@ -1044,7 +1048,7 @@ msgstr ""
 msgid "A spillway is sized for the 100, 1000 or 10000 year flood."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/DisasterCommands.cs Assets/OpenSkylines/Commands/RiverFloodCommands.cs Assets/OpenSkylines/Commands/TerritoryCommands.cs Assets/OpenSkylines/Commands/WaterworksCommands.cs Assets/OpenSkylines/Simulation/Disasters/DisasterSession.cs Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs Assets/OpenSkylines/UI/Console/AgreementsConsole.cs Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs Assets/OpenSkylines/UI/Console/ContaminationConsole.cs Assets/OpenSkylines/UI/Console/DamConsole.cs Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs Assets/OpenSkylines/UI/Console/DisasterConsole.cs Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs Assets/OpenSkylines/UI/Console/GeologyConsole.cs Assets/OpenSkylines/UI/Console/HeightLimitConsole.cs Assets/OpenSkylines/UI/Console/OilPipelineConsole.cs Assets/OpenSkylines/UI/Console/OpenPitConsole.cs Assets/OpenSkylines/UI/Console/ProtectedAreaConsole.cs Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs Assets/OpenSkylines/UI/Console/VolcanoConsole.cs Assets/OpenSkylines/UI/Console/WaterworksConsole.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+#: Assets/OpenSkylines/Commands/DisasterCommands.cs Assets/OpenSkylines/Commands/RiverFloodCommands.cs Assets/OpenSkylines/Commands/TerritoryCommands.cs Assets/OpenSkylines/Commands/WaterworksCommands.cs Assets/OpenSkylines/Simulation/Disasters/DisasterSession.cs Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs Assets/OpenSkylines/UI/Console/AgreementsConsole.cs Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs Assets/OpenSkylines/UI/Console/ContaminationConsole.cs Assets/OpenSkylines/UI/Console/DamConsole.cs Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs Assets/OpenSkylines/UI/Console/DisasterConsole.cs Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs Assets/OpenSkylines/UI/Console/GeologyConsole.cs Assets/OpenSkylines/UI/Console/HeightLimitConsole.cs Assets/OpenSkylines/UI/Console/OilPipelineConsole.cs Assets/OpenSkylines/UI/Console/OpenPitConsole.cs Assets/OpenSkylines/UI/Console/ProtectedAreaConsole.cs Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs Assets/OpenSkylines/UI/Console/VolcanoConsole.cs Assets/OpenSkylines/UI/Console/WaterworksConsole.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
 msgid "No map is open."
 msgstr ""
 
@@ -1208,6 +1212,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/HeliLineCommands.cs
 msgid "There is no helipad there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/HeliLineCommands.cs Assets/OpenSkylines/Core/Transit/HeliCorridors.cs
+msgid "A flight corridor needs from two to 64 points."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/HeritageCommands.cs
@@ -1695,6 +1703,10 @@ msgstr ""
 msgid "Under the state's recovery programme municipal taxes stay at their maximum."
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/ServiceAreaCommands.cs Assets/OpenSkylines/Core/Transit/OnDemand.cs
+msgid "There is no such on-demand service."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs
 msgid "Proposed: a contested project, it is built once it is approved."
 msgstr ""
@@ -1909,7 +1921,7 @@ msgstr ""
 msgid "Nothing to repair."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/WaterworksCommands.cs
+#: Assets/OpenSkylines/Commands/WaterworksCommands.cs Assets/OpenSkylines/UI/Console/WaterworksConsole.cs
 msgid "No such canal."
 msgstr ""
 
@@ -2410,7 +2422,7 @@ msgstr ""
 
 #. two sentences of a check result, joined.
 #. a month and its year in a chart's tooltip: {0} month name, {1} year.
-#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs Assets/OpenSkylines/Simulation/Utilities/DamSession.cs Assets/OpenSkylines/Simulation/Utilities/WaterworksSession.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs Assets/OpenSkylines/Simulation/Utilities/DamSession.cs Assets/OpenSkylines/Simulation/Utilities/WaterworksSession.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
 #, csharp-format
 msgid "{0} {1}"
 msgstr ""
@@ -2875,7 +2887,7 @@ msgstr ""
 msgid "extreme drought"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Disasters/Drought.cs Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+#: Assets/OpenSkylines/Core/Disasters/Drought.cs Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs Assets/OpenSkylines/UI/Console/DiseaseConsole.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
 msgid "none"
 msgstr ""
 
@@ -6821,6 +6833,14 @@ msgstr ""
 msgid "A {0} m dam flooding {1} ha"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Terrain/DamLosses.cs
+msgid "The village must stand above the reservoir's full level."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamLosses.cs
+msgid "Too far from the dam for its village."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
 #, csharp-format
 msgid "Spillway for the 1 in {0} year flood: it passes {1} m³/s."
@@ -6850,6 +6870,14 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
 #, csharp-format
 msgid "It adds {0} to the cost."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+msgid "Dam release"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Dam failing"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
@@ -7117,20 +7145,20 @@ msgstr ""
 msgid "The river below carries {0} m³/s."
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs
 msgid "The reservoir is not going down."
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs
 #, csharp-format
 msgid "{0} days of water left at this use."
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs
 msgid "Drought: the reservoir is far below its target."
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs
 #, csharp-format
 msgid "The river below went short of its minimum flow on {0} days of the past year."
 msgstr ""
@@ -7505,8 +7533,24 @@ msgstr ""
 msgid "The ground is too uneven for one steady grade."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Transit/HeliCorridors.cs
+msgid "There are as many flight corridors as a city may draw."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/HeliCorridors.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "A flight corridor is at least 200 m long."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/HeliCorridors.cs Assets/OpenSkylines/Core/Transit/Helicopters.cs
+msgid "No flight corridor goes round the dense town between these pads, and the rules forbid flying low over it."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Transit/Helicopters.cs
 msgid "There are as many helicopter lines as a city can run."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/Helicopters.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "The pads are beyond the craft's range."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/Helicopters.cs
@@ -7523,10 +7567,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/Helicopters.cs
 msgid "The pads are too close for a helicopter shuttle."
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Transit/Helicopters.cs
-msgid "The pads are beyond the craft's range."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/LineKinds.cs
@@ -7677,6 +7717,18 @@ msgstr ""
 msgid "The beam would stand too high here: the ground falls away too far or too steeply."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Transit/OnDemand.cs
+msgid "Only robotaxi services have a service area."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/OnDemand.cs
+msgid "A service area needs at least three corners."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/OnDemand.cs
+msgid "The brush needs a point and a radius."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Transit/RailFreight.cs
 msgid "Container freight train"
 msgstr ""
@@ -7693,7 +7745,7 @@ msgstr ""
 msgid "shut: not enough snow"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
+#: Assets/OpenSkylines/Core/Transit/Ropeways.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
 msgid "closed"
 msgstr ""
 
@@ -8063,7 +8115,7 @@ msgstr ""
 msgid "fitting out"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Underground/TunnelConstruction.cs Assets/OpenSkylines/UI/Console/MovableBridgeConsole.cs
+#: Assets/OpenSkylines/Core/Underground/TunnelConstruction.cs Assets/OpenSkylines/UI/Console/MovableBridgeConsole.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
 msgid "open"
 msgstr ""
 
@@ -8331,6 +8383,36 @@ msgstr ""
 msgid "Low-orbit satellite broadband"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Utilities/TelecomCoverage.cs
+msgctxt "phone coverage"
+msgid "No signal"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/TelecomCoverage.cs
+msgctxt "phone coverage"
+msgid "Calls only, no data"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/TelecomCoverage.cs
+msgctxt "phone coverage"
+msgid "Under 2 Mbit/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/TelecomCoverage.cs
+msgctxt "phone coverage"
+msgid "2 to 30 Mbit/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/TelecomCoverage.cs
+msgctxt "phone coverage"
+msgid "30 to 100 Mbit/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/TelecomCoverage.cs
+msgctxt "phone coverage"
+msgid "100 Mbit/s or more"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Low-voltage cable, 400 V"
 msgstr ""
@@ -8511,6 +8593,10 @@ msgid "Biomass power plant, 10 MW"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Oil-fired power plant, 40 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Hydroelectric power station, 40 MW"
 msgstr ""
 
@@ -8630,6 +8716,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Natural gas well, 20 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "LNG regasification terminal, 300 MW"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
@@ -9073,6 +9163,11 @@ msgid "Click where the road starts."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Part of {0}: remove the landmark to remove its road."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "Click or drag over roads to remove them."
 msgstr ""
 
@@ -9435,6 +9530,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 msgid "High-speed lines, metros and third-rail lines cannot cross a street on the level: take one over or under the other."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "{0} track cannot join {1} track: no train runs on both. Keep the two systems apart, or take one over or under the other."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -9839,8 +9939,20 @@ msgid "Seeing through the ground. K cuts it away, U changes the view."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "Click the new village's site: above the reservoir's full level, near the dam. Esc cancels."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
 #, csharp-format
 msgid "Building has started: {0} days."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "A road now runs along the crest."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "The village is planned: its street, its land and its homes follow, paid with the dam."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
@@ -9848,7 +9960,11 @@ msgid "The reservoir empties through the bottom outlet; then the wall comes down
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
-msgid "M changes how it is operated."
+msgid "M changes how it is operated; B builds a road along its crest."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "N chooses the site of a new village for the people its reservoir puts out."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
@@ -10940,6 +11056,18 @@ msgstr ""
 msgid "Winter service: ploughs and gritters"
 msgstr ""
 
+#: Assets/OpenSkylines/Simulation/Traffic/TrafficSystem.Incidents.cs
+msgid "Fatal road crash"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Traffic/TrafficSystem.Incidents.cs
+msgid "Serious road crash"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Traffic/TrafficSystem.Incidents.cs
+msgid "A lane is blocked while the police and ambulances deal with it. Ice, snow, ash and speed make crashes likelier."
+msgstr ""
+
 #: Assets/OpenSkylines/Simulation/Traffic/TrafficSystem.cs
 #, csharp-format
 msgid "Gridlock: {0} vehicle taken off the road"
@@ -11005,7 +11133,7 @@ msgstr ""
 msgid "The terminal's forecourt, on the side away from the runway, needs a road."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Transport/AirportSystem.cs Assets/OpenSkylines/UI/Console/AirTourConsoleCommands.cs Assets/OpenSkylines/UI/Console/AirportConsoleCommands.cs Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs Assets/OpenSkylines/UI/Console/FerryConsoleCommands.cs Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs Assets/OpenSkylines/UI/Console/MonorailConsoleCommands.cs Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+#: Assets/OpenSkylines/Simulation/Transport/AirportSystem.cs Assets/OpenSkylines/UI/Console/AirTourConsoleCommands.cs Assets/OpenSkylines/UI/Console/AirportConsoleCommands.cs Assets/OpenSkylines/UI/Console/CableCarConsoleCommands.cs Assets/OpenSkylines/UI/Console/FerryConsoleCommands.cs Assets/OpenSkylines/UI/Console/FunicularConsoleCommands.cs Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs Assets/OpenSkylines/UI/Console/MonorailConsoleCommands.cs Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs Assets/OpenSkylines/UI/Console/RobotaxiConsoleCommands.cs Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/UndergroundConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ZoningHud.cs
 msgid "No city is open."
 msgstr ""
 
@@ -11055,6 +11183,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/PortSession.cs
 msgid "It works the quay it stands on."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/PortSession.cs
+#, csharp-format
+msgid "{0} buildings with homes or shops stand inside its safety distance: their people will feel unsafe, the land will lose value and they will empty over the years."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/PortSession.cs
@@ -11510,6 +11643,23 @@ msgid "The utility gallery is full."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+msgid "Only a dam started in this game clears its land and resettles its people."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+msgid "Its village is already being built."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+msgid "A new village for the reservoir's people"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+#, csharp-format
+msgid "Its street is laid and its land zoned: {0} homes are built there for the households the water puts out."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
 msgid "The wall of the dam stands: the land below its reservoir is being cleared."
 msgstr ""
 
@@ -11538,6 +11688,11 @@ msgid "{0} households were resettled; {1} buildings came down."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+#, csharp-format
+msgid "Its new village: {0} of {1} homes started, {2} households moved in, {3} spent."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
 msgid "Its land is cleared once the wall stands; the reservoir fills after that."
 msgstr ""
 
@@ -11548,7 +11703,65 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
 #, csharp-format
-msgid "Drowned: {0} buildings, {1} roads and railways, {2} utility facilities; {3} households resettled."
+msgid "Drowned: {0} buildings, {1} roads and railways, {2} utility facilities, {3} farm fields; {4} households resettled."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Roads closed ahead of the flood"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+#, csharp-format
+msgid "{0} road stretches in the flood's path below the dam are closed until the water has gone."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Roads open again"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "The flood below the dam has gone; its roads are open again."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Dam release warning"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+#, csharp-format
+msgid "{0} is about to let {1} m³/s down the river, {2} times its usual flow. The banks for {3} below are on alert: keep away from the water."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Dam release over"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+#, csharp-format
+msgid "{0}: the river below is back within its banks; the alert is lifted."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+#, csharp-format
+msgid "{0} may break: the valley below is being evacuated, {1} down from the wall."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Dam release forecast"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+#, csharp-format
+msgid "{0}: tomorrow's rain may bring a flood of {1} m³/s, {2} times the river's usual flow, more than its reservoir can hold. A large release down the river is likely: keep away from the banks below."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Dam held"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+#, csharp-format
+msgid "{0} held and the water is back under its crest: the valley's evacuation is lifted. The dam will be inspected."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
@@ -11640,7 +11853,7 @@ msgstr ""
 msgid "{0}: the reservoir is back near its target."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Utilities/DamSession.cs
+#: Assets/OpenSkylines/Simulation/Utilities/DamSession.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs
 msgid "Still under the drought warning until it is back near its target."
 msgstr ""
 
@@ -11776,7 +11989,7 @@ msgstr ""
 msgid "The flood is over: {0} flood gates were opened again."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs Assets/OpenSkylines/UI/Hud/RiverFlowOverlay.cs
 msgid "This map has no rivers."
 msgstr ""
 
@@ -12558,6 +12771,11 @@ msgid "{0} streets built ({1} road segments), {2} refused; {3} buildings; {4} ho
 msgstr ""
 
 #: Assets/OpenSkylines/UI/CityImport.cs
+#, csharp-format
+msgid "{0} links between rail systems kept as mapped."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/CityImport.cs
 msgid "The existing city is imported"
 msgstr ""
 
@@ -12600,6 +12818,14 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Common/Chart.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/WarningConsole.cs Assets/OpenSkylines/UI/Hud/WellbeingOverlay.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
 #, csharp-format
 msgid "{0}: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Common/PanelFrame.cs
+msgid "Pin: keep it open while playing"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Common/PanelFrame.cs Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs Assets/OpenSkylines/UI/Menu/PreflightDialog.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
+msgid "Close"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/AgreementsConsole.cs
@@ -13901,7 +14127,7 @@ msgid "The airport's surfaces leave {0} above the ground here."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs
-msgid "Lists the helicopter shuttle lines, or the pads they may use (heliports, rooftop helipads, airports), opens a line between two pads, or closes one."
+msgid "Lists the helicopter shuttle lines, the pads they may use (heliports, rooftop helipads, airports) or the flight corridors drawn, opens a line between two pads, or closes one."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs
@@ -13931,6 +14157,15 @@ msgid "Opening a helicopter shuttle between pads {0} and {1}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs
+msgid "No flight corridors drawn: the lines follow the water and the main roads."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs
+#, csharp-format
+msgid "Corridor {0}: {1} points from {2}, {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs
 msgid "Use: heli remove <number>."
 msgstr ""
 
@@ -13950,6 +14185,19 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs
 msgid " (not flying)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs
+msgid " · round the dense town by a corridor"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs
+#, csharp-format
+msgid " · over the dense town at {0} m"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/HeliConsoleCommands.cs
+msgid " · no corridor round the dense town"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/HeritageConsole.cs
@@ -14805,6 +15053,18 @@ msgid "Usage: road cost [metres]"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "Usage: road walls [on|off]"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "New roads hold their cuttings and embankments with retaining walls."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
+msgid "New roads have sloped cuttings and embankments."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
 msgid "No such preset or change. Try: road list"
 msgstr ""
 
@@ -14926,6 +15186,33 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/RoadWearConsole.cs
 #, csharp-format
 msgid "Roads: {0} worn, worst at {1} condition · {2} slow their traffic · {3} due for repair, {4} being repaired, {5} waiting for money · resurfacing paid so far {6}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RobotaxiConsoleCommands.cs
+msgid "Lists each robotaxi service's service area and the rides refused outside it, or gives a service the whole municipality again."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RobotaxiConsoleCommands.cs
+msgid "Use: robotaxi whole <type>."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RobotaxiConsoleCommands.cs
+#, csharp-format
+msgid "{0} will serve the whole municipality."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RobotaxiConsoleCommands.cs
+#, csharp-format
+msgid "{0} ({1}): the whole municipality"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RobotaxiConsoleCommands.cs
+#, csharp-format
+msgid "{0} ({1}): {2} km², {3} rides refused outside it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RobotaxiConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+msgid "There is no robotaxi service in the loaded content."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
@@ -16485,6 +16772,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/WaterworksConsole.cs
 #, csharp-format
+msgid "Reshaping canal {0} for {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WaterworksConsole.cs
+#, csharp-format
 msgid "Digging a canal {0} long with {1} locks or weirs, for {2}."
 msgstr ""
 
@@ -16798,11 +17090,7 @@ msgstr ""
 msgid "Economy"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs Assets/OpenSkylines/UI/Menu/PreflightDialog.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
-msgid "Close"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/AccessibilityOverlay.cs Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/AccessibilityOverlay.cs Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs
 #, csharp-format
 msgid "{0} %"
 msgstr ""
@@ -18166,6 +18454,10 @@ msgid "Constant slope, elevated where high, tunnel where deep (G)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Retaining walls instead of slopes: the road takes only its own width, at the walls' price"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Bridge type chosen by span (B)"
 msgstr ""
 
@@ -18435,7 +18727,7 @@ msgstr ""
 msgid "Quit the game"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
 msgid "Back"
 msgstr ""
 
@@ -18661,7 +18953,7 @@ msgid "Give way"
 msgstr ""
 
 #. name of the asset core.europe-signs/stop.
-#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.Compare.cs Assets/OpenSkylines/UI/Inspect/VehicleInspector.cs Assets/OpenSkylines/UI/Menu/ContentHealthView.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/stop/asset.toml
+#: Assets/OpenSkylines/UI/Hud/JunctionHud.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.Compare.cs Assets/OpenSkylines/UI/Menu/ContentHealthView.cs Assets/StreamingAssets/Packages/core.europe-signs/assets/stop/asset.toml
 msgid "Stop"
 msgstr ""
 
@@ -19774,6 +20066,20 @@ msgid "Fill in canal {0}, {1} long."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs
+msgid "Click a canal: the width and depth of the sizes row there, the rest of it as it is; dug wider or deeper, or filled in at the edge."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs
+#, csharp-format
+msgid "Canal {0} {1} wide and {2} deep here, {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs
+#, csharp-format
+msgid "Canal {0} is reshaped."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs
 msgid "Click a flood wall or levee where a gate 10 m wide should go: a road or a river through it."
 msgstr ""
 
@@ -19782,7 +20088,7 @@ msgstr ""
 msgid "A gate in {0} {1} here."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
 #, csharp-format
 msgid "Gate {0} is built."
 msgstr ""
@@ -19815,7 +20121,7 @@ msgstr ""
 msgid "Repair wall {0} for {1}."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
 msgid "Repaired."
 msgstr ""
 
@@ -19895,6 +20201,51 @@ msgstr ""
 msgid "The deck is built."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+msgid "The robotaxi service whose area the tools draw: click for the next"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+#, csharp-format
+msgid "The robotaxi service area changed: {0} cells."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+#, csharp-format
+msgid "{0} serves the whole municipality."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+#, csharp-format
+msgid "{0} serves {1} km²; {2} rides refused outside it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+msgid "Click the corners of an area the robotaxis serve; Enter adds it. Rides must start and end in the service area."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+#, csharp-format
+msgid "{0} km² more."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+msgid "Click to add the ground inside the ring to the robotaxis' service area; [ and ] resize the brush."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+msgid "Click to take the ground inside the ring out of the robotaxis' service area; [ and ] resize the brush."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+#, csharp-format
+msgid "Brush {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
+msgid "Click anywhere to let the robotaxis serve the whole municipality again."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
 msgid "Monorail: straddle beam"
 msgstr ""
@@ -19931,6 +20282,30 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
 msgid "Electric air taxi between two pads"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Robotaxi service area: draw"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Robotaxi service area: paint"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Robotaxi service area: erase"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Robotaxi service area: whole municipality"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Helicopter flight corridor"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Remove a helicopter flight corridor"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
@@ -19983,6 +20358,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
 msgid "Drainage channel"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Reshape a canal: its width and depth at a point"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
@@ -20039,8 +20418,45 @@ msgid "{0} km, up to {1} flights a day each way, {2} a seat."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Round the dense town along a corridor."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+#, csharp-format
+msgid "Over the dense town at {0}, {1} minutes longer."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
 #, csharp-format
 msgid "Helicopter line {0} is open."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Click a flight corridor's line over the town, point by point; Enter draws it. Helicopter lines may follow it over the dense town."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+#, csharp-format
+msgid "A corridor {0} long."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+#, csharp-format
+msgid "Flight corridor {0} is drawn."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Click a flight corridor to take it away."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+#, csharp-format
+msgid "Take away flight corridor {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+#, csharp-format
+msgid "Flight corridor {0} is taken away."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
@@ -20295,7 +20711,7 @@ msgctxt "skill"
 msgid "Expert"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs
 #, csharp-format
 msgid "{0} · {1}"
 msgstr ""
@@ -20323,6 +20739,27 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
 #, csharp-format
 msgid "Now: residents {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PhoneCoverageOverlay.cs
+msgid "Mobile coverage in the streets"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PhoneCoverageOverlay.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
+msgid "The networks have not been checked yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PhoneCoverageOverlay.cs
+msgid "No streets or tracks yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PhoneCoverageOverlay.cs
+msgid "No mobile signal anywhere: build mobile masts (Telecommunications)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PhoneCoverageOverlay.cs
+#, csharp-format
+msgid "Of the streets and tracks, {0} % have no signal; best network: 5G on {1} %, 4G on {2} %, 3G on {3} %, 2G on {4} %. Phones in the street at the busy hour: {5}, {6} of them with no signal; travelling in traffic and on transit: {7}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PlayerRole.cs
@@ -20510,6 +20947,43 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
 #, csharp-format
 msgid "{0} where the camera looks, in {1} m: {2} left of {3}, from {4} m to {5} m deep."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/RiverFlowOverlay.cs
+msgid "River flow"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/RiverFlowOverlay.cs
+#, csharp-format
+msgid "Width shows the water flowing now. {0} stretches: {1} very low, {2} in flood."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/RiverFlowOverlay.cs
+msgid "In flood: over four times its mean"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/RiverFlowOverlay.cs
+msgid "High: two to four times its mean"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/RiverFlowOverlay.cs
+msgid "Normal: half to twice its mean"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/RiverFlowOverlay.cs
+msgid "Low: under half its mean"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/RiverFlowOverlay.cs
+msgid "Very low: under a quarter of its mean"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/RiverFlowOverlay.cs
+msgid "Through a reservoir"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/RiverFlowOverlay.cs
+msgid "Dam"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/RoadSpeedOptions.cs
@@ -20879,7 +21353,7 @@ msgstr ""
 msgid "With"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/StatisticsWindow.Compare.cs
+#: Assets/OpenSkylines/UI/Hud/StatisticsWindow.Compare.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs
 msgid "Change"
 msgstr ""
 
@@ -21116,6 +21590,10 @@ msgid "By bike"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
+msgid "On foot"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
 msgid "By public transport"
 msgstr ""
 
@@ -21168,10 +21646,6 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
 msgctxt "utility"
 msgid "Fibre"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
-msgid "The networks have not been checked yet."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
@@ -21633,6 +22107,10 @@ msgstr ""
 #. name of the asset core.europe-utilities/gas-well.
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/gas-well/asset.toml
 msgid "Natural gas well"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "LNG regasification terminal, by an LNG jetty"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -22239,6 +22717,18 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Homes and jobs"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Services"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Surroundings"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 msgid "Dewatering: the dig is pumped dry"
 msgstr ""
 
@@ -22524,10 +23014,6 @@ msgid "Television"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
-msgid "Surroundings"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 #, csharp-format
 msgid "Land-use plan: {0}"
 msgstr ""
@@ -22566,6 +23052,140 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 msgid "Noise and air pollution are not simulated yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "{0} long, {1} high"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "{0} full (target {1}): {2} of {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "Level {0}; full at {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "Past year"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "Details"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "{0} m³/s"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "The water account starts once the wall is built and the reservoir fills."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "In"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "River: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "Rain on the reservoir: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "Out"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "Minimum flow: {0} of {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "Drinking water and irrigation: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "Turbines: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "Released: {0}; spilled: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "Evaporation: {0}; seepage: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "The river below carries {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "Operation"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "Operated: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "Switch to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "The spillway's gates open ahead of a flood."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "The spillway's gates hold the full level and open as a flood fills it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "Nothing recorded yet: a figure a day once the reservoir is in use."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "today"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "-{0} d"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "Today"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+#, csharp-format
+msgid "{0} day ago"
+msgid_plural "{0} days ago"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "How full"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
+msgid "River below short of its minimum flow"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
@@ -23382,6 +24002,34 @@ msgstr ""
 msgid "{0}, {1}"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
+msgid "Forward"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
+msgid "Stop following"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
+msgid "Follow"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
+msgid "Go to"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
+msgid "Lens"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
+msgid "Edit"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
+msgid "Earlier"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Inspect/MovableBridgeInspector.cs
 #, csharp-format
 msgid "Clearance {0} shut, {1} open"
@@ -23601,6 +24249,131 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Inspect/PlacedAssetInspector.cs
 #, csharp-format
 msgid "{0}, {1}: vacant"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+msgid "River"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "{0}, stretch {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "{0} wide, {1} long"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Flowing now: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+msgid "What passes this stretch's lower end."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Yearly mean: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Lowest of the year: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Now {0} of its mean."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Its inflow from beyond the map is the real mean flow the map gives: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "The map gives its real mean flow as {0}; the flow here is the model's, from the rain over its catchment."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+msgid "No real mean flow on the map: its inflow from beyond the map is estimated from its width, and the rest from the rain over its catchment."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+msgid "No real mean flow on the map: estimated from the rain over its catchment."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Runs through the reservoir of {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+msgid "Click to look at the dam"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+msgid "Under standing water here (a flood or a lake)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+msgid "Where its water comes from"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Land draining to it: {0}, {1} of it on this stretch"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "From upstream: {0}; from its own land: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "It comes in from beyond the map with a mean of {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Intakes take {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Sealed ground {0}, trees {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+msgid "Sealed ground sends rain straight off; trees catch some of it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Regulated by {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Dam on it: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+#, csharp-format
+msgid "Flows into stretch {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+msgid "Click to follow the river down"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
+msgid "Leaves the map or reaches the sea here"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
@@ -24240,16 +25013,110 @@ msgstr ""
 msgid "Will run flat before it arrives"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/VehicleInspector.cs
-msgid "The camera follows it"
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "{0} long, {1} high at most"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/VehicleInspector.cs
-msgid "Follow it with the camera"
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Top at {0}, {1} over the ground on average"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/VehicleInspector.cs
-msgid "Follow"
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Holds water up to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Berth {0} deep at low water: ships drawing up to {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Cost {0}; upkeep {1} a month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+msgid "The state's: it builds and keeps it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Overtopped by up to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Breached over {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Repair for {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+msgid "Gates"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Gate {0}, {1} wide: {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+msgid "Close them all"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+msgid "Open them all"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+msgid "Add a gate where it was clicked"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+msgid "A gate lets a road or a river through; closed, it holds the water like the wall."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Canal {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "{0} long, {1} wide and {2} deep at least"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+msgid "Walled banks"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+msgid "Earth banks"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Navigable: boats up to {0} wide drawing {1} (class {2}); {3} locks"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Not navigable: weirs step it down; {0} drops"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+#, csharp-format
+msgid "Fed at {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs
+msgid "Fill it in"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
@@ -25884,6 +26751,36 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 #, csharp-format
+msgid "Checked by {0}, whose key you have not trusted."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Its key {0} is not one you trust, so its check does not count. Once you trust that key (\"Trust this signer\" on a package signed with it), its checks show here."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Verified by {0} on {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Failed check by {0} on {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "{0} checked this file on game version {1} on {2} and signed the result with the key {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "This game is version {0}; \"Check\" after installing tests it here."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
 msgid "No repository lists a version of {0} that fits."
 msgstr ""
 
@@ -25898,10 +26795,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Finance"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "Services"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs Assets/OpenSkylines/UI/Politics/PoliticsHud.cs
@@ -33572,6 +34465,26 @@ msgstr ""
 #. description of the asset core.vehicles-switzerland/ch-metre-gauge-unit.
 #: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-metre-gauge-unit/asset.toml
 msgid "A three-car metre-gauge unit at 11 kV 16.7 Hz for the mountain lines, climbing 7 % on adhesion."
+msgstr ""
+
+#. name of the asset core.vehicles-switzerland/ch-rack-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-rack-coach/asset.toml
+msgid "Rack railway coach"
+msgstr ""
+
+#. description of the asset core.vehicles-switzerland/ch-rack-coach.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-rack-coach/asset.toml
+msgid "A 12 m open-windowed coach for a pushed rack train."
+msgstr ""
+
+#. name of the asset core.vehicles-switzerland/ch-rack-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-rack-loco/asset.toml
+msgid "Rack locomotive, pushing"
+msgstr ""
+
+#. description of the asset core.vehicles-switzerland/ch-rack-loco.
+#: Assets/StreamingAssets/Packages/core.vehicles-switzerland/assets/ch-rack-loco/asset.toml
+msgid "A diesel rack-only locomotive that pushes its two coaches up rack track of up to 25 % and leads them down."
 msgstr ""
 
 #. name of the asset core.vehicles-switzerland/ch-rack-railcar.

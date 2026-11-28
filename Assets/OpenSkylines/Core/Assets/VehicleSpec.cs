@@ -130,6 +130,18 @@ namespace OpenSkylines.Core.Assets
         public int EndCars;
         /// <summary>Rail only: the asset id, in the same package, of the cars between the end cars when they differ (a trainset's coaches); empty for all alike.</summary>
         public string MiddleCar = string.Empty;
+        /// <summary>
+        /// Rail only: a rack-only locomotive (issue #427), driven by its cogwheels
+        /// alone with no adhesion drive, so its train keeps to rack track (the
+        /// Brienz Rothorn's, the Schafberg's).
+        /// </summary>
+        public bool RackOnly;
+        /// <summary>
+        /// Rail only: a locomotive that stays at the downhill end of its train
+        /// (issue #427): it pushes its coaches up and leads them down, so they
+        /// can never run away below it, as on Swiss and Austrian rack lines.
+        /// </summary>
+        public bool PushesUphill;
 
         /// <summary>The words <c>line_kind</c> takes, as the line kinds read them.</summary>
         public static readonly string[] LineKindWords = { "tram", "light_rail", "metro", "commuter", "intercity", "high_speed", "rack", "maglev", "vacuum_tube" };
@@ -412,6 +424,16 @@ namespace OpenSkylines.Core.Assets
             s.TrainCars = (int)num(id, vehicle, "train_cars", s.TrainCars);
             s.EndCars = (int)num(id, vehicle, "end_cars", s.EndCars);
             s.MiddleCar = str(vehicle, "middle_car") ?? s.MiddleCar;
+            if (vehicle.TryGetValue("rack_only", out object rackOnly))
+            {
+                s.RackOnly = rackOnly as bool? ?? throw new ModException($"{id}: \"rack_only\" must be true or false");
+            }
+
+            if (vehicle.TryGetValue("pushes_uphill", out object pushes))
+            {
+                s.PushesUphill = pushes as bool? ?? throw new ModException($"{id}: \"pushes_uphill\" must be true or false");
+            }
+
             string lineKind = str(vehicle, "line_kind");
             if (lineKind != null)
             {
@@ -523,6 +545,8 @@ namespace OpenSkylines.Core.Assets
             if (TrainCars > 0) w.Set("train_cars", TrainCars);
             if (EndCars > 0) w.Set("end_cars", EndCars);
             if (MiddleCar.Length > 0) w.Set("middle_car", MiddleCar);
+            if (RackOnly) w.Set("rack_only", true);
+            if (PushesUphill) w.Set("pushes_uphill", true);
 
             w.Table("vehicle_performance");
             w.Set("acceleration_ms2", AccelerationMs2);

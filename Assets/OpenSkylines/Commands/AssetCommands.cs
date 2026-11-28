@@ -119,6 +119,15 @@ namespace OpenSkylines.Commands
                 }
 
                 int id = PlacedAssets.Place(entityManager, asset.Key, p, Yaws[i]);
+                if (asset.Definition.Decks.Count > 0)
+                {
+                    // A structure carrying its own decks puts them into their networks at their level (issue #591).
+                    float ground = MapSession.HasMap ? MapSession.GroundHeight(p.x, p.y) : 0f;
+                    float sea = MapSession.HasMap ? MapSession.Current.Definition.SeaLevel : 0f;
+                    Simulation.Roads.RoadNetworkEditor.BuildLandmarkDecks(entityManager, id, asset.Definition, p, Yaws[i],
+                        StructureSpec.BaseHeight(asset.Definition, ground, sea));
+                }
+
                 if (Placed == 0) FirstId = id;
                 Placed++;
                 if (unique) break; // a real landmark exists once
@@ -231,6 +240,95 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager entityManager, ulong tick) =>
             Removed = PlacedAssets.RemoveNear(entityManager, Centre, Radius);
+    }
+
+    /// <summary>
+    /// Moves one hand-placed asset by its id to a new map position and
+    /// heading (issue #591): a structure's decks are removed and put in
+    /// again where it now stands, joined to what is there. Off the map, or
+    /// under a bridge where it does not fit, it stays where it is.
+    /// </summary>
+    public sealed class MovePlacedAssetCommand : ISimCommand, IPlacedCommand, IValidatedCommand
+    {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Range("Id", Id, 1, int.MaxValue), CommandLimits.Range("Yaw", Yaw, 0f, 360f));
+
+        public readonly int Id;
+        public readonly float2 Position;
+        public readonly float Yaw;
+
+        /// <summary>Whether it moved; why not (marked for translation) when it did not.</summary>
+        public bool Moved { get; private set; }
+        public string Reason { get; private set; }
+
+        public MovePlacedAssetCommand(int id, float2 position, float yaw)
+        {
+            Id = id;
+            Position = PlacedAssets.Snap(position);
+            Yaw = PlacedAssets.SnapYaw(yaw);
+        }
+
+        /// <summary>Where it stands now and where it goes: an office may move it only within its district.</summary>
+        public System.Collections.Generic.IEnumerable<float2> PlacesIn(EntityManager em)
+        {
+            var places = new System.Collections.Generic.List<float2> { Position };
+            foreach (PlacedAsset a in PlacedAssets.All(em))
+            {
+                if (a.Id == Id) places.Add(a.Position);
+            }
+
+            return places;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            PlacedAsset? found = null;
+            foreach (PlacedAsset a in PlacedAssets.All(entityManager))
+            {
+                if (a.Id == Id) found = a;
+            }
+
+            if (found == null)
+            {
+                Reason = Core.Localization.Translations.Mark("There is nothing placed with that number.");
+                return;
+            }
+
+            if (MapSession.HasMap)
+            {
+                float2 min = MapSession.Current.Definition.Min, max = MapSession.Current.Definition.Max;
+                if (Position.x < min.x || Position.y < min.y || Position.x > max.x || Position.y > max.y)
+                {
+                    Reason = Core.Localization.Translations.Mark("That is off the map.");
+                    return;
+                }
+            }
+
+            CatalogAsset asset = AssetCatalog.Current?.Find(found.Value.AssetKey);
+            if (asset != null && !asset.Definition.Unique && UnderStructureAt(entityManager, asset.Definition, Position, Yaw) is string refused)
+            {
+                Reason = refused;
+                return;
+            }
+
+            Moved = PlacedAssets.Move(entityManager, Id, Position, Yaw, out PlacedAsset moved);
+            if (!Moved || asset == null || asset.Definition.Decks.Count == 0) return;
+
+            // Its decks go as a demolished road and come back where it now stands.
+            Simulation.Roads.RoadNetworkEditor.RemoveLandmarkDecks(entityManager, new System.Collections.Generic.HashSet<int> { Id });
+            float ground = MapSession.HasMap ? MapSession.GroundHeight(moved.Position.x, moved.Position.y) : 0f;
+            float sea = MapSession.HasMap ? MapSession.Current.Definition.SeaLevel : 0f;
+            Simulation.Roads.RoadNetworkEditor.BuildLandmarkDecks(entityManager, Id, asset.Definition, moved.Position, moved.Yaw,
+                StructureSpec.BaseHeight(asset.Definition, ground, sea));
+        }
+
+        static string UnderStructureAt(EntityManager entityManager, AssetDefinition d, float2 p, float yawDegrees)
+        {
+            if (d.WidthMetres <= 0 || d.DepthMetres <= 0 || d.HeightMetres <= 0) return null;
+            float yaw = math.radians(yawDegrees);
+            var footprint = new Core.Zoning.Rect2(p, new float2(math.sin(yaw), math.cos(yaw)), new float2((float)d.WidthMetres, (float)d.DepthMetres) * 0.5f);
+            return Simulation.Roads.OverheadStructures.BuildingRefusal(entityManager, footprint, MapSession.GroundHeight(p.x, p.y), (float)d.HeightMetres);
+        }
     }
 
     /// <summary>Removes every hand-placed asset in the city.</summary>

@@ -214,6 +214,84 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void WhatTheWaterDrownedIsKeptForTheBanksAndSaved()
+        {
+            var book = new DamClearingBook();
+            book.Track(4);
+            uint revision = book.Revision;
+            var house = new DrownedRemain { Kind = DrownedKind.Building, X = 10, Z = 20, Y = 5, ForwardX = 0, ForwardZ = 1, HalfWidth = 6, HalfDepth = 8 };
+            var road = new DrownedRemain { Kind = DrownedKind.Road, X = 0, Z = 0, Y = 4, X2 = 20, Z2 = 0, Y2 = 4.5f, HalfWidth = 4 };
+            Assert.That(book.AddRemain(4, house), Is.True);
+            Assert.That(book.AddRemain(4, road), Is.True);
+            Assert.That(book.AddRemain(9, road), Is.False, "a dam that does not clear its land keeps none");
+            Assert.That(book.Revision, Is.Not.EqualTo(revision), "the view hears of it");
+            DamClearingEntry e = book.Get(4);
+            Assert.That(e.DrownField(77UL), Is.True);
+            Assert.That(e.DrownField(77UL), Is.False, "once");
+            e.DrownField(12UL);
+
+            for (int k = e.Remains.Count; k < DamClearingEntry.MaxRemains; k++) book.AddRemain(4, road);
+            Assert.That(book.AddRemain(4, road), Is.False, "at most so many");
+
+            byte[] bytes;
+            using (var ms = new MemoryStream())
+            {
+                using (var w = new BinaryWriter(ms)) book.Write(w);
+                bytes = ms.ToArray();
+            }
+
+            var back = new DamClearingBook();
+            using (var r = new BinaryReader(new MemoryStream(bytes))) back.Read(r);
+            DamClearingEntry b = back.Get(4);
+            Assert.That(b.Remains.Count, Is.EqualTo(DamClearingEntry.MaxRemains));
+            Assert.That(b.Remains[0].Kind, Is.EqualTo(DrownedKind.Building));
+            Assert.That(b.Remains[0].HalfDepth, Is.EqualTo(8f));
+            Assert.That(b.Remains[1].X2, Is.EqualTo(20f));
+            Assert.That(b.Remains[1].Y2, Is.EqualTo(4.5f));
+            Assert.That(b.FieldsLost, Is.EqualTo(2));
+            Assert.That(b.FieldDrowned(12UL) && b.FieldDrowned(77UL), Is.True);
+            Assert.That(b.Village, Is.Null);
+        }
+
+        [Test]
+        public void AResettlementVillageStandsAboveTheWaterNearTheDamAndIsSaved()
+        {
+            Assert.That(DamVillageRules.Refusal(30f, 20f, 1_000, false), Is.Null);
+            Assert.That(DamVillageRules.Refusal(21f, 20f, 1_000, false), Is.Not.Null, "too near the full level");
+            Assert.That(DamVillageRules.Refusal(30f, 20f, 1_000, true), Is.Not.Null, "in the reservoir");
+            Assert.That(DamVillageRules.Refusal(30f, 20f, DamVillageRules.MaxFromDamM + 1, false), Is.Not.Null, "too far");
+            Assert.That(DamVillageRules.RadiusFor(1), Is.EqualTo(DamVillageRules.MinRadiusM));
+            Assert.That(DamVillageRules.RadiusFor(100_000), Is.EqualTo(DamVillageRules.MaxRadiusM));
+            Assert.That(DamVillageRules.RadiusFor(300), Is.GreaterThan(DamVillageRules.RadiusFor(50)));
+
+            var book = new DamClearingBook();
+            DamClearingEntry e = book.Track(3);
+            e.Village = new DamVillage { X = 100, Z = 200, RadiusM = 150, HomesWanted = 40, HomesStarted = 12, Rehoused = 5, SpentCents = 9_000_000, Laid = true };
+            Assert.That(e.Village.Contains(150, 200), Is.True);
+            Assert.That(e.Village.Contains(300, 200), Is.False);
+            Assert.That(e.Village.Built, Is.False);
+
+            byte[] bytes;
+            using (var ms = new MemoryStream())
+            {
+                using (var w = new BinaryWriter(ms)) book.Write(w);
+                bytes = ms.ToArray();
+            }
+
+            var back = new DamClearingBook();
+            using (var r = new BinaryReader(new MemoryStream(bytes))) back.Read(r);
+            DamVillage v = back.Get(3).Village;
+            Assert.That(v, Is.Not.Null);
+            Assert.That(v.X, Is.EqualTo(100f));
+            Assert.That(v.RadiusM, Is.EqualTo(150f));
+            Assert.That(v.HomesWanted, Is.EqualTo(40));
+            Assert.That(v.HomesStarted, Is.EqualTo(12));
+            Assert.That(v.Rehoused, Is.EqualTo(5));
+            Assert.That(v.SpentCents, Is.EqualTo(9_000_000L));
+            Assert.That(v.Laid, Is.True);
+        }
+
+        [Test]
         public void AReservoirHeldForClearingPassesTheRiverThroughThenFills()
         {
             DamPlan plan = DamPlanner.Plan(new DamRequest { Xs = new[] { 200f, 800f }, Zs = new[] { 300f, 300f }, CrestLevel = 16f, Type = DamType.Embankment },

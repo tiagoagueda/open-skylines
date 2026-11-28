@@ -18,8 +18,9 @@ namespace OpenSkylines.Presentation.Utilities
     /// flood walls and retaining walls as concrete walls to their crest (a
     /// retaining wall down to its low side); levees as grassed earth banks with
     /// a 3 m crest and 1 in 2.5 sides; quays as a stone face from the dredged
-    /// bed to the crest with a coping. Canals and irrigation canals are still
-    /// bands of water. Worked out again every couple of seconds, from the
+    /// bed to the crest with a coping; canals at each point's width, their water
+    /// at its level and walled banks from the bed (#571); irrigation canals are
+    /// still bands of water. Worked out again every couple of seconds, from the
     /// sessions the simulation keeps.
     /// </summary>
     public sealed class NetworkLinesView : MonoBehaviour
@@ -107,8 +108,7 @@ namespace OpenSkylines.Presentation.Utilities
 
                 foreach (WaterCanal c in works.Canals)
                 {
-                    float half = c.Widths != null && c.Widths.Length > 0 ? c.Widths[0] * 0.5f : 3f;
-                    Along(Canals, c.Xs, c.Zs, half, 0.2f);
+                    AddCanal(c);
                 }
             }
 
@@ -191,10 +191,72 @@ namespace OpenSkylines.Presentation.Utilities
             int n = math.min(w.Xs.Length, w.Zs.Length);
             for (int i = 1; i < n; i++)
             {
+                // A road's or pad's wall (#571) has its own top and foot at each point: each piece to the higher top and the lower foot of its ends.
+                float crest = w.Tops != null ? math.max(w.TopAt(i - 1), w.TopAt(i)) : w.TopY;
+                float pieceFoot = w.Feet != null ? math.min(w.FootAt(i - 1), w.FootAt(i)) : foot;
                 m_Builder.AddExtrusion(bucket, new float3(w.Xs[i - 1], 0f, w.Zs[i - 1]), new float3(w.Xs[i], 0f, w.Zs[i]), m_Profile,
-                    crestY: w.TopY, footY: foot > float.MinValue ? foot : 0f);
+                    crestY: crest, footY: pieceFoot > float.MinValue && !float.IsNaN(pieceFoot) ? pieceFoot : 0f);
             }
         }
+
+        /// <summary>Metres between the cross-sections a canal is drawn at (#571): its width, depth and level between its points.</summary>
+        const float CanalStep = 10f;
+
+        /// <summary>
+        /// A canal at each point's own width and depth (issue #571): its water
+        /// at its pound's level across its width, and walled banks as concrete
+        /// walls from its bed (the level less the depth) to the bank's top,
+        /// widths and depths changing evenly between the points of its line.
+        /// </summary>
+        void AddCanal(WaterCanal c)
+        {
+            if (c.Xs == null || c.Zs == null || c.Xs.Length < 2) return;
+            int n = math.min(c.Xs.Length, c.Zs.Length);
+            float along = 0f;
+            for (int i = 1; i < n; i++)
+            {
+                float3 a = new float3(c.Xs[i - 1], 0f, c.Zs[i - 1]), b = new float3(c.Xs[i], 0f, c.Zs[i]);
+                float length = math.distance(a.xz, b.xz);
+                int steps = math.clamp((int)math.ceil(length / CanalStep), 1, 512);
+                for (int s = 0; s < steps; s++)
+                {
+                    float t0 = s / (float)steps, t1 = (s + 1) / (float)steps, tm = (t0 + t1) * 0.5f;
+                    float half = math.max(0.5f, math.lerp(At(c.Widths, i - 1), At(c.Widths, i), tm) * 0.5f);
+                    float depth = math.lerp(At(c.Depths, i - 1), At(c.Depths, i), tm);
+                    int pound = c.Pounds.Count > 0 ? c.PoundAt(along + length * tm) : -1;
+                    float3 p0 = math.lerp(a, b, t0), p1 = math.lerp(a, b, t1);
+                    if (pound < 0)
+                    {
+                        m_Builder.AddRibbon(Canals, p0, p1, half, 0.2f);
+                        continue;
+                    }
+
+                    float level = c.Pounds[pound].Level;
+                    m_Profile.Clear();
+                    m_Profile.Add((-half, 0f, UtilityMeshBuilder.ProfileHeight.Crest));
+                    m_Profile.Add((half, 0f, UtilityMeshBuilder.ProfileHeight.Crest));
+                    m_Builder.AddExtrusion(Canals, p0, p1, m_Profile, crestY: level);
+                    if (c.Bank != CanalBank.Walled) continue;
+
+                    // Walled banks: a wall either side, from the bed to the water plus its freeboard.
+                    foreach (float side in new[] { -1f, 1f })
+                    {
+                        float x = side * (half + WallHalf);
+                        m_Profile.Clear();
+                        m_Profile.Add((x - WallHalf, 0f, UtilityMeshBuilder.ProfileHeight.Foot));
+                        m_Profile.Add((x - WallHalf, 0f, UtilityMeshBuilder.ProfileHeight.Crest));
+                        m_Profile.Add((x + WallHalf, 0f, UtilityMeshBuilder.ProfileHeight.Crest));
+                        m_Profile.Add((x + WallHalf, 0f, UtilityMeshBuilder.ProfileHeight.Foot));
+                        m_Builder.AddExtrusion(Walls, p0, p1, m_Profile, crestY: level + WaterworksDesign.FreeboardM, footY: level - depth);
+                    }
+                }
+
+                along += length;
+            }
+        }
+
+        static float At(float[] values, int k) =>
+            values == null || values.Length == 0 ? 3f : values[math.clamp(k, 0, values.Length - 1)];
 
         void Along(int bucket, float[] xs, float[] zs, float halfWidth, float height)
         {

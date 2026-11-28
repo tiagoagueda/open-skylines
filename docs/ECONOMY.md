@@ -242,6 +242,11 @@ gas network), not these lines.
   at the pipeline rate (0.02 a tonne-km, against 0.12 by road) with no lorries
   (traffic counts it arriving at 8 km/h over the straight line times 1.3, in
   one part); otherwise by road as before.
+- **Tank farms** (issue #428). A sea shipment of crude or fuel lands at a
+  tanker jetty; when a network reaches the jetty's gate (its tank farm)
+  and the firm, its land leg goes through the pipeline instead of by tank
+  lorry, booked on the same daily capacity (see "Tankers and their
+  terminals" in [TRANSIT.md](TRANSIT.md)).
 - **Outside connections.** An end within 40 m of the map edge links the
   network to the outside world: an external link of mode pipeline (ids from
   2^24: 2^24 + segment id × 2 + end) with the network's capacity, which

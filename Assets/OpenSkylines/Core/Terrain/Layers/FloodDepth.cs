@@ -127,7 +127,8 @@ namespace OpenSkylines.Core.Terrain.Layers
             int written = 0;
             foreach (WaterBody body in water.Bodies)
             {
-                if (body.Kind != WaterBodyKind.Flood) continue;
+                // Ponds behind flood defences (#571) are flood water left standing.
+                if (body.Kind != WaterBodyKind.Flood && body.Kind != WaterBodyKind.Pond) continue;
                 float level = body.Level;
                 foreach ((int i, int j, float fill) in water.CellsOf(body.Id))
                 {
@@ -160,7 +161,7 @@ namespace OpenSkylines.Core.Terrain.Layers
             ulong key = 0;
             foreach (WaterBody body in water.Bodies)
             {
-                if (body.Kind != WaterBodyKind.Flood) continue;
+                if (body.Kind != WaterBodyKind.Flood && body.Kind != WaterBodyKind.Pond) continue;
                 unchecked
                 {
                     ulong h = (ulong)(uint)body.Id * 0x9E3779B97F4A7C15UL;

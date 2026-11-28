@@ -33,6 +33,12 @@ namespace OpenSkylines.Core.Transit
         public bool Flying { get; internal set; }
 
         public HeliLineStats Stats { get; internal set; } = new HeliLineStats();
+
+        /// <summary>The way it flies (issue #425, <see cref="HeliCorridors.Plan"/>): round the dense town along a corridor, or high over it; null for straight (a save from before corridors).</summary>
+        public HeliRoute Route { get; internal set; }
+
+        /// <summary>The km a flight covers: along its route, else straight between the pads.</summary>
+        public double FlightKm(in HeliPad from, in HeliPad to) => Route != null && Route.Ok ? Route.Km : HeliShuttles.Km(from, to);
     }
 
     /// <summary>
@@ -46,8 +52,11 @@ namespace OpenSkylines.Core.Transit
     /// </summary>
     public sealed class HeliLineSet
     {
-        /// <summary>Format of <see cref="Write"/>.</summary>
-        public const int SaveVersion = 1;
+        /// <summary>Format of <see cref="Write"/>. 2: each line's route over the corridors (#425). 3: the corridors the player drew.</summary>
+        public const int SaveVersion = 3;
+
+        /// <summary>The flight corridors the player drew (#425), saved with the lines.</summary>
+        public HeliCorridorSet Corridors { get; } = new HeliCorridorSet();
 
         /// <summary>Most lines a city runs (and a save may hold).</summary>
         public const int MaxLines = 64;
@@ -66,10 +75,16 @@ namespace OpenSkylines.Core.Transit
 
         public HeliLine Line(int number) => m_Lines.TryGetValue(number, out HeliLine l) ? l : null;
 
-        /// <summary>Opens a line; its number, or 0 with why not (untranslated, marked by the caller).</summary>
-        public int Add(string typeId, in HeliPad from, in HeliPad to, HelicopterServiceType type, out string reason)
+        /// <summary>
+        /// Opens a line; its number, or 0 with why not (untranslated, marked by the caller).
+        /// <paramref name="route"/> is the way it would fly (<see cref="HeliCorridors.Plan"/>):
+        /// refused when no corridor goes round the dense town and the rules forbid flying over it.
+        /// </summary>
+        public int Add(string typeId, in HeliPad from, in HeliPad to, HelicopterServiceType type, out string reason, HeliRoute route = null)
         {
             reason = m_Lines.Count >= MaxLines ? Translations.Mark("There are as many helicopter lines as a city can run.") : HeliShuttles.Refusal(from, to, type);
+            if (reason == null && route != null && !route.Ok) reason = route.Refusal ?? Translations.Mark("No flight corridor goes round the dense town between these pads, and the rules forbid flying low over it.");
+            if (reason == null && route != null && type != null && route.Km > type.RangeKm) reason = Translations.Mark("The pads are beyond the craft's range.");
             if (reason == null)
             {
                 foreach (HeliLine l in m_Lines.Values)
@@ -83,7 +98,7 @@ namespace OpenSkylines.Core.Transit
             }
 
             if (reason != null) return 0;
-            var line = new HeliLine { Number = m_NextNumber++, TypeId = typeId, FromPad = from.Id, ToPad = to.Id, Flying = true };
+            var line = new HeliLine { Number = m_NextNumber++, TypeId = typeId, FromPad = from.Id, ToPad = to.Id, Flying = true, Route = route };
             m_Lines[line.Number] = line;
             return line.Number;
         }
@@ -94,10 +109,12 @@ namespace OpenSkylines.Core.Transit
         /// Flies every calendar day begun since the last update (at most
         /// <see cref="MaxDaysPerUpdate"/>): each line whose pads (<paramref name="padOf"/>, null when
         /// gone) and type are there and whose year has come flies its day; the drive between
-        /// its pads takes <paramref name="driveMinutes"/>.
+        /// its pads takes <paramref name="driveMinutes"/>. With <paramref name="routeOf"/>, each line's
+        /// way over the town is planned again for the day (#425: the town grows under it), and a
+        /// line whose way the rules now refuse does not fly.
         /// </summary>
         public void Update(long calendarMs, Func<long, HeliPad?> padOf, Func<HeliPad, HeliPad, float> driveMinutes, int residents, int airportPassengersPerDay,
-            Func<string, HelicopterServiceType> typeOf)
+            Func<string, HelicopterServiceType> typeOf, Func<HeliPad, HeliPad, HeliRoute> routeOf = null)
         {
             long day = GameCalendar.DayNumber(calendarMs);
             if (m_LastDay == long.MinValue || day < m_LastDay)
@@ -116,8 +133,15 @@ namespace OpenSkylines.Core.Transit
                 HeliPad? a = padOf?.Invoke(l.FromPad), b = padOf?.Invoke(l.ToPad);
                 l.Flying = type != null && a.HasValue && b.HasValue && year >= type.AvailableYear;
                 if (!l.Flying) continue;
+                if (routeOf != null)
+                {
+                    l.Route = routeOf(a.Value, b.Value);
+                    l.Flying = l.Route == null || (l.Route.Ok && l.Route.Km <= type.RangeKm);
+                    if (!l.Flying) continue;
+                }
+
                 float drive = driveMinutes?.Invoke(a.Value, b.Value) ?? (float)(HeliShuttles.Km(a.Value, b.Value) * 1.3 / 30.0 * 60.0);
-                HeliShuttleDay d = HeliShuttles.Day(type, a.Value, b.Value, drive, residents, airportPassengersPerDay);
+                HeliShuttleDay d = HeliShuttles.Day(type, a.Value, b.Value, drive, residents, airportPassengersPerDay, l.Route);
                 l.Stats.LastDay = d;
                 l.Stats.Days += days;
                 l.Stats.Flights += (long)d.Departures * days;
@@ -159,6 +183,7 @@ namespace OpenSkylines.Core.Transit
             m_LastDay = long.MinValue;
             m_PendingIncome = 0;
             m_PendingCost = 0;
+            Corridors.Clear();
         }
 
         public void Write(BinaryWriter w)
@@ -191,7 +216,13 @@ namespace OpenSkylines.Core.Transit
                 w.Write(d.FlightHours);
                 w.Write(d.Movements);
                 w.Write(d.AirportPassengers);
+                // 2: the route (#425).
+                w.Write(l.Route != null);
+                l.Route?.Write(w);
             }
+
+            // 3: the corridors the player drew.
+            Corridors.Write(w);
         }
 
         public void Read(BinaryReader r, int version = SaveVersion)
@@ -217,8 +248,11 @@ namespace OpenSkylines.Core.Transit
                         FlightHours = r.ReadSingle(), Movements = r.ReadInt32(), AirportPassengers = r.ReadInt32(),
                     },
                 };
+                if (version >= 2 && r.ReadBoolean()) l.Route = HeliRoute.Read(r);
                 m_Lines[l.Number] = l;
             }
+
+            if (version >= 3) Corridors.Read(r);
         }
     }
 
@@ -367,9 +401,9 @@ namespace OpenSkylines.Core.Transit
         /// against the fare, from none when the fare is worth more than the time saved
         /// to all when the time is worth twice the fare.
         /// </summary>
-        public static int TakeUpBp(HelicopterServiceType type, double km, float driveMinutes)
+        public static int TakeUpBp(HelicopterServiceType type, double km, float driveMinutes, float extraFlightMinutes = 0f)
         {
-            float saved = driveMinutes - (type.FlightMinutes(km) + AccessMinutes);
+            float saved = driveMinutes - (type.FlightMinutes(km) + Math.Max(0f, extraFlightMinutes) + AccessMinutes);
             if (saved <= 0f) return 0;
             double worth = saved / 60.0 * PremiumCentsPerHour;
             double fare = Math.Max(1, type.FareCents(km));
@@ -383,13 +417,17 @@ namespace OpenSkylines.Core.Transit
         /// <paramref name="residents"/> with <paramref name="airportPassengersPerDay"/>
         /// through its airport: departures each way by the timetable, the passengers
         /// who fly (spread evenly, at most the seats), fares, costs (flight hours and the
-        /// craft's day of its yearly cost), and the noise movements.
+        /// craft's day of its yearly cost), and the noise movements. Along <paramref name="route"/>
+        /// when given (#425): its length, and the longer climb of a route flown high over the dense
+        /// town, are what the flight takes and what the fare is by.
         /// </summary>
-        public static HeliShuttleDay Day(HelicopterServiceType type, in HeliPad from, in HeliPad to, float driveMinutes, int residents, int airportPassengersPerDay)
+        public static HeliShuttleDay Day(HelicopterServiceType type, in HeliPad from, in HeliPad to, float driveMinutes, int residents, int airportPassengersPerDay,
+            HeliRoute route = null)
         {
             var d = new HeliShuttleDay();
-            if (Refusal(from, to, type) != null) return d;
-            double km = Km(from, to);
+            if (Refusal(from, to, type) != null || (route != null && !route.Ok)) return d;
+            double km = route != null ? route.Km : Km(from, to);
+            float extra = route?.ExtraMinutes ?? 0f;
             int departures = type.DeparturesPerDay * 2;
             double might = Math.Max(0, residents) / 1000.0 * TripsPer1000Residents;
             int airport = 0;
@@ -399,7 +437,7 @@ namespace OpenSkylines.Core.Transit
                 might += airport;
             }
 
-            int takeUp = TakeUpBp(type, km, driveMinutes);
+            int takeUp = TakeUpBp(type, km, driveMinutes, extra);
             long wanting = (long)Math.Round(might * takeUp / 10_000.0);
             if (type.Charter)
             {
@@ -413,7 +451,7 @@ namespace OpenSkylines.Core.Transit
             d.Passengers = (int)Math.Min(seats, wanting);
             d.AirportPassengers = might > 0 ? (int)Math.Round(d.Passengers * (airport / might)) : 0;
             d.FareCents = d.Passengers * type.FareCents(km);
-            d.FlightHours = departures * type.FlightMinutes(km) / 60f;
+            d.FlightHours = departures * (type.FlightMinutes(km) + extra) / 60f;
             d.CostCents = (long)Math.Round(d.FlightHours * type.CostPerFlightHourCents) + type.CostPerYearCents / 365;
             d.Movements = departures * 2;
             return d;

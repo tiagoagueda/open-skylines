@@ -217,6 +217,12 @@ namespace OpenSkylines.Simulation.Roads
                 closures[e] = null;
             }
 
+            // Roads closed just ahead of a dam's flood (issue #584).
+            foreach (Entity e in OpenSkylines.Simulation.Utilities.DamSafetySession.ClosedRoads(em))
+            {
+                closures[e] = null;
+            }
+
             foreach (Entity e in Sorted(em))
             {
                 RoadWorks w = em.GetComponentData<RoadWorks>(e);

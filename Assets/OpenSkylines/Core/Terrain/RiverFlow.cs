@@ -18,6 +18,40 @@ namespace OpenSkylines.Core.Terrain
         }
     }
 
+    /// <summary>
+    /// A river's real mean flow, from the map (issue #581): its OpenStreetMap
+    /// tags or the map's hydrology file (<c>water/river-means.json</c>). The
+    /// point is anywhere on the river's line; <see cref="Name"/> says which
+    /// river, for the card.
+    /// </summary>
+    public readonly struct RiverMeanFlow
+    {
+        public readonly float X, Z;
+        public readonly double M3s;
+        public readonly string Name;
+
+        public RiverMeanFlow(float x, float z, double m3s, string name = null)
+        {
+            X = x;
+            Z = z;
+            M3s = m3s;
+            Name = name;
+        }
+    }
+
+    /// <summary>Where a stretch's mean flow comes from (issue #581), for its card.</summary>
+    public enum RiverMeanSource : byte
+    {
+        /// <summary>The model alone: the rain over the land that drains to it.</summary>
+        Catchment,
+
+        /// <summary>A river coming in from beyond the map, its inflow estimated from its width (<see cref="RiverFlow.EdgeMeanFromWidth"/>).</summary>
+        Width,
+
+        /// <summary>A river coming in from beyond the map with its real mean flow from the map's data.</summary>
+        MapData,
+    }
+
     /// <summary>Water put into (positive) or taken out of (negative) a reach, m³/s: an intake, treated effluent, a storm outfall.</summary>
     public readonly struct RiverExchange
     {
@@ -91,6 +125,15 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>Mean flow coming in across the map's edge (a river that rises beyond the map), m³/s; 0 for one that rises on it.</summary>
         public double EdgeMeanM3s { get; internal set; }
+
+        /// <summary>Where its mean flow comes from (issue #581): the model's catchment, a width estimate at the edge, or the map's data.</summary>
+        public RiverMeanSource MeanSource { get; internal set; }
+
+        /// <summary>The real mean flow the map gives for its river, m³/s; NaN when it gives none (issue #581).</summary>
+        public double KnownMeanM3s { get; internal set; } = double.NaN;
+
+        /// <summary>The name the map gives that river with its mean flow, or null.</summary>
+        public string KnownName { get; internal set; }
 
         /// <summary>Share of its land that is sealed (roofs, roads, paving), 0 to 1.</summary>
         public float SealedShare { get; internal set; }
@@ -243,7 +286,8 @@ namespace OpenSkylines.Core.Terrain
         /// sea level, and its ground (<paramref name="heightAt"/>, metres at a
         /// point). Lines with fewer than two points are skipped.
         /// </summary>
-        public RiverFlow(IReadOnlyList<RiverLine> lines, float minX, float minZ, float width, float length, float seaLevel, Func<float, float, float> heightAt)
+        public RiverFlow(IReadOnlyList<RiverLine> lines, float minX, float minZ, float width, float length, float seaLevel, Func<float, float, float> heightAt,
+            IReadOnlyList<RiverMeanFlow> knownMeans = null)
         {
             m_GridCell = Math.Max(MinGridCellM, Math.Max(width, length) / MaxGridSide);
             m_GridX = Math.Max(1, (int)Math.Ceiling(width / m_GridCell));
@@ -258,6 +302,7 @@ namespace OpenSkylines.Core.Terrain
             m_CellReach = new int[m_GridX * m_GridZ];
             DrainCells(seaLevel, heightAt);
             MarkEdges(minX, minZ, width, length);
+            if (knownMeans != null) ApplyKnownMeans(knownMeans);
 
             // Land drained by each stretch and everything above it.
             foreach (int r in m_Order)
@@ -524,8 +569,67 @@ namespace OpenSkylines.Core.Terrain
                 if (fed[reach.Index]) continue;
                 float x = reach.StartX, z = reach.StartZ;
                 bool onEdge = x - minX <= edge || minX + width - x <= edge || z - minZ <= edge || minZ + length - z <= edge;
-                if (onEdge) reach.EdgeMeanM3s = EdgeMeanFromWidth(reach.Width);
+                if (onEdge)
+                {
+                    reach.EdgeMeanM3s = EdgeMeanFromWidth(reach.Width);
+                    reach.MeanSource = RiverMeanSource.Width;
+                }
             }
+        }
+
+        /// <summary>How far from a river's line a known mean's point may lie, metres.</summary>
+        public const float KnownMeanWithinM = 100f;
+
+        /// <summary>
+        /// The map's real mean flows (issue #581): each is matched to the
+        /// river line nearest its point (within <see cref="KnownMeanWithinM"/>)
+        /// and recorded on every stretch of that line. Where the line comes in
+        /// from beyond the map, its inflow at the edge becomes that mean
+        /// instead of the width estimate (<see cref="RiverMeanSource.MapData"/>);
+        /// a river rising on the map keeps the model's catchment flow, the
+        /// mean shown beside it. In the order given, so a later entry for the
+        /// same river wins. Returns how many matched.
+        /// </summary>
+        int ApplyKnownMeans(IReadOnlyList<RiverMeanFlow> means)
+        {
+            int matched = 0;
+            foreach (RiverMeanFlow m in means)
+            {
+                if (double.IsNaN(m.M3s) || double.IsInfinity(m.M3s) || m.M3s <= 0d) continue;
+                int r = ReachAt(m.X, m.Z, KnownMeanWithinM);
+                if (r < 0) continue;
+                matched++;
+                int line = m_Reaches[r].Line;
+                foreach (RiverReach reach in m_Reaches)
+                {
+                    if (reach.Line != line) continue;
+                    reach.KnownMeanM3s = Math.Min(1_000_000d, m.M3s);
+                    reach.KnownName = string.IsNullOrEmpty(m.Name) ? null : m.Name;
+                    if (reach.MeanSource != RiverMeanSource.Catchment)
+                    {
+                        reach.EdgeMeanM3s = reach.KnownMeanM3s;
+                        reach.MeanSource = RiverMeanSource.MapData;
+                    }
+                }
+            }
+
+            return matched;
+        }
+
+        /// <summary>
+        /// Where the mean flow of a stretch's river comes from: its line's
+        /// inflow at the map's edge (estimated from the width, or the map's
+        /// data), or the model's catchment for a river rising on the map.
+        /// </summary>
+        public RiverMeanSource LineSource(int reach)
+        {
+            int line = m_Reaches[reach].Line;
+            foreach (RiverReach r in m_Reaches)
+            {
+                if (r.Line == line && r.MeanSource != RiverMeanSource.Catchment) return r.MeanSource;
+            }
+
+            return RiverMeanSource.Catchment;
         }
 
         /// <summary>

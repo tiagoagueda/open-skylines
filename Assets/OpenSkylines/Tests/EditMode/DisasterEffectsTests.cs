@@ -6,6 +6,7 @@ using OpenSkylines.Core.Disasters;
 using OpenSkylines.Core.Farming;
 using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Terrain.Layers;
+using OpenSkylines.Core.Traffic;
 
 namespace OpenSkylines.Tests
 {
@@ -403,6 +404,275 @@ namespace OpenSkylines.Tests
             natural.Fill((x, z) => 0.5f);
             SoilFertility.Rebuild(fertility, natural, null, null, boost);
             Assert.That(fertility.Sample(cx, cz), Is.GreaterThan(fertility.Sample(-800f, -800f)));
+        }
+
+        // ------------------------------------------------------------------ people out of doors
+
+        [Test]
+        public void ASharePeopleOutIsOutOfDoorsByTheTimeOfDayRoundTheirHome()
+        {
+            Assert.That(PeopleWhereabouts.OutdoorsShare(8 * 60), Is.EqualTo(0.6), "the morning rush");
+            Assert.That(PeopleWhereabouts.OutdoorsShare(17 * 60), Is.EqualTo(0.6), "the evening rush");
+            Assert.That(PeopleWhereabouts.OutdoorsShare(12 * 60), Is.EqualTo(0.4));
+            Assert.That(PeopleWhereabouts.OutdoorsShare(20 * 60), Is.EqualTo(0.3));
+            Assert.That(PeopleWhereabouts.OutdoorsShare(3 * 60), Is.EqualTo(0.5));
+            Assert.That(PeopleWhereabouts.OutdoorsShare(-21 * 60), Is.EqualTo(0.5), "minutes wrap: -21:00 is 3:00");
+
+            int outdoors = 0;
+            for (int k = 0; k < 1000; k++)
+            {
+                if (PeopleWhereabouts.OutOf(12 * 60, (k + 0.5) / 1000.0) == Whereabouts.Outdoors) outdoors++;
+            }
+
+            Assert.That(outdoors, Is.EqualTo(400));
+            Assert.That(PeopleWhereabouts.OutOf(12 * 60, 0.9), Is.EqualTo(Whereabouts.Out), "the rest are inside somewhere else");
+
+            for (int k = 0; k < 50; k++)
+            {
+                PeopleWhereabouts.OutdoorsOffset(k / 49.0, k * 0.137 % 1.0, out float dx, out float dz);
+                Assert.That(System.Math.Sqrt(dx * dx + dz * dz), Is.LessThanOrEqualTo(PeopleWhereabouts.OutdoorsRadiusM + 1e-3));
+            }
+
+            PeopleWhereabouts.OutdoorsOffset(1, 0, out float ex, out float ez);
+            Assert.That(ex, Is.EqualTo(PeopleWhereabouts.OutdoorsRadiusM).Within(1e-3f));
+            Assert.That(ez, Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(BuildingCasualties.InTheStreetShare, Is.GreaterThan(0).And.LessThan(1), "out of doors beside a damaged building is safer than inside it");
+        }
+
+        // ------------------------------------------------------------------ flood water's own flow, and people in cars
+
+        [Test]
+        public void TheWatersOwnFlowSetsItsSpeedWhereItIsKnown()
+        {
+            Assert.That(FloodHazard.VelocityFromFlowMs(1, 0.001, 0, 100), Is.Zero, "nothing over the banks: the water stands");
+            Assert.That(FloodHazard.VelocityFromFlowMs(1, 0.001, double.NaN, 100), Is.Zero);
+            Assert.That(FloodHazard.VelocityFromFlowMs(0, 0.001, 50, 100), Is.Zero);
+            // A big flow over a narrow plain runs at Manning's speed down the river's fall.
+            Assert.That(FloodHazard.VelocityFromFlowMs(1, 0.001, 10_000, 50), Is.EqualTo(FloodHazard.VelocityMs(1, 0.001)).Within(1e-12));
+            // A little over the banks across a wide plain cannot run that fast: continuity, Q / (W d).
+            Assert.That(FloodHazard.VelocityFromFlowMs(1, 0.001, 20, 400), Is.EqualTo(0.05).Within(1e-12));
+            Assert.That(FloodHazard.VelocityFromFlowMs(1, double.NaN, 10_000, 0), Is.EqualTo(FloodHazard.VelocityMs(1, FloodHazard.MinSlope)), "no slope or width known: the flattest, Manning alone");
+
+            var field = new FloodFlowField();
+            Assert.That(field.TryVelocity(0, 0, 1, out _), Is.False, "nothing known");
+            field.Add(0, 0, 200, 0.001, 20, 400);
+            field.Add(300, 0, 200, 0.004, 10_000, 50);
+            Assert.That(field.Count, Is.EqualTo(2));
+            Assert.That(field.TryVelocity(50, 50, 1, out double near), Is.True);
+            Assert.That(near, Is.EqualTo(0.05).Within(1e-12), "the first place's plain");
+            Assert.That(field.TryVelocity(180, 0, 1, out double overlap), Is.True);
+            Assert.That(overlap, Is.EqualTo(FloodHazard.VelocityMs(1, 0.004)).Within(1e-12), "where the squares overlap the nearest centre wins");
+            Assert.That(field.TryVelocity(0, 250, 1, out _), Is.False, "outside every square: the ground's slope stands in");
+            field.Clear();
+            Assert.That(field.Count, Is.Zero);
+        }
+
+        [Test]
+        public void ADamBreaksWaveAndASurgesFrontSetTheirOwnSpeed()
+        {
+            Assert.That(FloodHazard.DamBreakVelocityMs(1), Is.EqualTo(OpenSkylines.Core.Terrain.DamBreakPlanner.WaveSpeedMs));
+            Assert.That(FloodHazard.DamBreakVelocityMs(0.5), Is.EqualTo(OpenSkylines.Core.Terrain.DamBreakPlanner.WaveSpeedMs / 2));
+            Assert.That(FloodHazard.DamBreakVelocityMs(0), Is.Zero, "before the wave, after it");
+            Assert.That(FloodHazard.DamBreakVelocityMs(double.NaN), Is.Zero);
+
+            CoastalSurge s = CoastalSurge.Of(2f, 1_000_000, 10);
+            Assert.That(FloodHazard.SurgeLevelRateMs(s, 0), Is.Zero, "not come yet");
+            Assert.That(FloodHazard.SurgeLevelRateMs(s, s.ArriveMs + 1000), Is.EqualTo(2 / s.RiseS).Within(1e-12), "rising");
+            Assert.That(FloodHazard.SurgeLevelRateMs(s, s.PeakFromMs + 1000), Is.Zero, "at its height");
+            Assert.That(FloodHazard.SurgeLevelRateMs(s, s.PeakToMs + 1000), Is.EqualTo(2 / s.RecedeS).Within(1e-12), "going down");
+            Assert.That(FloodHazard.SurgeLevelRateMs(s, s.GoneMs), Is.Zero);
+            Assert.That(FloodHazard.SurgeLevelRateMs(null, 0), Is.Zero);
+
+            Assert.That(FloodHazard.FrontVelocityMs(1e-4, 0.001), Is.EqualTo(0.1).Within(1e-12), "the rise over the slope");
+            Assert.That(FloodHazard.FrontVelocityMs(1e-4, 0), Is.EqualTo(1e-4 / FloodHazard.MinSlope).Within(1e-12), "the flattest");
+            Assert.That(FloodHazard.FrontVelocityMs(1, 0.001), Is.EqualTo(FloodHazard.MaxVelocityMs));
+            Assert.That(FloodHazard.FrontVelocityMs(0, 0.001), Is.Zero);
+
+            var field = new FloodFlowField();
+            field.AddSpeed(0, 0, 100, 3);
+            field.AddFront(1000, 0, 500, 1e-4);
+            Assert.That(field.TryVelocity(10, 10, 1, out double wave), Is.True);
+            Assert.That(wave, Is.EqualTo(3));
+            Assert.That(field.TryVelocity(1200, 0, 1, out double front, (x, z) => 0.002), Is.True);
+            Assert.That(front, Is.EqualTo(0.05).Within(1e-12), "the surge's front over the ground's slope there");
+            Assert.That(field.TryVelocity(1200, 0, 0, out double dry), Is.True);
+            Assert.That(dry, Is.Zero, "no water, no speed");
+        }
+
+        [Test]
+        public void TheRoadsShareOfAccidentsIsTheTrafficsNow()
+        {
+            Assert.That(OpenSkylines.Core.Services.HealthRules.AccidentPpm + OpenSkylines.Core.Services.HealthRules.RoadAccidentPpm,
+                Is.EqualTo(OpenSkylines.Core.Services.HealthRules.TotalAccidentPpm), "the health service's own and the road's come to the whole");
+            Assert.That(OpenSkylines.Core.Services.HealthRules.RoadAccidentPpm, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void PeopleInAStalledCarAreInDangerFromAFloatingDepth()
+        {
+            Assert.That(FloodHazard.InVehicle(0.2, false).None, Is.True, "a car does not float yet");
+            Assert.That(FloodHazard.InVehicle(0.35, true).None, Is.True, "a bus stands higher");
+            CasualtyChance previous = FloodHazard.InVehicle(0.3, false);
+            Assert.That(previous.Death, Is.Zero);
+            Assert.That(previous.Injury, Is.EqualTo(0.02).Within(1e-12));
+            for (double d = 0.35; d <= 2.5; d += 0.05)
+            {
+                CasualtyChance c = FloodHazard.InVehicle(d, false);
+                Assert.That(c.Death, Is.GreaterThanOrEqualTo(previous.Death));
+                Assert.That(c.Injury, Is.GreaterThanOrEqualTo(previous.Injury));
+                previous = c;
+            }
+
+            Assert.That(FloodHazard.InVehicle(0.6, false).Death, Is.EqualTo(0.02).Within(1e-12));
+            Assert.That(FloodHazard.InVehicle(3, false).Death, Is.EqualTo(0.25).Within(1e-12), "capped");
+            Assert.That(FloodHazard.InVehicle(0.8, true).Death, Is.EqualTo(FloodHazard.InVehicle(0.6, false).Death).Within(1e-12));
+            Assert.That(FloodHazard.InVehicleBetween(0.6, 0.6, false).None, Is.True, "no deeper, nothing more");
+            CasualtyChance more = FloodHazard.InVehicleBetween(0.6, 1.2, false);
+            Assert.That(more.Death, Is.EqualTo((0.1 - 0.02) / 0.98).Within(1e-12), "what the deeper water adds");
+        }
+
+        // ------------------------------------------------------------------ road incidents
+
+        [Test]
+        public void CrashesAreLikelierOnSnowIceOrAshInBadWeatherAndAtSpeed()
+        {
+            Assert.That(RoadIncidentRules.SurfaceFactor(0, 1f), Is.EqualTo(1));
+            Assert.That(RoadIncidentRules.SurfaceFactor(500, 1f), Is.EqualTo(6).Within(1e-12), "half the speed lost to snow or ash");
+            Assert.That(RoadIncidentRules.SurfaceFactor(0, 0.8f), Is.EqualTo(1.6).Within(1e-6), "rain");
+            Assert.That(RoadIncidentRules.SurfaceFactor(5000, -1f), Is.EqualTo(11 * 4).Within(1e-12), "clamped");
+            Assert.That(RoadIncidentRules.SpeedFactor(1f), Is.Zero, "crawling in a queue");
+            Assert.That(RoadIncidentRules.SpeedFactor(RoadIncidentRules.ReferenceSpeedMs), Is.EqualTo(1).Within(1e-9));
+            Assert.That(RoadIncidentRules.SpeedFactor(2 * RoadIncidentRules.ReferenceSpeedMs), Is.EqualTo(4).Within(1e-9), "with the square of the speed");
+            Assert.That(RoadIncidentRules.SpeedFactor(100f), Is.EqualTo(6), "capped");
+
+            double dry = RoadIncidentRules.RatePerKm(13.9f, 0, 1f);
+            Assert.That(dry, Is.EqualTo(RoadIncidentRules.BasePerKm).Within(1e-12));
+            Assert.That(RoadIncidentRules.RatePerKm(13.9f, 700, 1f), Is.GreaterThan(7 * dry), "on ice or deep ash");
+            // A kilometre at 50 km/h takes 72 s: the expected incidents of that drive are the rate.
+            Assert.That(RoadIncidentRules.Expected(13.9f, 0, 1f, 1000.0 / 13.9f), Is.EqualTo(dry).Within(1e-15));
+            Assert.That(RoadIncidentRules.Expected(13.9f, 0, 1f, 0), Is.Zero);
+            Assert.That(RoadIncidentRules.ChanceOf(0), Is.Zero);
+            Assert.That(RoadIncidentRules.ChanceOf(1e-6), Is.EqualTo(1e-6).Within(1e-12));
+        }
+
+        [Test]
+        public void EachLaneIsDrawnByTheSeedTheTickAndTheLane()
+        {
+            // The same lane and tick always give the same; the share that strike comes out.
+            int strikes = 0;
+            for (int lane = 0; lane < 20_000; lane++)
+            {
+                bool a = RoadIncidentRules.Strikes(7u, 300, lane, 0.05, out double pa, out double sa);
+                bool b = RoadIncidentRules.Strikes(7u, 300, lane, 0.05, out double pb, out double sb);
+                Assert.That(a, Is.EqualTo(b));
+                Assert.That(pa, Is.EqualTo(pb));
+                Assert.That(sa, Is.EqualTo(sb));
+                if (a) strikes++;
+            }
+
+            Assert.That(strikes, Is.InRange(860, 1090), "about 1 - e^-0.05 of them");
+            Assert.That(RoadIncidentRules.Strikes(7u, 300, 1, 0, out _, out _), Is.False, "nobody moving, nothing drawn");
+            Assert.That(RoadIncidentRules.Strikes(7u, 300, -1, 1, out _, out _), Is.False);
+            int differ = 0;
+            for (int lane = 0; lane < 2000; lane++)
+            {
+                if (RoadIncidentRules.Strikes(7u, 300, lane, 0.5, out _, out _) != RoadIncidentRules.Strikes(8u, 300, lane, 0.5, out _, out _)) differ++;
+            }
+
+            Assert.That(differ, Is.GreaterThan(500), "another world's seed draws otherwise");
+
+            // The vehicle hit, by its share.
+            var shares = new List<double> { 0, 1, 3 };
+            Assert.That(RoadIncidentRules.Pick(shares, 0.0), Is.EqualTo(1));
+            Assert.That(RoadIncidentRules.Pick(shares, 0.24), Is.EqualTo(1));
+            Assert.That(RoadIncidentRules.Pick(shares, 0.26), Is.EqualTo(2));
+            Assert.That(RoadIncidentRules.Pick(shares, 0.999999), Is.EqualTo(2));
+            Assert.That(RoadIncidentRules.Pick(new List<double> { 0, 0 }, 0.5), Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void FasterCrashesAreWorseAndBlockTheLaneLonger()
+        {
+            double Share(float speed, RoadIncidentSeverity atLeast)
+            {
+                int n = 0;
+                for (int k = 0; k < 10_000; k++)
+                {
+                    if (RoadIncidentRules.SeverityOf(speed, (k + 0.5) / 10_000.0) >= atLeast) n++;
+                }
+
+                return n / 10_000.0;
+            }
+
+            Assert.That(Share(13.9f, RoadIncidentSeverity.Injury), Is.EqualTo(0.25).Within(0.001), "a quarter hurt someone at 50 km/h");
+            Assert.That(Share(27.8f, RoadIncidentSeverity.Injury), Is.EqualTo(0.6).Within(0.001), "at 100 km/h, capped");
+            Assert.That(Share(27.8f, RoadIncidentSeverity.Serious), Is.GreaterThan(Share(13.9f, RoadIncidentSeverity.Serious)));
+            Assert.That(Share(27.8f, RoadIncidentSeverity.Fatal), Is.GreaterThan(Share(13.9f, RoadIncidentSeverity.Fatal)));
+            Assert.That(Share(5f, RoadIncidentSeverity.Injury), Is.EqualTo(0.05).Within(0.001), "slow bumps hurt few");
+
+            Assert.That(RoadIncidentRules.ClearMinutes(RoadIncidentSeverity.DamageOnly), Is.LessThan(RoadIncidentRules.ClearMinutes(RoadIncidentSeverity.Injury)));
+            Assert.That(RoadIncidentRules.ClearMinutes(RoadIncidentSeverity.Serious), Is.LessThan(RoadIncidentRules.ClearMinutes(RoadIncidentSeverity.Fatal)));
+            Assert.That(RoadIncidentRules.Ticks(1), Is.EqualTo(60UL * OpenSkylines.Core.SimConstants.TicksPerSecond));
+
+            RoadIncidentRules.Victims(RoadIncidentSeverity.DamageOnly, out int k0, out int h0, out _);
+            Assert.That(k0 + h0, Is.Zero);
+            RoadIncidentRules.Victims(RoadIncidentSeverity.Serious, out int k2, out int h2, out bool c2);
+            Assert.That((k2, h2, c2), Is.EqualTo((0, 2, true)));
+            RoadIncidentRules.Victims(RoadIncidentSeverity.Fatal, out int k3, out int h3, out _);
+            Assert.That((k3, h3), Is.EqualTo((1, 1)));
+            Assert.That(RoadIncidentRules.Occupants(true, 0.5), Is.EqualTo(10));
+            Assert.That(RoadIncidentRules.Occupants(false, 0.1), Is.EqualTo(2));
+            Assert.That(RoadIncidentRules.Occupants(false, 0.9), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void TheIncidentsLogKeepsOneIncidentAVehicleAndReadsItBack()
+        {
+            var log = new RoadIncidentLog();
+            RoadIncident crash = log.Begin(7, RoadIncidentKind.Crash, RoadIncidentSeverity.Serious, 100, 5000, 1.5f, -2.5f);
+            Assert.That(crash, Is.Not.Null);
+            Assert.That(log.Begin(7, RoadIncidentKind.FloodStall, RoadIncidentSeverity.DamageOnly, 101, ulong.MaxValue, 0, 0), Is.Null, "one incident a vehicle");
+            RoadIncident stall = log.Begin(3, RoadIncidentKind.FloodStall, RoadIncidentSeverity.DamageOnly, 120, ulong.MaxValue, 4, 5, 420);
+            stall.DrawnMm = 300;
+            crash.Reported = true;
+            log.TowedAway = 2;
+            Assert.That(log.Count, Is.EqualTo(2));
+            Assert.That(log.Crashes, Is.EqualTo(1));
+            Assert.That(log.FloodStalls, Is.EqualTo(1));
+            Assert.That(log.Agents(), Is.EqualTo(new List<int> { 3, 7 }), "in agent order");
+            Assert.That(crash.DrivesOn, Is.False);
+            Assert.That(log.Begin(9, RoadIncidentKind.Crash, RoadIncidentSeverity.DamageOnly, 1, 2, 0, 0).DrivesOn, Is.True, "nobody hurt: it drives on");
+            log.End(9);
+
+            var bytes = new MemoryStream();
+            using (var w = new BinaryWriter(bytes, System.Text.Encoding.UTF8, true)) log.Write(w);
+            bytes.Position = 0;
+            RoadIncidentLog back;
+            using (var r = new BinaryReader(bytes, System.Text.Encoding.UTF8, true)) back = RoadIncidentLog.Read(r);
+            Assert.That(back.Count, Is.EqualTo(2));
+            Assert.That(back.NextId, Is.EqualTo(log.NextId));
+            Assert.That((back.Crashes, back.FloodStalls, back.TowedAway), Is.EqualTo((2, 1, 2)));
+            RoadIncident s = back.Of(3);
+            Assert.That((s.Kind, s.StartTick, s.ClearTick, s.WaterMm, s.DrawnMm, s.X, s.Z), Is.EqualTo((RoadIncidentKind.FloodStall, 120UL, ulong.MaxValue, 420, 300, 4f, 5f)));
+            RoadIncident c = back.Of(7);
+            Assert.That((c.Severity, c.Reported, c.Id), Is.EqualTo((RoadIncidentSeverity.Serious, true, crash.Id)));
+
+            // The crash notices: at most one an hour in each square kilometre, kept across a save.
+            Assert.That(log.NoticeDue(100, 100, 50), Is.True);
+            Assert.That(log.NoticeDue(900, 200, 50), Is.False, "the same square, the same hour");
+            Assert.That(log.NoticeDue(1100, 200, 50), Is.True, "the next square");
+            Assert.That(log.NoticeDue(100, 100, 51), Is.True, "the next hour");
+            bytes.SetLength(0);
+            using (var w = new BinaryWriter(bytes, System.Text.Encoding.UTF8, true)) log.Write(w);
+            bytes.Position = 0;
+            using (var r = new BinaryReader(bytes, System.Text.Encoding.UTF8, true)) back = RoadIncidentLog.Read(r);
+            Assert.That(back.NoticeDue(500, 500, 51), Is.False, "read back: that square had its notice this hour");
+            Assert.That(back.NoticeDue(1500, 500, 51), Is.True);
+
+            bytes.SetLength(0);
+            bytes.WriteByte(9);
+            bytes.Position = 0;
+            using (var r = new BinaryReader(bytes)) Assert.Throws<InvalidDataException>(() => RoadIncidentLog.Read(r), "a format from a newer game");
         }
     }
 }

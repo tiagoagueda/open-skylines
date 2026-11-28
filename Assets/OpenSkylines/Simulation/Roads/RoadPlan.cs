@@ -62,7 +62,20 @@ namespace OpenSkylines.Simulation.Roads
             /// protected view (issue #573; <see cref="HeightLimitShort"/> by how much, <see cref="HeightLimitSource"/> whose).
             /// </summary>
             HeightLimit,
+
+            /// <summary>
+            /// A railway would join another system's track at a junction although no train runs
+            /// on both (issue #433: metro and main line), and the rules name no interchange between
+            /// them (<see cref="Core.Transit.TrainRoutes.TracksJoin"/>; the kinds in <see cref="ApartKinds"/>).
+            /// </summary>
+            SystemsApart,
         }
+
+        /// <summary>For <see cref="Problem.SystemsApart"/>: the kind of the railway drawn and of the one it would join.</summary>
+        public (Core.Rail.RailKind drawn, Core.Rail.RailKind other) ApartKinds;
+
+        /// <summary>Junctions with another system's track an import lets through (#433, <see cref="RoadNetworkEditor.AllowingSystemLinks"/>).</summary>
+        public int SystemLinks;
 
         /// <summary>For <see cref="Problem.HeightLimit"/>: metres the road's structure reaches over the limit.</summary>
         public float HeightLimitShort;

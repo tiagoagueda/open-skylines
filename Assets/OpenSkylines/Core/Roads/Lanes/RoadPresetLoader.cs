@@ -99,10 +99,14 @@ namespace OpenSkylines.Core.Roads.Lanes
             var lanes = new List<LaneSpec>();
             foreach (PresetLane lane in data.Lanes)
             {
-                lanes.Add(new LaneSpec(lane.Type, lane.Direction, lane.Width, lane.Surface));
+                lanes.Add(new LaneSpec(lane.Type, lane.Direction, lane.Width, lane.Surface, lane.Turns));
             }
 
-            var section = new CrossSection(data.Id, data.Name, data.Class, data.SpeedLimit, lanes) { TrackGaugeMm = data.TrackGaugeMm };
+            // The kerb layout first: the "parking" supplement lays its strips out as deep as the layout needs.
+            var section = new CrossSection(data.Id, data.Name, data.Class, data.SpeedLimit, lanes)
+            {
+                TrackGaugeMm = data.TrackGaugeMm, Kerb = data.Kerb,
+            };
             foreach (string word in data.Supplements)
             {
                 if (!RoadSupplements.TryParse(word, out RoadSupplement supplement))

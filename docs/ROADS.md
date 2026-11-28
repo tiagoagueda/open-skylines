@@ -65,7 +65,11 @@ Raised strips behind kerbs (sidewalks, verges, medians) stay pavement grey. A
 junction's plate takes the best-made surface of the roads meeting there
 (asphalt, then concrete, setts, gravel, dirt), so a gravel lane joining an
 asphalt road meets an asphalt junction; where only gravel roads meet, it is
-gravel.
+gravel. Snow whitens a carriageway in its own surface's colour (see
+[SKY.md](SKY.md), "Snow on the roads"). The developer switch `-ossurfacedemo`
+(with `-osdemo`) lays a street of each surface with its own junction plate,
+to look at them in a player build; they have not yet been checked by eye
+there (issue #589).
 
 **Presets** (`RoadPresets`) are written for right-hand traffic and mirrored for
 left-hand traffic (`CrossSection.Mirrored`, strip order reversed). Built in:
@@ -246,6 +250,20 @@ cuttings and embankments starting at the kerb; see "The detail layer" in
 [MAPS.md](MAPS.md).
 Bridges are paid as `construction:roads` (see "Bridges" below). Elevated
 roads may cross water; other roads may not.
+
+**Retaining walls instead of slopes** (issue #571): the brick-wall switch
+beside the slope pictograms (or `road walls on`) builds new roads with their
+cuttings and embankments held by retaining walls at the kerb, so the road
+takes only its own width: the ground is graded flat to the kerb and left as
+it is beyond (a step up to 10 m; a higher one keeps its slope), and a wall
+goes along each side where the step is 30 cm or more, priced by its height
+and the ground under it (`Waterworks.PlanRoadWalls`) and paid with the
+road's structures; they are the city's to keep (waterworks upkeep). Not on
+the parts on structures or in tunnels. See "Walls, quays and canals" in
+[MAPS.md](MAPS.md). A walled road keeps its walls: split by a junction,
+each piece takes the walls along it; widened, it gets new walls at its new
+kerbs; removed or bulldozed, its walls come down with it, refunded or
+charged by the same rules as the road.
 
 **Road ends in the air.** With a constant slope, a new road end that does not
 join an existing road stands `RoadTool.Elevation` metres above the ground
@@ -501,15 +519,97 @@ supports, and their deck's underside is a deck, so everything above is
 checked under them as under a road bridge, and the service tool no longer
 refuses the whole footprint. A new elevated road keeps clear of their
 solids and over their deck where it passes above it. Tower Bridge
-(core.landmarks-uk) declares its four towers and its deck. Not yet: a road
-passing *under* a landmark deck is not checked against its underside (only
-against its solids when elevated); the Ponte 25 de Abril's pack
-(core.landmarks-portugal, owned elsewhere) still has to declare its two
-main towers (190.5 m above the sea, at the main span's ends 1,012.9 m
-apart), the anchorages and the approach viaduct's piers as `solids`, and
-its deck underside along its length (about 70 m above the water at mid
-span, falling over the side spans and the viaduct) as `deck`, generated
-from Tools/assets/landmarks_portugal.py.
+(core.landmarks-uk) declares its four towers and its deck. The Ponte 25 de
+Abril (core.landmarks-portugal, from Tools/assets/landmarks_portugal.py)
+declares its two main towers (190.47 m above the sea, 1,012.88 m apart on
+their caissons), the cable bents, Pilar 6, Pilar 7 with its lift, both
+anchorages, and the truss's underside from Pilar 7 to the Almada anchorage
+(70 m above the water at mid-span, about 60 m at its ends); its north
+viaduct declares each pier and the abutment, and its deck's underside along
+its curve (a `deck` of `[x, z, underside]` points, issue #591). A new road
+under a landmark is checked against its solids and its deck's underside
+(`CheckUnderLandmarks`: "A bridge pier stands here", or short of its
+class's clearance), curving decks included; a road within 2 m under a
+solid's top is on it (the road off the Ponte's Almada anchorage). The
+viaduct's declared underside stops 30 m short of where its road lands, so a
+road built on from that end at the deck's level is not taken for one
+passing under it.
+
+### Landmark structures carry their own networks
+
+A landmark bridge or viaduct placed as an asset carries what it carries in
+reality by itself (issue #591): its `[deck-*]` tables (docs/ASSETS.md) put
+its roads, railways and paths into the network when it is placed
+(`PlaceAssetsCommand`, `RoadNetworkEditor.BuildLandmarkDecks`), each at its
+own level. A deck is ordinary road or railway segments, through a node at
+each point of its line, elevated and not graded, marked `LandmarkDeck`
+(the placed asset's id; saved in `roads.landmark-decks`): lanes, traffic,
+trains, pedestrians and utility lines use it as any road's, and the game
+draws nothing of it (no surface, junctions between its own pieces, lamps or
+masts: the landmark's model is the bridge).
+
+- **Limits.** A road deck takes `[structure] road_speed_kmh` as its limit,
+  a railway `rail_speed_kmh` (a deck may set its own `speed_kmh`), and
+  drivers keep to `road_advisory_speed_kmh` as on a tight curve (the lanes'
+  `CurveSpeed`): the Ponte's motorway is 70 km/h with 40 advised, its
+  railway 60 km/h.
+- **Ends.** Each end that joins (`join`) takes the nearest node of its own
+  network within the snap radius (8 m) across and 2 m up or down, or splits
+  a road or railway of its network passing there at that level; a road on
+  the ground under the end does not join it, and a railway never joins the
+  road above it. Two assets placed end to end make one road and one railway
+  (the Ponte and its north viaduct at Pilar 7). An end left free is a node
+  in the air the road and rail tools snap to, as any road's end.
+- **Utilities.** A deck's `utilities` are lines along it as under a road
+  (`UndergroundModule`s of its cross-section), joining the utility networks
+  at its nodes like any road's, so a road with the same lines built up to
+  its end connects them across the river. A deck with `network = "utility"`
+  is a pipe or cable bridge of its own: its one line (the catalogue's buried
+  line for its kind and rating) through joints at its points, each joining
+  end taking a point of its network and voltage within the utility snap
+  radius (12 m); marked `LandmarkUtilityRun`, removed with the asset, and the
+  utility tool's removal leaves it.
+- **Trams and trolleybuses.** A road deck's preset may be tram track of its
+  own (`core.tram-track`, the tram network) or a road with trolleybus wires
+  or tram track in it (`core.trolleybus-avenue`, `core.tram-street`).
+- **Ends at the ground.** An end that joins and lies under the map's terrain
+  is cut back to where its curve comes out of it (`StructureDeck.TrimToGround`),
+  so it ends at the ground for a cutting or tunnel built on (the Ponte
+  viaduct's railway, under the road, would otherwise end 9 m inside the
+  hillside; the bridge's railway, which runs into the Pragal tunnel, ends at
+  the cliff's face).
+- **Not by the bulldozer.** The road tool's bulldozer leaves a deck: "Part of
+  (the landmark): remove the landmark to remove its road" (`BulldozeRoadCommand.RefusedLandmark`).
+- **Snapping.** A road drawn to a deck's middle node (only the deck's own
+  pieces meet there) or onto a deck joins it only at its level, within 2 m
+  (`FindJoinableNode`, `FindJoinableSegment`, the road tool's preview alike):
+  a street under the viaduct keeps its own end. A deck's free ends are
+  joined at any height, as any road's.
+- **Bascules.** Tower Bridge's road deck runs over its `[movable]` span at
+  its level, so the movable-bridge machinery (`MovableBridgeSystem.LanesOn`)
+  bars its lanes while the bascules are raised, as for a road's own bascule.
+- **Price and upkeep.** A deck costs nothing on top of the landmark (it is
+  the landmark's), but it is road like any other for upkeep: its length and
+  cross-section are in the roads' yearly upkeep (`RoadUpkeepSystem`, by
+  owner: the Ponte's motorway and railway are the state's).
+- **Moved with the asset.** `MovePlacedAssetCommand` (an id, a position and a
+  heading; `props.place`) moves a placed asset; its decks are removed and put
+  in again where it now stands, joined to what is there.
+- **Removed with the asset.** Removing the placed asset (the bulldozer's
+  asset removal, `PlacedAssets.RemoveNear`, `RemoveAll`) removes its decks as
+  a demolished road: their segments and the nodes left with nothing; roads
+  built up to their ends stay. A deck split by a junction stays the asset's.
+- **Every machine alike.** Decks are built inside the placing command, nodes
+  and segments take persistent ids in order, and ties between ends to join
+  go to the oldest node.
+
+Not yet: no tool moves a placed asset (only the command, from the console
+or a script); monorail beams on a deck (the monorail is a network of its
+own, `MonorailEditor`, which no deck feeds); the bulldozer's refusal is
+shown as the tool's hint over the deck, not as a message after the click;
+the Third Tagus Crossing
+(three sections on one point and heading, road on top and four tracks
+inside, in the private package) is not in this repository.
 
 ### Bridges and tunnels carrying more than one kind of transport
 
@@ -571,7 +671,12 @@ tunnel: the deck takes the road tool's chosen cross-section
 its paving costs (`RoadCosts.Build` over the structure's length; the
 structure's share is added when it is built), or why it cannot go there, and
 the click sends `AddStructureDeckCommand` as the console's `structure add`
-does. Not yet: the deck drawn in the preview before the click; a single cross-section holding road lanes and tracks (each deck is
+does. Before the click the road tool's preview draws the deck at its own
+heights, along the line the command would build (`RoadNetworkEditor.PlanDeck`,
+the same checks as `AddToStructure` without building, planned again only
+when the structure, the section or the network changes; `RoadTool.ShowDeck`):
+in the structure colour when it can go there, red with the reason in the hint
+when not. Not yet: a single cross-section holding road lanes and tracks (each deck is
 its own segment); the barrier is drawn, not a lane strip; carried decks are
 not drawn in the road tool's preview, and a lower deck under the same plan
 line is hard to pick with the mouse (bulldozing or upgrading takes the
@@ -1173,6 +1278,20 @@ wins over `width=*`), and a two-way street's `divider` puts a median
 between its directions: 0.8 m of concrete for a barrier, 1.2 m for a kerb,
 2 m of grass for grass; painted lines leave none (issue #566).
 
+`change:lanes` (and `:forward`, `:backward`, in the drivers' order; a plain
+`change`, `change:forward` or `change:backward` for every lane that way)
+bans lane changes per lane: `not_left` (or `only_right`) no change to the
+drivers' left, `not_right` (or `only_left`) none to their right, `no`
+neither (`LaneChangeBan`, on each `LaneSpec` and saved with the road,
+`core.roads` version 8). OSM puts the tag on a way, and the importer's
+pieces never run across two ways, so the rule starts and ends where the
+road's own segments do. The traffic network keeps it per lane
+(`Lane.ChangeBan`): `MayChange` refuses a change out of a lane to a banned
+side, while the lane beside it may still change into it unless it is banned
+too, as with a solid line beside a broken one; a turn pocket the game adds
+is still entered from the lane it widens out of. Mirroring a road for the
+other traffic side swaps the sides, as it does its turn markings.
+
 `placement` (`left_of:N`, `middle_of:N`, `right_of:N`) moves the street's
 line from the OSM line to the street's middle, its two ends left at their
 junctions (`OsmStreetProfile.PlacementOffset`, `OsmStreetNetwork.Offset`).
@@ -1197,9 +1316,17 @@ one-way ways of the same class, level and name, running opposite ways at
 most 30 m apart over 80 % of each one's nodes, become one two-way street
 along their middle line: the lower way id is kept, the other's lanes are
 turned round onto its side, and a median takes the room between them (at
-least 0.8 m, grass from 2 m). Streets that met the dropped carriageway are
-moved to the kept one's nearest node. Pairs are taken by way id, on a 200 m
-grid of the ways' boxes, so the result depends only on the data.
+least 0.8 m, grass from 2 m); each lane keeps its turn markings and
+lane-change bans. A street that met the dropped carriageway meets the
+merged street at the same place along it (`JoinOnMerged`): a street that
+crosses both carriageways joins at its junction on the kept one (it does not
+run along the median between them); otherwise the kept way's node there is
+taken (within 2 m, or 9 m of a junction or an end, which the junction merge
+would join anyway), or the street's own node is moved onto the merged line
+and becomes a junction of it, so a side street never slides to a junction
+further along. Pairs are taken by way id, on a 200 m grid of the ways'
+boxes, and ties go to the lower node id, so the result depends only on the
+data.
 
 Streets and caches downloaded before this keep no signal or crossing nodes
 and no tram ways: delete `Cache/osm/streets_*.osm` to fetch them again.
@@ -1216,13 +1343,17 @@ field to rename it, which sends `RenameStreetCommand` (validated; the
 `roads.build` permission, the state's on a state road; it renames every
 segment joined to it that had the same name).
 
-Not yet (issue #566): `change:lanes` (the lane network has no per-lane ban
-on changing lanes, only a whole segment's); dual carriageways whose two
-ways meet different junctions along the way (each side street is moved to
-the nearest node of the merged street, which may lie off its old junction);
-building a large city is slow,
-as every piece searches the whole network (no spatial index in the editor
-yet: see docs/PERFORMANCE.md for the plan and why it is not contained).
+**Building a large city** goes through a spatial index of the road nodes
+and segments (`RoadNetworkEditor.WithSpatialIndex`, a `RoadSpatialGrid`),
+so each piece looks only at the roads near it; what is built is exactly
+what the plain scan builds (ties to the lower entity index in both). See
+docs/PERFORMANCE.md for the numbers.
+
+Not yet (issue #566): a `change:lanes` rule that changes part way along a
+way (OSM splits the way there, so this only matters if a mapper did not);
+lane-change bans shown in the road panel and drawn as solid lines (they act
+on traffic only); the bridge obstacle, rail systems, roundabout and tunnel
+searches of the editor still scan every road.
 
 ## Construction and roadworks
 

@@ -257,6 +257,9 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>Rivers, canals and streams as centre lines with true widths and water levels (imported maps only).</summary>
         public IReadOnlyList<Import.WaterLine> WaterLines { get; internal set; } = Array.Empty<Import.WaterLine>();
+
+        /// <summary>Real mean flows of the map's rivers (issue #581, <c>water/river-means.json</c>); empty when the map gives none.</summary>
+        public IReadOnlyList<RiverMeanFlow> RiverMeans { get; internal set; } = Array.Empty<RiverMeanFlow>();
         public IWaterSource WaterSource => m_Water;
 
         /// <summary>Pyramid levels; the top level covers the whole map in one tile.</summary>
@@ -376,6 +379,20 @@ namespace OpenSkylines.Core.Terrain
         /// water never changes): readers that cache where the water is compare it.
         /// </summary>
         public uint WaterRevision => m_PlayWater?.Revision ?? 0u;
+
+        /// <summary>
+        /// The play-time body wet at the level-0 sample nearest a point (a
+        /// reservoir, a flood), and its level; (0, NaN) where none is. Rivers
+        /// drowned by a reservoir read it (issue #581, <see cref="RiverMap.Drowned"/>).
+        /// </summary>
+        public (int body, float level) PlayWaterBodyAt(float x, float z)
+        {
+            if (m_PlayWater == null || m_PlayWater.Count == 0) return (0, float.NaN);
+            float2 g = (Definition.Clamp(new float2(x, z)) - Definition.Min) / Definition.CellSize;
+            int body = m_PlayWater.BodyAt((int)math.round(g.x), (int)math.round(g.y));
+            WaterBody b = body != 0 ? m_PlayWater.Get(body) : null;
+            return b == null ? (0, float.NaN) : (body, b.Level);
+        }
 
         /// <summary>Play-time water at sample (i, j) of a level, NaN where there is none.</summary>
         float PlayWaterSample(int level, int i, int j) =>

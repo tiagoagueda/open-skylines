@@ -1320,7 +1320,9 @@ at twice full (`HealthRules.CrowdingPenalty`, in
 `Simulation/Services/HealthSystem.cs`). Every morning each person (homeless
 people aside) may need an ambulance today, from their own seeded draw:
 
-- accidents, 90 per million a day at every age;
+- accidents, 79 per million a day at every age (`HealthRules.AccidentPpm`:
+  of all 90, the road's 11 are the traffic's own crashes since #580, see
+  DISASTERS.md "Road incidents");
 - illness, by age (60 per million a day for children to 1 200 at 80 and
   over), times their health against their age (the life table's health
   factor, 40 to 400 %);

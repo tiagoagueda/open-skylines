@@ -166,7 +166,7 @@ namespace OpenSkylines.Tests
                 new LaneSpec(LaneType.Driving, LaneDirection.Backward, 3.5f),
                 new LaneSpec(LaneType.Driving, LaneDirection.Forward, 3.25f),
             });
-            var shape = new RoadShape(default, 1.5f, 4f);
+            var shape = new RoadShape(default, 1.5f, 4f) { Walls = true };
             var command = new BuildRoadCommand(curve, TerraformContext.Game, section, RoadVerticalMode.ConstantSlopeGraded, DigMethod.CutAndCover, TunnelLayout.Auto, shape)
             {
                 Issuer = 5, // not sent: ApplyCommandsSystem sets it from the frame for every issuer but the rules
@@ -183,6 +183,7 @@ namespace OpenSkylines.Tests
             Assert.That(back.Section.Lanes[1].Direction, Is.EqualTo(LaneDirection.Forward));
             Assert.That(back.Vertical, Is.EqualTo(RoadVerticalMode.ConstantSlopeGraded));
             Assert.That(back.Shape.EndElevation, Is.EqualTo(4f));
+            Assert.That(back.Shape.Walls, Is.True, "retaining walls instead of slopes travel with the road (#571)");
             Assert.That(back.Dig, Is.EqualTo(DigMethod.CutAndCover));
             Assert.That(back.Context, Is.EqualTo(TerraformContext.Game));
             Assert.That(back.Reason, Is.Null);

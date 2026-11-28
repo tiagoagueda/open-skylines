@@ -378,6 +378,19 @@ EXTRA["tower-bridge"] += "\n".join([
     "",
 ])
 
+# What it carries by itself (#591, [deck-*]): the road, a lane each way at 20 mph
+# ([structure]) with its footways, from one abutment to the other at the road's level.
+# The high-level walkways are reached only by the towers' lifts and stairs (the
+# exhibition), so they join no path network and are not declared.
+EXTRA["tower-bridge"] += "\n".join([
+    "",
+    "[deck-road]",
+    'network = "road"',
+    'preset = "core.local-street"',
+    f"line = [[0.0, {num(ROAD)}, {num(-HALF)}], [0.0, {num(ROAD)}, {num(HALF)}]]",
+    "",
+])
+
 
 # =============================================================================
 # Writing

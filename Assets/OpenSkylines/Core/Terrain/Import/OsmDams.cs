@@ -148,6 +148,24 @@ namespace OpenSkylines.Core.Terrain.Import
             return sites;
         }
 
+        /// <summary>How far a mapped irrigation dam's main canal runs down the valley from its outlet, metres; a point every <see cref="IrrigationCanalStepM"/>.</summary>
+        public const float IrrigationCanalM = 3_000f, IrrigationCanalStepM = 250f;
+
+        /// <summary>
+        /// The main canal of a real irrigation dam's outlet (issue #582): from the foot of the wall down the valley's
+        /// floor (<see cref="DamBreakPlanner.ValleyPath"/>) for <see cref="IrrigationCanalM"/>, so the farmland below
+        /// is watered by gravity from the outlet partway up the wall. The points after the outlet itself, world X/Z;
+        /// empty when the valley gives no room.
+        /// </summary>
+        public static List<(float x, float z)> IrrigationCanal(Dam dam, int samplesX, int samplesZ, float originX, float originZ, float cellSize,
+            Func<int, int, float> ground)
+        {
+            List<(float x, float z)> path = DamBreakPlanner.ValleyPath(dam, IrrigationCanalM, IrrigationCanalStepM, samplesX, samplesZ, originX, originZ, cellSize, ground);
+            if (path.Count < 2) return new List<(float x, float z)>();
+            path.RemoveAt(0);   // just below the wall: the outlet is the canal's first point
+            return path;
+        }
+
         /// <summary>
         /// The hydro power station type for a mapped output (#582): the catalogue's hydro plant (not storage) whose
         /// capacity is nearest on a ratio scale (5 MW is nearer 2 than 40); <see cref="PowerhouseType"/> (40 MW) when

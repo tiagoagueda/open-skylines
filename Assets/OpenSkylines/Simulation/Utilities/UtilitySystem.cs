@@ -594,7 +594,7 @@ namespace OpenSkylines.Simulation.Utilities
                         // A dispatched plant (issue #247): as far as its ramp, fuel or reservoir allow, at its place in the merit order.
                         if (PowerPlants.IsDispatched(f.Type)) cap = DispatchedCapacity(em, f, elapsedMs, river);
                         powerSource[f.Entity] = power.Graph.AddSource(na, cap, 0, f.Entity.Index);
-                        power.Graph.SetMerit(powerSource[f.Entity], PowerPlants.MeritCentsPerMwh(f.Type, RoadCostRules.Current));
+                        power.Graph.SetMerit(powerSource[f.Entity], PowerPlants.MeritCentsPerMwh(f.Type, RoadCostRules.Current, OilPiped(f)));
                         // Large hydro at a dam (issue #396): its water is worth more as the reservoir falls below its target.
                         if (HydroSession.TryMerit(f.Data.Position.x, f.Data.Position.z, out long waterValue)) power.Graph.SetMerit(powerSource[f.Entity], waterValue);
                         // A battery or pumped-storage plant (issue #248): gives back as far as its charge allows, charges from cheap surplus.
@@ -630,11 +630,14 @@ namespace OpenSkylines.Simulation.Utilities
                 long cap = f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity;
                 // A gas well (issue #256): as far as the gas left in its reach allows.
                 if (GasWells.IsWell(f.Type)) cap = GasWellCapacity(em, f);
+                // An LNG regasification terminal (issue #428): only with an LNG jetty in reach.
+                if (Regasification.IsTerminal(f.Type)) cap = RegasCapacity(f);
                 flowSource[f.Entity] = (f.Type.Kind, b.Graph.AddSource(FlowSourceNode(b, f, points[pa], cap), cap, 0, f.Entity.Index));
                 // Heating plants burn fuel: waste heat (merit 0) is drawn on first, they make up the rest (issue #250).
                 if (f.Type.Kind == UtilityKind.Heating) b.Graph.SetMerit(flowSource[f.Entity].source, WasteHeat.HeatMeritCentsPerMwh(f.Type));
                 // The town's own gas is drawn on before what comes through the city gate.
                 if (GasWells.IsWell(f.Type)) b.Graph.SetMerit(flowSource[f.Entity].source, GasWells.MeritCentsPerMwh);
+                if (Regasification.IsTerminal(f.Type)) b.Graph.SetMerit(flowSource[f.Entity].source, Regasification.MeritCentsPerMwh);
             }
 
             // Pressure regulating stations between the gas pipeline and the mains (issue #254).
@@ -878,7 +881,10 @@ namespace OpenSkylines.Simulation.Utilities
                 }
             }
 
-            TelecomAccess[] telecom = Telecom.Solve(year, premises, masts);
+            var cellUsers = new Dictionary<(int mast, TelecomTechnology tech), long>();
+            List<TelecomTraveller> travellers = TelecomTravellers.Gather(World); // people in traffic and on transit load the cells too (#578)
+            TelecomAccess[] telecom = Telecom.Solve(year, premises, masts, null, cellUsers, travellers);
+            var phoneCoverage = new TelecomCoverage(year, masts, cellUsers, null, travellers); // the street coverage map mode (#578)
             TractionPower.ClearPowered();
             for (int i = 0; i < traction.Count; i++)
             {
@@ -1307,6 +1313,7 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.Copper = copperTotals;
             UtilityStatus.Coax = coaxTotals;
             UtilityStatus.Telecom = telecomTotals;
+            UtilityStatus.PhoneCoverage = phoneCoverage;
             UtilityStatus.HeatCut = heatCuts;
             var chargerTotals = new ChargerTotals();
             UtilityStatus.ChargerPower.Clear();
@@ -1353,6 +1360,8 @@ namespace OpenSkylines.Simulation.Utilities
             KeepStorageStates(em, facilities, powerSource, pr, elapsedMs);
             // What each gas well gave comes out of the deposits in its reach (issue #256).
             KeepGasWells(em, facilities, flowSource, flowResult[UtilityKind.Gas], elapsedMs);
+            // The LNG sent out comes in by tanker, and piped fuel oil takes its share of the pipeline's day (issue #428).
+            KeepTankerFuel(facilities, powerSource, pr, flowSource, flowResult[UtilityKind.Gas], elapsedMs, now);
         }
 
         /// <summary>

@@ -163,6 +163,95 @@ namespace OpenSkylines.Tests
             }
         }
 
+        [Test]
+        public void ARackLocomotivePushesItsCoachesAndKeepsToTheRack()
+        {
+            RailRules.Current = RailRules.Default();
+            string folder = System.IO.Path.Combine(TransportContent.BasePackageFolder(), "..", "core.vehicles-switzerland");
+            var errors = new List<string>();
+            Dictionary<string, AssetDefinition> swiss;
+            using (Core.Modding.ModPackage package = Core.Modding.ModPackage.Open(folder))
+            {
+                swiss = AssetDefinition.ReadAll(package, errors).ToDictionary(a => a.Id);
+            }
+
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
+            AssetDefinition loco = swiss["ch-rack-loco"], coach = swiss["ch-rack-coach"];
+            Assert.That(loco.Spec.RackOnly && loco.Spec.PushesUphill, Is.True);
+            Assert.That(coach.Spec.RackOnly || coach.Spec.PushesUphill, Is.False, "the coaches have no drive");
+            Assert.That(TransitVehicleCatalog.ModeOf(loco), Is.EqualTo(TransitMode.RackRailway), "a rack line runs it instead of railcars");
+
+            TransitVehicleType train = TransitVehicleCatalog.FromTrain("ch-rack-loco", loco.Name, TransitMode.RackRailway,
+                "core.vehicles-switzerland/ch-rack-loco", loco, "core.vehicles-switzerland/ch-rack-coach", coach);
+            Assert.That(train.Cars, Is.EqualTo(3));
+            Assert.That(train.EndCars, Is.EqualTo(1), "one locomotive, two coaches");
+            Assert.That(train.Capacity, Is.EqualTo(coach.Spec.Passengers * 2));
+            Assert.That(train.RackOnly && train.PushesUphill, Is.True);
+            Assert.That(train.MaxGradientPermille, Is.EqualTo(250));
+            // The rack's speed: no faster than the Abt rack lets it (the lanes' limit there), and slower on Locher's.
+            Assert.That(train.MaxSpeedKmh / 3.6f, Is.LessThanOrEqualTo(RailRules.Current.RackSystem("abt").RackSpeed));
+
+            // Rack-only: on the rack, never on the adhesion track a railcar also takes.
+            int gauge = TrainRoutes.GaugeOf(train, RailRules.Current);
+            Assert.That(gauge, Is.EqualTo(RailRules.MetreGaugeMm));
+            Assert.That(TrainRoutes.CanRun(train, gauge, Lane(RailKind.Rack), RailRules.MetreGaugeMm, false, false, false), Is.True, "a diesel needs no wire");
+            Assert.That(TrainRoutes.CanRun(train, gauge, Lane(RailKind.Commuter), RailRules.MetreGaugeMm, false, false, false), Is.False, "no adhesion drive");
+            Assert.That(TrainRoutes.CanRun(train, gauge, Lane(RailKind.LightRail), RailRules.MetreGaugeMm, false, false, false), Is.False);
+            TransitVehicleType railcar = Train(TransitMode.RackRailway, EnergySource.Diesel, RailRules.MetreGaugeMm);
+            Assert.That(TrainRoutes.CanRun(railcar, RailRules.MetreGaugeMm, Lane(RailKind.Commuter), RailRules.MetreGaugeMm, false, false, false), Is.True);
+        }
+
+        [Test]
+        public void APushingLocomotiveStaysAtTheDownhillEnd()
+        {
+            // Climbing (the front higher than the back): the locomotive pushes from behind.
+            Assert.That(RackTrains.LocoAtFront(true, frontHeight: 120f, backHeight: 110f, wasAtFront: true), Is.False);
+            // Coming down: it leads.
+            Assert.That(RackTrains.LocoAtFront(true, 110f, 120f, wasAtFront: false), Is.True);
+            // On the level (a station) it keeps its end, whichever it was.
+            Assert.That(RackTrains.LocoAtFront(true, 100f, 100f + RackTrains.LevelRise * 0.5f, wasAtFront: false), Is.False);
+            Assert.That(RackTrains.LocoAtFront(true, 100f, 100f, wasAtFront: true), Is.True);
+            // A locomotive that hauls leads, uphill too.
+            Assert.That(RackTrains.LocoAtFront(false, 120f, 110f, wasAtFront: false), Is.True);
+        }
+
+        // ------------------------------------------------------------ running tracks apart (#433)
+
+        [Test]
+        public void TwoSystemsTracksJoinOnlyWhereATrainRunsOnBothOrTheRulesAllowIt()
+        {
+            RailRules.Current = RailRules.Default();
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Metro, RailKind.Metro), Is.True);
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Metro, RailKind.Commuter), Is.False, "metro and commuter track are kept apart");
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Commuter, RailKind.Metro), Is.False);
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Metro, RailKind.Heavy), Is.False);
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Metro, RailKind.LightRail), Is.False);
+            Assert.That(TrainRoutes.TracksJoin(RailKind.LightRail, RailKind.Commuter), Is.False);
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Maglev, RailKind.HighSpeed), Is.False);
+            // Some train runs on both: main lines, high speed onto them, rack trains onto adhesion track.
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Commuter, RailKind.Heavy), Is.True);
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Heavy, RailKind.HighSpeed), Is.True);
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Commuter, RailKind.Rack), Is.True, "a rack entry");
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Rack, RailKind.LightRail), Is.True);
+
+            // A ruleset's tram-trains run onto the main line, so their track joins it.
+            RailRules tramTrains = RailRules.Default();
+            tramTrains.Kind(RailKind.LightRail).AlsoRunsOn = new[] { RailKind.Commuter };
+            RailRules.Current = tramTrains;
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Commuter, RailKind.LightRail), Is.True);
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Metro, RailKind.Commuter), Is.False);
+
+            // An explicit interchange (a link track for delivering metro trains), either way round.
+            RailRules link = RailRules.Default();
+            link.Kind(RailKind.Metro).JoinsWith = new[] { RailKind.Commuter };
+            RailRules.Current = link;
+            Assert.That(link.Interchange(RailKind.Commuter, RailKind.Metro), Is.True);
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Commuter, RailKind.Metro), Is.True);
+            Assert.That(TrainRoutes.TracksJoin(RailKind.Metro, RailKind.Heavy), Is.False, "only the kinds it names");
+            Assert.That(TrainRoutes.KindRunsOn(RailKind.Metro, RailKind.Commuter), Is.False, "joined, but no metro train runs on the main line");
+            Assert.That(link.Kind(RailKind.Metro).Clone().JoinsWith, Is.EqualTo(new[] { RailKind.Commuter }));
+        }
+
         // ------------------------------------------------------------ depots per system (#433)
 
         static TransportFacilityType Depot(string id) => TransportCatalog.Type(id);

@@ -56,6 +56,23 @@ namespace OpenSkylines.Presentation.Tools
         /// tool picks instead of drawing: no points, a click sends the command.
         /// </summary>
         public Func<EntityManager, float3, (string what, ISimCommand command)> Pick;
+
+        /// <summary>
+        /// What else to draw on the map while the tool is open, as segments (in the
+        /// marks' colour): a helicopter line's corridor for the points so far and the
+        /// cursor, a service area's edge. Asked again when the points or cursor move,
+        /// and once a second. Null for nothing.
+        /// </summary>
+        public Func<EntityManager, IReadOnlyList<float3>, IReadOnlyList<(float2 a, float2 b)>> Overlay;
+
+        /// <summary>Half the overlay's lines' width, metres.</summary>
+        public float OverlayHalfWidth = 3f;
+
+        /// <summary>A brush: the radius of the ring drawn round the cursor, metres; null for none.</summary>
+        public Func<float> HoverRing;
+
+        /// <summary>A brush's size: called with -1 for <c>[</c> (smaller) and +1 for <c>]</c> (larger).</summary>
+        public Action<int> ResizeRing;
     }
 
     /// <summary>
@@ -86,6 +103,11 @@ namespace OpenSkylines.Presentation.Tools
         string m_Reason;
         string m_Quote;
         string m_Picked;
+
+        // What the spec draws besides the points (a corridor, an area's edge), and when it was last asked.
+        IReadOnlyList<(float2 a, float2 b)> m_Overlay;
+        float m_OverlayAt = float.NegativeInfinity;
+        bool m_OverlayStale = true;
 
         Mesh m_Mesh;
         readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(3);
@@ -141,6 +163,26 @@ namespace OpenSkylines.Presentation.Tools
             m_Stops.Clear();
             m_Checked.Clear();
             m_Reason = m_Quote = m_Picked = null;
+            m_Overlay = null;
+            m_OverlayStale = true;
+        }
+
+        void RefreshOverlay(EntityManager em, IReadOnlyList<float3> points)
+        {
+            if (Spec?.Overlay == null)
+            {
+                m_Overlay = null;
+                return;
+            }
+
+            if (!m_OverlayStale && Time.unscaledTime - m_OverlayAt < 1f)
+            {
+                return;
+            }
+
+            m_OverlayStale = false;
+            m_OverlayAt = Time.unscaledTime;
+            m_Overlay = Spec.Overlay(em, points);
         }
 
         void Update()
@@ -197,6 +239,12 @@ namespace OpenSkylines.Presentation.Tools
 
             m_HasHover = true;
             m_Hover = ground;
+            if (Spec.ResizeRing != null)
+            {
+                if (keyboard.leftBracketKey.wasPressedThisFrame) Spec.ResizeRing(-1);
+                if (keyboard.rightBracketKey.wasPressedThisFrame) Spec.ResizeRing(1);
+            }
+
             if (Spec.Pick != null)
             {
                 (string what, ISimCommand pick) = Spec.Pick(em, ground);
@@ -210,6 +258,7 @@ namespace OpenSkylines.Presentation.Tools
                     LastMessage = what;
                 }
 
+                RefreshOverlay(em, m_Points);
                 return;
             }
 
@@ -230,7 +279,11 @@ namespace OpenSkylines.Presentation.Tools
                 {
                     m_Reason = m_Quote = null;
                 }
+
+                m_OverlayStale = true;
             }
+
+            RefreshOverlay(em, points);
 
             if (mouse.leftButton.wasPressedThisFrame && (points.Count < Spec.MinPoints || m_Reason == null || points.Count < Spec.MaxPoints))
             {
@@ -356,6 +409,27 @@ namespace OpenSkylines.Presentation.Tools
             {
                 m_Builder.AddDisc(bucket, m_Hover, math.max(2f, w * 1.5f), 1.2f);
                 if (m_Points.Count > 0) m_Builder.AddRibbon(bucket, m_Points[m_Points.Count - 1], m_Hover, w, 0.5f);
+            }
+
+            if (m_HasHover && Spec.HoverRing != null)
+            {
+                // The brush's ring round the cursor.
+                float r = Spec.HoverRing();
+                const int sides = 48;
+                for (int i = 0; i < sides && r > 0f; i++)
+                {
+                    math.sincos(2f * math.PI * i / sides, out float s0, out float c0);
+                    math.sincos(2f * math.PI * (i + 1) / sides, out float s1, out float c1);
+                    m_Builder.AddRibbon(2, m_Hover + new float3(c0 * r, 0f, s0 * r), m_Hover + new float3(c1 * r, 0f, s1 * r), math.max(1.5f, r * 0.01f), 1f);
+                }
+            }
+
+            if (m_Overlay != null)
+            {
+                foreach ((float2 a, float2 b) in m_Overlay)
+                {
+                    m_Builder.AddRibbon(2, new float3(a.x, 0f, a.y), new float3(b.x, 0f, b.y), Spec.OverlayHalfWidth, 0.8f);
+                }
             }
 
             m_Builder.ToMesh(m_Mesh);

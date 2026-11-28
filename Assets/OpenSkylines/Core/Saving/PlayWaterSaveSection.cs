@@ -15,7 +15,8 @@ namespace OpenSkylines.Core.Saving
     public sealed class PlayWaterSaveSection : SaveSection
     {
         public override string Id => "core.play-water";
-        public override int Version => 1;
+        // 2: the ponds behind flood defences (#571); version 1 reads with none.
+        public override int Version => 2;
         public override int Order => 8;
 
         public override void Write(SaveWriter w)

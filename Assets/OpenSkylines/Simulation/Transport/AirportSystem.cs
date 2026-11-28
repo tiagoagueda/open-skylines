@@ -141,11 +141,46 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
+            if (HeightRefusal(layout) is string tooTall)
+            {
+                return tooTall;
+            }
+
             (float fx, float fz) = layout.Forecourt;
             float fy = MapSession.HasMap ? MapSession.GroundHeight(fx, fz) : 0f;
             if (RoadNetworkEditor.FindSegment(em, new float3(fx, fy, fz), ForecourtReachM, out _, TrackNetwork.Road) == Entity.Null)
             {
                 return Translations.Mark("The terminal's forecourt, on the side away from the runway, needs a road.");
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// Why an airport laid out so may not be built under the height limits
+        /// already on the map (issue #573: another airport's cones, a heliport's,
+        /// a protected view), with the wording the service tool gives a
+        /// building, or null: each of its buildings (the control tower, the
+        /// terminal, the fire station, the hangar, the jet bridges) to its
+        /// model's height on the lowest ground under it. Its own cones are set
+        /// once it is built, round what it has.
+        /// </summary>
+        public static string HeightRefusal(AirportLayout layout)
+        {
+            if (layout == null || !MapSession.HasMap || MapSession.Current.HeightLimits.IsEmpty) return null;
+            Core.Assets.AssetCatalog catalog = Core.Assets.AssetCatalog.Current;
+            if (catalog == null) return null;
+            foreach (AirportPiece p in layout.Pieces)
+            {
+                if (p.OnRunway) continue;
+                Core.Assets.AssetDefinition d = catalog.Find(p.AssetId)?.Definition;
+                if (d == null || d.WidthMetres <= 0 || d.DepthMetres <= 0 || d.HeightMetres <= 0) continue;
+                float yaw = math.radians(p.YawDeg);
+                var footprint = new Rect2(new float2(p.X, p.Z), new float2(math.sin(yaw), math.cos(yaw)), new float2((float)d.WidthMetres, (float)d.DepthMetres) * 0.5f);
+                if (OverheadStructures.FootprintHeightLimitRefusal(footprint, (float)d.HeightMetres) is string refusal)
+                {
+                    return refusal;
+                }
             }
 
             return null;

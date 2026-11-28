@@ -494,6 +494,9 @@ namespace OpenSkylines.Commands
 
         public bool Removed { get; private set; }
 
+        /// <summary>The landmark whose deck the road is (issue #591), when it was refused: remove the landmark instead; null otherwise.</summary>
+        public string RefusedLandmark { get; private set; }
+
         /// <summary>Money back to the owner (positive) or the demolition's price (negative), in cents.</summary>
         public long RefundCents { get; private set; }
 
@@ -516,9 +519,24 @@ namespace OpenSkylines.Commands
                 return;
             }
 
+            // A landmark's own deck (#591) goes only with the landmark.
+            if (RoadNetworkEditor.IsLandmarkDeck(entityManager, segment))
+            {
+                RefusedLandmark = RoadNetworkEditor.LandmarkNameOf(entityManager, segment);
+                return;
+            }
+
             CrossSection section = SegmentCrossSection.Read(entityManager, segment);
             long price = RoadCosts.Build(section, entityManager.GetComponentData<RoadSegment>(segment).Length).Total;
             long refund = Editor ? 0 : RoadCostRules.Current.DemolitionCents(price, RoadCharges.AgeMs(entityManager, segment), RoadCharges.PaidCents(entityManager, segment));
+
+            // Its retaining walls (#571) come down with it, by the same rules.
+            if (!Editor && entityManager.HasComponent<Core.Saving.PersistentId>(segment))
+            {
+                refund += OpenSkylines.Simulation.Utilities.WaterworksSession.RoadWallDemolitionCents(
+                    entityManager.GetComponentData<Core.Saving.PersistentId>(segment).Value, WaterworksCommandRules.NowMs(entityManager));
+            }
+
             Removed = RoadNetworkEditor.Bulldoze(entityManager, Point, Radius);
             if (Removed)
             {

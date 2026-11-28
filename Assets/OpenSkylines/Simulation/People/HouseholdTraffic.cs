@@ -23,6 +23,9 @@ namespace OpenSkylines.Simulation.People
         public int Arrived;
         public int GaveUp;
 
+        /// <summary>Trips on foot that arrived (counted in <see cref="Arrived"/> too), for the statistics' trips by mode (#590).</summary>
+        public int WalksArrived;
+
         /// <summary>Trips left to the stand-in: no lane near either end, or no route.</summary>
         public int NoRoad;
         public int NoRoute;
@@ -134,8 +137,8 @@ namespace OpenSkylines.Simulation.People
         /// <summary>Lanes tried at each end, nearest first.</summary>
         const int MaxLaneTries = 4;
 
-        /// <summary>Layout of <see cref="WriteState"/>: 2 added parking (held bays, where every car stands); 3 cruising for a space.</summary>
-        public const int SaveVersion = 3;
+        /// <summary>Layout of <see cref="WriteState"/>: 2 added parking (held bays, where every car stands); 3 cruising for a space; 4 trips on foot that arrived (#590).</summary>
+        public const int SaveVersion = 4;
 
         /// <summary>Bays tried at the end of a car trip (the building's own, then public ones nearest the door) before it gives up on parking.</summary>
         const int MaxBayTries = 4;
@@ -250,6 +253,24 @@ namespace OpenSkylines.Simulation.People
 
         /// <summary>Whether a traffic agent is a household's trip (to draw it, or for the info panel).</summary>
         public bool IsHouseholdTrip(int agent) => m_OnTheWay.ContainsKey(agent);
+
+        /// <summary>The real trips a traffic agent stands for: its household trip's weight, else 1 (the phones travelling, #578).</summary>
+        public int WeightOf(int agent) => m_OnTheWay.TryGetValue(agent, out Journey j) ? System.Math.Max(1, (int)j.Trip.Weight) : 1;
+
+        /// <summary>Who a traffic agent carries when it is a household's trip (issue #580: the people of a crash or a stall in flood water): its household and traveller.</summary>
+        public bool TryTravellerOf(int agent, out Unity.Entities.Entity household, out ulong personId)
+        {
+            if (m_OnTheWay.TryGetValue(agent, out Journey j))
+            {
+                household = j.Trip.Household;
+                personId = j.Trip.PersonId;
+                return true;
+            }
+
+            household = Unity.Entities.Entity.Null;
+            personId = 0;
+            return false;
+        }
 
         /// <summary>The city's parking (kerbs, car parks, buildings' yards and basements); null: cars stand at the roadside.</summary>
         public ParkingTraffic Parking { get; set; }
@@ -1300,6 +1321,7 @@ namespace OpenSkylines.Simulation.People
             if (arrived)
             {
                 Stats.Arrived++;
+                if (j.Mode == PeopleMode.Walk) Stats.WalksArrived++;
                 BookSampledTolls(j, agent, network);
             }
             else
@@ -1552,6 +1574,9 @@ namespace OpenSkylines.Simulation.People
                 w.Write(c.Lane);
                 w.Write(c.Along);
             }
+
+            // Version 4 (#590): trips on foot that arrived.
+            w.Write(Stats.WalksArrived);
         }
 
         static void WriteCruise(System.IO.BinaryWriter w, Journey j)
@@ -1743,6 +1768,12 @@ namespace OpenSkylines.Simulation.People
                     j.HomeId = home.Kind == PlaceKind.Home ? home.Id : -1;
                     j.Home = home.Position.xz;
                 }
+            }
+
+            // Version 4 (#590): trips on foot that arrived. Older saves count them from nought.
+            if (version >= 4)
+            {
+                Stats.WalksArrived = r.ReadInt32();
             }
 
             if (binding == 1 && sim != null)

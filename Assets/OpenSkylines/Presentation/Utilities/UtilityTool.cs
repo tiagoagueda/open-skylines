@@ -113,7 +113,7 @@ namespace OpenSkylines.Presentation.Utilities
             "power.substation_400_220", "power.substation_400_150" };
         public static readonly string[] Connections = { "power.grid_mv", "power.grid_hv", "power.grid_150", "power.grid_220", "power.grid_400" };
         public static readonly string[] Plants = { SolarFarm.FacilityTypeId, "power.waste_to_energy", "power.small_hydro",
-            "power.gas_ccgt", "power.gas_peaker", "power.coal", "power.nuclear", "power.biomass", "power.large_hydro" };
+            "power.gas_ccgt", "power.gas_peaker", "power.coal", "power.nuclear", "power.biomass", "power.oil", "power.large_hydro" };
 
         /// <summary>A wind farm's parts (issue #43): turbines one by one, the substation, and the array cables between them.</summary>
         public static readonly string[] WindFarmParts = { "power.wind_turbine", "power.wind_turbine_offshore", "power.wind_substation", "power.wind_substation_mv", WindFarms.ArrayCableId };
@@ -136,6 +136,7 @@ namespace OpenSkylines.Presentation.Utilities
         public static readonly string[] GasConnections = { "gas.city_gate" };
         public static readonly string[] GasRegulators = { GasPressure.RegulatorTypeId };   // between the pipeline and the mains (issue #254)
         public static readonly string[] GasWellheads = { GasWells.TypeId };   // gas from the map's own deposits (issue #256)
+        public static readonly string[] GasLngTerminals = { Regasification.TypeId };   // LNG from the tankers (issue #428)
         public static readonly string[] FibreCables = { "fibre.cable_96", "fibre.cable_288" };
         public static readonly string[] FibreExchanges = { "fibre.exchange" };
         public static readonly string[] CopperCables = { "copper.cable_100", "copper.cable_600", "copper.overhead_20" };

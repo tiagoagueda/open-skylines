@@ -95,11 +95,17 @@ namespace OpenSkylines.UI
             view.Title(UseIcon(b.MainUse), zone != null ? Translations.T(zone.Name) : Translations.T("Building"),
                 Translations.T("{0} · {1}", Translations.T(BuildingFacts.Use((int)b.MainUse)), storeys));
 
+            // The selected card's actions and tabs (issue #458): its stage and floors on top, the rest a tab each.
+            view.GoTo(centre);
+            view.Lens("landvalue");
             Stage(em, e, b, now, view);
             Floors(b, view);
+            view.Tab("Homes and jobs");
             HomesAndJobs(em, e, b, view);
+            view.Tab("Services");
             Services(em, e, view);
             BelowTheWaterTable(b, view);
+            view.Tab("Surroundings");
             Surroundings(b, centre, view);
         }
 

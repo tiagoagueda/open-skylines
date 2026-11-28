@@ -156,7 +156,27 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
-            return null;
+            return HeightRefusal(type, footprint);
+        }
+
+        /// <summary>
+        /// How tall what stands on a launch site is, metres (issue #573): an
+        /// airship's hangar and mooring mast (their models, or the boxes the
+        /// view draws), a helicopter waiting on its pad; 0 for a balloon field.
+        /// </summary>
+        public static float StandingHeight(AirTourType type) => type?.Kind switch
+        {
+            AirTourKind.Airship => math.max(OpenSkylines.Simulation.Roads.OverheadStructures.ModelHeight(type.HangarAsset, 25f),
+                OpenSkylines.Simulation.Roads.OverheadStructures.ModelHeight(type.MastAsset, 13.8f)),
+            AirTourKind.Helicopter => OpenSkylines.Simulation.Roads.OverheadStructures.ModelHeight(type.VehicleAsset, 4f),
+            _ => 0f,
+        };
+
+        /// <summary>Why a launch site may not stand on a footprint under the height limits (issue #573), with the service tool's wording, or null.</summary>
+        public static string HeightRefusal(AirTourType type, in Rect2 footprint)
+        {
+            float height = StandingHeight(type);
+            return height <= 0f ? null : OpenSkylines.Simulation.Roads.OverheadStructures.FootprintHeightLimitRefusal(footprint, height);
         }
 
         /// <summary>

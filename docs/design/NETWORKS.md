@@ -925,6 +925,7 @@ and `OutputProfile.Reservoir`). Sized for a town's 60 kV and 15 kV networks:
 | `power.coal` | 50 MW | 60 kV | coal, 36 % | 40 %, 2 %/min | by water (cooling) |
 | `power.nuclear` small modular reactor | 60 MW | 60 kV | uranium, 33 % | 50 %, 1 %/min | by water (cooling) |
 | `power.biomass` | 10 MW | 15 kV | wood chips, 28 % | 40 %, 3 %/min | anywhere |
+| `power.oil` steam plant (issue #428) | 40 MW | 60 kV | fuel oil, 38 % | 30 %, 5 %/min | anywhere |
 | `power.large_hydro` powerhouse | 40 MW | 60 kV | reservoir water | 10 %, 50 %/min | fresh water |
 
 - **Merit order.** Every power source has a place in the order
@@ -950,7 +951,14 @@ and `OutputProfile.Reservoir`). Sized for a town's 60 kV and 15 kV networks:
   solve. Their gas is bought at the city gate with the town's; they pay
   only their allowances. Coal, uranium (1.5 and 0.2 cents a kWh) and chips
   (3 cents) are bought in, with the allowances, as fuel costs
-  (`PowerPlants.MonthFuelCents`). Large hydro runs on
+  (`PowerPlants.MonthFuelCents`). Fuel oil (279 g of CO₂ a kWh) comes by
+  road tanker at 4.6 cents a kWh, or at 4.0 through an oil products
+  pipeline from a tanker jetty's tank farm (issue #428,
+  `TankFarmPipelines.PlantNetwork`: a network reaching the plant and a
+  tank farm whose pipes carry its full day's burn); a piped plant's place
+  in the merit order and its bill take the pipeline price, and what it
+  burns at each solve is booked on the pipeline's day (the rest, when the
+  day is full, by road). Large hydro runs on
   `PowerPlants.ReservoirWater`: a lake's season until dams have reservoirs;
   issue #396 replaces it with the reservoir behind the plant's dam.
 - **Emissions.** Fine particles at full output (coal 600 g/h, biomass 150,
@@ -1139,7 +1147,12 @@ map modes; console `gas`, `heating`, `fibre`.
     (4, 12 and 40 MW of heat) drawn or laid under roads (`road gas on`).
     Gas wells (20 MW, issue #256, `GasWells`) on the map's own natural gas
     feed the mains too, drawn on before the city gate: see "Gas wells" in
-    [GEOLOGY.md](../GEOLOGY.md).
+    [GEOLOGY.md](../GEOLOGY.md). An LNG regasification terminal (300 MW,
+    issue #428, `Regasification`, `gas.regasification` on the 20 bar
+    pipeline, drawn as the ports pack's tank farm) feeds it from the
+    tankers when an LNG jetty stands within 2 km, after the city gate in
+    the merit order; see "Tankers and their terminals" in
+    [TRANSIT.md](../TRANSIT.md).
   - **Fibre:** exchanges (20 000 premises) where the operators' backbone
     reaches the map, cables of 96 and 288 fibres (on a 1:32 split, 3 072 and
     9 216 premises), drawn or as ducts under roads (`road fibre on`).
@@ -1323,11 +1336,39 @@ transmitters and mobile masts; map mode "Internet and television"; console
   and phones that only it reached lose their signal and fall back on
   whatever else reaches them (`Telecom.MobileSwitchedOff`; the console
   `telecom` lists what is off).
-- Not yet: phones count only around buildings, not along the roads between
-  them or on transit; no coverage overlay for the street (map mode "Internet
-  and television" shows the buildings); no wellbeing effect of its own for a
-  phone without a signal (it is felt only through the homes' broadband); the
-  player pays for masts as for any facility.
+- **Mobile coverage in the streets** (issue #578): a map mode of its own
+  (`UI/Hud/PhoneCoverageOverlay.cs`) tints every street, footway, cycle
+  track, tram track and railway of the traffic network (not parking bays),
+  and every monorail beam, cable car rope and ferry way over the water, by
+  what a phone gets there at the busy hour: no signal, calls only (2G
+  before data), under 2 Mbit/s, 2 to 30, 30 to 100, and 100 Mbit/s or more,
+  with a `MapLegend` of those bands and a note of the share of the streets
+  each generation reaches best and of the phones in the street with no
+  signal. A phone there takes the best cell in reach and its share of how
+  full the last solve left that cell (`Core/Utilities/TelecomCoverage.cs`,
+  over `Telecom.BestCell` and `Telecom.CellShare`, which the solve uses
+  too; the solve hands back each cell's users), so a street whose cell the
+  shops around it fill shows slow. A derived number layer of 16 m cells
+  (`phone-coverage`), redrawn when the networks are solved again or the lanes
+  change; nothing is saved.
+- **Phones travelling load the cells** (issue #578). At every solve each
+  agent on the move in traffic (`Simulation/Utilities/TelecomTravellers.cs`,
+  in agent id order, where it last stood on its lane) is a
+  `TelecomTraveller`: a pedestrian, cyclist or car stands for its household
+  trip's weight (one when it is not a household's), a bus, tram or train for
+  the riders on board times the real trips each rider stands for (its crew
+  left out), any other vehicle for one. Of those people the ones carrying a
+  phone (`Telecom.PhonePermille`) load the best cell where they are with a
+  twentieth on line at the busy hour, as the street's phones do, so a jam or
+  a full train slows the mobile internet of the homes around it. The sums are
+  whole numbers added per cell, the same in any order. Rebuilt at every
+  solve from the traffic as it stands (which is saved), it changes no
+  motion, so nothing of it is saved. The map mode's note counts these
+  phones too.
+- Not yet: riders of monorails, cable cars and ferries (they are not traffic
+  agents) and the outside world's summed traffic do not load the cells; no wellbeing effect of its
+  own for a phone without a signal (it is felt only through the homes'
+  broadband); the player pays for masts as for any facility.
 
 #### Power, cable television, satellites and ducts under roads (24 November 2026)
 

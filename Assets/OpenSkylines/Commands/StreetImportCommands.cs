@@ -90,11 +90,37 @@ namespace OpenSkylines.Commands
             return command;
         }
 
+        /// <summary>
+        /// Whether the import searches the roads through the editor's spatial index
+        /// (issue #566, <c>RoadNetworkEditor.WithSpatialIndex</c>); the same
+        /// result either way, so tests turn it off to compare with the plain scan.
+        /// </summary>
+        public static bool SpatialIndex = true;
+
         public void Apply(EntityManager entityManager, ulong tick)
+        {
+            // A real map's links between rail systems (a metro depot's connection to the main line) stand as mapped (#433).
+            RoadNetworkEditor.AllowingSystemLinks(() =>
+            {
+                if (SpatialIndex) RoadNetworkEditor.WithSpatialIndex(entityManager, () => BuildAll(entityManager));
+                else BuildAll(entityManager);
+                SystemLinks = RoadNetworkEditor.SystemLinksBuilt;
+                return 0;
+            });
+        }
+
+        /// <summary>
+        /// Junctions the map has between two rail systems' tracks that the track tool
+        /// would refuse (#433: a metro depot's link to the main line, a shared station
+        /// throat), built as mapped so no piece is lost to the order pieces come in.
+        /// </summary>
+        public int SystemLinks { get; private set; }
+
+        int BuildAll(EntityManager entityManager)
         {
             var sections = new OsmStreetSections { RailSides = GameSetup.Current.TrafficSides };
             var edgeHeights = new Dictionary<int, float2>();
-            RoadNetworkEditor.WithEndpointSnap(JoinRadius, () =>
+            return RoadNetworkEditor.WithEndpointSnap(JoinRadius, () =>
             {
                 foreach (OsmStreetPiece piece in Pieces)
                 {

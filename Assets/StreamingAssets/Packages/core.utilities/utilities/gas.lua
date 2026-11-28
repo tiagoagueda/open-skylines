@@ -28,5 +28,9 @@ return {
     -- Gas from the map's own deposits (issue #256, GasWells): a wellhead and its processing, feeding the mains.
     { id = "gas.well", name = "Natural gas well, 20 MW", kind = "gas", layer = "gas_distribution",
       role = "producer", capacity = 20000000, size = 30, cost = 8000000 },
+    -- LNG from the tankers (issue #428, Regasification): vaporisers beside an LNG
+    -- jetty's tanks feeding the 20 bar pipeline. Drawn as the ports pack's tank farm.
+    { id = "gas.regasification", name = "LNG regasification terminal, 300 MW", kind = "gas", layer = "gas_transmission",
+      role = "producer", capacity = 300000000, size = 110, cost = 60000000, model = "core.europe-ports/tank-farm" },
   },
 }

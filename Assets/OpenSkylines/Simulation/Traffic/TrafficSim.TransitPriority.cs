@@ -193,7 +193,7 @@ namespace OpenSkylines.Simulation.Traffic
             for (int k = 0; k < index; k++)
             {
                 TrafficAgent ahead = m_Agents[queue[k]];
-                if (ahead.Granted || !IsStopped(ahead) || ahead.Standing || IsEmergencyNow(ahead.Id))
+                if (ahead.Granted || !IsStopped(ahead) || ahead.Standing || IsEmergencyNow(ahead.Id) || IsStoppedByIncident(ahead)) // never past a wreck (#580)
                 {
                     return;
                 }

@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.People;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Underground;
 
@@ -406,6 +407,222 @@ namespace OpenSkylines.Tests
             string text = DamSafetyReadout.Describe(dam, dam.Safety, DamSafetyWorks.Preview(dam, water, Valley));
             Assert.That(text, Does.Contain("1 in"));
             Assert.That(text, Does.Contain("Condition"));
+        }
+
+        // ------------------------------------------------------------------ release warnings and dam-break evacuation (#584)
+
+        /// <summary>Orders a dam's zone in a real evacuation, as the game does.</summary>
+        static Func<EvacuationZoneSpec, int, int> OrderIn(EvacuationLedger ledger, long now) => (spec, sourceId) =>
+        {
+            var zone = new EvacuationZone { Reason = spec.Reason, Source = EvacuationSource.Warning, SourceId = sourceId };
+            foreach ((float x, float z, float r) in spec.Circles) zone.Circles.Add(new EvacuationCircle(x, z, r));
+            return ledger.Order(zone, now);
+        };
+
+        static void LiftUnneeded(EvacuationLedger ledger, DamWorks works, DamSafetyWorks safety, long now)
+        {
+            foreach (EvacuationZone z in ledger.Zones.ToList())
+            {
+                if (z.InForce && DamAlerts.IsDamZone(z.SourceId) && !DamAlerts.StillNeeded(z.SourceId, works, safety.Waves)) ledger.Lift(z.Id, now);
+            }
+        }
+
+        [Test]
+        public void ADamsZoneIdsAreItsOwn()
+        {
+            foreach (int id in new[] { 1, 7, 12345 })
+            {
+                Assert.That(DamAlerts.IsDamZone(DamAlerts.FailingZoneId(id)), Is.True);
+                Assert.That(DamAlerts.DamOf(DamAlerts.FailingZoneId(id), out bool release), Is.EqualTo(id));
+                Assert.That(release, Is.False);
+                Assert.That(DamAlerts.DamOf(DamAlerts.ReleaseZoneId(id), out release), Is.EqualTo(id));
+                Assert.That(release, Is.True);
+            }
+
+            Assert.That(DamAlerts.IsDamZone(-1000 - 55), Is.False, "a river's plain");
+            Assert.That(DamAlerts.IsDamZone(3), Is.False, "a warning's own");
+
+            // The warnings' evacuation lifts only its own zones, not a dam's or a river's.
+            var ledger = new EvacuationLedger();
+            var zone = new EvacuationZone { Source = EvacuationSource.Warning, SourceId = DamAlerts.ReleaseZoneId(4) };
+            zone.Circles.Add(new EvacuationCircle(0, 0, 100));
+            ledger.Order(zone, 0);
+            OpenSkylines.Core.People.EvacuationWarnings.Follow(ledger, new List<OpenSkylines.Core.Disasters.DisasterWarning>(), 1_000);
+            Assert.That(ledger.Zones[0].InForce, Is.True);
+        }
+
+        [Test]
+        public void ALargeReleaseWarnsTheBanksBelowAndIsLiftedAfter()
+        {
+            (DamWorks works, DamSafetyWorks safety, PlayWater water, Dam dam) = FullDam(years: 1000, mean: 1);
+            long now = dam.DoneMs;
+            var ledger = new EvacuationLedger();
+            Func<Dam, DamBreakWave> path = d => DamSafetyWorks.Preview(d, water, Valley);
+
+            Hour(works, safety, water, ref now, 1);
+            Assert.That(DamAlerts.Step(works, path, Cell, OrderIn(ledger, now)), Is.Empty, "the river's own flow: nothing to say");
+
+            var events = new List<DamAlertEvent>();
+            for (int h = 0; h < 6; h++)
+            {
+                Hour(works, safety, water, ref now, 8);   // eight times the mean into a full reservoir
+                events.AddRange(DamAlerts.Step(works, path, Cell, OrderIn(ledger, now)));
+            }
+
+            List<DamAlertEvent> release = events.Where(e => e.Kind == DamAlertKind.Release).ToList();
+            Assert.That(release.Count, Is.EqualTo(1), "said once");
+            Assert.That(release[0].FlowM3s, Is.GreaterThanOrEqualTo(DamAlerts.LargeReleaseTimesMean));
+            Assert.That(release[0].ZoneId, Is.GreaterThan(0));
+            Assert.That(dam.Safety.ReleaseAlert, Is.True);
+            EvacuationZone zone = ledger.FindFrom(EvacuationSource.Warning, DamAlerts.ReleaseZoneId(dam.Id));
+            Assert.That(zone, Is.Not.Null);
+            Assert.That(zone.Circles.Count, Is.GreaterThan(1));
+            Assert.That(zone.Circles.All(c => c.Z < dam.BedZ + 1f), Is.True, "along the valley below the wall, not the lake");
+            Assert.That(zone.Circles.All(c => c.RadiusM >= DamAlerts.MinReleaseRadiusM && c.RadiusM <= DamAlerts.MaxReleaseRadiusM), Is.True);
+
+            // Saved with the dam's safety (format 4).
+            var back = new DamSafetyWorks();
+            using (var r = new BinaryReader(new MemoryStream(Bytes(safety)))) back.Read(r);
+            Assert.That(back.Of(dam.Id).ReleaseAlert, Is.True);
+            Assert.That(Bytes(back), Is.EqualTo(Bytes(safety)));
+
+            for (int h = 0; h < 24 && dam.Safety.ReleaseAlert; h++)
+            {
+                Hour(works, safety, water, ref now, 1);
+                events.AddRange(DamAlerts.Step(works, path, Cell, OrderIn(ledger, now)));
+                LiftUnneeded(ledger, works, safety, now);
+            }
+
+            Assert.That(dam.Safety.ReleaseAlert, Is.False, "back to the river's flow");
+            Assert.That(events.Any(e => e.Kind == DamAlertKind.ReleaseOver), Is.True);
+            Assert.That(zone.InForce, Is.False, "the alert zone is lifted");
+        }
+
+        [Test]
+        public void AFailingEmbankmentHasItsValleyEvacuatedBeforeItBreaks()
+        {
+            (DamWorks works, DamSafetyWorks safety, PlayWater water, Dam dam) = FullDam(years: 100, mean: 0.05, catchment: 1e7);
+            long now = dam.DoneMs;
+            int id = dam.Id;
+            var ledger = new EvacuationLedger();
+            Func<Dam, DamBreakWave> path = d => DamSafetyWorks.Preview(d, water, Valley);
+            bool warnedBefore = false;
+            for (int h = 0; h < 48 && works.Dams.Count > 0; h++)
+            {
+                Hour(works, safety, water, ref now, 400);
+                List<DamAlertEvent> events = DamAlerts.Step(works, path, Cell, OrderIn(ledger, now));
+                if (events.Any(e => e.Kind == DamAlertKind.Failing) && works.Dams.Count > 0) warnedBefore = true;
+                LiftUnneeded(ledger, works, safety, now);
+            }
+
+            Assert.That(works.Dams.Count, Is.Zero, "it washed away in the end");
+            Assert.That(warnedBefore, Is.True, "the valley was told to leave while the wall still stood");
+            EvacuationZone zone = ledger.FindFrom(EvacuationSource.Warning, DamAlerts.FailingZoneId(id));
+            Assert.That(zone, Is.Not.Null);
+            Assert.That(zone.Circles.Count, Is.GreaterThan(1));
+            Assert.That(zone.InForce, Is.True, "kept while the wave goes down the valley");
+            Assert.That(safety.Waves.Count, Is.EqualTo(1));
+
+            for (int h = 0; h < 24 * 30 && safety.Waves.Count > 0; h++)
+            {
+                Hour(works, safety, water, ref now, 1);
+                LiftUnneeded(ledger, works, safety, now);
+            }
+
+            Assert.That(safety.Waves.Count, Is.Zero);
+            Assert.That(zone.InForce, Is.False, "lifted once the wave has passed");
+        }
+
+        [Test]
+        public void TomorrowsHeavyRainOnAFullReservoirIsForecastADayAhead()
+        {
+            (DamWorks works, _, _, Dam dam) = FullDam(years: 1000, mean: 1, catchment: 1e7);
+            Assert.That(DamAlerts.ForecastPeakM3s(1, 1e7, 100, 1), Is.GreaterThan(DamAlerts.ForecastPeakM3s(1, 1e7, 100, 0)), "soaked ground runs off more");
+            Assert.That(DamAlerts.ForecastPeakM3s(1, 1e7, 0, 1), Is.EqualTo(1d), "no rain: the river's mean");
+            Assert.That(DamAlerts.ForecastPeakM3s(1, 0, 10, 0.5), Is.GreaterThan(1d), "a stand-in catchment from the mean flow");
+
+            Assert.That(DamAlerts.Forecast(works, 100, 1, 0.5), Is.Empty, "a little rain the reservoir holds");
+            List<DamAlertEvent> events = DamAlerts.Forecast(works, 100, 120, 1);
+            Assert.That(events.Count, Is.EqualTo(1));
+            Assert.That(events[0].Kind, Is.EqualTo(DamAlertKind.Forecast));
+            Assert.That(events[0].TimesMean, Is.GreaterThanOrEqualTo(DamAlerts.LargeReleaseTimesMean));
+            Assert.That(dam.Safety.ForecastDay, Is.EqualTo(100L));
+            Assert.That(DamAlerts.Forecast(works, 100, 120, 1), Is.Empty, "said once for that day");
+            Assert.That(DamAlerts.Forecast(works, 101, 120, 1).Count, Is.EqualTo(1), "and again for the next");
+        }
+
+        [Test]
+        public void RoadsAreClosedAheadOfTheWaveAndOpenAfterItAndSaved()
+        {
+            (DamWorks works, DamSafetyWorks safety, PlayWater water, Dam dam) = FullDam(years: 100, mean: 0.05, catchment: 1e7);
+            long now = dam.DoneMs;
+            Func<Dam, DamBreakWave> path = d => DamSafetyWorks.Preview(d, water, Valley);
+            Assert.That(DamAlerts.ClosingCircles(works, safety.Waves, path, Cell, now), Is.Empty, "nothing to fear");
+
+            bool closedWhileStanding = false;
+            for (int h = 0; h < 48 && works.Dams.Count > 0; h++)
+            {
+                Hour(works, safety, water, ref now, 400);
+                DamAlerts.Step(works, path, Cell, null);
+                if (works.Dams.Count > 0 && DamAlerts.ClosingCircles(works, safety.Waves, path, Cell, now).Count > 0) closedWhileStanding = true;
+            }
+
+            Assert.That(closedWhileStanding, Is.True, "a failing dam's valley is closed before it breaks");
+            List<(float x, float z, float r)> during = DamAlerts.ClosingCircles(works, safety.Waves, path, Cell, now);
+            Assert.That(during.Count, Is.GreaterThan(0), "the wave's path, just ahead of it");
+            Assert.That(during.Count, Is.LessThanOrEqualTo(safety.Waves[0].Stations.Count));
+
+            Assert.That(safety.SetClosedRoads(new List<(float x, float z)> { (10f, 20f), (5f, 1f) }), Is.True);
+            Assert.That(safety.SetClosedRoads(new List<(float x, float z)> { (5f, 1f), (10f, 20f) }), Is.False, "the same roads in another order");
+            var back = new DamSafetyWorks();
+            using (var r = new BinaryReader(new MemoryStream(Bytes(safety)))) back.Read(r);
+            Assert.That(back.ClosedRoads.Count, Is.EqualTo(2));
+            Assert.That(back.ClosedRoads[0], Is.EqualTo((5f, 1f)));
+
+            for (int h = 0; h < 24 * 30 && safety.Waves.Count > 0; h++) Hour(works, safety, water, ref now, 1);
+            Assert.That(DamAlerts.ClosingCircles(works, safety.Waves, path, Cell, now), Is.Empty, "open again once the water has gone");
+        }
+
+        [Test]
+        public void AFailingAlertNeedsWaterOverTheCrest()
+        {
+            (_, _, _, Dam dam) = FullDam();
+            Assert.That(DamAlerts.Failing(dam, dam.Safety), Is.False);
+            Assert.That(DamAlerts.LargeRelease(dam, dam.Safety, false), Is.False);
+            Assert.That(DamAlerts.OverBankDepthM(1.5, 1), Is.Zero, "within its banks");
+            Assert.That(DamAlerts.OverBankDepthM(100, 1), Is.GreaterThan(DamAlerts.OverBankDepthM(20, 1)));
+        }
+
+        // ------------------------------------------------------------------ a dam's parts (#582)
+
+        [Test]
+        public void TheValleyPathAndAnIrrigationCanalRunDownstreamFromTheWall()
+        {
+            (_, _, _, Dam dam) = FullDam();
+            List<(float x, float z)> path = DamBreakPlanner.ValleyPath(dam, 500f, 100f, N, N, 0f, 0f, Cell, Valley);
+            Assert.That(path.Count, Is.GreaterThan(2));
+            Assert.That(path.All(p => p.z < dam.BedZ), Is.True, "below the wall (the river runs south)");
+            Assert.That(path.Last().z, Is.LessThan(path.First().z));
+
+            List<(float x, float z)> canal = OpenSkylines.Core.Terrain.Import.MapDamReadout.IrrigationCanal(dam, N, N, 0f, 0f, Cell, Valley);
+            Assert.That(canal.Count, Is.GreaterThan(0));
+            Assert.That(canal.All(p => Math.Abs(p.x - 500f) <= 2 * Cell), Is.True, "along the valley's floor");
+            Assert.That(canal.All(p => p.z < dam.BedZ), Is.True);
+        }
+
+        [Test]
+        public void ACrestRoadRunsFromBankToBankOverTheWall()
+        {
+            (_, _, _, Dam dam) = FullDam();
+            var (ax, az, mx, mz, bx, bz) = dam.CrestRoad();
+            float wallStart = Math.Min(dam.Xs[0], dam.Xs[dam.Xs.Length - 1]), wallEnd = Math.Max(dam.Xs[0], dam.Xs[dam.Xs.Length - 1]);
+            Assert.That(Math.Min(ax, bx), Is.EqualTo(wallStart - Dam.CrestRoadOnBankM).Within(0.01f), "onto the bank at one end");
+            Assert.That(Math.Max(ax, bx), Is.EqualTo(wallEnd + Dam.CrestRoadOnBankM).Within(0.01f), "and the other");
+            Assert.That(az, Is.EqualTo(300f).Within(0.01f));
+            Assert.That(bz, Is.EqualTo(300f).Within(0.01f));
+            Assert.That(mx, Is.EqualTo((ax + bx) / 2).Within(0.01f), "a straight wall: a straight road");
+            Assert.That(mz, Is.EqualTo(300f).Within(0.01f));
+            Assert.That(Valley((int)Math.Round(ax / Cell), 30), Is.GreaterThanOrEqualTo(dam.CrestLevel - 0.5f), "its ends are on ground at the crest's height");
         }
     }
 }

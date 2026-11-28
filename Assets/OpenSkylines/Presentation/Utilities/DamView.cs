@@ -64,6 +64,8 @@ namespace OpenSkylines.Presentation.Utilities
         {
             Destroy(m_Mesh);
             Destroy(m_PreviewMesh);
+            if (m_RemainsMesh != null) Destroy(m_RemainsMesh);
+            if (m_ZoneMesh != null) Destroy(m_ZoneMesh);
         }
 
         void LateUpdate()
@@ -90,6 +92,9 @@ namespace OpenSkylines.Presentation.Utilities
                 }
             }
 
+            DrawRemains(map);
+            DrawZones(world, works);
+
             if (s_PreviewChanged)
             {
                 s_PreviewChanged = false;
@@ -101,6 +106,224 @@ namespace OpenSkylines.Presentation.Utilities
                 var off = UnityEngine.Rendering.ShadowCastingMode.Off;
                 if (m_PreviewMesh.GetSubMesh(0).indexCount > 0) Graphics.RenderMesh(new RenderParams(m_PreviewWater) { shadowCastingMode = off }, m_PreviewMesh, 0, Matrix4x4.identity);
                 if (m_PreviewMesh.GetSubMesh(1).indexCount > 0) Graphics.RenderMesh(new RenderParams(m_PreviewWall) { shadowCastingMode = off }, m_PreviewMesh, 1, Matrix4x4.identity);
+            }
+        }
+
+        // ------------------------------------------------------------------ the valley's zones (#584)
+
+        /// <summary>The dam the dam tool is over: what its break would flood and its release's alert zone are drawn.</summary>
+        public static Dam Hovered;
+
+        const int FailingZone = 0, ReleaseZone = 1, PreviewBreak = 2, PreviewRelease = 3;
+
+        readonly UtilityMeshBuilder m_Zones = new UtilityMeshBuilder(4);
+        Mesh m_ZoneMesh;
+        Material[] m_ZoneMaterials;
+        (int ledger, Dam hovered, uint revision) m_ZonesBuilt = (-1, null, uint.MaxValue);
+
+        /// <summary>
+        /// The dams' evacuation zones in force (a failing dam's valley in red, a release's banks in amber) as
+        /// outlines on the ground, and over the dam the tool is on, what a break would flood and the banks a large
+        /// release would put on alert (paler), so the player sees them before they are needed.
+        /// </summary>
+        void DrawZones(World world, DamWorks works)
+        {
+            OpenSkylines.Core.People.EvacuationLedger ledger = world != null && world.IsCreated ? OpenSkylines.Simulation.People.EvacuationSystem.Of(world) : null;
+            Dam hovered = Hovered != null && Hovered.Built ? Hovered : null;
+            if (m_ZoneMesh == null)
+            {
+                m_ZoneMesh = new Mesh { name = "Dam zones" };
+                m_ZoneMesh.MarkDynamic();
+                m_ZoneMaterials = new[]
+                {
+                    CityMaterials.Unlit(new Color(0.9f, 0.2f, 0.15f)),
+                    CityMaterials.Unlit(new Color(0.95f, 0.65f, 0.15f)),
+                    CityMaterials.Unlit(new Color(0.95f, 0.55f, 0.55f)),
+                    CityMaterials.Unlit(new Color(1f, 0.85f, 0.55f)),
+                };
+            }
+
+            var key = (ledger?.Version ?? -1, hovered, works?.Revision ?? 0u);
+            if (key != m_ZonesBuilt)
+            {
+                m_ZonesBuilt = key;
+                m_Zones.Clear();
+                if (ledger != null)
+                {
+                    foreach (OpenSkylines.Core.People.EvacuationZone z in ledger.Zones)
+                    {
+                        if (!z.InForce || z.Source != OpenSkylines.Core.People.EvacuationSource.Warning || !DamAlerts.IsDamZone(z.SourceId)) continue;
+                        DamAlerts.DamOf(z.SourceId, out bool release);
+                        var circles = new List<(float x, float z, float r)>(z.Circles.Count);
+                        foreach (OpenSkylines.Core.People.EvacuationCircle c in z.Circles) circles.Add((c.X, c.Z, c.RadiusM));
+                        AddBand(m_Zones, release ? ReleaseZone : FailingZone, circles);
+                    }
+                }
+
+                if (hovered != null)
+                {
+                    DamBreakWave path = DamSafetySession.BreakArea(hovered);
+                    float cell = MapSession.Current?.PlayWater.CellSize ?? 10f;
+                    EvacuationZoneSpec breaks = DamAlerts.FailingZone(path, cell, true);
+                    if (breaks != null) AddBand(m_Zones, PreviewBreak, breaks.Circles);
+                    double mean = hovered.Safety != null && hovered.Safety.MeanM3s > 0 ? hovered.Safety.MeanM3s : hovered.StandInMeanM3s;
+                    EvacuationZoneSpec banks = DamAlerts.ReleaseZone(path, DamAlerts.LargeReleaseTimesMean * mean, mean);
+                    if (banks != null) AddBand(m_Zones, PreviewRelease, banks.Circles);
+                }
+
+                m_Zones.ToMesh(m_ZoneMesh);
+            }
+
+            for (int i = 0; i < m_ZoneMaterials.Length; i++)
+            {
+                if (m_ZoneMesh.subMeshCount > i && m_ZoneMesh.GetSubMesh(i).indexCount > 0)
+                {
+                    Graphics.RenderMesh(new RenderParams(m_ZoneMaterials[i]) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off }, m_ZoneMesh, i, Matrix4x4.identity);
+                }
+            }
+        }
+
+        /// <summary>A zone along a path of circles as an outline on the ground: its two edges and its ends.</summary>
+        static void AddBand(UtilityMeshBuilder b, int bucket, List<(float x, float z, float r)> circles)
+        {
+            int n = circles.Count;
+            if (n == 0) return;
+            if (n == 1)
+            {
+                (float x, float z, float r) c = circles[0];
+                for (int k = 0; k < 24; k++)
+                {
+                    math.sincos(2f * math.PI * k / 24, out float s0, out float c0);
+                    math.sincos(2f * math.PI * (k + 1) / 24, out float s1, out float c1);
+                    b.AddRibbon(bucket, new float3(c.x + c0 * c.r, 0f, c.z + s0 * c.r), new float3(c.x + c1 * c.r, 0f, c.z + s1 * c.r), 3f, 1.5f);
+                }
+
+                return;
+            }
+
+            float3 prevL = default, prevR = default;
+            for (int k = 0; k < n; k++)
+            {
+                (float x, float z, float r) a = circles[math.max(0, k - 1)], c = circles[k], d = circles[math.min(n - 1, k + 1)];
+                float2 dir = math.normalizesafe(new float2(d.x - a.x, d.z - a.z), new float2(0f, 1f));
+                float2 side = new float2(-dir.y, dir.x) * c.r;
+                var left = new float3(c.x + side.x, 0f, c.z + side.y);
+                var right = new float3(c.x - side.x, 0f, c.z - side.y);
+                if (k == 0 || k == n - 1) b.AddRibbon(bucket, left, right, 3f, 1.5f);   // the ends
+                if (k > 0)
+                {
+                    b.AddRibbon(bucket, prevL, left, 3f, 1.5f);
+                    b.AddRibbon(bucket, prevR, right, 3f, 1.5f);
+                }
+
+                prevL = left;
+                prevR = right;
+            }
+        }
+
+        // ------------------------------------------------------------------ what the reservoirs drowned (#583)
+
+        Mesh m_RemainsMesh;
+        Material m_Ruin, m_OldRoad;
+        (uint revision, TerrainMap map) m_RemainsBuilt = (uint.MaxValue, null);
+
+        /// <summary>The foundations of the buildings and the old roads a reservoir drowned: under the water when it is high, on the bare banks when it is low.</summary>
+        void DrawRemains(TerrainMap map)
+        {
+            DamClearingBook book = map != null ? DamClearing.Current : null;
+            if (book == null) return;
+            if (m_RemainsMesh == null)
+            {
+                m_RemainsMesh = new Mesh { name = "Drowned remains", indexFormat = UnityEngine.Rendering.IndexFormat.UInt32 };
+                m_Ruin = CityMaterials.Lit(new Color(0.56f, 0.52f, 0.46f));
+                m_OldRoad = CityMaterials.Lit(new Color(0.36f, 0.34f, 0.31f));
+            }
+
+            if (m_RemainsBuilt.revision != book.Revision || m_RemainsBuilt.map != map)
+            {
+                m_RemainsBuilt = (book.Revision, map);
+                BuildRemains(book);
+            }
+
+            if (m_RemainsMesh.subMeshCount != 2) return;
+            if (m_RemainsMesh.GetSubMesh(0).indexCount > 0) Graphics.RenderMesh(new RenderParams(m_Ruin), m_RemainsMesh, 0, Matrix4x4.identity);
+            if (m_RemainsMesh.GetSubMesh(1).indexCount > 0) Graphics.RenderMesh(new RenderParams(m_OldRoad), m_RemainsMesh, 1, Matrix4x4.identity);
+        }
+
+        void BuildRemains(DamClearingBook book)
+        {
+            var vertices = new List<Vector3>();
+            var ruins = new List<int>();
+            var roads = new List<int>();
+            foreach (DamClearingEntry e in book.Entries)
+            {
+                foreach (DrownedRemain m in e.Remains)
+                {
+                    if (m.Kind == DrownedKind.Building) AddRuin(vertices, ruins, m);
+                    else AddStrip(vertices, roads, m);
+                }
+            }
+
+            m_RemainsMesh.Clear();
+            m_RemainsMesh.SetVertices(vertices);
+            m_RemainsMesh.subMeshCount = 2;
+            m_RemainsMesh.SetTriangles(ruins, 0);
+            m_RemainsMesh.SetTriangles(roads, 1);
+            m_RemainsMesh.RecalculateNormals();
+            m_RemainsMesh.RecalculateBounds();
+        }
+
+        /// <summary>A building's stumps: its footprint as a low block 0.8 m high, a little in from its walls.</summary>
+        static void AddRuin(List<Vector3> v, List<int> t, in DrownedRemain m)
+        {
+            var f = new float2(m.ForwardX, m.ForwardZ);
+            if (math.lengthsq(f) < 1e-6f) f = new float2(0f, 1f);
+            f = math.normalize(f);
+            var r = new float2(f.y, -f.x);
+            float hw = math.max(0.5f, m.HalfWidth - 0.3f), hd = math.max(0.5f, m.HalfDepth - 0.3f);
+            var c = new float2(m.X, m.Z);
+            float2[] corners = { c - r * hw - f * hd, c + r * hw - f * hd, c + r * hw + f * hd, c - r * hw + f * hd };
+            float low = m.Y - 0.5f, high = m.Y + 0.8f;
+            // Top, then the four sides.
+            AddFace(v, t, new Vector3(corners[0].x, high, corners[0].y), new Vector3(corners[3].x, high, corners[3].y),
+                new Vector3(corners[2].x, high, corners[2].y), new Vector3(corners[1].x, high, corners[1].y));
+            for (int k = 0; k < 4; k++)
+            {
+                float2 a = corners[k], b = corners[(k + 1) % 4];
+                AddFace(v, t, new Vector3(a.x, low, a.y), new Vector3(a.x, high, a.y), new Vector3(b.x, high, b.y), new Vector3(b.x, low, b.y));
+            }
+        }
+
+        /// <summary>A stretch of an old road or railway bed: a strip just above the ground.</summary>
+        static void AddStrip(List<Vector3> v, List<int> t, in DrownedRemain m)
+        {
+            var d = new float2(m.X2 - m.X, m.Z2 - m.Z);
+            if (math.lengthsq(d) < 1e-4f) return;
+            float2 side = math.normalize(new float2(-d.y, d.x)) * m.HalfWidth;
+            AddFace(v, t, new Vector3(m.X - side.x, m.Y + 0.12f, m.Z - side.y), new Vector3(m.X + side.x, m.Y + 0.12f, m.Z + side.y),
+                new Vector3(m.X2 + side.x, m.Y2 + 0.12f, m.Z2 + side.y), new Vector3(m.X2 - side.x, m.Y2 + 0.12f, m.Z2 - side.y));
+        }
+
+        /// <summary>A quad seen from both sides.</summary>
+        static void AddFace(List<Vector3> v, List<int> t, Vector3 a, Vector3 b, Vector3 c, Vector3 d)
+        {
+            for (int side = 0; side < 2; side++)
+            {
+                int i = v.Count;
+                v.Add(a);
+                v.Add(b);
+                v.Add(c);
+                v.Add(d);
+                if (side == 0)
+                {
+                    t.Add(i); t.Add(i + 1); t.Add(i + 2);
+                    t.Add(i); t.Add(i + 2); t.Add(i + 3);
+                }
+                else
+                {
+                    t.Add(i); t.Add(i + 2); t.Add(i + 1);
+                    t.Add(i); t.Add(i + 3); t.Add(i + 2);
+                }
             }
         }
 

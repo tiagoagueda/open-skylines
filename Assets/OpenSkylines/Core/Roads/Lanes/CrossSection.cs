@@ -66,6 +66,9 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Movements marked on the lane at the junction it leads into; None for no marking.</summary>
         public TurnMask Turns;
 
+        /// <summary>Lane changes it forbids, sides as its drivers see them (OSM's change:lanes, issue #566); None for none.</summary>
+        public LaneChangeBan Change;
+
         public LaneSpec(LaneType type, LaneDirection direction, float width = 0f, Surface? surface = null, TurnMask turns = TurnMask.None)
         {
             Type = type;
@@ -73,15 +76,16 @@ namespace OpenSkylines.Core.Roads.Lanes
             Width = width > 0f ? width : type.DefaultWidth();
             Surface = surface ?? type.DefaultSurface();
             Turns = turns;
+            Change = LaneChangeBan.None;
         }
 
         public bool Equals(LaneSpec other) =>
             Type == other.Type && Direction == other.Direction && Width.Equals(other.Width) &&
-            Surface == other.Surface && Turns == other.Turns;
+            Surface == other.Surface && Turns == other.Turns && Change == other.Change;
 
         public override bool Equals(object obj) => obj is LaneSpec other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine((int)Type, (int)Direction, Width, (int)Surface, (int)Turns);
+        public override int GetHashCode() => HashCode.Combine((int)Type, (int)Direction, Width, (int)Surface, (int)Turns, (int)Change);
 
         public override string ToString() => $"{Type} {Direction} {Width:0.##} m {Surface}";
     }
@@ -296,6 +300,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             {
                 LaneSpec lane = copy.Lanes[i];
                 lane.Turns = MirrorTurns(lane.Turns);
+                lane.Change = MirrorChange(lane.Change);
                 copy.Lanes[i] = lane;
             }
 
@@ -318,6 +323,11 @@ namespace OpenSkylines.Core.Roads.Lanes
             if ((turns & TurnMask.SlightRight) != 0) result |= TurnMask.SlightLeft;
             return result;
         }
+
+        /// <summary>A lane-change ban for the other traffic side: its neighbours change sides, as its turns do.</summary>
+        static LaneChangeBan MirrorChange(LaneChangeBan ban) =>
+            ((ban & LaneChangeBan.Left) != 0 ? LaneChangeBan.Right : LaneChangeBan.None) |
+            ((ban & LaneChangeBan.Right) != 0 ? LaneChangeBan.Left : LaneChangeBan.None);
 
         /// <summary>The same road seen from its End: strips reversed and directions swapped.</summary>
         public CrossSection Reversed()

@@ -208,7 +208,8 @@ namespace OpenSkylines.Presentation.Roads
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
             var sections = new CrossSection[entities.Length];
-            for (int i = 0; i < entities.Length; i++) sections[i] = SegmentCrossSection.Read(em, entities[i]);
+            // A landmark's decks (#591) carry the wires its model draws: no masts of the game's own on them.
+            for (int i = 0; i < entities.Length; i++) sections[i] = RoadNetworkEditor.IsLandmarkDeck(em, entities[i]) ? null : SegmentCrossSection.Read(em, entities[i]);
             ChainCatenary(entities, segments, sections);
             var junctions = new Dictionary<Entity, List<TrolleyArm>>();
             var order = new List<Entity>();

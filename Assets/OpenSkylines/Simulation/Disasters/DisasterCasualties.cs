@@ -65,6 +65,9 @@ namespace OpenSkylines.Simulation.Disasters
 
         public int Count => m_ByBuilding.Count;
 
+        /// <summary>What of the chances inside falls on someone out of doors beside a damaged building (issue #580; a tornado's flying debris may set more).</summary>
+        public double OutdoorsShare = BuildingCasualties.InTheStreetShare;
+
         /// <summary>A building at (x, z), <paramref name="radiusM"/> across its footprint's half, with these chances inside (the later of two adds for one building wins).</summary>
         public void Add(Entity building, float x, float z, float radiusM, in CasualtyChance chance)
         {
@@ -91,7 +94,7 @@ namespace OpenSkylines.Simulation.Disasters
                     foreach ((float x, float z, float r, CasualtyChance c) in list)
                     {
                         float dx = spot.X - x, dz = spot.Z - z;
-                        if (dx * dx + dz * dz <= r * r) return c;
+                        if (dx * dx + dz * dz <= r * r) return spot.Where == Whereabouts.Outdoors ? c.Scaled(OutdoorsShare, OutdoorsShare) : c;
                     }
                 }
             }
@@ -158,13 +161,19 @@ namespace OpenSkylines.Simulation.Disasters
             int minute = (int)((ms - day * Core.Calendar.GameCalendar.MsPerDay) / DisasterTime.Minute);
             bool hasWork = p.JobId >= 0 && p.Work.IsSet;
             bool hasSchool = (p.Activity == Activity.Pupil || p.Activity == Activity.Student) && p.School.IsSet;
-            double u = DisasterRandom.For(clock.WorldSeed, WhereaboutsStream, Core.Calendar.GameCalendar.FloorDiv(ms, WhereaboutsPeriodMs), p.Id).NextDouble();
+            DisasterRandom random = DisasterRandom.For(clock.WorldSeed, WhereaboutsStream, Core.Calendar.GameCalendar.FloorDiv(ms, WhereaboutsPeriodMs), p.Id);
+            double u = random.NextDouble();
             Whereabouts where = PeopleWhereabouts.Of(hasWork, p.ShiftStartMinute, hasSchool, minute, PeopleWhereabouts.IsWorkday(day), u);
+            // Of those out, a share by the time of day is out of doors round their home (issue #580), by the same person's next draws.
+            if (where == Whereabouts.Out) where = PeopleWhereabouts.OutOf(minute, random.NextDouble());
             switch (where)
             {
                 case Whereabouts.Work: return new CasualtySpot(p.Work.Position.x, p.Work.Position.z, Entity.Null, where);
                 case Whereabouts.School: return new CasualtySpot(p.School.Position.x, p.School.Position.z, Entity.Null, where);
                 case Whereabouts.Out: return new CasualtySpot(h.HomePosition.x, h.HomePosition.z, Entity.Null, where);
+                case Whereabouts.Outdoors:
+                    PeopleWhereabouts.OutdoorsOffset(random.NextDouble(), random.NextDouble(), out float dx, out float dz);
+                    return new CasualtySpot(h.HomePosition.x + dx, h.HomePosition.z + dz, Entity.Null, where);
                 default: return new CasualtySpot(h.HomePosition.x, h.HomePosition.z, h.HomeBuilding, where);
             }
         }

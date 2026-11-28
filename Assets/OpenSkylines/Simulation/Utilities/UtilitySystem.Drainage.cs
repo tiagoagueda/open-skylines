@@ -212,6 +212,9 @@ namespace OpenSkylines.Simulation.Utilities
             public readonly Dictionary<(Entity, UtilityKind, ushort), LineStatus> Modules = new Dictionary<(Entity, UtilityKind, ushort), LineStatus>();
             public readonly HashSet<Entity> FloodedSegments = new HashSet<Entity>();
 
+            /// <summary>Storm outfalls that let into a pond behind a flood defence (#571), not a river.</summary>
+            public readonly HashSet<Entity> OutfallsIntoPonds = new HashSet<Entity>();
+
             /// <summary>Water standing in junctions (road nodes), micrometres, written by <see cref="StepStreetWater"/>; wet ones only.</summary>
             public readonly Dictionary<Entity, long> JunctionDepths = new Dictionary<Entity, long>();
 
@@ -372,6 +375,7 @@ namespace OpenSkylines.Simulation.Utilities
             var outlet = new Dictionary<Entity, (UtilityKind kind, int index)>();
             var pumpPipe = new Dictionary<Entity, (UtilityKind kind, int pipe)>();
             var basinRelease = new Dictionary<Entity, BasinRelease>();
+            var pondInflow = new List<(int pond, int inflow)>();
             long seconds = math.max(1, SolveIntervalMs / 1000);
             foreach (FacilityRef f in facilities)
             {
@@ -421,9 +425,19 @@ namespace OpenSkylines.Simulation.Utilities
                     }
                     case FacilityRole.Pump when Point(f.Data.PointB, pointIndex, out int pb):
                         pumpPipe[f.Entity] = (f.Type.Kind, b.Graph.AddPump(na, b.NodeOf(f.Data.PointB, points[pb]), on ? f.Type.Capacity : 0, f.Entity.Index, f.Type.HeadAboveGroundMm));
+
+                        // A storm pump beside a pond behind a flood defence (#571) pumps it out through its outlet, as much as it and the drains take.
+                        if (on && f.Type.Kind == UtilityKind.Storm)
+                        {
+                            AddPondInflow(b, na, f, seconds, pondInflow);
+                        }
+
                         break;
                 }
             }
+
+            // Drainage and storm channels (#571): the storm drains beside them let into them, up to what they carry.
+            List<(WaterCanal canal, int outlet)> canalOutlets = AddCanalOutlets(storm);
 
             // Buildings: wastewater into the sewer, rain off the roof into a storm drain or the sewer.
             var sewageInflow = new int[consumers.Length];
@@ -449,6 +463,13 @@ namespace OpenSkylines.Simulation.Utilities
             // Storm drains first: what they cannot take of a basin's release goes into a sewer within reach of it,
             // which takes it only into what its works have left.
             DrainageResult tr = DrainageSolver.Solve(storm.Graph);
+            DrainPonds(storm, tr, pondInflow, seconds);
+            FillPondsFromOutfalls(facilities, outlet, tr, seconds, outcome);
+            foreach ((WaterCanal channel, int canalOutlet) in canalOutlets)
+            {
+                channel.StormM3s += tr.OutletFlow[canalOutlet] / 1_000_000d;
+            }
+
             foreach (FacilityRef f in facilities)
             {
                 if (!basinRelease.TryGetValue(f.Entity, out BasinRelease release) || release.ToWater)
@@ -664,6 +685,151 @@ namespace OpenSkylines.Simulation.Utilities
         }
 
         /// <summary>A road's grade, thousandths (rise over length, either way).</summary>
+        /// <summary>How far from a storm pump a pond behind a flood defence may lie for it to pump it (#571), metres beyond its own half size.</summary>
+        public const float PondPumpReachM = 60f;
+
+        /// <summary>
+        /// A storm pump within <see cref="PondPumpReachM"/> of a pond behind a
+        /// flood defence (issue #571) takes the pond's water in at its inlet:
+        /// as much as the pond holds over the solve, at most the pump's rating.
+        /// </summary>
+        static void AddPondInflow(DrainBuilder storm, int inlet, FacilityRef f, long seconds, List<(int pond, int inflow)> into)
+        {
+            Core.Terrain.PlayWater water = MapSession.HasMap ? MapSession.Current.PlayWater : null;
+            if (water == null || water.Ponds.Count == 0 || f.Type.Capacity <= 0)
+            {
+                return;
+            }
+
+            int pond = water.PondNear(f.Data.Position.x, f.Data.Position.z, f.Type.Size * 0.5f + PondPumpReachM);
+            Core.Terrain.WaterBody body = pond > 0 ? water.Get(pond) : null;
+            if (body == null)
+            {
+                return;
+            }
+
+            long held = (long)math.min(f.Type.Capacity, body.Volume * 1_000_000d / seconds);
+            if (held > 0)
+            {
+                into.Add((pond, storm.Graph.AddInflow(inlet, held, f.Entity.Index)));
+            }
+        }
+
+        /// <summary>Points along a drainage or storm channel a storm drain is looked for every this many metres, and how near it must pass (#571).</summary>
+        public const float CanalDrainSpacingM = 40f, CanalDrainReachM = 30f;
+
+        /// <summary>
+        /// The drainage and storm channels as outlets of the storm drains
+        /// (issue #571): every drain manhole within <see cref="CanalDrainReachM"/>
+        /// of a channel's line lets into it, the channel's capacity
+        /// (<see cref="Waterworks.StormCapacityM3s"/>) shared between them.
+        /// Resets each channel's storm flow for this solve.
+        /// </summary>
+        static List<(WaterCanal canal, int outlet)> AddCanalOutlets(DrainBuilder storm)
+        {
+            var result = new List<(WaterCanal, int)>();
+            Waterworks works = WaterworksSession.Current;
+            if (works == null)
+            {
+                return result;
+            }
+
+            var nodes = new List<int>();
+            foreach (WaterCanal c in works.Canals)
+            {
+                c.StormM3s = 0d;
+                double capacity = Waterworks.StormCapacityM3s(c);
+                if (capacity <= 0d || c.Xs.Length < 2)
+                {
+                    continue;
+                }
+
+                nodes.Clear();
+                for (int k = 0; k + 1 < c.Xs.Length; k++)
+                {
+                    float2 a = new float2(c.Xs[k], c.Zs[k]), b = new float2(c.Xs[k + 1], c.Zs[k + 1]);
+                    float length = math.distance(a, b);
+                    for (float d = 0f; d <= length; d += CanalDrainSpacingM)
+                    {
+                        float2 p = length > 0f ? math.lerp(a, b, d / length) : a;
+                        int node = storm.Attach(new float3(p.x, 0f, p.y), CanalDrainReachM);
+                        if (node >= 0 && !nodes.Contains(node)) nodes.Add(node);
+                    }
+                }
+
+                if (nodes.Count == 0)
+                {
+                    continue;
+                }
+
+                long each = (long)(capacity * 1_000_000d / nodes.Count);
+                foreach (int node in nodes)
+                {
+                    result.Add((c, storm.Graph.AddOutlet(node, DrainOutletKind.Outfall, each)));
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>How far from a storm outfall a pond's basin may lie for the outfall to let into it (#571), metres beyond its own half size.</summary>
+        public const float OutfallPondReachM = 20f;
+
+        /// <summary>
+        /// A pond's catchment (issue #571): storm drains that end at an outfall
+        /// in a pond's basin (the land below its sill, wet or not) let what they
+        /// carried over the solve into the pond, not a river.
+        /// </summary>
+        static void FillPondsFromOutfalls(List<FacilityRef> facilities, Dictionary<Entity, (UtilityKind kind, int index)> outlet, DrainageResult storm,
+            long seconds, DrainageOutcome outcome)
+        {
+            PlayWater water = MapSession.HasMap ? MapSession.Current.PlayWater : null;
+            if (water == null || water.Ponds.Count == 0)
+            {
+                return;
+            }
+
+            foreach (FacilityRef f in facilities)
+            {
+                if (f.Type.Kind != UtilityKind.Storm || f.Type.Role != FacilityRole.Outfall || !outlet.TryGetValue(f.Entity, out (UtilityKind kind, int index) o))
+                {
+                    continue;
+                }
+
+                int pond = water.PondBasinNear(f.Data.Position.x, f.Data.Position.z, f.Type.Size * 0.5f + OutfallPondReachM);
+                if (pond == 0)
+                {
+                    continue;
+                }
+
+                outcome.OutfallsIntoPonds.Add(f.Entity);
+                long flow = storm.OutletFlow[o.index];
+                if (flow > 0)
+                {
+                    water.FillPond(pond, flow * (double)seconds / 1_000_000d);
+                }
+            }
+        }
+
+        /// <summary>What the storm drains took of each pond's water over the solve leaves the pond (#571).</summary>
+        static void DrainPonds(DrainBuilder storm, DrainageResult result, List<(int pond, int inflow)> pondInflow, long seconds)
+        {
+            Core.Terrain.PlayWater water = MapSession.HasMap ? MapSession.Current.PlayWater : null;
+            if (water == null)
+            {
+                return;
+            }
+
+            foreach ((int pond, int inflow) in pondInflow)
+            {
+                long served = result.InflowServed[inflow];
+                if (served > 0)
+                {
+                    water.DrainPond(pond, served * (double)seconds / 1_000_000d);
+                }
+            }
+        }
+
         static int GradePermille(EntityManager em, in RoadSegment seg)
         {
             if (seg.Length <= 0f)

@@ -77,3 +77,8 @@ deck = [[-122.0, 11.9], [122.0, 11.9]]
 deck_half_width_m = 9.0
 deck_x = 0.0
 deck_depth_m = 37.9
+
+[deck-road]
+network = "road"
+preset = "core.local-street"
+line = [[0.0, 13.5, -122.0], [0.0, 13.5, 122.0]]

@@ -33,11 +33,11 @@ namespace OpenSkylines.Core.Transit
         /// <summary>The share of a flight spent climbing at its start, and descending at its end.</summary>
         public const double ClimbShare = 0.2;
 
-        /// <summary>Adds to <paramref name="into"/> the line's flights in the air at <paramref name="minuteOfDay"/> (fractional), both ways.</summary>
-        public static void InAir(HelicopterServiceType type, double km, double minuteOfDay, List<HeliInAir> into)
+        /// <summary>Adds to <paramref name="into"/> the line's flights in the air at <paramref name="minuteOfDay"/> (fractional), both ways; a flight takes <paramref name="extraMinutes"/> longer on a route flown high over the dense town (#425).</summary>
+        public static void InAir(HelicopterServiceType type, double km, double minuteOfDay, List<HeliInAir> into, float extraMinutes = 0f)
         {
             if (type == null || into == null || type.Charter || type.HeadwayMinutes <= 0 || type.CloseMinute <= type.OpenMinute) return;
-            double flight = Math.Max(1.0, type.FlightMinutes(km));
+            double flight = Math.Max(1.0, type.FlightMinutes(km) + Math.Max(0f, extraMinutes));
             int departures = type.DeparturesPerDay;
             for (int k = 0; k < departures; k++)
             {

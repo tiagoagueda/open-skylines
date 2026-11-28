@@ -164,11 +164,18 @@ namespace OpenSkylines.UI
 
         public void SetOpen(bool open)
         {
+            bool was = IsOpen;
             IsOpen = open;
             Root.SetShown(open);
             if (open)
             {
+                // The Manage slot (#454): opening the feed closes the window that was there, and Esc closes it.
+                HudLayout.Open(HudSlot.Manage, "notifications", () => SetOpen(false), shown => Root.SetShown(shown));
                 Refresh();
+            }
+            else if (was)
+            {
+                HudLayout.Closed("notifications");
             }
 
             MarkSeen();

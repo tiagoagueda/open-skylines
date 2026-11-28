@@ -253,6 +253,19 @@ namespace OpenSkylines.Core.Utilities
         public bool SmallCell;
     }
 
+    /// <summary>
+    /// People travelling at one place when the networks are solved (#578): a vehicle or
+    /// pedestrian in traffic, or a transit vehicle's riders. Those who carry a phone load
+    /// the best cell there at the busy hour, as the people in the street do.
+    /// </summary>
+    public struct TelecomTraveller
+    {
+        public float X, Z;
+
+        /// <summary>The real people it stands for (a sampled trip's weight, a vehicle's riders).</summary>
+        public long People;
+    }
+
     /// <summary>One building in the telecom solve.</summary>
     public struct TelecomPremises
     {
@@ -458,7 +471,8 @@ namespace OpenSkylines.Core.Utilities
         /// nearest transmitter's broadcast in reach, or over a fast line.
         /// Deterministic: in the order given.
         /// </summary>
-        public static TelecomAccess[] Solve(int year, IReadOnlyList<TelecomPremises> premises, IReadOnlyList<TelecomMast> masts, TelecomEras eras = null)
+        public static TelecomAccess[] Solve(int year, IReadOnlyList<TelecomPremises> premises, IReadOnlyList<TelecomMast> masts, TelecomEras eras = null,
+            Dictionary<(int mast, TelecomTechnology tech), long> cellUsers = null, IReadOnlyList<TelecomTraveller> travellers = null)
         {
             eras ??= TelecomEras.Current;
             var result = new TelecomAccess[premises.Count];
@@ -499,34 +513,19 @@ namespace OpenSkylines.Core.Utilities
             // street around it take their best cell whatever the line. A cell's users at the busy hour, in thousandths.
             var cell = new (int mast, TelecomTechnology tech)[premises.Count];
             var street = new (int mast, TelecomTechnology tech)[premises.Count];
-            var users = new Dictionary<(int, TelecomTechnology), long>();
+            // The users of each cell at the busy hour, in thousandths; the caller's dictionary keeps them (the street coverage map, #578).
+            Dictionary<(int mast, TelecomTechnology tech), long> users = cellUsers ?? new Dictionary<(int mast, TelecomTechnology tech), long>();
+            users.Clear();
             int phonePermille = PhonePermille(year, eras);
             for (int i = 0; i < premises.Count; i++)
             {
-                cell[i] = (-1, TelecomTechnology.None);
-                street[i] = (-1, TelecomTechnology.None);
                 TelecomPremises p = premises[i];
-                long bestPeak = -1;
-                for (int m = 0; m < masts.Count; m++)
+                (int mast, TelecomTechnology tech, long bestPeak) best = BestCell(year, masts, p.X, p.Z, eras);
+                cell[i] = (best.mast, best.tech);
+                long bestPeak = best.bestPeak;
+                if (best.mast >= 0)
                 {
-                    float dx = masts[m].X - p.X, dz = masts[m].Z - p.Z;
-                    double d = Math.Sqrt(dx * (double)dx + dz * (double)dz);
-                    foreach (TelecomTechnology t in Mobile)
-                    {
-                        int range = RangeM(masts[m], t);
-                        if (range <= 0 || d > range || !eras.Available(t, year))
-                        {
-                            continue;
-                        }
-
-                        result[i].Telephone = true;   // a mobile signal: at least a telephone
-                        long peak = MobilePeakKbps(t, year);
-                        if (peak > bestPeak)
-                        {
-                            bestPeak = peak;
-                            cell[i] = (m, t);
-                        }
-                    }
+                    result[i].Telephone = true;   // a mobile signal: at least a telephone
                 }
 
                 street[i] = cell[i];
@@ -551,18 +550,22 @@ namespace OpenSkylines.Core.Utilities
                 }
             }
 
-            long CellShare((int mast, TelecomTechnology tech) c)
+            // People travelling (#578): in traffic and on transit, their phones load the best cell where they are, as the street's do.
+            if (travellers != null)
             {
-                long capacity = SpecOf(c.tech).CellKbps;
-                if (masts[c.mast].SmallCell)
+                for (int i = 0; i < travellers.Count; i++)
                 {
-                    capacity = capacity * SmallCellCapacityPermille / 1000;
+                    TelecomTraveller tr = travellers[i];
+                    long phones = tr.People <= 0 ? 0 : tr.People * phonePermille / 1000;
+                    if (phones <= 0) continue;
+                    (int mast, TelecomTechnology tech, long peak) best = BestCell(year, masts, tr.X, tr.Z, eras);
+                    if (best.mast < 0 || best.peak <= 0) continue;
+                    users.TryGetValue((best.mast, best.tech), out long tu);
+                    users[(best.mast, best.tech)] = tu + phones * StreetBusyHourPermille;
                 }
-
-                users.TryGetValue(c, out long u);
-                long active = Math.Max(1, (u + 999) / 1000);
-                return Math.Min(MobilePeakKbps(c.tech, year), capacity / active);
             }
+
+            long CellShare((int mast, TelecomTechnology tech) c) => Telecom.CellShare(year, masts, users, c.mast, c.tech);
 
             for (int i = 0; i < premises.Count; i++)
             {
@@ -672,6 +675,58 @@ namespace OpenSkylines.Core.Utilities
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// The best cell in reach of a point (the fastest generation's peak; on a tie the
+        /// first mast, then the older generation, as listed): its mast (-1 when none
+        /// reaches), the generation, and that generation's peak this year (-1 when none).
+        /// </summary>
+        public static (int mast, TelecomTechnology tech, long peak) BestCell(int year, IReadOnlyList<TelecomMast> masts, float x, float z, TelecomEras eras = null)
+        {
+            eras ??= TelecomEras.Current;
+            (int mast, TelecomTechnology tech, long peak) best = (-1, TelecomTechnology.None, -1);
+            for (int m = 0; m < masts.Count; m++)
+            {
+                float dx = masts[m].X - x, dz = masts[m].Z - z;
+                double d = Math.Sqrt(dx * (double)dx + dz * (double)dz);
+                foreach (TelecomTechnology t in Mobile)
+                {
+                    int range = RangeM(masts[m], t);
+                    if (range <= 0 || d > range || !eras.Available(t, year))
+                    {
+                        continue;
+                    }
+
+                    long peak = MobilePeakKbps(t, year);
+                    if (peak > best.peak)
+                    {
+                        best = (m, t, peak);
+                    }
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// What one user of a cell gets at the busy hour, kbit/s: the cell's capacity (half for a
+        /// small cell) shared by its <paramref name="users"/> (thousandths of a user at the busy
+        /// hour, as <see cref="Solve"/> counts them), never above the generation's peak.
+        /// </summary>
+        public static long CellShare(int year, IReadOnlyList<TelecomMast> masts, IReadOnlyDictionary<(int mast, TelecomTechnology tech), long> users, int mast,
+            TelecomTechnology tech)
+        {
+            long capacity = SpecOf(tech).CellKbps;
+            if (masts[mast].SmallCell)
+            {
+                capacity = capacity * SmallCellCapacityPermille / 1000;
+            }
+
+            long u = 0;
+            if (users != null) users.TryGetValue((mast, tech), out u);
+            long active = Math.Max(1, (u + 999) / 1000);
+            return Math.Min(MobilePeakKbps(tech, year), capacity / active);
         }
 
         /// <summary>

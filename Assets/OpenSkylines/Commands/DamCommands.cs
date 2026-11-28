@@ -347,4 +347,47 @@ namespace OpenSkylines.Commands
             DamId = dam.Id;
         }
     }
+
+    /// <summary>
+    /// Chooses the site of the new village for the people the reservoir of the dam whose wall passes near
+    /// <see cref="Point"/> puts out (issue #583, <see cref="DamClearing.ChooseVillage"/>): above its full level,
+    /// within 6 km of the wall. The street, the zoning and the homes follow as one project paid with the dam, and
+    /// the resettled move in first. Only a dam started in a game; chosen again until its homes are started.
+    /// </summary>
+    public sealed class ChooseDamVillageCommand : ISimCommand, IWorldGovernedCommand, IValidatedCommand
+    {
+        public readonly float2 Point;
+        public readonly float Radius;
+        public readonly float2 Site;
+
+        public bool Done { get; private set; }
+        public string Reason { get; private set; }
+
+        public ChooseDamVillageCommand(float2 point, float2 site, float radius = 40f)
+        {
+            Point = point;
+            Site = site;
+            Radius = radius;
+        }
+
+        public string Validate()
+        {
+            if (!math.all(math.isfinite(Point)) || !math.all(math.isfinite(Site))) return "points must be finite";
+            if (!(Radius >= 0f && Radius <= 1_000f)) return $"radius {Radius} is out of 0..1000";
+            return null;
+        }
+
+        public string PermissionIn(EntityManager em)
+        {
+            Dam dam = DamSession.At(Point, Radius);
+            return dam != null && DamSession.StateOwned(dam) ? Permissions.StateGrid : Permissions.UtilitiesBuild;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Done = true;
+            Dam dam = DamSession.At(Point, Radius);
+            Reason = dam == null ? Translations.Mark("No dam there.") : DamClearing.ChooseVillage(entityManager, dam, Site);
+        }
+    }
 }

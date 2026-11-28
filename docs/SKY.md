@@ -295,8 +295,9 @@ roads are cleared by the city's fleet too, for now. Set the level with
 work. Nothing runs while no snow or salt lies and nothing freezes.
 
 Roads with snow look it: `RoadMeshPresenter` whitens each snowy segment's
-carriageway (submesh 0) with a material property block, only when the snow
-changes; ploughed roads stay dark. Junction meshes are not tinted.
+carriageway (the submesh of its surface, so gravel, setts and earth roads
+whiten as well as asphalt) with a material property block, only when the
+snow changes; ploughed roads stay dark. Junction meshes are not tinted.
 
 `NightLights.WindowLitShare(use, hour, darkness)` gives the share of a
 building's windows lit by hour for homes, offices, shops and industry; the
@@ -318,7 +319,10 @@ the share grows. Homes glow warm, offices cool white, shops bright white.
   each window box (faces joined by shared corners) gets its own seed in
   uv2.y, so a whole window is lit or dark. Materials named `fascia_*` are
   shop signs: they shine after dark while shops are open
-  (`LitWindows.SignGlow`). No base-game model has one yet.
+  (`LitWindows.SignGlow`). In the base game the shop at the end of a row
+  (`core.europe-blocks/shopfront-end-*`, a green sign that turns the corner)
+  and the corner shop with flats (`corner-shop-*`, blue) have one
+  (`Tools/assets/europe_blocks.py`, checked by `EuropeBlocksPackTests`).
 - Generated buildings: the window bands and shop fronts carry their
   building's use and a seed per floor in uv2; the shader cuts each band
   into 2.6 m windows.
@@ -350,14 +354,24 @@ far plane just after the skybox so the city hides them:
   sphere by the sun's direction in the disc's frame
   (`NightSky.MoonSunInDiscFrame`), which gives both the phase and which side
   is lit (the right side of an evening crescent seen from the north), with
-  darker seas and a faint earthshine at night. It shows pale by day. The
-  skybox's own sun disc is switched off once the light has gone over to the
-  moon.
+  darker seas and a faint earthshine at night (2.5 % of the lit side's
+  brightness: at 6 % the dark side of a crescent stood out brighter than the
+  evening sky). It shows pale by day. The skybox's own sun disc is switched
+  off once the light has gone over to the moon. After dark the procedural
+  skybox is lit by the main light, which is then the moon (or, with no moon
+  up, a light straight overhead), so its exposure follows how much the moon
+  lights the sky (`SkyPresenter.MoonSkyLight`: phase times height up to 20°):
+  a full moon high up gives the old night exposure, no moon a third of it.
+  Before that a low crescent wore a sunset glow and a moonless sky was a pale
+  daytime blue.
 - **Cloud shadows**: `CloudLayer` is a tiling noise field cut at the quantile
   that covers exactly the weather's cloud fraction, drifting downwind at
   twice the ground wind (real seconds). It becomes the main light's cookie
   (6 km tile), so URP Lit buildings and props and the terrain get the
-  shadows. They are darkest (60 % of the sun blocked) under broken cloud and
+  shadows. A cookie lies across the light's beam, which would stretch the
+  shadows along the ground by 1 / sin(sun height) (long streaks under a winter
+  sun); the tile is shrunk by sin(height) along the light's up axis, so a
+  level cloud layer casts shadows of its own shape on level ground. They are darkest (60 % of the sun blocked) under broken cloud and
   fade out towards overcast, which is already evenly dim, and towards a clear
   sky, where the cookie is removed. The same layer, seen overhead at 1.5 km,
   hides stars and the moon where it covers the sky (globals `_OsCloudTex`,
@@ -392,6 +406,31 @@ of the hour, with wet streets or lying snow to match). Everything that reads
 lamps, stars, the moon and cloud shadows) and the shader globals follow. It is a preview only: the clock and
 `WeatherNow` are untouched, and closing photo mode shows the city's sky again
 at once. See [CAMERA.md](CAMERA.md#photo-mode).
+
+## Checked by eye
+
+Issue #589 looked at a player build (CI run 91) with the developer switches
+(`-osdemo -oszoningdemo -osdate -ostime -osweather -oscamera -osfollow
+citizen,eyes -osscreenshot`, see [COMMANDS.md](COMMANDS.md)):
+
+- Stars on a moonless night: right (a few thousand small white points,
+  fainter towards the horizon, none in daylight).
+- The moon on 21 January 2026 at 20:20 in Lisbon: a thin crescent low in the
+  west-south-west with its lit edge at the lower right, towards the set sun,
+  and its glitter path on the sea: right. The earthshine was too bright and
+  the sky round the low moon had a sunset glow; both are changed above and
+  not yet seen again in a build.
+- Cloud shadows by day under broken cloud: soft patches of the right size
+  drifting over land, none under a clear or an overcast sky; they were
+  stretched along the sun's azimuth, changed above (not yet seen again).
+- Lit windows after dark (21:00, the zoning demo): warm, a share of each
+  building's windows lit, the same windows from frame to frame: right.
+
+Scripted shots need a tilt to see the sky from the RTS camera, and the
+camera used to edge-scroll away while the pointer sat outside the window;
+`-oscamera` now takes a tilt and screenshots stop edge scrolling. Road
+surfaces could not be built from the command line then; `-ossurfacedemo`
+is for the next look.
 
 ## Still to do
 

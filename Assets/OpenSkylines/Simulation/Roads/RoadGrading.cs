@@ -190,11 +190,52 @@ namespace OpenSkylines.Simulation.Roads
         /// only cuttings under the viaduct parts.
         /// </summary>
         public static TerraformResult GradeProfile(TerrainMap map, float3[] profile, bool[] onStructure, float halfWidth,
-            TerraformContext context, bool apply)
+            TerraformContext context, bool apply, bool walls = false)
         {
             // Cuttings priced by the ground they go through (issue #233), read before it is graded.
             int dig = CuttingDigCostBp(map, profile, onStructure, RoadEngineering.DeckDepth);
-            return ByGeology(Terraformer.GradeRoadBed(map, profile, onStructure, RoadEngineering.DeckDepth, halfWidth, context, double.PositiveInfinity, apply), dig);
+            return ByGeology(Terraformer.GradeRoadBed(map, profile, onStructure, RoadEngineering.DeckDepth, halfWidth, context, double.PositiveInfinity, apply, walls), dig);
+        }
+
+        /// <summary>
+        /// The retaining walls a road graded with walls (issue #571) stands
+        /// between, from the ground as it is now (call before grading), priced
+        /// and, when <paramref name="apply"/>, built into the waterworks.
+        /// Profile points on structures or in tunnels have none. Returns their
+        /// cost (nothing in the scenario editor).
+        /// </summary>
+        public static long RoadWalls(TerrainMap map, float3[] profile, bool[] onStructure, bool[] inTunnel, float halfWidth, TerraformContext context,
+            long nowMs, bool apply, ulong roadId = 0)
+        {
+            if (map == null || profile == null || profile.Length < 2) return 0;
+            long cents = 0;
+            int start = -1;
+            for (int k = 0; k <= profile.Length; k++)
+            {
+                bool open = k < profile.Length && (onStructure == null || !onStructure[k]) && (inTunnel == null || !inTunnel[k]);
+                if (open && start < 0) start = k;
+                if (open || start < 0) continue;
+                int n = k - start;
+                if (n >= 2)
+                {
+                    var xs = new float[n];
+                    var zs = new float[n];
+                    var ys = new float[n];
+                    for (int m = 0; m < n; m++)
+                    {
+                        xs[m] = profile[start + m].x;
+                        zs[m] = profile[start + m].z;
+                        ys[m] = profile[start + m].y;
+                    }
+
+                    cents += OpenSkylines.Simulation.Utilities.WaterworksSession.RoadWalls(xs, zs, ys, halfWidth,
+                        (x, z) => map.HeightAt(new float2(x, z)), nowMs, context == TerraformContext.ScenarioEditor, apply, roadId);
+                }
+
+                start = -1;
+            }
+
+            return cents;
         }
 
         /// <summary>
@@ -204,11 +245,11 @@ namespace OpenSkylines.Simulation.Roads
         /// hill stays over the tunnel.
         /// </summary>
         public static TerraformResult GradeOutsideTunnels(TerrainMap map, float3[] profile, bool[] onStructure, bool[] inTunnel, float halfWidth,
-            TerraformContext context, bool apply)
+            TerraformContext context, bool apply, bool walls = false)
         {
             if (inTunnel == null || System.Array.IndexOf(inTunnel, true) < 0)
             {
-                return GradeProfile(map, profile, onStructure, halfWidth, context, apply);
+                return GradeProfile(map, profile, onStructure, halfWidth, context, apply, walls);
             }
 
             var total = new TerraformResult();
@@ -230,7 +271,7 @@ namespace OpenSkylines.Simulation.Roads
                             System.Array.Copy(onStructure, start, structure, 0, run.Length);
                         }
 
-                        TerraformResult r = GradeProfile(map, run, structure, halfWidth, context, apply);
+                        TerraformResult r = GradeProfile(map, run, structure, halfWidth, context, apply, walls);
                         total.Volume += r.Volume;
                         total.Cost += r.Cost;
                         total.Cut += r.Cut;
@@ -255,12 +296,12 @@ namespace OpenSkylines.Simulation.Roads
         /// (<paramref name="halfWidth"/> each side of the centre line). Returns what it moved and cost.
         /// </summary>
         public static TerraformResult Grade(TerrainMap map, in RoadSegment segment, float halfWidth, float startHeight, float endHeight,
-            TerraformContext context, out float3[] profile)
+            TerraformContext context, out float3[] profile, bool walls = false)
         {
             profile = Profile(map, segment.Curve, startHeight, endHeight);
             int dig = CuttingDigCostBp(map, profile, null, 0f);
             // Flat a little beyond the kerbs, so the ground between samples never rises over the pavement.
-            return ByGeology(Terraformer.GradeRoadBed(map, profile, null, 0f, halfWidth, context), dig);
+            return ByGeology(Terraformer.GradeRoadBed(map, profile, null, 0f, halfWidth, context, double.PositiveInfinity, true, walls), dig);
         }
 
         /// <summary>

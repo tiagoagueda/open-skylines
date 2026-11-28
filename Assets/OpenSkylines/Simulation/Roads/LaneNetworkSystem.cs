@@ -328,6 +328,8 @@ namespace OpenSkylines.Simulation.Roads
                     DangerousGoods = dangerousGoods.TryGetValue(segment, out Core.Underground.TunnelAdr adr) ? adr : Core.Underground.TunnelAdr.Auto,
                     FilterAtStart = filterAtStart,
                     FilterAtEnd = filterAtEnd,
+                    // A landmark deck's advisory speed (issue #591).
+                    AdvisorySpeed = em.HasComponent<LandmarkDeck>(segment) ? em.GetComponentData<LandmarkDeck>(segment).AdvisorySpeed : 0f,
                 });
             }
 

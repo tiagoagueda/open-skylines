@@ -165,6 +165,9 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>What buildings get from the telecommunications network as a whole: by technology, speed and television.</summary>
         public static TelecomTotals Telecom;
 
+        /// <summary>Mobile coverage and capacity anywhere as the last solve left the cells, for the street coverage map mode (#578); null before the first.</summary>
+        public static TelecomCoverage PhoneCoverage;
+
         /// <summary>Buildings whose gas or district heat is cut while it is cold enough to need it.</summary>
         public static int HeatCut;
 
@@ -230,6 +233,7 @@ namespace OpenSkylines.Simulation.Utilities
             Storm = default;
             Gas = Heat = Fibre = Copper = Coax = default;
             Telecom = default;
+            PhoneCoverage = null;
             HeatCut = 0;
             HeatLoss = 0;
             SewageBackedUp = SewageNoOutlet = FloodedBuildings = 0;

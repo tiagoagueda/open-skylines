@@ -20,7 +20,7 @@ namespace OpenSkylines.UI
     public static class WaterworksConsole
     {
         const string WallUsage = "Usage: wall list | flood|levee <height> <x z>... | retaining <left|right> [gravity|cantilever|sheetpile] <x z>... | quay <berth depth> <x z>... | gate <id> <x> <z> [width] | open|close <id> [gate] | repair <id> | remove <id>";
-        const string CanalUsage = "Usage: canal list | <navigation|drainage|irrigation|millrace|storm> <width> <depth> <earth|walled> <x z>... | remove <id>";
+        const string CanalUsage = "Usage: canal list | <navigation|drainage|irrigation|millrace|storm> <width> <depth> <earth|walled> <x z>... | reshape <id> <width> <depth> [x z] | remove <id>";
         const string HighWaterUsage = "Usage: highwater <surge|river> <x> <z> <rise> [hours] [radius]";
         static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
 
@@ -171,6 +171,30 @@ namespace OpenSkylines.UI
                 if (args.Length < 2 || !int.TryParse(args[1], NumberStyles.Integer, Inv, out int id)) return CanalUsage;
                 CommandQueue.Enqueue(new RemoveCanalCommand(id));
                 return Translations.T("Removing canal {0}.", id);
+            }
+
+            // canal reshape <id> <width> <depth> [<x> <z>]: the whole canal, or the point of its line nearest x, z (#571).
+            if (verb == "reshape")
+            {
+                if (args.Length < 4 || !int.TryParse(args[1], NumberStyles.Integer, Inv, out int id)
+                    || !float.TryParse(args[2], NumberStyles.Float, Inv, out float w) || !float.TryParse(args[3], NumberStyles.Float, Inv, out float d))
+                {
+                    return CanalUsage;
+                }
+
+                WaterCanal canal = works?.Canal(id);
+                if (canal == null) return Translations.T("No such canal.");
+                float[] ws = { w }, ds = { d };
+                if (args.Length >= 6 && float.TryParse(args[4], NumberStyles.Float, Inv, out float x) && float.TryParse(args[5], NumberStyles.Float, Inv, out float z))
+                {
+                    (ws, ds) = Waterworks.WithPointProfile(canal, x, z, w, d);
+                }
+
+                CanalPlan reshape = WaterworksSession.PlanReprofile(id, ws, ds, Core.GameSession.IsScenarioEditor);
+                if (reshape == null) return Translations.T("No map is open.");
+                if (reshape.Reason != null) return Translations.T(reshape.Reason);
+                CommandQueue.Enqueue(new ReprofileCanalCommand(id, ws, ds));
+                return Translations.T("Reshaping canal {0} for {1}.", id, DisplayUnits.Money(reshape.CostCents / 100.0));
             }
 
             CanalUse use;

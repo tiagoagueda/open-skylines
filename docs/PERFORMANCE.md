@@ -82,6 +82,9 @@ inside one tick fits the worst tick with room for the rest.
 | Load, economy | Read back from that file | 150 ms | the same |
 | Save, traffic | The busy grid's traffic written into a save file | 30 ms | `SimulationBenchmarks.TrafficSavesAndLoadsThroughTheSaveFile` |
 | Load, traffic | Read back onto the network | 30 ms | the same |
+| Street import, pieces | OSM ways of a 70 × 70 block city with avenues across, to about 10 000 pieces | 3 s | `RoadSpatialGridTests.StreetImportOfACity` |
+| Street import, lookups | The road editor's lookups for those pieces (end nodes, nearby segments, the crossing search) through the spatial index (plain scan: about 6 s) | 400 ms | the same |
+| Street import, built | A 24 × 24 town with avenues and a dual carriageway built through the road editor (Unity) | 20 s | `OsmStreetImportTests.StreetImportOfATown` |
 
 In the game the day plan is a parallel Burst job, so the single-thread
 figure is the upper bound.
@@ -226,18 +229,32 @@ M1 met.
   false and the two equivalence tests are `[Explicit]`, so they can still be
   run; trying again needs the job's generated code checked (Burst Inspector)
   for `vfmadd` and the order of the IDM's products.
-- **OSM street import: spatial index left for later.** Each imported piece
+- **OSM street import: a spatial index (issue #566).** Each imported piece
   goes through `RoadNetworkEditor`, whose `FindNode`, `FindSegment` and the
-  crossing search scan every road node and segment, so an import of n pieces
-  costs about n² checks. An index is not contained: the editor is shared by
-  every road tool, the network changes in several places (new nodes and
-  segments, splits at crossings, removals), each of which would have to keep
-  the index right, and among equally near nodes the scan picks the last in
-  the ECS query's order, which a grid would have to reproduce exactly or
-  imported cities would come out differently. Planned: a grid of node and
-  segment bounds owned by the editor, updated in `CreateNode`,
-  `CreateSegment`, `SplitSegment` and `RemoveSegment`, with ties broken by
-  entity index in both the scan and the index.
+  crossing search scanned every road node and segment, so an import of n
+  pieces cost about n² checks. Now `ImportStreetsCommand` runs inside
+  `RoadNetworkEditor.WithSpatialIndex`: a grid (`Core/Roads/RoadSpatialGrid.cs`,
+  64 m cells) of node points and segment bounds, built from the world when
+  the batch starts and kept right by the editor's own `CreateNode`,
+  `CreateSegment` and `RemoveSegment` (a split is a removal and two new
+  segments; a segment's ground plan never changes once laid, only its
+  heights). It only narrows the search: the candidates are tested exactly as
+  the scan tests them, and ties among equally near nodes or segments now go
+  to the lower entity index in both the scan and the index (before, the scan
+  took the last in the ECS query's order), so the result is the scan's; the
+  crossings found are sorted by segment, then along it, then along the new
+  road. `AddSegmentsAt` reads the node's own segment list under the index.
+  Outside the batch (every road tool) nothing changes but that tie rule.
+  `RoadSpatialGridTests` compares the grid with a plain scan (seeded boxes
+  through adds, moves and removals; nearest nodes on a lattice, where ties are
+  many) and times the import's lookups for a 70 × 70 block city (about
+  10 000 pieces): 0.15 to 0.25 s through the index against about 6 s by plain
+  scan (.NET, debug, freyja). `OsmStreetImportTests` checks in Unity that an
+  import through the index builds exactly what the plain scan builds, and
+  times a real import of a 24 × 24 town. Not yet indexed: the bridge
+  obstacle search (`RoadNetworkEditor.Bridges`, only for elevated pieces),
+  the rail systems check (#433, only for railways), the roundabout search
+  and the tunnel volumes, which still scan.
 
 ### The first-hour stall (issue #441) and the economy's hot spots (#550 to #557)
 

@@ -287,6 +287,81 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void PeopleTravellingLoadTheCellWhereTheyAre()
+        {
+            // Issue #578: a crowded road and a full train load the cell they are in, as the street does; one out of reach loads nothing.
+            var masts = new[] { new TelecomMast { X = 0, Z = 0 }, new TelecomMast { X = 10_000, Z = 0 } };
+            TelecomPremises home = Home(100, 0, 10);
+            TelecomPremises far = Home(10_100, 0, 10);
+            var travellers = new[]
+            {
+                new TelecomTraveller { X = 200, Z = 0, People = 30_000 },   // a jam beside the home: a twentieth of 30 000 phones, 1 500, on line
+                new TelecomTraveller { X = 50_000, Z = 0, People = 1_000 }, // out of reach of any mast
+                new TelecomTraveller { X = 300, Z = 0, People = 0 },
+            };
+            TelecomAccess[] quiet = Telecom.Solve(2015, new[] { home, far }, masts, Ground);
+            var users = new System.Collections.Generic.Dictionary<(int mast, TelecomTechnology tech), long>();
+            TelecomAccess[] busy = Telecom.Solve(2015, new[] { home, far }, masts, Ground, users, travellers);
+            Assert.That(quiet[0].DataKbps, Is.EqualTo(75_000L));
+            Assert.That(busy[0].DataKbps, Is.EqualTo(300_000L / 1_501), "1 500 phones on line and the home's one share the 4G cell");
+            Assert.That(busy[1].DataKbps, Is.EqualTo(quiet[1].DataKbps), "the other mast's cell is untouched");
+            Assert.That(users[(0, TelecomTechnology.Lte)], Is.EqualTo(30_000L * Telecom.StreetBusyHourPermille + 10 * Telecom.BusyHourPermille));
+
+            TelecomAccess[] again = Telecom.Solve(2015, new[] { home, far }, masts, Ground, null, travellers);
+            Assert.That(again[0].DataKbps, Is.EqualTo(busy[0].DataKbps), "deterministic");
+
+            var coverage = new TelecomCoverage(2015, masts, users, Ground, travellers);
+            Assert.That(coverage.TravellerPhones, Is.EqualTo(31_000L), "everyone carries a phone by 2015");
+            Assert.That(coverage.At(150, 0).Kbps, Is.EqualTo(300_000L / 1_501), "the map shows the jam's cell full");
+        }
+
+        [Test]
+        public void TheStreetCoverageMapFollowsTheCellsAndTheirLoad()
+        {
+            // Issue #578: what a phone gets anywhere, from the masts and how full the last solve left their cells.
+            var mast = new[] { new TelecomMast { X = 0, Z = 0 } };
+            TelecomPremises home = Home(100, 0, 10);
+            var shops = new TelecomPremises { X = 50, Z = 0, Lines = 100, Fibre = true, StreetPeople = 40_000 };
+            var quietUsers = new System.Collections.Generic.Dictionary<(int mast, TelecomTechnology tech), long>();
+            var busyUsers = new System.Collections.Generic.Dictionary<(int mast, TelecomTechnology tech), long>();
+            Telecom.Solve(2015, new[] { home }, mast, Ground, quietUsers);
+            TelecomAccess[] busy = Telecom.Solve(2015, new[] { home, shops }, mast, Ground, busyUsers);
+
+            var quiet = new TelecomCoverage(2015, mast, quietUsers, Ground);
+            var crowded = new TelecomCoverage(2015, mast, busyUsers, Ground);
+            TelecomSignal calm = quiet.At(100, 0);
+            Assert.That((calm.Mobile, calm.Kbps), Is.EqualTo((TelecomTechnology.Lte, 75_000L)), "one home on line: 4G's peak");
+            Assert.That(TelecomCoverage.BandOf(calm), Is.EqualTo(TelecomCoverage.Fast));
+            TelecomSignal full = crowded.At(100, 0);
+            Assert.That(full.Kbps, Is.EqualTo(busy[1].StreetKbps), "the same share the phones around the shops get");
+            Assert.That(TelecomCoverage.BandOf(full), Is.EqualTo(TelecomCoverage.Slow), "a crowded street is slow");
+            Assert.That(quiet.At(5_000, 0).Mobile, Is.EqualTo(TelecomTechnology.Gsm), "beyond 4G's 2 km only 2G reaches");
+            Assert.That(TelecomCoverage.BandOf(quiet.At(50_000, 0)), Is.EqualTo(TelecomCoverage.NoSignal));
+            Assert.That(TelecomCoverage.BandOf(new TelecomSignal { Mobile = TelecomTechnology.Gsm }), Is.EqualTo(TelecomCoverage.VoiceOnly));
+            Assert.That(Telecom.BestCell(2015, mast, 50, 0, Ground).tech, Is.EqualTo(busy[1].StreetMobile));
+
+            // Painted along a street 9 km long: 4G near the mast, then 2G, then nothing; nothing off the street.
+            var layer = new OpenSkylines.Core.Terrain.Layers.NumberLayer("phone-coverage", OpenSkylines.Core.Terrain.Layers.NumberLayerKind.Derived,
+                0f, -200f, 10_000f, 400f, 16f, 0, baseline: 0f, min: 0f, max: TelecomCoverage.Bands);
+            var street = new[] { (0f, 0f), (4_000f, 0f), (9_000f, 0f) };
+            TelecomCoverageCount count = quiet.PaintAlong(layer, new[] { street });
+            Assert.That(count.Cells, Is.EqualTo(count.ByBand.Sum()));
+            Assert.That(count.Cells, Is.EqualTo(564), "every cell along it (centres 0 to 9 008 m), each once");
+            Assert.That(count.Lte, Is.GreaterThan(0));
+            Assert.That(count.Gsm, Is.GreaterThan(0));
+            Assert.That(count.ByBand[TelecomCoverage.NoSignal], Is.GreaterThan(0));
+            layer.CellOf(1_000, 0, out int i, out int j);
+            Assert.That(layer.Get(i, j), Is.EqualTo((float)TelecomCoverage.Fast));
+            layer.CellOf(9_000, 0, out i, out j);
+            Assert.That(layer.Get(i, j), Is.EqualTo((float)TelecomCoverage.NoSignal));
+            layer.CellOf(1_000, 160, out i, out j);
+            Assert.That(layer.Get(i, j), Is.Zero, "off the street nothing is painted");
+
+            TelecomCoverageCount again = quiet.PaintAlong(layer, new[] { street, street });
+            Assert.That(again.ByBand, Is.EqualTo(count.ByBand), "a street walked twice, or painted again, counts the same");
+        }
+
+        [Test]
         public void TotalsCountWhatBuildingsGet()
         {
             var t = new TelecomTotals { Buildings = 3 };

@@ -548,9 +548,10 @@ namespace OpenSkylines.UI
             }
         }
 
-        /// <summary>The camera: follow it, or stop following it.</summary>
+        /// <summary>The camera: follow it or stop following it, and go to it, in the card's action row (issue #458); the traffic lens explains it.</summary>
         static void FollowRow(InspectTarget target, VehicleKind kind, in Spot spot, InspectView view)
         {
+            view.Lens("traffic");
             RtsCameraController camera = UnityEngine.Object.FindAnyObjectByType<RtsCameraController>();
             if (camera == null || spot.InDepot)
             {
@@ -558,12 +559,8 @@ namespace OpenSkylines.UI
             }
 
             bool following = camera.Target is VehicleCameraTarget followed && followed.Id == target.Id;
-            VisualElement row = view.Row(IconKind.Follow, following ? Translations.T("The camera follows it") : Translations.T("Follow it with the camera"));
-            long id = target.Id;
-            string name = VehicleFacts.Name(kind);
-            row.Add(following
-                ? Ui.Button("Stop", camera.StopFollowing)
-                : Ui.Button("Follow", () => camera.Follow(new VehicleCameraTarget(id, name))));
+            view.Follow(new VehicleCameraTarget(target.Id, VehicleFacts.Name(kind)), following);
+            view.GoTo(spot.Front);
         }
 
         /// <summary>The model it is drawn as: a line's vehicle type, else the package model the traffic presenter picks for it.</summary>

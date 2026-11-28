@@ -44,6 +44,9 @@ namespace OpenSkylines.Simulation.Utilities
             // Coastal floods coming (issue #345): forecasts, warnings, gates closed, shelter; before the high waters move.
             OpenSkylines.Simulation.Disasters.CoastalFloodSession.Step(em, now);
             WaterworksSession.Step(now, elapsedMs);
+
+            // Ponds left behind flood defences (#571): rain fills them, the sun and the ground take a little; storm pumps drain them (SolveDrainage).
+            if (MapSession.HasMap) MapSession.Current.PlayWater.StepPonds(elapsedMs / 1000d, water);
         }
 
         /// <summary>Each river producer's share of its capacity from the river at its site, thousandths; producers with no river line near keep the stand-in season.</summary>
@@ -86,7 +89,7 @@ namespace OpenSkylines.Simulation.Utilities
                 else if (drainage.Facilities.TryGetValue(f.Entity, out FacilityStatus st))
                 {
                     if (f.Type.Kind == UtilityKind.Sewage && f.Type.Role == FacilityRole.Treatment) mlPerS = st.Output + st.Overflow;
-                    else if (f.Type.Kind == UtilityKind.Storm && f.Type.Role == FacilityRole.Outfall) mlPerS = st.Output;
+                    else if (f.Type.Kind == UtilityKind.Storm && f.Type.Role == FacilityRole.Outfall && !drainage.OutfallsIntoPonds.Contains(f.Entity)) mlPerS = st.Output;   // into a pond (#571): not the river
                     else if (f.Type.Kind == UtilityKind.Storm && f.Type.Role == FacilityRole.Basin && st.ReleasedTo == BasinOutlet.Water) mlPerS = st.Released;
                 }
 
@@ -95,6 +98,8 @@ namespace OpenSkylines.Simulation.Utilities
                 if (reach >= 0) exchanges.Add(new RiverExchange(reach, mlPerS / 1e6d));
             }
 
+            // Canals (#571): what they take at their first point and give back at their last, storm water included.
+            WaterworksSession.Current?.AddRiverExchanges((x, z) => flow.ReachAt(x, z, RiverIntakes.SiteReachM), exchanges);
             Zoning.IrrigationSession.AddRiverTakes(exchanges);   // irrigation intakes (#398)
             HydroSession.AddPumpExchanges(exchanges, flow);   // pumped storage lifts its water from the river at the dam (#396)
             RiverFloodSession.AddExchanges(exchanges);   // floods coming down from beyond the map (#344)

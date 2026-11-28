@@ -95,6 +95,7 @@ namespace OpenSkylines.Presentation.Terrain
             float3 position = camera.transform.position;
             float height = position.y - m_Map.HeightAt(position.xz);
             if (height > m_DrawDistance) return;
+            FollowWater();
 
             int2 centre = CellOf(position.xz);
             int reach = (int)math.ceil(m_DrawDistance / CellSize);
@@ -122,6 +123,39 @@ namespace OpenSkylines.Presentation.Terrain
                 Destroy(m_Meshes[cell]);
                 m_Meshes.Remove(cell);
             }
+        }
+
+        // The play-time water when the meshes were built: a reservoir filling or emptying builds them again, at most every few seconds.
+        uint m_WaterRevision;
+        float m_NextWaterCheck;
+
+        void FollowWater()
+        {
+            if (m_Map == null || Time.unscaledTime < m_NextWaterCheck) return;
+            m_NextWaterCheck = Time.unscaledTime + 3f;
+            uint revision = m_Map.WaterRevision;
+            if (revision == m_WaterRevision) return;
+            m_WaterRevision = revision;
+            foreach (Mesh mesh in m_Meshes.Values) Destroy(mesh);
+            m_Meshes.Clear();
+        }
+
+        /// <summary>For each point of a run, the play-time body standing over the line's own water there (0 for none).</summary>
+        int[] Drowned(in Run run)
+        {
+            int n = run.Last - run.First + 1;
+            var xs = new float[n];
+            var zs = new float[n];
+            var surface = new float[n];
+            for (int k = 0; k < n; k++)
+            {
+                xs[k] = run.Line.Points[run.First + k].x;
+                zs[k] = run.Line.Points[run.First + k].y;
+                surface[k] = run.Line.Surface[run.First + k];
+            }
+
+            TerrainMap map = m_Map;
+            return RiverMap.Drowned(xs, zs, map.PlayWaterBodyAt, surface);
         }
 
         Mesh Build(int2 cell)
@@ -156,8 +190,11 @@ namespace OpenSkylines.Presentation.Terrain
                     tidal.Add(flag);
                 }
 
+                // A reservoir that drowns the stream hides it there (#581): its water stands over the old line.
+                int[] drowned = Drowned(run);
                 for (int k = 0; k < run.Last - run.First; k++)
                 {
+                    if (drowned[k] != 0 || drowned[k + 1] != 0) continue;
                     int a = baseIndex + 2 * k;
                     // left0, left1, right0 / right0, left1, right1, clockwise from above for travel in any direction:
                     // check orientation per quad to keep faces up.

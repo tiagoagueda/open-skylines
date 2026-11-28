@@ -17,6 +17,28 @@ namespace OpenSkylines.Core.Transport
         public double SpilledTonnes;
         public long Spills;
         public long Fires;
+
+        /// <summary>Land legs that went by oil pipeline between the tank farm and the firm, not by tank lorry, and the kilograms (save version 2).</summary>
+        public long PipedShipments;
+        public long PipedKg;
+    }
+
+    /// <summary>One tanker's port call (issue #428): at which jetty line and where, which class, and when its shipload was booked (calendar ms), for drawing it at sea.</summary>
+    public readonly struct TankerPortCall
+    {
+        public readonly int JettyId;
+        public readonly float X, Z;
+        public readonly string TypeId;
+        public readonly long AtMs;
+
+        public TankerPortCall(int jettyId, float x, float z, string typeId, long atMs)
+        {
+            JettyId = jettyId;
+            X = x;
+            Z = z;
+            TypeId = typeId ?? string.Empty;
+            AtMs = atMs;
+        }
     }
 
     /// <summary>
@@ -33,10 +55,19 @@ namespace OpenSkylines.Core.Transport
     /// </summary>
     public sealed class TankerTrade
     {
-        public const int SaveVersion = 1;
+        /// <summary>2: the land legs by pipeline (<see cref="TankerTradeStats.PipedKg"/>); 3: the last port calls (<see cref="Calls"/>).</summary>
+        public const int SaveVersion = 3;
 
         /// <summary>Most jetty and class pairs a save may hold.</summary>
         public const int MaxSaved = 4_096;
+
+        /// <summary>The most recent port calls kept (for the ships drawn at sea); older ones are forgotten.</summary>
+        public const int MaxCalls = 64;
+
+        readonly List<TankerPortCall> m_Calls = new List<TankerPortCall>();
+
+        /// <summary>The most recent port calls, oldest first (at most <see cref="MaxCalls"/>).</summary>
+        public IReadOnlyList<TankerPortCall> Calls => m_Calls;
 
         /// <summary>Seconds a tanker sails from the far port beyond the map to the jetty (300 km at 14 knots).</summary>
         public static double VoyageSeconds => 300_000.0 / (26_000.0 / 3600.0);
@@ -49,8 +80,9 @@ namespace OpenSkylines.Core.Transport
         /// Books a shipment of <paramref name="kg"/> of <paramref name="cargo"/> on <paramref name="type"/>
         /// at the jetty line <paramref name="jettyId"/> (at <paramref name="x"/>, <paramref name="z"/>,
         /// pumping <paramref name="jettyTonnesPerHour"/>); returns the seconds until it is delivered.
+        /// A call it completes is kept as made at <paramref name="nowMs"/> (calendar ms).
         /// </summary>
-        public double Book(int jettyId, float x, float z, PortCargo cargo, long kg, TankerType type, double jettyTonnesPerHour)
+        public double Book(int jettyId, float x, float z, PortCargo cargo, long kg, TankerType type, double jettyTonnesPerHour, long nowMs = 0)
         {
             kg = Math.Max(0, kg);
             Stats.Shipments++;
@@ -65,6 +97,8 @@ namespace OpenSkylines.Core.Transport
                 filled -= full;
                 calls++;
                 Stats.Calls++;
+                m_Calls.Add(new TankerPortCall(jettyId, x, z, type.Id, nowMs));
+                if (m_Calls.Count > MaxCalls) m_Calls.RemoveAt(0);
                 ulong callKey = unchecked(((ulong)(uint)jettyId << 32) ^ (ulong)calls ^ ((ulong)StableHash(type.Id) << 16));
                 if (TankerTerminals.Spills(type, callKey))
                 {
@@ -85,6 +119,13 @@ namespace OpenSkylines.Core.Transport
             return VoyageSeconds + TankerTerminals.BerthHours(type, tonnes, jettyTonnesPerHour) * 3600.0;
         }
 
+        /// <summary>Counts a land leg of <paramref name="kg"/> that went by pipeline instead of tank lorry (<see cref="TankFarmPipelines"/>).</summary>
+        public void Piped(long kg)
+        {
+            Stats.PipedShipments++;
+            Stats.PipedKg += Math.Max(0, kg);
+        }
+
         static uint StableHash(string s)
         {
             uint h = 2166136261;
@@ -95,6 +136,7 @@ namespace OpenSkylines.Core.Transport
         public void Clear()
         {
             m_Filling.Clear();
+            m_Calls.Clear();
             Stats = new TankerTradeStats();
         }
 
@@ -114,6 +156,18 @@ namespace OpenSkylines.Core.Transport
                 w.Write(f.Value.kg);
                 w.Write(f.Value.calls);
             }
+
+            w.Write(Stats.PipedShipments);
+            w.Write(Stats.PipedKg);
+            w.Write(m_Calls.Count);
+            foreach (TankerPortCall c in m_Calls)
+            {
+                w.Write(c.JettyId);
+                w.Write(c.X);
+                w.Write(c.Z);
+                w.Write(c.TypeId);
+                w.Write(c.AtMs);
+            }
         }
 
         public void Read(BinaryReader r, int version = SaveVersion)
@@ -132,6 +186,54 @@ namespace OpenSkylines.Core.Transport
                 string key = r.ReadString();
                 m_Filling[key] = (r.ReadInt64(), r.ReadInt64());
             }
+
+            // Version 1 had no pipelines to the tank farms: none went that way.
+            if (version >= 2)
+            {
+                Stats.PipedShipments = r.ReadInt64();
+                Stats.PipedKg = r.ReadInt64();
+            }
+
+            // Version 3: the last port calls (before, none are drawn until the next).
+            if (version >= 3)
+            {
+                int calls = r.ReadInt32();
+                if (calls < 0 || calls > MaxCalls) throw new InvalidDataException($"Tanker trade: {calls} port calls is not a count a save holds.");
+                for (int i = 0; i < calls; i++)
+                {
+                    m_Calls.Add(new TankerPortCall(r.ReadInt32(), r.ReadSingle(), r.ReadSingle(), r.ReadString(), r.ReadInt64()));
+                }
+            }
+        }
+
+        /// <summary>Hours a tanker takes from the open sea to the jetty, or back out, on the map (the last <see cref="ApproachMetres"/> at 12 knots).</summary>
+        public static double ApproachHours => ApproachMetres / (22_000.0);
+
+        /// <summary>How far out to sea a tanker is first seen coming in to a jetty, metres.</summary>
+        public const double ApproachMetres = 6_000;
+
+        /// <summary>
+        /// Where a port call's tanker is at <paramref name="nowMs"/> (issue #428, for drawing it):
+        /// coming in over <see cref="ApproachHours"/> before its booking, alongside while it
+        /// pumps (<paramref name="berthHours"/>), then going out again. <paramref name="along"/> is
+        /// metres from the jetty out to sea (0 alongside); false while it is not on the map.
+        /// </summary>
+        public static bool ShipAt(in TankerPortCall call, double berthHours, long nowMs, out double along, out bool leaving)
+        {
+            along = 0;
+            leaving = false;
+            double approachMs = ApproachHours * 3_600_000.0;
+            double t = nowMs - call.AtMs;
+            double berthMs = Math.Max(0, berthHours) * 3_600_000.0;
+            if (t < -approachMs || t > berthMs + approachMs) return false;
+            if (t < 0) along = -t / approachMs * ApproachMetres;
+            else if (t > berthMs)
+            {
+                leaving = true;
+                along = (t - berthMs) / approachMs * ApproachMetres;
+            }
+
+            return true;
         }
     }
 
@@ -299,6 +401,30 @@ namespace OpenSkylines.Core.Transport
             return best;
         }
 
+        /// <summary>
+        /// The jetty line an LNG regasification terminal at (<paramref name="x"/>, <paramref name="z"/>)
+        /// takes its cargoes from (issue #428): the nearest within <paramref name="reachMetres"/> that
+        /// handles gas and takes an LNG carrier of <paramref name="types"/> (sea-going); the lowest id when
+        /// two are as near. Null when none.
+        /// </summary>
+        public static PortLine LngJettyNear(IEnumerable<PortLine> lines, IEnumerable<TankerType> types, float x, float z, float reachMetres)
+        {
+            if (lines == null) return null;
+            PortLine best = null;
+            double bestD = (double)reachMetres * reachMetres;
+            foreach (PortLine l in lines)
+            {
+                if ((l.Handles & PortCargo.Gas) == 0 || Largest(l, PortCargo.Gas, types) == null) continue;
+                double dx = l.X - x, dz = l.Z - z, d = dx * dx + dz * dz;
+                if (d > bestD || (d == bestD && best != null && l.Id > best.Id)) continue;
+                if (d == bestD && best != null && l.Id == best.Id) continue;
+                best = l;
+                bestD = d;
+            }
+
+            return best;
+        }
+
         /// <summary>Hours a call of <paramref name="tonnes"/> lies at the berth: mooring, pumping at the slower of the ship and the jetty (none: the ship's), leaving.</summary>
         public static double BerthHours(TankerType t, double tonnes, double jettyTonnesPerHour)
         {
@@ -345,5 +471,140 @@ namespace OpenSkylines.Core.Transport
             z ^= z >> 31;
             return (z >> 11) * (1.0 / (1UL << 53));
         }
+    }
+
+    /// <summary>
+    /// Oil pipelines to the tank farms (issue #428; docs/TRANSIT.md "Tankers and
+    /// their terminals"): a sea shipment's land leg goes through the city's oil
+    /// pipelines (issue #255, <see cref="Economy.OilPipelines"/>) instead of by tank
+    /// lorry when the jetty's gate (its tank farm, or behind the jetty without one)
+    /// and the firm are both on the same network of the good's product, and that
+    /// network still has room for the whole shipment today: its capacity is its
+    /// narrowest kind of pipe, shared with the trade inside the city and its links.
+    /// Pure.
+    /// </summary>
+    public static class TankFarmPipelines
+    {
+        /// <summary>
+        /// The network a land leg of <paramref name="kg"/> of <paramref name="good"/> between the
+        /// gate and the firm goes through on day <paramref name="day"/>, or -1 (by tank lorry):
+        /// no pipelines, a good no pipeline carries, the two not on one network, or not room today for all of it.
+        /// </summary>
+        public static int LandLegNetwork(Economy.IPipelines pipes, Economy.GoodDef good, Economy.MapPoint gate, Economy.MapPoint firm, long kg, long day)
+        {
+            if (pipes == null || good == null || string.IsNullOrEmpty(good.Pipeline) || kg <= 0) return -1;
+            int network = pipes.NetworkFor(gate, good);
+            if (network < 0 || pipes.NetworkFor(firm, good) != network) return -1;
+            return pipes.RoomKg(network, day) >= kg ? network : -1;
+        }
+
+        /// <summary>Fuel oil for the power plants, as the oil products lines carry it.</summary>
+        public static readonly Economy.GoodDef FuelOil = new Economy.GoodDef { Id = "fuel_oil", Cargo = Economy.CargoClass.Liquid, Pipeline = "products" };
+
+        /// <summary>
+        /// The oil products network that feeds an oil-fired power plant at <paramref name="plant"/>
+        /// from a tank farm (issue #428): one with an end or joint within reach of the plant and
+        /// another within reach of one of the <paramref name="gates"/> (the tank farms of the jetties
+        /// that handle liquids), whose pipes can carry the plant's <paramref name="kgPerDay"/> at full
+        /// burn; -1 when there is none and the fuel comes by road.
+        /// </summary>
+        public static int PlantNetwork(Economy.OilPipelines pipes, IEnumerable<Economy.MapPoint> gates, Economy.MapPoint plant, long kgPerDay)
+        {
+            if (pipes == null || gates == null) return -1;
+            int n = pipes.NetworkFor(plant, FuelOil);
+            if (n < 0) return -1;
+            bool fed = false;
+            foreach (Economy.MapPoint g in gates)
+            {
+                if (pipes.NetworkFor(g, FuelOil) == n)
+                {
+                    fed = true;
+                    break;
+                }
+            }
+
+            if (!fed) return -1;
+            foreach (Economy.PipelineNetwork net in pipes.Networks)
+            {
+                if (net.Id == n) return net.CapacityKgPerDay >= kgPerDay ? n : -1;
+            }
+
+            return -1;
+        }
+
+        /// <summary>Least that is worth sending through the pipe as a part of a shipment, kilograms (a tonne): less than this, it all goes by lorry.</summary>
+        public const long MinPipedKg = 1_000;
+
+        /// <summary>
+        /// How much of a land leg of <paramref name="kg"/> goes through the pipeline on day
+        /// <paramref name="day"/>, kilograms, and on which <paramref name="network"/>: all of it when the
+        /// network has the room, else what room is left (the rest by tank lorry), none (-1) when the
+        /// two are not on one network or the room left is under <see cref="MinPipedKg"/>.
+        /// </summary>
+        public static long PipedKg(Economy.IPipelines pipes, Economy.GoodDef good, Economy.MapPoint gate, Economy.MapPoint firm, long kg, long day, out int network)
+        {
+            network = -1;
+            if (pipes == null || good == null || string.IsNullOrEmpty(good.Pipeline) || kg <= 0) return 0;
+            int n = pipes.NetworkFor(gate, good);
+            if (n < 0 || pipes.NetworkFor(firm, good) != n) return 0;
+            long piped = Math.Min(kg, pipes.RoomKg(n, day));
+            if (piped < Math.Min(kg, MinPipedKg)) return 0;
+            network = n;
+            return piped;
+        }
+    }
+
+    /// <summary>
+    /// Homes and shops standing inside a tanker jetty's or tank farm's safety
+    /// distance (issue #428, <see cref="PortSpec.ExclusionMetres"/>; docs/TRANSIT.md
+    /// "Tankers and their terminals"). Placing the terminal is not refused (no
+    /// hazard in the game refuses a placement for what stands around it: an
+    /// airport's noise, industry's air, a waste facility's smell all fall on the
+    /// homes already there); instead, as with those, the households living
+    /// inside lose quality of life (<see cref="QualityPenalty"/>), the land loses
+    /// value (<see cref="LandValuePermille"/>, below what developers build or
+    /// redevelop on), and the homes and shops wear faster and are never renovated
+    /// (<see cref="Zoning.BuildingAgeing.SafetyZoneDecay"/>), so they empty and are
+    /// abandoned over the years. New homes and shops are not built there at all.
+    /// Pure.
+    /// </summary>
+    public static class TankerSafety
+    {
+        /// <summary>Quality of life points a household loses to living inside a safety distance (as loud traffic noise).</summary>
+        public const int QualityPenalty = 15;
+
+        /// <summary>A plot inside a safety distance is worth this share of what it would be, thousandths.</summary>
+        public const int LandValuePermille = 650;
+
+        /// <summary>Whether a point lies inside a facility's safety distance (from its edge: its larger half side plus the distance, from its middle).</summary>
+        public static bool Inside(PortFacility f, float x, float z)
+        {
+            double r = f?.Spec?.ExclusionMetres ?? 0;
+            if (r <= 0) return false;
+            double reach = r + Math.Max(f.WidthMetres, f.DepthMetres) * 0.5;
+            double dx = x - f.X, dz = z - f.Z;
+            return dx * dx + dz * dz <= reach * reach;
+        }
+
+        /// <summary>Whether a point lies inside any of the facilities' safety distances.</summary>
+        public static bool InsideAny(IEnumerable<PortFacility> facilities, float x, float z)
+        {
+            if (facilities == null) return false;
+            foreach (PortFacility f in facilities)
+            {
+                if (Inside(f, x, z)) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether a building minds a safety distance: it has homes or shops (crowds); industry and offices do not.</summary>
+        public static bool Sensitive(int homes, float shopsArea) => homes > 0 || shopsArea > 0f;
+
+        /// <summary>Quality of life a household at a point loses: <see cref="QualityPenalty"/> inside any safety distance, else none.</summary>
+        public static int QualityPenaltyAt(IEnumerable<PortFacility> facilities, float x, float z) => InsideAny(facilities, x, z) ? QualityPenalty : 0;
+
+        /// <summary>What a plot at a point is worth against the same plot elsewhere, thousandths.</summary>
+        public static int LandValuePermilleAt(IEnumerable<PortFacility> facilities, float x, float z) => InsideAny(facilities, x, z) ? LandValuePermille : 1000;
     }
 }

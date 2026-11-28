@@ -97,6 +97,13 @@ namespace OpenSkylines.Core.Modding
         public string Key = string.Empty;
 
         /// <summary>
+        /// The repository's signed verification result for this file (#409),
+        /// or null when the index has none (or a malformed one). It counts only
+        /// when <see cref="RepositoryVerification.Check"/> says Trusted.
+        /// </summary>
+        public RepositoryVerification Verification;
+
+        /// <summary>
         /// A stand-in package built from the index entry (manifest only, no
         /// files), so the resolver, the compatibility badge and the listing
         /// item treat it like an installed package.
@@ -243,7 +250,7 @@ namespace OpenSkylines.Core.Modding
                         break;
                     }
 
-                    string problem = ReadVersion(index, package, categories, v, out RepositoryVersion version);
+                    string problem = ReadVersion(index, package, categories, v, errors, out RepositoryVersion version);
                     if (problem != null)
                     {
                         errors?.Add($"{url}: {id} {JsonLite.Str(v, "version")}: {problem}");
@@ -265,7 +272,7 @@ namespace OpenSkylines.Core.Modding
             return index;
         }
 
-        static string ReadVersion(RepositoryIndex index, RepositoryPackage package, List<string> categories, object v, out RepositoryVersion version)
+        static string ReadVersion(RepositoryIndex index, RepositoryPackage package, List<string> categories, object v, List<string> errors, out RepositoryVersion version)
         {
             version = null;
             if (!SemVersion.TryParse(JsonLite.Str(v, "version"), out SemVersion number))
@@ -333,6 +340,14 @@ namespace OpenSkylines.Core.Modding
             }
 
             version = new RepositoryVersion { Package = package, Version = number, Url = url, Sha256 = sha, Size = (long)size, Key = key, Stub = stub };
+
+            // A repository's signed check (#409): a bad one is dropped and reported, the version stays.
+            if (v is Dictionary<string, object> entry && entry.TryGetValue(RepositoryVerification.JsonKey, out object verified) && verified != null)
+            {
+                version.Verification = RepositoryVerification.Read(verified, package.Id, number, sha, out string verificationProblem);
+                if (verificationProblem != null) errors?.Add($"{index.Url}: {package.Id} {number}: {verificationProblem}; it is ignored");
+            }
+
             return null;
         }
 

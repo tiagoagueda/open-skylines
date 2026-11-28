@@ -25,6 +25,12 @@ namespace OpenSkylines.Core.Terrain.Import
         public float[] Surface;
 
         public float4 Bounds;
+
+        /// <summary>Its name in OpenStreetMap, or null (issue #581).</summary>
+        public string Name;
+
+        /// <summary>Its mean flow as tagged in OpenStreetMap (<see cref="RiverMap.MeanFromTags"/>), m³/s; NaN when untagged.</summary>
+        public double MeanFlowM3s = double.NaN;
     }
 
     /// <summary>A lake, reservoir, pond or river area: rings filled even-odd, so islands are holes.</summary>
@@ -249,6 +255,8 @@ namespace OpenSkylines.Core.Terrain.Import
                     Points = ProjectAll(map, nodes),
                     Width = math.max(width, 0.5f),
                     Depth = defaults.depth * math.clamp(width / defaults.width, 0.5f, 2f),
+                    Name = tags.TryGetValue("name", out string name) ? name : null,
+                    MeanFlowM3s = RiverMap.MeanFromTags(tags),   // a real mean flow where it is tagged (#581)
                 };
                 line.Bounds = BoundsOf(line.Points, Reach(line));
                 if (Overlaps(line.Bounds, map))

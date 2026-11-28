@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using OpenSkylines.Core.Cameras;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Presentation.Cameras;
 using OpenSkylines.Presentation.Tools;
@@ -55,32 +56,95 @@ namespace OpenSkylines.UI
     }
 
     /// <summary>
-    /// The frame an inspector fills: a title with a pictogram, a line under
-    /// it, and sections of rows (a pictogram and a value, the explanation as
-    /// a tooltip). Every text given is already translated.
+    /// The selected card an inspector fills (issue #458): a title with a
+    /// pictogram or a picture, the line under it, rows of a pictogram and a
+    /// value (the explanation as a tooltip) in sections, optionally in tabs,
+    /// and the standard actions it offers (Follow, Go to, Lens, Edit). Every
+    /// text given is already translated. Called afresh about once a second;
+    /// what is not said again (an action, a tab) goes.
     /// </summary>
     public sealed class InspectView
     {
-        readonly Icon m_TitleIcon;
-        readonly Label m_Title;
-        readonly Label m_Subtitle;
-        readonly VisualElement m_Body;
+        readonly PanelFrame m_Frame;
+        VisualElement m_Rows;
+        bool m_PictureSet;
 
-        internal InspectView(Icon titleIcon, Label title, Label subtitle, VisualElement body)
+        internal VisualElement Head { get; private set; }
+        internal readonly List<(string english, VisualElement page)> Pages = new List<(string, VisualElement)>();
+        internal ICameraTarget FollowTarget { get; private set; }
+        internal bool Following { get; private set; }
+        internal float3? GoToPoint { get; private set; }
+        internal string LensId { get; private set; }
+        internal string EditToolId { get; private set; }
+        internal string RoleToolId { get; private set; }
+        internal string TitleText { get; private set; }
+        internal IconKind TitleIcon { get; private set; } = IconKind.Info;
+
+        internal InspectView(PanelFrame frame) => m_Frame = frame;
+
+        /// <summary>Starts a fill: no rows, tabs or actions yet.</summary>
+        internal void Begin()
         {
-            m_TitleIcon = titleIcon;
-            m_Title = title;
-            m_Subtitle = subtitle;
-            m_Body = body;
+            Head = new VisualElement();
+            m_Rows = Head;
+            Pages.Clear();
+            FollowTarget = null;
+            Following = false;
+            GoToPoint = null;
+            LensId = EditToolId = RoleToolId = null;
+            m_PictureSet = false;
+        }
+
+        internal void End()
+        {
+            if (!m_PictureSet) m_Frame.SetPicture(null);
         }
 
         public void Title(IconKind icon, string text, string subtitle = null)
         {
-            m_TitleIcon.Kind = icon;
-            m_Title.text = text;
-            m_Subtitle.text = subtitle ?? string.Empty;
-            m_Subtitle.SetShown(!string.IsNullOrEmpty(subtitle));
+            TitleIcon = icon;
+            TitleText = text;
+            m_Frame.SetTitle(icon, text, subtitle);
         }
+
+        /// <summary>A rendered picture of the thing (the thumbnail service's, issue #466) in place of the title's pictogram.</summary>
+        public void Picture(Texture texture)
+        {
+            m_PictureSet = texture != null;
+            m_Frame.SetPicture(texture);
+        }
+
+        /// <summary>
+        /// Starts a tab (issue #458): the rows that follow go on a page of
+        /// their own behind a tab of this name (English, translated when
+        /// shown). Rows before the first tab stay above the tabs: the key
+        /// figures. The tab the player opened stays open across refreshes.
+        /// </summary>
+        public void Tab([Localised] string english)
+        {
+            var page = new VisualElement();
+            Pages.Add((english, page));
+            m_Rows = page;
+        }
+
+        /// <summary>The camera can follow it (<see cref="RtsCameraController.Follow"/>); <paramref name="following"/>: it does now.</summary>
+        public void Follow(ICameraTarget target, bool following = false)
+        {
+            FollowTarget = target;
+            Following = following;
+        }
+
+        /// <summary>Where Go to moves the camera.</summary>
+        public void GoTo(float3 point) => GoToPoint = point;
+
+        /// <summary>The map mode (a <see cref="HudOverlay"/> id) that explains it; Lens turns it on.</summary>
+        public void Lens(string overlayId) => LensId = overlayId;
+
+        /// <summary>The build tool (a <see cref="HudTool"/> id) that edits it (#412); Edit takes it in hand.</summary>
+        public void Edit(string toolId) => EditToolId = toolId;
+
+        /// <summary>The tool whose office decides about it: in co-op, the card says when that is another role's (<see cref="PanelFrame.SetRoleNote"/>).</summary>
+        public void Role(string toolId) => RoleToolId = toolId;
 
         /// <summary>A heading over the rows that follow.</summary>
         public void Section(IconKind icon, string text)
@@ -88,7 +152,7 @@ namespace OpenSkylines.UI
             var row = Ui.Box("os-row", "os-inspect-section");
             row.Add(new Icon(icon).Classes("os-lead-sm"));
             row.Add(Ui.Raw(text, "os-stat-label"));
-            m_Body.Add(row);
+            m_Rows.Add(row);
         }
 
         /// <summary>One line: a pictogram, a value, and what it means as a tooltip.</summary>
@@ -102,7 +166,7 @@ namespace OpenSkylines.UI
             label.EnableInClassList("os-econ-bad", tone == FactTone.Bad);
             row.Add(label);
             if (!string.IsNullOrEmpty(tooltip)) row.tooltip = tooltip;
-            m_Body.Add(row);
+            m_Rows.Add(row);
             return row;
         }
 
@@ -111,16 +175,28 @@ namespace OpenSkylines.UI
             Row(icon, Translations.T(fact.English), tooltip, fact.Tone);
 
         /// <summary>A short explanation in a dimmer type.</summary>
-        public void Note(string text) => m_Body.Add(Ui.Raw(text, "os-note"));
+        public void Note(string text) => m_Rows.Add(Ui.Raw(text, "os-note"));
+
+        /// <summary>Any element (a chart, a row of buttons), where the rows go now.</summary>
+        public void Add(VisualElement element)
+        {
+            if (element != null) m_Rows.Add(element);
+        }
     }
 
     /// <summary>
     /// Click to inspect (design/PLAYER.md, "Inspect anything"): with no tool
     /// in hand, a left click on the city asks every <see cref="IInspector"/>
-    /// what is under the cursor and opens a panel on the nearest, refreshed
-    /// live; a click on nothing closes it. Clicks on panels, clicks while a
-    /// tool is on, and clicks the transit lines overlay takes for a line are
-    /// left alone.
+    /// what is under the cursor and opens the selected card on the nearest,
+    /// refreshed live; a click on nothing closes it unless it is pinned.
+    /// Clicks on panels, clicks while a tool is on, and clicks the transit
+    /// lines overlay takes for a line are left alone.
+    ///
+    /// The card (issue #458) is a <see cref="PanelFrame"/> in the
+    /// <see cref="HudSlot.Selected"/> slot. It keeps a history of what was
+    /// looked at (<see cref="SelectionHistory{T}"/>): back and forward in the
+    /// header, a trail under it (school &gt; pupil &gt; household), each
+    /// entry a link; and a row of the standard actions the inspector offers.
     /// </summary>
     public sealed class InspectPanel : MonoBehaviour
     {
@@ -133,6 +209,9 @@ namespace OpenSkylines.UI
             "statistics", "economy.budget", "economy.economy", "politics.panel", "politics.team", "transport.lines.panel",
         };
 
+        /// <summary>Entries of the trail shown under the header.</summary>
+        const int TrailLength = 4;
+
         static readonly List<IInspector> s_Inspectors = new List<IInspector>();
 
         /// <summary>The inspectors asked on a click, in order; a later one wins a tie.</summary>
@@ -144,9 +223,27 @@ namespace OpenSkylines.UI
             if (inspector != null && !s_Inspectors.Contains(inspector)) s_Inspectors.Add(inspector);
         }
 
-        VisualElement m_Root;
-        ScrollView m_Body;
+        /// <summary>One entry of the history: what was looked at, and its title when last shown (for the trail).</summary>
+        sealed class Selection
+        {
+            public IInspector Inspector;
+            public InspectTarget Target;
+            public string Title;
+            public IconKind Icon;
+        }
+
+        readonly SelectionHistory<Selection> m_History =
+            new SelectionHistory<Selection>((a, b) => a.Inspector == b.Inspector && a.Target.Same(b.Target));
+
+        PanelFrame m_Frame;
         InspectView m_View;
+        Button m_Back, m_Forward;
+        VisualElement m_Head;
+        VisualElement m_Actions;
+        TabView m_Tabs;
+        List<string> m_TabNames = new List<string>();
+        readonly Dictionary<string, VisualElement> m_Pages = new Dictionary<string, VisualElement>();
+        string m_OpenTab;
         IInspector m_Inspector;
         InspectTarget m_Target;
         float m_RefreshAt;
@@ -156,6 +253,10 @@ namespace OpenSkylines.UI
         /// <summary>The inspector filling the panel and what it shows (null and default while closed): views drawn over the city follow them.</summary>
         public IInspector Inspector => m_Inspector;
         public InspectTarget Target => m_Target;
+
+        /// <summary>Whether there is an earlier or a later entry in the history.</summary>
+        public bool CanGoBack => m_History.CanGoBack;
+        public bool CanGoForward => m_History.CanGoForward;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -185,47 +286,78 @@ namespace OpenSkylines.UI
             Register(BuildingInspector.Instance);
             Register(VehicleInspector.Instance);
 
-            m_Root = Ui.Box("os-panel", "os-inspect", "os-col", "os-hidden");
-            var header = Ui.Box("os-row", "os-inspect-header");
-            var titleIcon = new Icon(IconKind.Info).Classes("os-lead-lg");
-            header.Add(titleIcon);
-            var titles = Ui.Box("os-col", "os-grow");
-            Label title = Ui.Raw(string.Empty, "os-inspect-title");
-            Label subtitle = Ui.Raw(string.Empty, "os-note");
-            titles.Add(title);
-            titles.Add(subtitle);
-            header.Add(titles);
-            header.Add(Ui.IconButton(IconKind.Close, "Close", Close, "os-tool"));
-            m_Root.Add(header);
-            m_Body = new ScrollView(ScrollViewMode.Vertical);
-            m_Body.AddToClassList("os-grow");
-            m_Root.Add(m_Body);
-            m_View = new InspectView(titleIcon, title, subtitle, m_Body.contentContainer);
+            m_Frame = new PanelFrame("inspect", HudSlot.Selected, IconKind.Info);
+            m_Frame.Root.AddToClassList("os-inspect");
+            m_Back = Ui.IconButton(IconKind.Earlier, "Back", GoBack, "os-frame-button");
+            m_Forward = Ui.IconButton(IconKind.Later, "Forward", GoForward, "os-frame-button");
+            m_Frame.Tools.Add(m_Back);
+            m_Frame.Tools.Add(m_Forward);
+            m_Frame.Closed += OnFrameClosed;
+            m_Head = new VisualElement();
+            m_Frame.Body.Add(m_Head);
+            m_Actions = Ui.Box("os-row", "os-frame-actions", "os-wrap-items");
+            m_Frame.Root.Add(m_Actions);
+            m_View = new InspectView(m_Frame);
+            RefreshHistoryButtons();
             Register();
         }
 
-        void Register() => HudRegistry.Register(new HudPanel { Id = "inspect", Root = m_Root });
+        void OnDestroy() => m_Frame?.Dispose();
 
-        /// <summary>Opens the panel on a thing, as a click on it would.</summary>
+        void Register() => HudRegistry.Register(new HudPanel { Id = "inspect", Root = m_Frame.Root });
+
+        /// <summary>Opens the card on a thing, as a click on it would: it goes into the history after what is shown.</summary>
         public void Show(IInspector inspector, in InspectTarget target)
         {
-            m_Inspector = inspector;
-            m_Target = target;
-            m_Root.SetShown(true);
-            m_Body.scrollOffset = Vector2.zero;
-            m_RefreshAt = 0f;
+            if (inspector == null) return;
+            m_History.Open(new Selection { Inspector = inspector, Target = target, Icon = IconKind.Info });
+            Display();
         }
 
-        public void Close()
+        /// <summary>Back to what was shown before.</summary>
+        public void GoBack()
+        {
+            if (m_History.Back()) Display();
+        }
+
+        /// <summary>Forward again, after going back.</summary>
+        public void GoForward()
+        {
+            if (m_History.Forward()) Display();
+        }
+
+        public void Close() => m_Frame?.Close();
+
+        // The frame closed (its button, Esc, a click on nothing, another card): the history starts afresh.
+        void OnFrameClosed()
         {
             m_Inspector = null;
             m_Target = default;
-            m_Root?.SetShown(false);
+            m_History.Clear();
+            ClearTabs();
+        }
+
+        void Display()
+        {
+            Selection now = m_History.Current;
+            if (now == null)
+            {
+                Close();
+                return;
+            }
+
+            if (now.Inspector != m_Inspector) ClearTabs();
+            m_Inspector = now.Inspector;
+            m_Target = now.Target;
+            m_Frame.Open();
+            if (m_Frame.Scroll != null) m_Frame.Scroll.scrollOffset = Vector2.zero;
+            m_RefreshAt = 0f;
+            RefreshHistoryButtons();
         }
 
         void Update()
         {
-            if (m_Root == null)
+            if (m_Frame == null)
             {
                 return;
             }
@@ -252,19 +384,201 @@ namespace OpenSkylines.UI
 
             if (!m_Inspector.Exists(em, m_Target))
             {
-                Close();
+                // Gone (demolished, a trip ended): out of the history; the card shows what came before, or closes.
+                m_History.RemoveAll(s => !s.Inspector.Exists(em, s.Target));
+                if (m_History.HasCurrent) Display();
+                else Close();
                 return;
             }
 
             if (Time.unscaledTime >= m_RefreshAt)
             {
                 m_RefreshAt = Time.unscaledTime + 1f;
-                Vector2 scroll = m_Body.scrollOffset;
-                m_Body.contentContainer.Clear();
-                m_Inspector.Fill(em, m_Target, m_View);
-                m_Body.schedule.Execute(() => m_Body.scrollOffset = scroll);
+                Refill(em);
             }
         }
+
+        void Refill(EntityManager em)
+        {
+            ScrollView scroll = m_Frame.Scroll;
+            Vector2 offset = scroll != null ? scroll.scrollOffset : Vector2.zero;
+            m_View.Begin();
+            m_Inspector.Fill(em, m_Target, m_View);
+            m_View.End();
+
+            Selection now = m_History.Current;
+            if (now != null)
+            {
+                now.Title = m_View.TitleText;
+                now.Icon = m_View.TitleIcon;
+            }
+
+            m_Head.Clear();
+            m_Head.Add(m_View.Head);
+            ShowTabs();
+            m_Frame.SetRoleNote(m_View.RoleToolId);
+            ShowActions();
+            ShowTrail();
+            if (scroll != null) scroll.schedule.Execute(() => scroll.scrollOffset = offset);
+        }
+
+        // ---------- Tabs ----------
+
+        void ShowTabs()
+        {
+            var names = m_View.Pages.Select(p => p.english).ToList();
+            m_Pages.Clear();
+            foreach ((string english, VisualElement page) in m_View.Pages) m_Pages[english] = page;
+            if (names.Count == 0)
+            {
+                ClearTabs();
+                return;
+            }
+
+            if (m_Tabs != null && names.SequenceEqual(m_TabNames))
+            {
+                // The same tabs: only the open page is filled again.
+                Tab open = m_Tabs.activeTab;
+                if (open?.userData is string name && m_Pages.TryGetValue(name, out VisualElement page))
+                {
+                    open.Clear();
+                    open.Add(page);
+                }
+
+                return;
+            }
+
+            ClearTabs();
+            m_TabNames = names;
+            string selected = m_OpenTab != null && names.Contains(m_OpenTab) ? m_OpenTab : names[0];
+            var tabs = names.Select(n => (n, n)).ToList();
+            m_Tabs = Ui.TabView<string>(tabs, selected, (name, tab) =>
+            {
+                if (m_Pages.TryGetValue(name, out VisualElement page)) tab.Add(page);
+            }, name => m_OpenTab = name);
+            m_Frame.Body.Add(m_Tabs);
+        }
+
+        void ClearTabs()
+        {
+            m_Tabs?.RemoveFromHierarchy();
+            m_Tabs = null;
+            m_TabNames = new List<string>();
+        }
+
+        // ---------- The standard actions ----------
+
+        void ShowActions()
+        {
+            m_Actions.Clear();
+            RtsCameraController camera = FindAnyObjectByType<RtsCameraController>();
+            if (m_View.FollowTarget != null && camera != null)
+            {
+                ICameraTarget target = m_View.FollowTarget;
+                m_Actions.Add(m_View.Following
+                    ? CardAction(IconKind.Follow, "Stop following", camera.StopFollowing, true)
+                    : CardAction(IconKind.Follow, "Follow", () => camera.Follow(target)));
+            }
+
+            if (m_View.GoToPoint is float3 point && camera != null)
+            {
+                m_Actions.Add(CardAction(IconKind.Focus, "Go to", () => camera.JumpTo(point)));
+            }
+
+            if (m_View.LensId != null && HudRegistry.Overlays.FirstOrDefault(o => o.Id == m_View.LensId) is HudOverlay lens && lens.Available)
+            {
+                bool shown = lens.IsShown();
+                m_Actions.Add(CardAction(IconKind.Layers, "Lens", () => ShowLens(lens), shown));
+            }
+
+            if (m_View.EditToolId != null && HudRegistry.Tools.FirstOrDefault(t => t.Id == m_View.EditToolId) is HudTool tool)
+            {
+                bool may = Core.Politics.GovernanceSession.LocalMay(Core.Politics.ToolPermissions.For(tool.Id));
+                Button edit = CardAction(IconKind.Construction, "Edit", () =>
+                {
+                    if (!tool.IsActive()) tool.Toggle();
+                }, tool.IsActive());
+                edit.SetEnabled(may);
+                m_Actions.Add(edit);
+            }
+
+            m_Actions.SetShown(m_Actions.childCount > 0);
+        }
+
+        static Button CardAction(IconKind icon, [Localised] string english, System.Action clicked, bool on = false)
+        {
+            var button = new Button(clicked);
+            button.AddToClassList("os-frame-action");
+            button.EnableInClassList("os-on", on);
+            button.Add(new Icon(icon).Classes("os-icon-md", "os-lead-sm"));
+            Label label = Ui.Text(english);
+            button.Add(label);
+            return button;
+        }
+
+        /// <summary>Turns the map mode on (the others off), or off when it is on.</summary>
+        static void ShowLens(HudOverlay lens)
+        {
+            bool now = !lens.IsShown();
+            foreach (HudOverlay other in HudRegistry.Overlays.Where(o => o != lens && o.Available && o.IsShown()).ToList())
+            {
+                other.Show(false);
+            }
+
+            lens.Show(now);
+        }
+
+        // ---------- History ----------
+
+        void RefreshHistoryButtons()
+        {
+            if (m_Back == null) return;
+            m_Back.SetEnabled(m_History.CanGoBack);
+            m_Forward.SetEnabled(m_History.CanGoForward);
+            bool any = m_History.Count > 1;
+            m_Back.SetShown(any);
+            m_Forward.SetShown(any);
+        }
+
+        void ShowTrail()
+        {
+            VisualElement under = m_Frame.Under;
+            under.Clear();
+            List<int> trail = m_History.Trail(TrailLength);
+            if (m_History.Count < 2 || trail.Count == 0)
+            {
+                under.SetShown(false);
+                return;
+            }
+
+            if (trail[0] > 0) under.Add(Ui.Raw("…", "os-dim", "os-frame-trail-sep"));
+            for (int k = 0; k < trail.Count; k++)
+            {
+                int index = trail[k];
+                Selection entry = m_History[index];
+                if (k > 0) under.Add(Ui.Raw("›", "os-dim", "os-frame-trail-sep"));
+                string title = string.IsNullOrEmpty(entry.Title) ? Translations.T("Earlier") : entry.Title;
+                if (index == m_History.Index)
+                {
+                    under.Add(Ui.Raw(title, "os-frame-trail-here"));
+                }
+                else
+                {
+                    var link = new Button(() =>
+                    {
+                        if (m_History.GoTo(index)) Display();
+                    }) { text = title };
+                    link.AddToClassList("os-frame-trail");
+                    under.Add(link);
+                }
+            }
+
+            // Beyond the place: what Forward goes to.
+            if (m_History.CanGoForward) under.Add(Ui.Raw("›…", "os-dim", "os-frame-trail-sep"));
+            under.SetShown(true);
+        }
+
+        // ---------- Clicks on the city ----------
 
         void HandleClick(EntityManager em)
         {
@@ -309,7 +623,7 @@ namespace OpenSkylines.UI
             }
 
             if (best != null) Show(best, bestTarget);
-            else if (IsOpen) Close();
+            else if (IsOpen) HudLayout.CloseUnpinned(HudSlot.Selected);
         }
 
         /// <summary>Whether a click at a screen position (origin bottom left) is free for inspecting: not on a panel, no tool in hand.</summary>

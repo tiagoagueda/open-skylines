@@ -49,6 +49,10 @@ lowpoly.MATERIALS.update({
     "stone_base": (0.55, 0.53, 0.50, 0.0, 0.95),
     "pub_green": (0.10, 0.24, 0.17, 0.2, 0.6),
     "tile_azulejo": (0.55, 0.68, 0.82, 0.1, 0.4),
+    # Shop signs: the game lights materials named fascia_* after dark while shops are open
+    # (docs/SKY.md, "Lit windows"). By day they read as the painted boards they replace.
+    "fascia_blue": (0.12, 0.30, 0.62, 0.2, 0.5),
+    "fascia_green": (0.12, 0.30, 0.20, 0.3, 0.5),
 })
 
 PACK_ID = "core.europe-blocks"
@@ -199,7 +203,7 @@ def corner_shop(s):
         m.cbox("concrete_dark", 0, 0, w, d, top + 0.5, top + 0.7)
         for side in ("front", street_side(s)):
             L = half(side, hw, hd)
-            shopfront(m, side, hw, hd, -L + 0.3, L - 0.3, ground, fascia="blue_paint", awning="awning_blue")
+            shopfront(m, side, hw, hd, -L + 0.3, L - 0.3, ground, fascia="fascia_blue", awning="awning_blue")
             m.windows("window", side, hw, hd, sills(ground, st, n), 1.1, 1.6, 2.4, margin=1.2, frame="trim_white")
         # The corner door, at an angle across the corner.
         a, b = (s * (hw - 1.4), hd + 0.01), (s * (hw + 0.01), hd - 1.4)
@@ -337,7 +341,7 @@ def shopfront_end(end):
             shop, stair = (-hw + 2.0, hw - 0.3), -hw + 1.0
         else:
             shop, stair = (-hw + 0.3, hw - 2.0), hw - 1.0
-        shopfront(m, "front", hw, hd, shop[0], shop[1], ground, fascia="green_paint", awning="awning_green")
+        shopfront(m, "front", hw, hd, shop[0], shop[1], ground, fascia="fascia_green", awning="awning_green")
         door(m, "front", hw, hd, end * (hw - 1.6), 1.2, 2.6, "door")
         door(m, "front", hw, hd, stair, 1.0, 2.5, "timber_dark")
         m.windows("window", "front", hw, hd, sills(ground, st, n), 1.3, 1.7, 2.6, margin=1.0, frame="trim_white")
@@ -345,7 +349,7 @@ def shopfront_end(end):
         # Along-wall ranges: right face a = -z; left face a = z. The street is at z = +hd.
         g0, g1 = (-hd + 0.3, -hd + 4.0) if end > 0 else (hd - 4.0, hd - 0.3)
         m.facade_box("glass", gable, hw, hd, g0, g1, 0.3, ground - 0.9, 0.06)
-        m.facade_box("green_paint", gable, hw, hd, g0 - 0.1, g1 + 0.1, ground - 0.8, ground - 0.2, 0.12)
+        m.facade_box("fascia_green", gable, hw, hd, g0 - 0.1, g1 + 0.1, ground - 0.8, ground - 0.2, 0.12)  # the sign turns the corner
         m.facade_box("stone_base", gable, hw, hd, -hd, hd, 0.0, 0.3, 0.08)  # plinth
         m.windows("window", gable, hw, hd, sills(ground, st, n), 1.1, 1.5, 3.0, margin=1.5, frame="trim_white")
         m.facade_box("window", gable, hw, hd, -0.6, 0.6, top + 0.4, top + 1.5, 0.06)

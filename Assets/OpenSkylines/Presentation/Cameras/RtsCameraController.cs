@@ -801,6 +801,13 @@ namespace OpenSkylines.Presentation.Cameras
                 return false;
             }
 
+            // A scripted screenshot keeps its view: with the pointer outside the window the camera
+            // used to drift off at the edge's speed until the shot was taken (issue #589).
+            if (Debugging.DevCommandLine.ScriptedView)
+            {
+                return false;
+            }
+
             return !Application.isEditor || m_EdgeScrollInEditor;
         }
 

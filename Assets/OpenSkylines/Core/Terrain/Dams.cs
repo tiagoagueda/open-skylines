@@ -1168,6 +1168,44 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>How full, thousandths.</summary>
         public int FullPermille => FullVolumeM3 > 0 ? (int)Math.Round(Math.Min(1, VolumeM3 / FullVolumeM3) * 1000) : 0;
 
+        /// <summary>A crest road lands this far onto each bank beyond the wall's ends, metres (issue #582).</summary>
+        public const float CrestRoadOnBankM = 10f;
+
+        /// <summary>
+        /// A road along the crest (issue #582): from one bank to the other over the wall's ends (which meet ground
+        /// above the crest), <see cref="CrestRoadOnBankM"/> onto each bank so it joins the roads there; through
+        /// the wall's middle point when it is drawn curved. World X/Z: start, middle (the control of a quadratic
+        /// curve, the straight line's midpoint for a straight wall) and end. Built with an even grade on structures
+        /// (the road tools' elevated mode), it rides the crest.
+        /// </summary>
+        public (float ax, float az, float mx, float mz, float bx, float bz) CrestRoad()
+        {
+            int n = Xs?.Length ?? 0;
+            if (n < 2) return (BedX, BedZ, BedX, BedZ, BedX, BedZ);
+            float ax = Xs[0], az = Zs[0], bx = Xs[n - 1], bz = Zs[n - 1];
+            float dx = bx - ax, dz = bz - az, len = (float)Math.Sqrt(dx * dx + dz * dz);
+            if (len > 1e-3f)
+            {
+                dx /= len;
+                dz /= len;
+                ax -= dx * CrestRoadOnBankM;
+                az -= dz * CrestRoadOnBankM;
+                bx += dx * CrestRoadOnBankM;
+                bz += dz * CrestRoadOnBankM;
+            }
+
+            float mx = (ax + bx) * 0.5f, mz = (az + bz) * 0.5f;
+            if (n > 2)
+            {
+                // A quadratic through the wall's middle point at its half: control = 2·middle - (start + end)/2.
+                float wx = Xs[n / 2], wz = Zs[n / 2];
+                mx = 2 * wx - mx;
+                mz = 2 * wz - mz;
+            }
+
+            return (ax, az, mx, mz, bx, bz);
+        }
+
         /// <summary>A drought warning: working, and far below its target (<see cref="DamDesign.DroughtPermille"/>).</summary>
         public bool Drought => Stage == DamStage.Operating && FullPermille < TargetPermille - DamDesign.DroughtPermille;
 

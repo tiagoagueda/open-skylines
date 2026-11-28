@@ -623,7 +623,7 @@ namespace OpenSkylines.Tests
             limits.SetAirport(1UL << 40, OpenSkylines.Core.Terrain.Layers.AerodromeClass.Heliport, 100f, new[] { (x0, z0, x1, z1) });
             Assert.That(limits.LimitAt(0f, 0f), Is.EqualTo(100f).Within(1e-3), "nothing above the pad");
             Assert.That(limits.LimitAt(0f, 412f), Is.EqualTo(150f).Within(0.5f), "one in eight along the approach: 400 m out is 50 m up");
-            Assert.That(float.IsPositiveInfinity(limits.LimitAt(600f, 0f)), Is.True, "off to the side, no limit");
+            Assert.That(float.IsPositiveInfinity(limits.LimitAt(1500f, 0f)), Is.True, "off to the side, past the conical surface (#573), no limit");
         }
 
         [Test]
@@ -688,6 +688,221 @@ namespace OpenSkylines.Tests
 
             List<int> inside = PortSiting.InExclusionZone(j, new List<(float x, float z)> { (0f, -100f), (2_000f, 0f) });
             Assert.That(inside, Is.EqualTo(new[] { 0 }));
+        }
+
+        [Test]
+        public void APipelineFromTheTankFarmCarriesTheLandLegWhileItHasRoom()
+        {
+            var crude = new Core.Economy.GoodDef { Id = "crude_oil", Cargo = Core.Economy.CargoClass.Liquid, MassKgPerUnit = 1_000, Pipeline = "crude" };
+            var fuel = new Core.Economy.GoodDef { Id = "fuel", Cargo = Core.Economy.CargoClass.Liquid, MassKgPerUnit = 1_000, Pipeline = "products" };
+            var milk = new Core.Economy.GoodDef { Id = "milk", Cargo = Core.Economy.CargoClass.Liquid, MassKgPerUnit = 1_000 };
+            var farm = new Core.Economy.MapPoint(0, -500);
+            var refinery = new Core.Economy.MapPoint(3_000, -500);
+            var pipes = new Core.Economy.OilPipelines();
+            Core.Economy.PipelineSegment seg = pipes.Build("oil.crude_300", farm, refinery, 0, out string reason);
+            Assert.That(seg, Is.Not.Null, reason);
+
+            int network = TankFarmPipelines.LandLegNetwork(pipes, crude, farm, new Core.Economy.MapPoint(3_100, -450), 1_000_000, 7);
+            Assert.That(network, Is.EqualTo(seg.Id), "the refinery is within reach of the line's far end");
+            Assert.That(TankFarmPipelines.LandLegNetwork(pipes, fuel, farm, refinery, 1_000_000, 7), Is.EqualTo(-1), "a crude line carries no fuel");
+            Assert.That(TankFarmPipelines.LandLegNetwork(pipes, milk, farm, refinery, 1_000_000, 7), Is.EqualTo(-1), "no pipeline carries milk");
+            Assert.That(TankFarmPipelines.LandLegNetwork(pipes, crude, farm, new Core.Economy.MapPoint(1_500, -500), 1_000_000, 7), Is.EqualTo(-1), "a line is reached at its ends, not along it");
+            Assert.That(TankFarmPipelines.LandLegNetwork(null, crude, farm, refinery, 1_000_000, 7), Is.EqualTo(-1));
+
+            // Capacity by the kind of pipe: 8 000 t a day through a 300 mm crude line.
+            Assert.That(TankFarmPipelines.LandLegNetwork(pipes, crude, farm, refinery, 8_000_001, 7), Is.EqualTo(-1), "more than the pipe moves in a day goes by lorry");
+            pipes.Carry(network, 7_500_000, 7);
+            Assert.That(TankFarmPipelines.LandLegNetwork(pipes, crude, farm, refinery, 1_000_000, 7), Is.EqualTo(-1), "only 500 t of room left today");
+            Assert.That(TankFarmPipelines.LandLegNetwork(pipes, crude, farm, refinery, 500_000, 7), Is.EqualTo(network));
+            Assert.That(TankFarmPipelines.LandLegNetwork(pipes, crude, farm, refinery, 1_000_000, 8), Is.EqualTo(network), "a new day, the pipe's room again");
+
+            // A wider pipe moves more.
+            var wide = new Core.Economy.OilPipelines();
+            wide.Build("oil.crude_600", farm, refinery, 0, out _);
+            Assert.That(TankFarmPipelines.LandLegNetwork(wide, crude, farm, refinery, 30_000_000, 7), Is.GreaterThanOrEqualTo(0));
+        }
+
+        [Test]
+        public void TheLandLegsByPipelineAreSavedAndAnOlderSaveHadNone()
+        {
+            var trade = new TankerTrade();
+            trade.Piped(2_000_000);
+            trade.Piped(500_000);
+            var ms = new MemoryStream();
+            trade.Write(new BinaryWriter(ms));
+            byte[] bytes = ms.ToArray();
+            var back = new TankerTrade();
+            back.Read(new BinaryReader(new MemoryStream(bytes)));
+            Assert.That(back.Stats.PipedShipments, Is.EqualTo(2));
+            Assert.That(back.Stats.PipedKg, Is.EqualTo(2_500_000));
+
+            // Version 2 ended before the port calls' count (none here), version 1 before the pipelines' two counts too.
+            var v2 = new TankerTrade();
+            v2.Read(new BinaryReader(new MemoryStream(bytes, 0, bytes.Length - 4)), 2);
+            Assert.That(v2.Stats.PipedKg, Is.EqualTo(2_500_000));
+            var old = new TankerTrade();
+            old.Read(new BinaryReader(new MemoryStream(bytes, 0, bytes.Length - 20)), 1);
+            Assert.That(old.Stats.PipedKg, Is.EqualTo(0));
+            Assert.Throws<InvalidDataException>(() => new TankerTrade().Read(new BinaryReader(new MemoryStream(bytes)), TankerTrade.SaveVersion + 1));
+        }
+
+        [Test]
+        public void HomesAlreadyInsideASafetyDistanceAreLeftStandingButLoseValueAndEmpty()
+        {
+            PortSpec spec = PortSpec.Defaults(PortKind.TankFarm);
+            PortFacility farm = PortSiting.Measure(2, "f", spec, 100, 70, 0, -500, 0, (x, z) => 0f);
+            var all = new[] { farm };
+            float reach = (float)(spec.ExclusionMetres + 50);
+            Assert.That(TankerSafety.Inside(farm, 0f, -500f + reach - 1f), Is.True);
+            Assert.That(TankerSafety.Inside(farm, 0f, -500f + reach + 1f), Is.False);
+            Assert.That(TankerSafety.QualityPenaltyAt(all, 10f, -500f), Is.EqualTo(TankerSafety.QualityPenalty));
+            Assert.That(TankerSafety.QualityPenaltyAt(all, 5_000f, 0f), Is.EqualTo(0));
+            Assert.That(TankerSafety.LandValuePermilleAt(all, 10f, -500f), Is.LessThan(Core.Zoning.Redevelopment.MinLandValuePermille), "nobody redevelops for homes there");
+            Assert.That(TankerSafety.LandValuePermilleAt(all, 5_000f, 0f), Is.EqualTo(1000));
+            Assert.That(TankerSafety.Sensitive(10, 0f) && TankerSafety.Sensitive(0, 200f) && !TankerSafety.Sensitive(0, 0f), Is.True, "homes and shops mind it, industry does not");
+            Assert.That(TankerSafety.InsideAny(null, 0f, 0f), Is.False);
+
+            // A full, new block of flats on good land, outside and inside, month after month.
+            int MonthsToAbandon(bool inZone, int landValue)
+            {
+                var c = new Core.Zoning.AgeingCase
+                {
+                    ConditionPermille = Core.Zoning.BuildingAgeing.Full, AgeYears = 0, OccupiedPermille = 1000, LandValuePermille = landValue,
+                    DemandPermille = 1000, IncentivePermille = 1000, InSafetyZone = inZone,
+                };
+                for (int month = 1; month <= 600; month++)
+                {
+                    // The worst roll for an owner who might renovate (0 renovates whenever it may).
+                    Core.Zoning.AgeingOutcome o = Core.Zoning.BuildingAgeing.Step(c, 0f, out int after, out bool abandoned);
+                    if (o == Core.Zoning.AgeingOutcome.Renovated) return -1;
+                    c.ConditionPermille = after;
+                    if (abandoned) return month;
+                }
+
+                return int.MaxValue;
+            }
+
+            Assert.That(MonthsToAbandon(false, 1000), Is.EqualTo(-1), "outside, the owner renovates once it is worn");
+            int months = MonthsToAbandon(true, TankerSafety.LandValuePermille);
+            Assert.That(months, Is.InRange(8 * 12, 10 * 12), "inside, nobody renovates and it is abandoned in some 8 years");
+        }
+
+        [Test]
+        public void AShipmentThePipeHasNoRoomForIsSplitBetweenThePipeAndTheLorries()
+        {
+            var crude = new Core.Economy.GoodDef { Id = "crude_oil", Cargo = Core.Economy.CargoClass.Liquid, MassKgPerUnit = 1_000, Pipeline = "crude" };
+            var farm = new Core.Economy.MapPoint(0, -500);
+            var refinery = new Core.Economy.MapPoint(3_000, -500);
+            var pipes = new Core.Economy.OilPipelines();
+            int network = pipes.Build("oil.crude_300", farm, refinery, 0, out _).Id;
+
+            Assert.That(TankFarmPipelines.PipedKg(pipes, crude, farm, refinery, 1_000_000, 3, out int n), Is.EqualTo(1_000_000), "room for all of it");
+            Assert.That(n, Is.EqualTo(network));
+            pipes.Carry(network, 7_600_000, 3);
+            Assert.That(TankFarmPipelines.PipedKg(pipes, crude, farm, refinery, 1_000_000, 3, out n), Is.EqualTo(400_000), "the day's last 400 t by pipe, the rest by lorry");
+            pipes.Carry(network, 399_500, 3);
+            Assert.That(TankFarmPipelines.PipedKg(pipes, crude, farm, refinery, 1_000_000, 3, out n), Is.EqualTo(0), "half a tonne of room is not worth a part");
+            Assert.That(n, Is.EqualTo(-1));
+            Assert.That(TankFarmPipelines.PipedKg(pipes, crude, farm, refinery, 400, 3, out n), Is.EqualTo(400), "a small shipment that fits goes whole");
+            Assert.That(TankFarmPipelines.PipedKg(pipes, crude, farm, new Core.Economy.MapPoint(1_500, 0), 1_000, 4, out n), Is.EqualTo(0), "off the network");
+        }
+
+        [Test]
+        public void AnOilFiredPlantOnAProductsLineFromATankFarmBurnsPipedFuel()
+        {
+            var farm = new Core.Economy.MapPoint(0, -500);
+            var plant = new Core.Economy.MapPoint(2_000, -500);
+            var gates = new[] { farm };
+            Core.Utilities.FacilityType oil = Core.Utilities.UtilityCatalog.Facility("power.oil");
+            Assert.That(oil.Fuel, Is.EqualTo(Core.Utilities.PlantFuel.Oil));
+            Assert.That(Core.Utilities.PowerPlants.IsDispatched(oil), Is.True);
+            long perDay = Core.Utilities.PowerPlants.OilKgPerDay(oil, oil.Capacity);
+            Assert.That(perDay, Is.InRange(200_000, 250_000), "40 MW at 38 %: some 220 t of fuel oil a day");
+
+            var products = new Core.Economy.OilPipelines();
+            products.Build("oil.products_250", farm, plant, 0, out _);
+            Assert.That(TankFarmPipelines.PlantNetwork(products, gates, plant, perDay), Is.GreaterThanOrEqualTo(0));
+            Assert.That(TankFarmPipelines.PlantNetwork(products, gates, plant, 6_000_000), Is.EqualTo(-1), "more than a 250 mm line moves in a day");
+            Assert.That(TankFarmPipelines.PlantNetwork(products, new[] { new Core.Economy.MapPoint(-5_000, 0) }, plant, perDay), Is.EqualTo(-1), "no tank farm on the line");
+            var crude = new Core.Economy.OilPipelines();
+            crude.Build("oil.crude_300", farm, plant, 0, out _);
+            Assert.That(TankFarmPipelines.PlantNetwork(crude, gates, plant, perDay), Is.EqualTo(-1), "a crude line carries no fuel oil");
+
+            var prices = new Core.Roads.RoadCostRules();
+            Assert.That(Core.Utilities.PowerPlants.MeritCentsPerMwh(oil, prices, piped: true), Is.LessThan(Core.Utilities.PowerPlants.MeritCentsPerMwh(oil, prices)), "piped fuel is cheaper");
+            Assert.That(Core.Utilities.PowerPlants.MonthFuelCents(oil, 30_000_000, 730, piped: true), Is.LessThan(Core.Utilities.PowerPlants.MonthFuelCents(oil, 30_000_000, 730)));
+            var run = new Core.Utilities.FacilityRun { Type = oil, Output = 30_000_000, FuelPiped = true };
+            Assert.That(Core.Utilities.UtilityCosts.FacilityMonth(run).FuelCents,
+                Is.EqualTo((long)System.Math.Round(Core.Utilities.PowerPlants.MonthFuelCents(oil, 30_000_000, Core.Utilities.UtilityCosts.HoursPerMonth, true))));
+        }
+
+        [Test]
+        public void ARegasificationTerminalFeedsTheGasGridOnlyByAnLngJetty()
+        {
+            Core.Utilities.FacilityType terminal = Core.Utilities.UtilityCatalog.Facility(Core.Utilities.Regasification.TypeId);
+            Assert.That(terminal.Kind, Is.EqualTo(Core.Networks.UtilityKind.Gas));
+            Assert.That(terminal.Role, Is.EqualTo(Core.Utilities.FacilityRole.Producer));
+            Assert.That(Core.Utilities.Regasification.Capacity(terminal, true), Is.EqualTo(terminal.Capacity));
+            Assert.That(Core.Utilities.Regasification.Capacity(terminal, false), Is.Zero, "no LNG jetty in reach, no gas");
+            Assert.That(Core.Utilities.Regasification.Capacity(Core.Utilities.UtilityCatalog.Facility("gas.city_gate"), true), Is.Zero);
+            Assert.That(Core.Utilities.Regasification.LngKg(13_500_000, 3_600_000), Is.EqualTo(1_000), "13.5 MW for an hour: a tonne of LNG");
+            Assert.That(Core.Utilities.Regasification.MeritCentsPerMwh, Is.GreaterThan(0), "after the city gate");
+            Assert.That(Core.Utilities.UtilityCosts.FacilityMonth(new Core.Utilities.FacilityRun { Type = terminal, Output = 1_000_000 }).FuelCents, Is.GreaterThan(0), "the LNG is bought");
+
+            var lng = new TankerType { Id = "t.lng", Cargo = PortCargo.Gas, CargoTonnes = 1, DraughtM = 5, LengthM = 10, PumpTonnesPerHour = 100 };
+            PortSpec spec = PortSpec.Defaults(PortKind.Jetty);
+            spec.Handles = PortCargo.Gas;
+            PortFacility near = PortSiting.Measure(1, "lng", spec, 40, 80, 0, -40, 0, (x, z) => z > 0 ? 13f : 0f);
+            PortFacility oilJetty = PortSiting.Measure(2, "oil", PortSpec.Defaults(PortKind.Jetty), 40, 80, 500, -40, 0, (x, z) => z > 0 ? 13f : 0f);
+            var ports = new PortFacilities();
+            ports.SetFacilities(new[] { near, oilJetty });
+            var types = new[] { lng };
+            PortLine found = TankerTerminals.LngJettyNear(ports.Lines, types, 300f, -600f, 2_000f);
+            Assert.That(found, Is.Not.Null);
+            Assert.That(found.Id, Is.EqualTo(ports.LineOf(1).Id), "the gas jetty, not the oil one nearer");
+            Assert.That(TankerTerminals.LngJettyNear(ports.Lines, types, 5_000f, 0f, 2_000f), Is.Null, "too far");
+
+            // The LNG it sends out comes in by tanker: shiploads are port calls, kept for drawing the ships.
+            var trade = new TankerTrade();
+            TankerSpills.Clear();
+            trade.Book(found.Id, found.X, found.Z, PortCargo.Gas, 2_500, lng, 100, 1_000_000);
+            Assert.That(trade.Stats.Calls, Is.EqualTo(2));
+            Assert.That(trade.Stats.GasKg, Is.EqualTo(2_500));
+            Assert.That(trade.Calls.Count, Is.EqualTo(2));
+            Assert.That(trade.Calls[0].AtMs, Is.EqualTo(1_000_000));
+            TankerSpills.Clear();
+        }
+
+        [Test]
+        public void TankersAreDrawnComingInAlongsideAndLeavingAndTheirCallsAreSaved()
+        {
+            var call = new TankerPortCall(3, 10f, 20f, "tanker.product", 10_000_000);
+            double approachMs = TankerTrade.ApproachHours * 3_600_000.0;
+            Assert.That(TankerTrade.ShipAt(call, 10, 10_000_000 - (long)approachMs - 1_000, out _, out _), Is.False, "not yet on the map");
+            Assert.That(TankerTrade.ShipAt(call, 10, 10_000_000 - (long)(approachMs / 2), out double coming, out bool leaving), Is.True);
+            Assert.That(coming, Is.EqualTo(TankerTrade.ApproachMetres / 2).Within(1.0));
+            Assert.That(leaving, Is.False);
+            Assert.That(TankerTrade.ShipAt(call, 10, 10_000_000 + 5 * 3_600_000L, out double alongside, out leaving), Is.True);
+            Assert.That(alongside, Is.EqualTo(0.0), "pumping at the berth");
+            Assert.That(TankerTrade.ShipAt(call, 10, 10_000_000 + 10 * 3_600_000L + (long)(approachMs / 4), out double going, out leaving), Is.True);
+            Assert.That(leaving, Is.True);
+            Assert.That(going, Is.EqualTo(TankerTrade.ApproachMetres / 4).Within(1.0));
+            Assert.That(TankerTrade.ShipAt(call, 10, 10_000_000 + 11 * 3_600_000L + (long)approachMs, out _, out _), Is.False, "gone");
+
+            var risky = new TankerType { Id = "small", Cargo = PortCargo.Liquid, CargoTonnes = 1, PumpTonnesPerHour = 100 };
+            var trade = new TankerTrade();
+            TankerSpills.Clear();
+            for (int i = 0; i < TankerTrade.MaxCalls + 5; i++) trade.Book(7, 1f, 2f, PortCargo.Liquid, 1_000, risky, 0, i * 1_000L);
+            Assert.That(trade.Calls.Count, Is.EqualTo(TankerTrade.MaxCalls), "only the latest are kept");
+            Assert.That(trade.Calls[0].AtMs, Is.EqualTo(5_000L));
+            var ms = new MemoryStream();
+            trade.Write(new BinaryWriter(ms));
+            var back = new TankerTrade();
+            back.Read(new BinaryReader(new MemoryStream(ms.ToArray())));
+            Assert.That(back.Calls.Count, Is.EqualTo(TankerTrade.MaxCalls));
+            Assert.That(back.Calls[TankerTrade.MaxCalls - 1].AtMs, Is.EqualTo(trade.Calls[TankerTrade.MaxCalls - 1].AtMs));
+            Assert.That(back.Calls[0].TypeId, Is.EqualTo("small"));
+            TankerSpills.Clear();
         }
     }
 }

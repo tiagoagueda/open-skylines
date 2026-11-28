@@ -242,6 +242,44 @@ namespace OpenSkylines.Simulation.Roads
             return Core.Terrain.Layers.HeightLimits.Refusal(limit, baseHeight, height, source);
         }
 
+        /// <summary>
+        /// <see cref="HeightLimitRefusal"/> for something <paramref name="height"/>
+        /// tall standing on the lowest ground under its footprint's corners and
+        /// middle, as the service tool stands a building (issue #573: the
+        /// stations and other buildings transport editors place, so a command
+        /// from any source is checked the same); null with no map.
+        /// </summary>
+        public static string FootprintHeightLimitRefusal(in Rect2 footprint, float height)
+        {
+            if (!Core.Terrain.MapSession.HasMap) return null;
+            float low = Core.Terrain.MapSession.GroundHeight(footprint.Centre.x, footprint.Centre.y);
+            System.Span<float2> corners = stackalloc float2[4];
+            footprint.Corners(corners);
+            foreach (float2 c in corners) low = math.min(low, Core.Terrain.MapSession.GroundHeight(c.x, c.y));
+            return HeightLimitRefusal(Core.Terrain.MapSession.Current, footprint, low, height);
+        }
+
+        /// <summary>
+        /// Why a structure along a line, its top running straight from point
+        /// to point (x, z, world Y of the top), may not be built under the
+        /// height limits (issue #573, <see cref="Core.Terrain.Layers.HeightLimitSet.RefusalAlongLine"/>),
+        /// or null when it keeps under them or there is no map.
+        /// </summary>
+        public static string LineHeightRefusal(IReadOnlyList<(float x, float z, float top)> line, float halfWidth)
+        {
+            if (!Core.Terrain.MapSession.HasMap) return null;
+            Core.Terrain.Layers.HeightLimitSet limits = Core.Terrain.MapSession.Current.HeightLimits;
+            return limits.IsEmpty ? null : limits.RefusalAlongLine(line, halfWidth);
+        }
+
+        /// <summary>A model's height from the asset catalog (its asset's height), metres, or <paramref name="fallback"/> when there is none.</summary>
+        public static float ModelHeight(string assetId, float fallback)
+        {
+            if (string.IsNullOrEmpty(assetId)) return fallback;
+            Core.Assets.AssetDefinition d = Core.Assets.AssetCatalog.Current?.Find(assetId)?.Definition;
+            return d != null && d.HeightMetres > 0 ? (float)d.HeightMetres : fallback;
+        }
+
         /// <summary>The player's reason for a verdict, or null when it is clear.</summary>
         public static string Reason(in OverheadVerdict verdict) => verdict.Problem switch
         {

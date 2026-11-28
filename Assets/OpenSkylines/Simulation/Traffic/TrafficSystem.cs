@@ -201,7 +201,9 @@ namespace OpenSkylines.Simulation.Traffic
                 Sim.TramPriorityEnabled = TrafficPriorityRules.Current.TramPriority;
             }
 
+            PrepareIncidents(clock); // crashes and flood stalls on the player's roads (TrafficSystem.Incidents.cs, #580)
             Sim?.Step(Tick);
+            TakeIncidentCasualties(clock);
             BookTolls();
             ReportGridlocks(clock.CalendarMs);
         }
