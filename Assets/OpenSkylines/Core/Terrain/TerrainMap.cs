@@ -240,6 +240,15 @@ namespace OpenSkylines.Core.Terrain
         public NumberLayerSet NumberLayers => m_NumberLayers ??= new NumberLayerSet(
             Definition.Min.x, Definition.Min.y, Definition.Width, Definition.Length, Definition.CellSize);
 
+        HeightLimitSet m_HeightLimits;
+
+        /// <summary>
+        /// The height limits (issue #119): airport cones and protected views,
+        /// saved in <c>core.height-limits</c>; their layer is worked out into
+        /// <see cref="NumberLayers"/>. A new map has none.
+        /// </summary>
+        public HeightLimitSet HeightLimits => m_HeightLimits ??= new HeightLimitSet(NumberLayers);
+
         internal void AddLayer(CategoryLayer layer)
         {
             m_Layers[layer.Name] = layer;

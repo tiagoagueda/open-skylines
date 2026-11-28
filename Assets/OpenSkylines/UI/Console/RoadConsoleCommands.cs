@@ -30,7 +30,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "road",
-                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | gauge standard|metre|<mm> | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | bridge [auto|viaduct|girder|arch|cable|suspension] | height [<m>] | dig [auto|cut|tbm|blast|immersed] | bores [auto|one|twin] | services [road|own|utilities|energy|all] | roundabout [compact|single|two-lane|turbo|signalised] [here]]",
+                Usage = "[list | cost [metres] | <preset> | parking|bikes|sidewalks|median|narrow on|off | <supplement> on|off | parking parallel|angled|perpendicular | bays disabled|ev|loading|taxi|police|ambulance <per 100 m> | charger ac|ac22|dc|dc150 | surface <lane> <surface> | utility <kind> on|off | gauge standard|metre|<mm> | speed <km/h> | slope [terrain|adapt|elevated|tunnel] | bridge [auto|viaduct|girder|arch|cable|suspension|bascule|swing|lift] | height [<m>] | dig [auto|cut|tbm|blast|immersed] | bores [auto|one|twin] | services [road|own|utilities|energy|all] | roundabout [compact|single|two-lane|turbo|signalised] [here]]",
                 Help = "Chooses and composes the cross-section the road tool builds, how it meets the ground (slope), the bridge type of elevated roads, and how high new road ends stand; roundabout picks the roundabout size, or places one where the camera looks (here). cost prices it (default 100 m) and shows the network's upkeep. Supplements: water, gas, fibre, lv, mv, sewer, storm, heating, bus, wide, narrow-pavements, trees, tram, trolleybus. Without arguments, shows it.",
                 Run = Road,
             });
@@ -309,12 +309,15 @@ namespace OpenSkylines.UI
                 "arch" => BridgeStyle.Arch,
                 "cable" or "cable-stayed" or "stayed" => BridgeStyle.CableStayed,
                 "suspension" => BridgeStyle.Suspension,
+                "bascule" => BridgeStyle.Bascule,
+                "swing" => BridgeStyle.Swing,
+                "lift" or "vertical-lift" => BridgeStyle.VerticalLift,
                 _ => null,
             };
 
             if (style == null)
             {
-                return Translations.T("Bridges: auto, viaduct, girder, arch, cable, suspension.");
+                return Translations.T("Bridges: auto, viaduct, girder, arch, cable, suspension, bascule, swing, lift.");
             }
 
             RoadTool.Bridge = style.Value;

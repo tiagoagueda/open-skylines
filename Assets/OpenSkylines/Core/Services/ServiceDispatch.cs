@@ -184,6 +184,11 @@ namespace OpenSkylines.Core.Services
         public float HomeX { get; internal set; }
         public float HomeZ { get; internal set; }
 
+        /// <summary>Where the leg it is on started, and the tick it did (issue #221: where a helicopter is in the air, <see cref="ServiceFlight"/>).</summary>
+        public float FromX { get; internal set; }
+        public float FromZ { get; internal set; }
+        public ulong Departed { get; internal set; }
+
         /// <summary>What it carries from the calls done this run (<see cref="ServiceJob.Loaded"/> summed).</summary>
         public int Load { get; internal set; }
 
@@ -213,6 +218,9 @@ namespace OpenSkylines.Core.Services
 
         /// <summary>Calls answered by a vehicle already out on a round, going on from the last one (issue #283).</summary>
         public int Chained;
+
+        /// <summary>Legs flown (issue #221: helicopters, <see cref="ServiceVehicles.Flies"/>), out and back.</summary>
+        public int Flights;
     }
 
     /// <summary>
@@ -548,7 +556,7 @@ namespace OpenSkylines.Core.Services
         bool TryNextStop(ServiceVehicle v, ServiceJob done, ulong tick, IServiceRoads roads)
         {
             ServiceVehicles spec = SpecOf(v);
-            if (!spec.Rounds || v.Stops >= spec.Stops) return false;
+            if (!spec.Rounds || spec.Flies || v.Stops >= spec.Stops) return false;
             if (spec.Capacity > 0 && v.Load >= spec.Capacity) return false;
             if (!m_Buildings.ContainsKey(v.Building)) return false;
             float range = spec.RoundMetres * spec.RoundMetres;
@@ -582,7 +590,19 @@ namespace OpenSkylines.Core.Services
         {
             v.ToX = toX;
             v.ToZ = toZ;
+            v.FromX = fromX;
+            v.FromZ = fromZ;
+            v.Departed = tick;
             ServiceVehicles spec = SpecOf(v);
+            if (spec.Flies)
+            {
+                // A helicopter: straight there over everything, never on the roads (issue #221).
+                Stats.Flights++;
+                v.Agent = -1;
+                v.Until = tick + FlightTicks(spec, fromX, fromZ, toX, toZ, v.Leg == ServiceVehicleLeg.Outbound);
+                return;
+            }
+
             int agent = roads?.Drive(spec, emergency, fromX, fromZ, toX, toZ, tick) ?? -1;
             if (agent >= 0 && !m_ByAgent.ContainsKey(agent))
             {
@@ -604,6 +624,19 @@ namespace OpenSkylines.Core.Services
             return (ulong)Math.Ceiling(seconds * SimConstants.TicksPerSecond);
         }
 
+        /// <summary>
+        /// Ticks a flown leg takes (issue #221): the straight line at top speed (at
+        /// least <see cref="MinLegSeconds"/>), plus the vehicles' <see cref="ServiceVehicles.LaunchSeconds"/>
+        /// on the way out (<paramref name="outbound"/>).
+        /// </summary>
+        public static ulong FlightTicks(ServiceVehicles spec, float fromX, float fromZ, float toX, float toZ, bool outbound)
+        {
+            float dx = toX - fromX, dz = toZ - fromZ;
+            float seconds = Math.Max(MinLegSeconds, (float)Math.Sqrt(dx * dx + dz * dz) / Math.Max(1f, spec.SpeedMetresPerSecond));
+            if (outbound) seconds += Math.Max(0, spec.LaunchSeconds);
+            return (ulong)Math.Ceiling(seconds * SimConstants.TicksPerSecond);
+        }
+
         void ExpireAndAssign(ulong tick, IServiceRoads roads)
         {
             var waiting = new List<ServiceJob>();
@@ -620,7 +653,7 @@ namespace OpenSkylines.Core.Services
             m_AssignDue = false;
             foreach (ServiceJob job in waiting)
             {
-                if (!HasFleet(job.Call.Category))
+                if (!HasFleet(job.Call.Category, job.Call.Emergency))
                 {
                     m_Jobs.Remove(job.Id);
                     Stats.NoFleet++;
@@ -644,27 +677,60 @@ namespace OpenSkylines.Core.Services
         }
 
         /// <summary>Whether any building of the category (open or not) is of a type with vehicles: calls of it would not fail at once.</summary>
-        public bool HasFleet(string category)
+        public bool HasFleet(string category) => HasFleet(category, true);
+
+        /// <summary>
+        /// Whether a call of the category could ever be answered: a building of a
+        /// type with vehicles; flying ones (<see cref="ServiceVehicles.Flies"/>) only
+        /// count for <paramref name="emergency"/> calls, the only ones they answer.
+        /// </summary>
+        public bool HasFleet(string category, bool emergency)
         {
             foreach (ServicePoint p in m_Buildings.Values)
             {
                 ServiceType t = m_Registry.Find(p.TypeKey);
-                if (t != null && t.Vehicles != null && t.Vehicles.Count > 0 && t.CategoryId == category) return true;
+                if (t == null || t.Vehicles == null || t.Vehicles.Count <= 0 || t.CategoryId != category) continue;
+                if (emergency || !t.Vehicles.Flies) return true;
             }
 
             return false;
         }
 
+        /// <summary>
+        /// The building that answers a call: the free ground vehicle nearest it
+        /// (straight line from its building, ties by building id); for an
+        /// emergency, a free helicopter instead when its flight
+        /// (<see cref="FlightTicks"/>, fastest first, ties by building id) gets
+        /// there before that vehicle's <see cref="EstimateTicks"/>, or when no
+        /// ground vehicle is free (issue #221).
+        /// </summary>
         bool TryNearest(ServiceJob job, out ServicePoint best, out ServiceType bestType)
         {
             best = default;
             bestType = null;
             float bestD = float.MaxValue;
+            ServicePoint air = default;
+            ServiceType airType = null;
+            ulong airTicks = ulong.MaxValue;
             foreach (ServicePoint p in m_Buildings.Values) // by id: ties go to the lower id
             {
                 ServiceType t = m_Registry.Find(p.TypeKey);
                 if (t?.Vehicles == null || t.CategoryId != job.Call.Category) continue;
                 if (t.Vehicles.FleetAt(p.StaffingBp, p.Open) - Out(p.Id) <= 0) continue;
+                if (t.Vehicles.Flies)
+                {
+                    if (!job.Call.Emergency) continue;
+                    ulong ticks = FlightTicks(t.Vehicles, p.X, p.Z, job.Call.X, job.Call.Z, true);
+                    if (ticks < airTicks)
+                    {
+                        airTicks = ticks;
+                        air = p;
+                        airType = t;
+                    }
+
+                    continue;
+                }
+
                 float dx = p.X - job.Call.X, dz = p.Z - job.Call.Z;
                 float d = dx * dx + dz * dz;
                 if (d < bestD)
@@ -673,6 +739,12 @@ namespace OpenSkylines.Core.Services
                     best = p;
                     bestType = t;
                 }
+            }
+
+            if (airType != null && (bestType == null || airTicks < EstimateTicks(bestType.Vehicles, best.X, best.Z, job.Call.X, job.Call.Z)))
+            {
+                best = air;
+                bestType = airType;
             }
 
             return bestType != null;
@@ -715,8 +787,11 @@ namespace OpenSkylines.Core.Services
 
         // ---------------------------------------------------------------- saved games
 
-        /// <summary>Format of <see cref="Write"/>; 1 is the first, 2 adds rounds (loads, stops, carried jobs; issue #283).</summary>
-        public const int SaveVersion = 2;
+        /// <summary>
+        /// Format of <see cref="Write"/>; 1 is the first, 2 adds rounds (loads, stops, carried jobs; issue #283),
+        /// 3 the legs flown and where and when each vehicle's leg started (helicopters, issue #221).
+        /// </summary>
+        public const int SaveVersion = 3;
 
         /// <summary>Writes the counters, the totals, every job not yet over and every vehicle out, by id. Not the buildings or the handlers.</summary>
         public void Write(BinaryWriter w)
@@ -733,6 +808,7 @@ namespace OpenSkylines.Core.Services
             w.Write(Stats.ResponseTicks);
             w.Write(Stats.Arrivals);
             w.Write(Stats.Chained);
+            w.Write(Stats.Flights);
 
             w.Write(m_Jobs.Count);
             foreach (ServiceJob j in m_Jobs.Values)
@@ -774,6 +850,9 @@ namespace OpenSkylines.Core.Services
                 w.Write(v.Stops);
                 w.Write(v.Carried.Count);
                 foreach (long id in v.Carried) w.Write(id);
+                w.Write(v.FromX);
+                w.Write(v.FromZ);
+                w.Write(v.Departed);
             }
         }
 
@@ -800,6 +879,7 @@ namespace OpenSkylines.Core.Services
                 Arrivals = r.ReadInt32(),
             };
             if (version >= 2) Stats.Chained = r.ReadInt32();
+            if (version >= 3) Stats.Flights = r.ReadInt32();
 
             int jobs = r.ReadInt32();
             for (int i = 0; i < jobs; i++)
@@ -856,6 +936,19 @@ namespace OpenSkylines.Core.Services
                 else
                 {
                     v.Stops = 1;
+                }
+
+                if (version >= 3)
+                {
+                    v.FromX = r.ReadSingle();
+                    v.FromZ = r.ReadSingle();
+                    v.Departed = r.ReadUInt64();
+                }
+                else
+                {
+                    // Older saves had no flying vehicles: only drawing reads these.
+                    v.FromX = v.HomeX;
+                    v.FromZ = v.HomeZ;
                 }
 
                 m_Vehicles[v.Id] = v;

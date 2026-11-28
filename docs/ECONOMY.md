@@ -13,8 +13,8 @@ shops. Outside it, **regions** (the outside world, and neighbouring districts)
 are summed markets: each buys and sells every good at its own price up to a
 daily limit, lends workers who commute in and employs residents who commute
 out. They trade with the city only
-through **external links**: roads (and later rail lines, ports and airports)
-that leave the map.
+through **external links**: roads and rail lines that leave the map, and
+ports' sea lanes and airports' air routes (see "Sea lanes and air routes").
 
 ```mermaid
 flowchart LR
@@ -139,6 +139,49 @@ illness, or not in the trip sample at faster paces, see
 or a directory without trips (the stand-ins, tests), is unchanged. Code:
 `EconomyWorld.ReadShoppingTrips` and `TripShop` (`Core/Economy/TripVenues.cs`).
 
+### Sea lanes and air routes (issue #223)
+
+Beside the roads and railways at the map edge, ports and airports link the
+city to the outside world (region 0 only, never a neighbour). The ports
+(#213) and airports (#219) report themselves as `PortSite`s and
+`AirportSite`s through `ISeaAirSites`, set on the traffic's external
+connections (`RoadExternalConnections.Sites`; `FixedSeaAirSites` stands in
+for tests). Code: `Core/Economy/SeaAirLinks.cs`,
+`Simulation/Traffic/SeaAirConnections.cs`.
+
+- **Sea lanes.** A port is a sea link only when its sea reaches the map
+  edge: on a grid of the map (cells of 32 m up to 400 to a side) whose cells
+  are sea where the fixed water stands at sea level, the lane starts in the
+  first sea cell within 300 m of the quay and goes breadth-first over the sea
+  to the nearest edge cell (`SeaLanes.TryFindExit`). A port on a lake or a
+  bay closed off from the edge has none. The link stands at the port's quay
+  (goods land there); the lane's exit is only shown on the map. Each cargo
+  berth carries 3 000 t a day both ways (`SeaLinkCapacity`), each ferry or
+  cruise berth brings 2 000 passengers a day.
+- **Air routes.** An airport is an air link at its terminal. Its longest
+  runway says what lands there (`AirLinkCapacity`): from 800 m regional
+  turboprops (40 movements a runway a day, 50 seats, 200 kg of cargo each),
+  from 1 800 m narrow-body jets (150, 150 seats, 1 t), from 2 800 m
+  wide-bodies too (300, 200 seats, 3 t); a shorter strip or a heliport is no
+  link. Half the movements land, 80 % full; the terminals may take fewer.
+  Only goods worth 20 or more a kilogram fly.
+- **What they carry.** Freight follows the trade rules above: by sea at
+  0.02 a tonne-kilometre, bulk and containers often go by the port. The goods
+  go by cargo ship between the port and the open sea, wait at the port for a
+  ship and are worked by its cranes (issue #216, see "Cargo ships" in
+  [TRANSIT.md](TRANSIT.md)). The
+  passengers who can come by a port or airport are kept as the link's
+  `CommutersPerDay`, but they are travellers, not in-commuters (no
+  in-commuter comes by sea or air). Hotel guests come by them (see
+  [PEOPLE.md](PEOPLE.md), "People from outside"): with a port or airport,
+  `OutsideVisitors.PickKind` for those who stay adds 7 shares by sea and 33
+  by air to road 70, rail 20 and coach 10, and the party lands at the port or
+  airport nearest its hotel and goes on without a car. Day visitors and fans
+  still come by land.
+- Ids: road links from 0, railways from 2^20, sea links from 2 × 2^20, air
+  links from 3 × 2^20, each in position order. Links are a view of the
+  networks, saved with the economy as before; nothing new is saved.
+
 ### Hauliers (issue #301)
 
 Freight firms are agents too. An industry with a `fleet` in the content (the
@@ -172,6 +215,44 @@ thousand tonne-km (world price 120: the outside road rate of 0.12 a tonne-km).
   each is free, and its jobs, loads, tonne-km and waiting; `IsWaitingForVehicles`
   and `ShipmentsWaitingForVehicles` the shipments not yet collected;
   `HaulsByLocalHauliers` and `HaulsByOutsideHauliers` the totals.
+
+### Oil pipelines (issue #255)
+
+Crude oil and refined fuel can go by pipeline instead of by tanker lorry
+(`Core/Economy/OilPipelines.cs`). A good's `pipeline` in the content says
+which lines carry it: `"crude"` for `crude_oil`, `"products"` for `fuel` (only
+liquids and gases may have one). Natural gas has its own grid (the utilities'
+gas network), not these lines.
+
+- **Laying.** A pipeline is straight segments between map points, of three
+  kinds: crude oil 300 mm (8 000 t a day, about 60 000 barrels), crude oil
+  600 mm (40 000 t a day) and oil products 250 mm (5 000 t a day). A new end
+  within 25 m of an end of a line of the same product joins it; segments
+  sharing ends make a **network**, as wide as its narrowest segment, named by
+  its first segment's id. Crude and products lines never join. The oil
+  companies build and pay for them; the city grants the route
+  (`BuildOilPipelineCommand`, `RemoveOilPipelineCommand`, needing
+  `planning.land_use_plan`; the `pipeline` console command lists, lays and
+  takes out lines).
+- **Who is on it.** Premises within 250 m of a network's end or joint are on
+  it: an oil field, a refinery, a chemical plant, a fuel station. A line is
+  reached at its ends and joints, not along it (there are no taps midway).
+- **Trade inside the city.** When a seller and a buyer of a good are on the
+  same network of its product and it has room today, the good goes through it
+  at the pipeline rate (0.02 a tonne-km, against 0.12 by road) with no lorries
+  (traffic counts it arriving at 8 km/h over the straight line times 1.3, in
+  one part); otherwise by road as before.
+- **Outside connections.** An end within 40 m of the map edge links the
+  network to the outside world: an external link of mode pipeline (ids from
+  2^24: 2^24 + segment id × 2 + end) with the network's capacity, which
+  imports and exports its product only, and only for premises on that
+  network. A network's daily capacity is shared by the trade inside the city
+  and its links: what goes through either is booked on it.
+- **Saved** in its own section, `economy.pipelines` (version 1, Order 173):
+  the segments, the next id, the version (so a loaded economy does not read
+  its links again), what each network moved today and the total carried. A
+  save without it has no pipelines. The links are a view, saved with the
+  economy as before.
 
 ### Neighbouring municipalities (issue #304)
 
@@ -303,8 +384,15 @@ it follows the saved fields.
   [design/FORESTRY.md](design/FORESTRY.md)) works from a yard on
   agricultural premises and fells the mature woods within 2.5 km of it
   (`ForestResources`, the map's `ForestStands`), which are replanted and
-  grow back. Fish are not on the map yet, so fisheries still open only
-  under the cheat.
+  grow back. Fishing fleets (issue #218, see
+  [design/FISHING.md](design/FISHING.md)) work from industrial premises
+  with water deep enough to moor a trawler within 300 m (or a port's berth
+  within 2 km) and catch from the fish stocks within 15 km of it
+  (`FishingResources`, the map's `FishingGrounds`), which grow back by the
+  logistic curve; a ground is not fished below a fifth of what it holds,
+  marine reserves not at all, and gales keep the boats in
+  (`WeatherSeaWorkPermille`). Fish processing plants make food from the
+  catch.
   With `Resources` null (the stand-in) nothing runs out.
   **The unlimited-resources cheat** (`Cheats.UnlimitedResources`, decided
   27 November 2026) covers natural resources only: every site reaches
@@ -498,7 +586,12 @@ from:
   one more for each 2 m of height and each 2 m of the side of the footprint,
   half as much again for a real building (one with a real name), up to 250;
   free, seen from outside 08:00 to 20:00, an hour's visit, a visitor a day
-  for each 2 m² of footprint (at least 300).
+  for each 2 m² of footprint (at least 300);
+- balloon fields (45 points) and airship masts (90), by number
+  (`AttractionSource.AirTour`, issue #222): open air, as many visitors a day
+  as their flights take; the ticket is sold when the flight goes up, and a
+  grounded flight sends its tourists home (docs/TRANSIT.md, "Balloons and
+  airships").
 
 The attractions' points together bring more leisure guests: at the start
 of each day, before the economy's morning, `TourismSystem` sets
@@ -592,6 +685,103 @@ and the attractions built.
 Not yet: festivals of the ruleset or of the city (a town's own feast day,
 carnival); the season does not change what tourists do in town (only how
 many come), nor day visitors from the neighbours.
+
+## Cruise ships
+
+Issue #217 (`Core/People/CruiseCalls.cs`, `Core/People/CruiseFleet.cs`,
+`Simulation/People/TourismSystem.cs`, `Simulation/People/CruiseShipSystem.cs`).
+Cruise ships bring tourists for a day.
+
+**Where they berth** (`ICruiseBerths`), tried in this order:
+
+- **Cruise terminals**: open, staffed service buildings whose type has a
+  `cruise` table (`CruiseBerthSpec`, `ServiceContentReader`):
+
+  ```lua
+  cruise = { berths = 2, length = 340, depth = 10.5, fee = 8 }   -- ships at once; longest ship, m; water at the quay, m; euros a passenger
+  ```
+
+  A ship takes the shortest free berth it fits: no longer than it, its
+  draught and a metre under the keel within its depth (`TerminalCruiseBerths`).
+- **Port facilities** (#213, `PortSession`): lines whose facilities handle
+  `cruise` (the base game's `ferry-terminal` does). A ship is placed by
+  `PortFacilities.FindBerth` (the fewest free berths in a row long enough,
+  each deep enough at low tide for its draught) and booked from the start
+  of the day until it sails, so ferries and freighters keep off it
+  (`PortCruiseBerths`, 8 euros a passenger). If the day is drawn again (a game
+  loaded at midnight), its ships let go of their berths first, so the day
+  comes out the same.
+
+With a water network (#214) a ship also needs **a way in**: a node it
+floats at within 1.5 km of the berth and a route there from one of the
+three edge nodes nearest it that fits its draught, beam and height under
+the bridges, movable ones opening (`CruiseFleet.CanReach`). A city behind a
+low fixed bridge only gets the small ships.
+
+**How many call.** At the start of each day (`TourismSystem.PlanDay`,
+before the tourists' days are planned) the expected ships are 0.15 a day
+(about one a week) plus 0.6 for each 1000 thousandths of the attractions'
+draw (`AttractionSpec.DrawPermille`: some 1 500 points of sights, 0.75 a
+day, about 270 a year), times the **cruise season**: the climate's swing in
+full, as for a city of beaches (`TourismSeason.ClimatePermille` with all
+beaches, between 150 and 2500 thousandths; six months on south of the
+equator). The whole part calls, the fraction calls with that chance; at most
+40 a day. Each is drawn from the world's fleet by its share:
+
+| Class | Length | Beam | Draught | Air draught | Passengers | Share |
+| --- | --- | --- | --- | --- | --- | --- |
+| Expedition | 110 m | 18 m | 5.0 m | 30 m | 200 | 6 % |
+| Small | 180 m | 25 m | 6.2 m | 40 m | 700 | 16 % |
+| Mid-sized | 240 m | 32 m | 7.5 m | 52 m | 1 800 | 28 % |
+| Large (`cruise-ship`) | 290 m | 36 m | 8.5 m | 60 m | 3 000 | 34 % |
+| Giant | 360 m | 47 m | 9.3 m | 72 m | 5 500 | 16 % |
+
+A ship with no berth it fits, or no way in, goes elsewhere: it counts as
+turned away (a longer, deeper quay brings the big ones). One that calls is
+alongside from 07:00 to 08:30 for nine or ten hours (all aboard by 19:00 at
+the latest; it sails half an hour after all aboard), with 90 to 105 % of its
+passengers aboard; 70 to 85 % of them go ashore in fine weather, down to
+half of that in the rain (the weather's leisure share). The city charges the
+**fee** for every passenger aboard: budget line `fee:cruise-passengers`
+(current revenue, as the other fees).
+
+**A day ashore** (`CruiseCalls.Parties`, `Tourism.PlanDays`): the passengers
+ashore go in parties of one to four (mostly couples), off the ship 30 to 90
+minutes after it is alongside, with person ids of their own
+(`OutsideVisitors.CruiseId`, `IsCruisePassenger`). They are planned after the
+hotel guests (who have first pick of the sights' room for the day): a sight
+(or the shops), lunch nearby, a second sight or the shops, and back aboard;
+nothing that would get them back after all aboard (a visit's travel back is
+counted before it is chosen). Their trips are ordinary trips without a car
+from and to the terminal (`TouristStopKind.Ship`; back aboard is a trip
+`Home`), sampled at faster paces like the hotel guests'; their tickets are
+the attractions' as anyone's. `OutsideVisitorDay` counts the ships and
+parties.
+
+**On the water** (`CruiseFleet`, run once a second by `CruiseShipSystem`):
+each call is a boat of its class (`CruiseFleet.BoatTypeOf`; the large class
+is the boats' own `cruise-ship`, the others are added as boat types) under
+the owner `cruise`, tagged with the call's vessel id: it comes in from the
+nearest edge node it can up to two hours before it is due (not if more than
+an hour late), lies at its berth, sails out to the edge when its passengers
+are aboard, and leaves the game there. A ship lying at a berth with no call
+today sails. The boats are only drawn: the passengers' day does not wait for
+them (at fast paces a ship may not reach its berth in time).
+
+The calls are kept in the tourism log (`TourismLog.Cruise`, `CruiseLog`,
+version 3): totals (calls, passengers, ashore, turned away, fees), the last
+day's calls (vessel, terminal or facility, berth, class, passengers, ashore,
+times, fee, where they land and where the ship lies) and the last day's
+cruise parties, out and visits. Draws are keyed by seed and day, so the same
+city, season and weather give the same ships.
+
+Not yet: no panel shows the calls (the log has them); turnaround calls
+(passengers starting or ending a cruise here, staying in hotels and coming by
+air or rail) and shore excursions by coach beyond the map; passengers' meals
+and shopping are trips only, not sales (as the hotel guests'); a ruleset's
+own cruise passenger tax (Lisbon's, Venice's) and the port's fee as a player
+setting; the base game has no cruise terminal service building (the
+`ferry-terminal` port facility takes cruise ships).
 
 ## Labour
 
@@ -858,6 +1048,7 @@ economy uses until the real systems plug in through
 | `IFreightCarrier`: `Dispatch(shipment)`, `CollectDelivered(now, ids)` | Traffic | `DirectFreight`: arrival after the trip time at typical speeds plus 30 minutes of loading |
 | `ITravelTimes`: commute seconds between two points | Traffic, pathfinding: `TrafficTravelTimes`, the better of driving at the expected congestion and public transport (issue #179) | `StraightLineTravel`: 30 km/h door to door plus 5 minutes |
 | `IExternalConnections`: links out of the map, with mode, region and capacity | Networks | `RoadExternalConnections` (traffic): every road within 40 m of the map edge leads to the outside world, carrying freight and in-commuters by its class and lanes (`RoadLinkCapacity`, see [design/TRAFFIC.md](design/TRAFFIC.md) "Roads at the map edge"); a full link is passed over for the next one, and what none can take waits for another day |
+| `IPipelines`: the oil pipeline network premises are on for a good, its room today, its links at the map edge (issue #255, see "Oil pipelines") | The city's `OilPipelines` (`OilPipelineSession`, set by `EconomySystem`) | none (null): nothing goes by pipeline |
 | `ISiteServices`: power, water and broadband at a site now | Utilities (`FirmSiteServices`, from each building's `UtilityService` after the last solve; a building off the water mains uses its own well) | `AllServices`: everything everywhere |
 | `IUtilityBilling`: a month's utility bill for a household or a site, with the lines the city collects | Utilities (`UtilityBilling`, from each building's `UtilityService.Meter` after the last solve) | `NoUtilityBills`: nobody is billed |
 | `IFiscalRules` | Rules | `RulesetFiscalRules` over the ruleset and its fiscal profile; `FixedFiscalRules` in tests |
@@ -982,6 +1173,19 @@ loops to Burst jobs is the path if cities of hundreds of thousands need it.
 
 ## Not yet
 
+- Oil pipelines (#255): laid from the console only (no drawing tool yet) and
+  not drawn on the map; segments are straight and join only at their ends;
+  the oil companies' investment and the pipeline operator's tariff are not
+  modelled beyond the freight rate the shippers pay (it leaves the city);
+  a route does not yet go through politics as a contested project, and a
+  network's capacity is its narrowest segment's, with no pumping stations,
+  storage tanks or flow solved along it.
+- Sea lanes and air routes (#223): sea freight is charged at the sea rate
+  over the straight line from the port to the buyer, though the in-map leg
+  goes by road; ferries carry no in-commuters; the sea-lane search uses a
+  coarse grid and ignores bridges' clearance and depth (the boats' waterways,
+  #214, check those for the ships themselves); an airport's routes do not yet
+  depend on the airlines or destinations it has.
 - Commuting out: out-commuters use no road capacity at the edge (in-commuters
   fill the morning peak inward, they go the other way); a city post is filled
   by an in-commuter before a resident working outside is called back, which

@@ -123,7 +123,7 @@ namespace OpenSkylines.Core.Roads.Bridges
     public sealed class BridgeUpkeep
     {
         /// <summary>Yearly upkeep of a new bridge, cents per square metre of deck, by <see cref="BridgeType"/> (about 0.8 % of building it).</summary>
-        public long[] UpkeepPerSquareMetreYearCents = { 2_000, 3_000, 4_500, 6_000, 8_000 };
+        public long[] UpkeepPerSquareMetreYearCents = { 2_000, 3_000, 4_500, 6_000, 8_000, 12_000, 10_000, 12_000 }; // movable spans: their machinery too (#39)
 
         /// <summary>Upkeep grows with age, to this many times the new bridge's at <see cref="AgeingYears"/> and after.</summary>
         public double OldUpkeepFactor = 2.0;

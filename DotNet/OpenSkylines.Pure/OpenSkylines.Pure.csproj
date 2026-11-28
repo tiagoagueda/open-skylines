@@ -78,6 +78,8 @@
     <Compile Include="$(OsDir)Core\People\OutsideVisitors.cs" />
     <Compile Include="$(OsDir)Core\People\Tourism.cs" />
     <Compile Include="$(OsDir)Core\People\TourismSeason.cs" />
+    <Compile Include="$(OsDir)Core\People\CruiseCalls.cs" />
+    <Compile Include="$(OsDir)Core\People\CruiseFleet.cs" />
     <Compile Include="$(OsDir)Core\Traffic\TrafficFlowMap.cs" />
     <Compile Include="$(OsDir)Core\Traffic\GridlockLog.cs" />
     <Compile Include="$(OsDir)Core\Traffic\BeforeAfter.cs" />
@@ -103,6 +105,7 @@
     <Compile Include="$(OsDir)Core\Terrain\TerrainDetail.cs" />
     <Compile Include="$(OsDir)Core\Terrain\TerrainDetailLevels.cs" />
     <Compile Include="$(OsDir)Core\Terrain\PlayWater.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Waterworks.cs" />
     <Compile Include="$(OsDir)Core\Terrain\RiverFlow.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Dams.cs" />
     <Compile Include="$(OsDir)Core\Terrain\DamSafety.cs" />
@@ -117,9 +120,12 @@
     <Compile Include="$(OsDir)Core\Terrain\Layers\HeatIsland.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\ProtectedKinds.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\GroundContamination.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Layers\HeightLimits.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\SoilFertility.cs" />
     <Compile Include="$(OsDir)Core\Farming\**\*.cs" />
     <Compile Include="$(OsDir)Core\Forestry\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Fishing\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Shipping\**\*.cs" />
     <Compile Include="$(OsDir)Core\People\Census.cs" />
     <Compile Include="$(OsDir)Core\Underground\**\*.cs" />
     <Compile Include="$(OsDir)Core\Geology\**\*.cs" />

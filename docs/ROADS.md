@@ -372,6 +372,77 @@ The road tool's preview draws the same structures.
 
 Rulesets can change all of it in a `bridges` table (see [RULESETS.md](RULESETS.md)).
 
+### Movable bridges
+
+Bridges that open for boats (#39), as along the Chicago River. Three more
+types the bridge tool builds (`BridgeStyle` and `BridgeType` `Bascule`,
+`Swing`, `VerticalLift`, after the fixed ones so older saves keep their
+numbers; B key, `road bridge bascule|swing|lift`):
+
+- **Bascule:** two leaves meeting in the middle, tipping up on counterweights;
+  up to 100 m (main span 60 m), EUR 12,000 a square metre.
+- **Swing:** the span turns on its pier to lie along the channel; up to 160 m,
+  EUR 10,000.
+- **Vertical lift:** the span rises level between two towers, 40 m
+  (`LiftRise`); up to 170 m, EUR 13,000. Its towers are drawn with the road.
+
+Each movable span also costs its machinery (EUR 4 million,
+`MovableMachineryCost`) and more upkeep (EUR 100 to 120 a square metre a
+year). The designer (`BridgeDesigner.OpenForBoats`) lowers the navigation
+channel's headroom to the **closed clearance**, 4 m over still water
+(`MovableClosedClearance`), since taller boats ask it to open; the span over
+the widest channel is the movable one (without a channel, the longest), and
+the rest are the cheapest fixed spans. A channel too wide for the type is
+refused (`StyleCannotSpan`). Open, a bascule or a swing leaves the sky clear;
+a lift, its rise (`BridgeRules.OpenClearance`). OpenStreetMap's
+`bridge=movable` with `bridge:movable=bascule|swing|lift` builds the street
+as one (`OsmStreetTags.MovableOf`); movable bridges of other kinds are taken
+as bascules.
+
+**Openings** (`Core/Roads/Bridges/MovableBridges.cs`, plain .NET, tested
+without Unity). `MovableBridgeSystem` finds the movable spans on the map
+(roads built with them, and placed structure assets with a `[movable]` table
+such as Tower Bridge; see [ASSETS.md](ASSETS.md)) and runs each once a
+simulated second: shut, it carries traffic and boats that fit under it pass;
+when a boat that does not fit asks (or the console opens it), it lowers its
+barriers and flashes its lights (60 s, Tower Bridge 120 s), waits until
+nobody is on the span, opens (90 s; a lift 120 s), stays open while the boats
+pass, and shuts. Road and rail traffic and people on foot wait at the
+barriers: the lanes on the movable span are barred (`TrafficSim.SetLaneBarred`,
+the same `WaitReason.Barrier` as at level crossings), and those already on
+it drive off. Each bridge counts its openings, the time the road was shut,
+the boats through and the time they waited, and the traffic held
+(vehicle-seconds and the longest queue at its barriers).
+
+**Opening rules** (`OpeningRules`, per bridge, the traffic office's
+`roads.traffic`: `SetMovableBridgeRulesCommand`, `OpenMovableBridgeCommand`,
+the `movable` console command): on request or only at the times of a
+timetable (each opening may start up to 15 minutes after its time); bans in
+which no opening starts (`rushhour`: 7:30 to 9:30 and 16:30 to 18:30); at
+least 5 minutes shut between openings so the queues clear; at most 15
+minutes open (boats still waiting wait for the next); a train or an
+emergency vehicle waiting at the barriers or on the span holds an opening
+back, up to 5 minutes.
+
+**The boats' hook** (#214): `MovableBridgeSession.OnPath(x0, z0, x1, z1)`
+gives the movable bridges a straight stretch of a boat's course passes under,
+nearest first; `MovableBridgeSession.RequestPassage(bridge, boat, airDraft)`
+answers `Clear` (go), `Wait` (keep clear; it opens when its rules allow, ask
+again while waiting) or `TooTall` (it never fits, or there is no such bridge);
+`BoatPassed(bridge, boat)` once through, so it may shut. A request not renewed
+for ten minutes lapses.
+
+Drawn (`MovableBridgePresenter`): the barriers at both ends with their red
+lights, and on a road the moving span itself (leaves tipping up from their
+hinges, a swing span turning, a lift span rising). Saved by
+`roads.movable-bridges` (version 1, see [SAVES.md](SAVES.md)).
+
+**Not yet:** the road's own deck under a raised road-built leaf is still drawn
+(the moving slab is drawn over it); the bridge tool's panel shows no opening
+rules (the console sets them); trains and emergency vehicles coming but not
+yet at the barriers do not hold an opening back; retractable, pontoon,
+tilting and rolling bridges.
+
 ### Building under bridges
 
 One rule (issue #35, `OverheadClearance` in Core/Roads/Bridges, plain .NET)

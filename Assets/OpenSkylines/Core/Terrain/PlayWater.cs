@@ -217,6 +217,9 @@ namespace OpenSkylines.Core.Terrain
 
         readonly Func<int, int, float> m_Ground;
         readonly Dictionary<long, Tile> m_Tiles = new Dictionary<long, Tile>();
+
+        // Crests of walls, levees and quays (issue #38): water crosses such a sample only above its crest.
+        readonly Dictionary<long, float> m_Crests = new Dictionary<long, float>();
         readonly List<WaterBody> m_Bodies = new List<WaterBody>();
         int m_NextId = 1;
 
@@ -431,6 +434,69 @@ namespace OpenSkylines.Core.Terrain
             if (m_Bodies.Count == 0) return;
             int i0 = (int)Math.Floor((minX - OriginX) / CellSize) - 1, i1 = (int)Math.Ceiling((maxX - OriginX) / CellSize) + 1;
             int j0 = (int)Math.Floor((minZ - OriginZ) / CellSize) - 1, j1 = (int)Math.Ceiling((maxZ - OriginZ) / CellSize) + 1;
+            RebuildMeeting(i0, j0, i1, j1);
+        }
+
+        /// <summary>Crests held now (samples with a wall, levee or quay).</summary>
+        public int CrestCount => m_Crests.Count;
+
+        /// <summary>The crest of a wall, levee or quay at sample (i, j), metres; NaN where there is none.</summary>
+        public float CrestAt(int i, int j) => m_Crests.TryGetValue(CellKey(i, j), out float c) ? c : float.NaN;
+
+        /// <summary>
+        /// The crests of the walls, levees and quays (issue #38), replacing
+        /// those held before: at such a sample water stands as if the ground
+        /// were at least at the crest, so it crosses only above it (the
+        /// overtopping depth is the level less the crest). Bodies whose extent
+        /// meets a sample that changed are worked out again. Not cleared by
+        /// <see cref="Clear"/>: the crests belong to the structures, saved with them.
+        /// </summary>
+        public void SetCrests(IEnumerable<(int i, int j, float crest)> crests)
+        {
+            var next = new Dictionary<long, float>();
+            if (crests != null)
+            {
+                foreach ((int i, int j, float crest) in crests)
+                {
+                    if (i < 0 || j < 0 || i >= SamplesX || j >= SamplesZ || float.IsNaN(crest)) continue;
+                    long key = CellKey(i, j);
+                    if (!next.TryGetValue(key, out float had) || crest > had) next[key] = crest;
+                }
+            }
+
+            int i0 = int.MaxValue, j0 = int.MaxValue, i1 = int.MinValue, j1 = int.MinValue;
+            void Grow(long key)
+            {
+                int i = (int)(uint)key, j = (int)(key >> 32);
+                i0 = Math.Min(i0, i);
+                j0 = Math.Min(j0, j);
+                i1 = Math.Max(i1, i);
+                j1 = Math.Max(j1, j);
+            }
+
+            foreach (KeyValuePair<long, float> kv in m_Crests)
+            {
+                if (!next.TryGetValue(kv.Key, out float now) || now != kv.Value) Grow(kv.Key);
+            }
+
+            foreach (KeyValuePair<long, float> kv in next)
+            {
+                if (!m_Crests.TryGetValue(kv.Key, out float was) || was != kv.Value) Grow(kv.Key);
+            }
+
+            if (i0 == int.MaxValue) return;
+            m_Crests.Clear();
+            foreach (KeyValuePair<long, float> kv in next) m_Crests.Add(kv.Key, kv.Value);
+            Revision++;
+            RebuildMeeting(i0 - 1, j0 - 1, i1 + 1, j1 + 1);
+        }
+
+        static long CellKey(int i, int j) => ((long)j << 32) | (uint)i;
+
+        /// <summary>Works out again the bodies whose extent meets samples i0..i1, j0..j1 (and those after them that meet those).</summary>
+        void RebuildMeeting(int i0, int j0, int i1, int j1)
+        {
+            if (m_Bodies.Count == 0) return;
             var hit = new List<WaterBody>();
             foreach (WaterBody b in m_Bodies)
             {
@@ -448,7 +514,7 @@ namespace OpenSkylines.Core.Terrain
             }
         }
 
-        /// <summary>No bodies (a new game, or a save without play-time water).</summary>
+        /// <summary>No bodies (a new game, or a save without play-time water). The crests stay (<see cref="SetCrests"/>).</summary>
         public void Clear()
         {
             var was = new List<WaterBody>(m_Bodies);
@@ -630,7 +696,11 @@ namespace OpenSkylines.Core.Terrain
                 float g = ground[k];
                 if (float.IsNaN(g))
                 {
-                    g = m_Ground(body.MinI + k % w, body.MinJ + k / w);
+                    int gi = body.MinI + k % w, gj = body.MinJ + k / w;
+                    g = m_Ground(gi, gj);
+
+                    // A wall's crest stands for the ground there: water crosses it only above the crest.
+                    if (m_Crests.Count > 0 && m_Crests.TryGetValue(CellKey(gi, gj), out float crest) && crest > g) g = crest;
                     ground[k] = g;
                 }
 

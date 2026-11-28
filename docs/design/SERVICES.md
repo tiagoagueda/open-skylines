@@ -560,6 +560,73 @@ or the vehicles beyond the traffic's drawing; vehicles ahead don't pull
 aside for an emergency vehicle on the lane (#157 did pre-emption, giving
 way at junctions and going through red).
 
+## Helicopters and heliports (#221)
+
+A service type whose `vehicles` has `flies = true` keeps helicopters: its
+buildings are heliports, and its vehicles fly instead of driving. Code:
+`ServiceVehicles.Flies` and `LaunchSeconds`, `ServiceDispatcher`
+(`FlightTicks`, the choice in `TryNearest`), `Core/Services/ServiceFlight.cs`
+(the pose, pure) and `Presentation/Traffic/ServiceFlightPresenter.cs`.
+Tests: `Tests/EditMode/HeliportTests.cs`.
+
+```lua
+vehicles = { count = 1, kind = "aircraft", length = 13.7, speed = 250,   -- up to 400 km/h when flying
+             flies = true, launch_time = 180,                           -- seconds from the call to take-off
+             service_time = 600, asset = "core.europe-vehicles/helicopter" },
+```
+
+- **Emergencies only.** A helicopter answers only calls with
+  `Emergency`; a category whose only fleet flies has no fleet for the
+  others (`HasFleet(category, emergency)`: they fail with `NoFleet`). It
+  makes no rounds (`stops` must be 1) and police air support never
+  patrols (`PoliceDepartment.PlanPatrols` skips flying types).
+- **Who goes.** For an emergency the dispatcher finds the nearest free
+  ground vehicle as before, and the free helicopter that would get there
+  first (its flight time, ties by building id). The helicopter goes when
+  its flight beats the ground vehicle's estimate (1.3 times the straight
+  line at its top speed) or when no ground vehicle is free. With the base
+  game's numbers (an ambulance at 110 km/h, a helicopter at 250 km/h with
+  3 minutes to launch) that is calls more than about 6 km from the
+  nearest free ambulance when the heliport stands beside its hospital,
+  and any emergency while all of them are out.
+- **Flights.** A leg flown is never on the roads: it takes the straight
+  line at top speed (at least 5 s), plus `launch_time` on the way out
+  (`ServiceDispatcher.FlightTicks`); `Stats.Flights` counts them. On site it
+  works the call's service time like any vehicle, then flies home.
+- **Drawn** by `ServiceFlightPresenter`: on its heliport's pad while the
+  crew launches, then along a `FlightPath` (#220's flying model, heights
+  above the ground): straight up 25 m, climbing over 750 m to 150 m,
+  straight across, down the same way and onto the ground; landed at the
+  call while on site (`ServiceFlight.TryPose`). The model is the type's
+  vehicle asset, else any air vehicle of its kind.
+- **Saved** in `services.dispatch` (version 3 adds the legs flown and
+  where and when each vehicle's leg started; older saves read with the leg
+  starting at the vehicle's building).
+
+The base game (`core.europe-services`) has two heliports, both on the
+ground heliport models of `europe_services.py` (a 22 m raised pad with
+its H, a hangar, a crew building, a fuel tank, a windsock):
+
+| Type | Category | Model | Staff | Helicopters | Launch | Upkeep a month | Build |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `health.air-ambulance` Air ambulance heliport | `hospitals` | `core.europe-services/heliport` | 24 | 1 | 3 min | 210 000 | 10 000 000 |
+| `police.air-support` Police air support base | `police` | `core.europe-services/police-heliport` | 18 | 1 | 5 min | 180 000 | 9 000 000 |
+
+Both serve no homes themselves (capacity 0, no effects); they are built
+from the services menu under their category, by whoever the ruleset lets
+build hospitals or police. The air ambulance's patients are flown to the
+hospital with most beds free (`HealthCare.PickHospital`: the heliport has
+none); its response time counts like an ambulance's.
+
+**Not yet:** helicopters on the hospital and police headquarters roofs
+(their models have pads, but a type keeps one kind of vehicle: a second
+fleet per type would do it); the flight goes straight home from the call,
+not by the hospital; no firefighting helicopters (water bombing for the
+wildfires of M9); no night or weather limits; their noise is not on the
+noise layer; no civil heliport with passenger or sightseeing flights
+(balloons and airships are #222's); no inspector line for a heliport's
+helicopter.
+
 ## Police: stations, patrols and calls (#285)
 
 `core.europe-services` declares the police in `services/police.lua`: one
@@ -627,7 +694,8 @@ Tests: `PoliceTests` (pure), `PoliceServiceContentTests` (Unity).
 
 **Not yet:** a police panel (calls, response time, arrests) and an
 inspector line for a station's cars; the presence layer's map mode; the dispatcher still picks the car by its building, not
-where a patrolling car is; helicopters and specialised units.
+where a patrolling car is; specialised units. Police helicopters: see
+"Helicopters and heliports" above (#221).
 
 ## Sports venues and events (#295)
 
@@ -1189,7 +1257,8 @@ corridors, deaths).
 **Saved** in `services.health` (docs/SAVES.md). **Not yet:** no UI for
 the calls, the beds or the month's numbers (the service building inspector
 shows the hospital's catchment load, not its beds); no ambulance stations
-apart from hospitals (no model); health centres have no waiting lists
+apart from hospitals (no model; the air ambulance heliport, #221, is the
+one other base); health centres have no waiting lists
 (their capacity refuses whole homes, as every service); the homeless have
 no emergencies; the floors are constants; outcomes do not yet raise
 health above the person's level (treatment restores, it does not cure
@@ -1317,6 +1386,7 @@ heat-related illness beyond #289's emergencies.
 | #283 garbage | Done: "Garbage" above, and rounds in "Service vehicles" |
 | #284 waste facilities | Done: "Waste facilities" above. Another sink goes in `WasteCollectionSystem.Of(world).Sinks` (after `WasteFacilities`, or before it to take loads first); a new facility kind is a `WasteFacilityKind` and its routing in `WasteFacilities.Accept` |
 | #157 signal pre-emption | Done: reads `ServiceDispatcher.IsEmergency(agent)`; docs/design/TRAFFIC.md "Junctions" |
+| #221 heliports and helicopters | Done: "Helicopters and heliports" above. Any service flies its vehicles with `flies = true`; the air ambulance and police air support use it |
 | #290 disease | Done: "Disease" above. The epidemic disaster (#M9) seeds its own `Pathogen` with `Epidemics.Seed` or `SeedOutbreakCommand` |
 | #282 permissions | Done: `services.build`, `services.level`, `state.services` by owner (`ServiceOwnership`); levels per category (`ServiceLevels`). A per-category permission (`services.build.health`) would go in `ServiceOwnership.BuildPermission` |
 | #295 sports venues and events | Done: "Sports venues and events" above. A venue type lists `events`; `SportsEventSystem` adds their crowds to the day's trips. Left: visitors from outside as traffic, fixtures and prices set by the player, a pool model |

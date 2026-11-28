@@ -51,7 +51,8 @@ namespace OpenSkylines.Tests
                     // A train: its end cars (two, or a locomotive) and the rest between, of their own model or the same.
                     string middle = t.MiddleAssetId ?? t.AssetId;
                     Assert.That(assets.ContainsKey(middle), Is.True, $"{t.Id}: no model {middle}");
-                    int ends = System.Math.Min(t.EndCars, t.Cars);
+                    // Coupled units (#209) have their end cars at each unit's ends.
+                    int ends = System.Math.Min(t.EndCars, t.CarsPerUnit) * t.Units;
                     Assert.That(t.Capacity, Is.EqualTo(ends * assets[t.AssetId].Passengers + (t.Cars - ends) * assets[middle].Passengers), $"{t.Id} capacity of its cars");
                     continue;
                 }

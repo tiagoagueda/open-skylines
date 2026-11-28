@@ -24,7 +24,8 @@ accessibility (#117), wellbeing (#126), natural resources (#121:
 `resource-extracted-<kind>`, `resource-survey-<kind>` and
 `resource-uncertainty-<kind>`, saved, 32 m cells, over amounts derived
 from the geology; see GEOLOGY.md "Resource amounts"), crime (#287: `crime`, saved,
-32 m cells, an index 0 to 100), sewage in rivers and the sea
+32 m cells, an index 0 to 100), height limits (#119: `height-limits`, derived from
+saved surfaces, 32 m cells, world Y of the lowest limit), sewage in rivers and the sea
 (#114: `water-pollution`, saved, moved cell to cell down rivers by its owner
 with `HasTile` and `Get`/`Set`; see NETWORKS.md).
 
@@ -582,6 +583,12 @@ also rebuilds them, from the same averages, when the roads change and after
 a load. It runs before the people (`PeopleSystemGroup`), so households read
 the current layers.
 
+Planes (#220) are heard too: at each build the noise of every runway's
+take-offs and landings as of then (`AirTraffic.FoldNoise`, saved with the
+flights) becomes noise lines along the take-off run and climb and the final
+approach and landing run, up to 600 m above the runway
+(`AirTraffic.NoiseLines`; see "Flights" in [AVIATION.md](../AVIATION.md)).
+
 Effects: each household's quality of life loses one point a decibel over 50
 dB(A) at its home, at most 25 (`HouseholdMonthSystem`), which lowers its
 satisfaction and makes leaving likelier.
@@ -599,8 +606,9 @@ would not show).
 Not yet: buildings do not shield or reflect (only the flat excess
 attenuation stands for them);
 the speed is the limit, not what the traffic manages (a jam is as loud as
-free flow); no day, evening and night weighting (Lden); aircraft, industry,
-construction and stadiums make no noise yet; politics' voters do not read
+free flow); no day, evening and night weighting (Lden); industry,
+construction and stadiums make no noise yet (aircraft do, within the 500 m
+reach of every line); politics' voters do not read
 it yet (no real voter directory exists; `NoiseBp` is ready). The rebuild
 runs on the main thread and visits every cell within each line's reach;
 a big city may want it in a job (see below). The logarithms and arctangents
@@ -901,6 +909,81 @@ Not yet: transit and car access (only walkability counts); the hours of
 sunlight, views and flood risk; wellbeing per person (age, health, a job)
 rather than per place; statistics history of the city's mean; and the
 whole-map rebuild runs on the main thread.
+
+## Height limits (#119)
+
+Airport cones and protected views limit how tall anything new may be.
+Code: `Core/Terrain/Layers/HeightLimits.cs` (`HeightLimitSet`, on every map as
+`TerrainMap.HeightLimits`); saved in `core.height-limits`.
+
+What is stored is the **surfaces**, not cells: each runway's obstacle
+limitation surfaces (`RunwayLimit`) and each protected view
+(`ProtectedView`). The number layer `height-limits` (32 m cells, derived)
+is worked out from them whenever one changes: each cell holds the world Y
+of the lowest surface over its centre, `HeightLimits.NoLimit` (100 km)
+where none reaches. Rules read the surfaces themselves, exactly
+(`LimitAt`, `LowestOver` over a footprint, read at its corners and every
+4 m), so a cell's blending never lets a building through.
+
+**Airport cones** follow ICAO Annex 14 (Table 4-1, rounded) by aerodrome
+class (`AerodromeClass`: `Airfield` code 2 non-instrument, `Regional` code 3
+non-precision, `International` code 4 precision), heights above the
+aerodrome's elevation:
+
+| Surface | Airfield | Regional | International |
+| --- | --- | --- | --- |
+| Strip (nothing above the runway) | 40 m each side, 60 m past the ends | 140 m, 60 m | 140 m, 60 m |
+| Inner horizontal | 45 m, out to 2.5 km | 45 m, 4 km | 45 m, 4 km |
+| Conical | 5 %, to 55 m above it | 5 %, 75 m | 5 %, 100 m |
+| Approach (from the strip's end) | 40 m half edge, 10 % a side, 4 % for 2.5 km | 140 m, 15 %, 3.33 % for 3 km then 2.5 % to 150 m, 15 km | 150 m, 15 %, 2 % for 3 km then 2.5 % to 150 m, 15 km |
+| Transitional (up to the inner horizontal) | 20 % | 14.3 % | 14.3 % |
+
+The limit at a point is the lowest surface there; where none reaches,
+there is none. **The hook for airports (#219):** an airport sets its
+runways' cones with `MapSession.Current.HeightLimits.SetRunway(airportId,
+runway, class, elevation, x0, z0, x1, z1)` (the runway's thresholds) or all
+at once with `SetAirport(airportId, class, elevation, runways)`, and lifts
+them with `RemoveAirport(airportId)` when it closes or is demolished. They
+are saved here, so an airport need not set them again on loading (doing so
+is harmless: the same runway replaces itself).
+
+**Protected views**, like London's protected vistas, keep a landmark in
+sight from a viewpoint: inside a corridor from the viewpoint (5 m each
+side) widening to the landmark (its half width), nothing may rise above the
+straight sight line from the viewer's eyes (1.6 m above the viewpoint's
+ground) to the landmark's ground plus the height of the part that must stay
+seen. Only the foreground is limited. Declared with `ProtectViewCommand`,
+lifted with `RemoveProtectedViewCommand` (both `planning.land_use_plan`),
+and from the console with `heightlimit view` and `heightlimit unview`.
+
+**What respects them:**
+
+- Growing buildings (`BuildingPlacement.Place`: growth, `PlaceBuildingCommand`
+  and redevelopment): the zone's height limit drops to the room left under
+  the lowest limit over the plot from its highest ground, as under a bridge
+  deck (nothing grows with under 3 m), and the building as shaped is
+  checked again on its graded ground.
+- Everything placed through `OverheadStructures.BuildingRefusal`: placed
+  assets (props, buildings; real landmarks stand where they stand),
+  transport facilities, utility works and the service tool, refused with
+  "Above the airport's height limit: 12 m too tall." or "It would block a
+  protected view: 4 m too tall."
+- What stands already stays, as with a new zoning limit; redeveloping it
+  must fit.
+
+The map mode (`HeightLimitOverlay`, "Height limits") shows the room left
+above the ground, from deep red (nothing may rise) to pale blue, clear
+where the limit is 150 m or more above the ground or there is none. It
+draws a second derived layer, `height-limit-room` (`RoomLayer`: 150 m less
+the room left, worked out only on the tiles that hold a limit and again
+when the limits or the ground change).
+
+Not yet: the public service command itself (the service tool refuses, but
+`PlaceServiceBuildingCommand` does not know the model's height), roads,
+bridges and pylons, wind turbines; a tool to draw protected views on the
+map (the console does it now); views and limits shipped with a map or a
+scenario; background areas behind a landmark; the horizontal surfaces of
+heliports and the outer horizontal surface.
 
 ## Not done yet
 

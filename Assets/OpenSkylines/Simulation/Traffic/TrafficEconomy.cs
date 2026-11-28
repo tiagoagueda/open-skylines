@@ -9,6 +9,9 @@ using Consignment = OpenSkylines.Core.Transit.Consignment;
 using FreightRoute = OpenSkylines.Core.Transit.FreightRoute;
 using FreightUnloaded = OpenSkylines.Core.Transit.FreightUnloaded;
 using RailFreightBook = OpenSkylines.Core.Transit.RailFreightBook;
+using CargoPort = OpenSkylines.Core.Transit.CargoPort;
+using SeaFreight = OpenSkylines.Core.Transit.SeaFreight;
+using SeaFreightFleet = OpenSkylines.Core.Transit.SeaFreightFleet;
 
 namespace OpenSkylines.Simulation.Traffic
 {
@@ -263,6 +266,22 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
+            // Sea shipments by cargo ship (issue #216): the same, between the sea link and its port.
+            if (shipment.Mode == TransportMode.Sea && TrySeaRoute(shipment.FromFirm < 0 ? shipment.From : shipment.To, now, out FreightRoute byShip))
+            {
+                DispatchByRail(shipment, byShip, cargo, now);
+                return;
+            }
+
+            // Oil pipelines (issue #255): nothing drives; the oil flows through at pipeline speed, in one part.
+            if (shipment.Mode == TransportMode.Pipeline)
+            {
+                Stats.Estimated++;
+                m_Remaining[shipment.Id] = 1;
+                m_Arrivals.Add((now + (ulong)math.ceil(EstimateSeconds(shipment.From, shipment.To, shipment.Mode) * SimConstants.TicksPerSecond), m_Sequence++, shipment.Id));
+                return;
+            }
+
             List<DeliveryLoad> loads = LoadsFor(shipment.MassKg, shipment.From, shipment.To);
             m_Remaining[shipment.Id] = loads.Count;
             foreach (DeliveryLoad load in loads)
@@ -345,7 +364,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         void DispatchByRail(in Shipment shipment, FreightRoute route, CargoClass cargo, ulong now)
         {
-            Rail.Stats.Shipments++;
+            BookFor(route.Line).Stats.Shipments++;
             var goods = new Consignment
             {
                 Shipment = shipment.Id,
@@ -364,7 +383,7 @@ namespace OpenSkylines.Simulation.Traffic
                 m_Remaining[shipment.Id] = 1;
                 goods.BoardKey = route.EdgeKey;
                 goods.AlightKey = route.YardKey;
-                Rail.Consign(goods);
+                BookFor(goods.Line).Consign(goods);
                 return;
             }
 
@@ -407,7 +426,7 @@ namespace OpenSkylines.Simulation.Traffic
                     m_InTransit[agent] = new Vehicle { Shipment = id, Load = load, Cargo = cargo, ToFirm = toFirm, LinkId = toLink, To = to };
                     if (thenByRail.HasValue)
                     {
-                        Rail.AddLorry(agent, Part(thenByRail.Value, load.MassKg));
+                        BookFor(thenByRail.Value.Line).AddLorry(agent, Part(thenByRail.Value, load.MassKg));
                     }
 
                     sent++;
@@ -467,14 +486,18 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 Consignment goods = thenByRail.Value;
                 goods.ReadyTick = tick;
-                Rail.Consign(goods);
+                BookFor(goods.Line).Consign(goods);
                 return;
             }
 
             m_Arrivals.Add((tick, m_Sequence++, shipment));
         }
 
-        Consignment? LorryGoods(int agent) => Rail.TakeLorry(agent, out Consignment goods) ? goods : (Consignment?)null;
+        Consignment? LorryGoods(int agent) =>
+            Rail.TakeLorry(agent, out Consignment goods) || Sea.Book.TakeLorry(agent, out goods) ? goods : (Consignment?)null;
+
+        /// <summary>The book a freight service's goods are in: the cargo ships' for a sea service (#216), else the freight trains'.</summary>
+        RailFreightBook BookFor(int line) => SeaFreight.IsSeaLine(line) ? Sea.Book : Rail;
 
         /// <summary>
         /// What came off the freight trains: exports at the map edge are delivered
@@ -484,9 +507,16 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         void TakeFromTrains(ulong now)
         {
+            TakeOff(Rail, now);
+            TakeOff(Sea.Book, now);
+        }
+
+        /// <summary>What came off one book's trains or ships (see <see cref="TakeFromTrains"/>).</summary>
+        void TakeOff(RailFreightBook book, ulong now)
+        {
             m_RailOff.Clear();
             m_RailSplits.Clear();
-            Rail.TakeUnloaded(m_RailOff, m_RailSplits);
+            book.TakeUnloaded(m_RailOff, m_RailSplits);
             foreach (long id in m_RailSplits)
             {
                 m_Remaining[id] = (m_Remaining.TryGetValue(id, out int left) ? left : 1) + 1;
@@ -517,10 +547,70 @@ namespace OpenSkylines.Simulation.Traffic
             Rail.KeepLorries(agent => m_InTransit.ContainsKey(agent));
         }
 
+        // ---------------------------------------------------------------- cargo ships (#216)
+
+        /// <summary>
+        /// The cargo ships of the sea services, the goods waiting for and aboard
+        /// them, and what they have done (docs/TRANSIT.md, "Cargo ships"). The
+        /// services follow the economy's sea links (#223: one at each port that
+        /// reaches the open sea) and the ports (<see cref="CargoPorts"/>); saved
+        /// in their own section (freight.sea, SeaFreightSaveSection).
+        /// </summary>
+        public SeaFreightFleet Sea { get; } = new SeaFreightFleet();
+
+        /// <summary>
+        /// The cargo ports with what they say of themselves (#213: berths, cranes, depth alongside, the lorry
+        /// gate). Null: a port at each sea link that carries freight, worked as ports are (<see cref="CargoPort.FromLinks"/>).
+        /// </summary>
+        public Func<IReadOnlyList<CargoPort>> CargoPorts { get; set; }
+
+        /// <summary>
+        /// Metres ships sail inside the map between a sea link and its port (#223: from where the lane leaves the
+        /// map; #214: along the shipping lanes); 0 or null for the estimate (<see cref="SeaFreight.Services"/>).
+        /// </summary>
+        public Func<ExternalLinkView, CargoPort, long> SeaMetres { get; set; }
+
+        readonly List<ExternalLinkView> m_SeaLinks = new();
+
+        /// <summary>Brings the sea services up to the economy's sea links and the ports, and the ships up to <paramref name="now"/>.</summary>
+        public void UpdateSea(ulong now)
+        {
+            m_SeaLinks.Clear();
+            EconomyWorld economy = EconomySession.Current;
+            if (economy != null)
+            {
+                foreach (ExternalLink l in economy.Links)
+                {
+                    if (l.View.Mode == TransportMode.Sea) m_SeaLinks.Add(l.View);
+                }
+            }
+
+            IReadOnlyList<CargoPort> ports = CargoPorts?.Invoke() ?? CargoPort.FromLinks(m_SeaLinks);
+            Sea.SetServices(SeaFreight.Services(ports, m_SeaLinks, SeaMetres), now);
+            Sea.Advance(now);
+        }
+
+        bool TrySeaRoute(MapPoint link, ulong now, out FreightRoute route)
+        {
+            UpdateSea(now);
+            return Sea.Book.TryRoute(link, out route);
+        }
+
+        /// <summary>Writes the cargo ships and their goods (SeaFreightSaveSection).</summary>
+        internal void WriteSea(System.IO.BinaryWriter w) => Sea.Write(w);
+
+        /// <summary>Reads what <see cref="WriteSea"/> wrote; lorries to a port the traffic no longer has already delivered their goods.</summary>
+        internal void ReadSea(System.IO.BinaryReader r)
+        {
+            Sea.Read(r);
+            Sea.Book.KeepLorries(agent => m_InTransit.ContainsKey(agent));
+        }
+
         public void CollectDelivered(long calendarMs, List<long> deliveredIds)
         {
             Bind();
             ulong now = m_Tick();
+            UpdateSea(now);
             TakeFromTrains(now);
             m_Arrivals.Sort((a, b) => a.tick != b.tick ? a.tick.CompareTo(b.tick) : a.sequence.CompareTo(b.sequence));
             int count = 0;
@@ -589,7 +679,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return null;
             }
 
-            int gates = Rail.LorryGatesAt(at);
+            int gates = math.max(Rail.LorryGatesAt(at), Sea.Book.LorryGatesAt(at));
             if (gates <= 0)
             {
                 return null;
@@ -1180,9 +1270,10 @@ namespace OpenSkylines.Simulation.Traffic
     /// rail link (#211, <see cref="RailLinkCapacity"/>): commuter, main-line
     /// and high-speed railways, freight by their tracks, in-commuters by the
     /// passenger lines that leave the map there; their ids start at
-    /// <see cref="RailIdBase"/>, so road links keep theirs.
+    /// <see cref="RailIdBase"/>, so road links keep theirs. Ports' sea lanes
+    /// and airports' air routes follow (#223, SeaAirConnections.cs).
     /// </summary>
-    public sealed class RoadExternalConnections : IExternalConnections
+    public sealed partial class RoadExternalConnections : IExternalConnections
     {
         public const float EdgeMetres = 40f;
 
@@ -1219,7 +1310,10 @@ namespace OpenSkylines.Simulation.Traffic
 
                 // The lines (rail links carry the in-commuters of the trains that leave the map by them, #211).
                 using var lines = m_World.EntityManager.CreateEntityQuery(typeof(OpenSkylines.Simulation.Transport.TransportNetworks));
-                return lines.TryGetSingleton(out OpenSkylines.Simulation.Transport.TransportNetworks transport) ? version * 31 + (int)transport.Version : version;
+                version = lines.TryGetSingleton(out OpenSkylines.Simulation.Transport.TransportNetworks transport) ? version * 31 + (int)transport.Version : version;
+
+                // The ports and airports (#223).
+                return Sites == null ? version : version * 31 + SitesVersion + 1;
             }
         }
 
@@ -1294,6 +1388,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             AddRailLinks(em, rails, into);
+            AddSeaAirLinks(min, max, into);
         }
 
         /// <summary>

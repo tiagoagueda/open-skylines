@@ -144,7 +144,8 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>The surface of a dam break's flood at a point, metres; NaN where none stands.</summary>
         public static float WaveSurfaceAt(float x, float z)
         {
-            if (s_Works == null || s_Works.Waves.Count == 0) return float.NaN;
+            // A dam break's wave, or a high water (issue #38): both stand as flood bodies.
+            if ((s_Works == null || s_Works.Waves.Count == 0) && !WaterworksSession.HasHighWater) return float.NaN;
             TerrainMap map = MapSession.Current;
             if (map == null) return float.NaN;
             PlayWater water = map.PlayWater;

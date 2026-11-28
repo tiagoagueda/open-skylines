@@ -24,6 +24,8 @@ namespace OpenSkylines.Core.Transit
         Funicular,
         /// <summary>Freight trains carrying the economy's goods on main-line track (issue #207, Core/Transit/RailFreight.cs); no passengers.</summary>
         Freight,
+        /// <summary>Trains on a beam held up on piers (issue #199, Core/Transit/Monorails.cs).</summary>
+        Monorail,
     }
 
     /// <summary>What a mode's vehicles run on.</summary>
@@ -33,6 +35,8 @@ namespace OpenSkylines.Core.Transit
         Rail,
         Water,
         Cable,
+        /// <summary>A monorail's beam on piers.</summary>
+        Beam,
     }
 
     /// <summary>Defaults per mode that are not part of a vehicle type.</summary>
@@ -43,6 +47,7 @@ namespace OpenSkylines.Core.Transit
             TransitMode.Bus or TransitMode.Trolleybus or TransitMode.Coach => Guideway.Road,
             TransitMode.Ferry => Guideway.Water,
             TransitMode.CableCar => Guideway.Cable,
+            TransitMode.Monorail => Guideway.Beam,
             _ => Guideway.Rail,
         };
 
@@ -55,7 +60,7 @@ namespace OpenSkylines.Core.Transit
         {
             TransitMode.Bus or TransitMode.Trolleybus or TransitMode.Tram or TransitMode.Funicular => 500f,
             TransitMode.Coach or TransitMode.Ferry or TransitMode.CableCar => 800f,
-            TransitMode.LightRail or TransitMode.Metro => 900f,
+            TransitMode.LightRail or TransitMode.Metro or TransitMode.Monorail => 900f,
             _ => 1200f,
         };
 
@@ -66,7 +71,7 @@ namespace OpenSkylines.Core.Transit
         public static int MinLayoverSeconds(TransitMode mode) => mode switch
         {
             TransitMode.Bus or TransitMode.Trolleybus or TransitMode.Tram => 180,
-            TransitMode.Metro or TransitMode.LightRail => 120,
+            TransitMode.Metro or TransitMode.LightRail or TransitMode.Monorail => 120,
             TransitMode.Coach or TransitMode.Ferry => 600,
             TransitMode.CableCar => 0,
             _ => 300,
@@ -84,7 +89,8 @@ namespace OpenSkylines.Core.Transit
             TransitMode.CableCar => ("transit", "cable"),
             TransitMode.Tram => ("rail", "tram"),
             TransitMode.Funicular => ("rail", "funicular"),
-            TransitMode.LightRail => ("rail", "light_rail"),
+            // A monorail has no ruleset part of its own yet (its types and prices are in the code); light rail's is the nearest.
+            TransitMode.LightRail or TransitMode.Monorail => ("rail", "light_rail"),
             TransitMode.Metro => ("rail", "metro"),
             TransitMode.CommuterRail => ("rail", "commuter"),
             TransitMode.HighSpeedRail => ("rail", "high_speed"),

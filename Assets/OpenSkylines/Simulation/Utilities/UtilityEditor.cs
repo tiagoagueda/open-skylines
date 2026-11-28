@@ -248,6 +248,15 @@ namespace OpenSkylines.Simulation.Utilities
                 return Translations.Mark("Must stand at a dam's reservoir.");
             }
 
+            // A gas well (issue #256): where surveys show gas within reach, inside a permit for oil and gas.
+            // The scenario editor and the unlimited-resources cheat sink one anywhere, as they open any extraction site.
+            if (GasWells.IsWell(type) && !editor && !(Core.Setup.GameSetup.Current?.Has(Core.Setup.Cheats.UnlimitedResources) ?? false) &&
+                GasWells.Refusal(Economy.ResourceSurveySession.Deposits, Economy.ExtractionPermitSession.Current, type,
+                    GasWells.PointAt(position.x, position.z)) is string noGas)
+            {
+                return noGas;
+            }
+
             if (type.Site != SiteRequirement.Anywhere && type.Site != SiteRequirement.OpenSea && type.Site != SiteRequirement.Reservoir && MapSession.HasMap && !HasWaterNearby(position, type.Size * 0.5f + WaterReach, type.Site))
             {
                 return type.Site switch
@@ -740,7 +749,8 @@ namespace OpenSkylines.Simulation.Utilities
                 UtilityFacility f = em.GetComponentData<UtilityFacility>(facility);
                 foreach (Entity point in new[] { f.PointA, f.PointB })
                 {
-                    if (point != Entity.Null && em.Exists(point))
+                    // Only the facility's own points: a gas regulator placed on an older save's joint (issue #254) leaves the joint and its lines.
+                    if (point != Entity.Null && em.Exists(point) && em.GetComponentData<UtilityPoint>(point).Facility == facility)
                     {
                         RemoveLinesAt(em, point);
                         em.DestroyEntity(point);

@@ -131,7 +131,7 @@ namespace OpenSkylines.Presentation.Tools
 
         /// <summary>The next bridge type, for the B key.</summary>
         public static BridgeStyle NextBridge(BridgeStyle style) =>
-            style == BridgeStyle.Suspension ? BridgeStyle.Auto : style + 1;
+            style == BridgeStyle.VerticalLift ? BridgeStyle.Auto : style + 1;
 
         /// <summary>
         /// How high above the ground new road ends stand where they do not join a
@@ -846,6 +846,9 @@ namespace OpenSkylines.Presentation.Tools
             BridgeStyle.Arch => Translations.T("Arch bridges"),
             BridgeStyle.CableStayed => Translations.T("Cable-stayed bridges"),
             BridgeStyle.Suspension => Translations.T("Suspension bridges"),
+            BridgeStyle.Bascule => Translations.T("Bascule bridges (open for boats)"),
+            BridgeStyle.Swing => Translations.T("Swing bridges (open for boats)"),
+            BridgeStyle.VerticalLift => Translations.T("Vertical lift bridges (open for boats)"),
             _ => Translations.T("Bridge type chosen by span"),
         };
 
@@ -856,6 +859,9 @@ namespace OpenSkylines.Presentation.Tools
             BridgeType.Arch => Translations.T("Arch"),
             BridgeType.CableStayed => Translations.T("Cable-stayed"),
             BridgeType.Suspension => Translations.T("Suspension"),
+            BridgeType.Bascule => Translations.T("Bascule"),
+            BridgeType.Swing => Translations.T("Swing"),
+            BridgeType.VerticalLift => Translations.T("Vertical lift"),
             _ => Translations.T("Viaduct"),
         };
 

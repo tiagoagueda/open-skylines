@@ -23,3 +23,11 @@ visitors = 0
 basement_levels = 0
 depth_m = 2.0
 footprint = [[-10.6, -42.74], [10.6, -42.74], [10.6, 42.74], [-10.6, 42.74]]
+
+[port]
+kind = "crane"
+handles = ["containers"]
+teu_per_hour = 35.0
+
+[animation]
+parts = ["boom:use", "trolley:use"]

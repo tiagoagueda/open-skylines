@@ -107,6 +107,30 @@ namespace OpenSkylines.Presentation.Traffic
                 Matrix4x4 at = Matrix4x4.TRS(new Vector3(link.Position.X, ground + height * 0.5f, link.Position.Z), Quaternion.identity, new Vector3(Width, height, Width));
                 Graphics.RenderMesh(new RenderParams(m_Materials[(int)level]), m_Box, 0, at);
             }
+
+            // Ports (#223): a post at the port and one where its sea lane leaves the map; airports: one at the terminal.
+            foreach (SeaLinkInfo link in connections.SeaLinks)
+            {
+                TrafficFlowLevel level = LevelOf(EconomyLink(link.Id) is ExternalLink used ? RoadLinkCapacity.UseShare(used) : 0f);
+                Post(link.Position, link.CapacityKgPerDay, level);
+                Post(link.Exit, link.CapacityKgPerDay, level);
+            }
+
+            foreach (AirLinkInfo link in connections.AirLinks)
+            {
+                TrafficFlowLevel level = LevelOf(EconomyLink(link.Id) is ExternalLink used ? RoadLinkCapacity.UseShare(used) : 0f);
+                Post(link.Position, link.CapacityKgPerDay, level);
+            }
+        }
+
+        /// <summary>A post at a link, as tall as its freight capacity, in the colour of how full it is.</summary>
+        void Post(MapPoint position, long capacityKgPerDay, TrafficFlowLevel level)
+        {
+            float tonnes = Mathf.Max(0f, capacityKgPerDay / 1000f);
+            float height = Mathf.Clamp(MinHeight + 8f * Mathf.Log(Mathf.Max(1f, tonnes / 1000f), 2f), MinHeight, MaxHeight);
+            float ground = Mathf.Max(MapSession.GroundHeight(position.X, position.Z), MapSession.HasMap ? MapSession.Current.Definition.SeaLevel : 0f);
+            Matrix4x4 at = Matrix4x4.TRS(new Vector3(position.X, ground + height * 0.5f, position.Z), Quaternion.identity, new Vector3(Width, height, Width));
+            Graphics.RenderMesh(new RenderParams(m_Materials[(int)level]), m_Box, 0, at);
         }
 
         /// <summary>A unit cube centred on the origin (unlit, so its faces share corners).</summary>

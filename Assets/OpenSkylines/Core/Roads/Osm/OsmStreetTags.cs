@@ -52,6 +52,13 @@ namespace OpenSkylines.Core.Roads.Osm
         public bool Bridge;
         public bool Tunnel;
 
+        /// <summary>
+        /// A bridge that opens for boats (#39): <c>bridge=movable</c> with
+        /// <c>bridge:movable=bascule|swing|lift</c> (a <c>movable</c> bridge of
+        /// another or no kind is taken as a bascule, the commonest); None otherwise.
+        /// </summary>
+        public OpenSkylines.Core.Roads.Bridges.MovableKind Movable;
+
         /// <summary>OSM layer: above 0 over other ways, below 0 under them.</summary>
         public int Layer;
 
@@ -228,6 +235,7 @@ namespace OpenSkylines.Core.Roads.Osm
                 Name = Tag(tags, "name"),
                 Bridge = IsSet(Tag(tags, "bridge")),
                 Tunnel = IsSet(Tag(tags, "tunnel")) && Tag(tags, "tunnel") != "building_passage",
+                Movable = MovableOf(Tag(tags, "bridge"), Tag(tags, "bridge:movable")),
             };
             if (int.TryParse(Tag(tags, "layer"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out int layer))
             {
@@ -806,6 +814,19 @@ namespace OpenSkylines.Core.Roads.Osm
             d == LaneDirection.Forward ? LaneDirection.Backward : d == LaneDirection.Backward ? LaneDirection.Forward : d;
 
         static bool IsSet(string value) => value != null && value != "no" && value != "false";
+
+        /// <summary>The kind of a movable bridge from its OSM tags (#39): None for a fixed one.</summary>
+        public static OpenSkylines.Core.Roads.Bridges.MovableKind MovableOf(string bridge, string movable)
+        {
+            if (bridge != "movable" && movable == null) return OpenSkylines.Core.Roads.Bridges.MovableKind.None;
+            return movable switch
+            {
+                "swing" => OpenSkylines.Core.Roads.Bridges.MovableKind.Swing,
+                "lift" or "vertical_lift" => OpenSkylines.Core.Roads.Bridges.MovableKind.VerticalLift,
+                "no" => OpenSkylines.Core.Roads.Bridges.MovableKind.None,
+                _ => OpenSkylines.Core.Roads.Bridges.MovableKind.Bascule,
+            };
+        }
 
         static string Tag(IReadOnlyDictionary<string, string> tags, string key) =>
             tags.TryGetValue(key, out string v) && v != null ? v.Trim() : null;

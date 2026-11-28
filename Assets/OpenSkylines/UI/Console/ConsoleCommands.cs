@@ -297,7 +297,12 @@ namespace OpenSkylines.UI
             TunnelConsoleCommands.Register();
             MallConsoleCommands.Register();
             FunicularConsoleCommands.Register();
+            AirportConsoleCommands.Register();
+            FlightConsoleCommands.Register(); // planes (#220)
             CableCarConsoleCommands.Register();
+            FerryConsoleCommands.Register(); // ferry lines (#215)
+            MonorailConsoleCommands.Register(); // monorails (#199)
+            AirTourConsoleCommands.Register(); // balloons and airships (#222)
             StreetLiftConsoleCommands.Register();
             // follow, view, citizencam, photo, screenshot, bookmark, camera.
             CameraCommands.Register();

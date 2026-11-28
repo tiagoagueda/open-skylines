@@ -6,6 +6,7 @@ using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.People;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Services;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Simulation.Assets;
 using OpenSkylines.Simulation.Economy;
 using OpenSkylines.Simulation.Services;
@@ -42,6 +43,12 @@ namespace OpenSkylines.Simulation.People
     /// out with <see cref="PlanDay"/>: trips from the hotel to sights,
     /// restaurants, shops, bars and the day's events and back, in the day's
     /// schedule; tickets come in on the budget (line <c>attractions:tickets</c>).</item>
+    /// <item>The same day, cruise ships call at the cruise terminals (#217,
+    /// <see cref="CruiseTerminals"/>, <see cref="CruiseCalls"/>): their
+    /// passengers ashore spend the day as the hotel guests do and are back
+    /// aboard before the ship sails; the fees for their passengers come in on
+    /// the budget (line <c>fee:cruise-passengers</c>) and the calls go into
+    /// the log.</item>
     /// </list>
     /// Deterministic (buildings and assets by id, parties in booking order,
     /// draws keyed by seed, day and party) and saved: the trips with the
@@ -54,6 +61,9 @@ namespace OpenSkylines.Simulation.People
     {
         /// <summary>Budget line of the tickets hotel guests buy at attractions.</summary>
         public const string TicketLine = "attractions:tickets";
+
+        /// <summary>Budget line of the fees cruise ships pay for their passengers (#217): current revenue, as the other fees.</summary>
+        public const string CruiseFeeLine = "fee:cruise-passengers";
 
         protected override void OnCreate()
         {
@@ -117,7 +127,8 @@ namespace OpenSkylines.Simulation.People
         /// <summary>
         /// The attractions now: service buildings by id (open and staffed; their
         /// type's <c>attraction</c>, else their asset's if it is a landmark),
-        /// then landmark assets placed by hand, by id.
+        /// then landmark assets placed by hand, by id, then balloon fields and
+        /// airship masts by number (issue #222).
         /// </summary>
         public static List<Attraction> Attractions(EntityManager em)
         {
@@ -137,6 +148,8 @@ namespace OpenSkylines.Simulation.People
                 if (spec != null) list.Add(new Attraction { Source = AttractionSource.Landmark, Id = p.Id, Position = Point(p.Position), Spec = spec });
             }
 
+            // Balloon fields and airship masts, by number (issue #222): their flights take the tourists who choose them.
+            Transport.AirTourEditor.AddAttractions(em, list);
             return list;
         }
 
@@ -168,16 +181,87 @@ namespace OpenSkylines.Simulation.People
             int weatherPercent = 100;
             if (Core.Sky.WeatherOutlook.TryForDay(em, day, clock.WorldSeed, out Core.Sky.WeatherState outlook))
                 weatherPercent = Core.Sky.WeatherEffects.LeisureTripPercent(outlook);
+
+            // Cruise ships alongside today (#217): their passengers ashore come after the hotel guests.
+            TourismLog log = Log(em);
+            ICruiseBerths berths = CruiseBerths(em, day);
+            if (berths != null)
+            {
+                int season = CruiseCalls.SeasonPermille(day, Core.Sky.SkySession.Climate, TourismSeason.Southern(Core.Sky.SkySession.Latitude));
+                CruiseCalls.Draw(day, clock.WorldSeed, berths, log.AttractionPermille, season, weatherPercent, plan.Cruise, CruiseReach());
+                for (int i = 0; i < plan.Cruise.Calls.Count; i++) CruiseCalls.Parties(day, clock.WorldSeed, i, plan.Cruise.Calls[i], parties);
+            }
+
             Tourism.PlanDays(day, clock.WorldSeed, sampleEvery, parties, parties.Count == 0 ? null : Attractions(em), venues, events, weatherPercent, plan);
 
-            TourismLog log = Log(em);
             if (log.LastDay < day)
             {
                 economy?.Budget.Receive(TicketLine, plan.TicketCents);
+                economy?.Budget.Receive(CruiseFeeLine, plan.Cruise.FeeCents);
                 log.Add(day, plan);
             }
 
             return plan;
+        }
+
+        /// <summary>
+        /// Where cruise ships may berth today (#217): the cruise terminals
+        /// (<see cref="CruiseTerminals"/>), then the port facilities' berths
+        /// that handle cruise passengers (#213, <see cref="Transport.PortSession"/>); null when
+        /// the city has neither.
+        /// </summary>
+        static ICruiseBerths CruiseBerths(EntityManager em, int day)
+        {
+            List<CruiseTerminal> terminals = CruiseTerminals(em);
+            PortFacilities ports = Transport.PortSession.Refresh(em);
+            bool anyPort = false;
+            if (ports != null)
+            {
+                foreach (PortLine _ in ports.Handling(PortCargo.Cruise))
+                {
+                    anyPort = true;
+                    break;
+                }
+            }
+
+            if (terminals.Count == 0 && !anyPort) return null;
+            long dayStart = (long)day * GameCalendar.MsPerDay;
+            return new CruiseBerthsChain(new TerminalCruiseBerths(terminals), anyPort ? new PortCruiseBerths(ports, day, dayStart) : null);
+        }
+
+        /// <summary>
+        /// Whether a ship can come in from the sea to its berth (#214): with a
+        /// water network, a route from an edge of the map that fits its
+        /// draught, beam and height under the bridges (movable ones open);
+        /// without one, every ship can.
+        /// </summary>
+        static System.Func<CruiseShip, CruiseBerthing, bool> CruiseReach()
+        {
+            if (!Shipping.ShippingSession.HasNetwork) return null;
+            Core.Shipping.WaterwayNetwork network = Shipping.ShippingSession.Network;
+            List<int> edges = network.EdgeNodes();
+            if (edges.Count == 0) return null;
+            return (ship, berth) => CruiseFleet.CanReach(network, edges, ship, berth.ShipAt, Shipping.ShippingSession.Traffic);
+        }
+
+        /// <summary>
+        /// The cruise terminals now (#217): open, staffed service buildings whose
+        /// type has a <c>cruise</c> (<see cref="CruiseBerthSpec"/>), by id.
+        /// </summary>
+        public static List<CruiseTerminal> CruiseTerminals(EntityManager em)
+        {
+            var list = new List<CruiseTerminal>();
+            ServiceRegistry registry = ServiceRegistry.Current;
+            if (registry == null) return list;
+            foreach (ServiceBuilding b in ServiceBuildings.All(em))
+            {
+                if (!b.Open || b.StaffingBp <= 0) continue;
+                CruiseBerthSpec spec = registry.Find(b.TypeKey)?.Cruise;
+                if (spec == null) continue;
+                list.Add(new CruiseTerminal { Id = b.Id, Position = Point(b.Position), Spec = spec });
+            }
+
+            return list;
         }
 
         /// <summary>A tourist's trip as the people's trip exchange carries it: no car (it stays at the hotel), from and to places in town.</summary>
@@ -194,6 +278,7 @@ namespace OpenSkylines.Simulation.People
                 Purpose = t.To.Kind switch
                 {
                     TouristStopKind.Hotel => TripPurpose.Home,
+                    TouristStopKind.Ship => TripPurpose.Home,
                     TouristStopKind.Venue when t.To.Venue == VenueKind.Shop => TripPurpose.Shopping,
                     _ => TripPurpose.Leisure,
                 },
@@ -219,8 +304,8 @@ namespace OpenSkylines.Simulation.People
     public sealed class TourismSaveSection : SaveSection
     {
         public override string Id => "people.tourism";
-        /// <summary>2: the season in force (#309; the log's own format version reads older saves).</summary>
-        public override int Version => 2;
+        /// <summary>2: the season in force (#309); 3: the cruise ships (#217). The log's own format version reads older saves.</summary>
+        public override int Version => 3;
 
         /// <summary>After the households (450).</summary>
         public override int Order => 455;

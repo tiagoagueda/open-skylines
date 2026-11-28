@@ -31,7 +31,7 @@ namespace OpenSkylines.Commands
         /// <summary>Id of the first copy placed, 0 when none.</summary>
         public int FirstId { get; private set; }
 
-        /// <summary>Why a copy was left out under a bridge or viaduct (issue #35), or null when none was.</summary>
+        /// <summary>Why a copy was left out under a bridge or viaduct (issue #35), or a port facility off the shore or over shallow water (issue #213); null when none was. Marked for translation.</summary>
         public string Reason { get; private set; }
 
         public PlaceAssetsCommand(string assetId, float2[] positions, float[] yaws)
@@ -105,6 +105,13 @@ namespace OpenSkylines.Commands
                 if (!unique && UnderStructure(entityManager, asset.Definition, p, Yaws[i]) is string refused)
                 {
                     Reason = refused;
+                    continue;
+                }
+
+                // A port facility stands on the shore over water deep enough, a crane on a quay (issue #213).
+                if (!unique && Simulation.Transport.PortSession.Refusal(entityManager, asset, p, Yaws[i]) is string notHere)
+                {
+                    Reason = notHere;
                     continue;
                 }
 

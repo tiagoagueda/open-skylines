@@ -23,3 +23,14 @@ visitors = 0
 basement_levels = 0
 depth_m = 14.5
 footprint = [[-25.0, -18.91], [25.0, -18.91], [25.0, 18.91], [-25.0, 18.91]]
+
+[port]
+kind = "quay"
+handles = ["general", "bulk", "fish"]
+berths = 1
+berth_length_m = 50.0
+min_depth_m = 4.0
+max_draught_m = 11.0
+keel_clearance_m = 1.0
+berth_offset_m = 3.0
+tonnes_per_hour = 100.0

@@ -38,7 +38,7 @@ namespace OpenSkylines.Simulation.Zoning
         {
             site = default;
 
-            // An extraction site opens only on premises a survey shows a deposit under (issue #134), forestry within reach of mature woods (#311; fish are not on the map yet).
+            // An extraction site opens only on premises a survey shows a deposit under (issue #134), forestry within reach of mature woods (#311), a fishing fleet by water it can moor in with fish within a day's steaming (#218).
             INaturalResources resources = m_Services?.Resources;
             if (resource != null && resources == null) return false;
 
@@ -245,8 +245,11 @@ namespace OpenSkylines.Simulation.Zoning
             // Quarries and clay pits lower the ground as they dig (issue #135).
             // And its forests, which forestry fells and replants (issue #311).
             // A quarry, mine or field opens only inside an environmental permit (issue #136).
-            services.Resources ??= new Core.Forestry.ForestResources(() => ForestrySession.Current,
-                new ExtractionSites(() => Economy.ResourceSurveySession.Deposits, PitGround, () => Economy.ExtractionPermitSession.Current));
+            // And its fish, which fishing fleets landing at its shores and ports catch (issue #218).
+            services.Resources ??= new Core.Fishing.FishingResources(() => FishingSession.Current,
+                new Core.Forestry.ForestResources(() => ForestrySession.Current,
+                    new ExtractionSites(() => Economy.ResourceSurveySession.Deposits, PitGround, () => Economy.ExtractionPermitSession.Current)),
+                () => FishingSession.Harbours);
 
             // Outages at their premises slow or shut the firms there.
             if (services.Utilities is AllServices || services.Utilities == null)

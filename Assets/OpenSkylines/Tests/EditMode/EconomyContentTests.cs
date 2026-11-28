@@ -37,6 +37,8 @@ namespace OpenSkylines.Tests
             Assert.That(c.Industry("haulier").IsHaulier, "hauliers run fleets (issue #301)");
             Assert.That(c.Goods.Where(g => g.IsPrivateService).Select(g => g.Private.Effect),
                 Is.EquivalentTo(new[] { "school", "healthcare", "safety" }), "private schools, clinics and security (issue #298)");
+            Assert.That(c.Good("crude_oil").Pipeline, Is.EqualTo("crude"), "crude oil goes by crude oil pipelines (issue #255)");
+            Assert.That(c.Good("fuel").Pipeline, Is.EqualTo("products"), "fuel by oil products pipelines");
             Assert.That(c.Industries.Count, Is.GreaterThanOrEqualTo(25));
             Assert.That(c.Goods.Where(g => g.IsConsumer).Select(g => g.Id), Does.Contain("food").And.Contain("personal_services"));
             foreach (GoodDef g in c.Goods)

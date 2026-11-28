@@ -810,6 +810,15 @@ tested in `RailLinksTests`):
   A railway with neither is no link for the economy. The links are read
   again when the roads or the lines change.
 
+**Ports and airports (issue #223).** After the roads and railways the same
+connections add a sea link at each port whose sea reaches the map edge and
+an air link at each airport, from what the ports and airports report
+(`RoadExternalConnections.Sites`, `Simulation/Traffic/SeaAirConnections.cs`;
+the capacities and the sea-lane search are in docs/ECONOMY.md, "Sea lanes and
+air routes"). On the map a post stands at the port, another where its sea
+lane leaves the map, and one at each airport; the legend lists their berths
+or runways, freight today against capacity and the passengers they can bring.
+
 **On the map.** In the Traffic map mode, a post stands at each road
 leaving the map (`Presentation/Traffic/ExternalLinkMarkers.cs`) and at each
 railway leaving it, taller for

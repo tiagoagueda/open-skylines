@@ -126,11 +126,35 @@ namespace OpenSkylines.Simulation.Roads
 
         /// <summary>
         /// Why a building <paramref name="height"/> metres tall may not stand at
-        /// <paramref name="baseHeight"/> on a footprint under a bridge (translated,
-        /// saying by how much it is too tall), or null when it fits.
+        /// <paramref name="baseHeight"/> on a footprint under a bridge, or above
+        /// the height limit there (an airport cone or a protected view, issue #119)
+        /// (translated, saying by how much it is too tall), or null when it fits.
         /// </summary>
         public static string BuildingRefusal(EntityManager em, in Rect2 footprint, float baseHeight, float height) =>
+            HeightLimitRefusal(Core.Terrain.MapSession.Current, footprint, baseHeight, height) ??
             Reason(Check(em, footprint, baseHeight, height, BridgeRules.Current.BuildingClearance));
+
+        /// <summary>
+        /// The lowest height limit over a footprint (world Y; issue #119,
+        /// <see cref="Core.Terrain.Layers.HeightLimitSet.LowestOver"/>), or
+        /// positive infinity with none there or no map.
+        /// </summary>
+        public static float HeightLimitOver(Core.Terrain.TerrainMap map, in Rect2 footprint)
+        {
+            if (map == null) return float.PositiveInfinity;
+            Core.Terrain.Layers.HeightLimitSet limits = map.HeightLimits;
+            if (limits.IsEmpty) return float.PositiveInfinity;
+            return limits.LowestOver(footprint.Centre.x, footprint.Centre.y, footprint.Forward.x, footprint.Forward.y, footprint.HalfSize.x, footprint.HalfSize.y);
+        }
+
+        /// <summary>Why something that tall may not stand on a footprint under the height limits (issue #119), or null when it fits.</summary>
+        public static string HeightLimitRefusal(Core.Terrain.TerrainMap map, in Rect2 footprint, float baseHeight, float height)
+        {
+            float limit = HeightLimitOver(map, footprint);
+            if (Core.Terrain.Layers.HeightLimits.Fits(limit, baseHeight, height)) return null;
+            Core.Terrain.Layers.HeightLimitSource source = map.HeightLimits.SourceAt(footprint.Centre.x, footprint.Centre.y);
+            return Core.Terrain.Layers.HeightLimits.Refusal(limit, baseHeight, height, source);
+        }
 
         /// <summary>The player's reason for a verdict, or null when it is clear.</summary>
         public static string Reason(in OverheadVerdict verdict) => verdict.Problem switch

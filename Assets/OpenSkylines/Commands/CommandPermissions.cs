@@ -78,7 +78,11 @@ namespace OpenSkylines.Commands
             { typeof(RestoreLandUsePlanCommand), Permissions.PlanningLandUsePlan },
             { typeof(RequestExtractionPermitCommand), Permissions.PlanningLandUsePlan }, // environmental permits, issue #136
             { typeof(RevokeExtractionPermitCommand), Permissions.PlanningLandUsePlan },
+            { typeof(BuildOilPipelineCommand), Permissions.PlanningLandUsePlan }, // issue #255: the oil companies build, the city grants the route
+            { typeof(RemoveOilPipelineCommand), Permissions.PlanningLandUsePlan },
             { typeof(SetHeritageListingCommand), Permissions.PlanningLandUsePlan }, // issue #277: listing is part of the urban plan
+            { typeof(ProtectViewCommand), Permissions.PlanningLandUsePlan }, // issue #119: protected views are part of the plan
+            { typeof(RemoveProtectedViewCommand), Permissions.PlanningLandUsePlan },
             { typeof(CreateDistrictCommand), Permissions.PlanningDistricts },
             { typeof(RenameDistrictCommand), Permissions.PlanningDistricts },
             { typeof(SetDistrictColourCommand), Permissions.PlanningDistricts },
@@ -86,6 +90,8 @@ namespace OpenSkylines.Commands
             { typeof(PaintDistrictCommand), Permissions.PlanningDistricts },
             { typeof(SetDistrictDeliveryWindowCommand), Permissions.PlanningDistricts }, // issue #182
             { typeof(SetDistrictParkingCommand), Permissions.RoadsTraffic }, // issue #183: kerb charges, time limits, residents' permits
+            { typeof(SetMovableBridgeRulesCommand), Permissions.RoadsTraffic }, // issue #39: when a movable bridge opens
+            { typeof(OpenMovableBridgeCommand), Permissions.RoadsTraffic },
             { typeof(PlaceBuildingCommand), Permissions.BuildingsPlace },
             { typeof(DemolishBuildingCommand), Permissions.BuildingsDemolish },
             // Expropriation (issue #324): a public-utility declaration, part of planning; pulling it down besides needs no more.
@@ -96,7 +102,20 @@ namespace OpenSkylines.Commands
             // Cable cars (issue #196): built and removed as transport facilities, coloured like lines.
             { typeof(AddCableCarLineCommand), Permissions.TransportFacilities },
             { typeof(RemoveCableCarLineCommand), Permissions.TransportRemove },
+            // Ferry lines (issue #215): opened, run and closed as transit lines (their piers come with them).
+            { typeof(AddFerryLineCommand), Permissions.TransportLines },
+            { typeof(RemoveFerryLineCommand), Permissions.TransportLines },
+            { typeof(SetFerryColourCommand), Permissions.TransportLines },
+            { typeof(SetFerryTimetableCommand), Permissions.TransportLines },
             { typeof(SetCableCarColourCommand), Permissions.TransportLines },
+            // Monorails (issue #199): built and removed as transport facilities; their trains and colour as lines.
+            { typeof(AddMonorailLineCommand), Permissions.TransportFacilities },
+            { typeof(RemoveMonorailLineCommand), Permissions.TransportRemove },
+            { typeof(SetMonorailTrainsCommand), Permissions.TransportLines },
+            { typeof(SetMonorailColourCommand), Permissions.TransportLines },
+            // Balloon fields and airship masts (issue #222): transport facilities too.
+            { typeof(AddAirTourSiteCommand), Permissions.TransportFacilities },
+            { typeof(RemoveAirTourSiteCommand), Permissions.TransportRemove },
             { typeof(TakeIntoSocialHousingCommand), Permissions.ServicesBuild },
             { typeof(ReleaseSocialHousingCommand), Permissions.ServicesBuild },
             // Public service buildings name their own (services.build, services.level or
@@ -277,6 +296,8 @@ namespace OpenSkylines.Commands
             // Governing a neighbour as a municipality of its own (issue #305): the scenario editor's and the console's, and later
             // multiplayer's. In a game the governed way to take land over is annexation or merger (issue #337, politics.territory).
             "GovernNeighbourCommand",
+            // A storm surge or river flood (issue #38) is the scenario's or the console's event, like an outbreak.
+            "StartHighWaterCommand",
         };
 
         /// <summary>Every command type the table governs, with its permission, for docs and tests.</summary>

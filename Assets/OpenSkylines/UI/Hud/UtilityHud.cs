@@ -89,6 +89,8 @@ namespace OpenSkylines.UI
             Family("gas.main", gas, 34, Translations.Mark("Gas main"), IconKind.Gas, null, UtilityTool.GasMains);
             Modules("gas.road", gas, 34, Translations.Mark("Gas main under roads"), UtilityKind.Gas);
             Family("gas.connection", gas, 34, Translations.Mark("Gas city gate station"), IconKind.Connection, null, UtilityTool.GasConnections);
+            Family("gas.regulator", gas, 34, Translations.Mark("Pressure regulating station, from the pipeline to the mains"), IconKind.Transformer, null, UtilityTool.GasRegulators);
+            Family("gas.well", gas, 34, Translations.Mark("Natural gas well"), IconKind.Pump, null, UtilityTool.GasWellheads);
 
             Family("fibre.cable", telecom, 35, Translations.Mark("Fibre cable"), IconKind.Fibre, null, UtilityTool.FibreCables);
             Modules("fibre.road", telecom, 35, Translations.Mark("Fibre ducts under roads"), UtilityKind.Fibre);

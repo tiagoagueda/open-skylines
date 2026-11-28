@@ -17,6 +17,7 @@ namespace OpenSkylines.Core.Economy
     ///       price = 230, mass = 1000, icon = "wheat" },            -- price per unit, mass in kg per unit
     ///     { id = "food", ..., household = 0.0012,                   -- units a person buys a day
     ///       elasticity = 0.3, necessity = 10 },                     -- demand vs income; lower = given up last
+    ///     { id = "crude_oil", ..., cargo = "liquid", pipeline = "crude" }, -- oil pipelines that carry it (issue #255)
     ///   },
     ///   industries = {
     ///     { id = "arable_farm", name = "Arable farm", kind = "producer", land_use = "agricultural",
@@ -158,10 +159,13 @@ namespace OpenSkylines.Core.Economy
                 IncomeElasticityMilli = (int)t.Fixed("elasticity", 1000, 1000, 0, 5000),
                 Necessity = (int)t.Fixed("necessity", 1, 50, 0, 100),
                 Icon = t.String("icon", "package"),
+                Pipeline = t.String("pipeline", null),
             };
             g.Name = t.String("name", g.Id);
             if (g.Sector == GoodSector.Service) g.Cargo = CargoClass.None;
             else if (g.Cargo == CargoClass.None) throw new ContentException($"{t.Where}: only services have cargo 'none'");
+            if (g.Pipeline != null && g.Cargo != CargoClass.Liquid && g.Cargo != CargoClass.Gas)
+                throw new ContentException($"{t.Where}: only liquids and gases go by pipeline");
 
             // A private alternative to a public service (issue #298): households subscribe by income.
             Table p = t.Child("private");

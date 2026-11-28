@@ -48,6 +48,7 @@ namespace OpenSkylines.UI
             Place("rail.depot", buses, 41, Translations.Mark("Train depot"), IconKind.Warehouse, Features.Rail);
             Place("rail.station", buses, 41, Translations.Mark("Rail station, 160 m platform"), IconKind.Train, Features.Rail);
             Place("rail.station.main", buses, 41, Translations.Mark("Main rail station, 240 m platform"), IconKind.Train, Features.Rail);
+            Place("rail.station.highspeed", buses, 41, Translations.Mark("High-speed station, 400 m platform"), IconKind.Train, Features.Rail);
             Place("rail.station.underground", buses, 41, Translations.Mark("Underground station, 120 m platforms"), IconKind.Train, Features.Rail);
             Place("rail.freight.sidings", buses, 41, Translations.Mark("Freight sidings"), IconKind.Train, Features.Rail);
             Place("rail.goods.shed", buses, 41, Translations.Mark("Goods shed"), IconKind.Warehouse, Features.Rail);

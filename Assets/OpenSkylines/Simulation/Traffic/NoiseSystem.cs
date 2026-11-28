@@ -239,6 +239,8 @@ namespace OpenSkylines.Simulation.Traffic
                     // Hours between counts (a jump of the calendar) fade the old mean as if counted.
                     float keep = (float)Math.Pow(0.5, Math.Max(BuildEveryHours, hours) / (double)HalfLifeHours);
                     NoiseSession.Fold(segments, keep);
+                    // The planes' take-offs and landings are heard from now on as they are now (issue #220).
+                    OpenSkylines.Simulation.Transport.AirTrafficSession.Traffic.FoldNoise();
                     build = true;
                 }
             }
@@ -319,6 +321,8 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             AddWindTurbines(lines, map);
+            // The flight paths (issue #220): take-off runs, climbs, final approaches and landing runs, from saved state.
+            OpenSkylines.Simulation.Transport.AirTrafficSession.Traffic.NoiseLines(lines);
             CollectWalls(segments, map);
             m_Screening.SetWalls(m_Walls);
             INoiseAttenuation attenuation = CombinedNoiseAttenuation.Of(m_Screening, NoiseSession.Attenuation);

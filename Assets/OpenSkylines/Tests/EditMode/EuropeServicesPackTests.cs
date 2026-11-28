@@ -59,6 +59,7 @@ namespace OpenSkylines.Tests
                 "secondary-school", "university-faculty", "campus-research-block", "medical-clinic", "pharmacy", "care-home",
                 "post-office", "courthouse", "prison", "cemetery", "modern-church", "small-chapel", "mosque", "synagogue",
                 "fire-station-small", "fire-station-large", "police-post", "police-headquarters",
+                "heliport", "police-heliport",
             };
             foreach (string id in expected)
             {
@@ -104,6 +105,8 @@ namespace OpenSkylines.Tests
             Assert.That(a["police-headquarters"].HeightMetres, Is.InRange(30, 60));
             Assert.That(a["fire-station-large"].WidthMetres, Is.GreaterThan(a["fire-station-small"].WidthMetres * 2), "six bays against two");
             Assert.That(a["police-headquarters"].Jobs, Is.GreaterThan(a["police-post"].Jobs * 10));
+            Assert.That(a["heliport"].WidthMetres, Is.InRange(30, 60), "a 22 m pad beside its hangar");
+            Assert.That(a["heliport"].HeightMetres, Is.LessThan(10), "low, nothing near the approach");
         }
 
         [Test]
@@ -128,7 +131,7 @@ namespace OpenSkylines.Tests
                 ModPackage.Pack(PackageFolder(), output);
                 using ModPackage packed = ModPackage.Open(output);
                 Assert.That(packed.Id, Is.EqualTo(Services));
-                Assert.That(ReadAssets(packed).Count, Is.EqualTo(18));
+                Assert.That(ReadAssets(packed).Count, Is.EqualTo(20));
             }
             finally
             {

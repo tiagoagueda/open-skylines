@@ -43,6 +43,14 @@ namespace OpenSkylines.Tests
                 Assert.That(t.TravelMode, Is.EqualTo(ServiceTravel.Drive), id);
                 Assert.That(r.ForAsset(asset)?.Id, Is.EqualTo(id));
             }
+
+            // Police air support (issue #221): a heliport with one helicopter, covering no homes.
+            ServiceType air = r.Find("police.air-support");
+            Assert.That(air, Is.Not.Null);
+            Assert.That(air.CategoryId, Is.EqualTo(PoliceRules.Category));
+            Assert.That(air.Capacity, Is.EqualTo(0));
+            Assert.That(air.Vehicles.Flies, Is.True);
+            Assert.That(r.ForAsset("core.europe-services/police-heliport")?.Id, Is.EqualTo("police.air-support"));
         }
     }
 }

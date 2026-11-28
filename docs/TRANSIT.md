@@ -18,7 +18,7 @@ Code: `Core/Transit` (plain .NET, tested by `dotnet test DotNet/OpenSkylines.Pur
 
 | Concept | Type | What it is |
 | --- | --- | --- |
-| Mode | `TransitMode`, `Guideway` | Bus, trolleybus, coach, tram, light rail, metro, commuter, heavy and high-speed rail, ferry, cable car. Each has a guideway (road, rail, water, cable), a walking reach to its stops (500 m to a bus stop, 900 m to a metro station, 1.2 km to a railway station) and a minimum layover |
+| Mode | `TransitMode`, `Guideway` | Bus, trolleybus, coach, tram, light rail, metro, commuter, heavy and high-speed rail, ferry, cable car, funicular, freight, monorail. Each has a guideway (road, rail, water, cable, beam), a walking reach to its stops (500 m to a bus stop, 900 m to a metro station, 1.2 km to a railway station) and a minimum layover |
 | Stop or station | a stop key | Anything vehicles call at: a bus stop pole or shelter today, platforms and piers later. Stops are keyed by their persistent id |
 | Line | `TransitLine` | A label, a mode, a shape, stops, a vehicle type, an operator, a depot and a timetable |
 | Shape | `LineShape` | `Loop`: round and round, resting at the first stop. `TwoWay`: out through the stops to the far terminus, rest, back through the return stops (the outbound ones reversed unless the line names its own, for the stop across the street), rest. A terminus stop is called at once |
@@ -621,6 +621,62 @@ another); freight trains that run to the economy's summed capacity (they run on
 the track since #207, see "Freight trains", but to a fixed headway); outside demand scaled by the size of the city and the far
 town.
 
+## High-speed lines and stations (issue #209)
+
+High-speed lines are a line kind (`TransitMode.HighSpeedRail`, "Kinds of
+line" above), run on high-speed and main-line track (`TrainRoutes`), start
+with a clock-face timetable and leave the map by a railway to a town 300 km
+away by default ("Lines beyond the map" above). What #209 adds is the main
+station for long trains and the long trains themselves. The pure rules are
+`Core/Transit/RailStations.cs` and `TransitVehicleCatalog.Coupled` (tested
+by `HighSpeedRailTests` in .NET).
+
+**Stations by platform length.** A train calls only where the platform is
+as long as the whole train (0.5 m over for the buffers;
+`RailStations.Fits`, used by the line checks in `TransportEditor`). The
+surface stations, shortest first (`RailStations.Surface`):
+
+| Station | Id | Platform | Price (ruleset `transport_facilities`) |
+| --- | --- | --- | --- |
+| Rail station | `rail.station` | 160 m | €2.5 million, €40 000 a year |
+| Main rail station | `rail.station.main` | 240 m | €4.2 million, €65 000 a year |
+| High-speed station | `rail.station.highspeed` | 400 m (the European standard for high-speed platforms) | €9.5 million, €140 000 a year |
+
+The high-speed station is in the buses menu beside the others (train
+pictogram), `bus place hs-station` in the console, or
+`PlaceTransportFacilityCommand("rail.station.highspeed", ...)`; it is
+placed like any rail station, its building behind its platform along the
+railway, and saved like them (the type id in `transport.facilities`; nothing
+new in the save format).
+
+**Coupled trainsets.** The busiest high-speed services run two units
+coupled as one train. `TransitVehicleType.Units` is how many; `Cars`
+counts every car of them all and `EndCars` the end cars of each unit.
+`TransitVehicleCatalog.Coupled(unit, n, id, name)` makes such a train from
+one unit: seats, standing room, doors, price, maintenance, energy and
+emissions times n, the same top speed, acceleration and gauges, and the
+hourly crew cost of one train (one driver drives both). The base game has
+`highspeed.8car.x2`, "High-speed train, two 8-car units": 400 m, 720
+places. It is offered after the single unit, so a new high-speed line still
+starts with one unit (200 m, which fits the 240 m main station); choosing
+the pair in the lines panel needs every station of the line to be a
+high-speed station. The trains are drawn as their units, each with a power
+car at either end (`TransitVehicleCatalog.CarsPerUnit`, read by the traffic
+presenter from the model and car count, so saved trains need nothing new).
+
+**Imported lines.** A real line imported from GTFS or OpenStreetMap
+("Real lines" below) reuses a station near each real stop only if its first
+train fits the platform, and places new stations long enough
+(`RailStations.ForMode`): the high-speed station for high-speed lines, the
+main station for intercity lines (175 m trains), the plain one otherwise.
+
+**Later.** Coupled versions of the country packs' high-speed trains (they
+carry `max_units = 2`) with names of their own; a station model as long as
+its platform (the building is the ordinary station's, the platform drawn
+in 20 m sections); several platforms and through tracks in one station, so
+a non-stopping train passes a stopping one; lines passing through the map
+(in by one edge, out by another) and through-running between two lines.
+
 ## Underground stations
 
 An underground station (issue #203; `rail.station.underground`, "Underground
@@ -1169,6 +1225,242 @@ beside them; sidings as real track (points and roads the trains drive into,
 and sorting wagons between trains); yards that handle some cargo only (bulk,
 tanks); jobs at the sidings (the model has none).
 
+## Ports and piers
+
+Quays, ferry terminals, ro-ro linkspans, marina pontoons and port cranes
+(issue #213; the models of `core.europe-ports`) are placed by hand with the
+props tool like any asset, and work as facilities: their asset.toml
+`[port]` table (see [ASSETS.md](ASSETS.md) "Ports and piers") says what
+each is, what it handles, its berths along its front (+Z) edge, the water
+they need and how much it handles an hour.
+
+**Placing at the shore, by depth.** A facility goes on the shore: its back
+on dry land (dry at high tide), its front to the water. Each berth is
+sounded every 5 m along its stretch of the edge, a few metres out
+(`berth_offset_m`), at low tide (mean level less the tide's rise; a lake or
+reservoir has no tide). Water shallower than `min_depth_m` anywhere along a
+berth refuses the placing; otherwise the berth takes ships up to the design
+draught, or the water less the keel clearance where that is less (#38's
+quays by depth). A crane goes on a quay, facing the same way within 10°,
+and adds what it handles (containers, or general cargo and bulk) to that
+quay. The tool's hint shows each berth's depth and the deepest ship it
+takes, or why not, before the click (`PortSession.Preview`); the command
+refuses the same (`PlaceAssetsCommand.Reason`). The depths are sounded
+again whenever the ground, the water or the placed assets change, so a
+berth that silts up or is dug out changes with it.
+
+**Lines.** Quay sections placed end to end in a straight line, facing the
+same way (within 2 m and 2°), make one quay: a long ship lies along several
+sections. Every other facility is a line of its own. A line handles what
+its facilities and the cranes on them handle, and as much an hour as they
+do together (TEU, tonnes, passengers, vehicles; boats are not limited).
+
+| Model | Kind | Handles | Berths | Ships up to | An hour |
+| --- | --- | --- | --- | --- | --- |
+| `quay-section` | quay | general, bulk, fish | 1 of 50 m (sections join) | 11 m draught, needs 4 m | 100 t (ships' gear) |
+| `container-crane` | crane | containers | on a quay | | 35 TEU |
+| `harbour-crane` | crane | general, bulk | on a quay | | 250 t |
+| `ferry-terminal` | ferry terminal | passengers, cruise | 1, 130 m alongside | 6 m, needs 5 m | 1,200 passengers |
+| `linkspan` | linkspan | vehicles | 1, 130 m stern-to | 6 m, needs 5 m | 300 vehicles |
+| `marina-pontoon` | marina | leisure | 6 of 10 m, stern-to | 2.5 m, needs 1.5 m | |
+
+**For the ships.** `PortSession.Refresh(em)` (or `PortSession.Current`,
+refreshed every tick by `PortSystem` before the economy and the traffic)
+gives the `PortFacilities`: `All`, `Lines`, `Handling(cargo)`,
+`Nearest`, `NearestBerth`; `FindBerth(cargo, length, draught, beam, now,
+near x, z)` finds the fewest free berths in a row deep and long enough
+on a line that handles the cargo (alongside berths of one quay join;
+stern-to and single berths do not) and where the ship lies; `Book(…, vessel,
+now, until)` and `Release(vessel)` hold them; `Take(line, cargo, amount,
+now)` handles cargo within the line's hourly capacity. Berth keys are
+`facility id << 8 | index`, stable while the facility stands. The ports
+report themselves to the sea lanes (#223, `PortSession.Sites`, an
+`ISeaAirSites`: one `PortSite` per line, cargo berths on lines that handle
+containers, general cargo or bulk, passenger berths on ferry lines; the
+airports, #219, plug theirs in at `Sites.Airports`), to the cargo ships
+(#216, `TrafficFreightCarrier.CargoPorts`: a cargo berth per 150 m of quay,
+the line's container cranes, the shallowest berth, a gate behind the quay),
+to the fishing fleets (#218, `FishingSession.Harbours`: the nearest berth
+that handles fish) and to the cranes' moving parts (#390,
+`CraneParts.Source`: working while a ship is booked at the line or a cargo
+ship of #216 is berthed at its port; until any ship has, the cranes keep
+their own driver). Bookings and the hour's handling are saved
+(`transport.ports`, [SAVES.md](SAVES.md)).
+
+Not yet: ports' jobs and upkeep as facilities of the budget (the models'
+`jobs` stand), a cruise terminal for large cruise ships (cruise passengers
+are handled at the ferry terminal, ships up to 130 m and 6 m), dredging a
+berth deeper as a works, a quay line round a corner, and the linkspan and
+terminal pairing into one ferry berth (each is its own line: the ferries
+of #215 take both).
+
+Code: `Core/Transport/Ports.cs` (`PortSpec`, `PortSiting`,
+`PortFacilities`; tested by `PortFacilitiesTests`),
+`Simulation/Transport/PortSession.cs` (`PortSession`, `PortSystem`,
+`PortSaveSection`), `Commands/AssetCommands.cs` (refusing a placing),
+`Presentation/Tools/PropTool.cs` (the hint),
+`Presentation/Assets/PortCraneWork.cs` (the cranes' hook).
+
+## Boats and the water network
+
+Boats sail a water network over the map's water as agents of their own
+(issue #214; `Core/Shipping/Waterways.cs`, `Core/Shipping/Boats.cs`, the
+game's side in `Simulation/Shipping/ShippingSystem.cs`, drawn by
+`Presentation/Transport/BoatView.cs`). Ferries (#215), cargo ships (#216),
+cruise ships (#217), fishing boats (#218) and the sea lanes at the map's
+edge (#223) put their boats on it.
+
+- **The network** (`WaterwayNetwork`, built once a map is open by
+  `WaterwayBuilder` from the map's water depth and water lines; same map,
+  same network): a grid over the open water (the sea, estuaries, lakes),
+  about 200 points along the longer side, 100 m to 1 km apart; each point
+  with at least 1 m of water is a node, joined to its eight neighbours when
+  the water half way is deep enough too (the lane keeps the least depth;
+  its width is the grid's spacing). The grid's outer ring is the map's edge
+  (`WaterwayNode.AtEdge`, `EdgeNodes`), where sea lanes leave the map. Every
+  river and canal of the map at least 8 m wide and 1 m deep is a lane along
+  its centre line with its own width and depth, at 18 km/h on rivers and
+  7 km/h on canals; river ends within 30 m (or their width) of each other
+  join, and each end joins the open water within one and a half grid
+  spacings when the water between allows. (Rivers meeting other than end to
+  end, mid-course, do not join yet.)
+- **Bridges** (`WaterwayCrossing`): the decks of road and rail bridges over
+  the water, in runs of up to 40 m, each with the headroom from the water to
+  its underside, rebuilt whenever the roads change (`ShippingSession.RefreshCrossings`;
+  never saved). Their key is the segment's persistent id
+  (`ShippingSession.CrossingKey`).
+- **Boats** (`BoatType`, `BoatTypes`): length, beam, draught, air draught,
+  speed and how quickly they speed up and slow down; the vehicle model they
+  are drawn with. The game has a motor launch, a sailing yacht, the ro-pax
+  ferry, the container feeder, a river barge, a cruise ship, the fishing
+  trawler and a harbour tug; systems and mods add theirs (`BoatTypes.Register`).
+- **Routes** (`WaterwayNetwork.FindRoute`, A* by time, ties to the lower
+  node): only lanes with the boat's draught plus a tenth (at least 0.3 m)
+  under its keel, and 1.5 times its beam wide; only under bridges with 1 m
+  over its air draught, or that open for it (a movable bridge's gate, #39,
+  counted as 5 minutes more). Corners of the open-water grid are straightened
+  where the water between allows and no bridge is crossed. A route between
+  two places starts and ends at the nearest node the boat floats at.
+- **Moving** (`BoatTraffic.Step`, every movement tick, boats in id order):
+  each boat speeds up to the lower of its speed and the lane's limit, slows
+  to stop at the end, and stops short of a movable bridge it does not fit
+  under closed (half its length and 30 m before it), asking the bridge's
+  gate every tick until it opens (`IBoatGate.RequestPassage`), then saying
+  when its stern is through (`IBoatGate.Passed`). The boats waiting at a
+  bridge are `BoatTraffic.WaitingAt`. Boats do not keep apart from each
+  other yet.
+- **For the systems that run boats**: register as an owner
+  (`BoatTraffic.SetOwner(name, IBoatOwner)`), spawn with
+  `BoatTraffic.Spawn(type, from, to, owner, tag)` (a node or a place; null
+  and `LastRefusal` when there is no way for its size, at most 2 000 boats)
+  or `SpawnOnRoute`, keep your own state by the boat's `Tag`; on arrival
+  your `IBoatOwner.Arrived` sends it on (`SendTo`), moors it (`Dock`) or
+  takes it out (`Despawn`); a boat left as it is leaves the game. Systems
+  that spawn boats run after `ShippingSystem` in the tick.
+- **For facilities**: put a berth or pier head on the network with
+  `WaterwayNetwork.Attach(place, depth, key, reach)` (a node there joined by
+  fairways to the nearest nodes the water reaches), or lanes of your own
+  with `AddNode`/`AddLane` under a non-zero key (a dug canal, #38); take
+  them away with `RemoveAdded(key)`. Find them again by `FindNode(key)`:
+  node ids are not kept across a load. Movable bridges register a gate with
+  `BoatTraffic.SetGate(ShippingSession.CrossingKey(segment), gate)`: each
+  movable bridge (#39, `MovableBridgeSystem`) registers a `MovableBridgeGate`
+  under the key of every segment it carries (a road built with a movable
+  span; for Tower Bridge, the roads under its opening), which asks the bridge
+  to open with the boat's air draught and lets it shut once the boat has
+  passed (see [ROADS.md](ROADS.md), "Movable bridges").
+- **For views and estimates**: `ShippingSession.RouteBetween(from, to, fit)`
+  gives the route a boat of that size takes now, kept until the network or
+  the gates change (the cargo ships are drawn along it, see "Cargo ships").
+- **Saved** in `shipping.boats` (version 1, see [SAVES.md](SAVES.md)): what
+  facilities added to the network, then every boat with its route. The map's
+  own network and the bridges are rebuilt.
+
+**Later**: boats keeping apart and overtaking, and queues at a bridge or a
+berth in line; the tide in the depth (today mean water: a deep ship never
+waits for high water); boats waiting at the locks of a dug canal (#38: a
+navigable canal the player digs joins the network as a `Canal` lane at its
+narrowest width and shallowest depth, its ends joined by fairways to the
+water within 300 m, under `Waterworks.ShippingKey(id)`; its locks are
+passed without waiting for now); the network
+following water the game changes (a reservoir filled behind a new dam,
+dredging); rivers joining mid-course; wakes and sounds.
+
+## Cargo ships
+
+The economy's sea shipments (imports and exports by a port's sea lane, #223)
+go by container ship, in the same shipment model as the freight trains
+(issue #216; `Core/Transit/SeaFreight.cs`, the carrier's side in
+`TrafficFreightCarrier`, "cargo ships"):
+
+- **Sea services.** Each sea link that carries freight (a port with cargo
+  berths whose sea reaches the map edge, see [ECONOMY.md](ECONOMY.md), "Sea
+  lanes and air routes") gets a sea service to the nearest cargo port deep
+  enough for the ship (`SeaFreight.Services`: whole metres, then the lower
+  key; line numbers from `SeaFreight.LineNumberBase` = 2^25, one per sea
+  link). A port is a `CargoPort`: its quay, its lorry gate, its cargo berths,
+  the cranes at each and their seconds a container, and the depth alongside.
+  Until the ports say more of themselves (#213, `TrafficFreightCarrier.CargoPorts`),
+  each sea link stands for its port (`CargoPort.FromLinks`: at the link, its
+  berths from the link's freight a day, 2 cranes a berth, 40 moves an hour,
+  6 lorry gates, depth not surveyed and so taken as deep enough). A service
+  runs 2 ships a berth, 8 at most.
+- **The ship**: the container feeder of core.europe-vehicles, 140 m, 12 000 t
+  of goods in 1 000 containers of 12 t, 26 km/h (14 knots) at sea; it draws
+  8.5 m and wants 1 m under its keel, so a port shallower than 9.5 m
+  alongside cannot take it (`CargoPort.Takes`; the shipping lanes check the
+  same draught and the bridges' clearance on the way, #214).
+- **The round** (`SeaFreightFleet`, event by event in tick order, then line,
+  then ship): beyond the map out 300 km to the far port, 12 hours there and
+  back (35 hours); in at the sea link, where it takes the imports waiting
+  there (loaded at the far port); the voyage in the map, from where the
+  port's sea lane leaves the map to the quay (`RoadExternalConnections.SeaLinks`,
+  1.3 times the straight line; 5 km when nothing says, `TrafficFreightCarrier.SeaMetres`
+  for the shipping lanes' own lengths); then the port. New services start
+  their ships spread over the round, so they come in one after another.
+- **Port handling**: a ship finding every berth taken waits at anchor
+  (first come first served; the time is counted). Alongside it takes 30
+  minutes to moor, unloads the goods for the port (they come off when the
+  cranes have lifted the last of them), loads the exports waiting and ready,
+  and 30 minutes to leave: the cranes' time is the containers moved over the
+  cranes at the berth at the port's seconds a move (`SeaFreight.BerthSeconds`;
+  a full ship off and on with 2 cranes, about 26 hours). Exports handed in
+  while it was worked go with it, as far as it has room. Lorries to and from
+  the port load and unload at its gate, as many at once as it has gates.
+- **Goods** (the same `RailFreightBook` as the freight trains, one for the
+  ships): an import waits at the sea link for the next ship in, comes off at
+  the port and goes on by lorry to the buyer; an export goes by lorry to the
+  port's gate, waits there for the next ship and leaves the map when the ship
+  passes the sea link on its way out. Ships load first come first served up
+  to 12 000 t; the rest of a load is split and waits for the next. Goods of
+  a service that goes (the port removed, its sea lane closed) are handed on
+  at once, never lost.
+- **No service** (no port deep enough, no sea link with freight): the
+  shipment arrives after the sea estimate, as before.
+- **Saved** in `freight.sea` (version 1, after `transport.runs`): the
+  services, each ship's phase and when it began and ends, the totals, and the
+  goods (waiting, aboard, unloaded, on lorries to a port). A save without it
+  starts the ships from the next sea shipment.
+
+`transit freight` adds the cargo ships' line: services, ships at sea,
+alongside and at anchor, shipments by sea, port calls and tonnes lifted off
+and on, tonnes waiting, waits at anchor.
+
+The ships are drawn on the water network (#214, `CargoShipView`): inbound
+and outbound along the container feeder's route between the sea link and
+the quay, as far through the voyage as `CargoShip.Progress` says (a straight
+line when the water does not join them), at anchor in line 400 m off the
+port, and alongside at the quay. The voyage's length inside the map is that
+route's (`ShippingSession.CargoLaneMetres`, through `TrafficFreightCarrier.SeaMetres`),
+or 1.3 times the straight line when there is none.
+
+**Later**: the cargo ships as boats of `BoatTraffic` (stopping for movable
+bridges and taking the time they really sail; today the fleet keeps its own
+clock and the view only places them); ports placed with their own berths, cranes and depth (#213, through
+`CargoPorts`); bulk carriers and tankers for bulk and liquid cargo (today
+every sea shipment goes in containers); port dues and a port handling charge
+in the economy's freight price; tides (a deep ship waiting for high water).
+
 ## Funiculars
 
 Two cars on one cable over a pulley at the top: as one goes up the other
@@ -1354,7 +1646,7 @@ so often that riders are not simulated cabin by cabin: a journey that uses a
 cable car reports back at once with its planned time. Riders are counted on
 every cable car they ride, by calendar month (`cablecar` lists them).
 
-**People movers.** Cable cars, funiculars and street lifts run on their own
+**People movers.** Cable cars, funiculars, street lifts and monorails run on their own
 guideway, so the bus service does not drive them. A system that runs any of
 them implements `IPeopleMover` (`Core/Transit/PeopleMovers.cs`): its lines and
 stations as a `TransitGraph` (line ids `PeopleMovers.LineId`, stop keys
@@ -1379,6 +1671,280 @@ passengers, and the ruleset's `transit.cable` part does not set the types
 and prices yet (they are in the code). The accessibility overlay (#117)
 does not count cable cars yet. GTFS `route_type` 6 and OSM
 `aerialway=gondola` are not imported.
+
+## Flights (issue #220)
+
+Planes as agents, landing, taxiing, turning round and taking off on their
+flight paths: see "Flights" in [AVIATION.md](AVIATION.md).
+
+## Balloons and airships
+
+Pleasure flights for tourists (issue #222): a hot-air balloon field whose
+balloons go up at dawn and before dusk and drift wherever the wind takes
+them, and an airship's mooring mast and hangar whose airship flies a
+sightseeing round from the mast and back (the Zeppelin NT's flights from
+Friedrichshafen are the model). Code: `Core/Transit/AirTours.cs` (the types,
+the weather that grounds them, who flies each round, the schedule and where
+a craft is during its flight; tested by `AirTourTests`),
+`Simulation/Transport/AirTourEditor.cs` (checks, building, removing, the
+sites as attractions), `AirTourSystem.cs` (the flights), `AirTourComponents.cs`,
+`AirTourSaveSection.cs`, `Commands/AirTourCommands.cs`,
+`Presentation/Transport/AirTourTool.cs` and `AirTourView.cs`, the toolbar
+buttons in the public transport menu (`UI/Hud/AirTourHud.cs`) and console
+`airtour`. Scenarios lock it with the feature `transport.air_tours`.
+
+| Type | Id | Craft | Rounds | Flight | Grounded above | Ticket | Price | Upkeep a year |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Hot-air balloon field | `air.balloon-field` | 3 balloons, 4 passengers and a pilot each (the `core.europe-vehicles/hot-air-balloon` model) | 07:00, 18:00 | 60 min at about 450 m | 4.5 m/s wind or 7 m/s gusts at 10 m; any rain; under 5 km visibility; thunder | EUR 180 | EUR 600 000 (80 × 120 m) | EUR 250 000 |
+| Airship mast and hangar | `air.airship-mast` | 1 airship, 12 passengers and 2 crew, 19 m/s through the air | 10:00 to 17:30, every 90 min | 45 min at about 300 m | 10 m/s wind or 14 m/s gusts; over 0.5 mm/h of rain; under 5 km; thunder | EUR 350 | EUR 25 M (120 × 200 m) | EUR 3 M |
+
+**Building.** Pick the tool, move the footprint (Q and E turn it by 15°)
+and click. It is refused on a road, building, utility, another launch site,
+water or protected land, before the year its kind first flew for tourists
+(1960 for balloons, 1997 for the airship), and when the city cannot afford
+it. The city pays the price (`construction:transport`) and the upkeep every
+month (budget line "Balloon and airship flights": pilots, fuel or helium,
+insurance and the chase crews).
+
+**Passengers.** A launch site is an attraction (`AttractionSource.AirTour`,
+key `Attraction.AirTourKey`, open air, 45 or 90 points, as many visitors a
+day as its flights take), so it brings hotel guests to town and the
+tourism plan sends tourists to it like to any sight (docs/ECONOMY.md,
+"Tourists and attractions"). The tourists who chose it wait for the day's
+rounds: each round takes its share of those still waiting (rounded up; the
+day's last round all of them), and residents besides, one a day for every
+10 000 (15 000) people in town, spread over the rounds (`AirTourSlot.Plan`).
+At each launch time the hour's weather decides (`AirTourWeather.Verdict`:
+thunder, rain, visibility, mean wind, gusts, in that order). A round that
+flies takes as many as the seats allow, with as few craft as they fit in;
+the tickets come in on the budget then (`attractions:tickets`), not when the
+visit was planned. A grounded round sends its share home, as do full
+flights; both are counted as turned away. `airtour` lists each site's last
+round, the craft in the air, the next launch time and its flights,
+passengers, grounded rounds, turned away and tickets this month (and
+passengers last month).
+
+**Flights.** A flight lasts its minutes of the calendar, so it lands on
+time at any pace; the craft moves at its true speed on the movement clock,
+like every vehicle (`AirTourPath`), so at the default pace a balloon covers
+about a twenty-fourth of its real hour's drift. A balloon drifts downwind
+at the wind at its cruising height (the hour's 10 m wind by the log law over
+open country), fixed at take-off; a field's balloons take off side by side
+across the wind, 25 m apart, and each flies a little higher and drifts a
+little differently, turning slowly. Height climbs over the first 15 % of the
+flight and comes down over the last 20 %, to the ground where it lands. The
+airship sets off into the wind on a circuit of 1.5 km radius at its
+airspeed and heads back to its mast for the last fifth of the flight; it
+rides at the mast when it is not flying. Each craft in the air is saved
+with its take-off on both clocks and its wind; where it is follows from them.
+
+**Not yet.** Placeholder shapes for the field, the hangar, the mast and the
+airship (the balloon uses the package model once loaded); no chase vehicles
+on the roads to bring the balloons back, no landing-site choice (a balloon
+may come down on a roof or in a lake), no sunrise-following launch times
+(fixed times every day), no noise or air pollution from the burners, the
+site's staff are not jobs in the employment model, no operators or
+concessions, the ruleset does not set the types and prices yet (they are in
+the code), and planes and airports (#219, #220) do not yet keep their
+approaches clear of the balloons.
+
+## Monorails
+
+Trains on a beam held up on piers above the streets (issue #199): two
+beams side by side, one each way; the trains run out along one, stopping
+at every station, cross to the other at the far end and come back. Two
+kinds: straddle-beam lines, whose cars sit astride the beam (the ALWEG
+type: Tokyo Haneda, Chongqing, Las Vegas), and suspended ones, whose cars
+hang under it (Wuppertal's Schwebebahn, Chiba, Dortmund's H-Bahn). Code:
+`Core/Transit/Monorails.cs` (types, the beam's layout, the trains' motion,
+the line in the journey planner and the costs; tested in .NET by
+`MonorailTests`), `Simulation/Transport/MonorailEditor.cs` (checks,
+building, trains, removing), `MonorailSystem.cs` (in service),
+`MonorailComponents.cs`, `MonorailSaveSection.cs`,
+`Commands/MonorailCommands.cs`, `Presentation/Transport/MonorailView.cs`
+(placeholder shapes) and console `monorail` (see
+[COMMANDS.md](COMMANDS.md)). Mode `TransitMode.Monorail`, guideway
+`Guideway.Beam`, people mover kind `PeopleMoverKind.Monorail`; scenarios
+lock it with the feature `transport.monorail`.
+
+| Type | Id | Trains | Speed | Beam | Curves, grade | Stations | Price |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Straddle-beam monorail | `monorail.straddle` | 4 cars, 380 places, driverless; 30 s at a station, 2 min to turn back; every 5 min (down to 2) from 06:00 to midnight | 22 m/s (80 km/h), 1 m/s² | 10 m up, piers at most 30 m apart and 30 m tall | 100 m radius, 6 % | 70 x 18 m, at least 400 m apart, up to 16 | EUR 45 000 a metre, 300 000 a pier and 10 000 a metre of its height, 25 M a station, 12 M a train |
+| Suspended monorail | `monorail.suspended` | 2 cars, 180 places, a driver; 25 s, 2.5 min; every 4 min (down to 90 s) from 05:30 to 23:30 | 16.7 m/s (60 km/h), 1 m/s² | 12 m up, piers (portals) at most 33 m apart and 35 m tall | 90 m radius, 4 % | 40 x 14 m, at least 300 m apart, up to 20 | EUR 38 000 a metre, 400 000 a pier and 12 000 a metre, 15 M a station, 9 M a train |
+
+**Building.** The player gives the points in order: stations, and bends
+the beam curves round (the first and last points are stations). The beam
+runs straight between the points and round each bend on an arc of the
+type's least radius; a bend may turn at most 120 degrees and its curve must
+fit its legs (with half a platform's length straight beside a station),
+and a station stands on a straight stretch (it may turn 15 degrees at
+most). Stations are at least the type's spacing apart along the beam and at
+most 6 km (`MonorailLayout.Plan`). A pier stands at every station and
+evenly between them, no further apart than a beam may span. Each pier is
+tall enough for the beam to keep its height over the highest ground (or
+water) of the half spans either side; then, raising only, no span may be
+steeper than the type's grade, and wherever the straight beam between two
+piers would come lower over the ground than its height both piers go up.
+A pier taller than the type allows (a gorge, a steep valley) refuses the
+line, naming the section. The beam may run over roads and its piers stand
+in them (as in a median), but not over or on buildings (1.5 m clear beside
+the beams), across or beside another monorail, with a station in water or
+on protected land, or off the map (`MonorailEditor.Check`). It costs the
+beam by the metre, each pier and its height, the stations and the trains
+(`AddMonorailLineCommand`, permission `transport.facilities`;
+`RemoveMonorailLineCommand`, `transport.remove`; paid as
+`construction:transport`, reported as a transport and transit project). The
+line is kept as built: later terraforming does not move its piers.
+
+**Trains.** A new line gets enough trains for one every 5 (4) minutes or
+better; `SetMonorailTrainsCommand` (permission `transport.lines`) sets how
+many it runs, from one to a train every 2 minutes (90 s) round its cycle,
+buying the new ones (nothing comes back for trains taken off). The cycle is
+every section both ways (speeding up, at speed, slowing down), a dwell at
+each station on the way and the turn back at both ends; the trains are
+spaced evenly round it, so the headway is the cycle over the trains, and
+where each is follows from the movement clock alone (`MonorailRun`, nothing
+to save). Overnight they wait where they stopped.
+
+**Riders.** Each line is a two-way line of the journey planner
+(`Monorails.GraphLine`): its stations are stops (people walk up to 900 m to
+them, as to a metro), each section takes its trip plus the dwell at the
+next station, and the wait is half the headway while it is open (none at
+night). `MonorailSystem` is a people mover (`IPeopleMover`, see "Cable
+cars"), so trips choose it like any other line, alone or with changes to
+buses, trams, trains and cable cars; a journey that uses it reports back at
+once with its planned time. Riders are counted on every monorail they ride,
+by calendar month; the fare of a journey whose first ride is a monorail is
+the city's (`fee:transit_fares`).
+
+**Money.** Each service hour costs the trains' electricity (8 or 5 kWh a
+train-kilometre at EUR 0.15) and, on a suspended line, a driver per train
+(EUR 28 an hour), to `transit:operations`; the beam and stations cost a
+yearly EUR 500 (450) a metre and EUR 800 000 (600 000) a station, the
+monthly recurring line "Monorails" (`transport.monorails`). `monorail`
+lists riders, fares and running costs this month.
+
+**Not yet.** No click tool or toolbar button (the console builds them),
+placeholder shapes (boxes and bands) until there are models, no crowding
+(the trains' places do not limit the riders), curves do not slow the trains,
+no switches or branches (each line runs end to end on its own beams), no
+shared stations or interchange with another monorail, no lines panel entry
+or colour picker (`SetMonorailColourCommand` exists), no operators or
+concessions, no ruleset part of its own (types and prices are in the code;
+`TransitModes.RulesetPart` names light rail's), station staff are not jobs
+in the employment model, and GTFS `route_type` 12 and OSM
+`railway=monorail` are not imported.
+
+## Ferry lines
+
+Ferry lines between piers on the water's edge (issue #215) carry foot
+passengers and, on car ferries, cars. Lisbon's Tagus crossings (Transtejo
+and Soflusa catamarans, the car ferries to Seixal and Trafaria), the Sado
+ferry at Setúbal, Hamburg's HADAG and the Helsingør sound ferries are the
+model. Code: `Core/Transit/Ferries.cs` (types, the way over the water, the
+line in the transit model and the journey planner, fleet and costs, car
+crossings and the vessels' places; tested by `FerryTests`),
+`Simulation/Transport/FerryEditor.cs` (checks, opening, closing,
+timetables), `FerrySystem.cs` (in service), `FerryComponents.cs`,
+`FerrySaveSection.cs`, `Commands/FerryCommands.cs`,
+`Presentation/Transport/FerryTool.cs` and `FerryView.cs`, the toolbar
+buttons in the public transport menu (`UI/Hud/FerryHud.cs`) and console
+`ferry`. Mode `TransitMode.Ferry`, guideway `Guideway.Water`, people mover
+kind `PeopleMoverKind.Ferry`; scenarios lock it with the feature
+`transport.ferry`; the achievements' `ferry_lines` counts them.
+
+| Type | Id | Carries | Speed | Draught, air draught | At each pier | Price |
+| --- | --- | --- | --- | --- | --- | --- |
+| Passenger ferry, catamaran | `ferry.passenger` | 450 people (400 seated) | 12 m/s (23 knots) | 1.8 m, 9 m | 90 s coming alongside and away, 3 min berthed | EUR 3 M a pier; EUR 8 M a vessel, paid over its life |
+| Car ferry, ro-pax | `ferry.ropax` | 800 people, 120 cars | 9 m/s (17.5 knots) | 4.5 m, 24 m | 3 min, 10 min berthed; cars check in 10 min before | EUR 15 M a pier (linkspan, marshalling lanes); EUR 60 M a vessel |
+
+**Opening a line.** Click the piers in order (two to six, at least 200 m
+apart, at most 25 km between two) and press Enter. A pier stands at the
+water's edge: dry land and water deep enough for the ferry (its draught
+and 0.5 m under the keel) both within 80 m of where it is clicked; one out
+in the water, inland, or by water too shallow is refused, as is one on a
+building or protected land. The way from pier to pier (`FerryRoute.Plan`)
+is the shortest over water deep enough: an A* search with eight
+neighbours (never cutting a corner of land) on a 20 m grid round the two
+piers (coarser for long crossings, kept under 400 000 cells), widened
+twice (three times the margin each time) before it gives up, then pulled
+straight wherever the water lets it. The bridge decks over the water are
+the shipping lanes' crossings (#214, `WaterwayNetwork.Crossings`, as
+`FerryBridge`s with the headroom under each, the most a movable bridge's
+gate opens to): one lower than the ferry's air draught and a metre closes
+the cells under it and any straight stretch across it, so the way goes
+round its end or not at all. A pier clicked within 150 m of a usable berth
+of a port (#213, `PortFacilities.NearestBerth`) that handles what the
+ferry carries (a ferry terminal's passengers for a catamaran, a linkspan's
+vehicles for a car ferry) and is deep enough for it stands at that berth:
+it costs nothing more (the terminal was built with the props tool) and
+skips the pier's own checks. The preview shows the way, the time end to
+end, the vessels the standard timetable needs and the price. The line is
+kept as built, each pier with the berth it stands at.
+
+**Timetables and fleet.** A line has a timetable of the transit model
+(`Timetable`, saved as a bus line's periods): passenger ferries start at
+every 15 minutes in the weekday peaks (7-10, 17-20) and 30 otherwise from 6
+to midnight, every 30 minutes on Saturdays and hourly on Sundays from 7;
+car ferries every 30 minutes in the peaks and hourly otherwise, 6 to 23.
+`SetFerryTimetableCommand` (console `ferry every <number> <peak> <other>`)
+changes it. The round is planned as any line's (`ServicePlan`, mode
+`Ferry`: at least ten minutes' rest at each end), and the line runs as
+many vessels as its busiest headway needs (`FerryService.Vessels`).
+
+**Passengers.** Each line is a two-way line of the journey planner
+(`FerryService.GraphLine`), merged with the buses', trams', trains' and the
+other people movers' (`IPeopleMover`): its piers are stops (people walk up
+to 800 m to them and change within 250 m), each crossing takes its length
+at cruise speed, the manoeuvres and the berth at the next pier, and the
+wait is half the timetable's headway now (no ferries at night). Mode
+choice weighs it like any public transport journey, and the fare is the
+transit fare (`FareRules`, flat, by distance or by zone, passes and
+concessions alike). Until boats are agents (#214), riders are not carried
+vessel by vessel: a journey that uses a ferry reports back at once with
+its planned time.
+
+**Cars.** A car ferry offers every pier-to-pier crossing of its line
+(`FerryService.CarCrossings`): check in, half the headway, the crossing.
+For each car trip `TransitDemandSystem` asks `FerrySystem.QuoteCar` for the
+best way by car with a crossing (the drive to a pier on the way and on
+from the other, by traffic's road times, the fare at the value of time,
+`FerryService.BestCarTrip`); it is the trip's car time and charge when
+there is no way by road, or when it beats the road
+(`FerryService.BeatsRoad`). A car ferry's decks fill: at most twice its
+cars times the departures an hour, both ways, booked hour by hour on the
+line (saved), and at a pier standing at a port's linkspan the linkspan's
+vehicles an hour (`PortFacilities.Handled`, `Take`: the cars rolled on and
+off count in the port's hour). A car trip that takes the ferry is not
+driven through traffic yet: it reports back with its planned time.
+
+**Money.** The city pays for the piers when it opens the line
+(`construction:transport`) and the running costs every month (budget line
+"Ferries", `FerryService.YearCents`): each vessel's fixed costs a year
+(EUR 520 000 for a catamaran, 3.5 M for a ro-pax: its price over its life,
+surveys, insurance), the piers' upkeep (EUR 150 000, 600 000), and each
+round of the timetable, its kilometres (EUR 12, 135 a km: fuel and
+maintenance) and crew hours (EUR 160, 1 400 an hour). Passengers' fares
+(of journeys whose first ride is a ferry) and car fares (EUR 10 a car,
+driver included) are the city's (`fee:transit_fares`). `ferry` lists the
+lines: piers, length, vessels, the headway now, riders, cars and fares this
+month and last.
+
+**Not yet.** Vessels are drawn on the clock (`FerryService.VesselAt`,
+spread evenly round the cycle; the ro-pax model for both types until there
+is a catamaran) rather than spawned as boats of the water network
+(`BoatTraffic`, #214: sailing its lanes, waiting at movable bridges,
+booking the port's berths), and the way is the line's own fine grid, not
+the network's lanes. Piers of the line's own are pontoons drawn as boxes;
+foot passengers are not counted in a ferry terminal's hour, and a berth
+booked by another ship does not keep a ferry out. No crowding aboard for passengers (the car decks fill), no
+operators or concessions (the municipality runs them, whatever the
+ruleset's `default_operator` for `ferry`), no lines panel entry or colour
+picker in the HUD (`SetFerryColourCommand` exists), no weather closing the
+crossing, pier staff are not jobs in the employment model, and real
+ferry lines from GTFS (`route_type` 4) and OSM (`route=ferry`) are
+recognised but left out of the import (`RealLines.Supported`), not opened
+as ferry lines.
 
 ## Real lines from GTFS and OpenStreetMap
 
@@ -1471,3 +2037,5 @@ between stops; ferries and cable cars are left out.
   interchange's canopy stands in, with no jobs).
 - Rail, metro and ferries: the same lines, rounds, timetables, operators and
   riders, on their own guideways; stations with platforms as stop keys.
+  Ferry lines (#215, "Ferry lines") run as people movers until boats are
+  agents (#214) and piers are the ports' facilities (#213).

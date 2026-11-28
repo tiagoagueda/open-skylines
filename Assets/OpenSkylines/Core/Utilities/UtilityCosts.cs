@@ -143,6 +143,8 @@ namespace OpenSkylines.Core.Utilities
             WasteHeat.ExchangerTypeId => 0.5,       // visited, like a pumping station (issue #250)
             "fibre.exchange" or "copper.exchange" => 2,
             "gas.city_gate" => 1,
+            GasPressure.RegulatorTypeId => 0.1,      // a kiosk visited for its checks (issue #254)
+            GasWells.TypeId => 1,                    // a wellhead and its processing, run remotely and visited (issue #256)
             _ => f.Role switch
             {
                 FacilityRole.Pump => 0.3,

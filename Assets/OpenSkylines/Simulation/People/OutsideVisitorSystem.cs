@@ -31,10 +31,18 @@ namespace OpenSkylines.Simulation.People
         public int TouristTrips;
         public int TouristParties;
 
+        /// <summary>Cruise ships alongside (issue #217) and their parties ashore (their trips are among <see cref="TouristTrips"/>).</summary>
+        public int CruiseShips;
+        public int CruiseParties;
+
         /// <summary>Ways in: roads off the map, stations and coach stops of lines that leave it.</summary>
         public int Roads;
         public int Stations;
         public int CoachStops;
+
+        /// <summary>Ports with passenger berths and airports with air routes (#223): hotel guests come by them too.</summary>
+        public int Ports;
+        public int Airports;
     }
 
     /// <summary>
@@ -113,6 +121,8 @@ namespace OpenSkylines.Simulation.People
                 tour = TourismSystem.PlanDay(em, clock, sampleEvery, economy, venues, crowds);
                 summary.TouristTrips = tour.PlannedTrips;
                 summary.TouristParties = tour.Parties;
+                summary.CruiseShips = tour.Cruise.Calls.Count;
+                summary.CruiseParties = tour.CruiseParties;
                 for (int i = 0; i < crowds.Count && i < tour.EventGuests.Length; i++)
                 {
                     OutsideCrowd c = crowds[i];
@@ -173,7 +183,7 @@ namespace OpenSkylines.Simulation.People
             return false;
         }
 
-        /// <summary>The ways in, in a fixed order: road links by id, then stations and coach stops by key.</summary>
+        /// <summary>The ways in, in a fixed order: road, sea and air links by id (#223), then stations and coach stops by key.</summary>
         static List<Gateway> Gateways(EconomyWorld economy, BusService buses, out OutsideVisitorDay summary)
         {
             summary = default;
@@ -182,10 +192,21 @@ namespace OpenSkylines.Simulation.People
             {
                 foreach (ExternalLink l in economy.Links)
                 {
-                    // A one-way road out of the map brings nobody in (CommutersPerDay below 0).
-                    if (l.View.Mode != TransportMode.Road || l.View.CommutersPerDay < 0) continue;
-                    list.Add(new Gateway { Kind = GatewayKind.Road, Id = l.Id, Position = l.View.Position });
-                    summary.Roads++;
+                    // A one-way road out of the map brings nobody in (CommutersPerDay below 0); nor
+                    // does a port without passenger berths or an airfield no airliner lands at (#223).
+                    if (l.View.CommutersPerDay < 0) continue;
+                    if (l.View.Mode == TransportMode.Road)
+                    {
+                        list.Add(new Gateway { Kind = GatewayKind.Road, Id = l.Id, Position = l.View.Position });
+                        summary.Roads++;
+                    }
+                    else if (l.View.Mode == TransportMode.Sea || l.View.Mode == TransportMode.Air)
+                    {
+                        bool sea = l.View.Mode == TransportMode.Sea;
+                        list.Add(new Gateway { Kind = sea ? GatewayKind.Sea : GatewayKind.Air, Id = l.Id, Position = l.View.Position });
+                        if (sea) summary.Ports++;
+                        else summary.Airports++;
+                    }
                 }
             }
 

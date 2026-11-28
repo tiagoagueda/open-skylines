@@ -38,6 +38,10 @@ namespace OpenSkylines.Core.Roads.Bridges
             }
 
             AddWater(stations, rules, all);
+            if (style.IsMovable())
+            {
+                OpenForBoats(all, rules);
+            }
 
             foreach ((float from, float to) in Runs(stations, all, rules))
             {
@@ -109,6 +113,29 @@ namespace OpenSkylines.Core.Roads.Bridges
                     float channel = Math.Min(wide * c.ChannelShare, c.MaxChannel);
                     float centre = Math.Max(from + channel * 0.5f, Math.Min(to - channel * 0.5f, centreSum / centreCount));
                     into.Add(new BridgeObstacle(ObstacleKind.Channel, centre - channel * 0.5f, centre + channel * 0.5f, surface + c.Clearance, noPiers: true));
+                }
+            }
+        }
+
+        /// <summary>
+        /// A movable bridge (#39) opens for the boats that do not fit under it,
+        /// so its channels need only the closed headroom over the water
+        /// (<see cref="BridgeRules.MovableClosedClearance"/>), not their class's.
+        /// The water's own obstacle (surface plus freeboard) still gives the level.
+        /// </summary>
+        static void OpenForBoats(List<BridgeObstacle> obstacles, BridgeRules rules)
+        {
+            for (int i = 0; i < obstacles.Count; i++)
+            {
+                BridgeObstacle c = obstacles[i];
+                if (c.Kind != ObstacleKind.Channel) continue;
+                foreach (BridgeObstacle w in obstacles)
+                {
+                    if (w.Kind != ObstacleKind.Water || w.To < c.From || w.From > c.To) continue;
+                    float closed = w.Top - rules.Freeboard + Math.Max(rules.Freeboard, rules.MovableClosedClearance);
+                    c.Top = Math.Min(c.Top, closed);
+                    obstacles[i] = c;
+                    break;
                 }
             }
         }
@@ -219,6 +246,12 @@ namespace OpenSkylines.Core.Roads.Bridges
                 float middle = (archFrom + archTo) * 0.5f;
                 main = spans.FindIndex(x => x.from <= middle && x.to >= middle);
             }
+            else if (forced.HasValue && forced.Value.IsMovable())
+            {
+                // The movable span is the one over the navigation channel (the widest one); without boats, the longest.
+                main = ChannelSpan(spans, obstacles);
+                if (main < 0) main = GrowMain(spans, forced.Value, rules);
+            }
             else if (forced.HasValue && forced.Value >= BridgeType.Arch)
             {
                 main = GrowMain(spans, forced.Value, rules);
@@ -251,6 +284,10 @@ namespace OpenSkylines.Core.Roads.Bridges
 
                 structure.Spans.Add(new BridgeSpan(a, b, type, above));
                 structure.Cost += rules.SpanCost(type, length, width, MeanHeight(stations, a, b));
+                if (type.IsMovable())
+                {
+                    structure.Cost += rules.MovableMachineryCost;
+                }
                 structure.DeckArea += length * (double)width;
                 if (type != BridgeType.Viaduct)
                 {
@@ -447,8 +484,27 @@ namespace OpenSkylines.Core.Roads.Bridges
             BridgeStyle.Arch => BridgeType.Arch,
             BridgeStyle.CableStayed => BridgeType.CableStayed,
             BridgeStyle.Suspension => BridgeType.Suspension,
+            BridgeStyle.Bascule => BridgeType.Bascule,
+            BridgeStyle.Swing => BridgeType.Swing,
+            BridgeStyle.VerticalLift => BridgeType.VerticalLift,
             _ => null,
         };
+
+        /// <summary>The span over the middle of the widest navigation channel, or -1 when the bridge crosses none.</summary>
+        static int ChannelSpan(List<(float from, float to)> spans, List<BridgeObstacle> obstacles)
+        {
+            float widest = 0f, middle = 0f;
+            foreach (BridgeObstacle o in obstacles)
+            {
+                if (o.Kind == ObstacleKind.Channel && o.To - o.From > widest)
+                {
+                    widest = o.To - o.From;
+                    middle = (o.From + o.To) * 0.5f;
+                }
+            }
+
+            return widest > 0f ? spans.FindIndex(x => x.from <= middle && x.to >= middle) : -1;
+        }
 
         /// <summary>
         /// For a signature bridge the player chose: the longest span, grown by

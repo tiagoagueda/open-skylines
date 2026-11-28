@@ -421,7 +421,9 @@ trips of their own (`Core/People/OutsideVisitors.cs`,
 - **Ways in** (`Gateway`): the economy's road links off the map edge that
   bring commuters in (one-way roads out of the map do not), and the stations
   and stops of train and coach lines that leave the map (#211, #185;
-  `OutsideLinks`, the edge itself left out).
+  `OutsideLinks`, the edge itself left out); and the economy's sea links of
+  ports with passenger berths and air links of airports (#223,
+  `GatewayKind.Sea` and `Air`, for hotel guests only).
 - **In-commuters**: every worker the economy hired from outside
   (`EconomyWorld.InCommuterPlaces`: firm, shift start, the link they come in
   by) works today on the residents' odds (96 % on weekdays, 12 % at
@@ -448,7 +450,10 @@ trips of their own (`Core/People/OutsideVisitors.cs`,
   one trip each way: on business arriving 15:00 to 21:00 and leaving 07:00
   to 09:30, on holiday arriving 11:00 to 18:00 and leaving 09:00 to 12:00;
   it comes as day visitors do, drawn once for the party so it leaves the way
-  it came (a car parked at the hotel drives out). Person ids carry
+  it came (a car parked at the hotel drives out). With a port or airport it
+  may also come by ferry or cruise ship (7 shares) or plane (33 shares,
+  against road 70, rail 20, coach 10), landing at the one nearest its hotel
+  and going on without a car (#223). Person ids carry
   `OutsideVisitors.GuestBit` over the party's number (`GuestId`).
 - **Hotel guests' days in town** (issue #308): every party in town between
   arriving and leaving goes out from its hotel to sights, lunch, the shops,

@@ -110,7 +110,7 @@ namespace OpenSkylines.UI
         public static string ExternalLinksNote()
         {
             OpenSkylines.Simulation.Traffic.RoadExternalConnections connections = ExternalLinkMarkers.Connections();
-            if (connections == null || (connections.Links.Count == 0 && connections.RailLinks.Count == 0))
+            if (connections == null || (connections.Links.Count == 0 && connections.RailLinks.Count == 0 && connections.SeaLinks.Count == 0 && connections.AirLinks.Count == 0))
             {
                 return string.Empty;
             }
@@ -139,6 +139,21 @@ namespace OpenSkylines.UI
                 OpenSkylines.Core.Economy.ExternalLink used = ExternalLinkMarkers.EconomyLink(link.Id);
                 text.Append('\n').Append(Translations.T("Railway ({0} tracks, {1} lines out of the map): {2} of {3} t of freight today; {4} of {5} in-commuters.",
                     link.Tracks, link.Lines, (used?.UsedKgToday ?? 0) / 1000, System.Math.Max(0L, link.CapacityKgPerDay) / 1000, used?.Commuters ?? 0, System.Math.Max(0, link.CommutersPerDay)));
+            }
+
+            // Ports' sea lanes and airports' air routes (#223): freight by their berths and runways, passengers who may come by them.
+            foreach (OpenSkylines.Simulation.Traffic.SeaLinkInfo link in connections.SeaLinks)
+            {
+                OpenSkylines.Core.Economy.ExternalLink used = ExternalLinkMarkers.EconomyLink(link.Id);
+                text.Append('\n').Append(Translations.T("Port ({0} cargo berths, {1} passenger berths): {2} of {3} t of freight today; room for {4} passengers a day.",
+                    link.CargoBerths, link.PassengerBerths, (used?.UsedKgToday ?? 0) / 1000, System.Math.Max(0L, link.CapacityKgPerDay) / 1000, System.Math.Max(0, link.PassengersPerDay)));
+            }
+
+            foreach (OpenSkylines.Simulation.Traffic.AirLinkInfo link in connections.AirLinks)
+            {
+                OpenSkylines.Core.Economy.ExternalLink used = ExternalLinkMarkers.EconomyLink(link.Id);
+                text.Append('\n').Append(Translations.T("Airport ({0} runways, longest {1} m): {2} of {3} t of air freight today; room for {4} passengers a day.",
+                    link.Runways, link.LongestRunwayM, (used?.UsedKgToday ?? 0) / 1000, System.Math.Max(0L, link.CapacityKgPerDay) / 1000, System.Math.Max(0, link.PassengersPerDay)));
             }
 
             return text.ToString();

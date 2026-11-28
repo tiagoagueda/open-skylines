@@ -327,6 +327,31 @@ floor (a 2.5 x 5 m bay and its share of the aisle) or a depot gives a bus less
 than 45 m² (a tram less than 135 m²). What the game does with them is in
 [design/TRAFFIC.md](design/TRAFFIC.md) ("Parking" and "Buses").
 
+### Ports and piers
+
+A port facility (issue #213) adds a `[port]` table; any type placed by hand
+may carry it. Its berths are along the model's front (+Z) edge, the water
+side; its back (-Z) stands on the shore. Keys left out take the kind's
+defaults (`PortSpec.Defaults`).
+
+```toml
+[port]
+kind = "quay"                       # quay, ferry-terminal, linkspan, marina, crane
+handles = ["general", "bulk"]       # containers, general, bulk, passengers, vehicles, fish, leisure, cruise
+berths = 1                          # berths along the front edge, 1 to 64 (a crane has none)
+berth_length_m = 50.0               # a berth's length; alone (or stern-to), the longest ship it takes
+min_depth_m = 4.0                   # the shallowest water at low tide it works in: less refuses the placing
+max_draught_m = 11.0                # the deepest draught it is built for
+keel_clearance_m = 1.0              # water kept under the keel
+berth_offset_m = 3.0                # where the water is sounded: metres out from the front edge (negative: inside, a pontoon's walkway)
+tonnes_per_hour = 100.0             # also teu_per_hour, passengers_per_hour, vehicles_per_hour
+```
+
+Quays join end to end into one quay; a linkspan's and a marina's ships lie
+stern-to, the rest alongside; a crane stands on a quay and adds what it
+handles. How the game places and uses them is in [TRANSIT.md](TRANSIT.md)
+"Ports and piers". A wrong key or value refuses the asset with the reason.
+
 ### Landmarks, real-world location and broadcasting
 
 Three optional tables, for any asset placed by hand (not vehicles, not
@@ -920,9 +945,12 @@ other packs (checks without warnings, sizes, the `.osmod` reads back).
   research block, medical clinic, pharmacy, care home, post office,
   courthouse, prison, cemetery with chapel, a modern church, a small
   chapel, a mosque and a synagogue (generic, original), small and large fire
-  stations (bay doors that rise, `door+y`) and police stations. Type
-  `service`, centred, front (+Z) to the street. Nothing maps them to service
-  coverage yet.
+  stations (bay doors that rise, `door+y`) and police stations, and two
+  ground heliports (#221: `heliport`, an air ambulance's, red; and
+  `police-heliport`, blue): a raised 22 m pad with its touchdown circle and
+  H, a hangar, a crew building, a fuel tank and a windsock. Type
+  `service`, centred, front (+Z) to the street; `services/*.lua` maps them
+  to their service types (docs/design/SERVICES.md).
 - **`core.europe-parks`** (`europe_parks.py`): playground (swings and a
   roundabout that move by day), football pitch, five-a-side cage,
   basketball and tennis courts, skate park, fountain, bandstand, allotments,
@@ -967,8 +995,11 @@ other packs (checks without warnings, sizes, the `.osmod` reads back).
   goods shed, freight sidings, a level crossing with half barriers,
   signals, a signal gantry, a buffer stop, a footbridge and a signal box
   (track along X). Their cranes, barriers, hangar doors and windsock are
-  named moving parts the game does not move yet (see Moving parts). Nothing
-  places them: there are no ports, airports or railways in play yet.
+  named moving parts the game does not move yet (see Moving parts). The
+  quay, cranes, ferry terminal, linkspan and marina carry a `[port]` table
+  and work as port facilities when placed on the shore (issue #213, see
+  "Ports and piers" above); the airport and railway pieces are not in
+  play yet.
 - **`core.europe-landmarks`** (`europe_landmarks.py`): fourteen original,
   generic landmarks for any map, placed by hand: gothic cathedral,
   romanesque church, ruined abbey, hilltop castle, town walls and gate,
@@ -1030,6 +1061,54 @@ python3 Tools/assets/landmarks_portugal.py [--list]
 `LandmarksPackTests` checks the pack (every check without a warning, the
 heights, the positions, a real map of Lisbon placing Monsanto but not Gaia's
 tower, packing) and the landmark, location and broadcast tables themselves.
+
+`core.landmarks-uk` (`Tools/assets/landmarks_uk.py`, `UkLandmarksPackTests`)
+holds the United Kingdom's, a pack of their own as LANDMARKS.md asks:
+
+| Asset | Real structure | Size | Where |
+| --- | --- | --- | --- |
+| `tower-bridge` | Tower Bridge, London (1894), bascule and suspension bridge (#40) | 244 m between the abutments; towers 65 m above high water on piers in the Thames; a 61 m opening closed by two bascule leaves (8.6 m headroom shut, 42.5 m open, under the high-level walkways); 82.3 m side spans hung from curved lattice chains; blue and white steelwork | 51.5055166, −0.0753637, the middle of the opening where OSM's two bascule ways meet; heading 202.8°, from the north bank to the south |
+
+Its heights are above the sea (`datum = "sea"`, high water taken as 3.3 m),
+its road's limit is 20 mph (`[structure] road_speed_kmh = 32`) and its lamps
+are `[lights]`. Its two leaves are moving parts, `bascule+z` and `bascule-z`
+(each node on its hinge, the leaf reaching to the middle, its counterweighted
+tail behind), driven by `bridge`, and its `[movable]` table makes the game
+run it as a movable bridge (#39): ships taller than its headroom ask it to
+open, the traffic across it waits at barriers while it is open, and the
+leaves rise to 86°. Its axis comes from OpenStreetMap (the road's bearing
+over the bridge and the outline's agree); the check against the piers in
+elevation data, done for the 25 de Abril, is still to do.
+
+```
+python3 Tools/assets/landmarks_uk.py [--list]
+```
+
+**Movable structures** (#39). A structure asset whose span opens for boats
+says so in a `[movable]` table (`MovableSpec`):
+
+```toml
+[movable]
+kind = "bascule"            # bascule, swing or lift
+span_m = 61.0               # the opening, along the road (the model's Z)
+width_m = 18.0              # the deck's width: the lanes within it stop at the barriers
+closed_clearance_m = 8.6    # headroom over the water shut
+open_clearance_m = 42.5     # headroom open; 0 for unlimited
+motion = 86.0               # a bascule's leaf angle, a swing's turn (degrees); a lift's rise (metres)
+warning_s = 120             # lights and barriers before it moves
+raise_s = 90                # seconds to open, and to shut
+lower_s = 90
+centre = [0.0, 13.5, 0.0]   # the middle of the opening on the road, model axes
+```
+
+Placed, it becomes a movable bridge like those the bridge tool builds (see
+[ROADS.md](ROADS.md), "Movable bridges"): the road segments under its span
+are its traffic and its boats' crossings, and a road's own movable span
+under it (an OpenStreetMap bascule way) is taken as the asset's. Its moving
+parts are driven by `bridge`, how open it is (each instance its own, found
+by where it stands, `MovableBridgeParts`), with motions by node name:
+`bascule+z` and `bascule-z` (a leaf reaching from its hinge towards +Z or
+-Z, tipping up about X), `swingspan` (turns about Y), `liftspan` (rises).
 
 ## Building and demolition sites
 
@@ -1143,11 +1222,12 @@ bus doors are on the right-hand side (-x in the generator, glTF), for
 driving on the right. The generator refuses a door whose leaves would open
 beyond the body. `-osmotiondemo` shows them all at rest and moving.
 Not yet: rail vehicles do not run, so their doors open only in the demo.
-Named in `core.europe-ports`, `-airports` and `-railways` but not moved
-yet (no port, airport or railway runs): `boom`, `jib`, `ramp`, `barrier`
-(hinge about the horizontal axis through the origin, positive raises the
-tip), `slew` and `vane` (turn about Y), `trolley` (slides along its boom;
-nested inside it) and `door+x`, `door-x` (slide their own width along X).
+Named in `core.europe-ports`, `-airports` and `-railways`: `boom`, `jib`,
+`ramp`, `barrier` (hinge about the horizontal axis through the origin,
+positive raises the tip), `slew` and `vane` (turn about Y), `trolley`
+(slides along its boom; nested inside it) and `door+x`, `door-x` (slide
+their own width along X). The port cranes' `boom`, `trolley`, `slew` and
+`jib` move (see "Port cranes" below); the others are not moved yet.
 Wind-driven parts (`vane`, `windsock`, flags, turbine rotors, windmill
 sails) move when an asset declares them with the `wind` driver: see
 "Wind-driven parts" below.
@@ -1233,6 +1313,7 @@ Drivers, each a value from 0 to 1 read from the simulation
 | `time` | the time of day, midnight to midnight | signs, clocks |
 | `hours` | open (1) or shut (0), easing over two minutes at opening and closing; a building with a firm in it keeps that firm's hours, anything else 7:00 to 21:00 | shutters and doors (#384), barriers, fountains (#386) |
 | `season` | the time of year from 1 January (half a year on south of the equator) | leaves turning, snow (#387) |
+| `bridge` | how open the movable bridge the model stands for is, shut (0) to open (1), each instance its own | bascule leaves, swing and lift spans (#39) |
 
 Unknown effects, drivers and damage states still load (a package made for
 a newer game keeps working) and are written back as they were; the checks
@@ -1276,8 +1357,44 @@ building in use until buildings have occupancy; a view passes its own with
 `AnimatedParts.Move` turns the value into the part's motion when it is
 drawn. `AnimatedParts.Effects` lists an asset's effects for a pose, each
 with its point in the world and its strength, for the smoke, steam and
-water views to draw. Still to do, each in its own issue: damage states
-(#389) and moving cranes.
+water views to draw. A declared part nested in another declared part (a
+jib inside its slew) also keeps that outer part's name and node frame
+(`AssetModel.Part.OuterNode`, `OuterPivot`), so a view can move it with
+its outer part; the crane view does. Still to do, in its own issue: damage
+states (#389).
+
+**Port cranes** (#390). Cranes declare their moving parts with the `use`
+driver, and move while ships are worked (`CraneParts`, called by
+`AssetModels.Draw` with the instance's world matrix; the arithmetic is
+`CraneMotion`, pure and tested in plain .NET):
+
+```toml
+[animation]
+parts = ["boom:use", "trolley:use"]  # container crane; a harbour crane: ["slew:use", "jib:use"]
+```
+
+| Node name | Moves |
+|---|---|
+| `boom` | A container crane's boom, modelled level, hinged at its node's origin: raised 80° when the crane is idle, lowered as work starts |
+| `trolley` | Along its boom's +Z (model it 18 m out from the hinge), only once the boom is down: out over the ship to a row across its beam (6 to 30 m from the hinge), a pause to pick up the box, back over a lane under the portal (8 to 24 m behind the hinge), a pause to set it down, about 72 s a move, a different row and lane each time; at the end of work it parks 6 m behind the hinge, on the fixed backreach, before the boom rises |
+| `slew` | A harbour crane's superstructure, about Y through its origin: from the ship (the jib out over a hatch, within 20° of as drawn) to the quay behind it (150° to 200°) and back, about 90 s a lift; idle, parked at 90° (along the quay) |
+| `jib` | Luffs about X at its foot (model it at 50°): out to 28° to 45° over the ship, in to 55° to 70° over the quay, raised to 80° when idle; inside a `slew`, it turns with it |
+
+How hard a crane works (0 idle to 1) is its driver, or what the port says
+for the place it stands (`CraneParts.Source`, a callback from world x, z
+to the work there: whether a ship is being worked at that berth; set by
+the ports of issue #213). Until a source knows, a crane drawn with `ModelPose.Standing`
+works all the time, like every building is in use. The value eases over 40
+seconds of the movement clock (`CraneMotion.Ease`), so a ship berthing
+brings the boom down and then starts the trolley, and its sailing parks the
+trolley and raises the boom. Each crane has its own phase and a slightly
+different cycle from where it stands, so cranes along a quay do not move in
+step. Like the other moving parts they follow the movement clock: still
+while paused, quicker at high speed. Presentation only: nothing is saved.
+Not yet: the hoist (the spreader and hook keep their height; they would
+need a node of their own), containers carried, the crane travelling along
+its rails, and the trolley passing through the portal beam over the
+waterside legs (the base model has no gap for it).
 
 **Wind-driven parts** (#383). Parts declared with the `wind` driver whose
 node is named below move with the weather's wind (`WindParts`, called by
@@ -1452,6 +1569,9 @@ achievement that allows asset packages.
 | `Core/Assets/AssetChecks.cs` | The checks above |
 | `Core/Assets/AssetAnimation.cs` | `[animation]` and `[animation-points]`: effects, driven parts, points, damage states; the drivers' values (`AnimationInputs`) |
 | `Presentation/Assets/AnimatedParts.cs` | The runtime hook: moves a declared part by its driver, lists effects to draw, movers that effects register |
+| `Core/Assets/CraneMotion.cs` | Port cranes at work: boom, trolley, slew and jib from the work, the clock and the crane's phase; easing the work |
+| `Presentation/Assets/CraneParts.cs` | Poses the cranes' parts when drawn; the port's hook for whether a ship is being worked (`Source`) |
+| `Tests/EditMode/CraneMotionTests.cs` | The cranes' arithmetic and the base game's cranes declaring their parts (plain .NET) |
 | `Core/Assets/Plumes.cs` | Smoke and steam plumes: each puff's place, size and opacity from the clock, use and wind; fading with distance |
 | `Presentation/Assets/PlumeView.cs` | Draws the plumes of the assets drawn this frame, instanced (`Resources/Shaders/Plume.shader`) |
 | `Tests/EditMode/PlumesTests.cs` | The plumes' arithmetic (plain .NET) |
@@ -1476,7 +1596,7 @@ achievement that allows asset packages.
 | `Core/Assets/AssetLandmark.cs` | `AssetLocation` (real-world position, projection onto a map) and `BroadcastSpec` (TV, radio and mobile services, radio horizon) |
 | `UI/GameFlow.cs` | `PlaceRealWorldAssets`: a new game on a real map places the landmarks that stand on it |
 | `Tests/EditMode/LandmarksPackTests.cs` | The Portuguese landmarks, unique placement data, locations, coverage and their checks |
-| `Tools/assets/` | The generators of `core.europe-starter`, `core.europe-vehicles`, `core.europe-city`, `core.europe-construction`, `core.europe-signs`, `core.europe-utilities`, `core.europe-blocks`, `core.europe-transit`, `core.europe-catenary`, `core.europe-underground`, `core.europe-people`, `core.europe-services`, `core.europe-parks`, `core.europe-waste`, `core.europe-workplaces`, `core.europe-ports`, `core.europe-airports`, `core.europe-railways`, `core.europe-landmarks` and `core.landmarks-portugal` |
+| `Tools/assets/` | The generators of `core.europe-starter`, `core.europe-vehicles`, `core.europe-city`, `core.europe-construction`, `core.europe-signs`, `core.europe-utilities`, `core.europe-blocks`, `core.europe-transit`, `core.europe-catenary`, `core.europe-underground`, `core.europe-people`, `core.europe-services`, `core.europe-parks`, `core.europe-waste`, `core.europe-workplaces`, `core.europe-ports`, `core.europe-airports`, `core.europe-railways`, `core.europe-landmarks`, `core.landmarks-portugal` and `core.landmarks-uk` |
 
 glTF models load through Unity's glTFast package (Apache-2.0). Its URP
 shader graphs are added to the always-included shaders for the asset

@@ -291,6 +291,10 @@ namespace OpenSkylines.UI
                 Bridge("road.bridge.arch", "Arch bridge (B)", GameIcons.BridgeArch, Core.Roads.Bridges.BridgeStyle.Arch, 253);
                 Bridge("road.bridge.cable", "Cable-stayed bridge (B)", GameIcons.BridgeCableStayed, Core.Roads.Bridges.BridgeStyle.CableStayed, 254);
                 Bridge("road.bridge.suspension", "Suspension bridge (B)", GameIcons.BridgeSuspension, Core.Roads.Bridges.BridgeStyle.Suspension, 255);
+                // Movable bridges, opening for boats (#39).
+                Bridge("road.bridge.bascule", "Bascule bridge, opens for boats (B)", "chevrons-up", Core.Roads.Bridges.BridgeStyle.Bascule, 256);
+                Bridge("road.bridge.swing", "Swing bridge, opens for boats (B)", "rotate-ccw", Core.Roads.Bridges.BridgeStyle.Swing, 257);
+                Bridge("road.bridge.lift", "Vertical lift bridge, opens for boats (B)", "arrow-up-from-line", Core.Roads.Bridges.BridgeStyle.VerticalLift, 258);
 
                 // Height of new road ends above the ground (constant slopes): [ and ] while drawing.
                 HudRegistry.Register(new HudMenuOption
@@ -594,6 +598,8 @@ namespace OpenSkylines.UI
             DamHud.Register(FindAnyObjectByType<Presentation.Utilities.DamTool>()); // dams (#394)
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
             RopewayHud.Register(FindAnyObjectByType<Presentation.Transport.RopewayTool>()); // cable cars (#196)
+            FerryHud.Register(FindAnyObjectByType<Presentation.Transport.FerryTool>()); // ferry lines (#215)
+            AirTourHud.Register(FindAnyObjectByType<Presentation.Transport.AirTourTool>()); // balloons and airships (#222)
             UndergroundHud.Register();
 
             // Map modes from the player experience design, listed with the milestone that brings each.
@@ -608,6 +614,7 @@ namespace OpenSkylines.UI
             OpinionOverlay.Register();
             AccessibilityOverlay.Register(); // jobs within 30 minutes by mode, and walkability (#117)
             ContaminationOverlay.Register();
+            HeightLimitOverlay.Register(); // airport cones and protected views (#119)
             SoilFertilityOverlay.Register(); // how well the ground grows crops, worn by farming (#120)
             ResourceAmountsOverlay.Register(); // what is left of each natural resource (#121)
             WaterPollutionOverlay.Register();

@@ -71,11 +71,13 @@ namespace OpenSkylines.Simulation.Economy
             {
                 world.WeatherFieldWorkPermille = Core.Sky.WeatherEffects.FieldWorkPermille(weather.State);
                 world.WeatherSpendingPermille = Core.Sky.WeatherEffects.DiscretionarySpendingPermille(weather.State);
+                world.WeatherSeaWorkPermille = Core.Sky.WeatherEffects.SeaWorkPermille(weather.State);
             }
             else
             {
                 world.WeatherFieldWorkPermille = 1000;
                 world.WeatherSpendingPermille = 1000;
+                world.WeatherSeaWorkPermille = 1000;
             }
 
             // Terraforming and road grading are paid from the municipal budget.
@@ -106,6 +108,9 @@ namespace OpenSkylines.Simulation.Economy
 
             // The neighbouring municipalities trade as regions, scaled by their figures (issue #304).
             SyncNeighbours(world);
+
+            // The oil pipelines of the map open now (issue #255; a load or a new map replaces them).
+            world.Services.Pipelines = OilPipelineSession.Current;
 
             world.Step(clock.CalendarMs);
 

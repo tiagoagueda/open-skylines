@@ -274,7 +274,8 @@ unlimited resources cheat it shows the truth. The legend's toggle switches
 between them.
 
 Quarries and clay pits lower the ground as they take material out (see
-[Open pits](#open-pits)). Not yet: the forest and fish resources (not geological).
+[Open pits](#open-pits)). The forest and fish resources are not geological:
+see [design/FORESTRY.md](design/FORESTRY.md) and [design/FISHING.md](design/FISHING.md).
 
 ### Extraction sites
 
@@ -319,7 +320,49 @@ site's centre:
   `resource-extracted-<id>` layers.
 
 Not yet: a notification when a site is worked out, the site's reach and
-what is left in its info panel, and fish and forest.
+what is left in its info panel. (Forest and fish have their own models:
+[design/FORESTRY.md](design/FORESTRY.md), [design/FISHING.md](design/FISHING.md).)
+
+### Gas wells
+
+Issue #256, `GasWells` (`Core/Utilities/GasWells.cs`, pure, tested by
+`GasWellsTests`): the map's own natural gas feeds the gas network. A
+**natural gas well** (`gas.well`, 20 MW of gas, a 30 m site, €8 million;
+Gas menu, "Natural gas well") is a wellhead with its separator, drying and
+pressure regulators, a producer on the gas mains (`GasDistribution`, so the
+town may sink one where it runs the mains), beside or instead of the city
+gate.
+
+- **Where.** It reaches the deposits like an oil and gas field's wells
+  (the premises + 1 km, any depth) and is sunk only where surveys show at
+  least 1,000 t of natural gas within reach (`ExtractionSites.MinimumKnownTonnes`;
+  survey first, see [Surveying](#surveying)) and inside an environmental
+  permit for `oil_gas` (see [Environmental permits](#environmental-permits)):
+  "No natural gas is known here" or "Needs an environmental permit for oil
+  and gas here" otherwise (`UtilityEditor.CheckFacility`). The scenario
+  editor and the unlimited-resources cheat sink one anywhere.
+- **Rate.** It gives its full rate while the gas truly left in its reach
+  would last five years at it (`DeclineYears`), then that five years'
+  share of what is left, so a small field declines from the start and a
+  large one only near its end; below 5 % of its rate it is worked out and
+  gives nothing. A tonne of gas is 13 MWh (`KwhPerTonne`). The gas network
+  draws on wells before the city gate (merit −1 against the gate's 0), so the
+  town buys in only what its wells cannot give.
+- **Depletion.** What it gives at each solve (`UtilitySystem.KeepGasWells`)
+  adds up as tonnes owed; every 50 t (`TakeTonnes`) they are taken out of the
+  natural gas in its reach, shared over the cells by what each holds, through
+  the same saved `resource-extracted-natural-gas` layer the oil and gas fields
+  empty, and what is left is measured again for its rate. Wells and fields on
+  the same gas share it. The unlimited-resources cheat takes nothing.
+- **Costs.** A producer's upkeep (3 % of its cost a year) and one person's
+  staff (`UtilityCosts`); its gas is the town's and is not bought.
+- **Saving.** `utilities.gas-wells` (version 1, `GasWellState`): each
+  well's tonnes owed and what was left at its last measure (see
+  [SAVES.md](SAVES.md)).
+
+Not yet: a notification and an info-panel line when a well is worked out,
+the well's reach drawn while placing it, royalties to the state, and gas
+sold out of town when the wells give more than it uses.
 
 ### Environmental permits
 

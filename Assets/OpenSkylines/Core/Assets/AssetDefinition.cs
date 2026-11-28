@@ -218,8 +218,14 @@ namespace OpenSkylines.Core.Assets
         /// <summary>A structure's real speed limits for the traffic across it ([structure]); null when it sets none.</summary>
         public StructureSpec Structure;
 
+        /// <summary>A span that opens for boats ([movable], #39: Tower Bridge's bascules); null when it is fixed.</summary>
+        public MovableSpec Movable;
+
         /// <summary>Living animations: effects at named points, moving parts and what drives them, damage states ([animation], [animation-points]); null when none.</summary>
         public AssetAnimation Animation;
+
+        /// <summary>A port facility's berths, what it handles and the water it needs ([port], issue #213); null when it is none.</summary>
+        public OpenSkylines.Core.Transport.PortSpec Port;
 
         /// <summary>When the real thing first existed (a model's launch, a building's opening): <c>available</c>; null when not given.</summary>
         public AssetDate? Available;
@@ -447,6 +453,8 @@ namespace OpenSkylines.Core.Assets
                 }
             }
 
+            Port?.Write(w);
+            Movable?.Write(w);
             Animation?.Write(w);
 
             return w.ToString();
@@ -651,6 +659,8 @@ namespace OpenSkylines.Core.Assets
             }
 
             a.Animation = AssetAnimation.Read(a.Id, t);
+            a.Movable = !vehicle && t.ContainsKey(MovableSpec.Table) ? MovableSpec.Read(a.Id, Table(a.Id, t, MovableSpec.Table)) : null;
+            a.Port = vehicle ? null : OpenSkylines.Core.Transport.PortSpec.Read(a.Id, t, a.WidthMetres);
 
             // Vehicles stand on the ground (or float, or fly): nothing of them is underground.
             Dictionary<string, object> under = Table(a.Id, t, "underground");

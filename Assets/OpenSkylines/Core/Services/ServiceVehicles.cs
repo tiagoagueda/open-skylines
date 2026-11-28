@@ -49,6 +49,28 @@ namespace OpenSkylines.Core.Services
         /// <summary>On a round, how far the next call may be from the one just done, metres (straight line).</summary>
         public float RoundMetres = 600f;
 
+        /// <summary>
+        /// Helicopters (issue #221): the vehicles fly, straight from their
+        /// building (a heliport) to the call and back at <see cref="SpeedKmh"/>,
+        /// over everything, never on the roads. They answer emergencies only,
+        /// and only when they would get there before the nearest free ground
+        /// vehicle of the category (<see cref="ServiceDispatcher"/>); they make no rounds.
+        /// </summary>
+        public bool Flies;
+
+        /// <summary>
+        /// Flying vehicles: seconds from the call until it is in the air (the
+        /// crew to the aircraft, the engines started), added to every outbound
+        /// leg. It is what keeps the helicopter for the calls far away.
+        /// </summary>
+        public int LaunchSeconds;
+
+        /// <summary>Fastest a ground vehicle may be declared, km/h.</summary>
+        public const float MaxGroundSpeedKmh = 200f;
+
+        /// <summary>Fastest a flying vehicle may be declared, km/h.</summary>
+        public const float MaxAirSpeedKmh = 400f;
+
         /// <summary>Whether a vehicle may answer more than one call per run.</summary>
         public bool Rounds => Stops > 1;
 
@@ -70,7 +92,10 @@ namespace OpenSkylines.Core.Services
             if (Array.IndexOf(AssetDefinition.VehicleRoles, Kind) < 0)
                 return $"service '{serviceId}': vehicle kind '{Kind}' must be a vehicle role ({string.Join(", ", AssetDefinition.VehicleRoles)})";
             if (!(LengthMetres >= 1f && LengthMetres <= 40f)) return $"service '{serviceId}': vehicle length must be 1 to 40 m";
-            if (!(SpeedKmh >= 5f && SpeedKmh <= 200f)) return $"service '{serviceId}': vehicle speed must be 5 to 200 km/h";
+            float maxSpeed = Flies ? MaxAirSpeedKmh : MaxGroundSpeedKmh;
+            if (!(SpeedKmh >= 5f && SpeedKmh <= maxSpeed)) return $"service '{serviceId}': vehicle speed must be 5 to {maxSpeed:0} km/h";
+            if (LaunchSeconds < 0 || LaunchSeconds > 3600) return $"service '{serviceId}': launch time must be 0 to 3600 s";
+            if (Flies && Stops != 1) return $"service '{serviceId}': flying vehicles answer one call per run (stops = 1)";
             if (ServiceSeconds < 0 || ServiceSeconds > 86_400) return $"service '{serviceId}': service time must be 0 to 86400 s";
             if (Stops < 1 || Stops > 1000) return $"service '{serviceId}': vehicle stops must be 1 to 1000";
             if (Capacity < 0) return $"service '{serviceId}': vehicle capacity must be 0 or more";

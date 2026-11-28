@@ -36,6 +36,9 @@ namespace OpenSkylines.Simulation.Utilities
 
             // Dams (issues #394, #395): building stages, the reservoirs' water account, what each chain lets out below.
             DamSession.Step(now, elapsedMs, new DamWeather(rainOnWater, weather.TemperatureC, humidity, wind));
+
+            // Waterworks (issue #38): high waters rise and fall with the tide; flood walls and levees overtopped or breached.
+            WaterworksSession.Step(now, elapsedMs);
         }
 
         /// <summary>Each river producer's share of its capacity from the river at its site, thousandths; producers with no river line near keep the stand-in season.</summary>

@@ -101,6 +101,8 @@ namespace OpenSkylines.Simulation.Transport
             taxis?.TakeOutcomes(inbox, buses?.Book.Modes);
             // Shared bikes and scooters (issue #175): the stations' stock as it is now.
             BikeShareFleet sharing = BikeShareSystem.Of(World)?.Fleet;
+            // Car ferries (issue #215): a way over the water for drivers.
+            FerrySystem ferries = FerrySystem.Of(World);
 
             DynamicBuffer<TripRequest> outbox = EntityManager.GetBuffer<TripRequest>(singleton);
             if (outbox.Length == 0)
@@ -177,12 +179,23 @@ namespace OpenSkylines.Simulation.Transport
                     carSeconds = s > 0 ? s : 0f;
                 }
 
+                // A car ferry (issue #215): drive to a pier, cross, drive on, when that beats the road or there is no road.
+                FerryCarQuote ferryCar = default;
+                if (t.CarAvailable != 0 && ferries != null && driving != null)
+                {
+                    FerryCarQuote q = ferries.QuoteCar(from, to, driving, rules.ModeChoice.ValueOfTimeCentsPerHour, clock.CalendarMs);
+                    if (FerryService.BeatsRoad(q, carSeconds, 0, rules.ModeChoice.ValueOfTimeCentsPerHour))
+                    {
+                        ferryCar = q;
+                    }
+                }
+
                 var options = new TripOptions
                 {
                     Metres = metres,
                     CarAvailable = t.CarAvailable != 0,
-                    CarSeconds = carSeconds,
-                    CarChargesCents = CarChargesFor(t, from, to),
+                    CarSeconds = ferryCar.Ok ? ferryCar.Seconds : carSeconds,
+                    CarChargesCents = CarChargesFor(t, from, to) + (ferryCar.Ok ? ferryCar.FareCents : 0),
                     Transit = journey,
                     FareCents = fare,
                     WalkWeatherFactor = walkWeather,
@@ -246,6 +259,14 @@ namespace OpenSkylines.Simulation.Transport
                     else buses?.ChargeFare(first, fare * weight);
                     PeopleMovers.CountRiders(movers, journey, weight);
                     inbox.Add(Outcome(t, TravelMode.PublicTransport, (int)math.ceil(journey.TotalSeconds), true));
+                    continue;
+                }
+
+                if (choice.Mode == TripMode.Car && ferryCar.Ok)
+                {
+                    // Over the water on a car ferry: not driven through traffic until boats are agents (#214); the trip takes its planned time.
+                    ferries.TakeCar(ferryCar, weight, clock.CalendarMs);
+                    inbox.Add(Outcome(t, TravelMode.Car, (int)math.ceil(ferryCar.Seconds), true));
                     continue;
                 }
 

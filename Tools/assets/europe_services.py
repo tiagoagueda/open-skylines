@@ -9,8 +9,9 @@ police station, primary school, public library, sports hall, town hall):
 a secondary school, a university faculty and a campus research block, a
 medical clinic, a pharmacy, a care home, a post office, a courthouse, a
 prison, a cemetery with its chapel, places of worship (a modern church, a
-small chapel, a mosque, a synagogue), and small and large fire and police
-stations.
+small chapel, a mosque, a synagogue), small and large fire and police
+stations, and two ground heliports (an air ambulance's and the police's,
+issue #221).
 
 Each model is centred on its footprint, its front (+Z) to the street, at
 true 1:1 metric scale from typical European buildings; sizes are measured
@@ -36,8 +37,8 @@ from europe_city import asset_toml  # noqa: E402
 PACK_ID = "core.europe-services"
 PACK = dict(
     name="European public services",
-    description="Schools, a university, clinics, a pharmacy, a care home, a post office, a courthouse, a prison, a cemetery, places of worship, and small and large fire and police stations, at true scale.",
-    comment="Public services: education, health, justice, worship, and fire and police stations of every size.",
+    description="Schools, a university, clinics, a pharmacy, a care home, a post office, a courthouse, a prison, a cemetery, places of worship, small and large fire and police stations, and heliports, at true scale.",
+    comment="Public services: education, health, justice, worship, fire and police stations of every size, and heliports.",
     assets=[])
 VERSION = "1.0.0"
 SCRIPT = "Tools/assets/europe_services.py"
@@ -623,6 +624,60 @@ def police_headquarters(m):
     m.beam("steel", (16.0, top + 0.6, -2.0), (16.0, top + 12.0, -2.0), 0.4)  # radio mast
     for y in (top + 5.0, top + 9.0):
         m.box("steel", 15.0, 17.0, y, y + 0.1, -2.1, -1.9)
+
+
+# Heliports (issue #221)
+# =============================================================================
+
+def heliport(m, accent):
+    """A ground heliport for one helicopter: a raised landing pad with its
+    touchdown circle and H, a hangar opening onto it, a two-storey crew
+    building with its operations room facing the street, a fuel tank and a
+    windsock. accent is the operator's colour (red: air ambulance, blue: police)."""
+    # The pad (FATO 22 m across, for a 13.7 m helicopter) on the right, behind.
+    px, pz = 7.0, -9.0
+    m.box("concrete", -21.0, 19.0, 0.0, 0.03, -21.0, 15.0)  # apron
+    m.frustum("concrete_light", px, pz, 11.0, 11.0, 0.03, 0.3, seg=16)
+    m.frustum("paint_white", px, pz, 8.0, 8.0, 0.3, 0.32, seg=16)  # touchdown circle
+    m.frustum("concrete_light", px, pz, 7.4, 7.4, 0.32, 0.34, seg=16)
+    for sx in (-1, 1):  # the H
+        m.box("paint_white", px + sx * 2.2 - 0.5, px + sx * 2.2 + 0.5, 0.34, 0.36, pz - 3.0, pz + 3.0)
+    m.box("paint_white", px - 1.7, px + 1.7, 0.34, 0.36, pz - 0.45, pz + 0.45)
+    for k in range(8):  # perimeter lights
+        a = k * math.pi / 4
+        m.cbox("yellow_paint", px + 10.6 * math.cos(a), pz + 10.6 * math.sin(a), 0.3, 0.3, 0.3, 0.55)
+    # The hangar on the left, its door towards the pad.
+    hx0, hx1, hz0, hz1, hh = -21.0, -5.0, -21.0, -3.0, 6.0
+    m.box("render_grey", hx0, hx1 - 0.3, 0.0, hh, hz0, hz1)
+    m.gable_roof("steel", hx0 - 0.3, hx1 + 0.3, hz0 - 0.3, hz1 + 0.3, hh, 1.2, along="z")
+    m.box("steel", hx1 - 0.3, hx1 - 0.2, 0.0, 5.0, hz0 + 1.5, hz1 - 1.5)  # the sliding door
+    m.box(accent, hx1 - 0.2, hx1 - 0.14, 5.1, 5.7, hz0 + 1.0, hz1 - 1.0)
+    # The crew building at the front, with the operations room's windows on the street.
+    st = 3.4
+    block(m, "render_cream", -13.0, 8.0, 16.0, 10.0, 2 * st, cap="concrete_dark")
+    win_rows(m, -13.0, 8.0, 16.0, 10.0, [1.0, st + 1.0], 1.4, 1.5, 2.8, sides="fr", frame="concrete_light")
+    m.box(accent, -21.0, -5.0, 2 * st - 0.7, 2 * st - 0.3, 13.0, 13.12)
+    front_door(m, -17.0, 13.0, 1.8, 2.5, "glass", canopy=1.4)
+    # Fuel tank in its bund, and the windsock.
+    m.box("concrete_dark", 13.0, 18.5, 0.0, 0.6, 7.0, 13.0)
+    m.cbox("steel", 15.75, 10.0, 4.4, 2.2, 0.6, 2.4)
+    m.beam("paint_white", (-2.0, 0.0, 12.0), (-2.0, 6.5, 12.0), 0.12)
+    m.tube("yellow_paint", (-2.0, 6.2, 12.0), (0.4, 6.0, 12.0), 0.35, 0.15, seg=8)
+    m.box("asphalt", 0.0, 12.0, 0.0, 0.04, 6.0, 15.0)  # crew parking
+
+
+@service("heliport", "Air ambulance heliport",
+         "A ground heliport for an air ambulance: a raised landing pad with its H, a hangar for the helicopter, a crew building with its operations room, a fuel tank and a windsock.",
+         storeys=2, jobs=24, visitors=0, basement_levels=0, icon="plane-landing")
+def air_ambulance_heliport(m):
+    heliport(m, "red_paint")
+
+
+@service("police-heliport", "Police air support base",
+         "A ground heliport for a police helicopter: a raised landing pad with its H, a hangar, a crew building with its briefing room, a fuel tank and a windsock.",
+         storeys=2, jobs=18, visitors=0, basement_levels=0, icon="plane-landing")
+def police_heliport(m):
+    heliport(m, "blue_paint")
 
 
 # =============================================================================

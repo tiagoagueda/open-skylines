@@ -9,8 +9,11 @@ track, lamps. Deterministic, original work, MIT. See docs/ASSETS.md.
 Moving parts
 ------------
 Besides the game's `wheel`, `door+z` and `door-z`, these packs name nodes
-for motions the game does not drive yet (it draws them at rest until it
-does; see the MOTION table each generator prints with --list):
+for motions (see the MOTION table each generator prints with --list). The
+game drives a node once the asset declares it in [animation] parts (the
+`parts=` of Pack.asset): the port cranes' `boom`, `trolley`, `slew` and
+`jib` move while ships are worked (Core/Assets/CraneMotion.cs); the rest
+are drawn at rest until the game drives them:
 
 - `boom`, `jib`, `ramp`, `barrier`: a hinge. The part turns about the
   horizontal axis through its node's origin at right angles to its long
@@ -30,7 +33,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lowpoly import Mesh, write_glb  # noqa: E402
-from europe_starter import REPO, write_metas  # noqa: E402
+from europe_starter import REPO, num, quote, write_metas  # noqa: E402
 from europe_city import asset_toml  # noqa: E402
 
 
@@ -44,14 +47,16 @@ class Pack:
         self.assets = []
 
     def asset(self, id, name, description, type, storeys=1, jobs=0, visitors=0, depth_m=1.0, icon=None,
-              footing=None, motion=None):
+              footing=None, motion=None, parts=None, port=None):
         """Registers a model: the decorated function builds it into a Mesh.
-        motion: {node name: what it does}, for the MOTION table."""
+        motion: {node name: what it does}, for the MOTION table.
+        parts: the [animation] parts the game drives, "node:driver" (docs/ASSETS.md).
+        port: the [port] table of a port facility, {key: value} in order (docs/ASSETS.md "Ports")."""
         def wrap(fn):
             self.assets.append(dict(
                 id=id, name=name, description=description, type=type, zones=[], storeys=storeys,
                 households=0, jobs=jobs, visitors=visitors, basement_levels=0, depth_m=depth_m,
-                footing=footing, centred=False, icon=icon, motion=motion or {}, build=fn))
+                footing=footing, centred=False, icon=icon, motion=motion or {}, parts=parts or [], port=port or {}, build=fn))
             return fn
         return wrap
 
@@ -96,12 +101,28 @@ category = {self.category}
             write_glb(m, os.path.join(folder, "model.glb"), a["id"])
             with open(os.path.join(folder, "asset.toml"), "w", encoding="utf-8", newline="\n") as f:
                 f.write(asset_toml(a, lo, hi, self.script))
+                if a["port"]:
+                    f.write("\n[port]\n" + "".join(f"{k} = {toml_value(v)}\n" for k, v in a["port"].items()))
+                if a["parts"]:
+                    parts = ", ".join(f'"{p}"' for p in a["parts"])
+                    f.write(f"\n[animation]\nparts = [{parts}]\n")
             if listing:
                 print(f"{a['id']:28} {hi[0]-lo[0]:7.2f} x {hi[2]-lo[2]:7.2f} x {hi[1]-max(0, lo[1]):6.2f} m  below {min(0, lo[1]):6.2f}  {m.triangles():6d} tris")
                 for node, what in a["motion"].items():
                     print(f"{'':30}{node}: {what}")
         write_metas(out)
         print(f"{len(self.assets)} assets written to {os.path.relpath(out, REPO)}")
+
+
+def toml_value(v):
+    """A [port] value as TOML: a string, a list of strings, a whole number or a number in metres."""
+    if isinstance(v, str):
+        return quote(v)
+    if isinstance(v, (list, tuple)):
+        return "[" + ", ".join(quote(s) for s in v) + "]"
+    if isinstance(v, int):
+        return str(v)
+    return num(v)
 
 
 def node_names(m):

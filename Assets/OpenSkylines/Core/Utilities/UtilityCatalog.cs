@@ -56,7 +56,7 @@ namespace OpenSkylines.Core.Utilities
         OutsideConnection,
         /// <summary>A power plant or a water source with its treatment.</summary>
         Producer,
-        /// <summary>Joins two voltage levels.</summary>
+        /// <summary>Joins two voltage levels; for gas, a pressure regulating station joining the pipeline to the mains (<see cref="GasPressure"/>).</summary>
         Transformer,
         /// <summary>A water tank or service reservoir.</summary>
         Reservoir,
@@ -512,6 +512,13 @@ namespace OpenSkylines.Core.Utilities
 
                 new FacilityType { Id = "gas.city_gate", Name = Translations.Mark("Gas city gate station, 200 MW"), Kind = UtilityKind.Gas, Layer = UtilityLayer.GasTransmission,
                     Role = FacilityRole.OutsideConnection, Capacity = 200_000_000, Size = 30, CostCents = 150_000_000 },
+                // Pressure tiers (issue #254, GasPressure): a district regulating station takes gas from the 20 bar pipeline
+                // down to the 4 bar mains; nowhere else do they join. Filters, two regulator runs and a meter in a kiosk.
+                new FacilityType { Id = GasPressure.RegulatorTypeId, Name = Translations.Mark("Gas pressure regulating station, 20/4 bar, 40 MW"), Kind = UtilityKind.Gas,
+                    Layer = UtilityLayer.GasDistribution, Role = FacilityRole.Transformer, Capacity = 40_000_000, Size = 8, CostCents = 25_000_000 },
+                // Gas from the map's own deposits (issue #256, GasWells): a wellhead and its processing, feeding the mains.
+                new FacilityType { Id = GasWells.TypeId, Name = Translations.Mark("Natural gas well, 20 MW"), Kind = UtilityKind.Gas, Layer = UtilityLayer.GasDistribution,
+                    Role = FacilityRole.Producer, Capacity = 20_000_000, Size = 30, CostCents = 800_000_000 },
                 new FacilityType { Id = "fibre.exchange", Name = Translations.Mark("Fibre exchange, 20 000 premises"), Kind = UtilityKind.Fibre, Layer = UtilityLayer.TelecomBackbone,
                     Role = FacilityRole.OutsideConnection, Capacity = 20_000, Size = 20, CostCents = 80_000_000, PowerWatts = 30_000, Technologies = new[] { TelecomTechnology.Fibre } },
                 new FacilityType { Id = "copper.exchange", Name = Translations.Mark("Telephone exchange, 10 000 lines"), Kind = UtilityKind.Copper, Layer = UtilityLayer.TelecomBackbone,

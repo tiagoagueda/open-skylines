@@ -44,6 +44,17 @@ namespace OpenSkylines.Tests
             Assert.That(r.ForAsset("core.europe-city/hospital")?.Id, Is.EqualTo("health.hospital"));
             Assert.That(r.ForAsset("core.europe-city/health-centre")?.Id, Is.EqualTo("health.centre"));
             Assert.That(r.ForAsset("core.europe-services/medical-clinic")?.Id, Is.EqualTo("health.clinic"));
+
+            // The air ambulance (issue #221): a heliport of the hospitals with one helicopter and no homes of its own.
+            ServiceType air = r.Find("health.air-ambulance");
+            Assert.That(air, Is.Not.Null);
+            Assert.That(air.CategoryId, Is.EqualTo(HealthRules.HospitalCategory));
+            Assert.That(air.Capacity, Is.EqualTo(0));
+            Assert.That(air.Beds, Is.EqualTo(0));
+            Assert.That(air.Vehicles.Flies, Is.True);
+            Assert.That(air.Vehicles.SpeedKmh, Is.GreaterThan(hospital.Vehicles.SpeedKmh));
+            Assert.That(air.Vehicles.LaunchSeconds, Is.GreaterThan(0));
+            Assert.That(r.ForAsset("core.europe-services/heliport")?.Id, Is.EqualTo("health.air-ambulance"));
         }
     }
 }

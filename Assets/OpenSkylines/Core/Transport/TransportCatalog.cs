@@ -225,6 +225,12 @@ namespace OpenSkylines.Core.Transport
                 Id = "rail.station.main", CostKey = "rail_station_main", Name = Translations.Mark("Main rail station, 240 m platform"), Kind = TransportFacilityKind.RailStation,
                 AssetId = TransitPack + "/rail-station", Width = 18.8f, Depth = 13f, Jobs = 6, PlatformMetres = 240f,
             },
+            // A high-speed main station (#209): the European standard 400 m platform, for two coupled high-speed units.
+            new TransportFacilityType
+            {
+                Id = "rail.station.highspeed", CostKey = "rail_station_highspeed", Name = Translations.Mark("High-speed station, 400 m platform"), Kind = TransportFacilityKind.RailStation,
+                AssetId = TransitPack + "/rail-station", Width = 18.8f, Depth = 13f, Jobs = 6, PlatformMetres = 400f,
+            },
             new TransportFacilityType
             {
                 Id = "rail.station.underground", CostKey = "rail_station_underground", Name = Translations.Mark("Underground station, 120 m platforms"), Kind = TransportFacilityKind.RailStation,

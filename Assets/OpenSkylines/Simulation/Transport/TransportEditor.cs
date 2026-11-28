@@ -167,7 +167,7 @@ namespace OpenSkylines.Simulation.Transport
             {
                 TransportFacilityType station = em.HasComponent<TransportFacility>(stops[i])
                     ? TransportCatalog.Type(em.GetComponentData<TransportFacility>(stops[i]).Type.ToString()) : null;
-                if (station != null && station.PlatformMetres > 0f && type.LengthMetres > station.PlatformMetres + 0.5f)
+                if (!RailStations.Fits(station, type.LengthMetres))
                 {
                     return Translations.T("The trains are {0} long; the platform at stop {1} is {2}.",
                         DisplayUnits.Length(type.LengthMetres), i + 1, DisplayUnits.Length(station.PlatformMetres));

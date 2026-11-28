@@ -23,3 +23,14 @@ visitors = 600
 basement_levels = 0
 depth_m = 1.8
 footprint = [[-31.0, -28.3], [31.0, -28.3], [31.0, 28.3], [-31.0, 28.3]]
+
+[port]
+kind = "ferry-terminal"
+handles = ["passengers", "cruise"]
+berths = 1
+berth_length_m = 130.0
+min_depth_m = 5.0
+max_draught_m = 6.0
+keel_clearance_m = 1.0
+berth_offset_m = 3.0
+passengers_per_hour = 1200.0

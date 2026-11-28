@@ -148,6 +148,9 @@ namespace OpenSkylines.Simulation.Utilities
             /// no building, plant or service connection taps it on the way.
             /// </summary>
             public bool Enclosed;
+
+            /// <summary>Gas: a piece of the 20 bar pipeline, its ends on the transmission nodes (issue #254, <see cref="GasPressure"/>).</summary>
+            public bool HighPressure;
             public float TA, TB, Length;
 
             /// <summary>Whether a building's service connection can be made to this piece.</summary>
@@ -213,26 +216,36 @@ namespace OpenSkylines.Simulation.Utilities
                 m_Em = em;
             }
 
-            /// <summary>The graph node of a point: points at a road junction share the junction's node for their voltage.</summary>
-            public int NodeOf(Entity pointEntity, in UtilityPoint point)
+            /// <summary>
+            /// The graph node of a point: points at a road junction share the junction's node for their voltage.
+            /// Gas points have a node for each pressure (issue #254); without a tier, a gas point is taken at the mains' pressure.
+            /// </summary>
+            public int NodeOf(Entity pointEntity, in UtilityPoint point) =>
+                NodeOf(pointEntity, point, Graph.Kind == UtilityKind.Gas ? GasPressure.NodeKey(GasPressureTier.Distribution) : point.Rating);
+
+            /// <summary>The graph node of a point at a gas pressure tier.</summary>
+            public int NodeOf(Entity pointEntity, in UtilityPoint point, GasPressureTier tier) => NodeOf(pointEntity, point, GasPressure.NodeKey(tier));
+
+            int NodeOf(Entity pointEntity, in UtilityPoint point, ushort key)
             {
                 if (point.RoadNode != Entity.Null && m_Em.Exists(point.RoadNode) && m_Em.HasComponent<RoadNode>(point.RoadNode))
                 {
-                    return RoadNodeOf(point.RoadNode, point.Rating);
+                    return RoadNodeOf(point.RoadNode, key);
                 }
 
-                if (!m_Nodes.TryGetValue((pointEntity, point.Rating, false), out int n))
+                if (!m_Nodes.TryGetValue((pointEntity, key, false), out int n))
                 {
                     n = Graph.AddNode(Millimetres(point.Position), pointEntity.Index);
-                    m_Nodes[(pointEntity, point.Rating, false)] = n;
+                    m_Nodes[(pointEntity, key, false)] = n;
                 }
 
                 return n;
             }
 
+            /// <summary>The node of a road junction: power keyed by its voltage, gas by its pressure's <see cref="GasPressure.NodeKey"/>, the rest shared.</summary>
             public int RoadNodeOf(Entity roadNode, ushort rating)
             {
-                ushort key = Graph.Kind == UtilityKind.Power ? rating : (ushort)0;
+                ushort key = Graph.Kind == UtilityKind.Power || Graph.Kind == UtilityKind.Gas ? rating : (ushort)0;
                 if (!m_Nodes.TryGetValue((roadNode, key, true), out int n))
                 {
                     float3 p = m_Em.GetComponentData<RoadNode>(roadNode).Position;
@@ -374,14 +387,16 @@ namespace OpenSkylines.Simulation.Utilities
                 }
 
                 Builder b = BuilderOf(type.Kind);
-                int na = b.NodeOf(line.A, points[ia]);
-                int nb = b.NodeOf(line.B, points[ib]);
+                // Gas: the pipeline's ends are its points' transmission nodes, a main's their distribution nodes (issue #254).
+                bool gasHigh = type.Kind == UtilityKind.Gas && GasPressure.TierOf(type) == GasPressureTier.Transmission;
+                int na = type.Kind == UtilityKind.Gas ? b.NodeOf(line.A, points[ia], GasPressure.TierOf(type)) : b.NodeOf(line.A, points[ia]);
+                int nb = type.Kind == UtilityKind.Gas ? b.NodeOf(line.B, points[ib], GasPressure.TierOf(type)) : b.NodeOf(line.B, points[ib]);
                 int link = b.Graph.AddLine(na, nb, type.Capacity, (long)math.max(1f, line.Length), type.LossMmPerKmAtCapacity, lineEntities[i].Index);
                 lineLink[lineEntities[i]] = (type.Kind, link);
                 b.Edges.Add(new Edge
                 {
                     NodeA = na, NodeB = nb, PosA = points[ia].Position, PosB = points[ib].Position, Rating = type.Rating, Service = type.ServiceConnections,
-                    TA = 0f, TB = 1f, Length = line.Length,
+                    HighPressure = gasHigh, TA = 0f, TB = 1f, Length = line.Length,
                 });
             }
 
@@ -413,8 +428,11 @@ namespace OpenSkylines.Simulation.Utilities
                     }
 
                     Builder b = BuilderOf(module.Kind);
-                    int na = b.RoadNodeOf(seg.Start, module.Rating);
-                    int nb = b.RoadNodeOf(seg.End, module.Rating);
+                    // Gas mains under roads join a junction's nodes at their own pressure (issue #254).
+                    bool gasHigh = module.Kind == UtilityKind.Gas && GasPressure.TierOf(type) == GasPressureTier.Transmission;
+                    ushort nodeKey = module.Kind == UtilityKind.Gas ? GasPressure.NodeKey(GasPressure.TierOf(type)) : module.Rating;
+                    int na = b.RoadNodeOf(seg.Start, nodeKey);
+                    int nb = b.RoadNodeOf(seg.End, nodeKey);
                     int link = b.Graph.AddLine(na, nb, type.Capacity, (long)math.max(1f, seg.Length), type.LossMmPerKmAtCapacity, segmentEntities[i].Index);
                     moduleLink.Add(((segmentEntities[i], module.Kind, module.Kind == UtilityKind.Power ? module.Rating : (ushort)0), module.Kind, link));
                     // Along the street's curve: a building fronting the street connects wherever it stands on it.
@@ -427,6 +445,7 @@ namespace OpenSkylines.Simulation.Utilities
                             Rating = module.Kind == UtilityKind.Power ? module.Rating : type.Rating,
                             Service = type.ServiceConnections,
                             Enclosed = enclosed != null && enclosed[piece],
+                            HighPressure = gasHigh,
                             TA = ta, TB = tb, Length = seg.Length,
                         });
                         piece++;
@@ -503,10 +522,17 @@ namespace OpenSkylines.Simulation.Utilities
 
                 Builder b = flows[f.Type.Kind];
                 long cap = f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity;
-                flowSource[f.Entity] = (f.Type.Kind, b.Graph.AddSource(b.NodeOf(f.Data.PointA, points[pa]), cap, 0, f.Entity.Index));
+                // A gas well (issue #256): as far as the gas left in its reach allows.
+                if (GasWells.IsWell(f.Type)) cap = GasWellCapacity(em, f);
+                flowSource[f.Entity] = (f.Type.Kind, b.Graph.AddSource(FlowSourceNode(b, f, points[pa], cap), cap, 0, f.Entity.Index));
                 // Heating plants burn fuel: waste heat (merit 0) is drawn on first, they make up the rest (issue #250).
                 if (f.Type.Kind == UtilityKind.Heating) b.Graph.SetMerit(flowSource[f.Entity].source, WasteHeat.HeatMeritCentsPerMwh(f.Type));
+                // The town's own gas is drawn on before what comes through the city gate.
+                if (GasWells.IsWell(f.Type)) b.Graph.SetMerit(flowSource[f.Entity].source, GasWells.MeritCentsPerMwh);
             }
+
+            // Pressure regulating stations between the gas pipeline and the mains (issue #254).
+            AddGasRegulators(facilities, pointIndex, points, flows[UtilityKind.Gas]);
 
             // What heats each building: district heating where its pipes reach, else gas, else electricity.
             var heatedBy = new HeatSource[consumers.Length];
@@ -523,13 +549,13 @@ namespace OpenSkylines.Simulation.Utilities
                 bool allSolar = rooftop.AllHomes(i, c);
                 int heatUnits = rooftop.OtherUnits(i, c);
                 int heatNode = allSolar ? -1 : flows[UtilityKind.Heating].Attach(c.ServicePoint, ServiceReach, e => e.Taps);
-                int gasNode = allSolar ? -1 : flows[UtilityKind.Gas].Attach(c.ServicePoint, ServiceReach, e => e.Taps);
+                int gasNode = allSolar ? -1 : AttachGasUser(flows[UtilityKind.Gas], c);
                 int fibreNode = flows[UtilityKind.Fibre].Attach(c.ServicePoint, ServiceReach, e => e.Taps);
                 heatedBy[i] = heatNode >= 0 ? HeatSource.District : gasNode >= 0 ? HeatSource.Gas : HeatSource.Electric;
                 heatConsumer[i] = heatNode < 0 ? -1 : flows[UtilityKind.Heating].Graph.AddConsumer(heatNode,
                     math.max(1, DemandModel.HeatWatts(c.Category, heatUnits, felt[i])), c.Priority, tag: consumerEntities[i].Index);
                 gasConsumer[i] = gasNode < 0 ? -1 : flows[UtilityKind.Gas].Graph.AddConsumer(gasNode,
-                    math.max(1, DemandModel.GasWatts(c.Category, heatUnits, felt[i], heatedBy[i] == HeatSource.Gas)), c.Priority, tag: consumerEntities[i].Index);
+                    math.max(1, GasPressure.BuildingWatts(c.Category, c.Units, heatUnits, felt[i], heatedBy[i] == HeatSource.Gas, now)), c.Priority, tag: consumerEntities[i].Index);
                 fibreConsumer[i] = fibreNode < 0 ? -1 : flows[UtilityKind.Fibre].Graph.AddConsumer(fibreNode,
                     math.max(1, DemandModel.FibrePremises(c.Category, c.Units)), c.Priority, tag: consumerEntities[i].Index);
                 // A telephone pair per premises, like fibre.
@@ -695,7 +721,7 @@ namespace OpenSkylines.Simulation.Utilities
                 Builder b = flows[f.Type.Kind];
                 long cap = f.Type.HeatRecovery ? (wasteHeat.TryGetValue(f.Entity, out long heat) ? heat : 0)
                     : !Powered(f.Entity) ? 0 : f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity;
-                flowSource[f.Entity] = (f.Type.Kind, b.Graph.AddSource(b.NodeOf(f.Data.PointA, points[pa]), cap, 0, f.Entity.Index));
+                flowSource[f.Entity] = (f.Type.Kind, b.Graph.AddSource(FlowSourceNode(b, f, points[pa], cap), cap, 0, f.Entity.Index));
             }
 
             var flowResult = new Dictionary<UtilityKind, PowerResult>();
@@ -1191,6 +1217,8 @@ namespace OpenSkylines.Simulation.Utilities
             KeepPlantStates(em, facilities, powerSource, pr, plantGas, flowResult[UtilityKind.Gas]);
             // What each storage plant gave and took moves its charge (issue #248).
             KeepStorageStates(em, facilities, powerSource, pr, elapsedMs);
+            // What each gas well gave comes out of the deposits in its reach (issue #256).
+            KeepGasWells(em, facilities, flowSource, flowResult[UtilityKind.Gas], elapsedMs);
         }
 
         /// <summary>

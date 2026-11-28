@@ -34,8 +34,17 @@ namespace OpenSkylines.Presentation.Assets
             public readonly string Node;
             public readonly AnimationDriver Driver;
 
+            /// <summary>
+            /// The declared part this one is nested in (a crane's jib inside its
+            /// slew), null for none, and that part's node frame in the model
+            /// (model space to the outer node, in metres), for a part that moves
+            /// with it (<see cref="CraneParts"/>).
+            /// </summary>
+            public readonly string OuterNode;
+            public readonly Matrix4x4 OuterPivot;
+
             public Part(Mesh mesh, int subMesh, Material material, Matrix4x4 local, PartMotion motion = PartMotion.None, float amount = 0f,
-                string node = null, AnimationDriver driver = AnimationDriver.Unknown)
+                string node = null, AnimationDriver driver = AnimationDriver.Unknown, string outerNode = null, Matrix4x4 outerPivot = default)
             {
                 Mesh = mesh;
                 SubMesh = subMesh;
@@ -45,6 +54,8 @@ namespace OpenSkylines.Presentation.Assets
                 Amount = amount;
                 Node = node;
                 Driver = driver;
+                OuterNode = outerNode;
+                OuterPivot = outerPivot;
             }
         }
 
@@ -240,7 +251,11 @@ namespace OpenSkylines.Presentation.Assets
                 if (!s_Queue.TryGetValue(k, out List<Matrix4x4> list)) s_Queue[k] = list = new List<Matrix4x4>();
                 Matrix4x4 m = world * part.Local;
                 // Trees (and other wind parts WindParts does not move) bend from the model's base (WindSway, #386).
-                if (WindSway.Sways(part)) m = WindSway.Bend(world, pose) * m;
+                // Port cranes' boom, trolley, slew and jib while ships are worked (CraneParts, #390).
+                if (part.Driver != AnimationDriver.Unknown && CraneParts.TryPose(part, pose, world, out Matrix4x4 crane)) m = world * crane;
+                else if (WindSway.Sways(part)) m = WindSway.Bend(world, pose) * m;
+                // A movable bridge's leaves, swing or lift span follow that bridge, found by where the model stands (MovableBridgeParts, #39).
+                else if (part.Driver == AnimationDriver.Bridge) m *= MovableBridgeParts.Move(part, world);
                 // Wind parts (flags, vanes, turbines) need the wind's direction in the model, so they get the world matrix (WindParts).
                 else if (part.Driver != AnimationDriver.Unknown) m *= WindParts.TryMove(part, pose, world, out Matrix4x4 windMove) ? windMove : AnimatedParts.Move(part, pose);
                 else if (part.Motion != PartMotion.None) m *= Moved(part, pose);
@@ -614,7 +629,15 @@ namespace OpenSkylines.Presentation.Assets
                     Matrix4x4 local = units * toModel * filter.transform.localToWorldMatrix;
                     PartMotion motion = MotionOf(filter.transform, holder.transform);
                     // A part the asset declares in [animation] parts moves by its driver (AnimatedParts).
-                    bool driven = DeclaredPart(asset.Definition.Animation, filter.transform, holder.transform, out AnimatedPart declared);
+                    bool driven = DeclaredPart(asset.Definition.Animation, filter.transform, holder.transform, out AnimatedPart declared, out Transform declaredNode);
+                    // The declared part it is nested in, if any (a jib inside its slew), and that node's frame, for it to move with (CraneParts).
+                    string outerNode = null;
+                    Matrix4x4 outerPivot = default;
+                    if (driven && declaredNode != null && DeclaredPart(asset.Definition.Animation, declaredNode.parent, holder.transform, out AnimatedPart outer, out Transform outerTransform))
+                    {
+                        outerNode = outer.Node;
+                        outerPivot = units * toModel * outerTransform.localToWorldMatrix;
+                    }
                     // A tree that declares no parts sways whole in the wind (WindSway, #386).
                     if (!driven && motion == PartMotion.None && LivingMotion.SwaysAsTree(asset.Definition))
                     {
@@ -635,7 +658,7 @@ namespace OpenSkylines.Presentation.Assets
                         if (m == null) continue;
                         m.enableInstancing = true;
                         slot.Model.m_Parts.Add(driven
-                            ? new AssetModel.Part(mesh, s, m, local, motion, amount, declared.Node, declared.Driver)
+                            ? new AssetModel.Part(mesh, s, m, local, motion, amount, declared.Node, declared.Driver, outerNode, outerPivot)
                             : new AssetModel.Part(mesh, s, m, local, motion, amount));
                         // A building's window glass glows at night: the same submesh again, drawn with the glow of its use.
                         Material glow = windowUse != WindowUse.None && motion == PartMotion.None && !driven && LitWindows.IsWindowMaterial(m.name) ? WindowGlow(windowUse) : null;
@@ -686,13 +709,18 @@ namespace OpenSkylines.Presentation.Assets
         }
 
         /// <summary>The part of [animation] parts the nearest named node belongs to, from the mesh's own up to the model's root.</summary>
-        static bool DeclaredPart(AssetAnimation animation, Transform node, Transform root, out AnimatedPart part)
+        static bool DeclaredPart(AssetAnimation animation, Transform node, Transform root, out AnimatedPart part, out Transform found)
         {
             part = default;
+            found = null;
             if (animation == null || animation.Parts.Count == 0) return false;
             for (Transform t = node; t != null && t != root; t = t.parent)
             {
-                if (animation.TryGetPart(t.name, out part)) return true;
+                if (animation.TryGetPart(t.name, out part))
+                {
+                    found = t;
+                    return true;
+                }
             }
 
             return false;

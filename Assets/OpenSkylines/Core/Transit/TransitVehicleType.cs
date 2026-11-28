@@ -100,6 +100,17 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Trains: how many cars at the ends are of <see cref="AssetId"/>: two for a multiple unit or a trainset with a power car each end, one for a locomotive hauling coaches.</summary>
         public int EndCars = 2;
 
+        /// <summary>
+        /// Trains: how many whole trainsets run coupled as one train (issue #209;
+        /// two high-speed units for a 400 m train), 1 for one. <see cref="Cars"/>
+        /// counts every car of them all, <see cref="EndCars"/> the end cars of
+        /// each unit. See <see cref="TransitVehicleCatalog.Coupled"/>.
+        /// </summary>
+        public int Units = 1;
+
+        /// <summary>Cars of one of the coupled units (all of them for a train of one unit).</summary>
+        public int CarsPerUnit => Math.Max(1, Cars / Math.Max(1, Units));
+
         /// <summary>Length of one car, metres.</summary>
         public float CarMetres => LengthMetres / Math.Max(1, Cars);
 
@@ -195,8 +206,11 @@ namespace OpenSkylines.Core.Transit
             Train("commuter.emu4", Translations.Mark("Electric commuter train, 4 cars"), TransitMode.CommuterRail, "commuter-train-car", null, 4, 100, 160, Rail(Spec(320, 400, 8, 1.5, 1.0, 12_000_000, 35, 5.0, 250_000, EnergySource.OverheadWire, 14, 0, 0), 0, 3.5)),
             Train("regional.dmu2", Translations.Mark("Diesel regional train, 2 cars"), TransitMode.CommuterRail, "commuter-train-car", null, 2, 50, 120, Rail(Spec(160, 200, 4, 2.0, 0.8, 5_500_000, 35, 3.0, 120_000, EnergySource.Diesel, 1.6, 1_000, 3_400), 0, 3)),
             Hauled(Train("intercity.loco", Translations.Mark("Intercity train, locomotive and 6 coaches"), TransitMode.HeavyRail, "electric-locomotive", "high-speed-coach", 7, 175, 200, Rail(Spec(360, 0, 6, 3.0, 0.5, 20_000_000, 40, 8.0, 400_000, EnergySource.OverheadWire, 22, 0, 0), 0, 2.5))),
-            Train("highspeed.8car", Translations.Mark("High-speed train, 8 cars"), TransitMode.HighSpeedRail, "high-speed-power-car", "high-speed-coach", 8, 200, 300, Rail(Spec(360, 0, 6, 3.0, 0.5, 30_000_000, 30, 12.0, 600_000, EnergySource.OverheadWire, 28, 0, 0), 1435, 3.5)),
+            HighSpeed8(),
             Variable(Train("highspeed.variable", Translations.Mark("Variable-gauge high-speed train, 8 cars"), TransitMode.HighSpeedRail, "high-speed-power-car", "high-speed-coach", 8, 200, 250, Rail(Spec(360, 0, 6, 3.0, 0.5, 36_000_000, 30, 14.0, 700_000, EnergySource.OverheadWire, 26, 0, 0), 1435, 3)), 1668),
+            // Two of the 8-car sets coupled (#209): a 400 m train for the busiest high-speed services, calling only at 400 m platforms.
+            Coupled(HighSpeed8(),
+                2, "highspeed.8car.x2", Translations.Mark("High-speed train, two 8-car units")),
         };
 
         static List<TransitVehicleType> s_All = new List<TransitVehicleType>(BaseTypes);
@@ -409,6 +423,66 @@ namespace OpenSkylines.Core.Transit
             t.MiddleAssetId = middleAssetId == null ? null : VehiclesPack + "/" + middleAssetId;
             if (spec.GaugeMm == 0) t.GaugeMm = 0; // The rules' gauge for its kind of line.
             return t;
+        }
+
+        /// <summary>The base game's 8-car high-speed train, alone and as two coupled units.</summary>
+        static TransitVehicleType HighSpeed8() =>
+            Train("highspeed.8car", Translations.Mark("High-speed train, 8 cars"), TransitMode.HighSpeedRail, "high-speed-power-car", "high-speed-coach", 8, 200, 300, Rail(Spec(360, 0, 6, 3.0, 0.5, 30_000_000, 30, 12.0, 600_000, EnergySource.OverheadWire, 28, 0, 0), 1435, 3.5));
+
+        /// <summary>
+        /// <paramref name="units"/> trains of <paramref name="unit"/> coupled as one
+        /// (multiple working, issue #209): every car, place, door, price, maintenance
+        /// and energy figure times the units; the same top speed, acceleration and
+        /// gauges; one crew drives it, so the hourly cost stays one train's. The
+        /// unit itself when <paramref name="units"/> is below 2.
+        /// </summary>
+        public static TransitVehicleType Coupled(TransitVehicleType unit, int units, string id, string name)
+        {
+            if (unit == null || units < 2) return unit;
+            VehicleSpec s = (unit.Spec ?? new VehicleSpec()).Clone();
+            s.Seats *= units;
+            s.Standing *= units;
+            s.WheelchairSpaces *= units;
+            s.Doors *= units;
+            s.EmptyMassTonnes *= units;
+            s.GrossMassTonnes *= units;
+            s.Axles *= units;
+            s.PowerKw *= units;
+            s.PriceEuros *= units;
+            s.MaintenanceEurosPerKm *= units;
+            s.MaintenanceEurosPerYear *= units;
+            s.PrimaryPerKm *= units;
+            s.SecondaryPerKm *= units;
+            s.Co2GramsPerKm *= units;
+            s.NoxGramsPerKm *= units;
+            s.ParticulatesMgPerKm *= units;
+            TransitVehicleType t = FromSpec(id, name, unit.Mode, unit.AssetId, s);
+            t.GaugeMm = unit.GaugeMm;
+            t.SecondGaugeMm = unit.SecondGaugeMm;
+            t.Cars = Math.Max(1, unit.Cars) * units;
+            t.EndCars = unit.EndCars;
+            t.Units = Math.Max(1, unit.Units) * units;
+            t.MiddleAssetId = unit.MiddleAssetId;
+            t.LengthMetres = unit.LengthMetres * units;
+            t.MaxSpeedKmh = unit.MaxSpeedKmh;
+            t.CostPerHourCents = unit.CostPerHourCents;
+            return t;
+        }
+
+        /// <summary>
+        /// Cars of one coupled unit of the line vehicle drawn as <paramref name="assetId"/>
+        /// with <paramref name="cars"/> cars in all (the presenter puts the end cars at
+        /// each unit's ends); <paramref name="cars"/> when no coupled type matches.
+        /// </summary>
+        public static int CarsPerUnit(string assetId, int cars)
+        {
+            if (assetId == null || cars <= 1) return Math.Max(1, cars);
+            foreach (TransitVehicleType t in s_All)
+            {
+                if (t.Units > 1 && t.Cars == cars && t.AssetId == assetId) return t.CarsPerUnit;
+            }
+
+            return cars;
         }
 
         /// <summary>A locomotive and its coaches: one end car.</summary>

@@ -45,13 +45,26 @@ namespace OpenSkylines.Core.Roads.Bridges
         public double WaterPierCost = 900_000.0;
 
         /// <summary>Longest span of each type, metres.</summary>
-        public float[] MaxSpan = { 50f, 260f, 550f, 1_100f, 2_000f };
+        public float[] MaxSpan = { 50f, 260f, 550f, 1_100f, 2_000f, 100f, 160f, 170f };
 
         /// <summary>Main span a player-chosen type is drawn with where nothing forces a longer one, metres.</summary>
-        public float[] PreferredMain = { 30f, 80f, 150f, 300f, 600f };
+        public float[] PreferredMain = { 30f, 80f, 150f, 300f, 600f, 60f, 80f, 100f };
 
         /// <summary>Price of a square metre of deck of each type at a short span, euros; longer spans cost up to half as much again.</summary>
-        public double[] CostPerSquareMetre = { 2_500.0, 3_800.0, 5_500.0, 7_000.0, 9_500.0 };
+        public double[] CostPerSquareMetre = { 2_500.0, 3_800.0, 5_500.0, 7_000.0, 9_500.0, 12_000.0, 10_000.0, 13_000.0 };
+
+        /// <summary>
+        /// Movable bridges (#39): the least gap between still water and a closed
+        /// movable span's underside. Boats taller than that ask it to open; the
+        /// channel's own headroom is not needed under it, so it can stay low and cheap.
+        /// </summary>
+        public float MovableClosedClearance = 4f;
+
+        /// <summary>A vertical lift span's rise from closed to open, metres (its towers stand this much higher); bascules and swings open to the sky.</summary>
+        public float LiftRise = 40f;
+
+        /// <summary>Price of the machinery of one movable span (motors, counterweights, controls, barriers and lights), euros.</summary>
+        public double MovableMachineryCost = 4_000_000.0;
 
         /// <summary>
         /// Navigation classes by width of water crossed, narrowest first: water at
@@ -113,6 +126,7 @@ namespace OpenSkylines.Core.Roads.Bridges
         public float DepthAt(BridgeType type, float span) => type switch
         {
             BridgeType.Girder => Math.Max(1.5f, span / 40f),
+            BridgeType.Bascule or BridgeType.Swing or BridgeType.VerticalLift => Math.Max(1.5f, span / 35f),
             BridgeType.CableStayed => 2.5f,
             BridgeType.Suspension => Math.Max(3f, Math.Min(8f, span / 120f)),
             _ => 1.5f,
@@ -130,11 +144,24 @@ namespace OpenSkylines.Core.Roads.Bridges
         {
             BridgeType.CableStayed => span * 0.22f,
             BridgeType.Suspension => span * 0.11f,
+            BridgeType.VerticalLift => LiftRise + 6f,
             _ => 0f,
         };
 
         /// <summary>Sag of a suspension bridge's main cable below its tower tops.</summary>
         public float CableSag(float span) => span * 0.1f;
+
+        /// <summary>
+        /// Headroom over still water under a movable span when open (#39):
+        /// unlimited (+infinity) for a bascule or a swing, the closed headroom
+        /// plus the lift's rise for a vertical lift. Fixed spans do not open: their closed headroom.
+        /// </summary>
+        public float OpenClearance(BridgeType type, float closedClearance) => type switch
+        {
+            BridgeType.Bascule or BridgeType.Swing => float.PositiveInfinity,
+            BridgeType.VerticalLift => closedClearance + LiftRise,
+            _ => closedClearance,
+        };
 
         /// <summary>The navigation class of water this wide, or null for water too narrow for boats.</summary>
         public NavigationClass? NavigationFor(float width)

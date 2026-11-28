@@ -32,7 +32,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "bus",
-                Usage = "[stats] | list | lines | place depot|stop|shelter|layby|interchange|tram-depot|rail-depot|station|main-station|coach-terminal | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min>|preset urban|frequent|suburban|rural|weekday|saturday|sunday <hh:mm-hh:mm/min>... | vehicle <line> <type> | mix <line> <type> <n> [<type> <n>...]|off | vehicles <line> | stops <line> <stop #>... | operator <line> <operator> | close <line> | outside <line> <x> <z> [km]|off | fleet [line] | buy <type> [n] [operator] | sell <vehicle #>...|idle|old | remove",
+                Usage = "[stats] | list | lines | place depot|stop|shelter|layby|interchange|tram-depot|rail-depot|station|main-station|hs-station|coach-terminal | line <depot #> <stop #> <stop #>... [buses <n>] | buses <line> <n> | shape <line> loop|twoway | timetable <line> standard|every <min>|peak <min> offpeak <min>|preset urban|frequent|suburban|rural|weekday|saturday|sunday <hh:mm-hh:mm/min>... | vehicle <line> <type> | mix <line> <type> <n> [<type> <n>...]|off | vehicles <line> | stops <line> <stop #>... | operator <line> <operator> | close <line> | outside <line> <x> <z> [km]|off | fleet [line] | buy <type> [n] [operator] | sell <vehicle #>...|idle|old | remove",
                 Help = "Buses: depots, stops and lines; place a depot or stop where the camera looks, open a line through numbered stops (see bus list), set its buses, shape, timetable (period by period), bus type (or a mix of types: bus mix), stops or operator, or close it; bus vehicles compares what each vehicle would need and cost on a line; bus fleet lists the vehicles owned (age, distance, condition, breakdowns, value), bus buy and bus sell buy and sell them; bus lines shows supply and demand per line. The lines panel (B) does the same with pictograms.",
                 Run = Bus,
             });
@@ -96,6 +96,7 @@ namespace OpenSkylines.UI
                         "rail-depot" or "train-depot" => "rail.depot",
                         "station" or "rail-station" => "rail.station",
                         "main-station" => "rail.station.main",
+                        "hs-station" or "high-speed-station" => "rail.station.highspeed",
                         "coach" or "coach-terminal" or "terminal" => "coach.terminal",
                         _ => "bus." + what,
                     }, 0);
@@ -667,7 +668,8 @@ namespace OpenSkylines.UI
                     foreach (Core.Transit.Consignment c in carrier.Rail.Waiting) waitingKg += c.MassKg;
                     return road + "\n" + Translations.T("Freight trains: {0} services · {1} shipments by train · {2} loadings, {3:0} t carried · {4:0} t waiting · {5} loads split between trains · {6} handed on when their service went",
                         carrier.Rail.Routes.Count, rail.Shipments, rail.Loadings, rail.KgCarried / 1000.0, waitingKg / 1000.0, rail.Splits, rail.Released)
-                        + "\n" + FreightYardsLine(carrier);
+                        + "\n" + FreightYardsLine(carrier)
+                        + "\n" + CargoShipsLine(carrier);
                 }
 
                 default:
@@ -686,6 +688,25 @@ namespace OpenSkylines.UI
 
             int inSidings = TransportSystem.Of(World)?.Buses.TrainsInSidings() ?? 0;
             return Translations.T("Freight yards: {0} services at a freight yard, {1} at a rail station · {2} trains in sidings now", atYards, carrier.Rail.Routes.Count - atYards, inSidings);
+        }
+
+        /// <summary>The cargo ships' line of <c>transit freight</c> (#216): services, ships at sea, alongside and at anchor, and what the ports handled.</summary>
+        static string CargoShipsLine(TrafficFreightCarrier carrier)
+        {
+            Core.Transit.SeaFreightFleet sea = carrier.Sea;
+            int berthed = 0, anchored = 0, atSea = 0;
+            foreach (Core.Transit.CargoShip ship in sea.Ships)
+            {
+                if (ship.Phase == Core.Transit.ShipPhase.Berthed) berthed++;
+                else if (ship.Phase == Core.Transit.ShipPhase.AtAnchor) anchored++;
+                else atSea++;
+            }
+
+            long waitingKg = 0;
+            foreach (Core.Transit.Consignment c in sea.Book.Waiting) waitingKg += c.MassKg;
+            Core.Transit.SeaFreightStats st = sea.Stats;
+            return Translations.T("Cargo ships: {0} services · {1} ships at sea, {2} alongside, {3} at anchor · {4} shipments by sea · {5} port calls, {6:0} t off and {7:0} t on · {8:0} t waiting · {9} waits at anchor, {10:0.0} hours in all",
+                sea.Services.Count, atSea, berthed, anchored, sea.Book.Stats.Shipments, st.PortCalls, st.KgOff / 1000.0, st.KgOn / 1000.0, waitingKg / 1000.0, st.AnchorWaits, st.AnchorSeconds / 3600.0);
         }
 
         static string Place(string typeId, int levels)

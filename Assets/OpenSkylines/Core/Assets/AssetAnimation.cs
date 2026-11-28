@@ -35,6 +35,13 @@ namespace OpenSkylines.Core.Assets
 
         /// <summary>"season": the time of year, 0 on 1 January to 1 on the next (the southern hemisphere half a year on): leaves, snow.</summary>
         Season,
+
+        /// <summary>
+        /// "bridge": how open the movable bridge the part belongs to is, 0 shut to
+        /// 1 open (#39: bascule leaves, a swing span, a lift span). Each instance's
+        /// own, from the simulation's movable bridges; 0 in <see cref="AnimationInputs"/>.
+        /// </summary>
+        Bridge,
     }
 
     /// <summary>An effect drawn at a named point: <c>"smoke:chimney-1"</c> or <c>"water:basin:hours"</c>.</summary>

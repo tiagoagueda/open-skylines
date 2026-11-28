@@ -13,6 +13,8 @@
 --   necessity  order households give things up when money is short (low = last)
 --   cargo      bulk, liquid, gas, general, refrigerated, vehicles (none for services)
 --   icon       Lucide icon name (https://lucide.dev)
+--   pipeline   the oil pipelines that carry it (liquids and gases only; issue #255):
+--              "crude" (crude oil lines) or "products" (refined fuel lines)
 --   private    a private alternative to a public service (services only; issue #298), a table:
 --                effect       school (a pupil's school quality), healthcare (access) or
 --                             safety (share of the crime penalty taken away)
@@ -55,7 +57,7 @@ return {
     { id = "aggregates",       name = "Sand and gravel",    sector = "primary", cargo = "bulk",         unit = "t",   price = 12,    mass = 1000, icon = "mountain" },
     { id = "clay",             name = "Clay",               sector = "primary", cargo = "bulk",         unit = "t",   price = 15,    mass = 1000, icon = "shovel" },
     { id = "metal_ore",        name = "Metal ore",          sector = "primary", cargo = "bulk",         unit = "t",   price = 120,   mass = 1000, icon = "pickaxe" },
-    { id = "crude_oil",        name = "Crude oil",          sector = "primary", cargo = "liquid",       unit = "t",   price = 550,   mass = 1000, icon = "droplet" },
+    { id = "crude_oil",        name = "Crude oil",          sector = "primary", cargo = "liquid",       unit = "t",   price = 550,   mass = 1000, icon = "droplet", pipeline = "crude" },
     { id = "natural_gas",      name = "Natural gas",        sector = "primary", cargo = "gas",          unit = "MWh", price = 35,    mass = 70,   icon = "flame" },
 
     -- Manufactured.
@@ -67,7 +69,7 @@ return {
     { id = "paper",            name = "Paper",              cargo = "general",      unit = "t",    price = 900,   mass = 1000, icon = "scroll-text" },
     { id = "building_materials", name = "Building materials", cargo = "bulk",       unit = "t",    price = 100,   mass = 1000, icon = "brick-wall" },
     { id = "metals",           name = "Metals",             cargo = "general",      unit = "t",    price = 900,   mass = 1000, icon = "anvil" },
-    { id = "fuel",             name = "Fuel",               cargo = "liquid",       unit = "t",    price = 1000,  mass = 1000, icon = "fuel",
+    { id = "fuel",             name = "Fuel",               cargo = "liquid",       unit = "t",    price = 1000,  mass = 1000, icon = "fuel", pipeline = "products",
       household = 0.0008, elasticity = 0.6, necessity = 15 },
     { id = "chemicals",        name = "Chemicals and plastics", cargo = "liquid",   unit = "t",    price = 1500,  mass = 1000, icon = "flask-conical" },
     { id = "textiles",         name = "Textiles",           cargo = "general",      unit = "t",    price = 6000,  mass = 1000, icon = "shirt" },
@@ -117,6 +119,9 @@ return {
     { id = "market_garden", name = "Market garden", land_use = "agricultural", floor_area_per_worker = 800,
       skills = { basic = 0.75, skilled = 0.25 },
       inputs = { fuel = 0.01, chemicals = 0.03 }, outputs = { fruit_vegetables = 0.2 }, workers = { min = 1, max = 80, start = 3 } },
+    -- A fishing fleet works from industrial premises at the water's edge (or by a
+    -- port's berth) and its trawlers, one for every six workers, fish the
+    -- grounds within 15 km and land the catch there (issue #218).
     { id = "fishery", name = "Fishing fleet", resource = "fish", land_use = "industrial", floor_area_per_worker = 60,
       skills = { basic = 0.5, skilled = 0.5 },
       inputs = { fuel = 0.05 }, outputs = { fish = 0.06 }, workers = { min = 2, max = 120, start = 4 },
@@ -144,6 +149,12 @@ return {
       skills = { basic = 0.5, skilled = 0.38, professional = 0.1, expert = 0.02 },
       inputs = { grain = 0.5, livestock = 0.12, fruit_vegetables = 0.15, milk = 0.25, natural_gas = 0.5, paper = 0.02, business_services = 0.1 },
       outputs = { food = 0.25 }, workers = { min = 5, max = 600, start = 8 } },
+    -- Fish landed by the fleets is frozen, filleted and canned (with oil, brine
+    -- and tins, so more food comes out than fish goes in; issue #218).
+    { id = "fish_processing", name = "Fish processing plant", land_use = "industrial", pollution = 1, floor_area_per_worker = 80,
+      skills = { basic = 0.6, skilled = 0.32, professional = 0.07, expert = 0.01 },
+      inputs = { fish = 0.2, natural_gas = 0.3, paper = 0.02, business_services = 0.05 },
+      outputs = { food = 0.3 }, workers = { min = 3, max = 300, start = 5 } },
     { id = "brewery", name = "Drinks maker", land_use = "industrial", pollution = 1, floor_area_per_worker = 120,
       skills = { basic = 0.45, skilled = 0.4, professional = 0.13, expert = 0.02 },
       inputs = { grain = 0.6, fruit_vegetables = 0.4, natural_gas = 1, paper = 0.1, chemicals = 0.1, business_services = 0.2 },

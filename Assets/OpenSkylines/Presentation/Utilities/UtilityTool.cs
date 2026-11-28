@@ -134,6 +134,8 @@ namespace OpenSkylines.Presentation.Utilities
         public static readonly string[] StormOutlets = { "storm.outfall", "storm.basin", "storm.pump" };
         public static readonly string[] GasMains = { "gas.pipe_63", "gas.pipe_110", "gas.pipe_200", "gas.steel_300" };
         public static readonly string[] GasConnections = { "gas.city_gate" };
+        public static readonly string[] GasRegulators = { GasPressure.RegulatorTypeId };   // between the pipeline and the mains (issue #254)
+        public static readonly string[] GasWellheads = { GasWells.TypeId };   // gas from the map's own deposits (issue #256)
         public static readonly string[] FibreCables = { "fibre.cable_96", "fibre.cable_288" };
         public static readonly string[] FibreExchanges = { "fibre.exchange" };
         public static readonly string[] CopperCables = { "copper.cable_100", "copper.cable_600", "copper.overhead_20" };

@@ -297,6 +297,24 @@ namespace OpenSkylines.Core.Sky
         }
 
         /// <summary>
+        /// Work fishing boats do at sea this hour, thousandths (issue #218): a
+        /// gale (17 m/s, force 8) keeps them all in, a near gale (14 m/s) more
+        /// than half, a strong breeze (11 m/s) some; thunderstorms and thick fog
+        /// keep many in too.
+        /// </summary>
+        public static int SeaWorkPermille(in WeatherState w)
+        {
+            int p = 1000;
+            if (w.WindSpeed >= 17.2f) return 0;
+            if (w.WindSpeed >= 13.9f) p = 400;
+            else if (w.WindSpeed >= 10.8f) p = 800;
+
+            if (w.IsStorm) p = Math.Min(p, 300);
+            if (w.Visibility < 200f) p = Math.Min(p, 700);
+            return p;
+        }
+
+        /// <summary>
         /// Spending on goods that are not essentials (clothes, furniture,
         /// leisure, eating out) this hour, thousandths: some is put off or goes
         /// elsewhere in bad weather. Essentials are bought whatever the weather.

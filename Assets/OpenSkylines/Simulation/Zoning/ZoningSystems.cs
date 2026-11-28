@@ -267,7 +267,11 @@ namespace OpenSkylines.Simulation.Zoning
             Random random = SimRandom.ForEntity(clock.WorldSeed, GenerateStream, clock.Tick, (int)(plot.Key ^ (plot.Key >> 32)));
             // Under a bridge or viaduct (issue #35) a building grows only as tall as fits below the deck, its clearance kept,
             // and nothing grows on a pier.
-            float headroom = OverheadStructures.BuildingHeadroom(em, plot.Area, PlotBase(map, plot.Area));
+            float plotBase = PlotBase(map, plot.Area);
+            float headroom = OverheadStructures.BuildingHeadroom(em, plot.Area, plotBase);
+            // Height limits (issue #119): airport cones and protected views take the same room off the zone's limit.
+            float heightLimit = OverheadStructures.HeightLimitOver(map, plot.Area);
+            headroom = math.min(headroom, Core.Terrain.Layers.HeightLimits.Headroom(heightLimit, plotBase));
             if (zone != null && headroom < zone.MaxHeight)
             {
                 if (headroom < MinHeadroom) return Entity.Null;
@@ -303,7 +307,13 @@ namespace OpenSkylines.Simulation.Zoning
             }
             else building.GroundLevel = 0f;
 
-            // The building as shaped, on its graded ground, under any deck over it (issue #35).
+            // The building as shaped, on its graded ground, under any height limit (issue #119) and under any deck over it (issue #35).
+            if (!float.IsPositiveInfinity(heightLimit) &&
+                !Core.Terrain.Layers.HeightLimits.Fits(OverheadStructures.HeightLimitOver(map, building.Footprint), building.GroundLevel, building.Height))
+            {
+                return Entity.Null;
+            }
+
             if (!float.IsPositiveInfinity(headroom) &&
                 !OverheadStructures.Check(em, building.Footprint, building.GroundLevel, building.Height, Core.Roads.Bridges.BridgeRules.Current.BuildingClearance).Clear)
             {

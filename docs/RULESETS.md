@@ -738,6 +738,9 @@ bridges = {
     arch = { max_span = 550, main_span = 150, cost_per_m2 = 5500 },
     cable_stayed = { max_span = 1100, main_span = 300, cost_per_m2 = 7000 },
     suspension = { max_span = 2000, main_span = 600, cost_per_m2 = 9500 },
+    bascule = { max_span = 100, main_span = 60, cost_per_m2 = 12000 },   -- movable bridges (#39)
+    swing = { max_span = 160, main_span = 80, cost_per_m2 = 10000 },
+    vertical_lift = { max_span = 170, main_span = 100, cost_per_m2 = 13000 },
   },
   navigation = {             -- by width of water crossed: headroom and a channel free of piers
     { width = 25, clearance = 5.0, channel_share = 0.6, max_channel = 40 },

@@ -142,6 +142,27 @@ namespace OpenSkylines.Simulation.Traffic
                 TransitSeconds = (from, to) => World.GetExistingSystemManaged<OpenSkylines.Simulation.Transport.TransitDemandSystem>()?.CommuteTransitSeconds(from, to) ?? -1,
             };
             ExternalConnections = new RoadExternalConnections(World);
+
+            // Cargo ships (issue #216) sail inside the map from where the port's sea lane leaves it (#223).
+            Freight.SeaMetres = SeaLaneMetres;
+        }
+
+        /// <summary>
+        /// Metres from where a sea link's lane leaves the map to its port's quay:
+        /// the container feeder's route on the water network (#214), else 1.3
+        /// times the straight line; 0 when the connections do not say.
+        /// </summary>
+        long SeaLaneMetres(ExternalLinkView link, OpenSkylines.Core.Transit.CargoPort port)
+        {
+            foreach (SeaLinkInfo sea in ExternalConnections.SeaLinks)
+            {
+                if (sea.Id != link.Id) continue;
+                long sailed = OpenSkylines.Simulation.Shipping.ShippingSession.CargoLaneMetres(EntityManager,
+                    new System.Numerics.Vector2(sea.Exit.X, sea.Exit.Z), new System.Numerics.Vector2(port.Quay.X, port.Quay.Z));
+                return sailed > 0 ? sailed : OpenSkylines.Core.Transit.SeaFreight.LaneMetres(sea.Exit, port.Quay);
+            }
+
+            return 0;
         }
 
         protected override void OnUpdate()

@@ -161,6 +161,67 @@ namespace OpenSkylines.Simulation.Traffic
 
         /// <summary>Whether a level crossing's barriers are down.</summary>
         public bool IsCrossingClosed(int junction) => m_ClosedCrossings.Contains(junction);
+
+        /// <summary>Lanes behind a movable bridge's barriers (#39): nobody may turn into them, trains and people on foot included.</summary>
+        readonly HashSet<int> m_BarredLanes = new();
+
+        /// <summary>
+        /// Lowers or raises a movable bridge's barriers across one lane (set by
+        /// <c>MovableBridgeSystem</c> each second). Those already on the lane
+        /// drive on and off the span; nobody new may turn into it while barred.
+        /// </summary>
+        public void SetLaneBarred(int lane, bool barred)
+        {
+            if (lane < 0 || lane >= m_Network.Lanes.Count) return;
+            if (barred ? m_BarredLanes.Add(lane) : m_BarredLanes.Remove(lane))
+            {
+                // Those waiting at either end ask again (people on foot may walk a lane either way).
+                Lane l = m_Network.Lanes[lane];
+                m_BusyJunctions.Add(l.From);
+                m_BusyJunctions.Add(l.To);
+            }
+        }
+
+        /// <summary>Whether a lane is behind a movable bridge's barriers.</summary>
+        public bool IsLaneBarred(int lane) => m_BarredLanes.Contains(lane);
+
+        /// <summary>Whether nobody is on a lane now (a movable bridge waits for its span to clear before it opens).</summary>
+        public bool IsLaneEmpty(int lane) =>
+            lane < 0 || lane >= m_Network.Lanes.Count || m_Queues[m_Network.LaneTraversable(lane)].Count == 0;
+
+        /// <summary>
+        /// Road users waiting to turn into a lane now (at a movable bridge's
+        /// barriers), and whether a train or an emergency vehicle is among them
+        /// or on the lane itself (a movable bridge holds an opening back for them).
+        /// </summary>
+        public int WaitingToEnter(int lane, out bool train, out bool emergency)
+        {
+            train = emergency = false;
+            if (lane < 0 || lane >= m_Network.Lanes.Count) return 0;
+            Lane l = m_Network.Lanes[lane];
+            foreach (int id in m_Queues[m_Network.LaneTraversable(lane)])
+            {
+                train |= m_Agents[id].Mode == TravelMode.Train;
+                emergency |= IsEmergencyNow(id);
+            }
+
+            int count = 0;
+            for (int end = 0; end < 2; end++)
+            {
+                int junction = end == 0 ? l.From : l.To;
+                if (end == 1 && junction == l.From) break;
+                foreach (int id in m_Waiting[junction])
+                {
+                    TrafficAgent a = m_Agents[id];
+                    if (a.RequestedTurn < 0 || m_Network.Turns[a.RequestedTurn].ToLane != lane) continue;
+                    count++;
+                    train |= a.Mode == TravelMode.Train;
+                    emergency |= IsEmergencyNow(id);
+                }
+            }
+
+            return count;
+        }
         readonly MinHeap<ulong, (int agent, int generation)> m_Events = new();
         long m_EventSequence;
         float[] m_Accel = Array.Empty<float>();
@@ -1513,6 +1574,12 @@ namespace OpenSkylines.Simulation.Traffic
             Intersection node = m_Network.Intersections[junction];
             Turn turn = m_Network.Turns[agent.RequestedTurn];
             bool walking = !agent.IsVehicle;
+
+            // A movable bridge open (or about to open) for boats: everyone waits at its barriers, trains and people on foot too (#39).
+            if (m_BarredLanes.Count > 0 && m_BarredLanes.Contains(turn.ToLane))
+            {
+                return WaitReason.Barrier;
+            }
 
             if (turn.Kind == TurnKind.SidewalkCorner)
             {

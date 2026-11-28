@@ -110,4 +110,4 @@ so a loaded game grows as the saved one would.
   buildings).
 - No inspect panel, overlay or console command for stands yet
   (`ForestStands.Totals` gives hectares, timber and the mature part).
-- Fisheries still open only under the cheat.
+- Fisheries now fish the map's water: [FISHING.md](FISHING.md) (#218).

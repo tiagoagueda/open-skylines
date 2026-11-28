@@ -899,7 +899,8 @@ and `OutputProfile.Reservoir`). Sized for a town's 60 kV and 15 kV networks:
   minimum stable load at once. It can always drop at once. The minimum
   load is not enforced while running: the solver may run a plant below it.
 - **Fuel.** Gas plants are consumers on the gas network (within 150 m of
-  their site, any main or the high-pressure pipeline, shed first in a gas
+  their site, the high-pressure pipeline only since issue #254: a 4 bar
+  main cannot feed their turbines; shed first in a gas
   shortage); when their gas did not arrive they give nothing at the next
   solve. Their gas is bought at the city gate with the town's; they pay
   only their allowances. Coal, uranium (1.5 and 0.2 cents a kWh) and chips
@@ -1089,6 +1090,9 @@ map modes; console `gas`, `heating`, `fibre`.
   - **Gas:** city gate stations (200 MW) where the national grid reaches the
     map, a 300 mm steel pipeline, and polyethylene mains of 63, 110 and 200 mm
     (4, 12 and 40 MW of heat) drawn or laid under roads (`road gas on`).
+    Gas wells (20 MW, issue #256, `GasWells`) on the map's own natural gas
+    feed the mains too, drawn on before the city gate: see "Gas wells" in
+    [GEOLOGY.md](../GEOLOGY.md).
   - **Fibre:** exchanges (20 000 premises) where the operators' backbone
     reaches the map, cables of 96 and 288 fibres (on a 1:32 split, 3 072 and
     9 216 premises), drawn or as ducts under roads (`road fibre on`).
@@ -1157,12 +1161,49 @@ map modes; console `gas`, `heating`, `fibre`.
     it pays its CO2 allowances as a gas power plant does.
   - Worked out afresh at each solve from the weather and the networks:
     nothing new is saved.
-- **Models** in `core.europe-utilities`: city gate, exchange, boiler plant,
-  biomass plant, waste heat exchanger.
-- Not yet: gas pressure tiers
-  (regulators between the pipeline and the mains) are not modelled; fibre
-  needs no power at the exchange; street cabinets and splitters are folded
-  into the cables.
+- **Gas pressure tiers; industry and power plants** (issue #254,
+  `Core/Utilities/GasPressure.cs`, `Simulation/Utilities/UtilitySystem.GasPressure.cs`,
+  tested in `GasPressureTests` and `GasPressureSystemTests`):
+  - Two pressures, one network: the steel **pipeline** (the transmission
+    layer) runs at 20 bar, the polyethylene **mains** (drawn or under roads)
+    at 4 bar. Every gas point and road junction has a node for each; a line
+    joins the nodes of its own pressure, so a pipeline and a main that meet
+    at a joint or junction do not join there.
+  - A **pressure regulating station** (`gas.regulator`, 20/4 bar, 40 MW,
+    8 m, €250k, in the Gas menu, on the distribution layer) joins them up to
+    its capacity: lines of either pressure may end at either of its two
+    ends. Every gas source (the city gate, a gas well of issue #256) meters
+    and regulates at its own site: it feeds the pipeline and, up to what it
+    supplies, mains laid from its site, so a town of mains around its gate
+    needs no station. The solver's links run both ways (a regulator does
+    not stop gas going back up; with sources only at the gates and wells,
+    it does not matter yet).
+  - **Who takes which.** Homes, shops, public buildings and the district
+    heating boilers take gas from a main. Gas power plants take it only
+    from the pipeline within 150 m of their site (their turbines need its
+    pressure); one that only a main reaches is short of fuel. Industry takes
+    it from a main within reach, else straight off the pipeline through its
+    own metering station.
+  - **Industrial demand.** Besides its heat, industry burns process gas
+    (kilns, furnaces, dryers, steam): 1.5 kW a job on a week's average
+    (`GasPressure.ProcessWattsPerJob`, about 13 MWh a year), following the
+    shape of its electricity over the shifts and weekends but not the
+    weather; it burns it even where district heat warms the buildings.
+  - **Saves.** Tiers are worked out from the line types at each solve.
+    `utilities.networks` version 2 has the same format; reading a version 1
+    save places a regulating station at each joint or junction where the
+    pipeline met a main and no source or station stood
+    (`UtilitySaveSection.PlaceRegulatorsWherePressuresMeet`), on the joint
+    itself, so the town's gas flows as before; taking it out leaves the
+    lines. A version 1 gas power plant fed only from a main is short of fuel
+    until a pipeline reaches it.
+  - Not yet: more tiers (the national 84 bar grid stays off the map, behind
+    the city gate; no 1 bar service tier), pressure falling along a line,
+    and a gas cut stopping a factory (only its rent and value drop).
+- **Models** in `core.europe-utilities`: city gate, regulating station,
+  exchange, boiler plant, biomass plant, waste heat exchanger.
+- Not yet: fibre needs no power at the exchange; street cabinets and
+  splitters are folded into the cables.
 
 ### Telecommunications: fibre, copper and the airwaves (24 November 2026)
 

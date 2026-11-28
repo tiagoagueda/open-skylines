@@ -205,10 +205,19 @@ namespace OpenSkylines.Commands
             RoadShape shape = default;
             if (mode != RoadVerticalMode.FollowTerrain)
             {
-                shape = new RoadShape(BridgeStyle.Auto, Elevation(piece, heights, a, alongA, mode), Elevation(piece, heights, d, alongD, mode));
+                shape = new RoadShape(StyleOf(piece), Elevation(piece, heights, a, alongA, mode), Elevation(piece, heights, d, alongD, mode));
             }
 
             return RoadNetworkEditor.BuildRoad(em, curve, section, mode, TerraformContext.ScenarioEditor, out _, out _, null, TunnelLayout.Auto, shape);
         }
+
+        /// <summary>A street OpenStreetMap tags as a movable bridge (#39) is built as one: its span over the channel opens for boats.</summary>
+        static BridgeStyle StyleOf(OsmStreetPiece piece) => piece.Profile?.Movable switch
+        {
+            MovableKind.Bascule => BridgeStyle.Bascule,
+            MovableKind.Swing => BridgeStyle.Swing,
+            MovableKind.VerticalLift => BridgeStyle.VerticalLift,
+            _ => BridgeStyle.Auto,
+        };
     }
 }

@@ -22,6 +22,8 @@ namespace OpenSkylines.Core.Economy
         public INaturalResources Resources;
         /// <summary>Null: property taxes are the town's rate everywhere (issue #319: districts' property tax policies set it).</summary>
         public ITaxZones TaxZones;
+        /// <summary>Null: no oil pipelines (issue #255; the simulation sets the city's <see cref="OilPipelines"/>).</summary>
+        public IPipelines Pipelines;
     }
 
     /// <summary>Something the player should hear about, turned into a notification by the simulation layer.</summary>
@@ -163,6 +165,13 @@ namespace OpenSkylines.Core.Economy
 
         public int WeatherSpendingPermille { get; set; } = 1000;
 
+        /// <summary>
+        /// The work fishing boats can do at sea this hour, thousandths
+        /// (<c>WeatherEffects.SeaWorkPermille</c>, issue #218): gales keep the
+        /// fleets in. Not saved here, like the others.
+        /// </summary>
+        public int WeatherSeaWorkPermille { get; set; } = 1000;
+
         readonly Dictionary<int, int> m_FarmYields = new Dictionary<int, int>();
 
         /// <summary>
@@ -262,10 +271,16 @@ namespace OpenSkylines.Core.Economy
         void RefreshLinks()
         {
             IExternalConnections c = Services.Connections;
-            if (c == null || c.Version == m_ConnectionsVersion) return;
-            m_ConnectionsVersion = c.Version;
+            IPipelines pipes = Services.Pipelines;
+            if (c == null && pipes == null) return;
+            // Oil pipelines' ends at the map edge are links too (issue #255); without any the version is the networks' alone.
+            int version = c?.Version ?? 0;
+            if (pipes != null && pipes.Version != 0) version = unchecked(version * 397 + pipes.Version);
+            if (version == m_ConnectionsVersion) return;
+            m_ConnectionsVersion = version;
             m_LinkViews.Clear();
-            c.GetLinks(m_LinkViews);
+            c?.GetLinks(m_LinkViews);
+            pipes?.GetLinks(m_LinkViews);
             // Keep what links that stay carried today.
             var usedToday = new Dictionary<int, long>();
             foreach (ExternalLink l in m_Links) usedToday[l.Id] = l.UsedKgToday;
@@ -333,6 +348,61 @@ namespace OpenSkylines.Core.Economy
                 case TransportMode.Rail: return good.Cargo != CargoClass.None;
                 default: return good.Cargo != CargoClass.None;
             }
+        }
+
+        /// <summary>
+        /// Whether a link carries a good to or from premises at <paramref name="at"/>: an oil
+        /// pipeline's only its product, and only for premises on its network (issue #255); any
+        /// other link by its mode.
+        /// </summary>
+        bool LinkCarries(ExternalLink l, GoodDef good, MapPoint at)
+        {
+            IPipelines pipes = Services.Pipelines;
+            if (l.View.Mode == TransportMode.Pipeline && pipes != null && pipes.OwnsLink(l.Id, out int network, out string product))
+            {
+                return good.Pipeline == product && pipes.NetworkFor(at, good) == network;
+            }
+
+            return ModeCarries(l.View.Mode, good);
+        }
+
+        /// <summary>The oil pipeline network a link leaves the map from (issue #255), or -1.</summary>
+        int PipelineOfLink(ExternalLink l) =>
+            l.View.Mode == TransportMode.Pipeline && Services.Pipelines != null && Services.Pipelines.OwnsLink(l.Id, out int network, out _) ? network : -1;
+
+        /// <summary>What a link can still carry of a good today, milli-units: a pipeline's link no more than its network has room for.</summary>
+        long LinkRoomFor(ExternalLink l, GoodDef good)
+        {
+            long room = LinkRoomMu(l, good);
+            int network = PipelineOfLink(l);
+            return network < 0 ? room : Math.Min(room, PipelineRoomMu(network, good));
+        }
+
+        /// <summary>Books goods through a pipeline network (issue #255); nothing for any other way.</summary>
+        void CarryByPipeline(int network, GoodDef good, long qty)
+        {
+            if (network < 0 || Services.Pipelines == null) return;
+            Services.Pipelines.Carry(network, EconomyMath.MulDiv(qty, good.MassKgPerUnit, EconomyMath.MilliPerUnit), GameCalendar.DayNumber(NowMs));
+        }
+
+        /// <summary>
+        /// The oil pipeline network two firms trade a good through (issue #255): both on the same
+        /// network of the good's product, with room left today; -1 when the good goes by road.
+        /// </summary>
+        int PipelineBetween(Firm seller, Firm buyer, GoodDef good)
+        {
+            IPipelines pipes = Services.Pipelines;
+            if (pipes == null || good.Pipeline == null) return -1;
+            int network = pipes.NetworkFor(seller.Position, good);
+            if (network < 0 || pipes.NetworkFor(buyer.Position, good) != network) return -1;
+            return PipelineRoomMu(network, good) > 0 ? network : -1;
+        }
+
+        /// <summary>How much of a good a pipeline network can still move today, in milli-units.</summary>
+        long PipelineRoomMu(int network, GoodDef good)
+        {
+            long roomKg = Services.Pipelines.RoomKg(network, GameCalendar.DayNumber(NowMs));
+            return EconomyMath.MulDiv(roomKg, EconomyMath.MilliPerUnit, Math.Max(1, good.MassKgPerUnit));
         }
 
         // ---------------- Freight ----------------
@@ -695,6 +765,9 @@ namespace OpenSkylines.Core.Economy
                 if (f.Industry.Resource == null && m_FarmYields.TryGetValue(f.SiteId, out int yield)) factor = factor * yield / 1000;
             }
 
+            // Fishing fleets stay in harbour in gales (issue #218).
+            if (f.Industry.Resource == Fishing.FishingGrounds.Resource) factor = factor * WeatherSeaWorkPermille / 1000;
+
             bool roomForAny = false;
             foreach (GoodRate r in f.Industry.Outputs)
             {
@@ -819,18 +892,23 @@ namespace OpenSkylines.Core.Economy
                 ExternalLink bestLink = null;
                 ExternalRegion bestRegion = null;
                 long bestCost = long.MaxValue, bestFreight = 0;
+                int bestPipeline = -1;
 
                 foreach (Firm s in m_Offering[good])
                 {
                     if (s == buyer || s.Industry.Kind == IndustryKind.Retail || s.Industry.Kind == IndustryKind.Service || s.Stock[good] <= 0) continue;
                     anyOffer = true;
                     long freight = FreightPerUnit(g, s.Position.DistanceTo(buyer.Position), TransportMode.Road);
+                    // Both on one oil pipeline network with room today (issue #255): through it, cheaper, with no lorries.
+                    int pipeline = PipelineBetween(s, buyer, g);
+                    if (pipeline >= 0) freight = Math.Min(freight, FreightPerUnit(g, s.Position.DistanceTo(buyer.Position), TransportMode.Pipeline));
                     long cost = s.Price[good] + freight;
                     if (cost < bestCost)
                     {
                         bestCost = cost;
                         bestFreight = freight;
                         bestFirm = s;
+                        bestPipeline = pipeline;
                     }
                 }
 
@@ -850,7 +928,7 @@ namespace OpenSkylines.Core.Economy
 
                 foreach (ExternalLink l in m_Links)
                 {
-                    if (g.IsService || !ModeCarries(l.View.Mode, g)) continue;
+                    if (g.IsService || !LinkCarries(l, g, buyer.Position)) continue;
                     long freight = -1;
                     for (int k = 0; k < l.RegionCount; k++)
                     {
@@ -858,7 +936,7 @@ namespace OpenSkylines.Core.Economy
                         if (r.SoldToday[good] >= r.SupplyMuPerDay[good]) continue;
                         anyOffer = true;
                         // A link full for today is passed over: the goods come by the next cheapest, or wait for tomorrow.
-                        if (LinkRoomMu(l, g) <= 0) continue;
+                        if (LinkRoomFor(l, g) <= 0) continue;
                         if (freight < 0) freight = FreightPerUnit(g, l.View.Position.DistanceTo(buyer.Position), l.View.Mode);
                         long cost = r.Price[good] + freight;
                         // At the same price a neighbouring town, nearer than the world market, sells first (issue #304).
@@ -879,12 +957,16 @@ namespace OpenSkylines.Core.Economy
                 long qty = need;
                 long affordable = buyer.Cash > 0 ? EconomyMath.Affordable(buyer.Cash, bestCost) : 0;
                 qty = Math.Min(qty, affordable);
-                if (bestFirm != null) qty = Math.Min(qty, bestFirm.Stock[good]);
+                if (bestFirm != null)
+                {
+                    qty = Math.Min(qty, bestFirm.Stock[good]);
+                    if (bestPipeline >= 0) qty = Math.Min(qty, PipelineRoomMu(bestPipeline, g));
+                }
                 else if (bestLink != null)
                 {
                     ExternalRegion r = bestRegion;
                     qty = Math.Min(qty, r.SupplyMuPerDay[good] - r.SoldToday[good]);
-                    if (!g.IsService) qty = Math.Min(qty, LinkRoomMu(bestLink, g));
+                    if (!g.IsService) qty = Math.Min(qty, LinkRoomFor(bestLink, g));
                 }
 
                 if (qty <= 0) break;
@@ -915,7 +997,12 @@ namespace OpenSkylines.Core.Economy
                     else
                     {
                         buyer.InTransit[good] += qty;
-                        Ship(good, qty, bestFirm.Position, buyer.Position, bestFirm.Id, buyer.Id, -1, TransportMode.Road, buyer, freightCost);
+                        if (bestPipeline >= 0)
+                        {
+                            CarryByPipeline(bestPipeline, g, qty);
+                            Ship(good, qty, bestFirm.Position, buyer.Position, bestFirm.Id, buyer.Id, -1, TransportMode.Pipeline);
+                        }
+                        else Ship(good, qty, bestFirm.Position, buyer.Position, bestFirm.Id, buyer.Id, -1, TransportMode.Road, buyer, freightCost);
                     }
                 }
                 else if (bestRemote)
@@ -931,6 +1018,7 @@ namespace OpenSkylines.Core.Economy
                     m_ThisMonth[good].ImportedMu += qty;
                     m_ThisMonth[good].ImportValueCents += value;
                     bestLink.UsedKgToday += EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit);
+                    CarryByPipeline(PipelineOfLink(bestLink), g, qty);
                     buyer.InTransit[good] += qty;
                     Ship(good, qty, bestLink.View.Position, buyer.Position, -1, buyer.Id, bestLink.Id, bestLink.View.Mode, buyer, freightCost);
                 }
@@ -974,7 +1062,7 @@ namespace OpenSkylines.Core.Economy
                     long bestNet = 0;
                     foreach (ExternalLink l in m_Links)
                     {
-                        if (!ModeCarries(l.View.Mode, g) || LinkRoomMu(l, g) <= 0) continue;
+                        if (!LinkCarries(l, g, f.Position) || LinkRoomFor(l, g) <= 0) continue;
                         long linkFreight = -1;
                         for (int k = 0; k < l.RegionCount; k++)
                         {
@@ -994,7 +1082,7 @@ namespace OpenSkylines.Core.Economy
 
                     if (best == null) break;
                     long qty = Math.Min(surplus, to.DemandMuPerDay[r.Good] - to.BoughtToday[r.Good]);
-                    qty = Math.Min(qty, LinkRoomMu(best, g));
+                    qty = Math.Min(qty, LinkRoomFor(best, g));
                     if (qty <= 0) break;
                     long revenue = EconomyMath.Value(qty, to.Price[r.Good]);
                     long freight = EconomyMath.Value(qty, to.Price[r.Good] - bestNet);
@@ -1005,6 +1093,7 @@ namespace OpenSkylines.Core.Economy
                     f.ThisMonth.Freight += freight;
                     to.BoughtToday[r.Good] += qty;
                     best.UsedKgToday += EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit);
+                    CarryByPipeline(PipelineOfLink(best), g, qty);
                     m_ThisMonth[r.Good].ExportedMu += qty;
                     Ship(r.Good, qty, f.Position, best.View.Position, f.Id, -1, best.Id, best.View.Mode, f, freight);
                     surplus -= qty;

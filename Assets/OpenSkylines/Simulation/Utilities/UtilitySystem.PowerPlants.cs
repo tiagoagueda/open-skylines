@@ -16,7 +16,7 @@ namespace OpenSkylines.Simulation.Utilities
     /// </summary>
     public partial class UtilitySystem
     {
-        /// <summary>How far from the edge of a plant's site a gas main or pipeline may run to feed it, metres.</summary>
+        /// <summary>How far from the edge of a plant's site the gas pipeline may run to feed it, metres (a gas power plant needs the pipeline's pressure, issue #254).</summary>
         public const float PlantGasReach = 150f;
 
         /// <summary>The most a dispatched plant can give at this solve, watts.</summary>
@@ -44,7 +44,10 @@ namespace OpenSkylines.Simulation.Utilities
                 }
 
                 long output = powerSource.TryGetValue(f.Entity, out int ps) ? pr.SourceOutput[ps] : 0;
-                int node = gas.Attach(f.Data.Position, f.Type.Size * 0.5f + PlantGasReach, e => !e.Enclosed);
+                // Gas turbines need the pipeline's pressure (issue #254): a plant that only a main reaches gets no gas.
+                FacilityType type = f.Type;
+                int node = gas.Attach(f.Data.Position, f.Type.Size * 0.5f + PlantGasReach,
+                    e => !e.Enclosed && GasPressure.MayTake(type, e.HighPressure ? GasPressureTier.Transmission : GasPressureTier.Distribution));
                 result[f.Entity] = node < 0 ? -1 : gas.Graph.AddConsumer(node, math.max(1L, PowerPlants.FuelWatts(f.Type, output)), priority: -1, tag: f.Entity.Index);
             }
 

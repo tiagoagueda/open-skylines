@@ -372,6 +372,7 @@ namespace OpenSkylines.Core.Services
             {
                 ServiceType type = dispatcher.Registry.Find(p.TypeKey);
                 if (type?.Vehicles == null || type.CategoryId != PoliceRules.Category) continue;
+                if (type.Vehicles.Flies) continue; // helicopters answer emergencies only (issue #221)
                 int fleet = dispatcher.Fleet(p.Id);
                 int spare = dispatcher.Free(p.Id) - PoliceRules.Reserve(fleet);
                 for (int k = 0; k < spare; k++)

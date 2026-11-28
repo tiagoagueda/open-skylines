@@ -150,11 +150,13 @@ DATES = {
     "courthouse": ("1800", None),
     "fire-station-large": ("1960", None),
     "fire-station-small": ("1950", None),
+    "heliport": ("1970", None),                 # air ambulance bases (Christoph 1, Munich, 1970)
     "medical-clinic": ("1980", None),
     "modern-church": ("1950", None),
     "mosque": ("1960", None),
     "pharmacy": ("1960", None),
     "police-headquarters": ("1970", None),
+    "police-heliport": ("1970", None),
     "police-post": ("1950", None),
     "post-office": ("1900", None),
     "prison": ("1850", None),
@@ -294,6 +296,8 @@ DATES = {
     "copper-exchange": ("1890", None),
     "fibre-exchange": ("1995", None),
     "gas-city-gate": ("1960", None),
+    "gas-regulator": ("1960", None),             # district regulating stations, with the city gates (issue #254)
+    "gas-well": ("1950", None),                  # onshore gas wells feeding town gas networks (issue #256)
     "heat-biomass-plant": ("1980", None),
     "heat-boiler-plant": ("1950", None),
     "heat-waste-heat-exchanger": ("1970", None),   # waste heat into district heating, Scandinavia 1970s

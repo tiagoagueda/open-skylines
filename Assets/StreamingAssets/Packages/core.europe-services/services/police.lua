@@ -44,5 +44,18 @@ return {
       effects = { safety = 80, quality = 3 },
       vehicles = { count = 20, kind = "police", length = 4.8, speed = 120,
                    service_time = 90, asset = "core.europe-vehicles/police-car" } },
+
+    -- Police air support (issue #221; docs/design/SERVICES.md "Helicopters
+    -- and heliports"): a heliport with one helicopter. It covers no homes
+    -- (capacity 0, no effects) and does not patrol: its helicopter flies
+    -- to incidents when it gets there before the nearest free patrol car.
+    -- 250 km/h cruise; 5 minutes to take off.
+    { id = "police.air-support", name = "Police air support base", category = "police",
+      assets = { "core.europe-services/police-heliport" },
+      demand = "residents", capacity = 0, staff = 18,
+      upkeep = 180000, build_cost = 9000000,
+      range = 1,
+      vehicles = { count = 1, kind = "aircraft", length = 13.7, speed = 250, flies = true,
+                   launch_time = 300, service_time = 90, asset = "core.europe-vehicles/helicopter" } },
   },
 }

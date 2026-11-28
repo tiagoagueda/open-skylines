@@ -23,3 +23,14 @@ visitors = 0
 basement_levels = 0
 depth_m = 10.0
 footprint = [[-8.2, -17.25], [8.2, -17.25], [8.2, 17.25], [-8.2, 17.25]]
+
+[port]
+kind = "linkspan"
+handles = ["vehicles"]
+berths = 1
+berth_length_m = 130.0
+min_depth_m = 5.0
+max_draught_m = 6.0
+keel_clearance_m = 1.0
+berth_offset_m = 3.0
+vehicles_per_hour = 300.0

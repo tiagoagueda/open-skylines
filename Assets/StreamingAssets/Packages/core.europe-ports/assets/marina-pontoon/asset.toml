@@ -23,3 +23,13 @@ visitors = 0
 basement_levels = 0
 depth_m = 6.5
 footprint = [[-20.0, -11.6], [20.0, -11.6], [20.0, 11.6], [-20.0, 11.6]]
+
+[port]
+kind = "marina"
+handles = ["leisure"]
+berths = 6
+berth_length_m = 10.0
+min_depth_m = 1.5
+max_draught_m = 2.5
+keel_clearance_m = 0.3
+berth_offset_m = -10.0

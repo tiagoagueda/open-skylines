@@ -29,18 +29,21 @@ namespace OpenSkylines.Scripting
 
         EntityQuery m_Segments;
         EntityQuery m_Lines;
+        EntityQuery m_Ferries;
 
         protected override void OnCreate()
         {
             m_Segments = GetEntityQuery(ComponentType.ReadOnly<RoadSegment>());
             m_Lines = GetEntityQuery(ComponentType.ReadOnly<BusLine>());
+            // Ferry lines run on their own (issue #215), not as bus lines.
+            m_Ferries = GetEntityQuery(ComponentType.ReadOnly<FerryLine>());
             RuleStats.Register("road_length_m", RoadMetres);
             RuleStats.Register("transit_lines", () => m_Lines.CalculateEntityCount());
             RuleStats.Register("bus_lines", () => Lines(LineGroup.Bus));
             RuleStats.Register("tram_lines", () => Lines(LineGroup.Tram));
             RuleStats.Register("metro_lines", () => Lines(LineGroup.Metro));
             RuleStats.Register("rail_lines", () => Lines(LineGroup.Rail));
-            RuleStats.Register("ferry_lines", () => Lines(LineGroup.Ferry));
+            RuleStats.Register("ferry_lines", () => Lines(LineGroup.Ferry) + m_Ferries.CalculateEntityCount());
             RuleStats.Register("districts", () => MapSession.HasMap ? MapSession.Current.Districts.Count : 0);
             RuleStats.Register("player_is_mayor", () => PoliticsSession.Current?.PlayerIsMayor == true ? 1 : 0);
             RuleStats.Register("mayor_terms", MayorTerms);

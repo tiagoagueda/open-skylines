@@ -594,8 +594,15 @@ it (`Core/Terrain/PlayWater.cs`, issue #392; the base of the dam series in
 - Not a fluid simulation: water cut off below a sill as the level falls is
   dry, not a pond of its own. Extents are limited to 2048 x 2048 samples.
 
-Not yet: nothing in the game makes bodies (dams, #394; basins and
-canals, #38; floods, #344); river lines (`WaterLines`) are still drawn through a
+- **Crests** (issue #38, `PlayWater.SetCrests`): flood walls, levees and
+  quays put their crest on the samples along their line; a body's priority
+  flood takes such a sample's ground as at least the crest, so water
+  crosses it only above the crest (and the wall's sample is wet only then).
+  Bodies meeting a changed crest are worked out again. Crests are not saved
+  here: `utilities.waterworks` (read before this section) puts them back.
+
+Bodies come from dams (#394), dam breaks (#401), open pits (#135), canals
+and high waters (#38, below). Not yet: floods from the rain (#344); river lines (`WaterLines`) are still drawn through a
 reservoir that drowns them; derived layers that read the water (heat island,
 land value) see a changed level at their next rebuild.
 
@@ -679,6 +686,110 @@ At the first utility solve of a game the game plans each over the map's
 ground and adds it finished and working, its reservoir full at the mapped
 level. Dams with no water behind them stay as they are, logged. How it
 works is in [design/DAMS.md](design/DAMS.md), "Real maps (#400)".
+
+## Walls, quays and canals
+
+Structures the player draws along the ground and the water (issue #38,
+first version, 28 November 2026): `Core/Terrain/Waterworks.cs` (pure,
+tested in .NET by `WaterworksTests`), in play
+`Simulation/Utilities/WaterworksSession.cs` (stepped by the utility solve
+after the dams, saved in `utilities.waterworks`), the commands in
+`Commands/WaterworksCommands.cs` and the `wall`, `canal` and `highwater`
+console commands ([COMMANDS.md](COMMANDS.md)). Every line is map points;
+the ground is changed in layer 1 like any terraforming, so it is saved with
+the map's deltas.
+
+- **Retaining walls** (`WallKind.Retaining`) hold a step in the ground
+  instead of a slope: the high side (left or right of the line) is levelled
+  to the wall's top (by default the highest ground behind it), and the low
+  side to its foot if one is given, within 16 m of the line, so the whole
+  step stands between neighbouring samples. Gravity walls go to 6 m,
+  cantilever walls to 10 m, sheet piles to 8 m and never into hard rock;
+  the cheapest type that stands that high is chosen unless one is asked
+  for. Each goes into the ground by its type and height (gravity 0.3 h +
+  0.6 m, cantilever 0.25 h + 1 m, sheet piles h + 1 m).
+- **Flood walls and levees** (`FloodWall`, `Levee`) have a crest (the
+  console's height is above the highest ground under the line): water
+  from a river, the sea, the tide, a storm surge or a dam break does not
+  cross them below it (the crests in the play-time water, above). Flood
+  walls go to 8 m with a sheet-pile cut-off of 1.5 h (at least 3 m);
+  levees are earth banks to 10 m, 3 m wide at the crest with 1:3 sides,
+  much cheaper. **Overtopping**: water over the crest crosses and floods the
+  land behind (a notice); a levee washes out when overtopped for half an
+  hour or by 50 cm, a flood wall when overtopped by a metre for three
+  hours. A **breach** (40 m in a levee, 12 m in a wall) lets the water
+  through at any level until it is repaired (one and a half times what that
+  length cost). **Gates** in a flood wall or levee are open (water passes as
+  if there were no wall) or closed (it holds).
+- **Quays** (`Quay`) are vertical walls at the water's edge: the game
+  finds the water side, dredges it to the berth depth below low water (the
+  map's tide below the mean sea level on the open sea, none on rivers and
+  lakes) for 24 m out, fills the land side's apron to the crest (by
+  default a metre above high water, or the land behind if higher), and
+  places a bollard every 20 m. `WaterWall.DepthAt(tide)`,
+  `LeastDepthM`, `MaxDraughtM` and `CanMoor(draught, tide)` tell ports,
+  ferry piers and marinas (#213) what can lie there, keeping 30 cm under
+  the keel; `Waterworks.Quays` lists them.
+- **Canals** (`WaterCanal`) are dug along a line at the width and depth
+  chosen at each point (1 to 200 m wide, 0.3 to 15 m deep), with earth or
+  walled banks, for navigation or as drainage, irrigation, mill race or
+  storm channels. One fills from the water at its first point (a river,
+  lake or the sea, at that water's level), else it starts half a metre
+  below the ground; its level holds along the line in **pounds**, a lock
+  (navigable) or weir (the others) taking it up where the ground would put
+  it more than 6 m in a cutting, or down where it would stand more than
+  2 m above the ground on banks, at most 12 m a step and 150 m apart;
+  deeper than 25 m or higher than 10 m is refused. The channel is dug to
+  the pound's level less the depth; banks lower than the water plus 50 cm
+  are raised (not where they stand in the river it fills from: there they
+  are a gate). Each pound is a `Canal` body of play-time water held in by
+  its banks and the gates to the next pound.
+  **Navigable** canals carry boats of up to the narrowest width less a
+  metre each side (and 25 m, the widest lock chamber) and the shallowest
+  depth less 30 cm (`MaxBeamM`, `MaxDraughtM`, `Carries`), and say their
+  European waterway class (`WaterwayClass`, CEMT I to VIa; 0 for small craft
+  only); `Waterworks.NavigableCanals` lists them. Dug, a navigable canal
+  joins the boats' water network (#214, `Waterworks.LinkToShipping`): a
+  `Canal` lane along its line at its narrowest width and shallowest depth,
+  each end joined by fairways to the water within 300 m, under
+  `Waterworks.ShippingKey(id)` (saved by `shipping.boats`); removing it
+  takes it off. Boats pass its locks without waiting for now.
+- **High water** (`HighWater`, the `highwater` console command): a storm
+  surge raises the sea at a point by some metres on top of the tide (the
+  map's tide now, from the calendar), or a river flood raises the river line
+  nearest a point at stations every 400 m for 2 km either way, each from the
+  river's own surface there; it rises over 30 % of its hours, stands 30 %,
+  and goes down over 40 %. Each station is a `Flood` body, so the walls hold
+  it and flood damage reads it as it reads a dam break's wave.
+- **Costs** (euros a metre of wall `h` high, times the geology under the
+  foundation: soil 1, soft rock 1.3, hard rock 1.8, plus digging the
+  foundation at the dam's prices; `WaterworksDesign`): gravity 200 h² + 400 h,
+  cantilever 90 h² + 600 h, sheet piles 450 a metre driven; flood walls
+  700 h + 120 h² and 300 a metre of cut-off; levees 15 a m³ of earth plus 200 a metre for
+  the cut-off trench; quays 1 500 a metre of height from bed to crest, 500
+  a bollard, the dredging at 10 a m³; canals their digging by the ground's
+  dig class, banks' earth at 15 a m³, walled banks 450 a metre of length
+  and height each side (earth lining 20 a metre), locks 3 million plus
+  300 000 a metre of rise, weirs 100 000 plus 40 000 a metre (euros). Paid
+  at once (`construction:waterworks`); upkeep 1 % a year, monthly
+  (`Waterworks: upkeep`). Free in the scenario editor.
+- **Who owns them:** flood walls and levees whoever the ruleset gives storm
+  drainage, quays and canals whoever it gives water sources; the state's
+  cost the city nothing and need `state.grid` (god mode); retaining walls
+  are the municipality's ground works (`terrain.shape`).
+
+Not yet: a drawing tool and the walls, levees, quays and canals drawn as
+models (levees and retaining walls show in the ground they shape; the
+others only in the water they hold); roads and plots grading against a
+retaining wall instead of a slope, and the detail layer's sharper edge
+for it; width and depth changed along a canal after it is dug; canals
+taking water from the river and giving it back, carrying storm water in
+the drainage model, and the irrigation schemes' canals (#398) dug as
+canals; pumps for the land behind a flood defence (play-time water cut off
+behind a wall goes dry with the flood, not a pond of its own); floods from
+the rivers' own flow (`RiverFlow`) and storm surges from the weather (they
+come from the console or a scenario); the height bridges leave over a
+canal (`MaxAirDraughtM`, issue #35); flood gates closed by a warning.
 
 ## Map layers and the land-use plan
 

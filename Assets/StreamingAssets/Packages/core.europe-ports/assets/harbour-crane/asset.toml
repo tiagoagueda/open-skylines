@@ -23,3 +23,11 @@ visitors = 0
 basement_levels = 0
 depth_m = 1.5
 footprint = [[-4.9, -15.44], [4.9, -15.44], [4.9, 15.44], [-4.9, 15.44]]
+
+[port]
+kind = "crane"
+handles = ["general", "bulk"]
+tonnes_per_hour = 250.0
+
+[animation]
+parts = ["slew:use", "jib:use"]

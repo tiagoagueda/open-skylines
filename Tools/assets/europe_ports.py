@@ -20,9 +20,15 @@ Conventions
 - Crane rails: the container crane's rail gauge is 30.48 m (waterside rail
   2.5 m behind the quay edge); the harbour crane's is 10.5 m. A quay section
   carries both rails of the container crane.
+- Port facilities (issue #213) carry a [port] table: what they are and
+  handle, their berths along the +Z edge, the water they need at low tide
+  and how much they handle an hour (Core/Transport/Ports.cs, docs/ASSETS.md
+  "Ports and piers"). Cranes have no berth: they add to the quay they stand on.
 
-Moving parts (node names, see Tools/assets/infra.py; the game draws them at
-rest until it drives them):
+Moving parts (node names, see Tools/assets/infra.py). The cranes declare
+theirs as [animation] parts with the `use` driver, and the game moves them
+while ships are worked (Core/Assets/CraneMotion.cs, docs/ASSETS.md "Port
+cranes"); the linkspan's ramp is drawn at rest until the game drives it:
 
     container-crane  boom     hinge at the waterside legs, boom along +Z; raised up to 80 deg when the crane is idle
                      trolley  (inside boom) slides along the boom and its backreach, carrying the cab and the spreader
@@ -90,7 +96,9 @@ def fender(m, x, z_face):
 # ---------------------------------------------------------------- quay
 
 @asset("quay-section", "Quay section", "A 50 m section of concrete quay: a deck for cargo handling, the rails of a container crane, mooring bollards and fenders, and the quay wall going 14 m down to the berth.",
-       "prop", depth_m=QUAY_DEPTH + 0.5, icon="waves")
+       "prop", depth_m=QUAY_DEPTH + 0.5, icon="waves",
+       port=dict(kind="quay", handles=["general", "bulk", "fish"], berths=1, berth_length_m=50.0, min_depth_m=4.0,
+                 max_draught_m=QUAY_DEPTH - 3.0, keel_clearance_m=1.0, berth_offset_m=3.0, tonnes_per_hour=100.0))
 def quay_section(m):
     L = 50.0
     edge = 15.0
@@ -124,7 +132,9 @@ def mooring_bollard(m):
 @asset("container-crane", "Container crane", "A ship-to-shore container crane on a 30.5 m rail gauge: a portal over the quay lanes, a 38 m boom over the berth for feeder ships, a trolley with the driver's cab and the spreader. The boom lifts when the crane is idle.",
        "transport", jobs=2, depth_m=2.0, icon="package",
        motion={"boom": "hinge at the waterside legs, boom along +Z; raised up to 80 deg when idle",
-               "trolley": "slides along the boom (inside it) and its backreach, carrying the cab and spreader"})
+               "trolley": "slides along the boom (inside it) and its backreach, carrying the cab and spreader"},
+       parts=["boom:use", "trolley:use"],
+       port=dict(kind="crane", handles=["containers"], teu_per_hour=35.0))
 def container_crane(m):
     zw = 0.0                     # waterside rail
     zl = -STS_GAUGE              # landside rail
@@ -182,7 +192,9 @@ def container_crane(m):
 @asset("harbour-crane", "Harbour crane", "A level-luffing harbour crane on a 10.5 m gauge portal for general cargo and bulk: the superstructure turns on its slewing ring and the lattice jib luffs in and out.",
        "transport", jobs=1, depth_m=1.5, icon="construction",
        motion={"slew": "the superstructure turns about the crane's vertical axis, any angle",
-               "jib": "(inside slew) luffs about its foot: drawn at 50 deg, working range 15 to 80 deg"})
+               "jib": "(inside slew) luffs about its foot: drawn at 50 deg, working range 15 to 80 deg"},
+       parts=["slew:use", "jib:use"],
+       port=dict(kind="crane", handles=["general", "bulk"], tonnes_per_hour=250.0))
 def harbour_crane(m):
     g = 10.5 / 2
     portal = 9.0
@@ -255,7 +267,9 @@ def container_row(m):
 # ---------------------------------------------------------------- ferries
 
 @asset("ferry-terminal", "Ferry terminal", "A two-storey passenger terminal with ticket hall and waiting room, glazed towards the berth, and an enclosed walkway on columns to the ship's side door 10 m up.",
-       "transport", storeys=2, jobs=40, visitors=600, depth_m=1.8, icon="waves")
+       "transport", storeys=2, jobs=40, visitors=600, depth_m=1.8, icon="waves",
+       port=dict(kind="ferry-terminal", handles=["passengers", "cruise"], berths=1, berth_length_m=130.0, min_depth_m=5.0,
+                 max_draught_m=6.0, keel_clearance_m=1.0, berth_offset_m=3.0, passengers_per_hour=1200.0))
 def ferry_terminal(m):
     L, D, H = 60.0, 24.0, 10.0
     m.box("render_grey", -L / 2, L / 2, 0.0, H, -D / 2, D / 2)
@@ -280,7 +294,9 @@ def ferry_terminal(m):
 
 @asset("linkspan", "Ro-ro linkspan", "A 28 m vehicle ramp for roll-on roll-off ferries, two lanes wide, hinged at the shore and hung from a lifting gantry at its seaward end so it meets the ship's stern door at any tide.",
        "prop", depth_m=10.0, icon="route",
-       motion={"ramp": "hinge at the shore end: tilts +-8 deg to meet the ship's deck"})
+       motion={"ramp": "hinge at the shore end: tilts +-8 deg to meet the ship's deck"},
+       port=dict(kind="linkspan", handles=["vehicles"], berths=1, berth_length_m=130.0, min_depth_m=5.0,
+                 max_draught_m=6.0, keel_clearance_m=1.0, berth_offset_m=3.0, vehicles_per_hour=300.0))
 def linkspan(m):
     W, L = 10.0, 28.0
     m.box("concrete", -W / 2 - 1.0, W / 2 + 1.0, -2.0, 0.0, -4.0, 0.0)               # shore abutment
@@ -302,7 +318,9 @@ def linkspan(m):
 # ---------------------------------------------------------------- marina
 
 @asset("marina-pontoon", "Marina pontoon", "A floating pontoon for leisure boats: a 40 m walkway on guide piles with six finger berths of 10 m, cleats and a hinged gangway up to the quay.",
-       "prop", depth_m=6.5, icon="waves")
+       "prop", depth_m=6.5, icon="waves",
+       port=dict(kind="marina", handles=["leisure"], berths=6, berth_length_m=10.0, min_depth_m=1.5,
+                 max_draught_m=2.5, keel_clearance_m=0.3, berth_offset_m=-10.0))
 def marina_pontoon(m):
     L = 40.0
     fb = 0.5                                                      # freeboard: deck above the water line

@@ -708,6 +708,36 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void BuildingsGrowOnlyUnderTheHeightLimits()
+        {
+            // Issue #119: a protected view whose sight line passes 18 m over the flat ground (10 m) of the whole zone.
+            using var world = new World("Zoning test");
+            EntityManager em = world.EntityManager;
+            ZoneCatalog.Set(new[] { Blocks(0) }, new ConstructionRules());
+            MapSession.Open(ZonedMap(ZoneCatalog.Zones[0]), "test");
+            var roads = new RoadEdgeList();
+            roads.AddStraight(new float3(-200f, 10f, 0f), new float3(200f, 10f, 0f));
+            PlotService.RoadsOverride = roads;
+            world.CreateSystem<SimClockSystem>();
+            using EntityQuery clockQuery = em.CreateEntityQuery(typeof(SimClock));
+            SimClock clock = clockQuery.GetSingleton<SimClock>();
+            Core.Terrain.Layers.HeightLimitSet limits = MapSession.Current.HeightLimits;
+            int view = limits.AddView("test", -600f, 0f, 28f, 600f, 0f, 28f, 500f, 500f);
+
+            PlotLayout layout = PlotService.Get(em, MapSession.Current);
+            Assert.That(layout.Plots.Count, Is.GreaterThan(1));
+            Entity site = BuildingPlacement.Place(em, layout.Plots[0], clock, MapSession.Current);
+            Assert.That(site, Is.Not.EqualTo(Entity.Null), "18 m is room enough for a block");
+            Building b = em.GetComponentData<Building>(site);
+            Assert.That(b.GroundLevel + b.Height, Is.LessThanOrEqualTo(28f + Core.Terrain.Layers.HeightLimits.Tolerance), "under the sight line, not the zone's 35 m");
+
+            // A limit a metre over the ground leaves no room for anything.
+            limits.RemoveView(view);
+            limits.AddView("low", -600f, 0f, 11f, 600f, 0f, 11f, 500f, 500f);
+            Assert.That(BuildingPlacement.Place(em, layout.Plots[1], clock, MapSession.Current), Is.EqualTo(Entity.Null));
+        }
+
+        [Test]
         public void TheInstantConstructionCheatBuildsAndDemolishesAtOnce()
         {
             using var world = new World("Zoning test");

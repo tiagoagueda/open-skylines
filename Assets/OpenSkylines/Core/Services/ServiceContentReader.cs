@@ -31,7 +31,8 @@ namespace OpenSkylines.Core.Services
     ///       effects = { healthcare = 70, quality = 5 },   -- 0 to 100 points each
     ///       vehicles = { count = 2, kind = "ambulance", length = 6.5, speed = 80,   -- per building; vehicle role; m; km/h
     ///                    service_time = 300,         -- seconds on site by default; also asset = "pkg/model" (optional)
-    ///                    stops = 1, capacity = 0, round_range = 600 } },   -- rounds: calls per run, load (call amounts), metres to the next stop
+    ///                    stops = 1, capacity = 0, round_range = 600,   -- rounds: calls per run, load (call amounts), metres to the next stop
+    ///                    flies = false, launch_time = 0 } },   -- helicopters (issue #221): flown straight to emergencies, speed up to 400; seconds to take off
     ///   -- a sports venue may also list events = { { kind = "match", days = { "sat" }, start = "16:00", seats = 30000, ... } }:
     ///   -- see ReadEvent (issue #295)
     ///   -- a waste facility (demand = "waste"; capacity in tonnes: in all for a landfill, a day for the others) also has
@@ -39,6 +40,7 @@ namespace OpenSkylines.Core.Services
     ///   -- incinerator or transfer; per cent of its stream recovered; euros a tonne paid, and earned on what it recovers; metres of smell (issue #284)
     ///   -- an attraction for hotel guests (a museum, a park, a beach) also has attraction = { kind = "museum", points = 60, ... }:
     ///   -- see ReadAttraction (issue #308)
+    ///   -- a cruise terminal also has cruise = { berths = 2, length = 340, depth = 10.5, fee = 8 }: see ReadCruise (issue #217)
     ///   },
     /// }
     /// </code>
@@ -126,13 +128,23 @@ namespace OpenSkylines.Core.Services
             if (s.TryGetValue("vehicles", out object vehicles) && vehicles != null)
             {
                 if (!(vehicles is IDictionary<string, object> v)) throw new ContentException($"{at}: 'vehicles' must be a table");
+                bool flies = false;
+                if (v.TryGetValue("flies", out object fliesValue) && fliesValue != null)
+                {
+                    // Helicopters (issue #221): flown straight to emergencies from a heliport.
+                    if (!(fliesValue is bool f)) throw new ContentException($"{at}: 'flies' must be true or false");
+                    flies = f;
+                }
+
                 type.Vehicles = new ServiceVehicles
                 {
                     Count = (int)Number(v, "count", at, 1, 0, 1000),
                     Kind = String(v, "kind", at, "van"),
                     Asset = String(v, "asset", at, ""),
                     LengthMetres = (float)NumberExact(v, "length", at, 6, 1, 40),
-                    SpeedKmh = (float)NumberExact(v, "speed", at, 50, 5, 200),
+                    Flies = flies,
+                    LaunchSeconds = (int)Number(v, "launch_time", at, 0, 0, 3600),
+                    SpeedKmh = (float)NumberExact(v, "speed", at, 50, 5, flies ? ServiceVehicles.MaxAirSpeedKmh : ServiceVehicles.MaxGroundSpeedKmh),
                     ServiceSeconds = (int)Number(v, "service_time", at, 60, 0, 86_400),
                     Stops = (int)Number(v, "stops", at, 1, 1, 1000),
                     Capacity = (int)Number(v, "capacity", at, 0, 0, int.MaxValue),
@@ -167,7 +179,32 @@ namespace OpenSkylines.Core.Services
                 type.Attraction = ReadAttraction(attraction, at);
             }
 
+            if (s.TryGetValue("cruise", out object cruise) && cruise != null)
+            {
+                type.Cruise = ReadCruise(cruise, at);
+            }
+
             return type;
+        }
+
+        /// <summary>
+        /// A type's <c>cruise</c> (issue #217, <see cref="CruiseBerthSpec"/>): its buildings are cruise terminals.
+        /// <code>
+        /// cruise = { berths = 2, length = 340, depth = 10.5, fee = 8 }   -- ships at once; longest ship, m; water at the quay, m; euros a passenger
+        /// </code>
+        /// </summary>
+        static CruiseBerthSpec ReadCruise(object value, string where)
+        {
+            if (!(value is IDictionary<string, object> c)) throw new ContentException($"{where}: 'cruise' must be a table");
+            string at = $"{where}: cruise";
+            var spec = new CruiseBerthSpec
+            {
+                Berths = (int)Number(c, "berths", at, 1, 1, CruiseBerthSpec.MaxBerths),
+                LengthMetres = (int)Number(c, "length", at, 300, 50, 600),
+                DepthDecimetres = (int)Math.Round(NumberExact(c, "depth", at, 10, 2, 30) * 10, MidpointRounding.ToEven),
+                FeeCentsPerPassenger = c.ContainsKey("fee") ? Cents(c, "fee", at) : 800,
+            };
+            return spec;
         }
 
         /// <summary>

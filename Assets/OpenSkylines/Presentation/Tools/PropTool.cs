@@ -159,7 +159,7 @@ namespace OpenSkylines.Presentation.Tools
             {
                 case Mode.Single:
                     return Translations.T("{0}: click to place. R turns 15°, Shift+R 1°, G changes the grid.", name) +
-                           $"\n{at}, {heading}, {grid}";
+                           $"\n{at}, {heading}, {grid}" + PortHint(asset);
                 case Mode.Line:
                     string row = LineStart.HasValue && HasHover
                         ? Translations.T("{0} in a row of {1}", m_Points.Count, DisplayUnits.Length(math.distance(LineStart.Value, Hover)))
@@ -171,6 +171,16 @@ namespace OpenSkylines.Presentation.Tools
                 default:
                     return null;
             }
+        }
+
+        /// <summary>A port facility's berths where it would stand, or why it cannot (issue #213); empty for anything else.</summary>
+        string PortHint(CatalogAsset asset)
+        {
+            if (asset?.Definition.Port == null || !HasHover) return string.Empty;
+            Unity.Entities.World world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated) return string.Empty;
+            string text = OpenSkylines.Simulation.Transport.PortSession.Preview(world.EntityManager, asset, Hover, Yaw);
+            return string.IsNullOrEmpty(text) ? string.Empty : "\n" + text;
         }
 
         void Update()

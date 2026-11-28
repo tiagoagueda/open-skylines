@@ -345,10 +345,13 @@ namespace OpenSkylines.Presentation.Traffic
             if (profile.AssetKey == null || AssetCatalog.Current.Find(profile.AssetKey) == null) return false;
             float car = profile.Length / profile.Cars;
             string middle = profile.MiddleAssetKey ?? profile.AssetKey;
+            // Coupled units (#209): each unit has its own end cars, the back one turned round.
+            int unitCars = Core.Transit.TransitVehicleCatalog.CarsPerUnit(profile.AssetKey, profile.Cars);
             for (int k = 0; k < profile.Cars; k++)
             {
-                bool reversed = profile.EndCars >= 2 && k == profile.Cars - 1;
-                bool end = k == 0 || reversed;
+                int inUnit = k % unitCars;
+                bool reversed = profile.EndCars >= 2 && inUnit == unitCars - 1;
+                bool end = inUnit == 0 || reversed;
                 string key = end ? profile.AssetKey : middle;
                 if (AssetCatalog.Current.Find(key) is not CatalogAsset model) return false;
                 // Each car drawn front at its own front; a turned-round car's front is the back of the train.

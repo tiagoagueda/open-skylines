@@ -119,7 +119,13 @@ pieces that make it up. Names in **bold** are other systems in this list.
   digs at a chosen width and depth, either navigable (boats by size, locks,
   bridges keeping navigation clearance) or not (drainage, irrigation, mill
   races, storm channels), filling from and flowing into the water network
-  (#38).
+  (#38). **First version built (28 November 2026):** all four, with
+  storm surges and river floods to hold back, gates, overtopping and
+  breaches, quays' berth depths with the tide, and canals in pounds with
+  locks or weirs and their waterway class; what remains (drawing tools and
+  models, roads grading against retaining walls, canals' flow and storm
+  water, pumps, floods from the rivers' own flow) is in "Walls, quays and
+  canals" in [MAPS.md](MAPS.md).
 - **Land-use plan layer** (*Plan local d'urbanisme*). Per-map zones that say
   what may be built where: residential, commercial, industrial by intensity
   and pollution class, agricultural, natural, protected nature reserve.
@@ -193,7 +199,7 @@ pieces that make it up. Names in **bold** are other systems in this list.
   | Zoning | category | 8 m | stored (exists) | plots are 10 to 20 m |
   | Districts | category | 16 m | stored (exists) | named areas for statistics and policies, drawn broadly |
   | Protected areas (heritage, nature, flood plain) | category | 16 m | stored | legal boundaries |
-  | Height limits (airport cones, protected views) | number | 32 m | stored | smooth surfaces |
+  | Height limits (airport cones, protected views) | number | 32 m | stored as its surfaces, the cells worked out (exists: `HeightLimitSet`, issue #119, see design/LAYERS.md) | smooth surfaces |
   | Air pollution | number | 32 m | simulated, carried by the wind | disperses over hundreds of metres |
   | Noise | number | 8 m; 2 m in a strip along roads and rail | worked out from traffic | falls off within metres of a road: the one layer that needs to be finer than 8 m |
   | Ground contamination | number | 16 m | stored, slow to clear | old industry and leaks, plot-sized |
@@ -295,7 +301,10 @@ underground. One shared network framework, many utility types.
 - **Fibre optics.** Telecom network; affects land value and commercial and
   office demand.
 - **Oil and gas pipelines.** From **Natural resources** or
-  **External connections** to industry, power plants and homes.
+  **External connections** to industry, power plants and homes. Oil
+  pipelines first version built 28 November 2026 (#255): crude oil and fuel
+  lines between fields, refineries, industry and the map edge; see "Oil
+  pipelines" in [ECONOMY.md](ECONOMY.md), with what is not yet done.
 - **Rooftop solar (noted 24 November 2026).** High-income households, and
   medium- or low-income ones with a subsidy the city or the state funds, put
   panels on their roofs: less electricity from the grid by day, and no
@@ -428,7 +437,8 @@ underground. One shared network framework, many utility types.
   graffiti, broken glass, a derelict shell). Ageing and neglect are
   drawn from each building's condition (issue #389: grime and fading,
   boarded and dark windows when abandoned); moss, patina, graffiti and
-  broken glass are later. **Needs** fire service and disasters for fire
+  broken glass are later. Port cranes' booms, trolleys, slews and jibs
+  move while ships are worked (issue #390). **Needs** fire service and disasters for fire
   and flood. Design in [ASSETS.md](ASSETS.md), "Asset animations".
 
 ### To fix when possible (noted 24 November 2026)

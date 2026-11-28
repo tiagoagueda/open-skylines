@@ -84,6 +84,11 @@ namespace OpenSkylines.Presentation.Roads
                         case BridgeType.Suspension:
                             AddSuspension(path, span, structureFrom, structureTo, halfWidth, rules, solidSubMesh, cableSubMesh);
                             break;
+                        case BridgeType.VerticalLift:
+                            // The lift span's towers (#39); the span itself moves (MovableBridgePresenter).
+                            AddTower(path, span.From, rules.TowerHeight(BridgeType.VerticalLift, span.Length), halfWidth, solidSubMesh);
+                            AddTower(path, span.To, rules.TowerHeight(BridgeType.VerticalLift, span.Length), halfWidth, solidSubMesh);
+                            break;
                     }
                 }
             }

@@ -27,7 +27,7 @@ both Portuguese towers:
 | --- | --- | --- |
 | `transmitter_tower` (exists) | Concrete TV towers: shaft, head with platforms or a restaurant drum, steel mast | 25 |
 | `lattice_tower` | Steel lattice towers and masts, from a frame of legs, rings and bracing | 5 |
-| `bridge` | Suspension, cable-stayed, arch, cantilever and stone-arch bridges and aqueducts, in spans. A first suspension bridge exists (`ponte_25_de_abril`: towers, main cables on a parabola, hangers, a Warren stiffening truss, road and rail decks, cable bents, anchorages, the rail tunnel portal, and its curving dual-deck north viaduct as a connected landmark), to be generalised into per-structure measurements | 22 |
+| `bridge` | Suspension, cable-stayed, arch, cantilever and stone-arch bridges and aqueducts, in spans. A first suspension bridge exists (`ponte_25_de_abril`: towers, main cables on a parabola, hangers, a Warren stiffening truss, road and rail decks, cable bents, anchorages, the rail tunnel portal, and its curving dual-deck north viaduct as a connected landmark), and a bascule (`tower_bridge` in `Tools/assets/landmarks_uk.py`: Gothic towers on piers, high-level walkways, chain-hung side spans and two moving leaves), to be generalised into per-structure measurements | 22 |
 | `church` | Naves, transepts, apses, towers, spires and domes from a plan | 16 |
 | `historic` | Castles, palaces, gates, arches, amphitheatres and temples | 15 |
 | `modern` | Skyscrapers, stadiums and unusual modern buildings, each mostly its own shape | 14 |
@@ -102,7 +102,7 @@ are marked †.
 | 102 | Ponte de São João (railway, concrete box girder) ★ | Porto | PT | 1 028 m, main span 250 m | bridge |
 | 35 | Puente del Alamillo (cable-stayed) ★ | Seville | ES | pylon 142 m | bridge |
 | 36 | Aqueduct of Segovia ★ | Segovia | ES | 28 m high | bridge |
-| 37 | Tower Bridge (bascule, #40) | London | UK | 244 m, towers 65 m | bridge |
+| 37 | Tower Bridge (bascule, #40) (done, `core.landmarks-uk`) | London | UK | 244 m, towers 65 m | bridge |
 | 38 | Forth Bridge (cantilever) | Queensferry | UK | 2 528 m | bridge |
 | 39 | Humber Bridge | Hull | UK | 2 220 m | bridge |
 | 40 | Øresund Bridge | Copenhagen–Malmö | DK/SE | 7.8 km, pylons 204 m | bridge |

@@ -44,5 +44,20 @@ return {
       effects = { healthcare = 30, quality = 2 },
       vehicles = { count = 6, kind = "ambulance", length = 6.5, speed = 110,
                    service_time = 180, asset = "core.europe-vehicles/ambulance" } },
+
+    -- An air ambulance (issue #221; docs/design/SERVICES.md "Helicopters and
+    -- heliports"): a heliport with one helicopter and its crews round the
+    -- clock. It serves no homes itself (capacity 0, no effects): its
+    -- helicopter answers the hospitals' emergencies when it gets there
+    -- before the nearest free ambulance (far calls, or every ambulance
+    -- out), and flies the patient in to the hospital with most beds free.
+    -- 250 km/h cruise; 3 minutes to take off; 10 minutes on scene.
+    { id = "health.air-ambulance", name = "Air ambulance heliport", category = "hospitals",
+      assets = { "core.europe-services/heliport" },
+      demand = "residents", capacity = 0, staff = 24,
+      upkeep = 210000, build_cost = 10000000,
+      range = 1,
+      vehicles = { count = 1, kind = "aircraft", length = 13.7, speed = 250, flies = true,
+                   launch_time = 180, service_time = 600, asset = "core.europe-vehicles/helicopter" } },
   },
 }

@@ -113,6 +113,12 @@ namespace OpenSkylines.Core.Economy
         /// </summary>
         public PrivateServiceDef Private { get; set; }
 
+        /// <summary>
+        /// The oil pipelines that carry it (issue #255, <see cref="OilPipelines"/>): "crude"
+        /// for crude oil, "products" for refined fuels; null when no pipeline does.
+        /// </summary>
+        public string Pipeline { get; set; }
+
         public bool IsService => Sector == GoodSector.Service;
         public bool IsConsumer => HouseholdMicroPerPersonDay > 0;
         public bool IsPrivateService => Private != null;

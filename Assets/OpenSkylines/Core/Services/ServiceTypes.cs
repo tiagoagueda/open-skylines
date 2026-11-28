@@ -252,6 +252,9 @@ namespace OpenSkylines.Core.Services
         /// <summary>What draws visitors from beyond the neighbours to its buildings (a museum, a park, a beach, issue #308: <see cref="AttractionSpec"/>); null for none.</summary>
         public AttractionSpec Attraction;
 
+        /// <summary>The cruise ships' berths of its buildings (a cruise terminal, issue #217: <see cref="CruiseBerthSpec"/>); null for none.</summary>
+        public CruiseBerthSpec Cruise;
+
         /// <summary>The package that declared it, for messages; empty for code.</summary>
         public string Package = string.Empty;
 
@@ -301,6 +304,8 @@ namespace OpenSkylines.Core.Services
             if (waste != null) return waste;
             string attraction = Attraction?.Check($"service '{Id}'");
             if (attraction != null) return attraction;
+            string cruise = Cruise?.Check($"service '{Id}'");
+            if (cruise != null) return cruise;
             foreach (SportsEventSpec ev in Events)
             {
                 string bad = ev == null ? $"service '{Id}': an event is missing" : ev.Check(Id);

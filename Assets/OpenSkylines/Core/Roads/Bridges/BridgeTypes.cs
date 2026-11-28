@@ -25,6 +25,40 @@ namespace OpenSkylines.Core.Roads.Bridges
 
         /// <summary>Two towers, main cables anchored at the ends and hangers down to the deck; up to about 2,000 m.</summary>
         Suspension,
+
+        /// <summary>
+        /// Movable (#39): one leaf, or two meeting in the middle, tipping up on
+        /// counterweights to let boats through (Chicago, Tower Bridge); up to about 100 m.
+        /// The movable types come last so older saves keep their numbers.
+        /// </summary>
+        Bascule,
+
+        /// <summary>Movable (#39): the span turns on a pier to lie along the channel; up to about 160 m.</summary>
+        Swing,
+
+        /// <summary>Movable (#39): the span rises level between two towers; up to about 170 m.</summary>
+        VerticalLift,
+    }
+
+    /// <summary>Bridge types that open for boats (#39).</summary>
+    public static class BridgeTypeKinds
+    {
+        /// <summary>Whether a span of this type opens for boats.</summary>
+        public static bool IsMovable(this BridgeType type) =>
+            type == BridgeType.Bascule || type == BridgeType.Swing || type == BridgeType.VerticalLift;
+
+        /// <summary>Whether a style the player chose builds a movable bridge.</summary>
+        public static bool IsMovable(this BridgeStyle style) =>
+            style == BridgeStyle.Bascule || style == BridgeStyle.Swing || style == BridgeStyle.VerticalLift;
+
+        /// <summary>The movable kind of a span type; None for a fixed span.</summary>
+        public static MovableKind Movable(this BridgeType type) => type switch
+        {
+            BridgeType.Bascule => MovableKind.Bascule,
+            BridgeType.Swing => MovableKind.Swing,
+            BridgeType.VerticalLift => MovableKind.VerticalLift,
+            _ => MovableKind.None,
+        };
     }
 
     /// <summary>What kind of bridge the player asked for. Auto picks the cheapest type that does each span.</summary>
@@ -36,6 +70,11 @@ namespace OpenSkylines.Core.Roads.Bridges
         Arch,
         CableStayed,
         Suspension,
+
+        /// <summary>Movable bridges (#39): the span over the navigation channel opens; the rest is the cheapest type.</summary>
+        Bascule,
+        Swing,
+        VerticalLift,
     }
 
     /// <summary>What a bridge passes over.</summary>

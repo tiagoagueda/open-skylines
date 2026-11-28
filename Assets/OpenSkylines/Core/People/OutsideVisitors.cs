@@ -16,6 +16,12 @@ namespace OpenSkylines.Core.People
 
         /// <summary>A stop of a coach line that leaves the map (#185), the coach terminal among them.</summary>
         Coach,
+
+        /// <summary>A port with a sea lane and berths for ferries or cruise ships (#223): hotel guests only.</summary>
+        Sea,
+
+        /// <summary>An airport with air routes (#223): hotel guests only.</summary>
+        Air,
     }
 
     /// <summary>A place people from outside come into town at, and leave by.</summary>
@@ -133,6 +139,13 @@ namespace OpenSkylines.Core.People
         /// <summary>How visitors come in, percent, by road, rail and coach (shared out over the kinds the city has).</summary>
         public const int RoadPercent = 70, RailPercent = 20, CoachPercent = 10;
 
+        /// <summary>
+        /// How hotel guests also come, percent, when the city has a port with passenger
+        /// berths or an airport (#223): against the shares above, so with all five about
+        /// a quarter fly in and one in twenty comes by ferry or cruise ship.
+        /// </summary>
+        public const int SeaPercent = 7, AirPercent = 33;
+
         /// <summary>A venue must be open on arrival and this long after.</summary>
         public const int StayAtLeastMinutes = 60;
 
@@ -156,7 +169,19 @@ namespace OpenSkylines.Core.People
         public static ulong GuestId(long partyId) => PersonTag | VisitorBit | GuestBit | ((ulong)partyId & (GuestBit - 1));
 
         /// <summary>Whether a person id is a hotel guest's.</summary>
-        public static bool IsHotelGuest(ulong personId) => (personId & (PersonTag | GuestBit)) == (PersonTag | GuestBit);
+        public static bool IsHotelGuest(ulong personId) => (personId & (PersonTag | CrowdBit | GuestBit)) == (PersonTag | GuestBit);
+
+        /// <summary>
+        /// The person id of cruise party <paramref name="partyId"/> ashore on
+        /// <paramref name="day"/> (issue #217, <see cref="CruiseCalls.PartyId"/>):
+        /// <see cref="VisitorBit"/>, <see cref="CrowdBit"/> and <see cref="GuestBit"/> together, the day and the party.
+        /// </summary>
+        public static ulong CruiseId(int day, long partyId) =>
+            PersonTag | VisitorBit | CrowdBit | GuestBit | (((ulong)(uint)day & 0xFFFFFFUL) << 32) | ((ulong)partyId & 0xFFFFFFFFUL);
+
+        /// <summary>Whether a person id is a cruise passenger's ashore for the day.</summary>
+        public static bool IsCruisePassenger(ulong personId) =>
+            (personId & (PersonTag | VisitorBit | CrowdBit | GuestBit)) == (PersonTag | VisitorBit | CrowdBit | GuestBit);
 
         /// <summary>Monday = 0 ... Sunday = 6 (day 0, 1 January 1970, was a Thursday).</summary>
         public static int DayOfWeek(int day) => (int)(((long)day + 3) % 7 + 7) % 7;
@@ -358,8 +383,10 @@ namespace OpenSkylines.Core.People
         /// trip each way: on business they arrive between 15:00 and 21:00 and
         /// leave between 07:00 and 09:30; on holiday they arrive between 11:00
         /// and 18:00 and leave between 09:00 and 12:00. How they come is drawn
-        /// once for the party (not by day), as day visitors': so a party that
-        /// drove in drives out. Only the sampled ones are added; returns the
+        /// once for the party (not by day), as day visitors' but by ferry or
+        /// plane too when the city has a port or airport (#223, at the one
+        /// nearest the hotel): so a party that drove in drives out. Only the
+        /// sampled ones are added; returns the
         /// trips made in full.
         /// </summary>
         public static int PlanHotelGuests(int day, uint seed, int sampleEvery, IReadOnlyList<GuestMove> moves, IReadOnlyList<Gateway> gateways,
@@ -373,7 +400,8 @@ namespace OpenSkylines.Core.People
                 ulong person = GuestId(m.PartyId);
                 // Keyed by the party, not the day: the same way in and out.
                 ulong how = Draw(seed, 0, person, 5);
-                GatewayKind kind = PickKind(gateways, how >> 24);
+                // They come to stay: by ferry or plane too, when the city has a port or an airport (#223).
+                GatewayKind kind = PickKind(gateways, how >> 24, staying: true);
                 Gateway gate;
                 if (kind == GatewayKind.Road ? !TryAny(gateways, kind, how >> 32, out gate) : !TryNearest(gateways, kind, m.Hotel, out gate)) continue;
                 planned++;
@@ -417,23 +445,31 @@ namespace OpenSkylines.Core.People
 
         // ------------------------------------------------------------ shared
 
-        /// <summary>How a visitor comes, by the shares of the kinds of gateway there are.</summary>
-        public static GatewayKind PickKind(IReadOnlyList<Gateway> gateways, ulong draw)
+        /// <summary>
+        /// How a visitor comes, by the shares of the kinds of gateway there are. Ports and
+        /// airports (<see cref="SeaPercent"/>, <see cref="AirPercent"/>) count only for those
+        /// who come to stay (<paramref name="staying"/>: hotel guests), not for a day out.
+        /// </summary>
+        public static GatewayKind PickKind(IReadOnlyList<Gateway> gateways, ulong draw, bool staying = false)
         {
-            bool road = false, rail = false, coach = false;
+            bool road = false, rail = false, coach = false, sea = false, air = false;
             foreach (Gateway g in gateways)
             {
                 road |= g.Kind == GatewayKind.Road;
                 rail |= g.Kind == GatewayKind.Rail;
                 coach |= g.Kind == GatewayKind.Coach;
+                sea |= staying && g.Kind == GatewayKind.Sea;
+                air |= staying && g.Kind == GatewayKind.Air;
             }
 
-            int total = (road ? RoadPercent : 0) + (rail ? RailPercent : 0) + (coach ? CoachPercent : 0);
+            int total = (road ? RoadPercent : 0) + (rail ? RailPercent : 0) + (coach ? CoachPercent : 0) + (sea ? SeaPercent : 0) + (air ? AirPercent : 0);
             if (total <= 0) return GatewayKind.Road;
             int at = (int)(draw % (ulong)total);
             if (road && (at -= RoadPercent) < 0) return GatewayKind.Road;
             if (rail && (at -= RailPercent) < 0) return GatewayKind.Rail;
-            return coach ? GatewayKind.Coach : rail ? GatewayKind.Rail : GatewayKind.Road;
+            if (coach && (at -= CoachPercent) < 0) return GatewayKind.Coach;
+            if (sea && (at -= SeaPercent) < 0) return GatewayKind.Sea;
+            return air ? GatewayKind.Air : coach ? GatewayKind.Coach : rail ? GatewayKind.Rail : GatewayKind.Road;
         }
 
         /// <summary>The gateway of a kind nearest a place (ties to the first in the list).</summary>

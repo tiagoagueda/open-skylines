@@ -795,6 +795,37 @@ def gas_city_gate(m, h):
     m.frustum("steel", 12.0, -11.0, 0.25, 0.2, 0.0, 9.0, seg=8)                    # vent stack
 
 
+@works("gas.well", "Natural gas well", "A gas well on a field under the town: the wellhead's stack of valves on its concrete cellar, a separator and dehydration skid, the pressure regulators feeding the mains, a control hut and a flare stack.", 30.0, jobs=1, basement_levels=0, depth_m=3.0, icon="flame")
+def gas_well(m, h):
+    yard(m, h, mat="concrete", gate=4.0)
+    m.cbox("concrete_dark", -6.0, -5.0, 5.0, 5.0, 0.0, 0.3)                        # the well cellar's slab
+    m.frustum("red_paint", -6.0, -5.0, 0.45, 0.45, 0.3, 1.6, seg=12)               # the wellhead's master valves
+    m.cbox("red_paint", -6.0, -5.0, 1.6, 0.5, 1.6, 2.1)                            # the wing valves
+    m.frustum("red_paint", -6.0, -5.0, 0.3, 0.3, 2.1, 3.4, seg=12)                 # the swab valve and cap
+    pipe(m, (-5.2, 1.85, -5.0), (3.0, 1.85, -5.0), r=0.15, mat="paint_grey")        # flow line to the separator
+    for z in (-6.0, -3.5):                                                         # separator and glycol contactor on their saddles
+        m.cbox("paint_grey", 5.0, z, 4.5, 0.4, 0.0, 0.8)
+        pipe(m, (2.5, 1.5, z), (7.5, 1.5, z), r=0.8, mat="paint_grey")
+    for x in (2.0, 6.0):                                                           # pressure regulators feeding the mains
+        m.cbox("yellow_paint", x, 4.0, 1.4, 1.0, 0.0, 2.0)
+    pipe(m, (1.0, 1.0, 4.0), (h - 1.0, 1.0, 4.0), r=0.2, mat="yellow_paint")       # to the gas mains
+    building(m, -8.0, 8.0, 7.0, 5.0, 3.2, wall="concrete_light", rows=[1.2])       # control and meter hut
+    m.frustum("steel", 11.5, -11.0, 0.3, 0.2, 0.0, 12.0, seg=8)                    # flare stack
+
+
+@works("gas.regulator", "Gas pressure regulating station", "A district regulating station between the 20 bar pipeline and the 4 bar mains: a fenced kiosk with its filters, two regulator runs and the meter, the yellow pipework in and out, and a vent.", 8.0, depth_m=1.5, icon="flame")
+def gas_regulator(m, h):
+    yard(m, h, mat="concrete", gate=2.0, fence_h=2.0)
+    m.cbox("concrete_light", 0.0, -1.2, 4.0, 2.4, 0.0, 2.4)                         # the regulator kiosk
+    m.cbox("concrete_dark", 0.0, -1.2, 4.2, 2.6, 2.4, 2.6)                          # its roof
+    m.box("door", -1.6, -0.4, 0.0, 2.0, -0.02, 0.04)                                # doors to the two runs
+    m.box("door", 0.4, 1.6, 0.0, 2.0, -0.02, 0.04)
+    pipe(m, (-h + 0.3, 0.8, 1.6), (h - 0.3, 0.8, 1.6), r=0.12, mat="yellow_paint")   # in from the pipeline, out to the mains
+    for x in (-2.2, 2.2):                                                           # isolating valves either side
+        m.cbox("yellow_paint", x, 1.6, 0.5, 0.5, 0.0, 1.2)
+    m.frustum("steel", 2.6, -2.8, 0.08, 0.06, 0.0, 3.6, seg=6)                     # vent
+
+
 @works("fibre.exchange", "Telephone and fibre exchange", "A two-storey exchange where the operators' backbone reaches the town: racks of optical line terminals, batteries and a standby generator.", 20.0, jobs=3, basement_levels=1, depth_m=4.5, icon="globe")
 def fibre_exchange(m, h):
     yard(m, h, mat="concrete", gate=4.0)

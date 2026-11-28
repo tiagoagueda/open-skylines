@@ -4,7 +4,8 @@ namespace OpenSkylines.Core.Transit
 {
     /// <summary>
     /// Fixed-route people movers: cable cars (issue #196), funiculars (#197)
-    /// and street lifts (#198). They run on a guideway of their own, not in
+    /// and street lifts (#198), and ferry lines (#215, over the water until
+    /// boats are agents of their own). They run on a guideway of their own, not in
     /// traffic, so the bus service does not drive them; the system that owns
     /// one implements <see cref="IPeopleMover"/> and the journey planner sees
     /// its lines beside the buses, trams and trains (see
@@ -16,6 +17,12 @@ namespace OpenSkylines.Core.Transit
         CableCar = 1,
         Funicular = 2,
         StreetLift = 3,
+
+        /// <summary>Ferry lines between piers (issue #215, <see cref="FerryService"/>).</summary>
+        Ferry = 4,
+
+        /// <summary>Monorails: trains on a beam held up on piers (issue #199, <see cref="Monorails"/>).</summary>
+        Monorail = 5,
     }
 
     /// <summary>

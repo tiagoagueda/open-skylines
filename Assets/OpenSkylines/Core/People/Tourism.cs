@@ -7,11 +7,12 @@ using OpenSkylines.Core.Services;
 
 namespace OpenSkylines.Core.People
 {
-    /// <summary>Where an attraction comes from: a service building whose type has an <c>attraction</c>, or a placed landmark asset.</summary>
+    /// <summary>Where an attraction comes from: a service building whose type has an <c>attraction</c>, a placed landmark asset, or a balloon or airship launch site (issue #222).</summary>
     public enum AttractionSource : byte
     {
         Service,
         Landmark,
+        AirTour,
     }
 
     /// <summary>One attraction in town today (issue #308).</summary>
@@ -19,20 +20,37 @@ namespace OpenSkylines.Core.People
     {
         public AttractionSource Source;
 
-        /// <summary>The service building's id, or the placed asset's id.</summary>
+        /// <summary>The service building's id, the placed asset's id, or the launch site's number.</summary>
         public int Id;
         public MapPoint Position;
         public AttractionSpec Spec;
 
-        /// <summary>A key unique over both sources: the building's id, or minus one minus the placed asset's.</summary>
-        public long Key => Source == AttractionSource.Service ? Id : -(long)Id - 1;
+        /// <summary>Keys of launch sites start here (<see cref="AirTourKey"/>), clear of the buildings' ids.</summary>
+        public const long AirTourKeyBase = 1L << 40;
+
+        /// <summary>
+        /// A key unique over every source: the building's id, minus one minus
+        /// the placed asset's, or <see cref="AirTourKeyBase"/> plus the launch site's number.
+        /// </summary>
+        public long Key => Source == AttractionSource.Service ? Id : Source == AttractionSource.AirTour ? AirTourKey(Id) : -(long)Id - 1;
+
+        /// <summary>The tourism log's key of launch site <paramref name="number"/>.</summary>
+        public static long AirTourKey(int number) => AirTourKeyBase + number;
     }
 
-    /// <summary>A hotel party in town on a day (from <c>EconomyWorld.HotelStays</c>, issue #307).</summary>
+    /// <summary>
+    /// A hotel party in town on a day (from <c>EconomyWorld.HotelStays</c>, issue #307),
+    /// or a cruise ship's party ashore for the day (<see cref="Cruise"/>, issue #217:
+    /// its "hotel" is the ship's terminal).
+    /// </summary>
     public struct TouristParty
     {
         public long PartyId;
+
+        /// <summary>The hotel's firm id; for a cruise party, the terminal's service building id.</summary>
         public int HotelId;
+
+        /// <summary>The hotel; for a cruise party, the terminal where the ship is alongside.</summary>
         public MapPoint Hotel;
         public int Guests;
         public StayPurpose Purpose;
@@ -40,6 +58,11 @@ namespace OpenSkylines.Core.People
         /// <summary>It comes today (in the afternoon or evening), or leaves today (in the morning).</summary>
         public bool ArrivesToday;
         public bool LeavesToday;
+
+        /// <summary>A cruise ship's passengers (<see cref="CruiseCalls.Parties"/>): off the ship at <see cref="AshoreMinute"/>, back aboard by <see cref="AllAboardMinute"/>.</summary>
+        public bool Cruise;
+        public int AshoreMinute;
+        public int AllAboardMinute;
     }
 
     /// <summary>What a stop of a tourist's day is.</summary>
@@ -53,6 +76,9 @@ namespace OpenSkylines.Core.People
 
         /// <summary>A sports event today (#295): the venue's service building.</summary>
         Event,
+
+        /// <summary>A cruise party's ship (#217): the terminal's service building, where its day starts and ends.</summary>
+        Ship,
     }
 
     public struct TouristStop
@@ -80,8 +106,8 @@ namespace OpenSkylines.Core.People
         /// <summary>How many real trips this one stands for (the pace's sampling).</summary>
         public int Weight;
 
-        /// <summary>Back to the hotel (a trip home, for the statistics).</summary>
-        public bool BackToHotel => To.Kind == TouristStopKind.Hotel;
+        /// <summary>Back to the hotel, or a cruise party back to its ship (a trip home, for the statistics).</summary>
+        public bool BackToHotel => To.Kind == TouristStopKind.Hotel || To.Kind == TouristStopKind.Ship;
     }
 
     /// <summary>A day of tourists in town as planned: the trips and what they did (planned in full, not only the sampled parties).</summary>
@@ -89,9 +115,17 @@ namespace OpenSkylines.Core.People
     {
         public readonly List<TouristTrip> Trips = new List<TouristTrip>();
 
-        /// <summary>Parties in town today and those that went out at all.</summary>
+        /// <summary>Hotel parties in town today and those that went out at all.</summary>
         public int Parties;
         public int PartiesOut;
+
+        /// <summary>The cruise ships alongside today (#217, <see cref="CruiseCalls.Draw"/>; set by the caller, empty for none).</summary>
+        public CruiseDay Cruise = new CruiseDay();
+
+        /// <summary>Cruise parties ashore, those that went anywhere, and their passengers' visits to attractions (also in <see cref="AttractionVisits"/>).</summary>
+        public int CruiseParties;
+        public int CruisePartiesOut;
+        public int CruiseVisits;
 
         /// <summary>Trips planned in full (one a party a leg), and the sampled ones added.</summary>
         public int PlannedTrips;
@@ -200,7 +234,10 @@ namespace OpenSkylines.Core.People
         /// today's sports events with their fans from outside; guests going to
         /// one are among them (<see cref="TourismPlan.EventGuests"/>), up to their
         /// number. <paramref name="weatherPercent"/>: the share of open-air
-        /// outings the weather lets go ahead (100 in fine weather).
+        /// outings the weather lets go ahead (100 in fine weather). Cruise
+        /// parties (<see cref="TouristParty.Cruise"/>, #217; put them after the
+        /// hotel guests) spend a day ashore from their ship instead and are
+        /// counted apart (<see cref="TourismPlan.CruiseParties"/>).
         /// </summary>
         public static void PlanDays(int day, uint seed, int sampleEvery, IReadOnlyList<TouristParty> parties, IReadOnlyList<Attraction> attractions,
             IReadOnlyList<VisitorVenue> venues, IReadOnlyList<OutsideCrowd> events, int weatherPercent, TourismPlan plan)
@@ -218,6 +255,16 @@ namespace OpenSkylines.Core.People
             var visitors = new int[attractions.Count];
             foreach (TouristParty p in parties)
             {
+                if (p.Cruise)
+                {
+                    // A day ashore from the ship (#217), after the hotel guests have had their pick.
+                    plan.CruiseParties++;
+                    var ashore = new PartyDay(p, day, seed, sampleEvery, dayStart, plan);
+                    CruiseOuting(ref ashore, attractions, visitors, venues, weatherPercent);
+                    if (ashore.Legs > 0) plan.CruisePartiesOut++;
+                    continue;
+                }
+
                 plan.Parties++;
                 if (p.LeavesToday) continue;
                 var day1 = new PartyDay(p, day, seed, sampleEvery, dayStart, plan);
@@ -308,6 +355,35 @@ namespace OpenSkylines.Core.People
             d.Dinner(Math.Max(d.Now + 60, 19 * 60 + 30 + (int)((draw >> 48) % 61)), venues, nightOut);
         }
 
+        /// <summary>
+        /// A cruise party's day ashore (#217): off the ship to a sight (or the
+        /// shops), lunch nearby, a second sight or the shops if there is time,
+        /// and back aboard by all aboard; nothing that would make it late.
+        /// </summary>
+        static void CruiseOuting(ref PartyDay d, IReadOnlyList<Attraction> attractions, int[] visitors, IReadOnlyList<VisitorVenue> venues, int weatherPercent)
+        {
+            ulong draw = d.Draw;
+            d.Now = Math.Max(0, d.Party.AshoreMinute);
+            int before = d.Plan.AttractionVisits;
+            int first = -1;
+            // Off the ship before the sights and shops open, they stroll by the quay and try again at half past nine and at half past ten.
+            foreach (int tryAt in new[] { d.Now, 9 * 60 + 30, 10 * 60 + 30 })
+            {
+                if (tryAt < d.Now) continue;
+                d.Now = tryAt;
+                if (d.Sight(attractions, visitors, weatherPercent, -1, draw >> 24, out first)) break;
+                if (d.Venue(VenueKind.Shop, venues, 45 + (int)((draw >> 32) % 31), draw >> 36)) break;
+            }
+
+            d.Venue(VenueKind.Eatery, venues, 60 + (int)((draw >> 40) % 16), draw >> 44);
+            d.Plan.Meals += d.LastWasVenue ? d.Party.Guests : 0;
+
+            bool shops = (draw >> 50) % 2 == 0;
+            if (shops || !d.Sight(attractions, visitors, weatherPercent, first, draw >> 52, out _)) d.Venue(VenueKind.Shop, venues, 45 + (int)((draw >> 54) % 46), draw >> 56);
+            d.Back();
+            d.Plan.CruiseVisits += d.Plan.AttractionVisits - before;
+        }
+
         /// <summary>One party's day being planned: where it is and when.</summary>
         struct PartyDay
         {
@@ -321,6 +397,9 @@ namespace OpenSkylines.Core.People
             readonly bool m_Sampled;
             readonly long m_DayStart;
 
+            /// <summary>Minute it must be back at its hotel or ship by: a cruise party's all aboard, else no limit.</summary>
+            readonly int m_Deadline;
+
             /// <summary>Minute it is free to leave where it is.</summary>
             public int Now;
             public TouristStop At;
@@ -330,7 +409,7 @@ namespace OpenSkylines.Core.People
             public PartyDay(in TouristParty party, int day, uint seed, int sampleEvery, long dayStart, TourismPlan plan)
             {
                 Party = party;
-                Person = OutsideVisitors.GuestId(party.PartyId);
+                Person = party.Cruise ? OutsideVisitors.CruiseId(day, party.PartyId) : OutsideVisitors.GuestId(party.PartyId);
                 Draw = OutsideVisitors.Draw(seed, day, Person, 40);
                 Plan = plan;
                 m_Day = day;
@@ -338,13 +417,22 @@ namespace OpenSkylines.Core.People
                 m_Weight = sampleEvery;
                 m_Sampled = OutsideVisitors.Sampled(seed, day, Person, SamplePurpose, sampleEvery);
                 m_DayStart = dayStart;
+                m_Deadline = party.Cruise ? party.AllAboardMinute : int.MaxValue;
                 Now = 0;
-                At = new TouristStop { Kind = TouristStopKind.Hotel, Id = party.HotelId, Position = party.Hotel };
+                At = HomeOf(party);
                 Legs = 0;
                 LastWasVenue = false;
             }
 
+            /// <summary>Where the party's day starts and ends: its hotel, or its ship's terminal.</summary>
+            static TouristStop HomeOf(in TouristParty p) =>
+                new TouristStop { Kind = p.Cruise ? TouristStopKind.Ship : TouristStopKind.Hotel, Id = p.HotelId, Position = p.Hotel };
+
             int TravelMinutes(MapPoint to) => OutsideVisitors.TravelSeconds(At.Position.DistanceTo(to), false) / 60;
+
+            /// <summary>Whether, leaving <paramref name="from"/> at <paramref name="leave"/>, it is back at its hotel or ship by its deadline.</summary>
+            bool BackInTime(MapPoint from, int leave) =>
+                m_Deadline == int.MaxValue || leave + OutsideVisitors.TravelSeconds(from.DistanceTo(Party.Hotel), false) / 60 <= m_Deadline;
 
             long Ms(int minute) => m_DayStart + minute * (long)GameCalendar.MsPerMinute;
 
@@ -365,12 +453,12 @@ namespace OpenSkylines.Core.People
                 return true;
             }
 
-            /// <summary>Back to the hotel, unless there already.</summary>
+            /// <summary>Back to the hotel (or the ship), unless there already.</summary>
             public void Back()
             {
-                if (At.Kind == TouristStopKind.Hotel) return;
-                var hotel = new TouristStop { Kind = TouristStopKind.Hotel, Id = Party.HotelId, Position = Party.Hotel };
-                Go(hotel, Now, back: true);
+                TouristStop home = HomeOf(Party);
+                if (At.Kind == home.Kind) return;
+                Go(home, Now, back: true);
                 LastWasVenue = false;
             }
 
@@ -423,6 +511,7 @@ namespace OpenSkylines.Core.People
                 int arrive = Now + TravelMinutes(a.Position);
                 if (arrive + a.Spec.StayMinutes >= 24 * 60) return 0;
                 if (!a.Spec.Hours.IsOpenAt(Ms(arrive)) || !a.Spec.Hours.IsOpenAt(Ms(arrive + a.Spec.StayMinutes - 1))) return 0;
+                if (!BackInTime(a.Position, arrive + a.Spec.StayMinutes + 15)) return 0;
                 long w = (long)a.Spec.Points * 1000 * NearMetres / (NearMetres + At.Position.DistanceTo(a.Position));
                 if (a.Spec.Outdoor) w = w * weatherPercent / 100;
                 return w;
@@ -442,6 +531,7 @@ namespace OpenSkylines.Core.People
                     if (dist > TripVenues.MaxOutingMetres) continue;
                     int arrive = Now + OutsideVisitors.TravelSeconds(dist, false) / 60;
                     if (!v.Hours.IsOpenAt(Ms(arrive)) || !v.Hours.IsOpenAt(Ms(arrive + Math.Min(minutes, OutsideVisitors.StayAtLeastMinutes)))) continue;
+                    if (!BackInTime(v.Position, arrive + minutes)) continue;
                     long w = (long)Math.Max(1, v.CapacityPerDay) * 1000 * VenueNearMetres / (VenueNearMetres + dist);
                     weights[i] = Math.Max(1, w);
                     total += weights[i];
@@ -505,12 +595,21 @@ namespace OpenSkylines.Core.People
     /// attractions give (<c>EconomyWorld.TourismAttractionPermille</c>, kept so
     /// a loaded game books as the one never saved), city totals, totals per
     /// attraction and the last day's figures; the season's guests (#309,
-    /// <see cref="TourismSeason"/>) in force. Saved (<c>people.tourism</c>;
-    /// version 2 adds the season).
+    /// <see cref="TourismSeason"/>) in force; the cruise ships (#217,
+    /// <see cref="Cruise"/>). Saved (<c>people.tourism</c>; version 2 adds the
+    /// season, version 3 the cruise ships).
     /// </summary>
     public sealed class TourismLog
     {
-        public const int FormatVersion = 2;
+        public const int FormatVersion = 3;
+
+        /// <summary>Cruise ships so far and the last day's (#217); empty in a save before version 3.</summary>
+        public readonly CruiseLog Cruise = new CruiseLog();
+
+        /// <summary>Cruise parties ashore on the last day planned, those that went anywhere, and their visits to attractions.</summary>
+        public int TodayCruiseParties;
+        public int TodayCruiseOut;
+        public int TodayCruiseVisits;
 
         readonly SortedDictionary<long, AttractionTotals> m_Attractions = new SortedDictionary<long, AttractionTotals>();
 
@@ -564,6 +663,10 @@ namespace OpenSkylines.Core.People
             Meals += plan.Meals;
             EventGuests += TodayEventGuests;
             TicketCents += plan.TicketCents;
+            TodayCruiseParties = plan.CruiseParties;
+            TodayCruiseOut = plan.CruisePartiesOut;
+            TodayCruiseVisits = plan.CruiseVisits;
+            Cruise.Add(plan.Cruise);
             foreach (KeyValuePair<long, int> kv in plan.VisitorsByAttraction)
             {
                 AttractionTotals t = Of(kv.Key);
@@ -602,6 +705,10 @@ namespace OpenSkylines.Core.People
             o.Write(SeasonPermille);
             o.Write(BusinessSeasonPermille);
             o.Write(SeasonDay);
+            o.Write(TodayCruiseParties);
+            o.Write(TodayCruiseOut);
+            o.Write(TodayCruiseVisits);
+            Cruise.Write(o);
             o.Write(m_Attractions.Count);
             foreach (KeyValuePair<long, AttractionTotals> kv in m_Attractions)
             {
@@ -637,6 +744,14 @@ namespace OpenSkylines.Core.People
                 log.SeasonPermille = i.ReadInt32();
                 log.BusinessSeasonPermille = i.ReadInt32();
                 log.SeasonDay = i.ReadInt32();
+            }
+
+            if (version >= 3)
+            {
+                log.TodayCruiseParties = i.ReadInt32();
+                log.TodayCruiseOut = i.ReadInt32();
+                log.TodayCruiseVisits = i.ReadInt32();
+                log.Cruise.Read(i);
             }
 
             int n = i.ReadInt32();

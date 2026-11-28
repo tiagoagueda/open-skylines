@@ -47,7 +47,9 @@ namespace OpenSkylines.Presentation
             AddIfMissing<OverheadWirePresenter>(city);
             AddIfMissing<NoiseWallPresenter>(city);
             AddIfMissing<LevelCrossingPresenter>(city);
+            AddIfMissing<MovableBridgePresenter>(city);   // movable bridges' barriers, lights and moving spans (#39)
             AddIfMissing<TrafficPresenter>(city);
+            AddIfMissing<ServiceFlightPresenter>(city);   // service helicopters in the air (#221)
             AddIfMissing<TrafficFlowView>(city);
             AddIfMissing<ExternalLinkMarkers>(city);
             AddIfMissing<RailSignalPresenter>(city);
@@ -66,10 +68,20 @@ namespace OpenSkylines.Presentation
             AddIfMissing<DamTool>(city);
             AddIfMissing<TransportView>(city);
             AddIfMissing<FunicularView>(city);
+            AddIfMissing<BoatView>(city);   // boats on the water network (#214)
+            AddIfMissing<CargoShipView>(city);   // the sea services' cargo ships on it (#216)
+            AddIfMissing<AirportView>(city);
+            AddIfMissing<AircraftView>(city);   // planes landing, taxiing, parked and taking off (#220)
+            AddIfMissing<FishingFleetView>(city);   // trawlers going out and back (#218)
             AddIfMissing<StreetLiftView>(city);
             AddIfMissing<TransportTool>(city);
             AddIfMissing<RopewayView>(city);
             AddIfMissing<RopewayTool>(city);
+            AddIfMissing<FerryView>(city);   // ferry lines and their vessels (#215)
+            AddIfMissing<FerryTool>(city);
+            AddIfMissing<AirTourView>(city);   // balloon fields, airship masts and their flights (#222)
+            AddIfMissing<AirTourTool>(city);
+            AddIfMissing<MonorailView>(city);   // monorails (#199)
             AddIfMissing<ZoningTool>(city);
             AddIfMissing<Buildings.BuildingPresenter>(city);
             AddIfMissing<Buildings.FieldPresenter>(city);   // farm fields and their crops (#310)

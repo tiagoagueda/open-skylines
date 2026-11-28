@@ -134,11 +134,13 @@ namespace OpenSkylines.Commands
             TransportFacilityKind stopKind = rail ? TransportFacilityKind.RailStation : TransportFacilityKind.BusStop;
             float share = RealLines.ShareRadius(mode);
             var stops = new List<float3>();
+            TransitVehicleType firstTrain = rail ? TransitVehicleCatalog.DefaultFor(mode) : null;
             foreach (NVector2 p in planned.Stops)
             {
-                Entity stop = TransportEditor.FindFacility(em, At(p), share, t => t.Kind == stopKind);
+                // A station its trains do not fit is passed over (#209): a longer one goes beside it.
+                Entity stop = TransportEditor.FindFacility(em, At(p), share, t => t.Kind == stopKind && (!rail || RailStations.Fits(t, firstTrain)));
                 if (stop != Entity.Null && mode == TransitMode.Tram && !TransportEditor.BesideTramTrack(em, stop)) stop = Entity.Null;
-                if (stop == Entity.Null) stop = PlaceStop(em, p, rail);
+                if (stop == Entity.Null) stop = PlaceStop(em, p, rail, mode);
                 if (stop == Entity.Null) continue;
                 float3 at = em.GetComponentData<TransportFacility>(stop).Position;
                 if (stops.Count == 0 || math.distance(stops[stops.Count - 1], at) > 0.5f) stops.Add(at);
@@ -199,12 +201,12 @@ namespace OpenSkylines.Commands
             return null;
         }
 
-        Entity PlaceStop(EntityManager em, NVector2 p, bool rail)
+        Entity PlaceStop(EntityManager em, NVector2 p, bool rail, TransitMode mode)
         {
             Entity placed;
             if (rail)
             {
-                TransportFacilityType type = TransportCatalog.Type("rail.station");
+                TransportFacilityType type = RailStations.ForMode(mode); // long enough for the line's trains (#209)
                 if (type == null || !TransportEditor.BesideNearestRoad(em, type, At(p), TrackReach, out float3 position, out float yaw)) return Entity.Null;
                 placed = TransportEditor.Place(em, type, position, yaw, 0, true, out _, out _);
             }

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Utilities;
 using Unity.Collections;
@@ -17,7 +18,13 @@ namespace OpenSkylines.Simulation.Utilities
     public sealed class UtilitySaveSection : SaveSection
     {
         public override string Id => "utilities.networks";
-        public override int Version => 1;
+
+        /// <summary>
+        /// Version 2 (issue #254): the gas pipeline and the mains join only
+        /// through a regulating station. The format is unchanged; reading a
+        /// version 1 save places a station wherever the two met.
+        /// </summary>
+        public override int Version => 2;
 
         /// <summary>After the roads, whose junctions points refer to.</summary>
         public override int Order => 150;
@@ -168,6 +175,140 @@ namespace OpenSkylines.Simulation.Utilities
                     Length = r.In.ReadSingle(),
                 });
             }
+
+            // Before gas pressure tiers, a pipeline and a main joined wherever they met: keep those towns' gas flowing.
+            if (r.Version < 2)
+            {
+                PlaceRegulatorsWherePressuresMeet(em);
+            }
+        }
+
+        /// <summary>
+        /// Places a pressure regulating station (<see cref="GasPressure.RegulatorTypeId"/>)
+        /// at every joint or road junction where the gas pipeline meets a main
+        /// and no gas source or station stands, so a network laid before
+        /// pressure tiers (issue #254) still joins there. The station takes the
+        /// joint itself for both its ends (removing it leaves the lines).
+        /// Deterministic: joints are taken by persistent id. Returns how many it placed.
+        /// </summary>
+        public static int PlaceRegulatorsWherePressuresMeet(EntityManager em)
+        {
+            FacilityType regulator = UtilityCatalog.Facility(GasPressure.RegulatorTypeId);
+            if (regulator == null)
+            {
+                return 0;
+            }
+
+            // A joint is the road junction a point stands on, or else the point itself.
+            var points = new Dictionary<Entity, UtilityPoint>();
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<UtilityPoint>()))
+            using (NativeArray<Entity> entities = q.ToEntityArray(Allocator.Temp))
+            using (NativeArray<UtilityPoint> data = q.ToComponentDataArray<UtilityPoint>(Allocator.Temp))
+            {
+                for (int i = 0; i < entities.Length; i++)
+                {
+                    if (data[i].Kind == UtilityKind.Gas) points[entities[i]] = data[i];
+                }
+            }
+
+            Entity JointOf(Entity point) =>
+                points.TryGetValue(point, out UtilityPoint p) && p.RoadNode != Entity.Null && em.Exists(p.RoadNode) ? p.RoadNode : point;
+
+            var tiers = new Dictionary<Entity, (bool high, bool low, bool station, Entity highPoint)>();
+            void Mark(Entity joint, GasPressureTier tier, Entity point)
+            {
+                tiers.TryGetValue(joint, out var t);
+                if (tier == GasPressureTier.Transmission)
+                {
+                    t.high = true;
+                    if (point != Entity.Null && (t.highPoint == Entity.Null || PersistentIds.Of(em, point) < PersistentIds.Of(em, t.highPoint))) t.highPoint = point;
+                }
+                else
+                {
+                    t.low = true;
+                }
+
+                tiers[joint] = t;
+            }
+
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<UtilityLine>()))
+            using (NativeArray<UtilityLine> lines = q.ToComponentDataArray<UtilityLine>(Allocator.Temp))
+            {
+                foreach (UtilityLine l in lines)
+                {
+                    LineType type = UtilityCatalog.Line(l.Type.ToString());
+                    if (type == null || type.Kind != UtilityKind.Gas) continue;
+                    GasPressureTier tier = GasPressure.TierOf(type);
+                    foreach (Entity end in new[] { l.A, l.B })
+                    {
+                        if (points.ContainsKey(end)) Mark(JointOf(end), tier, end);
+                    }
+                }
+            }
+
+            // Mains (or a pipeline) under roads meet at the junctions at their ends.
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<SegmentUndergroundModule>()))
+            using (NativeArray<Entity> segments = q.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity s in segments)
+                {
+                    RoadSegment seg = em.GetComponentData<RoadSegment>(s);
+                    DynamicBuffer<SegmentUndergroundModule> modules = em.GetBuffer<SegmentUndergroundModule>(s, true);
+                    for (int m = 0; m < modules.Length; m++)
+                    {
+                        if (modules[m].Module.Kind != UtilityKind.Gas) continue;
+                        LineType type = UtilityCatalog.ForModule(UtilityKind.Gas, modules[m].Module.Rating);
+                        if (type == null) continue;
+                        Mark(seg.Start, GasPressure.TierOf(type), Entity.Null);
+                        Mark(seg.End, GasPressure.TierOf(type), Entity.Null);
+                    }
+                }
+            }
+
+            // Where a gas source or a station already stands, the two pressures join there anyway.
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<UtilityFacility>()))
+            using (NativeArray<UtilityFacility> facilities = q.ToComponentDataArray<UtilityFacility>(Allocator.Temp))
+            {
+                foreach (UtilityFacility f in facilities)
+                {
+                    FacilityType type = UtilityCatalog.Facility(f.Type.ToString());
+                    if (!GasPressure.IsSource(type) && !GasPressure.IsRegulator(type)) continue;
+                    foreach (Entity point in new[] { f.PointA, f.PointB })
+                    {
+                        if (point == Entity.Null || !points.ContainsKey(point)) continue;
+                        Entity joint = JointOf(point);
+                        tiers.TryGetValue(joint, out var t);
+                        t.station = true;
+                        tiers[joint] = t;
+                    }
+                }
+            }
+
+            var wanted = new List<Entity>();
+            foreach (KeyValuePair<Entity, (bool high, bool low, bool station, Entity highPoint)> kv in tiers)
+            {
+                if (kv.Value.high && kv.Value.low && !kv.Value.station && kv.Value.highPoint != Entity.Null)
+                {
+                    wanted.Add(kv.Value.highPoint);
+                }
+            }
+
+            wanted.Sort((a, b) => PersistentIds.Of(em, a).CompareTo(PersistentIds.Of(em, b)));
+            foreach (Entity point in wanted)
+            {
+                UtilityPoint p = points[point];
+                Entity e = em.CreateEntity(typeof(UtilityFacility));
+                PersistentIds.Assign(em, e);
+                em.SetComponentData(e, new UtilityFacility
+                {
+                    Type = new FixedString64Bytes(regulator.Id),
+                    Position = p.Position,
+                    PointA = point,
+                    PointB = point,
+                });
+            }
+
+            return wanted.Count;
         }
 
         public override void ReadMissing(SaveReader r) => UtilityEditor.GetOrCreateNetworks(r.EntityManager);
