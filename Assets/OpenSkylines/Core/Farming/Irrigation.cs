@@ -129,6 +129,44 @@ namespace OpenSkylines.Core.Farming
         /// <summary>Pumping, cents a m³ lifted a metre (about 0.004 kWh at 15 cents).</summary>
         public const double PumpCentsPerM3m = 0.06;
 
+        /// <summary>Of the canals' losses (<see cref="EfficiencyPermille"/>), what seeps into the ground, thousandths; the rest evaporates.</summary>
+        public const int SeepagePermilleOfLoss = 800;
+
+        /// <summary>Of the water that reaches the fields, what goes on below the roots to the water table (return flow), thousandths.</summary>
+        public const int PercolationPermille = 100;
+
+        /// <summary>
+        /// What a scheme gives back to the ground water now (issue #583), m³/s, and where: of what its source
+        /// gave on the last day (<see cref="IrrigationScheme.SuppliedM3PerDay"/>), the canals' seepage
+        /// (<see cref="SeepagePermilleOfLoss"/> of their losses) and the fields' percolation
+        /// (<see cref="PercolationPermille"/> of what reached them), spread along the canal by the length of
+        /// each stretch (its fields lie within reach of it), at each stretch's middle. Empty when it gave nothing.
+        /// </summary>
+        public static List<(float x, float z, double m3s)> Recharge(IrrigationScheme s)
+        {
+            var result = new List<(float, float, double)>();
+            if (s == null || s.Xs == null || s.Xs.Length == 0 || !(s.SuppliedM3PerDay > 0)) return result;
+            double supplied = s.SuppliedM3PerDay / SecondsPerDay;
+            double lost = supplied * (1000 - EfficiencyPermille) / 1000d;
+            double total = lost * SeepagePermilleOfLoss / 1000d + (supplied - lost) * PercolationPermille / 1000d;
+            double length = s.LengthM;
+            if (s.Xs.Length == 1 || !(length > 0))
+            {
+                result.Add((s.Xs[0], s.Zs[0], total));
+                return result;
+            }
+
+            for (int k = 1; k < s.Xs.Length; k++)
+            {
+                double dx = s.Xs[k] - s.Xs[k - 1], dz = s.Zs[k] - s.Zs[k - 1];
+                double stretch = Math.Sqrt(dx * dx + dz * dz);
+                if (stretch <= 0) continue;
+                result.Add(((s.Xs[k] + s.Xs[k - 1]) * 0.5f, (s.Zs[k] + s.Zs[k - 1]) * 0.5f, total * stretch / length));
+            }
+
+            return result;
+        }
+
         /// <summary>What a canal along these points costs to build, cents.</summary>
         public static long CostCents(float[] xs, float[] zs)
         {

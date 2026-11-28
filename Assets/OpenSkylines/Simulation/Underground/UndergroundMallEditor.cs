@@ -9,6 +9,7 @@ using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Underground;
+using OpenSkylines.Core.Utilities;
 using OpenSkylines.Core.Zoning;
 using OpenSkylines.Simulation.Transport;
 using OpenSkylines.Simulation.Zoning;
@@ -36,6 +37,9 @@ namespace OpenSkylines.Simulation.Underground
 
         /// <summary>What it cost to build, cents (0 when the editor placed it).</summary>
         public long CostCents;
+
+        /// <summary>How it was kept dry below the water table, as its builder chose (issue #572).</summary>
+        public GroundMitigation Mitigation;
 
         public readonly float2 Forward => new float2(math.sin(Yaw), math.cos(Yaw));
 
@@ -117,8 +121,40 @@ namespace OpenSkylines.Simulation.Underground
         }
 
         /// <summary>What the mall itself costs to build here, cents (moving lines in its way comes on top, see <see cref="Check"/>).</summary>
-        public static long CostCents(MallType type, float3 position, int levels) =>
-            UndergroundMalls.BuildCostCents(type, levels, GroundFactorBp(type, position, levels));
+        public static long CostCents(MallType type, float3 position, int levels) => CostCents(type, position, levels, GroundMitigation.Auto);
+
+        /// <summary>
+        /// Like <see cref="CostCents(MallType, float3, int)"/>, kept dry by
+        /// <paramref name="mitigation"/>: its premium when the raft goes below
+        /// the water table (<see cref="GroundMitigations.PremiumBp"/>, issue #572).
+        /// </summary>
+        public static long CostCents(MallType type, float3 position, int levels, GroundMitigation mitigation)
+        {
+            long build = UndergroundMalls.BuildCostCents(type, levels, GroundFactorBp(type, position, levels));
+            WetDig(type, position, levels, out long wetMm, out int conductivity);
+            return GroundMitigations.WithPremium(build, mitigation, wetMm, conductivity);
+        }
+
+        /// <summary>How far the mall's raft goes below the water table here (millimetres, 0 when above it), and how permeable the ground is there (mm a day).</summary>
+        public static void WetDig(MallType type, float3 position, int levels, out long wetDepthMm, out int conductivityMmPerDay)
+        {
+            wetDepthMm = 0;
+            conductivityMmPerDay = 0;
+            GroundwaterField field = Utilities.GroundwaterSession.Field;
+            if (type == null || field == null)
+            {
+                return;
+            }
+
+            float ground = GroundAt(position);
+            float bottom = ground - UndergroundMalls.DepthBelowGround(type, levels);
+            long table = field.TableMm(field.CellOf(position.x, position.z));
+            wetDepthMm = math.max(0L, table - (long)math.round(bottom * 1000f));
+            if (wetDepthMm > 0)
+            {
+                conductivityMmPerDay = Utilities.GroundwaterWorksSession.Geology.ConductivityMmPerDay(position.x, position.z, table / 1000f, bottom);
+            }
+        }
 
         /// <summary>The rail station a mall at this footprint is linked to: the nearest within <see cref="UndergroundMalls.StationReach"/>, or Entity.Null.</summary>
         public static Entity LinkedStation(EntityManager em, in Rect2 footprint)
@@ -234,7 +270,8 @@ namespace OpenSkylines.Simulation.Underground
         /// mall's price plus moving the lines in its way (0 in the editor).
         /// <paramref name="levels"/> 0 means the type's default.
         /// </summary>
-        public static Entity Place(EntityManager em, MallType type, float3 position, float yaw, int levels, bool editor, out string reason, out long costCents)
+        public static Entity Place(EntityManager em, MallType type, float3 position, float yaw, int levels, bool editor, out string reason, out long costCents,
+            GroundMitigation mitigation = GroundMitigation.Auto)
         {
             costCents = 0;
             if (type != null)
@@ -249,7 +286,7 @@ namespace OpenSkylines.Simulation.Underground
             }
 
             int n = type.ClampLevels(levels);
-            costCents = editor ? 0 : CostCents(type, position, n) + relocate;
+            costCents = editor ? 0 : CostCents(type, position, n, mitigation) + relocate;
             Entity e = em.CreateEntity(typeof(UndergroundMall));
             PersistentIds.Assign(em, e);
             em.SetComponentData(e, new UndergroundMall
@@ -259,6 +296,7 @@ namespace OpenSkylines.Simulation.Underground
                 Yaw = yaw,
                 Levels = (byte)n,
                 CostCents = costCents,
+                Mitigation = GroundMitigations.IsKnown(mitigation) ? mitigation : GroundMitigation.Auto,
             });
             // Site ids first: taking one may create the registry, a structural change.
             var ids = new int[type.Units(n)];
@@ -321,6 +359,56 @@ namespace OpenSkylines.Simulation.Underground
 
         // ------------------------------------------------------------ premises
 
+        /// <summary>
+        /// Whether a mall stands flooded (issue #572): groundwater rose in it
+        /// with its pumps stopped. A flooded mall is closed: it lets no units
+        /// and its tenants pay no rent until it is pumped dry.
+        /// </summary>
+        public static bool IsFlooded(MallType type, in UndergroundMall m)
+        {
+            UndergroundVolume v = Volume(-1, type, m);
+            ulong key = GroundwaterWorks.KeyOf(v.Kind, (v.A.X + v.B.X) * 0.5f, (v.A.Z + v.B.Z) * 0.5f, v.Bottom);
+            return Utilities.GroundwaterWorksSession.Works.StateOf(key) == WorksWaterState.Flooded;
+        }
+
+        /// <summary>
+        /// The station passages as ways in for passengers (issue #572): a mall
+        /// linked to a rail station lets people into the station through each
+        /// of its stair pavilions, after the walk down, along the passage (from
+        /// the pavilion to the station's nearest point) and up
+        /// (<see cref="UndergroundMalls.PassageSeconds"/>). Added to
+        /// <paramref name="access"/> by the station's stop key; a station that
+        /// had no ways in of its own keeps its own place as one (0 seconds).
+        /// A flooded mall's passage is shut. Malls in entity order.
+        /// </summary>
+        public static void AddPassageAccess(EntityManager em, IReadOnlyDictionary<Entity, long> keys,
+            SortedDictionary<long, List<Core.Transit.TransitGraph.StopEntrance>> access)
+        {
+            foreach ((Entity _, UndergroundMall m) in Malls(em))
+            {
+                MallType type = UndergroundMalls.Type(m.Type.ToString());
+                if (type == null || IsFlooded(type, m)) continue;
+                Entity station = LinkedStation(em, m.Footprint(type));
+                if (station == Entity.Null || !keys.TryGetValue(station, out long key)) continue;
+                TransportFacility f = em.GetComponentData<TransportFacility>(station);
+                TransportFacilityType stationType = TransportCatalog.Type(f.Type.ToString());
+                if (stationType == null) continue;
+
+                if (!access.TryGetValue(key, out List<Core.Transit.TransitGraph.StopEntrance> ways))
+                {
+                    ways = new List<Core.Transit.TransitGraph.StopEntrance> { new Core.Transit.TransitGraph.StopEntrance(f.Position.x, f.Position.z, 0f) };
+                    access[key] = ways;
+                }
+
+                Rect2 stationFootprint = f.Footprint(stationType);
+                foreach (Vector2 p in UndergroundMalls.Entrances(type, m.Position.x, m.Position.z, V(m.Forward)))
+                {
+                    float length = TransportEditor.DistanceToRect(stationFootprint, new float2(p.X, p.Y));
+                    ways.Add(new Core.Transit.TransitGraph.StopEntrance(p.X, p.Y, UndergroundMalls.PassageSeconds(length)));
+                }
+            }
+        }
+
         /// <summary>Whether a mall is linked to a rail station now.</summary>
         public static bool IsLinked(EntityManager em, MallType type, in UndergroundMall m) => LinkedStation(em, m.Footprint(type)) != Entity.Null;
 
@@ -330,6 +418,11 @@ namespace OpenSkylines.Simulation.Underground
             long value = UndergroundMalls.UnitValueCents(type, linked);
             // Sewage backing up and floods nearby bring rents and values down, as for buildings.
             int worth = Utilities.SanitationSession.LandValuePermille(m.Position);
+            if (IsFlooded(type, m))
+            {
+                rent = 0; // closed while it stands flooded (issue #572)
+            }
+
             return new FirmSite
             {
                 Id = unit.SiteId,
@@ -361,7 +454,7 @@ namespace OpenSkylines.Simulation.Underground
             foreach ((Entity e, UndergroundMall m) in Malls(em))
             {
                 MallType type = UndergroundMalls.Type(m.Type.ToString());
-                if (type == null || type.UnitAreaM2 < minFloorAreaM2 || !em.HasBuffer<MallUnit>(e))
+                if (type == null || type.UnitAreaM2 < minFloorAreaM2 || !em.HasBuffer<MallUnit>(e) || IsFlooded(type, m))
                 {
                     continue;
                 }

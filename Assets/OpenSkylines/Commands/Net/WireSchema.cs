@@ -21,6 +21,37 @@ namespace OpenSkylines.Commands.Net
     {
     }
 
+    /// <summary>
+    /// Marks a field (or an auto-property) only the rules, a script or the
+    /// scenario editor may set: a decision politics already approved, the
+    /// scenario editor's free hand, a script's own disaster, a capacity the
+    /// rules give (issue #499). It is not sent: a decoded command (a peer's)
+    /// has <see cref="PeerValue"/>, or the type's default, whatever the
+    /// sender put there, and never the value its constructor would give. On
+    /// one machine the command keeps what the code that made it set.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = true)]
+    public sealed class RulesOnlyAttribute : Attribute
+    {
+        /// <summary>What a peer's copy holds, when the type's default is the privileged value (an enum whose 0 is the scenario editor); null for the default.</summary>
+        public object PeerValue { get; }
+
+        public RulesOnlyAttribute(object peerValue = null) => PeerValue = peerValue;
+    }
+
+    /// <summary>
+    /// Marks a float or double field of a command that may hold NaN or an
+    /// infinity on purpose (NaN: "drawn", "none given"; infinity: "no
+    /// limit"). Every other number of a command's own fields (its floats,
+    /// vectors and arrays of them) must be finite where the codec asks it
+    /// (<see cref="WireLimits.FiniteNumbersOnly"/>, issue #500): bounds checks
+    /// written as <c>x &lt; min</c> are false for NaN.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Field | AttributeTargets.Property, Inherited = true)]
+    public sealed class AllowNonFiniteAttribute : Attribute
+    {
+    }
+
     /// <summary>Thrown for a command that cannot be encoded, or bytes that are malformed, unknown or too big.</summary>
     public sealed class CommandCodecException : Exception
     {
@@ -53,6 +84,13 @@ namespace OpenSkylines.Commands.Net
 
         /// <summary>A type name on the wire, in UTF-8 bytes.</summary>
         public int MaxTypeNameBytes = 512;
+
+        /// <summary>
+        /// Refuses NaN and infinities in a command's own number fields (see
+        /// <see cref="WireField.Finite"/>), unless marked
+        /// <see cref="AllowNonFiniteAttribute"/>. The game's codec sets it.
+        /// </summary>
+        public bool FiniteNumbersOnly;
     }
 
     /// <summary>How a type is laid out on the wire.</summary>
@@ -110,6 +148,14 @@ namespace OpenSkylines.Commands.Net
 
         /// <summary>Why a field is not sent, or null.</summary>
         public string SkipReason { get; internal set; }
+
+        /// <summary>
+        /// A command's own field of numbers (a float or double, a struct of
+        /// them such as a vector, or an array, list or nullable of those) not
+        /// marked <see cref="AllowNonFiniteAttribute"/>: under
+        /// <see cref="WireLimits.FiniteNumbersOnly"/> it must hold no NaN or infinity.
+        /// </summary>
+        public bool Finite { get; internal set; }
     }
 
     /// <summary>A type's layout on the wire.</summary>
@@ -894,6 +940,7 @@ namespace OpenSkylines.Commands.Net
                     if (wf.Sent)
                     {
                         min += wf.Shape.MinBytes;
+                        wf.Finite = m_Root.IsAssignableFrom(s.Type) && !Marked(f, typeof(AllowNonFiniteAttribute)) && IsNumbers(f.FieldType, 0);
                     }
 
                     s.m_Fields.Add(wf);
@@ -911,6 +958,11 @@ namespace OpenSkylines.Commands.Net
             if (f.IsNotSerialized || f.IsDefined(typeof(NotSentAttribute), false))
             {
                 return "marked not sent";
+            }
+
+            if (Marked(f, typeof(RulesOnlyAttribute)))
+            {
+                return "the rules' only (a peer's copy has its peer value)";
             }
 
             PropertyInfo property = BackedProperty(f);
@@ -965,6 +1017,99 @@ namespace OpenSkylines.Commands.Net
             }
 
             return false;
+        }
+
+        /// <summary>Whether a field, or the auto-property it backs, carries <paramref name="attribute"/>.</summary>
+        internal static bool Marked(FieldInfo f, Type attribute) =>
+            f.IsDefined(attribute, false) || (BackedProperty(f)?.IsDefined(attribute, true) ?? false);
+
+        /// <summary>The <see cref="RulesOnlyAttribute"/> of a field or of the auto-property it backs, or null.</summary>
+        internal static RulesOnlyAttribute RulesOnlyOf(FieldInfo f) =>
+            (RulesOnlyAttribute)(f.GetCustomAttribute(typeof(RulesOnlyAttribute), false)
+                ?? BackedProperty(f)?.GetCustomAttribute(typeof(RulesOnlyAttribute), true));
+
+        /// <summary>
+        /// Whether a type holds only numbers that must be finite: float or
+        /// double, a struct whose fields are all such (a vector, a matrix, a
+        /// point of doubles), or an array, list or nullable of these.
+        /// </summary>
+        internal static bool IsNumbers(Type t, int depth)
+        {
+            if (depth > 6)
+            {
+                return false;
+            }
+
+            if (t == typeof(float) || t == typeof(double))
+            {
+                return true;
+            }
+
+            if (t.IsArray)
+            {
+                return t.GetArrayRank() == 1 && IsNumbers(t.GetElementType(), depth + 1);
+            }
+
+            if (t.IsGenericType)
+            {
+                Type[] args = t.GetGenericArguments();
+                Type def = t.GetGenericTypeDefinition();
+                bool sequence = def == typeof(Nullable<>) || def == typeof(List<>) || def == typeof(IReadOnlyList<>)
+                    || def == typeof(IList<>) || def == typeof(IEnumerable<>) || def == typeof(IReadOnlyCollection<>) || def == typeof(ICollection<>);
+                return sequence && args.Length == 1 && IsNumbers(args[0], depth + 1);
+            }
+
+            if (!t.IsValueType || t.IsPrimitive || t.IsEnum)
+            {
+                return false;
+            }
+
+            FieldInfo[] fields = t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (fields.Length == 0)
+            {
+                return false;
+            }
+
+            foreach (FieldInfo f in fields)
+            {
+                if (!IsNumbers(f.FieldType, depth + 1))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether a value of a type <see cref="IsNumbers"/> accepts holds no NaN or infinity (null is fine).</summary>
+        internal static bool AllFinite(object v, int depth = 0)
+        {
+            switch (v)
+            {
+                case null: return true;
+                case float f: return !float.IsNaN(f) && !float.IsInfinity(f);
+                case double d: return !double.IsNaN(d) && !double.IsInfinity(d);
+                case System.Collections.IEnumerable items:
+                    foreach (object item in items)
+                    {
+                        if (!AllFinite(item, depth + 1)) return false;
+                    }
+
+                    return true;
+            }
+
+            Type t = v.GetType();
+            if (depth > 6 || !t.IsValueType || t.IsPrimitive || t.IsEnum)
+            {
+                return true;
+            }
+
+            foreach (FieldInfo f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic))
+            {
+                if (!AllFinite(f.GetValue(v), depth + 1)) return false;
+            }
+
+            return true;
         }
 
         /// <summary>The auto-property a compiler-generated backing field (&lt;Name&gt;k__BackingField) stores, or null.</summary>
@@ -1062,6 +1207,18 @@ namespace OpenSkylines.Commands.Net
                 }
 
                 Type t = f.Field.FieldType;
+                RulesOnlyAttribute rulesOnly = RulesOnlyOf(f.Field);
+                if (rulesOnly != null)
+                {
+                    // Never what a constructor gives (it may read this machine's editor flag): the peer value, or the default.
+                    if (rulesOnly.PeerValue != null)
+                    {
+                        r.Values.Add(new KeyValuePair<FieldInfo, object>(f.Field, PeerValueAs(t, rulesOnly.PeerValue)));
+                    }
+
+                    continue;
+                }
+
                 if (IsFreshCollection(t))
                 {
                     if (prototype == null || f.Field.GetValue(prototype) != null)
@@ -1099,6 +1256,19 @@ namespace OpenSkylines.Commands.Net
         }
 
         static bool IsPlain(Type t) => t.IsPrimitive || t.IsEnum || t == typeof(string) || t == typeof(decimal);
+
+        static object PeerValueAs(Type fieldType, object value)
+        {
+            Type plain = Nullable.GetUnderlyingType(fieldType) ?? fieldType;
+            if (plain.IsInstanceOfType(value))
+            {
+                return value;
+            }
+
+            return plain.IsEnum
+                ? Enum.ToObject(plain, value)
+                : Convert.ChangeType(value, plain, System.Globalization.CultureInfo.InvariantCulture);
+        }
 
         /// <summary>An object made by its type's constructor with default arguments (fewest parameters first), or null when none runs.</summary>
         static object Construct(Type type)

@@ -117,6 +117,9 @@ namespace OpenSkylines.Core.Disasters
 
         public override bool PostsOwnNotices => true;
 
+        /// <summary>The people in deep or fast flood water are drawn from the households (issue #580, <c>FloodPeopleSystem</c>).</summary>
+        public override bool CountsOwnCasualties => true;
+
         /// <summary>The surge from the climate (the threshold plus an exponential excess), as a severity.</summary>
         public override double DrawSeverity(ref DisasterRandom random)
         {

@@ -221,6 +221,9 @@ namespace OpenSkylines.Simulation.People
 
         public HouseholdTrafficStats Stats { get; private set; } = new HouseholdTrafficStats();
 
+        /// <summary>What each household's car trips drove this month, for its car bill (issue #575); saved by <see cref="CarMileageSaveSection"/>.</summary>
+        public CarMileage Mileage { get; } = new CarMileage();
+
         /// <summary>The traffic trips go into now, or null.</summary>
         public TrafficSim Traffic => m_Bound;
 
@@ -1226,6 +1229,7 @@ namespace OpenSkylines.Simulation.People
             m_Supply = null;
             m_SweptDay = long.MinValue;
             Stats = new HouseholdTrafficStats();
+            Mileage.Clear();
         }
 
         /// <summary>A trip goes on the road as <paramref name="agent"/>; <paramref name="carOut"/> false: its car is out already (a cruising car's next leg).</summary>
@@ -1392,7 +1396,18 @@ namespace OpenSkylines.Simulation.People
         static double Elapsed(ulong since, ulong tick) =>
             tick > since ? (tick - since) / (double)SimConstants.TicksPerSecond : 0d;
 
-        static TripOutcome Outcome(Journey j, int seconds, bool arrived) => new TripOutcome
+        TripOutcome Outcome(Journey j, int seconds, bool arrived)
+        {
+            // A car trip's road metres go on its household's car bill (issue #575): the way between its ends and any cruising, for every trip it stands for.
+            if (j.Mode == PeopleMode.Car)
+            {
+                Mileage.AddTrip(j.Trip.HouseholdId, math.distance(j.Trip.From.Position.xz, j.Trip.To.Position.xz), j.CruiseMetres, j.Trip.Weight);
+            }
+
+            return NewOutcome(j, seconds, arrived);
+        }
+
+        static TripOutcome NewOutcome(Journey j, int seconds, bool arrived) => new TripOutcome
         {
             TripId = j.Trip.TripId,
             Household = j.Trip.Household,
@@ -1587,7 +1602,7 @@ namespace OpenSkylines.Simulation.People
             for (int i = 0; i < households; i++)
             {
                 uint id = r.ReadUInt32();
-                int count = r.ReadInt32();
+                int count = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 28, what: "a household's cars");
                 var cars = new List<StandingCar>(count);
                 for (int c = 0; c < count; c++)
                 {

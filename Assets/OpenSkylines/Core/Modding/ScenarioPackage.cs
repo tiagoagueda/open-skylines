@@ -280,5 +280,22 @@ namespace OpenSkylines.Core.Modding
 
         /// <summary>The package path of a map folder's <c>map.json</c>.</summary>
         public static string MapFileOf(string mapPath) => mapPath.TrimEnd('/') + "/map.json";
+
+        /// <summary>
+        /// The map folders among a package's files (canonical paths): every
+        /// folder with a <c>map.json</c>, sorted; a package whose root is a map
+        /// gives "". For the new-game screen's list of packaged maps (issue #574).
+        /// </summary>
+        public static List<string> MapFoldersIn(IEnumerable<string> files)
+        {
+            var maps = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (string f in files ?? Enumerable.Empty<string>())
+            {
+                if (f == "map.json") maps.Add(string.Empty);
+                else if (f != null && f.EndsWith("/map.json", StringComparison.Ordinal)) maps.Add(f.Substring(0, f.Length - "/map.json".Length));
+            }
+
+            return maps.ToList();
+        }
     }
 }

@@ -172,6 +172,13 @@ namespace OpenSkylines.Core.Traffic
         /// </summary>
         public float HeavySpeedLimit { get; internal set; }
 
+        /// <summary>
+        /// The class of the lane's road (issue #431), for vehicles that prefer some roads to
+        /// others (coaches keep to motorways and main roads, <see cref="Transit.CoachLinks.RoadClassCost"/>);
+        /// <see cref="Roads.Lanes.RoadClass.Local"/> for lanes not built from a road.
+        /// </summary>
+        public Roads.Lanes.RoadClass RoadClass { get; internal set; }
+
         /// <summary>Optional id of the road segment this lane belongs to, for the road code's own bookkeeping.</summary>
         public long RoadId { get; internal set; }
 
@@ -184,6 +191,12 @@ namespace OpenSkylines.Core.Traffic
         /// so turns into either merge. Nothing starts or ends a trip on a pocket.
         /// </summary>
         public int PocketOf { get; internal set; } = -1;
+
+        /// <summary>
+        /// A turn pocket: metres along from which vehicles may change between it and the lane it
+        /// widens out of (the start of its taper, #563); they reach it only so. 0 for other lanes.
+        /// </summary>
+        public float PocketChangeFrom { get; internal set; }
 
         public float Length => Path.Length;
 
@@ -259,6 +272,9 @@ namespace OpenSkylines.Core.Traffic
         /// tunnels, from <c>TunnelRules.HeadwayBp</c>). Multiplies the weather's factor.
         /// </summary>
         public float HeadwayFactor { get; internal set; } = 1f;
+
+        /// <summary>A sign at the signals at this lane's end about turning on red (#563), over its junction's; none for that.</summary>
+        public TurnOnRedSign TurnOnRedSign { get; internal set; }
 
         /// <summary>
         /// Steepest slope along the lane, rise per thousand, measured over
@@ -401,6 +417,9 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>For <see cref="IntersectionControl.Signal"/>: a sign allowing or forbidding turning on red here, over the ruleset's rule.</summary>
         public TurnOnRedSign TurnOnRedSign { get; internal set; }
 
+        /// <summary>The player's transit priority here (#430): as the ruleset says unless set. Not a route cost.</summary>
+        public TransitPrioritySetting TransitPriority { get; internal set; }
+
         internal readonly HashSet<int> StopLaneSet = new();
         internal readonly HashSet<int> YieldLaneSet = new();
         internal readonly List<int> TurnList = new();
@@ -442,7 +461,9 @@ namespace OpenSkylines.Core.Traffic
                 return false;
             }
 
-            return intersection.TurnOnRedSign switch
+            // The approach's own sign (#563), else the junction's, else the ruleset's rule.
+            TurnOnRedSign sign = LaneList[turn.FromLane].TurnOnRedSign;
+            return (sign != TurnOnRedSign.None ? sign : intersection.TurnOnRedSign) switch
             {
                 TurnOnRedSign.Allowed => true,
                 TurnOnRedSign.Forbidden => false,
@@ -810,6 +831,22 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>A sign allowing or forbidding turning on red at an intersection (or none, for the ruleset's rule).</summary>
         public void SetTurnOnRedSign(int intersection, TurnOnRedSign sign) => IntersectionList[intersection].TurnOnRedSign = sign;
 
+        /// <summary>Puts a turn-on-red sign at the signals at one lane's end (#563): allowed, forbidden, or none (the junction's).</summary>
+        public void SetLaneTurnOnRedSign(int lane, TurnOnRedSign sign) =>
+            LaneList[lane].TurnOnRedSign = sign <= TurnOnRedSign.Forbidden ? sign : TurnOnRedSign.None;
+
+        /// <summary>Sets a junction's transit priority (#430). Read by the traffic as it goes; no route changes.</summary>
+        public void SetTransitPriority(int intersection, TransitPrioritySetting setting)
+        {
+            setting = setting <= TransitPrioritySetting.TramsAndBuses ? setting : TransitPrioritySetting.Auto;
+            Intersection node = IntersectionList[intersection];
+            if (node.TransitPriority != setting)
+            {
+                node.TransitPriority = setting;
+                ControlRevision++; // the traffic counts its queue jumps again
+            }
+        }
+
         void CheckIncoming(int intersection, int lane)
         {
             if (LaneList[lane].To != intersection)
@@ -912,6 +949,27 @@ namespace OpenSkylines.Core.Traffic
             Lane b = LaneList[to];
             return (a.LeftLane == to || a.RightLane == to) && !a.NoLaneChange && !b.NoLaneChange && Allows(b, mode, vehicle);
         }
+
+        /// <summary>
+        /// Whether a vehicle <paramref name="distance"/> metres along <paramref name="from"/> may change
+        /// to its neighbour <paramref name="to"/> there: anywhere, except between a turn pocket and its
+        /// lane, only from the start of the pocket's taper (#563).
+        /// </summary>
+        public bool ChangeOpenAt(int from, int to, float distance)
+        {
+            if ((uint)from >= (uint)LaneList.Count || (uint)to >= (uint)LaneList.Count)
+            {
+                return false;
+            }
+
+            Lane a = LaneList[from], b = LaneList[to];
+            float start = b.PocketOf == from ? b.PocketChangeFrom : a.PocketOf == to ? a.PocketChangeFrom : 0f;
+            return distance >= start;
+        }
+
+        /// <summary>Whether two lanes are a turn pocket and the lane it widens out of.</summary>
+        public bool IsPocketPair(int a, int b) =>
+            (uint)a < (uint)LaneList.Count && (uint)b < (uint)LaneList.Count && (LaneList[a].PocketOf == b || LaneList[b].PocketOf == a);
 
         /// <summary>
         /// The neighbour of <paramref name="from"/> to change into on the way to <paramref name="to"/>,
@@ -1069,10 +1127,17 @@ namespace OpenSkylines.Core.Traffic
         public void SetKerbParking(int lane, OpenSkylines.Core.Transport.KerbParking kerb) => m_Network.LaneList[lane].Kerb = kerb;
 
         /// <summary>Marks a lane as the turn pocket that widens out of <paramref name="parentLane"/> (see <see cref="Lane.PocketOf"/>).</summary>
-        public void SetPocket(int lane, int parentLane) => m_Network.LaneList[lane].PocketOf = parentLane;
+        public void SetPocket(int lane, int parentLane, float changeFrom = 0f)
+        {
+            m_Network.LaneList[lane].PocketOf = parentLane;
+            m_Network.LaneList[lane].PocketChangeFrom = math.max(0f, changeFrom);
+        }
 
         /// <summary>Sets the lower limit heavy goods vehicles and buses keep to on a lane, m/s (0: the lane's own).</summary>
         public void SetHeavySpeedLimit(int lane, float speedLimit) => m_Network.LaneList[lane].HeavySpeedLimit = math.max(0f, speedLimit);
+
+        /// <summary>The class of a lane's road (issue #431).</summary>
+        public void SetRoadClass(int lane, Roads.Lanes.RoadClass roadClass) => m_Network.LaneList[lane].RoadClass = roadClass;
 
         /// <summary>Forbids changing lanes into or out of a lane (a solid line, as in tunnels).</summary>
         public void SetNoLaneChange(int lane, bool noChange = true) => m_Network.LaneList[lane].NoLaneChange = noChange;
@@ -1228,6 +1293,11 @@ namespace OpenSkylines.Core.Traffic
                     continue;
                 }
 
+                if (lane.PocketOf >= 0)
+                {
+                    continue; // a turn pocket neighbours its own lane only (LinkPockets, #563)
+                }
+
                 if (!groups.TryGetValue((lane.From, lane.To), out List<int> list))
                 {
                     groups[(lane.From, lane.To)] = list = new List<int>();
@@ -1286,6 +1356,45 @@ namespace OpenSkylines.Core.Traffic
 
                     network.HasLaneChanges |= lane.LeftLane >= 0 || lane.RightLane >= 0;
                 }
+            }
+
+            LinkPockets(network);
+        }
+
+        /// <summary>
+        /// Each turn pocket becomes its lane's neighbour on the side it widens to (#563), so vehicles
+        /// change into it over its taper (<see cref="Lane.PocketChangeFrom"/>). In lane order; a
+        /// side that already has a neighbour is left as it is (the pocket is then reached by no way).
+        /// </summary>
+        static void LinkPockets(TrafficNetwork network)
+        {
+            foreach (Lane pocket in network.LaneList)
+            {
+                if (pocket.PocketOf < 0)
+                {
+                    continue;
+                }
+
+                Lane parent = network.LaneList[pocket.PocketOf];
+                float2 heading = parent.Path.EndHeading;
+                float2 rel = pocket.Path.End.xz - parent.Path.End.xz;
+                bool left = heading.x * rel.y - heading.y * rel.x > 0f;
+                if (left && parent.LeftLane < 0 && pocket.RightLane < 0)
+                {
+                    parent.LeftLane = pocket.Id;
+                    pocket.RightLane = parent.Id;
+                }
+                else if (!left && parent.RightLane < 0 && pocket.LeftLane < 0)
+                {
+                    parent.RightLane = pocket.Id;
+                    pocket.LeftLane = parent.Id;
+                }
+                else
+                {
+                    continue;
+                }
+
+                network.HasLaneChanges = true;
             }
         }
 

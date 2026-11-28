@@ -181,63 +181,16 @@ namespace OpenSkylines.Simulation.Disasters
         /// </summary>
         static (int deaths, int injured) Casualties(EntityManager em, Disaster d, MeteorStrike m, in SimClock clock)
         {
-            EvacuationLedger ledger = EvacuationSystem.Of(em.World);
-            var dead = new List<(Entity household, ulong person)>();
-            int injured = 0;
-            using NativeArray<Entity> households = HouseholdOps.SortedHouseholds(em, Allocator.Temp);
-            foreach (Entity e in households)
+            // The shared casualties (issue #580): the same draws as before (salt 0), and the hurt are now health emergencies and the dead wait for the hearses.
+            float px = d.Place.X, pz = d.Place.Z;
+            // Where each is by the time of day: at home, at work or school there; those out are not counted.
+            CasualtyCount c = DisasterCasualties.Take(em, d.Id, CasualtyStream, 0, clock, spot =>
             {
-                Household h = em.GetComponentData<Household>(e);
-                if (h.IsHomeless) continue;
-                MeteorHit hit = m.HitAt(Distance(h.HomePosition.x, h.HomePosition.z, d.Place.X, d.Place.Z));
-                if (hit.DeathsPer10000 <= 0 && hit.InjuredPer10000 <= 0) continue;
-                if (ledger != null && ledger.IsAway(h.Id, clock.CalendarMs)) continue;
-                DynamicBuffer<Person> members = em.GetBuffer<Person>(e);
-                for (int i = 0; i < members.Length; i++)
-                {
-                    ulong person = members[i].Id;
-                    double u = DisasterRandom.For(clock.WorldSeed, CasualtyStream, d.Id, person).NextDouble() * 10_000.0;
-                    if (u < hit.DeathsPer10000) dead.Add((e, person));
-                    else if (u < hit.DeathsPer10000 + (10_000.0 - hit.DeathsPer10000) * hit.InjuredPer10000 / 10_000.0) injured++;
-                }
-            }
-
-            return (Die(em, dead), injured);
-        }
-
-        /// <summary>The dead leave their households and jobs and are counted; households left empty go.</summary>
-        static int Die(EntityManager em, List<(Entity household, ulong person)> dead)
-        {
-            int n = 0;
-            foreach ((Entity e, ulong id) in dead)
-            {
-                if (!em.Exists(e)) continue;
-                DynamicBuffer<Person> members = em.GetBuffer<Person>(e);
-                for (int i = 0; i < members.Length; i++)
-                {
-                    if (members[i].Id != id) continue;
-                    if (members[i].JobId >= 0) CityMarkets.Jobs.Release(members[i].JobId, id);
-                    members.RemoveAt(i);
-                    n++;
-                    break;
-                }
-            }
-
-            if (n == 0) return 0;
-            using (EntityQuery q = em.CreateEntityQuery(typeof(PopulationStats)))
-            {
-                if (q.CalculateEntityCount() == 1)
-                {
-                    Entity statsEntity = q.GetSingletonEntity();
-                    PopulationStats stats = em.GetComponentData<PopulationStats>(statsEntity);
-                    stats.DeathsThisMonth += n;
-                    stats.DeathsThisYear += n;
-                    em.SetComponentData(statsEntity, stats);
-                }
-            }
-
-            HouseholdOps.RemoveEmptyHouseholds(em);
-            return n;
+                if (spot.Where == Whereabouts.Out) return default;
+                MeteorHit hit = m.HitAt(Distance(spot.X, spot.Z, px, pz));
+                return CasualtyChance.Per10000(hit.DeathsPer10000, hit.InjuredPer10000);
+            });
+            return (c.Deaths, c.Injured);
         }
 
         /// <summary>Sets on fire the buildings the fireball's heat reaches and the blast left standing, in persistent-id order.</summary>

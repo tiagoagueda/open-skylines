@@ -155,6 +155,10 @@ namespace OpenSkylines.Core.Modding
         /// <summary>Largest package file accepted.</summary>
         public const long MaxPackageBytes = 1L << 30;
 
+        /// <summary>Most packages one index may list, and versions per package; the rest are skipped and reported (#516).</summary>
+        public const int MaxPackages = 10_000;
+        public const int MaxVersionsPerPackage = 500;
+
         static readonly Regex s_Sha256 = new Regex("^[0-9a-f]{64}$", RegexOptions.CultureInvariant);
 
         /// <summary>Where it was read from.</summary>
@@ -196,8 +200,15 @@ namespace OpenSkylines.Core.Modding
 
             string name = JsonLite.Str(root, "name");
             if (!string.IsNullOrWhiteSpace(name)) index.Name = Clip(name, 200);
+            var ids = new HashSet<string>(StringComparer.Ordinal);
             foreach (object p in JsonLite.Arr(root, "packages") ?? new List<object>())
             {
+                if (index.Packages.Count >= MaxPackages)
+                {
+                    errors?.Add($"{url}: lists more than {MaxPackages} packages; the rest are skipped");
+                    break;
+                }
+
                 string id = JsonLite.Str(p, "id");
                 if (!ModManifest.IsValidId(id) || id.StartsWith(ModManifest.CorePrefix, StringComparison.Ordinal))
                 {
@@ -205,7 +216,7 @@ namespace OpenSkylines.Core.Modding
                     continue;
                 }
 
-                if (index.Find(id) != null)
+                if (!ids.Add(id))
                 {
                     errors?.Add($"{url}: package {id} is listed twice; the first is kept");
                     continue;
@@ -223,8 +234,15 @@ namespace OpenSkylines.Core.Modding
                 if (!string.IsNullOrEmpty(homepage) && RepositoryAddress.IsValid(homepage, out _)) package.Homepage = homepage.Trim();
                 List<string> categories = Strings(p, "category");
 
+                var numbers = new HashSet<SemVersion>();
                 foreach (object v in JsonLite.Arr(p, "versions") ?? new List<object>())
                 {
+                    if (package.Versions.Count >= MaxVersionsPerPackage)
+                    {
+                        errors?.Add($"{url}: {id} lists more than {MaxVersionsPerPackage} versions; the rest are skipped");
+                        break;
+                    }
+
                     string problem = ReadVersion(index, package, categories, v, out RepositoryVersion version);
                     if (problem != null)
                     {
@@ -232,7 +250,7 @@ namespace OpenSkylines.Core.Modding
                         continue;
                     }
 
-                    if (package.Versions.Any(x => x.Version == version.Version))
+                    if (!numbers.Add(version.Version))
                     {
                         errors?.Add($"{url}: {id} {version.Version} is listed twice; the first is kept");
                         continue;
@@ -769,6 +787,7 @@ namespace OpenSkylines.Core.Modding
         public List<(string Id, List<RepositoryVersion> Versions)> Catalog()
         {
             var byId = new Dictionary<string, List<RepositoryVersion>>(StringComparer.Ordinal);
+            var seen = new HashSet<(string, SemVersion)>();
             foreach (RepositoryIndex index in Indexes)
             {
                 foreach (RepositoryPackage p in index.Packages)
@@ -776,7 +795,7 @@ namespace OpenSkylines.Core.Modding
                     if (!byId.TryGetValue(p.Id, out List<RepositoryVersion> list)) byId[p.Id] = list = new List<RepositoryVersion>();
                     foreach (RepositoryVersion v in p.Versions)
                     {
-                        if (!list.Any(x => x.Version == v.Version)) list.Add(v);
+                        if (seen.Add((p.Id, v.Version))) list.Add(v);
                     }
                 }
             }
@@ -799,18 +818,21 @@ namespace OpenSkylines.Core.Modding
             List<(string Id, List<RepositoryVersion> Versions)> catalog = Catalog();
             var stubs = new Dictionary<ModPackage, RepositoryVersion>();
             var available = new List<ModPackage>(installed ?? Array.Empty<ModPackage>());
+            var have = new HashSet<(string, SemVersion)>(available.Select(p => (p.Id, p.Version)));
+            bool listed = false;
             foreach (var entry in catalog)
             {
+                listed |= entry.Id == id;
                 foreach (RepositoryVersion v in entry.Versions)
                 {
                     // The installed copy stands for a version that is both installed and indexed.
-                    if (available.Any(p => p.Id == v.Id && p.Version == v.Version)) continue;
+                    if (!have.Add((v.Id, v.Version))) continue;
                     stubs[v.Stub] = v;
                     available.Add(v.Stub);
                 }
             }
 
-            if (!catalog.Any(c => c.Id == id))
+            if (!listed)
             {
                 plan.Errors.Add(Translations.T("No repository lists {0}.", id));
                 return plan;

@@ -36,6 +36,15 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         public Func<Lane, bool> LaneFilter;
 
+        /// <summary>
+        /// How much longer it counts a second on a road of each class (<see cref="Lane.RoadClass"/>,
+        /// by class number, each at least 1) when it finds its way, or null for none: coaches
+        /// keep to motorways and main roads (issue #431, <see cref="Core.Transit.CoachLinks.RoadClassCost"/>).
+        /// Only the choice of route: the route's seconds are the real ones. Not saved, as
+        /// <see cref="LaneFilter"/>: the transport system sets its lines' profiles again on load.
+        /// </summary>
+        public float[] RoadClassCost;
+
         /// <summary>The vehicle model it is drawn as (package id/asset id), or null to pick one of its kind.</summary>
         public string AssetKey;
 
@@ -240,5 +249,19 @@ namespace OpenSkylines.Simulation.Traffic
         internal ulong StoppedSince = ulong.MaxValue;
         internal int BlockedLane = -1;
         internal ulong LastProgressTick;
+
+        /// <summary>
+        /// Its place in the queue of its lane or turn (#553): kept by the traffic as vehicles join
+        /// and leave, and checked before use (TrafficSim.QueueIndex), so a stale one only costs a
+        /// search. Not saved: worked out again from the queues.
+        /// </summary>
+        internal int QueueIndex = -1;
+
+        /// <summary>
+        /// Drawing only (#554): where it was drawn along its step, worked out for its whole queue
+        /// at once, and the draw generation that was for (TrafficSim.DrawDistance). Never read by the simulation.
+        /// </summary>
+        internal float DrawDistance;
+        internal long DrawStamp = -1;
     }
 }

@@ -80,9 +80,14 @@ and a note with the wind and last hour's shares by source.
 the hour's flow; no inversion (lower mixing height on cold still nights),
 terrain sheltering or buildings blocking; no NO2 or ozone, only particles;
 no effect on quality of life, tourism or demand beyond health and land value;
-no policies (low-emission zones, filters) and no wildfire smoke. Volcanic
+no policies (low-emission zones, filters). Volcanic
 ash (issue #354) raises the field while it falls: see "Volcanic eruption"
-in [DISASTERS.md](DISASTERS.md).
+in [DISASTERS.md](DISASTERS.md). **Wildfire smoke** (issue #580): each cell
+a wildfire is burning when the hour is stepped is a source of its own
+(`AirSourceKind.Fire`, `WildfireSmoke.GramsPerHour`): its fuel share of 2 kg
+of vegetation a m², 12 g of fine particles a kg burnt (Andreae 2019), 2 %
+of it near the ground (the rest rises with the fire's heat), carried and
+spread downwind like any emission; the legend gives its share while a fire burns.
 
 ## Climate change (decided 19 November 2026)
 
@@ -121,7 +126,7 @@ in god mode. **God mode only** disasters never happen on their own.
 | --- | --- | --- |
 | Earthquake | Realistic | Geology (soft ground amplifies shaking), building codes from the ruleset, underground networks breaking, fires after the quake, can trigger tsunamis and landslides |
 | Meteor | Realistic, extremely rare | Impact crater through layer 1, fires, a shock wave; may also be triggered in god mode |
-| Wildfire | Realistic | Vegetation and forestry, weather (heat, wind, drought), fire services, smoke as air pollution. Built (issue #347): fire spreading cell by cell through the fire fuel layer (#125) with the wind, the slope and the fire danger, into the city as building fires, burning forest stands, fire engines to its head and regional water bombers, a fire danger rating and threat notices; see "Wildfire" in [SERVICES.md](SERVICES.md). Not yet: smoke as air pollution, flames drawn on the ground |
+| Wildfire | Realistic | Vegetation and forestry, weather (heat, wind, drought), fire services, smoke as air pollution. Built (issue #347): fire spreading cell by cell through the fire fuel layer (#125) with the wind, the slope and the fire danger, into the city as building fires, burning forest stands, fire engines to its head and regional water bombers, a fire danger rating and threat notices; see "Wildfire" in [SERVICES.md](SERVICES.md). Smoke as air pollution (issue #580, "Air pollution" above). Not yet: flames drawn on the ground |
 | Tsunami | Realistic on coasts | Sea level and tides (worst at high tide), coastal terrain, often after an offshore earthquake (as Lisbon in 1755); warning and evacuation. Built: [DISASTERS.md](DISASTERS.md) "Tsunami" |
 | Storm / thunderstorm | Realistic | Weather system: wind damage, lightning fires, power line outages, heavy rain feeding floods and storm drains, storm surge with tides |
 | Tornado | Realistic where the climate allows (rare in Portugal) | Weather system; narrow path of heavy damage. Built (issue #349): the European rate by map area and out of severe thunderstorms, EF0 to EF5 along a track downwind, a Rankine vortex's damage through the damage model, power lines down, the weather radar's nine-minute warning and sirens along the track, the funnel; see "Tornado" in [DISASTERS.md](DISASTERS.md). Not yet: casualties taken from the households, trees and debris |

@@ -13,6 +13,9 @@ namespace OpenSkylines.Simulation.Traffic
     {
         const float Cell = 100f;
 
+        /// <summary>Lanes are sampled every half cell: no point of one is further than this from a sample.</summary>
+        const float SampleReach = Cell * 0.25f;
+
         readonly TrafficNetwork m_Network;
         readonly Dictionary<(int, int), List<int>> m_Cells = new();
 
@@ -140,8 +143,10 @@ namespace OpenSkylines.Simulation.Traffic
                     }
                 }
 
-                // Anything in a further ring is at least (ring) cells away.
-                if (lane >= 0 && away <= ring * Cell)
+                // A lane is listed only in the cells of its samples (every half cell along it), so
+                // one first listed in a further ring has every sample at least (ring) cells away
+                // and its nearest point at most a quarter cell from a sample (#542).
+                if (lane >= 0 && away <= ring * Cell - SampleReach)
                 {
                     break;
                 }

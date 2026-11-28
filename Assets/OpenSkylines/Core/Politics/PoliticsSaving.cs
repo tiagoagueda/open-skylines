@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Saving;
 
 namespace OpenSkylines.Core.Politics
 {
@@ -29,12 +30,18 @@ namespace OpenSkylines.Core.Politics
     // households form theirs afresh at the next refresh. 5 adds, after that
     // flag, the state's budget and the requests made to the state (issue
     // #325, Lobbying.cs); older saves have none and the budget is set on the
-    // next day played.
+    // next day played. 6 adds, after the lobbying, the settled proposals
+    // kept beyond the window (issue #560, SettledHistory); older saves have
+    // none, and on load their proposals settled long ago move there (the
+    // latest 200 kept). 7 adds, after that, the state's own projects and
+    // what the state spent (issue #579): for each lobbying request with any,
+    // its id, whether it is the state's own project, whether the city
+    // objected, and what the state really spent; older saves have none.
 
     public sealed partial class PoliticsWorld
     {
         /// <summary>The layout version of <see cref="Write"/>; bump it when the layout changes.</summary>
-        public const int SaveVersion = 5;
+        public const int SaveVersion = 7;
 
         readonly List<string> m_LoadWarnings = new List<string>();
 
@@ -110,6 +117,41 @@ namespace OpenSkylines.Core.Politics
             WriteOutages(o);
             o.Write(true); // version 4: the opinions are of the electorate read now (issue #314)
             WriteLobbying(o); // version 5: the state's budget and lobbying (issue #325)
+            o.Write(m_SettledHistory.Count); // version 6: settled proposals beyond the window (issue #560)
+            foreach (Proposal p in m_SettledHistory) WriteProposal(o, p);
+            WriteLobbyFlags(o); // version 7: the state's projects, objections and real spending (issue #579)
+        }
+
+        void WriteLobbyFlags(BinaryWriter o)
+        {
+            List<LobbyRequest> marked = m_Lobbies.Where(r => r.FromState || r.Objected || r.SpentCents != 0).ToList();
+            o.Write(marked.Count);
+            foreach (LobbyRequest r in marked)
+            {
+                o.Write(r.Id);
+                o.Write((byte)((r.FromState ? 1 : 0) | (r.Objected ? 2 : 0)));
+                o.Write(r.SpentCents);
+            }
+        }
+
+        void ReadLobbyFlags(BinaryReader i)
+        {
+            int count = i.ReadInt32();
+            if (count < 0 || count > m_Lobbies.Count)
+            {
+                throw new InvalidDataException($"politics save marks {count} of {m_Lobbies.Count} lobbying requests");
+            }
+
+            for (int k = 0; k < count; k++)
+            {
+                int id = i.ReadInt32();
+                byte flags = i.ReadByte();
+                long spent = i.ReadInt64();
+                LobbyRequest r = m_Lobbies.FirstOrDefault(x => x.Id == id) ?? throw new InvalidDataException($"politics save marks lobbying request {id}, which it does not have");
+                r.FromState = (flags & 1) != 0;
+                r.Objected = (flags & 2) != 0;
+                r.SpentCents = spent;
+            }
         }
 
         /// <summary>
@@ -140,7 +182,7 @@ namespace OpenSkylines.Core.Politics
 
             int parties = i.ReadInt32();
             for (int k = 0; k < parties; k++) w.m_Parties.Add(ReadParty(i));
-            w.m_Poll = new long[i.ReadInt32()];
+            w.m_Poll = new long[BoundedRead.Count(i, sizeof(long), what: "the poll")];
             for (int k = 0; k < w.m_Poll.Length; k++) w.m_Poll[k] = i.ReadInt64();
             foreach (int id in ReadInts(i)) w.m_Coalition.Add(id);
 
@@ -197,6 +239,25 @@ namespace OpenSkylines.Core.Politics
                 w.ReadLobbying(i);
             }
 
+            if (version >= 6)
+            {
+                int history = i.ReadInt32();
+                if (history < 0 || history > MaxSettledHistory)
+                {
+                    throw new InvalidDataException($"politics save has {history} settled proposals in its history");
+                }
+
+                for (int k = 0; k < history; k++) w.m_SettledHistory.Add(ReadProposal(i));
+            }
+
+            if (version >= 7)
+            {
+                w.ReadLobbyFlags(i);
+            }
+
+            // The open index, and (a save from before version 6) proposals settled long ago into the history.
+            w.IndexProposals();
+            w.RetireProposals();
             return w;
         }
 
@@ -463,7 +524,7 @@ namespace OpenSkylines.Core.Politics
                     Total = i.ReadInt64(),
                     Passed = i.ReadBoolean(),
                 };
-                v.ByParty = new Vote[i.ReadInt32()];
+                v.ByParty = new Vote[BoundedRead.Count(i, 1, what: "a vote")];
                 for (int k = 0; k < v.ByParty.Length; k++) v.ByParty[k] = (Vote)i.ReadByte();
                 p.Vote = v;
             }
@@ -492,7 +553,7 @@ namespace OpenSkylines.Core.Politics
         static ElectionResult ReadElection(BinaryReader i)
         {
             var e = new ElectionResult { Day = i.ReadInt64(), Electors = i.ReadInt64(), Turnout = i.ReadInt64() };
-            e.Votes = new long[i.ReadInt32()];
+            e.Votes = new long[BoundedRead.Count(i, sizeof(long), what: "an election")];
             for (int k = 0; k < e.Votes.Length; k++) e.Votes[k] = i.ReadInt64();
             int bodies = i.ReadInt32();
             for (int k = 0; k < bodies; k++)
@@ -526,7 +587,7 @@ namespace OpenSkylines.Core.Politics
 
         internal static int[] ReadInts(BinaryReader i)
         {
-            var v = new int[i.ReadInt32()];
+            var v = new int[BoundedRead.Count(i, sizeof(int), what: "a list of numbers")];
             for (int k = 0; k < v.Length; k++) v[k] = i.ReadInt32();
             return v;
         }
@@ -573,7 +634,7 @@ namespace OpenSkylines.Core.Politics
 
         internal static object[] ReadArgs(BinaryReader i)
         {
-            var args = new object[i.ReadInt32()];
+            var args = new object[BoundedRead.Count(i, 1, 256, "a proposal's arguments")];
             for (int k = 0; k < args.Length; k++)
             {
                 switch (i.ReadByte())

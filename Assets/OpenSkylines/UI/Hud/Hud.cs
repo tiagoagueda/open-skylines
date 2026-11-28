@@ -60,7 +60,16 @@ namespace OpenSkylines.UI
         readonly List<(HudTool tool, Button button)> m_ToolButtons = new List<(HudTool, Button)>();
         readonly List<(HudMenu menu, Button button, Icon icon)> m_MenuButtons = new List<(HudMenu, Button, Icon)>();
         readonly List<(HudMenuOption option, VisualElement element, Label value)> m_OptionElements = new List<(HudMenuOption, VisualElement, Label)>();
-        readonly HashSet<string> m_ActiveGroups = new HashSet<string>();
+        HashSet<string> m_ActiveGroups = new HashSet<string>();
+
+        // Kept between frames so Update allocates nothing in the usual case (issue #558).
+        HashSet<string> m_ActiveGroupsNow = new HashSet<string>();
+        readonly List<HudTool> m_ToolsScratch = new List<HudTool>();
+        readonly Dictionary<string, List<HudTool>> m_ToolsByGroup = new Dictionary<string, List<HudTool>>();
+        int m_ResidentsShown = int.MinValue;
+        long m_MoneyShown = long.MinValue;
+        int m_MoneyKindShown = -1;
+        string m_LanguageShown;
         VisualElement m_Submenu;
         string m_OpenMenu;
         Button m_OverlayButton;
@@ -169,7 +178,30 @@ namespace OpenSkylines.UI
             HudRegistry.Clear();
         }
 
-        void MarkToolbarDirty() => m_ToolbarDirty = true;
+        void MarkToolbarDirty()
+        {
+            m_ToolbarDirty = true;
+            m_ToolsByGroup.Clear();
+        }
+
+        /// <summary>The registered tools of <paramref name="group"/>, in their order; kept until the registry changes.</summary>
+        List<HudTool> ToolsOf(string group)
+        {
+            group ??= string.Empty;
+            if (!m_ToolsByGroup.TryGetValue(group, out List<HudTool> list))
+            {
+                list = new List<HudTool>();
+                IReadOnlyList<HudTool> tools = HudRegistry.Tools;
+                for (int i = 0; i < tools.Count; i++)
+                {
+                    if ((tools[i].Group ?? string.Empty) == group) list.Add(tools[i]);
+                }
+
+                m_ToolsByGroup[group] = list;
+            }
+
+            return list;
+        }
 
         void Rebuild()
         {
@@ -600,6 +632,7 @@ namespace OpenSkylines.UI
 
             DistrictsHud.Register(FindAnyObjectByType<DistrictTool>());
             DisasterHud.Register(FindAnyObjectByType<DisasterTool>()); // god mode's disaster trigger (#343)
+            MallHud.Register(FindAnyObjectByType<MallTool>()); // underground malls (#572)
             PluginToolsHud.Register(FindAnyObjectByType<ScriptedTool>()); // Lua plugins' tools (#366)
             PluginPanelsHud.Register(); // Lua plugins' panels (#367)
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
@@ -608,6 +641,7 @@ namespace OpenSkylines.UI
             RopewayHud.Register(FindAnyObjectByType<Presentation.Transport.RopewayTool>()); // cable cars (#196)
             FerryHud.Register(FindAnyObjectByType<Presentation.Transport.FerryTool>()); // ferry lines (#215)
             AirTourHud.Register(FindAnyObjectByType<Presentation.Transport.AirTourTool>()); // balloons and airships (#222)
+            PathToolsHud.Register(FindAnyObjectByType<PathTool>()); // monorails, street lifts, airports, pipelines, walls, canals, irrigation (#569)
             UndergroundHud.Register();
 
             // Map modes from the player experience design, listed with the milestone that brings each.
@@ -623,6 +657,30 @@ namespace OpenSkylines.UI
             AccessibilityOverlay.Register(); // jobs within 30 minutes by mode, and walkability (#117)
             ContaminationOverlay.Register();
             HeightLimitOverlay.Register(); // airport cones and protected views (#119)
+            Presentation.Tools.ProtectedViewTool views = FindAnyObjectByType<Presentation.Tools.ProtectedViewTool>();
+            if (views != null)
+            {
+                // Drawing protected views on the map (#573), which the console alone could do before.
+                HudRegistry.Register(new HudTool
+                {
+                    Id = "planning.protected-views", Group = "Planning", Order = 22, Name = "Protected views", Icon = IconKind.Eye,
+                    IsActive = () => views.Armed,
+                    Toggle = () => views.Arm(!views.Armed),
+                    Hint = () => views.Last?.Reason is string refused && !views.HasEye ? Translations.T(refused) + " " + views.Hint() : views.Hint(),
+                });
+            }
+            Presentation.Tools.AnnexTool annex = FindAnyObjectByType<Presentation.Tools.AnnexTool>();
+            if (annex != null)
+            {
+                // Annexing a neighbour's land from the map (#576), which the console alone could do before.
+                HudRegistry.Register(new HudTool
+                {
+                    Id = "planning.annex", Group = "Planning", Order = 24, Name = "Annex land", Icon = IconKind.Eye,
+                    IsActive = () => annex.Armed,
+                    Toggle = () => annex.Arm(!annex.Armed),
+                    Hint = () => annex.Hint(),
+                });
+            }
             SoilFertilityOverlay.Register(); // how well the ground grows crops, worn by farming (#120)
             LandslideRiskOverlay.Register(); // slopes that could slide, from slope and geology (#124)
             ResourceAmountsOverlay.Register(); // what is left of each natural resource (#121)
@@ -675,11 +733,21 @@ namespace OpenSkylines.UI
             {
                 (Core.Rail.RailKind.LightRail, "tram-front"), (Core.Rail.RailKind.Metro, "zap"), (Core.Rail.RailKind.Commuter, "train-front"),
                 (Core.Rail.RailKind.Heavy, "milestone"), (Core.Rail.RailKind.HighSpeed, "gauge"),
+                // Rack sections for steep mountain lines (#427); future rail (#420): a maglev guideway and a vacuum tube.
+                (Core.Rail.RailKind.Rack, "cog"), (Core.Rail.RailKind.Maglev, "wind"), (Core.Rail.RailKind.VacuumTube, "cylinder"),
             })
             {
                 Core.Rail.Electrification power = Core.Rail.RailPresets.Allowed(kind, Core.Rail.Electrification.Overhead, rules)
                     ? Core.Rail.Electrification.Overhead : Core.Rail.Electrification.None;
                 presets.Add((Core.Rail.RailPresets.DefaultId(kind, 2, power, rules), icon));
+            }
+
+            // The other rack systems (#427): Strub, Riggenbach's ladder, Locher's 48 % (Abt is the rack preset above).
+            for (int rack = 1; rack < rules.RackSystems.Count; rack++)
+            {
+                presets.Add((Core.Rail.RailPresets.IdOf(Core.Rail.RailKind.Rack, 2, Core.Rail.Electrification.Overhead,
+                    rules.PowerOf(Core.Rail.RailKind.Rack, Core.Rail.Electrification.Overhead), rules.GaugeName(rules.Kind(Core.Rail.RailKind.Rack).GaugeMm),
+                    rules.RackSystems[rack].Key), "cog"));
             }
 
             // A short gauge changer, for variable-gauge trains between lines of two gauges.
@@ -695,8 +763,9 @@ namespace OpenSkylines.UI
                     Id = "track.preset." + presetId, Group = group, Row = "presets", Order = 100 + i,
                     Name = preset.Name ?? presetId, LucideIcon = icon,
                     IsSelected = () => RoadTool.Section != null && RoadTool.Section.Id == presetId,
-                    // Main lines are the state's in most rulesets: greyed unless the player holds the state's office (state.rail).
-                    Permission = () => RoadCosts.PermissionFor(preset, null),
+                    // Main lines are the state's in most rulesets: greyed unless the player holds the state's office (state.rail);
+                    // and track not yet built anywhere in the game's year (rack 1871, maglev 2004, vacuum tube 2045) is greyed too.
+                    Permission = () => RoadCosts.PermissionFor(preset, null) ?? TrackEraReason(presetId),
                     Select = () => Pick(presetId),
                 });
             }
@@ -715,6 +784,23 @@ namespace OpenSkylines.UI
                     if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze or RoadTool.Mode.Junction) road.SetMode(RoadTool.Mode.StraightRoad);
                 },
             });
+        }
+
+        /// <summary>Why a railway preset is not offered yet in the game's year (its rail rules' <c>AvailableYear</c>), or null; the scenario editor offers everything.</summary>
+        static string TrackEraReason(string presetId)
+        {
+            Core.Rail.RailCrossSection rail = Core.Rail.RailPresets.Get(presetId);
+            int year = rail == null ? 0 : Core.Rail.RailRules.Current.AvailableYear(rail);
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (year <= 0 || GameSession.IsScenarioEditor || world == null || !world.IsCreated)
+            {
+                return null;
+            }
+
+            using EntityQuery query = world.EntityManager.CreateEntityQuery(typeof(SimClock));
+            return query.TryGetSingleton(out SimClock clock) && GameCalendar.ToDate(clock.CalendarMs).Year < year
+                ? Translations.Mark("Not built anywhere yet in this year.")
+                : null;
         }
 
         /// <summary>Pictogram of a road preset: by its id for the built-in ones, by its class for the rest.</summary>
@@ -738,6 +824,7 @@ namespace OpenSkylines.UI
                 case RoadPresets.TramTrack: return "sprout";
                 case RoadPresets.TramTrackBallast: return "circle-dot";
                 case RoadPresets.TrolleybusAvenue: return "cable-car";
+                case RoadPresets.BusRapidTransitAvenue: return "bus-front"; // its own, not the avenues' trees (#421)
                 case RoadPresets.TrunkRoad: return "route";
                 case RoadPresets.Expressway: return "gauge";
                 case RoadPresets.GravelRoad: return "mountain";
@@ -1044,7 +1131,7 @@ namespace OpenSkylines.UI
         // ---------- Co-op roles (issue #375) ----------
 
         static Core.Politics.RoleStanding StandingOf(HudTool tool) =>
-            Core.Politics.CoopRoles.StandingOfTool(Core.Politics.GovernanceSession.Current, Core.Politics.GovernanceSession.LocalPlayer,
+            Core.Politics.CoopRoles.StandingOfTool(Core.Politics.GovernanceSession.Local, Core.Politics.GovernanceSession.LocalPlayer,
                 tool.Id, Core.Politics.ToolPermissions.For(tool.Id));
 
         static Core.Politics.RoleStanding GroupStanding(IEnumerable<HudTool> tools) =>
@@ -1055,7 +1142,7 @@ namespace OpenSkylines.UI
         {
             List<string> grants = toolIds.SelectMany(id => Core.Politics.CoopRoles.GrantsOfTool(id, Core.Politics.ToolPermissions.For(id)))
                 .Distinct().ToList();
-            Core.Politics.GovernanceState state = Core.Politics.GovernanceSession.Current;
+            Core.Politics.GovernanceState state = Core.Politics.GovernanceSession.Local;
             int local = Core.Politics.GovernanceSession.LocalPlayer;
             string holders = Core.Politics.CoopRoles.IsCoop(state, local) ? Core.Politics.CoopRoles.Holders(state, local, grants) : null;
             return holders == null
@@ -1074,7 +1161,8 @@ namespace OpenSkylines.UI
             }
 
             m_NextRoleCheck = Time.unscaledTime + 0.25f;
-            Core.Politics.GovernanceState state = Core.Politics.GovernanceSession.Current;
+            RefreshPlayerRole(); // a few times a second, not every frame (issue #558)
+            Core.Politics.GovernanceState state = Core.Politics.GovernanceSession.Local;
             string signature = Core.Politics.CoopRoles.Signature(state, Core.Politics.GovernanceSession.LocalPlayer);
             if (!ReferenceEquals(state, m_RoleState) || signature != m_RoleSignature)
             {
@@ -1606,10 +1694,14 @@ namespace OpenSkylines.UI
                 : Translations.T(name);
 
             // Every registered tool, whether its button is on the toolbar, in a closed submenu or nowhere.
+            // (A copy: turning a tool off may change the registry.)
             string newlyActiveGroup = null;
-            var activeGroups = new HashSet<string>();
+            HashSet<string> activeGroups = m_ActiveGroupsNow;
+            activeGroups.Clear();
             HudTool firstActive = null;
-            foreach (HudTool tool in HudRegistry.Tools.ToList())
+            m_ToolsScratch.Clear();
+            m_ToolsScratch.AddRange(HudRegistry.Tools);
+            foreach (HudTool tool in m_ToolsScratch)
             {
                 if ((!Unlocked(tool.Feature) || !Allowed(tool.Id)) && tool.IsActive())
                 {
@@ -1628,8 +1720,9 @@ namespace OpenSkylines.UI
                 }
             }
 
-            m_ActiveGroups.Clear();
-            m_ActiveGroups.UnionWith(activeGroups);
+            m_ActiveGroupsNow = m_ActiveGroups;
+            m_ActiveGroups = activeGroups;
+            m_ToolsScratch.Clear();
             hint = firstActive?.Hint();
 
             // A tool turned on by its key opens its group's submenu, so its options are at hand.
@@ -1654,19 +1747,32 @@ namespace OpenSkylines.UI
 
             foreach ((HudMenu menu, Button button, Icon icon) in m_MenuButtons)
             {
-                HudTool active = HudRegistry.Tools.FirstOrDefault(t => t.Group == menu.Group && t.IsActive());
-                icon.Kind = active?.Icon ?? menu.Icon;
+                // Plain loops over the group's kept list: no LINQ or closures each frame (issue #558).
+                List<HudTool> groupTools = ToolsOf(menu.Group);
+                bool lookForHighlight = m_OpenMenu != menu.Group && HudRegistry.Highlight != null;
+                HudTool active = null;
+                bool highlighted = false;
+                bool unlocked = false;
+                for (int i = 0; i < groupTools.Count; i++)
+                {
+                    HudTool t = groupTools[i];
+                    if (active == null && t.IsActive()) active = t;
+                    if (lookForHighlight && !highlighted && HudRegistry.IsHighlighted(t.Id)) highlighted = true;
+                    if (!unlocked && Unlocked(t.Feature) && Allowed(t.Id)) unlocked = true;
+                }
+
+                IconKind shown = active?.Icon ?? menu.Icon;
+                if (icon.Kind != shown) icon.Kind = shown;
                 button.EnableInClassList("os-on", active != null);
                 button.EnableInClassList("os-open", m_OpenMenu == menu.Group);
                 // A tutorial pointing at a tool in this menu lights the menu until it is open.
-                button.EnableInClassList("os-highlight", m_OpenMenu != menu.Group && HudRegistry.Highlight != null &&
-                    HudRegistry.Tools.Any(t => t.Group == menu.Group && HudRegistry.IsHighlighted(t.Id)));
-                List<HudTool> groupTools = HudRegistry.Tools.Where(t => t.Group == menu.Group).ToList();
-                bool unlocked = groupTools.Any(t => Unlocked(t.Feature) && Allowed(t.Id));
+                button.EnableInClassList("os-highlight", highlighted);
                 if (button.ClassListContains("os-locked") == unlocked)
                 {
+                    bool anyFeature = false;
+                    for (int i = 0; i < groupTools.Count && !anyFeature; i++) anyFeature = Unlocked(groupTools[i].Feature);
                     button.EnableInClassList("os-locked", !unlocked);
-                    button.tooltip = unlocked || groupTools.Any(t => Unlocked(t.Feature))
+                    button.tooltip = unlocked || anyFeature
                         ? (unlocked ? Translations.T(menu.Name) : NotYours(Translations.T(menu.Name), groupTools.Select(t => t.Id)))
                         : Translations.T("{0} (locked by the scenario)", Translations.T(menu.Name));
                     if (!unlocked && m_OpenMenu == menu.Group) SetOpenMenu(null);
@@ -1693,44 +1799,109 @@ namespace OpenSkylines.UI
 
             m_Hint.text = hint ?? string.Empty;
             m_Hint.SetShown(!string.IsNullOrEmpty(hint));
-            m_OverlayButton?.EnableInClassList("os-on", HudRegistry.Overlays.Any(o => o.Available && o.IsShown()));
+            bool overlayShown = false;
+            IReadOnlyList<HudOverlay> overlays = HudRegistry.Overlays;
+            for (int i = 0; i < overlays.Count && !overlayShown; i++) overlayShown = overlays[i].Available && overlays[i].IsShown();
+            m_OverlayButton?.EnableInClassList("os-on", overlayShown);
             m_OverlayButton?.EnableInClassList("os-highlight", HudRegistry.IsHighlighted("overlays"));
             m_SpeedButton?.EnableInClassList("os-highlight", HudRegistry.IsHighlighted("speed"));
 
             RefreshSpeedButton();
 
-            m_CityName.text = MapSession.Name ?? Translations.T("City");
-            RefreshPlayerRole();
-            int residents = m_People.ResidentsNow();
-            m_Population.text = residents < 0 ? "0" : DisplayUnits.Count(residents);
+            // A player seated in a neighbour sees their own municipality's figures where the game has them (issue #442).
+            bool neighbour = Core.Politics.LocalMunicipality.IsNeighbour;
+            Core.Territory.NeighbourSet neighbours = neighbour ? Core.Territory.NeighbourSession.Current : null;
+            m_CityName.text = neighbour
+                ? Core.Politics.LocalMunicipality.NeighbourName(neighbours) ?? Translations.T("Neighbour {0}", Core.Politics.LocalMunicipality.Number - 1)
+                : MapSession.Name ?? Translations.T("City");
+            // Texts are formatted again only when their figure or the language changes (issue #558).
+            if (!ReferenceEquals(m_LanguageShown, Translations.Language))
+            {
+                m_LanguageShown = Translations.Language;
+                m_ResidentsShown = int.MinValue;
+                m_MoneyKindShown = -1;
+            }
+
+            int residents = neighbour ? Core.Politics.LocalMunicipality.NeighbourResidents(neighbours) : m_People.ResidentsNow();
+            if (residents != m_ResidentsShown)
+            {
+                m_ResidentsShown = residents;
+                m_Population.text = residents < 0 ? "0" : DisplayUnits.Count(residents);
+            }
+
             m_People.Update();
             UpdateClock();
             UpdateWeather();
             CheckScenarioEnd(world);
 
             GameSetup setup = GameSetup.Current;
-            if (setup.Has(Cheats.UnlimitedMoney))
+            Core.Economy.MunicipalBudget own = neighbour ? Core.Politics.GovernanceSession.BudgetOf(Core.Politics.LocalMunicipality.Number) : null;
+            if (neighbour && own == null)
             {
-                m_Money.text = "∞";
-                m_MoneyTooltip.tooltip = Translations.T("Unlimited money (cheat)");
+                if (ShowMoney(1, 0))
+                {
+                    m_Money.text = "-";
+                    m_Money.EnableInClassList("os-econ-bad", false);
+                    m_MoneyTooltip.tooltip = Translations.T("Your municipality's budget starts with the economy.");
+                }
+            }
+            else if (neighbour)
+            {
+                if (ShowMoney(5, own.BalanceCents))
+                {
+                    m_Money.text = DisplayUnits.Money(own.BalanceCents / 100.0);
+                    m_Money.EnableInClassList("os-econ-bad", own.BalanceCents < 0);
+                    m_MoneyTooltip.tooltip = Translations.T("Your municipality's balance: its residents' taxes and fees, less what you build and run.");
+                }
+            }
+            else if (setup.Has(Cheats.UnlimitedMoney))
+            {
+                if (ShowMoney(2, 0))
+                {
+                    m_Money.text = "∞";
+                    m_MoneyTooltip.tooltip = Translations.T("Unlimited money (cheat)");
+                }
             }
             else if (Core.Economy.EconomySession.Current is Core.Economy.EconomyWorld economy)
             {
                 long cents = economy.Budget.BalanceCents;
-                m_Money.text = DisplayUnits.Money(cents / 100.0);
-                m_Money.EnableInClassList("os-econ-bad", cents < 0);
-                m_MoneyTooltip.tooltip = Translations.T("Municipal balance. The budget panel shows taxes, spending and loans.");
+                if (ShowMoney(3, cents))
+                {
+                    m_Money.text = DisplayUnits.Money(cents / 100.0);
+                    m_Money.EnableInClassList("os-econ-bad", cents < 0);
+                    m_MoneyTooltip.tooltip = Translations.T("Municipal balance. The budget panel shows taxes, spending and loans.");
+                }
             }
             else
             {
-                m_Money.text = DisplayUnits.Money(GameSession.TerraformSpent);
-                m_MoneyTooltip.tooltip = Translations.T("Money spent this game.");
+                double spent = GameSession.TerraformSpent;
+                if (ShowMoney(4, System.BitConverter.DoubleToInt64Bits(spent)))
+                {
+                    m_Money.text = DisplayUnits.Money(spent);
+                    m_MoneyTooltip.tooltip = Translations.T("Money spent this game.");
+                }
             }
+        }
+
+        /// <summary>True when the money on the top bar is another kind or figure than the one shown, which it then becomes.</summary>
+        bool ShowMoney(int kind, long figure)
+        {
+            if (kind == m_MoneyKindShown && figure == m_MoneyShown)
+            {
+                return false;
+            }
+
+            m_MoneyKindShown = kind;
+            m_MoneyShown = figure;
+            return true;
         }
 
         void LateUpdate()
         {
-            m_AnyToolWasActive = HudRegistry.Tools.Any(t => t.Group != "Planning" && t.IsActive());
+            bool any = false;
+            IReadOnlyList<HudTool> tools = HudRegistry.Tools;
+            for (int i = 0; i < tools.Count && !any; i++) any = tools[i].Group != "Planning" && tools[i].IsActive();
+            m_AnyToolWasActive = any;
         }
 
         void UpdateClock()

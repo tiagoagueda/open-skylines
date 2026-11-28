@@ -56,7 +56,13 @@ namespace OpenSkylines.Simulation.Traffic
                 }
 
                 float free = FreeSpeed(agent, trav);
-                congestion.Add(trav, agent.Ticked ? agent.Speed : agent.Queued ? 0f : free, free);
+                float speed = agent.Ticked ? agent.Speed : agent.Queued ? 0f : free;
+                congestion.Add(trav, speed, free);
+
+                // Speed against the limit, for the statistics (#590): never read by the traffic.
+                float limit = m_Network.SpeedLimitOf(trav, agent.Mode, agent.Profile.IsHeavy(agent.Mode));
+                Stats.SpeedShareSum += System.Math.Min(1f, speed / System.Math.Max(0.1f, limit));
+                Stats.SpeedSamples++;
             }
 
             MeasureOutside(congestion); // the summed flows beyond the municipality: TrafficSim.Outside.cs
@@ -65,6 +71,29 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 TypicalCongestion.Fold(CommuteCongestion, congestion);
             }
+
+            if (TypicalCongestion.IsDailyDue(Tick))
+            {
+                TakeDailyCommuteCongestion();
+            }
+        }
+
+        LaneCongestion m_DailyCommute;
+
+        /// <summary>
+        /// The congestion commuters expect as it was at the last daily copy (issue #550,
+        /// <see cref="TypicalCongestion.IsDailyDue"/>), or <see cref="CommuteCongestion"/>
+        /// itself before the first one. Commute times route on it, so their cache lasts a
+        /// day of the movement clock. Saved with the traffic (version 12) and carried across road edits.
+        /// </summary>
+        public LaneCongestion DailyCommuteCongestion => m_DailyCommute ?? CommuteCongestion;
+
+        /// <summary>Copies <see cref="CommuteCongestion"/> into <see cref="DailyCommuteCongestion"/> (once a day; tests).</summary>
+        public void TakeDailyCommuteCongestion()
+        {
+            var copy = new LaneCongestion(m_Network.Lanes.Count);
+            copy.CarryFrom(CommuteCongestion, l => l);
+            m_DailyCommute = copy;
         }
 
         /// <summary>
@@ -100,7 +129,7 @@ namespace OpenSkylines.Simulation.Traffic
             float distance = CurrentDistance(agent);
             float along = agent.CurrentStep.Forward ? distance : m_Network.LengthOf(lane) - distance;
             Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, along, agent.EndLane, agent.EndDistance, null,
-                agent.Profile.LaneFilter, agent.Profile.ClassFor(agent.Mode));
+                agent.Profile.LaneFilter, agent.Profile.ClassFor(agent.Mode), agent.Profile.RoadClassCost);
             if (route == null || route.Steps[0].Traversable != lane || route.Steps[0].Forward != agent.CurrentStep.Forward)
             {
                 return true;
@@ -120,7 +149,7 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 // The destination is just ahead on this lane after all.
                 agent.Distance = System.Math.Max(distance, Target(agent));
-                Arrive(agent);
+                ArriveOrStand(agent); // a van or lorry may stand at the kerb to load, as at any arrival (#542)
                 return false;
             }
 

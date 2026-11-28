@@ -89,9 +89,25 @@ namespace OpenSkylines.UI
 
         public static float Progress => s_Run?.Progress ?? 0f;
 
+        /// <summary>
+        /// Why the comparison cannot run now, or null (issue #545): in a
+        /// multiplayer game the replay would share the simulation's state with
+        /// the lockstep world, which keeps ticking (the city cannot pause for
+        /// one player), and reopening the city afterwards leaves the session.
+        /// </summary>
+        public static string Unavailable => OpenSkylines.Commands.Multiplayer.MultiplayerRuntime.InSession
+            ? Translations.T("Not in a multiplayer game: the city cannot stop for one player while the day is played again.")
+            : null;
+
         /// <summary>Marks the city as it is now. Main thread, between ticks.</summary>
         public static bool Mark(List<string> errors)
         {
+            if (Unavailable is string unavailable)
+            {
+                errors.Add(unavailable);
+                return false;
+            }
+
             World world = World.DefaultGameObjectInjectionWorld;
             if (Running || world == null || !world.IsCreated || !MapSession.HasMap)
             {
@@ -143,6 +159,12 @@ namespace OpenSkylines.UI
         /// <summary>Starts comparing <paramref name="ticks"/> ticks from the mark. The city pauses.</summary>
         public static bool Start(long ticks, List<string> errors)
         {
+            if (Unavailable is string unavailable)
+            {
+                errors.Add(unavailable);
+                return false;
+            }
+
             World world = World.DefaultGameObjectInjectionWorld;
             if (!HasMark || Running || world == null || !world.IsCreated)
             {
@@ -251,7 +273,9 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            for (int i = s_HistoryCursor; i < history.Count; i++)
+            // Commands that fell out of the kept history before this look count as unreplayable (issue #560).
+            Unreplayable += System.Math.Max(0, CommandQueue.HistoryStart - s_HistoryCursor);
+            for (int i = System.Math.Max(s_HistoryCursor, CommandQueue.HistoryStart); i < history.Count; i++)
             {
                 ReplayAction action = ReplayAction.From(history[i], s_Ids);
                 if (action == null) Unreplayable++;

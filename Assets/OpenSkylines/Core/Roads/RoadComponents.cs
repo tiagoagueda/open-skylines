@@ -121,5 +121,33 @@ namespace OpenSkylines.Core.Roads
     public struct RoadBuilt : IComponentData
     {
         public long CalendarMs;
+
+        /// <summary>
+        /// What its owner paid for the road as built (issue #543), in cents, over
+        /// <see cref="PaidMetres"/> of it: refunds come from this, never from the
+        /// price list, so a road built free (the scenario editor, a console demo)
+        /// gives nothing back. Split pieces keep both, so each gets back its share
+        /// by length. Below 0: not known (saved before this), priced as built.
+        /// </summary>
+        public long PaidCents;
+
+        /// <summary>The length <see cref="PaidCents"/> paid for, metres.</summary>
+        public float PaidMetres;
+
+        /// <summary>What a piece of <paramref name="lengthMetres"/> of it was paid; -1 when not known.</summary>
+        public readonly long PaidFor(float lengthMetres)
+        {
+            if (PaidCents < 0)
+            {
+                return -1;
+            }
+
+            if (PaidCents == 0 || PaidMetres <= 0f)
+            {
+                return 0;
+            }
+
+            return (long)math.round(PaidCents * (double)math.min(1f, math.max(0f, lengthMetres) / PaidMetres));
+        }
     }
 }

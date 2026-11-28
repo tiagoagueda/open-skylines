@@ -310,6 +310,36 @@ namespace OpenSkylines.Core.Services
             return Math.Max(0, s.CapacityGrams - used);
         }
 
+        /// <summary>
+        /// Waste the city sends to a partner's landfill under an agreement
+        /// (issue #579) never fills its own: up to <paramref name="grams"/> of
+        /// what its landfills took is taken off them again, the fullest first
+        /// (ties by key). Returns the grams taken off.
+        /// </summary>
+        public long SendAway(long grams)
+        {
+            long left = Math.Max(0, grams);
+            var keys = new List<long>();
+            foreach (KeyValuePair<long, WasteFacilitySite> s in m_Sites)
+            {
+                if (s.Value.Kind == WasteFacilityKind.Landfill && Filled(s.Key) > 0) keys.Add(s.Key);
+            }
+
+            keys.Sort((a, b) => Filled(a) != Filled(b) ? Filled(b).CompareTo(Filled(a)) : a.CompareTo(b));
+            long sent = 0;
+            foreach (long key in keys)
+            {
+                if (left <= 0) break;
+                long off = Math.Min(left, Filled(key));
+                m_Filled[key] = Filled(key) - off;
+                left -= off;
+                sent += off;
+            }
+
+            Stats.Landfilled = Math.Max(0, Stats.Landfilled - sent);
+            return sent;
+        }
+
         /// <summary>Room left in all the working landfills, grams.</summary>
         public long LandfillRoom()
         {

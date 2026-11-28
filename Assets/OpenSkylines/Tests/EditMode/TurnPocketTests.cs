@@ -233,7 +233,7 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
-        public void TrafficReachesThePocketFromTheJunctionBefore()
+        public void TrafficReachesThePocketOverItsTaper()
         {
             LaneNetwork lanes = LaneNetworkBuilder.Build(TwoJunctions());
             TrafficNetworkAdapter.Result result = TrafficNetworkAdapter.Build(lanes);
@@ -257,23 +257,90 @@ namespace OpenSkylines.Tests
             Assert.That(math.distance(trafficPocket.Path.End, pocket.Curve.D), Is.LessThan(0.01f));
             Assert.That(math.distance(trafficPocket.Path.PointAt(5f), trafficParent.Path.PointAt(5f)), Is.LessThan(0.05f));
 
-            // Every way into the parent lane also leads into the pocket, and the two merge.
-            Assert.That(trafficPocket.TurnsAtStart.Count, Is.EqualTo(trafficParent.TurnsAtStart.Count));
-            Assert.That(trafficPocket.TurnsAtStart.Count, Is.GreaterThanOrEqualTo(2));
-            foreach (int into in trafficParent.TurnsAtStart)
-            {
-                foreach (int intoPocket in trafficPocket.TurnsAtStart)
-                {
-                    Turn a = traffic.Turns[into];
-                    Turn b = traffic.Turns[intoPocket];
-                    Assert.That(b.ConflictsWith(into), Is.EqualTo(a.FromLane != b.FromLane), "turns from other lanes merge");
-                }
-            }
+            // In by its lane only (#563): no way into the pocket from the junction before; the two are
+            // neighbours, and vehicles change across from the start of the taper on.
+            Assert.That(trafficPocket.TurnsAtStart.Count, Is.Zero, "no turn leads into the pocket");
+            Assert.That(trafficParent.TurnsAtStart.Count, Is.GreaterThanOrEqualTo(2));
+            bool onLeft = trafficParent.LeftLane == lane;
+            Assert.That(onLeft || trafficParent.RightLane == lane, Is.True, "the pocket is its lane's neighbour");
+            Assert.That(onLeft ? trafficPocket.RightLane : trafficPocket.LeftLane, Is.EqualTo(parent));
+            Assert.That(traffic.HasLaneChanges, Is.True);
+            float taper = trafficPocket.PocketChangeFrom;
+            Assert.That(taper, Is.EqualTo(lanes.Lanes[pocket.PocketParent].Length - pocket.Length - pocket.PocketTaper).Within(0.5f));
+            Assert.That(traffic.ChangeOpenAt(parent, lane, taper - 1f), Is.False, "not before the taper");
+            Assert.That(traffic.ChangeOpenAt(parent, lane, taper + 1f), Is.True, "over it");
+            Assert.That(traffic.ChangeOpenAt(lane, parent, taper - 1f), Is.False);
+            Assert.That(traffic.ChangeToward(parent, lane, TravelMode.Car), Is.EqualTo(lane));
 
             // Out of the pocket: the left turns at B.
             Assert.That(trafficPocket.TurnsAtEnd.Count, Is.GreaterThan(0));
             Assert.That(trafficPocket.TurnsAtEnd.All(t => traffic.Turns[t].Kind == TurnKind.Left), Is.True);
             Assert.That(trafficParent.TurnsAtEnd.Any(t => traffic.Turns[t].Kind == TurnKind.Left), Is.False);
+        }
+
+        [Test]
+        public void VehiclesTurningLeftChangeIntoThePocketOverItsTaper()
+        {
+            LaneNetwork lanes = LaneNetworkBuilder.Build(TwoJunctions());
+            TrafficNetworkAdapter.Result result = TrafficNetworkAdapter.Build(lanes);
+            TrafficNetwork traffic = result.Network;
+            int roadPocket = Pockets(lanes).First(p => lanes.Lanes[p].Segment == 0 && lanes.Lanes[p].ToJunction == 1);
+            NetLane pocket = lanes.Lanes[roadPocket];
+            int pocketLane = result.TrafficLane[roadPocket];
+            int parent = result.TrafficLane[pocket.PocketParent];
+
+            // From the start of the avenue between A and B to the side street the left turn at B leads into.
+            int exit = Enumerable.Range(0, lanes.Lanes.Length).First(l =>
+                lanes.Lanes[l].Segment != 0 && !lanes.Lanes[l].Pocket && lanes.Lanes[l].FromJunction == pocket.ToJunction &&
+                result.TrafficLane[l] >= 0 && traffic.Lanes[pocketLane].TurnsAtEnd.Any(t => traffic.Turns[t].ToLane == result.TrafficLane[l]));
+            int end = result.TrafficLane[exit];
+
+            var sim = new Simulation.Traffic.TrafficSim(traffic);
+            int car = sim.AddTrip(TravelMode.Car, parent, 2f, end, traffic.Lanes[end].Length * 0.5f, 0);
+            Assert.That(car, Is.GreaterThanOrEqualTo(0), "there is a way, through the pocket");
+            bool inPocket = false;
+            for (ulong tick = 1; tick < 120UL * (ulong)Core.SimConstants.TicksPerSecond && !sim.Agents[car].Finished; tick++)
+            {
+                sim.Step(tick);
+                Simulation.Traffic.TrafficAgent a = sim.Agents[car];
+                if (a.Finished || !a.Spawned || a.CurrentStep.Traversable != pocketLane)
+                {
+                    continue;
+                }
+
+                if (!inPocket)
+                {
+                    Assert.That(sim.CurrentDistance(a), Is.GreaterThanOrEqualTo(traffic.Lanes[pocketLane].PocketChangeFrom - 0.5f),
+                        "it moved across no sooner than the taper");
+                }
+
+                inPocket = true;
+            }
+
+            Assert.That(inPocket, Is.True, "it drove in the pocket");
+            Assert.That(sim.Agents[car].Arrived, Is.True, "and turned left out of it");
+            Assert.That(sim.Stats.LaneChanges, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void NetworksWithoutPocketsAreBuiltAsBefore()
+        {
+            // No median, no pockets: no lane is linked to a pocket, and every turn is the lane network's own.
+            CrossSection local = RoadPresets.Get(RoadPresets.LocalStreet);
+            LaneNetwork lanes = LaneNetworkBuilder.Build(Cross(local, local));
+            Assert.That(Pockets(lanes), Is.Empty);
+            TrafficNetworkAdapter.Result result = TrafficNetworkAdapter.Build(lanes);
+            int mapped = lanes.Turns.Count(t => !t.Type.IsPedestrian() && result.TrafficLane[t.From] >= 0 && result.TrafficLane[t.To] >= 0);
+            Assert.That(result.Network.Turns.Count(t => !t.IsWalking), Is.EqualTo(mapped), "one traffic turn per lane-network turn, no extras");
+            foreach (Lane lane in result.Network.Lanes)
+            {
+                Assert.That(lane.PocketOf, Is.EqualTo(-1));
+                Assert.That(lane.PocketChangeFrom, Is.Zero);
+                if (lane.LeftLane >= 0)
+                {
+                    Assert.That(result.Network.ChangeOpenAt(lane.Id, lane.LeftLane, 0f), Is.True, "changes open anywhere, as before");
+                }
+            }
         }
 
         [Test]

@@ -72,6 +72,46 @@ namespace OpenSkylines.Tests
             Assert.That(CoachLinks.ClampKm(5_000), Is.EqualTo(CoachLinks.MaxDistanceKm));
         }
 
+        /// <summary>Coaches call at coach terminals, interchanges and the stops of station hubs, not at ordinary bus stops (#431).</summary>
+        [Test]
+        public void CoachesCallOnlyAtCoachStopsAndStationHubs()
+        {
+            Assert.That(CoachLinks.MayCall(TransportCatalog.Type("coach.terminal"), false), Is.True);
+            Assert.That(CoachLinks.MayCall(TransportCatalog.Type("bus.interchange"), false), Is.True, "an interchange has coach bays");
+            Assert.That(TransportCatalog.Type("bus.interchange").CoachStop, Is.True);
+            Assert.That(CoachLinks.MayCall(TransportCatalog.Type("bus.stop"), false), Is.False, "an ordinary bus stop");
+            Assert.That(CoachLinks.MayCall(TransportCatalog.Type("bus.shelter"), false), Is.False);
+            Assert.That(CoachLinks.MayCall(TransportCatalog.Type("bus.stop"), true), Is.True, "a stop in a station's hub");
+            Assert.That(CoachLinks.MayCall(TransportCatalog.Type("rail.station"), true), Is.False, "a coach does not stand at a platform");
+            Assert.That(CoachLinks.MayCall(null, true), Is.False);
+
+            var hubs = new TransitHubs();
+            TransitHub station = hubs.Create("Station", new[]
+            {
+                new HubMember(HubMemberKind.Stop, 10, HubPart.Bus, 0f, 0f),
+                new HubMember(HubMemberKind.Stop, 11, HubPart.Rail, 50f, 0f),
+            }, out string reason);
+            Assert.That(station, Is.Not.Null, reason);
+            TransitHub streets = hubs.Create("Streets", new[]
+            {
+                new HubMember(HubMemberKind.Stop, 20, HubPart.Bus, 900f, 0f),
+                new HubMember(HubMemberKind.Stop, 21, HubPart.Tram, 950f, 0f),
+            }, out reason);
+            Assert.That(streets, Is.Not.Null, reason);
+            Assert.That(CoachLinks.HubServesCoaches(hubs.HubOf(HubMemberKind.Stop, 10)), Is.True);
+            Assert.That(CoachLinks.HubServesCoaches(hubs.HubOf(HubMemberKind.Stop, 20)), Is.False, "buses and trams only");
+            Assert.That(CoachLinks.HubServesCoaches(null), Is.False);
+        }
+
+        /// <summary>The leg that leaves the map counts its kilometres beyond it, for the accounts and the fleet's odometer alike (#539).</summary>
+        [Test]
+        public void TheLegOutOfTownCountsTheKilometresBeyondTheMap()
+        {
+            float outside = OutsideLinks.OutsideMetres(TransitMode.Coach, 60);
+            Assert.That(OutsideLinks.LegMetres(1_500f, true, outside), Is.EqualTo(121_500f));
+            Assert.That(OutsideLinks.LegMetres(1_500f, false, outside), Is.EqualTo(1_500f), "the legs in town, only theirs");
+        }
+
         [Test]
         public void TheNearestRoadEndWithinReachIsTheWayOut()
         {

@@ -168,5 +168,27 @@ namespace OpenSkylines.Tests
             Assert.That(RealPlots.FeatureCount("{\"features\":[{},{}]}"), Is.EqualTo(2));
             Assert.That(RealPlots.FeatureCount("<html>busy</html>"), Is.EqualTo(0));
         }
+
+        /// <summary>
+        /// DGT's live WFS as tried on 28 November 2026 (issue #588): host snicws,
+        /// layer inspire:cadastralparcel, lower-case properties and a numeric
+        /// "id" beside the parcel's reference, which must win.
+        /// </summary>
+        [Test]
+        public void ThePortugueseCadastreIsAskedForAsDgtServesIt()
+        {
+            CadastreSource portugal = RealPlots.CadastresFor(38.57, -7.91)[0];
+            string url = portugal.Url(-7.92, 38.56, -7.91, 38.57, 0);
+            Assert.That(url, Does.StartWith("https://snicws.dgterritorio.gov.pt/geoserver/inspire/ows?"));
+            Assert.That(url, Does.Contain("typeNames=inspire:cadastralparcel"));
+            Assert.That(portugal.Attribution, Does.Contain("Carta Cadastral Digital"));
+
+            string json = "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"id\":\"cadastralparcel.1325296818\"," +
+                          "\"properties\":{\"inspireid\":\"PT.DGT.CP.AAA000912868\",\"nationalcadastralreference\":\"AAA000912868\",\"id\":1325296818}," +
+                          "\"geometry\":{\"type\":\"MultiPolygon\",\"coordinates\":[[" + Ring(Box(0, 0, 20, 30)) + "]]}}]}";
+            var found = new Dictionary<long, RealPlot>();
+            RealPlots.ReadGeoJson(json, Lat0, Lon0, -1000f, -1000f, 1000f, 1000f, found, portugal.IdProperties);
+            Assert.That(found.Keys, Has.Member(RealPlots.IdOf("AAA000912868")));
+        }
     }
 }

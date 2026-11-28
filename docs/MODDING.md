@@ -83,6 +83,19 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
   plus any other with at least a quarter of them; an `audio.toml` adds
   Sounds; nothing recognised is Other. The game's own packages declare
   theirs, set by their generator scripts in `Tools/assets/`.
+- **Search and origin** (#408, `ModListFilter`): above the tabs, a search
+  field filters as you type (every word must appear in a package's name,
+  id, author or description, ignoring case; at most 200 characters are
+  used), and an origin choice shows *All origins*, *Core* (the game's own
+  packages) or *Custom* (community packages, whether put in the content
+  folder, installed from a repository or from git). Both combine with the
+  tabs, the tab counts follow them, an empty result says so, and the
+  choices are kept while the game runs, like the last tab. Each community
+  item says where it came from: "content folder", "repository" or "git".
+  The status line under the list only gives the outcome ("N packages will
+  load" or "This set cannot load: ..."); the load order goes to the log
+  (and the troubleshooting report). The new-game side panel shows counts
+  only, so it has no search.
 - **Listings** (#404, `PackageListItem`): each package on the Content page
   shows a thumbnail and a compatibility badge against the running game.
   - *Thumbnail* (`thumbnail`, `ModThumbnail`): a path inside the package to
@@ -110,6 +123,51 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     under the list. The repository browser (#362) shows the same item for
     what a repository offers. Still to do: letting players load untested
     packages anyway.
+  - *Verified compatibility* (#409, `ModVerification`,
+    `Core/Modding/ModVerification.cs`): the badge above only repeats what
+    the manifest declares. "Check" on an item loads the package against
+    this build: its manifest (game range, plugin API, dependencies against
+    what is installed), every file the manifest lists being there, road
+    presets parsing, every `assets/<id>/asset.toml` parsing with its model
+    present, and Lua plugins calling only `game.*` functions this game has
+    (`ModVerification.LuaGameFunctions`, kept in step with
+    `Scripting/LuaSandbox.cs`; comments and strings are ignored). The
+    result is kept in `<content folder>/verification.toml`
+    (`ModVerificationStore`) for that package version, its content hash
+    (`ModContentHash`) and the game version, and a second badge says where
+    the claim comes from: **Verified** (with the date and what was checked
+    on hover), **Failed check** (the reasons under the description) or
+    **Declared** (compatible by its manifest, never checked here). A
+    changed file or another game version makes the result stale, and the
+    badge goes back to Declared until the check runs again. `ossign check`
+    runs the same verification (without dependencies), so CI and repository
+    maintainers get it headless. The Lua half (`Scripting/LuaContentVerification.cs`,
+    registered with `ModVerification.Register`) reads the package's
+    rulesets, scenarios, governance hierarchies and policies as a game
+    start does, with the packages it depends on, each in its own sandbox
+    with `game.command` refused, and keeps nothing (the hierarchies loaded
+    before are put back, `GovernanceCatalog.Isolate`). C# assemblies are
+    read from their metadata, never loaded or run (`AssemblyReferences`, a
+    bounded reader of the TypeRef, MemberRef and AssemblyRef tables): every
+    type and member they use from an `OpenSkylines*` assembly must exist in
+    this game (`ModVerification.GameTypes`, by reflection over the
+    assemblies loaded now; an assembly the game has not loaded is not
+    checked); a damaged or hostile file is refused, not trusted. The asset
+    editor runs the check before it packs and does not pack a package that
+    fails it. Not done, by choice: a headless simulation tick with the
+    package on (the simulation needs Unity's entity world and a map; the
+    load checks above catch what fails to load, and runtime errors show in
+    the Content page's health panel after a game). Still to do:
+    repositories publishing signed results in their index ("Verified by
+    &lt;repository&gt; on &lt;version&gt;", a local result winning). Members
+    used on generic instantiations (`List<T>.Add`, a game's generic type)
+    are read through their TypeSpec signatures (GENERICINST of a TypeRef;
+    other TypeSpecs, such as arrays, are not followed). After an install or
+    update from a repository or git (manual, at game start, or from the
+    pre-flight), the package is checked by itself the next time the
+    Content page fills (on the main thread, which the Lua check needs,
+    `ModsPage.VerifyWhenShown`); a line at the top of the page says what
+    was checked and what failed, and the badges show it.
 - **Troubleshooting** (#406, `ModDiagnostics` in `Core/Modding/ModDiagnostics.cs`,
   drawn by `UI/Menu/ContentHealthView.cs`): the Content page opens with a
   *Content health* panel for the enabled set (the game's own packages plus
@@ -152,12 +210,99 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     load order, the problems, overlaps and the end of the player log.
   - Saves: `ModDiagnostics.CompareWithSave` lists how a save's packages
     differ from what is installed (missing, other versions only, cannot load
-    on this version), for the load dialog (#377).
-  - Still to do: showing `CompareWithSave` before a save loads (#377);
-    choosing an overlap's winner without turning the others off (a load
-    order preference, which saves would have to record); keeping safe mode
+    on this version); the pre-flight below shows it before a save loads.
+  - *Pre-flight* (#410, `ModPreflight` in `Core/Modding/ModPreflight.cs`,
+    the dialog `UI/Menu/PreflightDialog.cs`, wired in `UI/GameFlow.cs`):
+    before a new game, a scenario (played or opened in the scenario
+    editor) or a saved game loads, the exact set that would load is
+    diagnosed. With no problem, the game starts as before, with no extra
+    screen. Otherwise a dialog lists the problems grouped by package, the
+    recommended fix first, and offers *Fix and continue*, *Continue anyway*
+    (only when the set loads as it is), *Open the Content page* (from the
+    menu) and *Cancel*.
+    - New games and scenarios: the recommended fix is the smallest change
+      to the enabled set that makes it load (`ModPreflight.SmallestFix`:
+      round by round, the first error's cheapest "disable" fix, so a
+      package that is fine stays on); a missing dependency that a
+      repository or git source can provide (`GameFlow.CanGetPackage`) is
+      offered to *Get* first, since getting it beats turning anything off.
+      *Fix and continue* saves the new enabled set and starts.
+    - Saves: the save's recorded packages are compared with what is
+      installed. The recommended way to open it uses each package at its
+      recorded version, else the best installed version that works on this
+      game (said: "loads instead of ..."), else leaves it out (said:
+      "buildings, vehicles and anything else this city has from it will be
+      missing"). Nothing the save uses is left out without saying so.
+    - After loading, when content failed to load (`ModRuntimeErrors`), the
+      city's timeline says how many errors there were and points to the
+      Content page, not only the log.
+    - Saves made since this version record how much of the city comes
+      from each package (the `content.usage` section, `ModContentUsage`):
+      buildings and placed assets by their asset's package. Leaving a
+      package out then says what it means for this city: "city.props 1.2.0
+      is left out: 142 buildings and 3 placed assets from it will be
+      missing from this city." Older saves get the general wording.
+    - Getting a package and going on: `GameFlow.CanGetPackage` asks the
+      repositories (an index read this run lists a version in range that
+      works on this game, `RepositoryPanel.CanGet`; the indexes are read at
+      start whenever repositories are set up) and git (the package was
+      installed from git, so an update may bring a version that fits,
+      `GitContentPanel.CanUpdate`). *Get* installs it (with what it needs)
+      or updates it in the background, then runs the pre-flight again and
+      starts or opens the save when nothing is wrong any more.
+    - Version switches: a dependency installed at a version out of range
+      is got at a version in range; a package that does not work on this
+      game version is got at a version that does ("Get a version of ...
+      that works on this game version, instead of turning it off"); a save
+      gets the version it was made with first, else any that works.
+    - Multiplayer starts, on top of the lobby's handshake (#377): the set
+      every machine agreed on cannot be changed here, so the dialog only
+      says what is wrong when that set does not resolve
+      (`ModPreflight.ForRequests`), and the start then fails as before.
+    - Unattended runs (batch mode) never show the dialog.
+  - *Choosing an overlap's winner* (#410): where two enabled community
+    packages provide the same content, the pre-flight asks which one wins
+    ("a.roads wins"), and the Content page's *Keep* does the same, without
+    turning the other off. The choice is kept in `GameSetup.LoadLast`
+    (the player's settings): those packages ask to load after the others
+    (`ModRequest.Order`, `ModRequest.WithLoadLast`; dependencies still load
+    first), the last chosen last. The resolved order is what a save
+    records, and a save asks for its recorded order again
+    (`ModSetRecord.ToRequests`), so a city keeps its winner. Multiplayer
+    loads the agreed set in its plain order.
+  - Still to do: keeping safe mode
     and the culprit search across a crash; attributing errors of C# plugins
     and of meshes decoded after the game started.
+- **Limits** (code audit #492): a package is untrusted input, so what it can
+  make the game do is bounded, and a bad package is skipped and reported,
+  never the whole set.
+  - *TOML* (`TomlLite`): arrays nest at most 64 deep (#507).
+  - *Archives* (`ModPackage`): at most 1 GB once unpacked, counting the
+    bytes actually inflated, not the sizes the archive declares, and at
+    most 65 536 entries (#508). A file that cannot be read (locked,
+    unreadable, broken) skips only its package (`ModPackage.OpenFolder`).
+  - *Folder packages* read only the files they list, the ones a signature
+    covers: never a `.meta` file or anything under `.git/`, whatever the
+    spelling (#517). A signed folder package is read into memory once by
+    its signature check, so what was checked is what loads, even if git
+    updates the folder meanwhile; and a game does not start while an
+    install or update from git runs (`GitInstaller.AnyJobRunning`).
+  - *Dependencies*: at most 256 packages per `[dependencies]` or
+    `[conflicts]` table; the resolver keeps its own stack of choices
+    instead of recursing, so a long chain cannot overflow the call stack,
+    and a repository index lists at most 10 000 packages and 500 versions
+    of each (#516).
+  - *What loads*: a game nobody chose packages for (the one at boot) loads
+    the game's own packages and those switched on, never one only
+    installed (#514, `ModRequest.Enabled`).
+  - *Helpers* (`ChildProcess`): git and secret-tool run with a time limit
+    that holds while they wait (both outputs are read as they run), and on
+    time-out the whole process tree is stopped, so no helper is left with
+    a token in its environment (#518). ssh user names are plain names: no
+    leading `-`, no `=`, no `%` escapes (#520).
+  - *Signing keys* are written readable by their owner only: mode 0600 on
+    Linux and macOS, an owner-only ACL on Windows; a key that cannot be
+    made private is not written (#519, `PrivateFile`).
 - **Installing from git** (#405, `GitInstaller` in `Core/Modding/GitSources.cs`,
   UI in `UI/Menu/GitContentPanel.cs`): "Add from git" on the Content page
   takes a repository address and an optional branch or tag. The repository
@@ -166,9 +311,10 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     `user@host:path`; plain http, `file://`, local paths, `transport::`
     helpers, anything starting with `-` and passwords in the address are
     refused. Branch and tag names are plain (letters, digits, `. _ / + -`).
-  - *Install*: cloned into `<content folder>/.git-staging/<name>`, checked
-    (`GitPackageCheck`: a valid manifest, no symbolic links, no Git LFS
-    pointer files, at most 1 GB of files), then moved to
+  - *Install*: cloned into `<content folder>/.git-staging/<name>`, its
+    Git LFS files filled in (below), checked (`GitPackageCheck`: a valid
+    manifest, no symbolic links, no Git LFS pointer files left, at most
+    1 GB of files), then moved to
     `<content folder>/<name>`, where `<name>` comes from the address
     (`station-props`, `station-props-2`...). Nothing is written outside the
     content folder, nothing in the repository runs, and the package is not
@@ -217,17 +363,77 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
       branch of that repository is installed), deletes the stored token.
   - *Git itself* (`IGitRunner`): for now the system's git
     (`ProcessGitRunner`), run with only https and ssh allowed, no
-    submodules, symbolic links checked out as plain files, LFS downloads
-    off and no prompts; without git the page says it is needed. Tests use a
-    fake runner. Still to do: a git shipped with the game (LibGit2Sharp or
-    a managed client behind the same interface), clone progress
-    percentages, holding a game start until a running update ends, saves
-    recording the commit of each git package and warning when it has
-    changed (#377), refusing an update that changes a package's signing key
-    or drops its signature (a repository that commits a `signature.toml` is
-    checked like any folder package, see "Signing"; most git packages are
-    unsigned and trusted as far as their https or ssh host), and Git LFS
-    (refused for now).
+    submodules, symbolic links checked out as plain files, git's own LFS
+    downloads off (the game fetches LFS files itself, below) and no prompts; without git the page says it is needed. Tests use a
+    fake runner. Without git installed, installing from git says it is
+    needed: a git client shipped with the game (#586) is not done. A
+    managed client means the smart HTTP protocol, pack files with their
+    delta chains, an inflater of its own (.NET's DeflateStream cannot say
+    where a packed object ends) and SHA-1 object checks, a project of its
+    own; LibGit2Sharp means native libraries on every platform. Either
+    would go behind `IGitRunner` (a follow-up issue). Clones and fetches
+    run with `--progress`, and the git panel shows the phase and its
+    percentage ("git: receiving 45%") as git's stderr comes in
+    (`GitProgress`; stderr read line by line, each line cut to 1024
+    characters and at most 64 KB kept for the error message,
+    `ChildProcess.ReadLines`).
+  - *Saves remember the commit* (#586, `ModGitRecord`, saved in the
+    `content.git` section by `Scripting/GitContentSaveSection.cs`): each
+    git-installed package of the loaded set with its address and commit.
+    Before the save loads, the pre-flight says when one has moved on
+    ("installed from git at commit b…; this city was made with commit
+    a…") and offers *Check out*: `GitInstaller.CheckOut` puts the package
+    at that commit (fetching first when the clone does not have it), runs
+    the package checks (undone when they fail) and pins it, so updating at
+    game start leaves it there; "Update now" moves it on again.
+  - *Signing across updates* (#586): an update whose package is signed
+    with another key than the installed one, or no longer signed, is
+    refused and undone, even with "Update now" (a repository that commits
+    a `signature.toml` is checked like any folder package, see "Signing";
+    most git packages are unsigned and trusted as far as their https or
+    ssh host). Starting a game while an install or update runs is held
+    (`GitInstaller.AnyJobRunning`).
+  - *Git LFS* (#416, `GitLfs` in `Core/Modding/GitLfs.cs`): a repository
+    may keep its large files (meshes, textures, sounds, maps) in Git LFS.
+    git itself still never runs LFS (its filters stay off); the game reads
+    the pointer files of the checkout and downloads their files itself with
+    the LFS batch API, without `git-lfs` installed:
+    - the LFS server is the repository's own host
+      (`https://host/path.git/info/lfs`; an ssh address uses https on the
+      same host); `.lfsconfig` and `lfs.url` are never read, so a
+      repository cannot send the game elsewhere;
+    - only https, for the batch call, the download addresses and every
+      redirect; a redirect goes only to the LFS server's host or the host
+      of the address it gave (signed storage on S3 or a CDN is common: it is
+      allowed, and the panel names it after the install);
+    - the token for the repository (if any) is sent only to the LFS server's
+      own host, never to a storage host; a download gets only the headers
+      the server's answer gave it (bounded in count and length);
+    - the sizes in the pointers are added to the other files and checked
+      against the 1 GB limit before anything downloads; at most 20 000 LFS
+      files; every file is checked against its pointer's SHA-256 and size,
+      and refused on a mismatch or when it is larger;
+    - files download into the clone's `.git/openskylines-lfs/` folder: an
+      interrupted download resumes (an http range request), "Stop the
+      download" in the panel stops it, and before an update the game puts
+      the pointers back (so git sees no local change) and keeps the files
+      there, so an update downloads only what changed;
+    - the package checks and signing (#361) run on the files after LFS
+      filled them in, never on the pointers;
+    - clear errors for an object missing on the server, a host that has
+      used up its LFS quota, and a login that LFS needs but git did not.
+    - logging in (`Core/Modding/GitLfsLogin.cs`): for an ssh address the
+      game runs `git-lfs-authenticate <path> download` over the player's
+      own ssh login (BatchMode, a time limit), and uses the LFS address
+      and headers it answers, only when they are https on the same host;
+      an https LFS server that wants a login git did not need is asked for
+      one from the player's git credential helpers (`git credential fill`,
+      no terminal prompt), once; a token saved for the repository is used
+      first;
+    - before anything downloads, a manual install or "Update now" shows
+      how many LFS files there are, their size and what is left to
+      download, and waits for *Download* or *Do not download* (updates at
+      game start download without asking, within the same limits).
 - **Signing** (#361, `Core/Modding/ModSigning.cs`; the author tool
   `ossign` in `DotNet/OpenSkylines.Sign`): a package may carry a
   `signature.toml` at its root that says who vouches for its files.
@@ -460,7 +666,7 @@ are package data (issue #79): TOML files listed under `transport`. The base
 game's are the package `core.transport` (`transport/facilities.toml`,
 `ferries.toml`, `monorails.toml`, `cable-cars.toml`, `air-tours.toml`,
 `street-lifts.toml`, `funiculars.toml`, `airports.toml`, `aircraft.toml`,
-`tunnel-profiles.toml`). Every new game reads the base game's first, then
+`tunnel-profiles.toml`, `mobility.toml`, `tankers.toml`, `helicopters.toml`). Every new game reads the base game's first, then
 each package's in load order (`TransportContent.Load`, called by
 `GameContent.StartGame`): a type whose id is already there replaces it where
 it stands, whole; a new id goes at the end of its catalogue. The base game's
@@ -473,7 +679,10 @@ gone (its mod switched off) is not found, as with any unknown id.
 
 Each file names its catalogue (`facilities`, `ferries`, `monorails`,
 `cable-cars`, `air-tours`, `street-lifts`, `funiculars`, `airports`,
-`aircraft`, `tunnel-profiles`) and has one table per type, named by its id
+`aircraft`, `tunnel-profiles`, and `mobility` (`MobilityServiceType`:
+ride-hailing apps, robotaxi fleets, car sharing schemes, #422 to #424),
+`tankers` (`TankerType`, #428) and `helicopters` (`HelicopterServiceType`, #425))
+and has one table per type, named by its id
 (by its class, `turboprop` or `narrow-body`, for aircraft). The keys are the
 type's fields in snake_case (`BusBays` is `bus_bays`; the field lists are
 `TransportFacilityType`, `FerryType`, `MonorailType`, `RopewayType`,
@@ -498,6 +707,21 @@ depth = 40.0
 bus_bays = 12
 jobs = 30
 ```
+
+A rail depot names the kinds of line its yards serve (issue #433): `yards =
+["metro"]`, or a combined site's `yards = ["metro", "light_rail"]` with
+`yard_bays = [16, 8]` (the trains each yard holds; left out, they share
+`train_bays`). A line runs only from a depot with a yard of its kind; a
+rail depot without `yards` runs every train. `below_ground = true` with
+`platform_metres` (its stabling roads) makes it an underground depot, dug
+like an underground station. A cable car type's `kind` is `gondola`,
+`chairlift`, `drag-lift` or `magic-carpet` (issue #426), with
+`wind_hold_ms`, `snow_water_mm`, `summer_service`, `travellers` and
+`max_length_metres` for when it runs and who rides it, and `lift_pass_cents`
+for the day pass tourists buy (docs/TRANSIT.md, "Ski lifts and runs"). Any
+facility may give `power_kw` (what it draws from the city's grid) and a
+surface one `noise_db` (its sound power); a rail station `airlocks` (a vacuum
+tube's pods call only where there are some).
 
 A `tunnel-profiles` file sets any of the figures, by table (`[circular]`
 `lining_share`, `min_lining`, `annulus_gap`; `[box]` `wall`, `gallery`,
@@ -542,10 +766,61 @@ touches the interpreter.
   who the script acts for...), `game.can(name, args)` asks whether a
   command would be accepted now, and `game.api` holds the plugin API's
   version and level: see [PLUGINS.md](PLUGINS.md).
-- `sortedpairs(t)` iterates in a fixed key order; use it whenever the result
-  depends on iteration order.
-- Every entry has an instruction budget (5 million by default); a script
-  that runs past it is stopped, even inside `pcall`.
+- `sortedpairs(t)` iterates in a fixed key order: numbers ascending, then
+  strings (by character code), then `false`, then `true`. A table, function
+  or other key has no order that is the same on every machine, so it is an
+  error. Use it whenever the result depends on iteration order.
+- **Only from hooks.** `game.command` is refused while a file is read: a
+  ruleset, scenario, goods, fiscal, service, utility, governance or policy
+  file, or a plugin's. Every package's files are read at every start and
+  load, chosen or not, so a command there would act again and again, without
+  a vote. A ruleset or scenario may act only from its calendar hooks
+  (`on_new_day`, `on_new_month`, `on_new_year`), and only the chosen ones'
+  hooks run; its `tax_due`, seat functions and conditions may not act. A
+  plugin acts from its calendar hooks, event handlers, tools and buttons
+  (`LuaSandbox.CommandsOpen`, `RunWithoutCommands`).
+- **Budgets** (`Scripting/LuaLimits.cs`). Every entry has an instruction
+  budget (5 million by default). A script that runs past it is stopped in a
+  way Lua cannot catch: its entry's cancellation token is cancelled, so
+  neither `pcall`, `xpcall` nor `coroutine.resume` keeps it going, and a
+  loop of them stops too. The hook runs inside coroutines as well. The
+  built-ins whose work the hook cannot see are replaced by budgeted ones:
+  `string.find`, `match`, `gmatch` and `gsub` run on the game's own port of
+  Lua 5.2's matcher (`LuaPattern`), which counts each step against the
+  entry's instructions, so a pattern that backtracks without end is stopped;
+  `string.rep`, `string.format`, `table.concat` and `gsub` refuse a result
+  longer than 1 Mi characters (an ordinary error), and an entry may build at
+  most 16 Mi characters with them in all. Character classes (`%a`, `%d`...)
+  are ASCII, as in C, so a pattern means the same on every machine. A
+  wall-clock watchdog stops an entry that takes over 2 seconds whatever it
+  does; it is a last resort, since real time differs between machines (and
+  so a game stopped by it can desync). The state stays usable after a stop.
+- **Allowances.** A plugin's calendar hooks and event handlers share 10
+  million instructions per tick (`Plugin.TickBudget`), and its panel draws,
+  buttons and tool callbacks 4 million per frame (`Plugin.FrameBudget`); an
+  entry gets at most what is left, and none runs once it is spent. Every
+  entry costs at least 1000. When its hooks and handlers are stopped for
+  their budget three times in a row (`Plugin.MaxBudgetFailures`), they are
+  turned off for the rest of the game, with a message on the timeline; that
+  is saved (section `plugins`, `PluginSaveSection`), so a loaded game and a
+  joiner call the same handlers. Panels and tools that keep running over are
+  turned off until the game is loaded again (local, not saved).
+- **Strings built with `..`** are bounded as well (`LuaConcatGuard`): every
+  chunk is compiled, then each concatenation in it is followed by a probe
+  that refuses a result over 1 Mi characters (an ordinary error) and charges
+  the copy to the entry's instructions. The string metatable is hidden
+  (`getmetatable('')` is `false`) so the probe cannot be undone.
+- **Memory.** What a Lua state holds is estimated (`LuaMemory`: everything
+  reachable from its globals and registry, through tables, upvalues and
+  coroutines, each object counted once, the same on every machine) after a
+  file is read, after an entry of 250 000 instructions or more, and every
+  16 entries. Over 64 MB (`LuaSandbox.MemoryCap`) the entry fails
+  (`LuaStop.Memory`). A plugin is then stopped at once: its hooks and
+  handlers are turned off (saved, as for budgets) and its state is rebuilt
+  empty (`LuaSandbox.Rebuild`), so what it grew is let go; when its panels
+  or tools grew it, those are turned off and their state rebuilt. A
+  ruleset's failing hook is reported like any other failure. Within one
+  entry the instruction budget bounds how much a script can grow.
 - Numbers crossing into the simulation are converted to fixed point
   (cents, basis points, centimetres) once, at the boundary, rounding half to
   even. Avoid `math.sin` and friends in results that matter: they may differ
@@ -618,7 +893,8 @@ return {
   `Plugins.Errors`. A calendar hook that fails is logged and posted to the
   timeline once per message, and the plugin keeps running on later days:
   dropping it would make a city played on differ from the same city loaded
-  from a save.
+  from a save. The one exception is a plugin stopped for its budget three
+  times in a row, whose hooks and handlers are turned off, and that is saved.
 - **No state of its own.** A plugin must keep nothing between calls in Lua
   globals, upvalues or tables: they are not saved, so a loaded game would
   behave differently from one played on. Decide every hook from what the
@@ -626,6 +902,14 @@ return {
   and keep anything to remember in the world, changed through
   `game.command`. Constants and lookup tables set up while loading are fine.
   The same holds for rulesets and scenarios (see [SAVES.md](SAVES.md)).
+- **Panels and tools run in a Lua state of their own** (issue #513): when
+  a plugin has `panels` or `tools`, its file is read twice, once for its
+  hooks and handlers and once for its panels and tools (`on_load` and
+  `on_unload` run in both). Panel draws, buttons and tool callbacks run
+  only on the machine of the player who uses them, so whatever they leave
+  in a global never reaches the hooks and handlers, which run on every
+  machine and must agree. Share nothing between the two except through the
+  world.
 
 Code: `Assets/OpenSkylines/Scripting/Plugin.cs`.
 
@@ -695,7 +979,10 @@ public sealed class HeavyTraffic : ITrustedPlugin
   offices decide whether it applies) and `AddSystem`. Unity does not scan
   late-loaded assemblies for systems, so add them this way. Events: see
   "Plugin events"; Lua queries can be added with `ScriptQueries.Register`
-  under the package's id as prefix.
+  (and commands with `ScriptCommands.Register`) under the package's id as
+  prefix; the game's own cannot be replaced, and what a plugin added while
+  it loaded is removed when it unloads (#587). A project to start from:
+  `Tools/modding/csharp-plugin-template`.
 - **Same rules as the game's own code.** Deterministic (no wall clock, no
   unseeded randomness, no iteration order of hash sets deciding results),
   state that matters kept in the world and saved, the world changed through
@@ -759,8 +1046,8 @@ error, so a typo is caught. The events, and their fields:
 | `building_finished` | `id` (the building's persistent id), `zone` (zone id, empty for none), `floors`, `homes`, `jobs`, `x`, `z` |
 | `election_held` | `day`, `electors`, `turnout`, `mayor_party` (id), `mayor_party_name`, `player_won` |
 | `proposal_enacted`, `proposal_settled` | `id`, `kind`, `cost` (cents), `stage` (`rejected`, `withdrawn`...), `sponsor_party`; `x`, `z` when it has a place |
-| `news` | `id`, `kind` (`election`, `scandal`, `protest`...), `headline` (the English template, `{0}` unfilled), `text` (display), `party`, `sentiment` (-10 000 to 10 000), `importance` (0 to 3); `x`, `z`, `radius` when local |
-| `notification` | `area`, `importance` (`info`, `notable`, `warning`, `critical`), `source`, `title`, `body` (display); `x`, `z` when it has a place |
+| `news` | `id`, `kind` (`election`, `scandal`, `protest`...), `headline` (the English template, `{0}` unfilled), `args` and `arg1`, `arg2`... (its values: strings, numbers, booleans), `party`, `sentiment` (-10 000 to 10 000), `importance` (0 to 3); `x`, `z`, `radius` when local |
+| `notification` | `area`, `importance` (`info`, `notable`, `warning`, `critical`), `source`, `message` (the title's English template, `{0}` unfilled; empty when it was posted as plain text), `args` and `arg1`, `arg2`... (its values); `x`, `z` when it has a place. No title or body: they are in the player's language (#513) |
 | `economy_month` | `year`, `month` (the month just closed), `firms`, `employed`, `in_commuters`, `vacancies`, `seekers`, `imports` and `balance` (cents) |
 
 - **When.** Systems publish to the bus (`PluginEvents`, in
@@ -777,15 +1064,24 @@ error, so a typo is caught. The events, and their fields:
   the display texts is counted from saved simulation state, and events come
   in a fixed order (finished buildings by persistent id), so a city played
   on and the same city loaded from a save, or replayed from its command log,
-  hear the same events. **Decide only from the deterministic fields**: the
-  display texts (`news.text`, `notification.title` and `body`) are in the
-  player's language, so a plugin that branches on them would act
-  differently for players in other languages. Use `news.kind`,
-  `news.headline` and `notification.source` instead. The rule about keeping
+  hear the same events. **No display text**: a story's text and a
+  notification's title and body are in the player's language, so a plugin
+  that branched on them would act differently for players in other
+  languages; events carry instead the English template (`news.headline`,
+  `notification.message`) and its values (`arg1`...), the same everywhere
+  (#513). The timeline keeps each entry's message id and values, saved with
+  it (`Notification.MessageId`); code that posts from the simulation should
+  post its title as a `LocalText` (`NotificationFeed.Post(..., new
+  LocalText("Template {0}", value), ...)`), which is shown translated as
+  `Translations.T` would show it. Titles still posted as plain text have an
+  empty `message`. The rule about keeping
   no state of your own (above) holds for handlers too; `math.random` gives
   the same numbers to every call within one tick.
 - **Bounded.** A tick hands out at most 512 events (`PluginEvents.MaxPerTick`);
-  the rest are dropped. Each handler call has the usual instruction budget.
+  the rest are dropped. Each handler call has the usual instruction budget,
+  and all of a plugin's handlers and hooks share its allowance per tick;
+  handlers stopped three times in a row are turned off (see "Budgets" and
+  "Allowances" above).
   The bus stays closed, costing nothing, while no plugin has a handler.
 - **Errors** are treated as a calendar hook's: logged, posted to the
   timeline once per message, and the plugin keeps its handlers. The
@@ -883,9 +1179,25 @@ The lines `draw` may return, at most 200 (texts are cut at 1000 characters):
   panel, are logged once and are listed next to the package on the Content
   page; the panel tries again at its next refresh.
 
-Not done yet: inputs that keep a value in the panel (text fields, sliders,
-toggles: a panel has no state of its own, so they need a place in the world
-to keep it), charts, panels outside the city (main menu), placing a panel
+**Inputs** (plugin API level 2, #587): three more kinds of line keep a value
+the player sets. The game keeps it, in the plugin's UI state on this
+machine only (never saved, never seen by its hooks), by the line's `id`:
+
+```lua
+{ type = "toggle", id = "only_mine", label = "Only my districts", value = false },
+{ type = "slider", id = "radius", label = "Radius", min = 50, max = 2000, step = 50, value = 500 },
+{ type = "input", id = "name", label = "Name", value = "", max_length = 40,
+  on_change = function(value, inputs) end },   -- optional; may not issue commands
+```
+
+`value` is where it starts; a slider's value is kept inside `min`..`max`
+and on its `step`, an input's text is cut to `max_length` (at most 200) and
+loses control characters. `draw(inputs)` and a button's
+`on_click(inputs)` get the panel's inputs as a table, id to value, so a
+button acts on what the player chose: commands still come only from a
+button, as the player's own action. Input ids are unique within a panel.
+
+Not done yet: charts, panels outside the city (main menu), placing a panel
 elsewhere than the top right, and a keyboard key per panel.
 
 Code: `Scripting/PluginPanelContent.cs` (reading panels and lines,

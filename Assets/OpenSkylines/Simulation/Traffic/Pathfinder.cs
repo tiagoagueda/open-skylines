@@ -82,6 +82,9 @@ namespace OpenSkylines.Simulation.Traffic
         int m_Search;
         Func<Lane, bool> m_LaneOk;
 
+        /// <summary>The searching vehicle's cost factor by road class (<see cref="AgentProfile.RoadClassCost"/>), or null.</summary>
+        float[] m_ClassCost;
+
         /// <summary>The searching vehicle's class, for turns and lanes closed to some (<see cref="Turn.ClosedTo"/>, <see cref="Lane.ClosedTo"/>).</summary>
         VehicleClasses m_Class;
 
@@ -123,9 +126,40 @@ namespace OpenSkylines.Simulation.Traffic
         /// (<see cref="Turn.ClosedTo"/>, issue #161) and lanes they keep out of (<see cref="Lane.ClosedTo"/>,
         /// issue #166: never entered by a turn or a lane change); none for the mode's usual one (a lorry
         /// drives as a car: pass <see cref="VehicleClasses.Lorry"/>, <see cref="AgentProfile.ClassFor"/>).
+        /// <paramref name="classCost"/>, when given, makes a second on a road of each class count
+        /// that many (each at least 1; <see cref="AgentProfile.RoadClassCost"/>, coaches keeping to
+        /// motorways and main roads, issue #431); the route's <see cref="Route.Seconds"/> stay the real ones.
         /// </summary>
         public Route Find(TravelMode mode, float speed, int startLane, float startDist, int endLane, float endDist,
-            ICollection<int> bannedTurns = null, Func<Lane, bool> laneOk = null, VehicleClasses vehicle = VehicleClasses.None)
+            ICollection<int> bannedTurns = null, Func<Lane, bool> laneOk = null, VehicleClasses vehicle = VehicleClasses.None,
+            float[] classCost = null)
+        {
+            m_ClassCost = classCost;
+            try
+            {
+                Route found = FindRoute(mode, speed, startLane, startDist, endLane, endDist, bannedTurns, laneOk, vehicle);
+                if (found != null && classCost != null)
+                {
+                    // Chosen by the weighted costs; its seconds are the real ones.
+                    m_ClassCost = null;
+                    found.Seconds = DrySecondsAhead(mode, speed, found, 0, found.StartOffset, vehicle);
+                }
+
+                if (found != null)
+                {
+                    found.Seconds /= WeatherShareOf(mode); // in today's weather (#563); the way chosen is the same
+                }
+
+                return found;
+            }
+            finally
+            {
+                m_ClassCost = null;
+            }
+        }
+
+        Route FindRoute(TravelMode mode, float speed, int startLane, float startDist, int endLane, float endDist,
+            ICollection<int> bannedTurns, Func<Lane, bool> laneOk, VehicleClasses vehicle)
         {
             Lane start = m_Network.Lanes[startLane];
             Lane end = m_Network.Lanes[endLane];
@@ -141,6 +175,7 @@ namespace OpenSkylines.Simulation.Traffic
 
             m_LaneOk = laneOk;
             m_Class = TrafficNetwork.ClassOf(mode, vehicle);
+            m_Heavy = IsHeavy(m_Class);
 
             m_Search++;
             m_Open.Clear();
@@ -455,10 +490,22 @@ namespace OpenSkylines.Simulation.Traffic
 
         // Cyclists count a metre among cars as more than one on a cycle lane (BikeRules.MixedTrafficFactor), so their
         // routes take cycle lanes and quiet streets where the detour is modest. Only the cost: they ride at their own speed.
-        float LaneSpeed(Lane lane, float speed, TravelMode mode) =>
-            math.max(0.1f, math.min(speed, m_Network.WetLanes > 0 ? m_Network.SpeedLimitOf(lane.Id, mode) : lane.SpeedLimit)
+        float LaneSpeed(Lane lane, float speed, TravelMode mode) => LaneSpeed(lane, speed, mode, m_Heavy);
+
+        // Lorries, buses and coaches keep to the road class's lower limit for them (#563, as movement does).
+        float LaneSpeed(Lane lane, float speed, TravelMode mode, bool heavy) =>
+            math.max(0.1f, math.min(heavy && lane.HeavySpeedLimit > 0f ? math.min(speed, lane.HeavySpeedLimit) : speed,
+                    m_Network.WetLanes > 0 ? m_Network.SpeedLimitOf(lane.Id, mode) : lane.SpeedLimit)
                 * (Congestion != null && FeelsCongestion(mode) ? Congestion.CostShareOf(lane.Id) : 1f)
-                / (mode == TravelMode.Bike ? BikeRules.MixedTrafficFactor(lane.Kind == LaneKind.Bike, lane.SpeedLimit) : 1f));
+                / (mode == TravelMode.Bike ? BikeRules.MixedTrafficFactor(lane.Kind == LaneKind.Bike, lane.SpeedLimit) : 1f)
+                / ClassFactor(lane));
+
+        /// <summary>The searching vehicle's factor for the lane's road class (issue #431): 1 without one, never below 1.</summary>
+        float ClassFactor(Lane lane)
+        {
+            int c = (int)lane.RoadClass;
+            return m_ClassCost == null || c < 0 || c >= m_ClassCost.Length ? 1f : math.max(1f, m_ClassCost[c]);
+        }
 
         /// <summary>Whether a mode's route costs follow the measured congestion: road vehicles (trams and trains run to signals, people walk).</summary>
         public static bool FeelsCongestion(TravelMode mode) => mode is TravelMode.Car or TravelMode.Bus or TravelMode.Bike;
@@ -469,9 +516,41 @@ namespace OpenSkylines.Simulation.Traffic
         /// which must be a lane, to the route's end. <paramref name="vehicle"/> is the vehicle's
         /// class, for the roads it may use for access only (<see cref="Lane.AccessOnlyFor"/>, issue #167).
         /// </summary>
-        public float SecondsAhead(TravelMode mode, float speed, Route route, int from, float travelled, VehicleClasses vehicle = VehicleClasses.None)
+        public float SecondsAhead(TravelMode mode, float speed, Route route, int from, float travelled, VehicleClasses vehicle = VehicleClasses.None) =>
+            DrySecondsAhead(mode, speed, route, from, travelled, vehicle) / WeatherShareOf(mode);
+
+        /// <summary>
+        /// The weather's share of free speed the city-wide weather leaves a mode, as movement has it
+        /// (#563: all of it for cars, buses and bikes, half the loss for people on foot, none for trams
+        /// and trains): route estimates divide their seconds by it. It scales every way alike, so
+        /// which route is quickest does not change, nor do the cached cells of the route layer.
+        /// </summary>
+        public float WeatherShareOf(TravelMode mode) => mode switch
+        {
+            TravelMode.Car or TravelMode.Bus or TravelMode.Bike => WeatherSpeedFactor,
+            TravelMode.Walk => 1f - 0.5f * (1f - WeatherSpeedFactor),
+            _ => 1f,
+        };
+
+        /// <summary>The city-wide weather's speed factor (1 on dry roads), set by the traffic with its own (<c>TrafficSim.SetWeather</c>).</summary>
+        public float WeatherSpeedFactor
+        {
+            get => m_WeatherSpeedFactor;
+            set => m_WeatherSpeedFactor = math.clamp(value, 0.3f, 1f);
+        }
+
+        float m_WeatherSpeedFactor = 1f;
+
+        /// <summary>Whether a vehicle class keeps to heavy-vehicle limits: lorries, buses and coaches.</summary>
+        static bool IsHeavy(VehicleClasses c) => (c & (VehicleClasses.Lorry | VehicleClasses.Bus)) != 0;
+
+        /// <summary>The searching vehicle keeps to heavy-vehicle speed limits (<see cref="IsHeavy"/>).</summary>
+        bool m_Heavy;
+
+        float DrySecondsAhead(TravelMode mode, float speed, Route route, int from, float travelled, VehicleClasses vehicle)
         {
             VehicleClasses c = TrafficNetwork.ClassOf(mode, vehicle);
+            bool heavy = IsHeavy(c);
             int previousLane = -1;
             bool walking = mode == TravelMode.Walk;
             float seconds = 0f;
@@ -495,7 +574,7 @@ namespace OpenSkylines.Simulation.Traffic
                 previousLane = trav;
                 float start = i == from ? travelled : 0f;
                 float end = i == steps.Count - 1 ? route.EndOffset : lane.Length;
-                seconds += math.max(0f, end - start) / LaneSpeed(lane, speed, mode);
+                seconds += math.max(0f, end - start) / LaneSpeed(lane, speed, mode, heavy);
             }
 
             return seconds;

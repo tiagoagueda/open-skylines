@@ -629,7 +629,8 @@ namespace OpenSkylines.Simulation.People
                 // household's commute below is agent-level and counts it once.
                 int weight = TripSampling.WeightOf(o.Weight, exchange.ValueRO.SampleEvery);
                 TripSampling.Count(ref exchange.ValueRW.CompletedToday, ref exchange.ValueRW.TravelSecondsToday, o.TravelSeconds, weight);
-                bool commute = o.Purpose == TripPurpose.Work || o.Purpose == TripPurpose.School;
+                // A part split off a trip (TripSampling.SplitOff, issue #541) is not the person's commute a second time.
+                bool commute = (o.Purpose == TripPurpose.Work || o.Purpose == TripPurpose.School) && !TripSampling.IsSplitOff(o.TripId);
                 if (!commute || !households.TryGetComponent(o.Household, out Household h) || h.Id != o.HouseholdId)
                 {
                     continue;

@@ -111,15 +111,17 @@ return {
   },
 
   industries = {
-    -- Farming, fishing, forestry and extraction.
-    { id = "arable_farm", name = "Arable farm", land_use = "agricultural", floor_area_per_worker = 1500,
+    -- Farming, fishing, forestry and extraction. A farm's floor area per worker is its
+    -- buildings' (barns, sheds, glasshouses), not its fields: farmland allows 5 % of a
+    -- plot as floor, at most 1 000 m2 (issue #432).
+    { id = "arable_farm", name = "Arable farm", land_use = "agricultural", floor_area_per_worker = 300,
       skills = { basic = 0.55, skilled = 0.4, professional = 0.05 },
       inputs = { fuel = 0.03, chemicals = 0.05, machinery = 0.002 }, outputs = { grain = 1.0 }, workers = { min = 1, max = 40, start = 2 } },
-    { id = "livestock_farm", name = "Livestock farm", land_use = "agricultural", pollution = 1, floor_area_per_worker = 1200,
+    { id = "livestock_farm", name = "Livestock farm", land_use = "agricultural", pollution = 1, floor_area_per_worker = 250,
       skills = { basic = 0.6, skilled = 0.35, professional = 0.05 },
       inputs = { grain = 0.6, fuel = 0.01, medicines = 0.0002 }, outputs = { livestock = 0.05, milk = 0.4 }, workers = { min = 1, max = 60, start = 3 },
       hours = { open = 6, close = 20, days = "daily" } },
-    { id = "market_garden", name = "Market garden", land_use = "agricultural", floor_area_per_worker = 800,
+    { id = "market_garden", name = "Market garden", land_use = "agricultural", floor_area_per_worker = 200,
       skills = { basic = 0.75, skilled = 0.25 },
       inputs = { fuel = 0.01, chemicals = 0.03 }, outputs = { fruit_vegetables = 0.2 }, workers = { min = 1, max = 80, start = 3 } },
     -- A fishing fleet works from industrial premises at the water's edge (or by a
@@ -131,7 +133,7 @@ return {
       hours = { open = 4, close = 16, days = "mon-sat" } },
     -- Forestry works from a yard on rural (agricultural) premises and fells the
     -- mature woods within 2.5 km of it, replanting them (issue #311).
-    { id = "forestry", name = "Forestry", resource = "forest", land_use = "agricultural", floor_area_per_worker = 300,
+    { id = "forestry", name = "Forestry", resource = "forest", land_use = "agricultural", floor_area_per_worker = 200,
       skills = { basic = 0.5, skilled = 0.5 },
       inputs = { fuel = 0.03, machinery = 0.002 }, outputs = { logs = 3 }, workers = { min = 1, max = 60, start = 3 } },
     { id = "quarry", name = "Quarry", resource = "aggregates", land_use = "industrial", pollution = 2, floor_area_per_worker = 1000,
@@ -174,11 +176,11 @@ return {
       inputs = { aggregates = 8, clay = 3, natural_gas = 4, fuel = 0.03 }, outputs = { building_materials = 5 }, workers = { min = 5, max = 300, start = 8 } },
     { id = "steel_mill", name = "Steel mill", land_use = "industrial", pollution = 3, floor_area_per_worker = 250,
       skills = { basic = 0.3, skilled = 0.5, professional = 0.17, expert = 0.03 },
-      inputs = { metal_ore = 2, natural_gas = 10, chemicals = 0.05, business_services = 0.1 }, outputs = { metals = 1.0 }, workers = { min = 30, max = 3000, start = 40 },
+      inputs = { metal_ore = 2, natural_gas = 10, chemicals = 0.05, business_services = 0.1 }, outputs = { metals = 1.0 }, workers = { min = 30, max = 3000, start = 36 },
       hours = { open = 0, close = 24 } },
     { id = "refinery", name = "Refinery", land_use = "industrial", pollution = 3, floor_area_per_worker = 500,
       skills = { basic = 0.15, skilled = 0.5, professional = 0.3, expert = 0.05 },
-      inputs = { crude_oil = 2.2, chemicals = 0.01, business_services = 0.2 }, outputs = { fuel = 2 }, workers = { min = 50, max = 2000, start = 60 },
+      inputs = { crude_oil = 2.2, chemicals = 0.01, business_services = 0.2 }, outputs = { fuel = 2 }, workers = { min = 12, max = 2000, start = 18 },
       hours = { open = 0, close = 24 } },
     { id = "chemical_plant", name = "Chemical plant", land_use = "industrial", pollution = 3, floor_area_per_worker = 200,
       skills = { basic = 0.2, skilled = 0.45, professional = 0.3, expert = 0.05 },
@@ -198,7 +200,7 @@ return {
     { id = "car_plant", name = "Car plant", land_use = "industrial", pollution = 2, floor_area_per_worker = 120,
       skills = { basic = 0.3, skilled = 0.45, professional = 0.2, expert = 0.05 },
       inputs = { machinery = 0.1, metals = 0.08, chemicals = 0.03, electronics = 0.008, textiles = 0.002, business_services = 1 },
-      outputs = { vehicles = 0.08 }, workers = { min = 100, max = 10000, start = 150 } },
+      outputs = { vehicles = 0.08 }, workers = { min = 50, max = 10000, start = 80 } },
     { id = "furniture_workshop", name = "Furniture workshop", land_use = "industrial", pollution = 1, floor_area_per_worker = 80,
       skills = { basic = 0.4, skilled = 0.5, professional = 0.1 },
       inputs = { lumber = 0.15, textiles = 0.005, chemicals = 0.01, metals = 0.005 }, outputs = { furniture = 0.05 }, workers = { min = 2, max = 500, start = 4 } },

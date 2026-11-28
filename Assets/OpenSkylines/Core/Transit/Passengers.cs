@@ -252,21 +252,39 @@ namespace OpenSkylines.Core.Transit
     /// </summary>
     public static class DwellModel
     {
-        public static float Seconds(TransitVehicleType type, int alighting, int boarding, int loadBefore)
+        /// <summary>Level boarding (issue #421): each person on or off takes this share of the time, and the doors open this much sooner (no kneeling, no ramp).</summary>
+        public const float LevelBoardingFactor = 0.8f;
+        public const float LevelDoorSavingSeconds = 1.5f;
+
+        /// <summary>Tickets checked off the bus (issue #421): each person boards in this share of the time, at every door.</summary>
+        public const float OffBoardFareFactor = 0.75f;
+
+        public static float Seconds(TransitVehicleType type, int alighting, int boarding, int loadBefore) => Seconds(type, alighting, boarding, loadBefore, default);
+
+        /// <summary>
+        /// The dwell at a stop with <paramref name="stop"/>'s boarding: at a bus rapid
+        /// transit station (level platforms, tickets checked at its gates, #421) people
+        /// get on through every door and quicker (TCRP Report 165, chapter 6: off-board
+        /// payment and level boarding take a quarter and a fifth off each boarding).
+        /// </summary>
+        public static float Seconds(TransitVehicleType type, int alighting, int boarding, int loadBefore, in StopBoarding stop)
         {
+            float door = stop.LevelBoarding ? Math.Max(2f, type.DoorSeconds - LevelDoorSavingSeconds) : type.DoorSeconds;
             if (alighting <= 0 && boarding <= 0)
             {
-                return type.DoorSeconds;
+                return door;
             }
 
-            float board = boarding * type.BoardSeconds / type.BoardingChannels;
+            float level = stop.LevelBoarding ? LevelBoardingFactor : 1f;
+            int channels = stop.OffBoardFares ? Math.Max(1, type.DoorChannels) : type.BoardingChannels;
+            float board = boarding * type.BoardSeconds * level * (stop.OffBoardFares ? OffBoardFareFactor : 1f) / channels;
             if (loadBefore > type.ComfortCapacity)
             {
                 board *= 1.5f;
             }
 
-            float alight = alighting * type.AlightSeconds / Math.Max(1, type.DoorChannels);
-            return type.DoorSeconds + Math.Max(board, alight);
+            float alight = alighting * type.AlightSeconds * level / Math.Max(1, type.DoorChannels);
+            return door + Math.Max(board, alight);
         }
 
         /// <summary>Dwell a timetable allows per stop for an ordinary call (a few people on and off), seconds.</summary>
@@ -282,7 +300,7 @@ namespace OpenSkylines.Core.Transit
     public static class Boarding
     {
         public static StopCall Serve(TransitVehicleType type, VehicleLoad load, StopQueues queues, int line, int roundIndex, ulong tick,
-            List<Rider> alightedOut, List<Rider> boardedOut = null)
+            List<Rider> alightedOut, List<Rider> boardedOut = null, StopBoarding stop = default)
         {
             var call = new StopCall();
             int before = load.Passengers;
@@ -323,8 +341,23 @@ namespace OpenSkylines.Core.Transit
             }
 
             call.Load = onBoard;
-            call.DwellSeconds = DwellModel.Seconds(type, call.Alighted, call.Boarded, before);
+            call.DwellSeconds = DwellModel.Seconds(type, call.Alighted, call.Boarded, before, stop);
             return call;
         }
+    }
+
+    /// <summary>How people board at a stop (issue #421): from a level platform, and with tickets checked off the vehicle (a bus rapid transit station). The default is a kerbside stop.</summary>
+    public readonly struct StopBoarding
+    {
+        public readonly bool LevelBoarding;
+        public readonly bool OffBoardFares;
+
+        public StopBoarding(bool levelBoarding, bool offBoardFares)
+        {
+            LevelBoarding = levelBoarding;
+            OffBoardFares = offBoardFares;
+        }
+
+        public bool Any => LevelBoarding || OffBoardFares;
     }
 }

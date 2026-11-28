@@ -199,6 +199,12 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Its pumps have power (and someone to run them).</summary>
         public bool Powered;
+
+        /// <summary>How it is kept dry (issue #572): the player's choice for a mall, <see cref="GroundMitigation.Auto"/> otherwise.</summary>
+        public GroundMitigation Mitigation;
+
+        /// <summary>The city's own works (a mall, a tunnel, a gallery): the city pays their repairs. A building's owner bears its own damage.</summary>
+        public bool CityPays;
     }
 
     /// <summary>Something worth telling the player (<see cref="GroundwaterWorks.Events"/>).</summary>
@@ -208,12 +214,26 @@ namespace OpenSkylines.Core.Utilities
         public readonly float X, Z;
         public readonly ulong Key;
 
+        /// <summary>For <see cref="WorksEventKind.WorksDamaged"/>: the damage class reached, and the one it had before.</summary>
+        public readonly SettlementClass Class, Before;
+
+        /// <summary>What the city pays to repair it, cents (its own works; 0 for a building, whose owner bears it).</summary>
+        public readonly long RepairCents;
+
         public WorksEvent(WorksEventKind kind, float x, float z, ulong key)
+            : this(kind, x, z, key, SettlementClass.None, SettlementClass.None, 0)
+        {
+        }
+
+        public WorksEvent(WorksEventKind kind, float x, float z, ulong key, SettlementClass reached, SettlementClass before, long repairCents)
         {
             Kind = kind;
             X = x;
             Z = z;
             Key = key;
+            Class = reached;
+            Before = before;
+            RepairCents = repairCents;
         }
     }
 
@@ -227,6 +247,16 @@ namespace OpenSkylines.Core.Utilities
         Dried,
         /// <summary>The ground under a place sank past a damage class (<see cref="SettlementClass.Slight"/> or worse).</summary>
         SettlementDamage,
+
+        /// <summary>
+        /// A work or building was damaged by settlement, all of it sinking or
+        /// one side more than the other (issue #572): <see cref="WorksEvent.Class"/>
+        /// is the class it reached, with the city's repair bill for its own works.
+        /// </summary>
+        WorksDamaged,
+
+        /// <summary>A flooded work of the city's was pumped dry and cleaned up: <see cref="WorksEvent.RepairCents"/> is the bill.</summary>
+        FloodRepaired,
     }
 
     /// <summary>
@@ -296,6 +326,53 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Settlement below this is not stored, micrometres (1 mm).</summary>
         public const long StoreUm = 1_000;
 
+        /// <summary>
+        /// Repairing settlement damage to the city's works, cents per m² of
+        /// plan, by the class reached (issue #572): slight (sealing cracks)
+        /// €20, moderate (rebuilding joints, relaying floors, pipes) €80,
+        /// severe (underpinning, rebuilding) €250. Paid once per class.
+        /// </summary>
+        public static long RepairCentsPerM2(SettlementClass c) => c switch
+        {
+            SettlementClass.Slight => 2_000,
+            SettlementClass.Moderate => 8_000,
+            SettlementClass.Severe => 25_000,
+            _ => 0,
+        };
+
+        /// <summary>Pumping out, cleaning and repairing a flooded work of the city's once it is dry, cents per m² of plan (€60).</summary>
+        public const long FloodRepairCentsPerM2 = 6_000;
+
+        /// <summary>
+        /// The damage class of differential settlement: one side of a work
+        /// sinking <paramref name="differenceUm"/> more than the other over
+        /// <paramref name="spanM"/>. Angular distortion of 1/500 cracks walls
+        /// (slight), 1/300 moderate, 1/150 is structural (severe).
+        /// </summary>
+        public static SettlementClass DifferentialClassOf(long differenceUm, float spanM)
+        {
+            if (differenceUm <= 0)
+            {
+                return SettlementClass.None;
+            }
+
+            // difference / span in micro-radians: mm/m × 1000.
+            long distortion = differenceUm / Math.Max(1L, (long)Math.Round(spanM));
+            return distortion * 150 >= 1_000_000 ? SettlementClass.Severe
+                : distortion * 300 >= 1_000_000 ? SettlementClass.Moderate
+                : distortion * 500 >= 1_000_000 ? SettlementClass.Slight
+                : SettlementClass.None;
+        }
+
+        /// <summary>The worse of the total settlement's class (from slight up) and the differential's.</summary>
+        public static SettlementClass DamageClassOf(long maxSettlementUm, long minSettlementUm, float spanM)
+        {
+            SettlementClass total = ClassOf(maxSettlementUm);
+            if (total < SettlementClass.Slight) total = SettlementClass.None;
+            SettlementClass differential = DifferentialClassOf(maxSettlementUm - minSettlementUm, spanM);
+            return total > differential ? total : differential;
+        }
+
         sealed class Cell
         {
             public long MaxDrawdownMm;
@@ -318,6 +395,9 @@ namespace OpenSkylines.Core.Utilities
         readonly SortedDictionary<ulong, Site> m_Sites = new SortedDictionary<ulong, Site>();
         readonly Dictionary<int, (long um, long seconds)> m_Soft = new Dictionary<int, (long, long)>();
         readonly List<WorksEvent> m_Events = new List<WorksEvent>();
+
+        /// <summary>The worst settlement damage each work or building has been assessed at, by key (issue #572): bills and damage are given once per class.</summary>
+        readonly SortedDictionary<ulong, SettlementClass> m_Damage = new SortedDictionary<ulong, SettlementClass>();
 
         /// <summary>
         /// False until the first <see cref="Pump"/>: works already standing then
@@ -344,6 +424,12 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Water pumped out of the ground by all works in the last <see cref="Pump"/>, mL/s.</summary>
         public long PumpedMlPerS { get; private set; }
+
+        /// <summary>What the city owes for repairs to its own works from the last <see cref="Pump"/>, cents (settlement and flood damage).</summary>
+        public long RepairCents { get; private set; }
+
+        /// <summary>The worst settlement damage a work or building has been assessed at.</summary>
+        public SettlementClass DamageOf(ulong key) => m_Damage.TryGetValue(key, out SettlementClass c) ? c : SettlementClass.None;
 
         public GroundwaterWorks(GroundwaterField field)
         {
@@ -448,6 +534,7 @@ namespace OpenSkylines.Core.Utilities
         {
             m_Events.Clear();
             PumpedMlPerS = 0;
+            RepairCents = 0;
             if (field == null || geology == null)
             {
                 return;
@@ -543,7 +630,8 @@ namespace OpenSkylines.Core.Utilities
                 if (wet > 0)
                 {
                     int k = geology.ConductivityMmPerDay(w.X, w.Z, table / 1000f, w.BottomY);
-                    bool walled = w.Kind == UndergroundKind.Tunnel || NeedsCutOffWall(wet, k);
+                    // Bored tunnels are lined; other works as their mitigation says (issue #572).
+                    bool walled = w.Kind == UndergroundKind.Tunnel || GroundMitigations.Walled(w.Mitigation, wet, k);
                     long open = InflowMlPerS(wet, w.PerimeterM, k, walled);
                     if (site.DigSecondsLeft > 0)
                     {
@@ -556,7 +644,8 @@ namespace OpenSkylines.Core.Utilities
                     }
                     else
                     {
-                        long seep = open * SeepagePermille / 1000;
+                        // A tanked box lets nothing in once it is sealed (issue #572).
+                        long seep = GroundMitigations.Seeps(w.Mitigation) ? open * SeepagePermille / 1000 : 0;
                         if (site.HasPumps && w.Powered)
                         {
                             // Sump pumps take what seeps in and empty what stands.
@@ -593,6 +682,13 @@ namespace OpenSkylines.Core.Utilities
                 {
                     site.Flooded = false;
                     m_Events.Add(new WorksEvent(WorksEventKind.Dried, w.X, w.Z, kv.Key));
+                    if (w.CityPays)
+                    {
+                        // Dry again: the city pays to clean up and repair its own works (issue #572).
+                        long bill = Math.Max(1L, (long)Math.Round(w.AreaM2)) * FloodRepairCentsPerM2;
+                        RepairCents += bill;
+                        m_Events.Add(new WorksEvent(WorksEventKind.FloodRepaired, w.X, w.Z, kv.Key, SettlementClass.None, SettlementClass.None, bill));
+                    }
                 }
 
                 if (site.Flooded)
@@ -601,13 +697,84 @@ namespace OpenSkylines.Core.Utilities
                 }
             }
 
+            Assess(field, ordered);
             Revision++;
 
             void Pumped(List<GroundwaterFlux> into, in WorksSite w, long mlPerS)
             {
                 if (mlPerS <= 0) return;
                 PumpedMlPerS += mlPerS;
-                into?.Add(new GroundwaterFlux(w.X, w.Z, mlPerS));
+                // Recharge wells put most of it back around the dig (issue #572): only the rest is drawn from the ground.
+                long net = mlPerS * GroundMitigations.NetDrawPermille(w.Mitigation) / 1000;
+                if (net > 0) into?.Add(new GroundwaterFlux(w.X, w.Z, net));
+            }
+        }
+
+        /// <summary>
+        /// Damage to works and buildings on sunken ground (issue #572): each
+        /// site's footprint is read at its centre and four corners; the worst
+        /// of all of it sinking (<see cref="ClassOf"/>, from slight up) and one
+        /// side sinking more than the other (<see cref="DifferentialClassOf"/>)
+        /// is its damage. A site reaching a worse class than it had gets an
+        /// event; the city's own works a repair bill for the difference.
+        /// Sites that are gone are forgotten.
+        /// </summary>
+        void Assess(GroundwaterField field, SortedDictionary<ulong, WorksSite> sites)
+        {
+            if (m_Damage.Count > 0)
+            {
+                List<ulong> gone = null;
+                foreach (ulong key in m_Damage.Keys)
+                {
+                    if (!sites.ContainsKey(key)) (gone ??= new List<ulong>()).Add(key);
+                }
+
+                if (gone != null)
+                {
+                    foreach (ulong key in gone) m_Damage.Remove(key);
+                }
+            }
+
+            if (m_Cells.Count == 0)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<ulong, WorksSite> kv in sites)
+            {
+                WorksSite w = kv.Value;
+                float half = (float)Math.Sqrt(Math.Max(1f, w.AreaM2)) * 0.5f;
+                long max = long.MinValue, min = long.MaxValue;
+                for (int p = 0; p < 5; p++)
+                {
+                    float x = w.X + (p == 0 ? 0f : (p & 1) == 1 ? -half : half);
+                    float z = w.Z + (p == 0 ? 0f : p <= 2 ? -half : half);
+                    long s = SettlementUm(field.CellOf(x, z));
+                    max = Math.Max(max, s);
+                    min = Math.Min(min, s);
+                }
+
+                if (max <= 0)
+                {
+                    continue;
+                }
+
+                SettlementClass reached = DamageClassOf(max, min, half * 2f);
+                SettlementClass before = DamageOf(kv.Key);
+                if (reached <= before)
+                {
+                    continue;
+                }
+
+                m_Damage[kv.Key] = reached;
+                long bill = 0;
+                if (w.CityPays)
+                {
+                    bill = Math.Max(1L, (long)Math.Round(w.AreaM2)) * (RepairCentsPerM2(reached) - RepairCentsPerM2(before));
+                    RepairCents += bill;
+                }
+
+                m_Events.Add(new WorksEvent(WorksEventKind.WorksDamaged, w.X, w.Z, kv.Key, reached, before, bill));
             }
         }
 
@@ -694,8 +861,10 @@ namespace OpenSkylines.Core.Utilities
             m_Sites.Clear();
             m_Soft.Clear();
             m_Events.Clear();
+            m_Damage.Clear();
             m_Started = false;
             PumpedMlPerS = 0;
+            RepairCents = 0;
             Bind(field);
             Revision++;
         }
@@ -731,14 +900,28 @@ namespace OpenSkylines.Core.Utilities
                 w.Write(s.X);
                 w.Write(s.Z);
             }
+
+            // Layout 2 (issue #572): the damage each work and building has been assessed at.
+            w.Write(m_Damage.Count);
+            foreach (KeyValuePair<ulong, SettlementClass> kv in m_Damage)
+            {
+                w.Write(kv.Key);
+                w.Write((byte)kv.Value);
+            }
         }
+
+        /// <summary>The layout <see cref="Write"/> writes: 1 without the damage assessed (issue #572), 2 with it.</summary>
+        public const int Layout = 2;
 
         /// <summary>
         /// Reads what <see cref="Write"/> wrote onto the grid of
         /// <paramref name="field"/>. False (the sunken cells are dropped; the
         /// works are kept) when it was saved for another grid; read to its end either way.
         /// </summary>
-        public bool Read(System.IO.BinaryReader r, GroundwaterField field)
+        public bool Read(System.IO.BinaryReader r, GroundwaterField field) => Read(r, field, Layout);
+
+        /// <summary>Like <see cref="Read(System.IO.BinaryReader, GroundwaterField)"/>, for a save of <paramref name="layout"/> (<see cref="Layout"/>).</summary>
+        public bool Read(System.IO.BinaryReader r, GroundwaterField field, int layout)
         {
             Reset(field);
             int width = r.ReadInt32();
@@ -779,6 +962,22 @@ namespace OpenSkylines.Core.Utilities
                     Z = r.ReadSingle(),
                 };
                 m_Sites[key] = s;
+            }
+
+            if (layout >= 2)
+            {
+                int damaged = r.ReadInt32();
+                if (damaged < 0 || damaged > 10_000_000)
+                {
+                    throw new System.IO.InvalidDataException($"{damaged} damaged works is not a count.");
+                }
+
+                for (int i = 0; i < damaged; i++)
+                {
+                    ulong key = r.ReadUInt64();
+                    byte c = r.ReadByte();
+                    m_Damage[key] = c <= (byte)SettlementClass.Severe ? (SettlementClass)c : SettlementClass.Severe;
+                }
             }
 
             Revision++;

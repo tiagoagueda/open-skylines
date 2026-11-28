@@ -50,6 +50,9 @@ namespace OpenSkylines.Core.Terrain.Import
         public DamType? Type;
 
         public MapDamPurposes Purposes;
+
+        /// <summary>The electricity its plant makes, from <c>plant:output:electricity</c> (or a generator's), megawatts; NaN untagged (#582).</summary>
+        public float PowerMW = float.NaN;
     }
 
     /// <summary>Still water mapped in OpenStreetMap that a dam can hold back (issue #400).</summary>
@@ -102,6 +105,85 @@ namespace OpenSkylines.Core.Terrain.Import
         }
     }
 
+    /// <summary>A real map's dam in words (issue #582): its name and the parts its OpenStreetMap tags give it, for its info panel. Translated.</summary>
+    public static class MapDamReadout
+    {
+        /// <summary>The parts a dam's purposes stand for, in a fixed order: powerhouse, drinking water intake tower, irrigation outlet, flood control.</summary>
+        public static List<string> Parts(MapDamPurposes purposes)
+        {
+            var parts = new List<string>();
+            if ((purposes & MapDamPurposes.Power) != 0) parts.Add(Translations.Mark("a powerhouse"));
+            if ((purposes & MapDamPurposes.Drinking) != 0) parts.Add(Translations.Mark("a drinking water intake tower"));
+            if ((purposes & MapDamPurposes.Irrigation) != 0) parts.Add(Translations.Mark("an irrigation outlet"));
+            if ((purposes & MapDamPurposes.FloodControl) != 0) parts.Add(Translations.Mark("flood control"));
+            return parts;
+        }
+
+        /// <summary>The working plant of a powerhouse and of a drinking water intake tower (issue #582): ids in the utility catalogue.</summary>
+        public const string PowerhouseType = "power.large_hydro", IntakeTowerType = "water.reservoir_intake";
+
+        /// <summary>How far below the wall a powerhouse stands, and above it in the lake an intake tower, metres (both within reach of the dam's links).</summary>
+        public const float PowerhouseOffsetM = 60f, IntakeOffsetM = 60f;
+
+        /// <summary>
+        /// Where a real dam's working parts go (issue #582): for power, a hydro power station at the foot of the
+        /// wall downstream (linked to the dam by the hydro model, within its reach); for drinking water, an intake
+        /// tower in the reservoir upstream of the wall. Facing along the river. In a fixed order.
+        /// </summary>
+        public static List<(string type, float x, float z, float yaw)> PartSites(Dam dam, MapDamPurposes purposes, float powerMW = float.NaN)
+        {
+            var sites = new List<(string, float, float, float)>();
+            if (dam == null) return sites;
+            float yaw = (float)Math.Atan2(dam.UpX, dam.UpZ);
+            if ((purposes & MapDamPurposes.Power) != 0)
+            {
+                sites.Add((PowerhouseFor(powerMW), dam.BedX - dam.UpX * PowerhouseOffsetM, dam.BedZ - dam.UpZ * PowerhouseOffsetM, yaw));
+            }
+
+            if ((purposes & MapDamPurposes.Drinking) != 0)
+            {
+                sites.Add((IntakeTowerType, dam.BedX + dam.UpX * IntakeOffsetM, dam.BedZ + dam.UpZ * IntakeOffsetM, yaw));
+            }
+
+            return sites;
+        }
+
+        /// <summary>
+        /// The hydro power station type for a mapped output (#582): the catalogue's hydro plant (not storage) whose
+        /// capacity is nearest on a ratio scale (5 MW is nearer 2 than 40); <see cref="PowerhouseType"/> (40 MW) when
+        /// untagged or nothing fits.
+        /// </summary>
+        public static string PowerhouseFor(float powerMW)
+        {
+            if (float.IsNaN(powerMW) || !(powerMW > 0)) return PowerhouseType;
+            string best = PowerhouseType;
+            double bestDistance = double.MaxValue;
+            foreach (Utilities.FacilityType f in Utilities.UtilityCatalog.Facilities)
+            {
+                if (!Utilities.HydroPower.IsHydro(f) || Utilities.PowerStorage.IsStorage(f) || f.Capacity <= 0) continue;
+                double distance = Math.Abs(Math.Log(f.Capacity / 1e6 / powerMW));
+                if (distance < bestDistance || (distance == bestDistance && string.CompareOrdinal(f.Id, best) < 0))
+                {
+                    bestDistance = distance;
+                    best = f.Id;
+                }
+            }
+
+            return best;
+        }
+
+        public static string Describe(string name, MapDamPurposes purposes)
+        {
+            List<string> parts = Parts(purposes);
+            var words = new List<string>(parts.Count);
+            foreach (string p in parts) words.Add(Translations.T(p));
+            string who = string.IsNullOrEmpty(name) ? Translations.T("A dam of the real map") : name;
+            return words.Count == 0
+                ? Translations.T("{0}, from OpenStreetMap: mapped with no purpose, it only holds water.", who)
+                : Translations.T("{0}, from OpenStreetMap: mapped with {1}.", who, string.Join(", ", words));
+        }
+    }
+
     /// <summary>
     /// A real dam joined to the water it holds back (issue #400), as stored
     /// with an imported map (<see cref="OsmDams.FileName"/>): what the game
@@ -128,6 +210,9 @@ namespace OpenSkylines.Core.Terrain.Import
 
         /// <summary>The way the river flows at the wall: from the reservoir across it (unit vector).</summary>
         public float FlowX, FlowZ;
+
+        /// <summary>Its powerhouse's output as mapped, megawatts (the dam's tag, else the largest hydro plant mapped near it); NaN untagged. File version 2 (#582).</summary>
+        public float PowerMW = float.NaN;
     }
 
     /// <summary>
@@ -145,7 +230,8 @@ namespace OpenSkylines.Core.Terrain.Import
         public const string FileName = "dams.bin";
 
         const uint Magic = 0x4D44534Fu; // "OSDM"
-        const int FileVersion = 1;
+        /// <summary>2 (#582): each site's mapped powerhouse output, after its flow; version 1 files read as untagged.</summary>
+        const int FileVersion = 2;
 
         /// <summary>A dam joins water this close to its line, metres.</summary>
         public const float JoinM = 50f;
@@ -158,6 +244,40 @@ namespace OpenSkylines.Core.Terrain.Import
 
         /// <summary>Hydroelectric plants and generators mapped nearby: their centres.</summary>
         public readonly List<(float x, float z)> HydroPlants = new List<(float x, float z)>();
+
+        /// <summary>Each of <see cref="HydroPlants"/>' mapped output, megawatts (NaN untagged), in the same order (#582).</summary>
+        public readonly List<float> HydroPlantMW = new List<float>();
+
+        /// <summary>
+        /// An output tag in megawatts (<c>plant:output:electricity</c>): "40 MW", "1.2 GW", "500 kW", "3000000 W";
+        /// the first of several; NaN without a number and a unit ("yes").
+        /// </summary>
+        public static float ParsePowerMW(string text)
+        {
+            if (string.IsNullOrWhiteSpace(text)) return float.NaN;
+            string t = text.Split(';')[0].Trim().Replace(',', '.');
+            int k = 0;
+            while (k < t.Length && (char.IsDigit(t[k]) || t[k] == '.')) k++;
+            if (k == 0 || !double.TryParse(t.Substring(0, k), NumberStyles.Float, CultureInfo.InvariantCulture, out double value)) return float.NaN;
+            string unit = t.Substring(k).Trim().ToLowerInvariant();
+            double scale = unit switch
+            {
+                "w" => 1e-6,
+                "kw" => 1e-3,
+                "mw" => 1,
+                "gw" => 1e3,
+                _ => double.NaN,
+            };
+            double mw = value * scale;
+            return double.IsNaN(mw) || mw <= 0 || mw > 1e5 ? float.NaN : (float)mw;
+        }
+
+        /// <summary>The output a plant's or generator's tags give, megawatts, or NaN.</summary>
+        static float OutputMW(Dictionary<string, string> tags)
+        {
+            float mw = ParsePowerMW(Tag(tags, "plant:output:electricity"));
+            return float.IsNaN(mw) ? ParsePowerMW(Tag(tags, "generator:output:electricity")) : mw;
+        }
 
         // ------------------------------------------------------------------ reading
 
@@ -291,6 +411,28 @@ namespace OpenSkylines.Core.Terrain.Import
             return null;
         }
 
+        /// <summary>
+        /// Operating rules for a real dam by what its tags say it is for (issue #582): a dam only for flood
+        /// control keeps its flood space all year (<see cref="DamMode.FloodSpace"/>); a water supply reservoir
+        /// without turbines or flood duty saves its water (<see cref="DamMode.Conserve"/>); everything else
+        /// follows the rule curve. A dam with turbines and no drinking water puts power before irrigation when
+        /// water is short. Nothing tagged: the default rules.
+        /// </summary>
+        public static void ApplyPurposes(DamRules rules, MapDamPurposes purposes)
+        {
+            if (rules == null || purposes == MapDamPurposes.None) return;
+            bool power = (purposes & MapDamPurposes.Power) != 0, drinking = (purposes & MapDamPurposes.Drinking) != 0;
+            bool irrigation = (purposes & MapDamPurposes.Irrigation) != 0, flood = (purposes & MapDamPurposes.FloodControl) != 0;
+            if (flood && !power && !drinking && !irrigation) rules.Mode = DamMode.FloodSpace;
+            else if (drinking && !power && !flood) rules.Mode = DamMode.Conserve;
+            else rules.Mode = DamMode.Automatic;
+
+            if (power && !drinking)
+            {
+                rules.SetOrder(new[] { DamPurpose.MinimumFlow, DamPurpose.Power, DamPurpose.Irrigation, DamPurpose.Drinking });
+            }
+        }
+
         /// <summary>The purposes the tags give (on the dam or the reservoir).</summary>
         public static MapDamPurposes ParsePurposes(Dictionary<string, string> tags)
         {
@@ -335,6 +477,7 @@ namespace OpenSkylines.Core.Terrain.Import
         {
             if (!IsHydroPlant(tags) || double.IsNaN(p.lon) || double.IsNaN(p.lat)) return;
             HydroPlants.Add(Project(p, lat0, lon0));
+            HydroPlantMW.Add(OutputMW(tags));
         }
 
         void AddWay(long id, Dictionary<string, string> tags, List<(double lon, double lat)> nodes, double lat0, double lon0)
@@ -343,7 +486,7 @@ namespace OpenSkylines.Core.Terrain.Import
             bool closed = nodes.Count > 3 && nodes[0].Equals(nodes[nodes.Count - 1]);
             if (IsHydroPlant(tags))
             {
-                AddPlant(ProjectRing(nodes, lat0, lon0));
+                AddPlant(ProjectRing(nodes, lat0, lon0), OutputMW(tags));
                 return;
             }
 
@@ -355,6 +498,7 @@ namespace OpenSkylines.Core.Terrain.Import
                 {
                     Id = id, Kind = kind, Name = Tag(tags, "name"), Area = closed && kind != "dyke",
                     HeightM = ParseHeight(Tag(tags, "height")), Type = ParseType(tags), Purposes = ParsePurposes(tags),
+                    PowerMW = OutputMW(tags),
                 };
                 if (dam.Area) line = LongAxis(line);
                 SplitLine(line, out dam.Xs, out dam.Zs);
@@ -376,7 +520,7 @@ namespace OpenSkylines.Core.Terrain.Import
             {
                 var all = new List<float>();
                 foreach (List<(double lon, double lat)> m in members) all.AddRange(ProjectRing(m, lat0, lon0));
-                if (all.Count >= 2) AddPlant(all.ToArray());
+                if (all.Count >= 2) AddPlant(all.ToArray(), OutputMW(tags));
                 return;
             }
 
@@ -390,8 +534,9 @@ namespace OpenSkylines.Core.Terrain.Import
             if (r.Rings.Count > 0) Reservoirs.Add(r);
         }
 
-        void AddPlant(float[] points)
+        void AddPlant(float[] points, float mw = float.NaN)
         {
+            HydroPlantMW.Add(mw);
             double x = 0, z = 0;
             int n = points.Length / 2;
             for (int k = 0; k < n; k++)
@@ -562,16 +707,22 @@ namespace OpenSkylines.Core.Terrain.Import
 
                 MapDamPurposes purposes = dam.Purposes | best.Purposes;
                 (float mx, float mz) = Middle(dam.Xs, dam.Zs);
-                foreach ((float x, float z) in HydroPlants)
+                float powerMW = dam.PowerMW;
+                bool tagged = !float.IsNaN(powerMW);
+                for (int k = 0; k < HydroPlants.Count; k++)
                 {
-                    if (Sq(x - mx) + Sq(z - mz) <= Sq(PlantM)) purposes |= MapDamPurposes.Power;
+                    (float x, float z) = HydroPlants[k];
+                    if (Sq(x - mx) + Sq(z - mz) > Sq(PlantM)) continue;
+                    purposes |= MapDamPurposes.Power;
+                    float plant = k < HydroPlantMW.Count ? HydroPlantMW[k] : float.NaN;
+                    if (!tagged && !float.IsNaN(plant) && (float.IsNaN(powerMW) || plant > powerMW)) powerMW = plant;   // the largest plant near it
                 }
 
                 sites.Add(new MapDamSite
                 {
                     OsmId = dam.Id, Kind = dam.Kind, Name = dam.Name ?? best.Name, Xs = (float[])dam.Xs.Clone(), Zs = (float[])dam.Zs.Clone(),
                     ReservoirId = best.Id, FullLevel = best.Level, HeightM = dam.HeightM, Type = dam.Type, Purposes = purposes,
-                    FlowX = flowX, FlowZ = flowZ,
+                    FlowX = flowX, FlowZ = flowZ, PowerMW = powerMW,
                 });
             }
 
@@ -731,6 +882,7 @@ namespace OpenSkylines.Core.Terrain.Import
                 w.Write((byte)s.Purposes);
                 w.Write(s.FlowX);
                 w.Write(s.FlowZ);
+                w.Write(s.PowerMW);   // version 2
             }
         }
 
@@ -772,6 +924,7 @@ namespace OpenSkylines.Core.Terrain.Import
                 s.Purposes = (MapDamPurposes)r.ReadByte();
                 s.FlowX = r.ReadSingle();
                 s.FlowZ = r.ReadSingle();
+                if (version >= 2) s.PowerMW = r.ReadSingle();
                 sites.Add(s);
             }
 

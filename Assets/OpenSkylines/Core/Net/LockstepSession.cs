@@ -38,6 +38,7 @@ namespace OpenSkylines.Core.Net
         long m_Now;
         long m_LastPollMs = long.MinValue;
         bool m_IsServer;
+        bool m_ListenerClosed;
         ulong m_FirstTurnTick;
         byte[] m_Token = Array.Empty<byte>();
 
@@ -289,9 +290,10 @@ namespace OpenSkylines.Core.Net
             }
 
             m_LastPollMs = m_Now;
-            if (m_Listener != null)
+            if (m_Listener != null && !m_ListenerClosed)
             {
-                while (m_Listener.TryAccept(out INetConnection c))
+                // At most MaxUnidentifiedLinks strangers at once (#502); the rest wait in the listener.
+                while (UnidentifiedLinks() < MaxUnidentifiedLinks && m_Listener.TryAccept(out INetConnection c))
                 {
                     AddLink(c, LinkKind.Incoming);
                 }
@@ -332,6 +334,13 @@ namespace OpenSkylines.Core.Net
                 {
                     l.LastPingMs = m_Now;
                     l.Send(new PingMessage(NetMessageKind.Ping) { Sequence = ++l.PingSequence, TimeMs = m_Now });
+                }
+
+                // A stranger that never says Hello (or PeerHello) goes, keepalives or not (#502).
+                if (l.Kind == LinkKind.Incoming && l.WaitingPeerHello == null && m_Now - l.WaitingSinceMs > HelloWaitMs)
+                {
+                    CloseLink(l);
+                    continue;
                 }
 
                 if (m_Now - l.LastHeardMs > TimeoutFor(l))
@@ -512,6 +521,32 @@ namespace OpenSkylines.Core.Net
             }
         }
 
+        byte[] m_InfoPackages;
+
+        /// <summary>
+        /// What this machine tells a <see cref="NetMessageKind.Probe"/> (#587):
+        /// the game version, kind, players and the packages it runs
+        /// (<see cref="SessionPackages.FromDigest"/> of its own digest, worked out once).
+        /// </summary>
+        public SessionInfoMessage Info()
+        {
+            m_InfoPackages ??= SessionPackages.FromDigest(m_Me.ModSetDigest).ToBytes();
+            int players = 0;
+            foreach (NetPeerInfo p in Players)
+            {
+                if (p.Player >= 0 && p.Connected) players++;
+            }
+
+            return new SessionInfoMessage
+            {
+                GameVersion = m_Me.GameVersion ?? "",
+                SessionKind = Kind,
+                Players = players,
+                MaxPlayers = Settings.MaxPlayers,
+                Packages = m_InfoPackages,
+            };
+        }
+
         /// <summary>Sends lobby data (opaque) to everyone this machine is linked to; a star server passes clients' data on.</summary>
         public void SendLobby(byte[] data)
         {
@@ -632,8 +667,33 @@ namespace OpenSkylines.Core.Net
         public void Dispose()
         {
             Leave();
-            m_Listener?.Dispose();
+            StopListening();
         }
+
+        /// <summary>
+        /// Stops accepting connections and closes those not yet identified: a
+        /// star client talks only to its server (#494), so nobody may dial it.
+        /// </summary>
+        void StopListening()
+        {
+            if (m_ListenerClosed)
+            {
+                return;
+            }
+
+            m_ListenerClosed = true;
+            m_Listener?.Dispose();
+            foreach (Link l in m_Links)
+            {
+                if (l.Kind == LinkKind.Incoming)
+                {
+                    CloseLink(l);
+                }
+            }
+        }
+
+        /// <summary>Whether this machine listens for others (false on a star client once welcomed).</summary>
+        public bool IsListening => m_Listener != null && !m_ListenerClosed;
 
         // ---------------------------------------------------------------- links
 
@@ -673,6 +733,9 @@ namespace OpenSkylines.Core.Net
             public long WaitingSinceMs;
             public int ListenPort;
 
+            /// <summary>Star server: how much of this client's lobby bytes it still passes on (#498).</summary>
+            public NetRateBudget LobbyBudget;
+
             public bool Identified => Kind == LinkKind.Player;
 
             public void Send(NetMessage m)
@@ -692,11 +755,39 @@ namespace OpenSkylines.Core.Net
             public byte[] Token;
         }
 
+        /// <summary>Accepted connections that have not said who they are, at most (#502).</summary>
+        internal const int MaxUnidentifiedLinks = 8;
+
+        /// <summary>How long an accepted connection has to send Hello or PeerHello (#502).</summary>
+        internal const int HelloWaitMs = 5000;
+
+        /// <summary>Peers' hashes count from <see cref="HashLedger.KeepTurns"/> turns behind this machine's next turn to this many ahead (#497).</summary>
+        internal const int MaxHashTurnsAhead = 2048;
+
+        /// <summary>A star server passes on a client's lobby bytes up to this burst, refilled at <see cref="LobbyRelayBytesPerSecond"/> (#498); a client's requests are tens of bytes.</summary>
+        internal const int LobbyRelayBurstBytes = 64 * 1024;
+        internal const int LobbyRelayBytesPerSecond = 16 * 1024;
+
         Link AddLink(INetConnection c, LinkKind kind)
         {
-            var l = new Link { Conn = c, Kind = kind, LastHeardMs = m_Now, LastPingMs = m_Now };
+            // WaitingSinceMs: for an Incoming link, since when it waits for its Hello.
+            var l = new Link { Conn = c, Kind = kind, LastHeardMs = m_Now, LastPingMs = m_Now, WaitingSinceMs = m_Now };
             m_Links.Add(l);
             return l;
+        }
+
+        int UnidentifiedLinks()
+        {
+            int n = 0;
+            foreach (Link l in m_Links)
+            {
+                if (!l.Closed && l.Kind == LinkKind.Incoming)
+                {
+                    n++;
+                }
+            }
+
+            return n;
         }
 
         Link LinkOf(int player)
@@ -855,27 +946,53 @@ namespace OpenSkylines.Core.Net
 
                     return;
                 case NetMessageKind.Leave:
-                    l.LeaveHeard = true;
                     var leave = (LeaveMessage)m;
                     if (l == m_Contact && (Phase != SessionPhase.Active || Kind == SessionKind.Star) && !m_IsServer)
                     {
+                        l.LeaveHeard = true;
                         End(leave.Reason == NetLeaveReason.Dropped ? SessionEndReason.Dropped : (Kind == SessionKind.Star ? SessionEndReason.ServerLost : SessionEndReason.ConnectionFailed), leave.Text);
                         return;
                     }
 
-                    if (leave.Reason == NetLeaveReason.Dropped && Kind == SessionKind.Mesh)
+                    // Only a known peer speaks for the game: anyone else is just closed (#493).
+                    if (!l.Identified)
                     {
-                        // A peer applied our drop: we are out.
+                        CloseLink(l);
+                        return;
+                    }
+
+                    // A peer applied our drop: we are out, but only when our coordinator
+                    // says so (asked before this link counts as gone); from anyone else
+                    // it is that peer leaving.
+                    if (leave.Reason == NetLeaveReason.Dropped && Kind == SessionKind.Mesh && l.Player >= 0 && MeshCoordinator(LocalPlayer) == l.Player)
+                    {
+                        l.LeaveHeard = true;
                         End(SessionEndReason.Dropped, leave.Text);
                         return;
                     }
 
+                    l.LeaveHeard = true;
                     LoseLink(l, "left");
                     return;
             }
 
             if (l.Kind == LinkKind.Incoming)
             {
+                if (m_ListenerClosed || (Kind == SessionKind.Star && !m_IsServer && Phase != SessionPhase.Joining))
+                {
+                    // A star client serves nobody (#494).
+                    Refuse(l, NetRefusal.NotAccepting, "this machine is a client of a server game");
+                    return;
+                }
+
+                if (m.Kind == NetMessageKind.Probe)
+                {
+                    // Someone deciding whether to join (#587): what this game is and runs, then goodbye.
+                    l.Send(Info());
+                    CloseLink(l);
+                    return;
+                }
+
                 if (m.Kind == NetMessageKind.Hello)
                 {
                     OnHello(l, (HelloMessage)m);
@@ -898,11 +1015,22 @@ namespace OpenSkylines.Core.Net
                 return;
             }
 
+            if (Kind == SessionKind.Star && !m_IsServer && !l.IsServerLink)
+            {
+                // Lobby, hashes, everything: a star client hears only its server (#494).
+                throw new NetProtocolException("a server client talks only to the server");
+            }
+
             switch (m.Kind)
             {
                 case NetMessageKind.Hash:
                     var h = (HashMessage)m;
                     int from = l.Player;
+                    if (!HashLedger.InWindow(h.Turn, NextTurn, MaxHashTurnsAhead))
+                    {
+                        return; // a far turn: neither kept nor passed on (#497)
+                    }
+
                     if (m_IsServer)
                     {
                         // The issuer is whoever sent it; pass it on so everyone compares.
@@ -926,6 +1054,11 @@ namespace OpenSkylines.Core.Net
                 case NetMessageKind.SectionHashes:
                     // Like Hash: the sender is the connection's player; a star server passes it on.
                     var sh = (SectionHashesMessage)m;
+                    if (!HashLedger.InWindow(sh.Turn, NextTurn, MaxHashTurnsAhead))
+                    {
+                        return; // #497
+                    }
+
                     if (m_IsServer)
                     {
                         sh.Player = l.Player;
@@ -949,6 +1082,20 @@ namespace OpenSkylines.Core.Net
                     if (m_IsServer || Kind == SessionKind.Mesh)
                     {
                         lobby.Player = l.Player;
+                    }
+
+                    // A star server passes clients' lobby bytes on to everyone: only so much a second (#498).
+                    if (m_IsServer)
+                    {
+                        if (l.LobbyBudget == null)
+                        {
+                            l.LobbyBudget = new NetRateBudget(LobbyRelayBurstBytes, LobbyRelayBytesPerSecond);
+                        }
+
+                        if (!l.LobbyBudget.TryTake(m_Now, lobby.Data.Length))
+                        {
+                            return;
+                        }
                     }
 
                     if (m_IsServer)
@@ -1090,7 +1237,9 @@ namespace OpenSkylines.Core.Net
             {
                 if (r.Player != player)
                 {
-                    welcome.Peers.Add(new NetPeerEntry { Player = r.Player, Name = r.Name, Address = r.Player == LocalPlayer ? "" : r.Address, Token = r.Token, Dial = r.Player == LocalPlayer || (LinkOf(r.Player) is Link pl && IsAlive(pl)) });
+                    // A star client never dials or admits anyone: it gets no addresses or rejoin tokens of others (#494).
+                    bool mesh = Kind == SessionKind.Mesh;
+                    welcome.Peers.Add(new NetPeerEntry { Player = r.Player, Name = r.Name, Address = r.Player == LocalPlayer || !mesh ? "" : r.Address, Token = mesh ? r.Token : Array.Empty<byte>(), Dial = r.Player == LocalPlayer || (LinkOf(r.Player) is Link pl && IsAlive(pl)) });
                 }
             }
 
@@ -1232,6 +1381,7 @@ namespace OpenSkylines.Core.Net
                     {
                         m_ServerPlayer = w.Coordinator;
                         Phase = SessionPhase.AwaitingSnapshot;
+                        StopListening();
                     }
 
                     Welcomed?.Invoke();

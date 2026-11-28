@@ -49,6 +49,31 @@ namespace OpenSkylines.Simulation.Utilities
 
         bool m_SewageAlarm, m_FloodAlarm, m_OverflowAlarm, m_WellAlarm, m_ClosedAlarm, m_IntakeAlarm;
 
+        /// <summary>
+        /// While set, a solve takes the drainage and intake alarms up without posting anything: the repeat of the last
+        /// solve when a save from before issue #535 is resumed, whose alarms were not saved.
+        /// </summary>
+        bool m_QuietAlarms;
+
+        /// <summary>The drainage and intake alarms as bits, saved with the schedule (issue #535, UtilitySystem.Schedule.cs).</summary>
+        int DrainageAlarms
+        {
+            get => (m_SewageAlarm ? 1 : 0) | (m_FloodAlarm ? 2 : 0) | (m_OverflowAlarm ? 4 : 0) | (m_WellAlarm ? 8 : 0)
+                   | (m_ClosedAlarm ? 16 : 0) | (m_IntakeAlarm ? 32 : 0);
+            set
+            {
+                m_SewageAlarm = (value & 1) != 0;
+                m_FloodAlarm = (value & 2) != 0;
+                m_OverflowAlarm = (value & 4) != 0;
+                m_WellAlarm = (value & 8) != 0;
+                m_ClosedAlarm = (value & 16) != 0;
+                m_IntakeAlarm = (value & 32) != 0;
+            }
+        }
+
+        /// <summary>For tests: the drainage and intake alarms the last solve left, as bits (sewage 1, flood 2, overflow 4, wells 8, closed streets 16, intakes 32).</summary>
+        public int AlarmBits => DrainageAlarms;
+
         /// <summary>What a retention basin with nowhere else to let its water go loses through its floor into the ground, millilitres per second.</summary>
         public const long BasinSeepMlPerS = 10_000;
 
@@ -1022,12 +1047,12 @@ namespace OpenSkylines.Simulation.Utilities
         void NotifyIntakes(long now, int polluted, float3? at)
         {
             bool alarm = polluted > 0;
-            if (alarm && !m_IntakeAlarm)
+            if (!m_QuietAlarms && alarm && !m_IntakeAlarm)
             {
                 NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Water intakes polluted"),
                     Translations.T("Sewage upstream: {0} intakes give less water, and treating it costs more.", polluted), at);
             }
-            else if (!alarm && m_IntakeAlarm)
+            else if (!m_QuietAlarms && !alarm && m_IntakeAlarm)
             {
                 NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Info, Translations.T("Water intakes clean again"));
             }
@@ -1038,30 +1063,30 @@ namespace OpenSkylines.Simulation.Utilities
         void NotifyDrainage(long now, DrainageOutcome d, int wellsClosed, int wellsDry, float3? wellAt)
         {
             bool sewage = d.BackedUp + d.NoOutlet > 0;
-            if (sewage && !m_SewageAlarm)
+            if (!m_QuietAlarms && sewage && !m_SewageAlarm)
             {
                 NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Sewage backing up"),
                     Translations.T("{0} buildings cannot get rid of their sewage.", d.BackedUp + d.NoOutlet), d.FirstBackedUp);
             }
-            else if (!sewage && m_SewageAlarm)
+            else if (!m_QuietAlarms && !sewage && m_SewageAlarm)
             {
                 NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Info, Translations.T("Sewers are flowing again"));
             }
 
             bool flood = d.FloodedSegments.Count + d.FloodedBuildings > 0;
-            if (flood && !m_FloodAlarm)
+            if (!m_QuietAlarms && flood && !m_FloodAlarm)
             {
                 NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Streets flooding"),
                     Translations.T("The drains cannot take the rain: {0} streets and {1} buildings flooded.", d.FloodedSegments.Count, d.FloodedBuildings), d.FirstFlooded);
             }
 
             bool closed = d.ClosedSegments > 0;
-            if (closed && !m_ClosedAlarm)
+            if (!m_QuietAlarms && closed && !m_ClosedAlarm)
             {
                 NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Streets closed by floods"),
                     Translations.T("{0} streets are too deep in water for cars; traffic goes round them.", d.ClosedSegments), d.FirstFlooded);
             }
-            else if (!closed && m_ClosedAlarm)
+            else if (!m_QuietAlarms && !closed && m_ClosedAlarm)
             {
                 NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Info, Translations.T("Flooded streets open again"));
             }
@@ -1069,14 +1094,14 @@ namespace OpenSkylines.Simulation.Utilities
             m_ClosedAlarm = closed;
 
             bool overflow = d.Overflow > 0;
-            if (overflow && !m_OverflowAlarm)
+            if (!m_QuietAlarms && overflow && !m_OverflowAlarm)
             {
                 NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Untreated sewage released"),
                     Translations.T("The treatment works cannot treat everything that reaches them."));
             }
 
             bool wells = wellsClosed + wellsDry > 0;
-            if (wells && !m_WellAlarm)
+            if (!m_QuietAlarms && wells && !m_WellAlarm)
             {
                 NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Wells out of use"),
                     Translations.T("{0} wells closed by polluted groundwater, {1} dry.", wellsClosed, wellsDry), wellAt);

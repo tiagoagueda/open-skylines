@@ -1,0 +1,26 @@
+# Issue chooser. Every issue has the sections What / Where it stands (filed
+# <date>; check before starting) / To do / Links (Related, Depends on,
+# Follows, Tracking); see CONTRIBUTING.md, "Reporting bugs and writing issues".
+#
+# Labels:
+#   type/*      one of bug, feature, enhancement, docs, chore (the template sets it)
+#   area/*      every area the issue touches:
+#               build, economy, modding, people, performance, platform,
+#               politics, rail, rendering, simulation, terrain-maps, traffic,
+#               transit, ui, utilities
+#   priority/*  low, medium, high, when known
+#   security    anything a hostile save, package, peer or pull request could use
+#   tracking    an area's tracking issue: the issues of that area link it as
+#               "Tracking: #n"; a tracker stays open while its area has
+#               open issues, and lists them (see CONTRIBUTING)
+#
+# Close an issue only when its To do list is done, or each open item has moved
+# to a follow-up issue linked both ways (#437).
+blank_issues_enabled: true
+contact_links:
+  - name: Labels
+    url: https://source.tiagoagueda.com/tiagoagueda/open-skylines/labels
+    about: The area/*, type/* and priority/* labels, with what each covers.
+  - name: How issues are written
+    url: https://source.tiagoagueda.com/tiagoagueda/open-skylines/src/branch/main/CONTRIBUTING.md#reporting-bugs-and-writing-issues
+    about: The four sections, labels, tracking issues and when to close.

@@ -735,7 +735,16 @@ namespace OpenSkylines.Core.Politics
         /// construction; each pays up to its ceiling. A month already settled
         /// gives nothing.
         /// </summary>
-        public List<AgreementPayment> Settle(long month, IReadOnlyDictionary<string, long> expenses)
+        public List<AgreementPayment> Settle(long month, IReadOnlyDictionary<string, long> expenses) => Settle(month, expenses, null);
+
+        /// <summary>
+        /// As <see cref="Settle(long, IReadOnlyDictionary{string, long})"/>; with
+        /// <paramref name="servedPermille"/>, a shared-transit partner pays its
+        /// share of the running costs of the lines that serve it only
+        /// (thousandths of the city's lines that reach it, issue #579), not of
+        /// every line the city runs.
+        /// </summary>
+        public List<AgreementPayment> Settle(long month, IReadOnlyDictionary<string, long> expenses, Func<byte, int> servedPermille)
         {
             var paid = new List<AgreementPayment>();
             if (month <= SettledThrough) return paid;
@@ -759,6 +768,7 @@ namespace OpenSkylines.Core.Politics
                     case AgreementKind.SharedTransit:
                         long running = 0;
                         foreach (string line in Agreements.TransitLines) running += Spent(expenses, line);
+                        if (servedPermille != null) running = running * Math.Max(0, Math.Min(1000, servedPermille(t.Partner))) / 1000;
                         cents = running * Share(taken, "transit", t.SharePermille) / 1000;
                         break;
                     default:

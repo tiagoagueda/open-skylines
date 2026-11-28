@@ -104,7 +104,9 @@ namespace OpenSkylines.Core.Roads.Lanes
                     lane.Pocket ? PocketPath(lanes, lane) : ToPolyline(lane.Curve, lane.Length), speed, (long)lane.Key);
                 if (lane.Pocket && trafficLane[lane.PocketParent] >= 0)
                 {
-                    builder.SetPocket(trafficLane[i], trafficLane[lane.PocketParent]);
+                    // Vehicles change into it from the lane it widens out of, over its taper (#563).
+                    float taperStart = math.max(0f, lanes.Lanes[lane.PocketParent].Length - lane.Length - lane.PocketTaper);
+                    builder.SetPocket(trafficLane[i], trafficLane[lane.PocketParent], taperStart);
                 }
 
                 if (kind == LaneKind.Parking)
@@ -136,6 +138,12 @@ namespace OpenSkylines.Core.Roads.Lanes
                     {
                         builder.SetLaneAccessOnlyFor(trafficLane[i], accessOnly);
                     }
+                }
+
+                // The road's class, for vehicles that prefer main roads (coaches, issue #431).
+                if (kind == LaneKind.Driving || kind == LaneKind.Bus)
+                {
+                    builder.SetRoadClass(trafficLane[i], lane.Class);
                 }
 
                 // Lorries and buses keep to the road class's lower limit for them, slowed by the surface like the rest.
@@ -224,16 +232,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                     }
                 }
 
-                // Until vehicles change lanes, those for a turn pocket take it from the junction before,
-                // by the same way in as the lane it widens out of, and give way as that lane does.
-                if (!turn.Type.IsPedestrian() && pocketOf[turn.To] >= 0)
-                {
-                    pocketTwin[t] = builder.AddTurn(from, trafficLane[pocketOf[turn.To]], path, KindOf(turn.Type));
-                    if (closedTo != VehicleClasses.None)
-                    {
-                        builder.SetTurnClosedTo(pocketTwin[t], closedTo); // closed to the same vehicles as its twin
-                    }
-                }
+                // No way into a turn pocket from the junction before (#563): vehicles come in by the lane it
+                // widens out of and change into it over its taper (TrafficNetworkBuilder links them).
             }
 
             // Street lifts last, so the roads' lanes and turns keep their numbers.
@@ -244,6 +244,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             for (int j = 0; j < lanes.Junctions.Length; j++)
             {
                 ApplyControl(lanes, network, j, trafficLane, trafficTurn, pocketTwin, roundaboutEntriesGiveWay);
+                network.SetTransitPriority(j, lanes.Junctions[j].TransitPriority); // #430
             }
 
             return new Result { Network = network, TrafficLane = trafficLane, RoadLane = roadLane.ToArray() };
@@ -359,6 +360,24 @@ namespace OpenSkylines.Core.Roads.Lanes
                     }
 
                     network.SetSignals(j, plan);
+
+                    // The player's turn-on-red signs, approach by approach (#563).
+                    for (int a = junction.ArmStart; a < junction.ArmStart + junction.ArmCount; a++)
+                    {
+                        NetArm arm = lanes.Arms[a];
+                        if (arm.TurnOnRed == TurnOnRedSign.None)
+                        {
+                            continue;
+                        }
+
+                        var incoming = new List<int>();
+                        AddIncoming(lanes, j, arm.Segment, trafficLane, incoming);
+                        foreach (int lane in incoming)
+                        {
+                            network.SetLaneTurnOnRedSign(lane, arm.TurnOnRed);
+                        }
+                    }
+
                     break;
                 }
             }

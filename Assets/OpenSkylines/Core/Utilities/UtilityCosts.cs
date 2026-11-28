@@ -47,6 +47,9 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Lines and facilities paid for, and those other levels or a concessionaire pay for.</summary>
         public int Paid, NotPaid;
 
+        /// <summary>Of the upkeep and running above, the city's share of regional bodies' networks (issue #578; within the other figures, not on top).</summary>
+        public long RegionalCents;
+
         public readonly long RunningCents => StaffCents + EnergyCents + FuelCents;
         public readonly long BoughtCents => PowerBoughtCents + WaterBoughtCents + GasBoughtCents;
         public readonly long TotalCents => UpkeepCents + RunningCents + BoughtCents;
@@ -282,6 +285,14 @@ namespace OpenSkylines.Core.Utilities
                 if (type == null) continue;
                 if (!CityPays(type.Layer, FacilityRole.Producer, rules, operatorOf) || !OwnsLine(type.Layer, rules))
                 {
+                    // A regional body's line: the city pays the ruleset's share of its upkeep (issue #578).
+                    if (SharesRegional(type.Layer, rules))
+                    {
+                        long share = Share(LineUpkeepCents(type, metres, roadRules), rules.RegionalCostShareBp);
+                        total.UpkeepCents += share;
+                        total.RegionalCents += share;
+                    }
+
                     total.NotPaid++;
                     continue;
                 }
@@ -306,6 +317,18 @@ namespace OpenSkylines.Core.Utilities
 
                 if (!CityPays(run.Type.Layer, run.Type.Role, rules, operatorOf))
                 {
+                    // A regional body's works (not its outside connections, which sell by the unit): the ruleset's share.
+                    if (run.Type.Role != FacilityRole.OutsideConnection && run.Type.Role != FacilityRole.Consumer && SharesRegional(run.Type.Layer, rules))
+                    {
+                        UtilityMonthlyCosts r = FacilityMonth(run);
+                        total.UpkeepCents += Share(r.UpkeepCents, rules.RegionalCostShareBp);
+                        total.StaffCents += Share(r.StaffCents, rules.RegionalCostShareBp);
+                        total.EnergyCents += Share(r.EnergyCents, rules.RegionalCostShareBp);
+                        total.FuelCents += Share(r.FuelCents, rules.RegionalCostShareBp);
+                        total.RegionalCents += Share(r.UpkeepCents, rules.RegionalCostShareBp) + Share(r.StaffCents, rules.RegionalCostShareBp)
+                            + Share(r.EnergyCents, rules.RegionalCostShareBp) + Share(r.FuelCents, rules.RegionalCostShareBp);
+                    }
+
                     if (run.Type.Role != FacilityRole.Consumer) total.NotPaid++;
                     continue;
                 }
@@ -320,6 +343,12 @@ namespace OpenSkylines.Core.Utilities
 
             return total;
         }
+
+        /// <summary>Whether the city pays a share of what stands on a layer: a regional body owns it and the ruleset gives the city a share.</summary>
+        static bool SharesRegional(UtilityLayer layer, UtilityRules rules) =>
+            rules.RegionalCostShareBp > 0 && rules.Layer(layer).Owner == UtilityOwner.Regional;
+
+        static long Share(long cents, int bp) => (long)Math.Round(cents * (double)Math.Min(10_000, bp) / 10_000.0);
 
         /// <summary>Lines are the layer owner's: the city may build its own plant on another's layer, not its lines.</summary>
         static bool OwnsLine(UtilityLayer layer, UtilityRules rules) => rules.Layer(layer).Owner == UtilityOwner.Municipal;

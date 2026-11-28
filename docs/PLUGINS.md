@@ -13,7 +13,7 @@ issues of milestone M10.
   not have (`GameVersion.SupportedApis`). This is version 1.
 - **Level.** Within a version the API only grows: new commands, queries,
   query fields, hooks and events. Each addition raises the level
-  (`PluginApi.Level`); this is **level 1**. A plugin that needs a newer
+  (`PluginApi.Level`); this is **level 2**. A plugin that needs a newer
   level says so in its table, `api_level = 2`, and is refused with a clear
   message by an older game; or it tests `game.api.level` and does without.
 - **The promise.** Inside version 1 nothing is removed, renamed or changes
@@ -21,6 +21,22 @@ issues of milestone M10.
   as written here. Anything that has to break goes into version 2, and the
   game can run both. New fields may appear in query results, so read the
   ones you need and ignore the rest.
+- **The one exception** (#513, level 2). Three fields that carried text
+  in the player's language were removed from version 1's events, because
+  they broke the promise's own ground: a handler runs on every machine,
+  and a plugin that branched on a field that differs by language would act
+  differently on each one, so a multiplayer game would split (and a
+  plugin could tell which players use which language). Determinism and
+  that privacy outweigh keeping them. What replaces each:
+
+  | Removed | Use instead |
+  | --- | --- |
+  | `notification.title` | `notification.message`, the title's English template (`{0}` unfilled; empty for a title posted as plain text), with its values in `arg1`, `arg2`... and their count in `args` |
+  | `notification.body` | nothing in the event: read the same facts from queries (`taxes`, `buildings`...) or the event's `source`, `area` and `importance` |
+  | `news.text` | `news.headline`, the English template, with its values in `arg1`, `arg2`... and `args` |
+
+  A handler that read them now gets nil. No other field has been or will be
+  removed inside version 1.
 - **Units.** Money is in euros (the game currency) as a decimal number,
   rates and shares are fractions (0.05 is 5 %), counts are whole numbers.
   Numbers going into the simulation are rounded once, at the boundary
@@ -29,6 +45,7 @@ issues of milestone M10.
 | Level | Added |
 | --- | --- |
 | 1 | `game.api`, `game.query`, `game.can`; declared permissions; the commands, queries and events below; the calendar hooks |
+| 2 | queries about places and lists (`at`, `building`, `buildings`, `districts`, `district`, `households`, `lines`); commands that build (`build_road`, `zone`, `place_service_building`, `demolish_building`); panel inputs; the events' `message` and `arg1`... fields (#513, #587) |
 
 Code: `Core/Modding/PluginApi.cs` (version, permissions, the data behind
 the queries; Unity-free, tested in .NET), `Scripting/PluginApi.cs` (the
@@ -108,6 +125,27 @@ refused by an office, and they alone may `unlock` features.
 | `apply_for_grant` | `finance.grants` |
 | `enact_policy`, `repeal_policy` | `politics.propose` |
 | `post_notification` | none |
+| `build_road` | `roads.build` (`state.roads` for a trunk road or motorway) |
+| `zone` | `planning.zone` |
+| `place_service_building` | the service's own (`services.build` for the municipality's, a state permission for the state's) |
+| `demolish_building` | `buildings.demolish` |
+
+**Building** (level 2, #587). These build the same command a player's tool
+does, so the same checks hold: the plugin's declaration, the office of the
+player it acts for, the treasury, the land-use plan, and politics (a
+contested building becomes a proposal; a protected one goes to a vote).
+A place is a table `{ x = ..., z = ... }` in metres, with `y` optional (the
+ground's height there when left out), rounded to centimetres:
+
+| Command | Arguments |
+| --- | --- |
+| `build_road` | `from`, `to` (places), `via` (a place the curve bends towards, optional); the default road; at most 2 km |
+| `zone` | `at` (a place), `radius` (1 to 1000 m), `zone` (a zone id of the ruleset, or `"none"` to remove zoning) |
+| `place_service_building` | `service` (a service type id or an asset's full id), `at`, `yaw` (degrees, optional) |
+| `demolish_building` | `at`: the building or site standing there |
+
+A tool (#366) says where: its `on_click(at)`, `on_line(from, to)` and
+`on_area(area)` get places that go straight into these commands.
 
 `game.query("commands")` lists them at run time.
 
@@ -122,7 +160,7 @@ The older calls stay: `game.tick()`, `game.date()`, `game.stat(name)`,
 
 | Query | Arguments | Returns |
 | --- | --- | --- |
-| `api` | | `{ version = "1", level = 1 }`, as `game.api` |
+| `api` | | `{ version = "1", level = 2 }`, as `game.api` |
 | `commands` | | the commands this script may issue, sorted |
 | `queries` | | every query's name, sorted |
 | `stats` | | every statistic: `{ name, unit, meaning, provided }`; `unit` is `count`, `money`, `share` or `raw`; `provided` is false while nothing measures it yet |
@@ -138,6 +176,36 @@ The older calls stay: `game.tick()`, `game.date()`, `game.stat(name)`,
 
 Lists come in a fixed order (by id), so iterating them with `ipairs` gives
 the same result everywhere.
+
+### Queries about places
+
+Level 2 (#587, `Scripting/PluginPlaceQueries.cs`). A place is given as
+`x`, `z` (metres east and north). Searches reach at most 2 km
+(`radius`, 0 to 2000) and return at most `limit` records (1 to 500,
+100 when left out), **nearest first, then by id**: the same list on every
+machine whatever order the simulation keeps things in. What a query looks
+at is charged to the asking hook's instruction budget (20 instructions per
+thing looked at, 200 per record returned,
+`PluginPlaceRules`), so a plugin that asks for too much is stopped like
+one that loops (MODDING.md, "Budgets"). They look only near the place:
+buildings and households are kept in a grid of 64 m cells, built once a
+tick when a query first asks (`PlaceGrid`), so `at` looks at the buildings
+of one cell, `building` at one, `buildings` and `households` at the cells
+around the circle, and `district` is charged for that district's own
+buildings and households. The grid only narrows what is looked at; the
+answers are a full scan's. Building it is charged to nobody, so a query's
+charge does not depend on who asked first. Without a running game they
+answer nil or empty lists.
+
+| Query | Arguments | Returns |
+| --- | --- | --- |
+| `at` | `x`, `z` | `{ x, z, height, zone, district, district_name, building }`: the ground there; `building` is the id of the building standing on it, or nil |
+| `building` | `id` | a building's details: `{ id, x, z, zone, floors, homes, jobs, width, depth, ground, under_construction, coming_down, district, housing_area, shops_area, offices_area, industry_area, farming_area, basement_levels, parking }` (areas in m²), or nil |
+| `buildings` | `x`, `z`, `radius`, `limit`, `zone` (optional) | the zoned buildings around the point: `{ id, x, z, zone, floors, homes, jobs, width, depth, ground, under_construction, coming_down, district }` |
+| `districts` | | every district: `{ id, name }`, by id |
+| `district` | `id` (0 for land in no district) | `{ id, name, buildings, homes, jobs, households, people }`, or nil for a district the map does not have |
+| `households` | `x`, `z`, `radius`, `limit` | the households living around the point: `{ id, x, z, people, building, kind }` (`building` is the home's building id, 0 for a stand-in flat) |
+| `lines` | | every public transport line, by number: `{ number, mode, vehicle_type, vehicles, stops }` |
 
 ## Hooks and events
 
@@ -170,7 +238,13 @@ C# plugins"): `ITrustedPlugin.OnLoad` gets a `TrustedPluginContext` whose
 - **More queries**: `ScriptQueries.Register(name, read)`, returning plain
   values (`LuaData.ToLua`: dictionaries with text keys, lists, text,
   numbers, booleans) read from simulation state. A mod's names start with
-  its prefix.
+  its prefix; the game's own queries and commands cannot be replaced
+  (`IsBuiltIn`). What a C# plugin registers while it loads is removed when
+  it unloads (`TrustedPluginContext.AddedQueries`, `AddedCommands`,
+  `ScriptQueries.Unregister`, `ScriptCommands.Unregister`, #587).
+- **A template**: `Tools/modding/csharp-plugin-template` is a project to
+  start from: a manifest, a `.csproj` that references the game's
+  assemblies, and a plugin that adds a query and a system.
 - **Entering a plugin** from a system: bind the world first,
   `ScriptWorld.Bind(EntityManager)`, so commands whose permission depends on
   what they act on can be checked (`PluginHookSystem` does). Unbound, those
@@ -184,11 +258,12 @@ C# plugins"): `ITrustedPlugin.OnLoad` gets a `TrustedPluginContext` whose
 
 ## Not yet
 
-- Queries about places (what is at a point, a district's figures, a
-  building's details) and lists of buildings, lines or people: they need
-  a decision on how much a plugin may read per tick (the M10 budget is 1 ms
-  for all plugins together, [PERFORMANCE.md](PERFORMANCE.md)).
-- Commands that build (roads, zones, buildings): they need tools (#366) to
-  say where.
-- Showing a plugin's declared permissions on the Content page before it is
-  switched on.
+- Showing a joiner which of the coordinator's packages they lack before
+  they join: today the coordinator's refusal lists them after the attempt
+  ([MULTIPLAYER.md](MULTIPLAYER.md), "Same content for everyone"); before
+  that, the coordinator's digest has to reach joiners in the session's
+  announcement, a protocol change.
+- Queries about people one by one, and about roads and traffic.
+- Building other networks (rail, utilities) and service buildings' levels
+  from plugins: only `build_road`, `zone`, `place_service_building` and
+  `demolish_building` so far.

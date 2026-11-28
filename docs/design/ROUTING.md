@@ -260,6 +260,12 @@ squares, searched between the squares' centres, so the time depends only on
 the squares, the graph and the peak headways (the cache starts again when any
 of those changes, or past 100 000 pairs): a loaded game gets the same times. A
 trip that walks all the way counts (walking is a way to work too).
+The economy asks once for every hiring candidate in one step, so the lines,
+peak headways and streets are brought up to date and checked against the
+cache once a simulation tick (`TransitCommuteTable.Refresh`, a walk over
+every line), and every other question that tick only looks up
+(`TransitCommuteTable.Lookup`; issue #551). A graph rebuilt in between is
+never answered from the old one's times.
 
 ## Park-and-ride and bike-and-ride (issue #180)
 

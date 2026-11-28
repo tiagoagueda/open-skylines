@@ -3,7 +3,7 @@
 id = "lighthouse"
 name = "Lighthouse"
 description = "A 25 m harbour lighthouse: a white tapered tower with a red band, a gallery and lantern, and the old keeper's cottage at its foot."
-type = "utility"
+type = "landmark"
 zones = []
 model = "model.glb"
 model_units = "m"

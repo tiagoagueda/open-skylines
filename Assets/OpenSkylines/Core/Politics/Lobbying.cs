@@ -31,6 +31,20 @@ namespace OpenSkylines.Core.Politics
         /// project is reported spent within two years.
         /// </summary>
         Funding,
+
+        /// <summary>
+        /// A public service building the state runs (a hospital, a police
+        /// station, a court; issue #579), at a place the mayor names; the state
+        /// builds it (the request's payload) and runs it when it grants it.
+        /// </summary>
+        Service,
+
+        /// <summary>
+        /// A power line (or another line of a layer) the ruleset gives the
+        /// state (the transmission grid; issue #579), drawn by the mayor; the
+        /// state builds it (the request's payload) when it grants it.
+        /// </summary>
+        Grid,
     }
 
     public enum LobbyStage : byte
@@ -40,6 +54,9 @@ namespace OpenSkylines.Core.Politics
         Granted,
         Refused,
         Withdrawn,
+
+        /// <summary>A project of the state's own, announced: it goes ahead after the notice unless the city's objection makes the state drop it (issue #579).</summary>
+        Announced,
     }
 
     /// <summary>What a lobbying request asks for, before it is made.</summary>
@@ -98,6 +115,15 @@ namespace OpenSkylines.Core.Politics
         public object Payload { get; set; }
 
         public bool IsWaiting => Stage == LobbyStage.Waiting;
+
+        /// <summary>A project of the state's own initiative, not the city's request (issue #579).</summary>
+        public bool FromState { get; internal set; }
+
+        /// <summary>The city objected to it (a project of the state's).</summary>
+        public bool Objected { get; internal set; }
+
+        /// <summary>What the state really spent on it once built, cents, or 0 (issue #579).</summary>
+        public long SpentCents { get; internal set; }
 
         /// <summary>What the city pays itself when the state grants it: its offered share of works; nothing up front for co-funding.</summary>
         public long CityShareCents => Kind == LobbyKind.Funding ? 0 : CostCents * CityShareBp / 10_000;
@@ -210,6 +236,16 @@ namespace OpenSkylines.Core.Politics
         /// <summary>The usual stance of a request: works for growth, co-funding by what it is for.</summary>
         public static Ideology LobbyStance(LobbyKind kind, string target)
         {
+            if (kind == LobbyKind.Grid)
+            {
+                return new Ideology(-10, -10, 40, 0);   // the grid: growth, a little against the environment
+            }
+
+            if (kind == LobbyKind.Service)
+            {
+                return new Ideology(-30, 0, 20, 10);   // public services, paid by the state
+            }
+
             if (kind == LobbyKind.Works)
             {
                 return target != null && target.IndexOf("rail", StringComparison.OrdinalIgnoreCase) >= 0
@@ -234,16 +270,29 @@ namespace OpenSkylines.Core.Politics
         /// cannot lobby (the mayor's office does). In god mode the player
         /// decides for the state, and the request is granted at once.
         /// </summary>
-        public LobbyRequest RequestFromState(LobbySpec spec, out string refusal)
+        public LobbyRequest RequestFromState(LobbySpec spec, out string refusal) => RequestFromState(spec, false, out refusal);
+
+        /// <summary>
+        /// As <see cref="RequestFromState(LobbySpec, out string)"/>; with
+        /// <paramref name="aiMayor"/>, the AI mayor's office asks (issue #579):
+        /// only while the AI holds the mayor's office.
+        /// </summary>
+        public LobbyRequest RequestFromState(LobbySpec spec, bool aiMayor, out string refusal)
         {
             refusal = null;
+            if (aiMayor && PlayerIsMayor)
+            {
+                refusal = Translations.Mark("Only the mayor's office lobbies the state.");
+                return null;
+            }
+
             if (spec == null || spec.CostCents <= 0)
             {
                 refusal = Translations.Mark("There is nothing to ask for.");
                 return null;
             }
 
-            if (!PlayerIsMayor && !PlayerActsAsState)
+            if (!aiMayor && !PlayerIsMayor && !PlayerActsAsState)
             {
                 refusal = Translations.Mark("Only the mayor's office lobbies the state.");
                 return null;
@@ -280,7 +329,7 @@ namespace OpenSkylines.Core.Politics
             {
                 Id = m_NextLobbyId++,
                 Kind = spec.Kind,
-                Title = spec.Title.IsEmpty ? new LocalText(spec.Kind == LobbyKind.Funding ? "State co-funding" : "State works") : spec.Title,
+                Title = spec.Title.IsEmpty ? new LocalText(spec.Kind == LobbyKind.Funding ? "State co-funding" : spec.Kind == LobbyKind.Service ? "A state service" : spec.Kind == LobbyKind.Grid ? "A line of the state's grid" : "State works") : spec.Title,
                 Target = spec.Target,
                 CostCents = spec.CostCents,
                 CityShareBp = spec.CityShareBp,
@@ -408,6 +457,136 @@ namespace OpenSkylines.Core.Politics
             {
                 ReviewLobbies();
             }
+
+            DecideStateProjects();
+        }
+
+        // ---------- the state's own projects (issue #579) ----------
+
+        /// <summary>Days between a state project's announcement and its decision: the city's time to object.</summary>
+        public const int StateProjectNoticeDays = 90;
+
+        /// <summary>
+        /// The state announces a project of its own in the municipality (a
+        /// service it runs; its payload builds it): after
+        /// <see cref="StateProjectNoticeDays"/> it goes ahead, paid by the
+        /// state, unless the city objected and the state drops it. Null when
+        /// one of that kind and target is already announced, or the state's
+        /// money this year cannot pay it.
+        /// </summary>
+        public LobbyRequest AnnounceStateProject(LobbySpec spec)
+        {
+            if (spec == null || spec.CostCents <= 0 || spec.CostCents > National.Budget.LeftCents
+                || m_Lobbies.Any(r => r.Stage == LobbyStage.Announced && r.Kind == spec.Kind && r.Target == spec.Target))
+            {
+                return null;
+            }
+
+            var r = new LobbyRequest
+            {
+                Id = m_NextLobbyId++,
+                Kind = spec.Kind,
+                Title = spec.Title.IsEmpty ? new LocalText("A state project") : spec.Title,
+                Target = spec.Target,
+                CostCents = spec.CostCents,
+                CityShareBp = 0,
+                Stance = spec.Stance ?? LobbyStance(spec.Kind, spec.Target),
+                HasLocation = spec.HasLocation,
+                Location = spec.Location,
+                Stage = LobbyStage.Announced,
+                SubmittedDay = Day,
+                Payload = spec.Payload,
+                FromState = true,
+            };
+            m_Lobbies.Add(r);
+            Publish(NewsKind.National, "The state plans {0} here", -1, 0, 2, location: r.HasLocation ? r.Location : (MapPoint?)null,
+                radius: r.HasLocation ? 2_000 : 0, args: r.Title);
+            return r;
+        }
+
+        /// <summary>The mayor objects to an announced state project (the mayor's office, as for lobbying). False when there is none such, or it is decided.</summary>
+        public bool ObjectToStateProject(int id, out string refusal)
+        {
+            refusal = null;
+            LobbyRequest r = m_Lobbies.FirstOrDefault(x => x.Id == id);
+            if (r == null || r.Stage != LobbyStage.Announced)
+            {
+                refusal = Translations.Mark("The state has no such project waiting.");
+                return false;
+            }
+
+            if (!PlayerIsMayor)
+            {
+                refusal = Translations.Mark("Only the mayor's office lobbies the state.");
+                return false;
+            }
+
+            if (r.Objected)
+            {
+                refusal = Translations.Mark("The city has already objected.");
+                return false;
+            }
+
+            r.Objected = true;
+            Publish(NewsKind.National, "The city objects to {0}", MayorPartyId, 300, 1, args: r.Title);
+            return true;
+        }
+
+        /// <summary>
+        /// How the state weighs an objection: its own line on the project
+        /// (agreement with its stance), less the objection's weight, which the
+        /// city's meetings about it and its approval add to; a draw of its own
+        /// leans either way. Below 0 it drops the project.
+        /// </summary>
+        public int StateProjectScore(LobbyRequest r)
+        {
+            int score = National.Ideology.Agreement(r.Stance) + 30;
+            if (r.Objected) score -= 60 + Math.Min(3, r.Meetings) * 15 + (ApprovalBp - 5_000) / 250;
+            return score + PoliticsRandom.Range(PoliticsRandom.Hash(m_Seed, 0x5354_5052L, r.Id), -15, 16);
+        }
+
+        void DecideStateProjects()
+        {
+            foreach (LobbyRequest r in m_Lobbies.Where(x => x.Stage == LobbyStage.Announced && Day - x.SubmittedDay >= StateProjectNoticeDays).ToList())
+            {
+                r.LastScore = StateProjectScore(r);
+                if (r.Objected && r.LastScore < 0)
+                {
+                    r.Stage = LobbyStage.Withdrawn;
+                    r.DecidedDay = Day;
+                    r.Payload = null;
+                    Party mayor = MayorParty;
+                    if (mayor != null) mayor.TrustBp = Math.Min(10_000, mayor.TrustBp + 150);   // the town stood up to the state and won
+                    Publish(NewsKind.National, "The state drops {0} after the city's objection", MayorPartyId, 1_000, 2, args: r.Title);
+                }
+                else
+                {
+                    Grant(r);
+                }
+            }
+        }
+
+        /// <summary>
+        /// What the state really spent on a request it granted once the works
+        /// are built (issue #579): its share of the difference from the
+        /// estimate comes off (or back onto) this year's money. Returns the
+        /// city's share of the difference, which the caller pays (or gets back).
+        /// </summary>
+        public long SettleStateCost(int requestId, long spentCents)
+        {
+            LobbyRequest r = m_Lobbies.FirstOrDefault(x => x.Id == requestId);
+            if (r == null || r.Stage != LobbyStage.Granted || r.SpentCents != 0 || spentCents <= 0 || r.Kind == LobbyKind.Funding)
+            {
+                return 0;
+            }
+
+            r.SpentCents = spentCents;
+            long difference = spentCents - r.CostCents;
+            long city = difference * r.CityShareBp / 10_000;
+            long state = difference - city;
+            National.Budget.GrantedCents = Math.Max(0, National.Budget.GrantedCents + state);
+            National.Budget.GrantedTotalCents = Math.Max(0, National.Budget.GrantedTotalCents + state);
+            return city;
         }
 
         /// <summary>
@@ -449,7 +628,7 @@ namespace OpenSkylines.Core.Politics
             r.DecidedDay = Day;
             National.Budget.GrantedCents += r.StateShareCents;
             National.Budget.GrantedTotalCents += r.StateShareCents;
-            if (!PlayerActsAsState)
+            if (!PlayerActsAsState && !r.FromState)
             {
                 // Bringing the state's money home is the mayor's success.
                 Party mayor = MayorParty;
@@ -499,7 +678,7 @@ namespace OpenSkylines.Core.Politics
                 o.Write(r.Meetings);
                 o.Write(r.LastMeetingDay);
                 o.Write(r.LastScore);
-                bool payload = r.IsWaiting && r.Payload is IProposalPayload;
+                bool payload = (r.IsWaiting || r.Stage == LobbyStage.Announced) && r.Payload is IProposalPayload;
                 o.Write(payload);
                 if (payload)
                 {

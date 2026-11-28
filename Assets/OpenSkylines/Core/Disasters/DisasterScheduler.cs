@@ -646,7 +646,7 @@ namespace OpenSkylines.Core.Disasters
             if (length > 0 && d.Kind != null)
             {
                 using var ms = new MemoryStream(data, false);
-                using var br = new BinaryReader(ms);
+                using var br = new Saving.BoundedBinaryReader(ms);
                 try
                 {
                     d.Kind.ReadData(d, br, length);

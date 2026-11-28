@@ -26,6 +26,20 @@ namespace OpenSkylines.Tests
             Assert.That(TripSampling.WeightOf(0, 0), Is.EqualTo(1), "never less than one trip");
         }
 
+        /// <summary>The part of a trip split off to go another way (#541) is told apart from its trip, and from riders from beyond the map.</summary>
+        [Test]
+        public void APartSplitOffATripIsToldApart()
+        {
+            ulong trip = ((ulong)740_123 << 32) | 57;
+            Assert.That(TripSampling.IsSplitOff(trip), Is.False);
+            ulong rest = TripSampling.SplitOff(trip);
+            Assert.That(rest, Is.Not.EqualTo(trip));
+            Assert.That(TripSampling.IsSplitOff(rest), Is.True);
+            Assert.That(TripSampling.SplitOff(rest), Is.EqualTo(rest), "split again, the same tag");
+            Assert.That(rest & ~TripSampling.SplitBit, Is.EqualTo(trip));
+            Assert.That(TripSampling.SplitBit & OutsideLinks.RiderTag, Is.Zero, "not a rider from beyond the map");
+        }
+
         [Test]
         public void WeightedCountersGiveTheSameAverageAtEveryPace()
         {

@@ -56,7 +56,7 @@ namespace OpenSkylines.Simulation.Roads
                 RailKindRules kind = RailRules.Current.Kind(rail.Kind);
                 float clearance = rail.Clearance > 0f ? rail.Clearance
                     : rail.Electrification == Electrification.Overhead ? kind.OverheadClearance : kind.Clearance;
-                return new DeckUse(true, section.TotalWidth, clearance, kind.MaxGrade, RailRules.Current.MinCurveRadius(rail.Kind, 0f, rail.GaugeMm));
+                return new DeckUse(true, section.TotalWidth, clearance, RailRules.Current.MaxGradeOf(rail), RailRules.Current.MinCurveRadius(rail.Kind, 0f, rail.GaugeMm));
             }
 
             if (section.Network == TrackNetwork.Rail)

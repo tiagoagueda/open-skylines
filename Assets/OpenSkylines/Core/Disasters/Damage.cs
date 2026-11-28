@@ -562,7 +562,13 @@ namespace OpenSkylines.Core.Disasters
     public sealed class CityDamage
     {
         /// <summary>The save layout (<see cref="Write"/>).</summary>
-        public const int SaveVersion = 1;
+        public const int SaveVersion = 2;
+
+        /// <summary>
+        /// Whether the player was told that repairs wait for money ("Repairs on hold"), so it is said once
+        /// until the repairs go on again (issue #535: saved from layout 2, so a load does not say it again).
+        /// </summary>
+        public bool WaitingNoticed;
 
         readonly SortedDictionary<DamageKey, DamageRecord> m_Records = new SortedDictionary<DamageKey, DamageRecord>();
         readonly SortedDictionary<int, DamageEvent> m_Events = new SortedDictionary<int, DamageEvent>();
@@ -884,6 +890,7 @@ namespace OpenSkylines.Core.Disasters
             m_Events.Clear();
             m_NextEventId = 1;
             LastStepDay = long.MinValue;
+            WaitingNoticed = false;
             LossTotalCents = CityPaidTotalCents = OwnersPaidTotalCents = RefundedTotalCents = OwnerAidTotalCents = 0;
             Revision++;
         }
@@ -893,6 +900,7 @@ namespace OpenSkylines.Core.Disasters
         /// <summary>
         /// Layout 1: next event id, the last day stepped, the five totals, the events by id, then the
         /// records in key order. The recovery rule is not saved: it comes from the ruleset.
+        /// Layout 2 (issue #535) adds <see cref="WaitingNoticed"/> at the end; layout 1 reads as not noticed.
         /// </summary>
         public void Write(BinaryWriter o)
         {
@@ -954,6 +962,8 @@ namespace OpenSkylines.Core.Disasters
                 o.Write(r.Before);
                 o.Write(r.Closed);
             }
+
+            o.Write(WaitingNoticed);
         }
 
         public void Read(BinaryReader i, int version)
@@ -996,6 +1006,7 @@ namespace OpenSkylines.Core.Disasters
                 m_Records[r.Key] = r;
             }
 
+            if (version >= 2) WaitingNoticed = i.ReadBoolean();
             Revision++;
         }
     }

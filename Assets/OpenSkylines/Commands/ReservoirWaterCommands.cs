@@ -18,7 +18,7 @@ namespace OpenSkylines.Commands
     public sealed class SetIntakeLevelCommand : ISimCommand, IWorldGovernedCommand
     {
         public readonly int DamId;
-        public readonly float Level;
+        [Net.AllowNonFinite] public readonly float Level;
 
         public bool Done { get; private set; }
         public string Reason { get; private set; }

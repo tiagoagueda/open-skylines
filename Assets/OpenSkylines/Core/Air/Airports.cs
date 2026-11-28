@@ -124,8 +124,17 @@ namespace OpenSkylines.Core.Air
         public long BuildingsCents;
         public long RunwayCentsPerMetre;
 
-        /// <summary>Yearly upkeep, basis points of what it cost to build.</summary>
+        /// <summary>Yearly upkeep, basis points of what it cost to build (the staff's wages come on top, issue #570).</summary>
         public int UpkeepBpPerYear = 250;
+
+        /// <summary>Days from the order to opening (issue #570): no flights, no staff, no upkeep before. The scenario editor's open at once.</summary>
+        public int ConstructionDays = 540;
+
+        /// <summary>What an airliner pays to land, cents per seat (European airports charge by weight; per seat is the same in proportion).</summary>
+        public long LandingFeeCentsPerSeat = 2_50;
+
+        /// <summary>What the airport charges each departing passenger, cents.</summary>
+        public long PassengerChargeCents = 12_00;
 
         /// <summary>The calendar year it can be built from.</summary>
         public int AvailableYear;
@@ -361,6 +370,41 @@ namespace OpenSkylines.Core.Air
         /// <summary>Its yearly upkeep, cents (<see cref="AirportType.UpkeepBpPerYear"/> of what it cost).</summary>
         public static long UpkeepCentsPerYear(AirportType type, long builtCents) =>
             type == null ? 0 : builtCents * type.UpkeepBpPerYear / 10_000;
+
+        /// <summary>
+        /// An airport's staff by skill, milli (issue #570): handling and
+        /// cleaning, the trades and controllers, the engineers, the managers.
+        /// Its <see cref="AirportType.Jobs"/> are split this way into posts.
+        /// </summary>
+        public static readonly int[] StaffSkillsMilli = { 300, 450, 200, 50 };
+
+        /// <summary>
+        /// The airliner nearest in length to a flying plane of <paramref name="lengthM"/>
+        /// metres (its seats are what it carries), the smallest on a tie; null without any.
+        /// </summary>
+        public static AircraftCategory AircraftOfLength(double lengthM)
+        {
+            AircraftCategory best = null;
+            foreach (AircraftCategory a in s_Aircraft)
+            {
+                if (best == null || Math.Abs(a.LengthM - lengthM) < Math.Abs(best.LengthM - lengthM)) best = a;
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// What one landing at an airport of <paramref name="type"/> brings in,
+        /// cents (issue #570): the landing fee for its seats, and the passenger
+        /// charge for those who leave on it after its turnaround (seats at
+        /// <see cref="LoadFactorPct"/>). Booked when it lands.
+        /// </summary>
+        public static (long landing, long passengers) LandingCharges(AirportType type, int seats)
+        {
+            if (type == null || seats <= 0) return (0, 0);
+            long departing = (long)seats * LoadFactorPct / 100;
+            return (seats * Math.Max(0, type.LandingFeeCentsPerSeat), departing * Math.Max(0, type.PassengerChargeCents));
+        }
 
         /// <summary>The runway's name, both ends: "09/27" for one running from 087° to 267°.</summary>
         public static string RunwayName(float headingDeg) => AirportRunway.Designator(headingDeg) + "/" + AirportRunway.Designator(headingDeg + 180f);

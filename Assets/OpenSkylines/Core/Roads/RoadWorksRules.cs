@@ -31,6 +31,9 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>Repairing or rebuilding a road a disaster damaged (#360, <c>DisasterDamage</c>).</summary>
         DamageRepair,
+
+        /// <summary>A road blocked until it is cleared: trees a storm threw across it, lava setting on it (#580).</summary>
+        DebrisClearance,
     }
 
     /// <summary>

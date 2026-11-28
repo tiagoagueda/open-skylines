@@ -177,6 +177,16 @@ def taxi(m):
     m.box("paint_black", -0.3, 0.3, 1.45, 1.62, -0.9, -0.6)
 
 
+@vehicle("robotaxi", "Robotaxi", "A self-driving electric car booked by app, with a lidar dome and cameras on the roof.", "road", 120, passengers=4)
+def robotaxi(m):
+    # Issue #423: no driver; the sensors on the roof are what tells it apart.
+    car(m, 4.8, 1.9, 1.6, "paint_white", "estate")
+    m.box("paint_black", -0.55, 0.55, 1.6, 1.68, -0.6, 0.7)  # sensor rack
+    m.ellipsoid("paint_black", 0, 1.78, 0.05, 0.28, 0.12, 0.28, seg=8, rings=3)  # lidar
+    for sx in (-1, 1):
+        m.box("paint_teal", sx * 0.95 - 0.02, sx * 0.95 + 0.02, 0.45, 0.75, -1.8, 1.8)
+
+
 @vehicle("police-car", "Police car", "A patrol estate car with a light bar and high-visibility markings.", "road", 210, passengers=3)
 def police_car(m):
     car(m, 4.78, 1.83, 1.50, "paint_white", "estate")
@@ -239,6 +249,40 @@ def articulated_bus(m, side=-1):
     wheels(m, 2.55, (hl - 2.7, hl - 8.6, -hl + 2.2), 0.5, 0.3)
 
 
+@vehicle("biarticulated-bus", "Bi-articulated bus", "A 24 m double-bendy bus with five doors, for bus rapid transit lines on their own busways.", "road", 70, passengers=190)
+def biarticulated_bus(m, side=-1):
+    # Three bodies and two joints: 9.4 + 0.6 + 6.6 + 0.6 + 6.8 = 24 m (issue #421).
+    hl = 12.0
+    bus_body(m, hl - 9.4, hl, "paint_orange", rear=False)
+    m.box("rubber", -1.2, 1.2, 0.5, 2.9, hl - 10.0, hl - 9.4)
+    bus_body(m, hl - 16.6, hl - 10.0, "paint_orange", front=False, rear=False)
+    m.box("rubber", -1.2, 1.2, 0.5, 2.9, hl - 17.2, hl - 16.6)
+    bus_body(m, -hl, hl - 17.2, "paint_orange", front=False)
+    door(m, side * 1.275, hl - 1.2, 1.1, 0.35, 2.75)
+    for zc in (hl - 6.0, hl - 13.3, -hl + 4.4, -hl + 1.6):
+        door(m, side * 1.275, zc, 1.25, 0.35, 2.75)
+    wheels(m, 2.55, (hl - 2.7, hl - 7.9, hl - 14.8, -hl + 2.4), 0.5, 0.3)
+
+
+@vehicle("autonomous-shuttle", "Autonomous shuttle", "A 6 m self-driving electric shuttle with no driver's seat, for short loops and on-demand rides.", "road", 40, passengers=15)
+def autonomous_shuttle(m, side=-1):
+    # Issue #423: no cab, a body alike at both ends, sensors on the roof corners.
+    L, W, H = 6.0, 2.1, 2.75
+    hl = L / 2
+    m.box("paint_white", -W / 2, W / 2, 0.3, H, -hl, hl)
+    for z in (-hl - 0.01, hl - 0.04):
+        m.box("glass", -W / 2 + 0.15, W / 2 - 0.15, 0.9, H - 0.25, z, z + 0.05)
+    for sx in (-1, 1):
+        x = sx * (W / 2 + 0.01)
+        m.box("glass", x - 0.03, x + 0.03, 1.0, H - 0.3, -hl + 0.4, hl - 0.4)
+    m.box("paint_teal", -W / 2 - 0.02, W / 2 + 0.02, 0.3, 0.7, -hl - 0.02, hl + 0.02)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.box("paint_black", sx * (W / 2 - 0.2) - 0.12, sx * (W / 2 - 0.2) + 0.12, H, H + 0.22, sz * (hl - 0.25) - 0.12, sz * (hl - 0.25) + 0.12)  # lidar
+    door(m, side * (W / 2), 0.0, 1.3, 0.3, H - 0.3)
+    wheels(m, W, (-hl + 1.1, hl - 1.1), 0.36, 0.22)
+
+
 @vehicle("electric-midibus", "Electric midibus", "An 8.5 m battery-electric low-floor midibus for quiet urban lines and narrow streets.", "road", 70, passengers=55)
 def electric_midibus(m, side=-1):
     hl = 4.25
@@ -286,6 +330,35 @@ def coach(m):
         m.box("glass", sx * (W / 2 - 0.02) - 0.025, sx * (W / 2 - 0.02) + 0.025, 1.9, 3.3, -hl + 0.6, hl - 0.6)
         m.box("paint_navy", sx * (W / 2 - 0.02) - 0.025, sx * (W / 2 - 0.02) + 0.025, 0.7, 1.6, -hl + 0.2, hl - 0.2)
     m.taper("glass", W - 0.1, W - 0.2, 1.1, H - 0.15, hl - 0.05, hl + 0.01, hl - 0.15, hl - 0.4)
+    wheels(m, W, (-hl + 2.6, -hl + 4.0, hl - 2.8), 0.52, 0.3)
+
+
+@vehicle("articulated-trolleybus", "Articulated trolleybus", "An 18 m bendy trolleybus fed by two poles from overhead wires, for busy wired routes.", "road", 70, passengers=145)
+def articulated_trolleybus(m, side=-1):
+    hl = 9.0
+    bus_body(m, hl - 11.0, hl, "paint_orange", rear=False)
+    m.box("rubber", -1.2, 1.2, 0.5, 2.9, hl - 11.6, hl - 11.0)
+    bus_body(m, -hl, hl - 11.6, "paint_orange", front=False)
+    door(m, side * 1.275, hl - 1.2, 1.1, 0.35, 2.75)
+    for zc in (hl - 5.6, -hl + 3.6):
+        door(m, side * 1.275, zc, 1.25, 0.35, 2.75)
+    m.box("paint_grey", -0.8, 0.8, 3.05, 3.35, hl - 7.0, hl - 3.0)  # traction equipment on the front car's roof
+    for x in (-0.3, 0.3):
+        m.beam("paint_black", (x, 3.4, hl - 7.0), (x, 3.95, hl - 11.9), 0.07)
+    wheels(m, 2.55, (hl - 2.7, hl - 8.6, -hl + 2.2), 0.5, 0.3)
+
+
+@vehicle("double-deck-coach", "Double-deck coach", "A 14 m three-axle double-deck coach with a luggage hold, for the busiest intercity routes.", "road", 100, passengers=80)
+def double_deck_coach(m):
+    hl, W, H = 6.9, 2.55, 4.0
+    m.taper("paint_white", W, W - 0.1, 0.4, H, -hl, hl, -hl + 0.05, hl - 0.25)
+    for sx in (-1, 1):
+        x = sx * (W / 2 - 0.02)
+        m.box("glass", x - 0.025, x + 0.025, 1.45, 2.3, -hl + 0.6, hl - 1.2)  # lower deck
+        m.box("glass", x - 0.025, x + 0.025, 2.75, 3.7, -hl + 0.5, hl - 0.5)  # upper deck
+        m.box("paint_navy", x - 0.025, x + 0.025, 0.6, 1.3, -hl + 0.2, hl - 0.2)
+    m.taper("glass", W - 0.1, W - 0.2, 1.1, 2.3, hl - 0.05, hl + 0.01, hl - 0.1, hl - 0.2)
+    m.taper("glass", W - 0.1, W - 0.2, 2.7, H - 0.15, hl - 0.2, hl - 0.14, hl - 0.25, hl - 0.4)
     wheels(m, W, (-hl + 2.6, -hl + 4.0, hl - 2.8), 0.52, 0.3)
 
 
@@ -842,6 +915,61 @@ def river_barge(m):
     m.box("paint_grey", -0.6, 0.6, 1.2, 1.9, hl - 5.0, hl - 3.8)  # anchor winch
 
 
+def tanker_deck(m, L, B, h, z0, z1):
+    """A tanker's deck: the pipe run down the middle, the manifold amidships, catwalk posts (issue #428)."""
+    m.box("paint_grey", -0.5, 0.5, h, h + 0.9, z0, z1)  # pipe run
+    m.box("paint_grey", -B / 2 + 1.5, B / 2 - 1.5, h, h + 1.6, -1.5, 1.5)  # cargo manifold
+    for x in (-B / 2 + 2.0, B / 2 - 2.0):
+        m.box("paint_white", x - 0.6, x + 0.6, h, h + 2.2, -0.4, 0.4)  # hose cranes
+    n = int((z1 - z0) / 12.0)
+    for i in range(n + 1):
+        z = z0 + i * (z1 - z0) / max(1, n)
+        m.box("paint_grey", -0.15, 0.15, h + 0.9, h + 1.8, z - 0.15, z + 0.15)
+
+
+def tanker_house(m, B, h, z0, z1, top):
+    m.box("paint_white", -B / 2 + 1.0, B / 2 - 1.0, h, top, z0, z1)
+    m.box("glass", -B / 2 + 1.0, B / 2 - 1.0, top - 2.5, top - 1.0, z1 - 0.05, z1 + 0.05)
+    m.box("paint_white", -B / 2, B / 2, top, top + 0.5, z0 + 4.0, z1 + 0.5)  # bridge wings
+    m.taper("paint_black", 3.2, 2.6, top, top + 7.0, z0 + 1.0, z0 + 5.0, z0 + 1.5, z0 + 4.5)  # funnel
+
+
+@vehicle("oil-tanker", "Oil tanker", "A 183 m product tanker carrying 45 000 tonnes of oil products or chemicals in coated tanks.", "water", 28, cargo=45000.0)
+def oil_tanker(m):
+    L, B = 183.0, 32.2
+    hl = L / 2
+    hull(m, L, B, 11.0, 6.0, "hull_red", "paint_black", bow=0.12)
+    tanker_deck(m, L, B, 6.0, -hl + 28.0, hl - 18.0)
+    tanker_house(m, B, 6.0, -hl + 4.0, -hl + 22.0, 22.0)
+
+
+@vehicle("lng-carrier", "LNG carrier", "A 290 m membrane gas carrier with 174 000 m3 of liquefied natural gas at -162 C under its trunk deck.", "water", 35, cargo=75000.0)
+def lng_carrier(m):
+    L, B = 290.0, 46.0
+    hl = L / 2
+    hull(m, L, B, 11.5, 14.0, "paint_white", "hull_red", bow=0.1)
+    m.box("paint_white", -B / 2 + 4.0, B / 2 - 4.0, 14.0, 18.0, -hl + 45.0, hl - 30.0)  # trunk deck over the membrane tanks
+    for i in range(4):
+        z = -hl + 52.0 + i * 52.0
+        m.box("paint_grey", -2.0, 2.0, 18.0, 21.0, z, z + 4.0)  # tank domes
+    tanker_deck(m, L, B, 18.0, -hl + 46.0, hl - 32.0)
+    tanker_house(m, B, 14.0, -hl + 5.0, -hl + 30.0, 38.0)
+
+
+@vehicle("river-tank-barge", "River tank barge", "An 86 m double-hulled motor tank barge carrying 2 000 tonnes of oil products on the European waterways.", "water", 18, cargo=2000.0)
+def river_tank_barge(m):
+    L, B = 86.0, 9.5
+    hl = L / 2
+    small_hull(m, L, B, 3.0, 1.2, "paint_black", "hull_red", bow=0.06)
+    m.box("hull_red", -B / 2 - 0.02, B / 2 + 0.02, 0.9, 1.2, -hl, hl - L * 0.06)  # sheer stripe
+    m.box("paint_grey", -B / 2 + 0.8, B / 2 - 0.8, 1.2, 1.6, -hl + 12.0, hl - 7.0)  # tank deck
+    tanker_deck(m, L, B - 4.0, 1.6, -hl + 13.0, hl - 8.0)
+    m.box("paint_white", -3.5, 3.5, 1.2, 3.6, -hl + 1.5, -hl + 10.0)  # living quarters
+    m.box("window", -3.53, 3.53, 2.2, 3.0, -hl + 2.5, -hl + 9.0)
+    m.box("paint_white", -1.9, 1.9, 3.6, 5.6, -hl + 6.5, -hl + 9.5)  # wheelhouse
+    m.box("glass", -1.93, 1.93, 4.4, 5.3, -hl + 6.6, -hl + 9.53)
+
+
 @vehicle("harbour-tug", "Harbour tug", "A 30 m tractor tug that pushes and tows big ships through the harbour, 70 tonnes of bollard pull.", "water", 25)
 def harbour_tug(m):
     L, B = 30.0, 9.6
@@ -947,6 +1075,25 @@ def helicopter_body(m, paint):
             m.beam("paint_black", (sx * 1.1, 0.05, z), (sx * 0.6, yb - 0.6, z), 0.06)
 
 
+@vehicle("evtol-air-taxi", "Electric air taxi", "A battery-electric vertical take-off air taxi with a pilot and four passengers, lifted by six tilting rotors on its wing.", "air", 240, passengers=4)
+def evtol_air_taxi(m):
+    # Issue #425: a cabin under a straight wing and a V tail, rotors on booms.
+    yb = 1.4
+    m.ellipsoid("paint_white", 0, yb, 0.6, 0.85, 0.85, 2.8, seg=10, rings=5)
+    m.ellipsoid("glass", 0, yb + 0.25, 2.0, 0.7, 0.6, 1.0, seg=10, rings=4)
+    m.box("paint_white", -6.0, 6.0, yb + 0.7, yb + 0.85, 0.0, 1.6)  # wing
+    for x in (-4.0, -2.2, 2.2, 4.0):
+        m.box("paint_grey", x - 0.12, x + 0.12, yb + 0.55, yb + 0.85, -1.6, 3.0)  # rotor booms
+        m.beam("paint_black", (x - 1.3, yb + 1.0, 3.0), (x + 1.3, yb + 1.0, 3.0), 0.05)
+        m.beam("paint_black", (x - 1.3, yb + 1.0, -1.6), (x + 1.3, yb + 1.0, -1.6), 0.05)
+    m.tube("paint_white", (0, yb + 0.2, -2.0), (0, yb + 0.6, -4.8), 0.4, 0.15, seg=8)
+    for sx in (-1, 1):
+        m.beam("paint_white", (0, yb + 0.6, -4.6), (sx * 1.4, yb + 1.8, -5.2), 0.08)  # V tail
+        m.box("paint_black", sx * 0.9 - 0.05, sx * 0.9 + 0.05, 0.0, 0.08, -0.8, 2.0)  # skids
+        for z in (-0.3, 1.5):
+            m.beam("paint_black", (sx * 0.9, 0.05, z), (sx * 0.5, yb - 0.5, z), 0.05)
+
+
 @vehicle("hot-air-balloon", "Hot-air balloon", "A hot-air balloon with a wicker basket for four passengers and a pilot.", "air", 20, passengers=4)
 def hot_air_balloon(m):
     m.box("wicker", -0.7, 0.7, 0.0, 1.1, -0.6, 0.6)
@@ -1045,6 +1192,7 @@ left_hand("city-bus", city_bus)
 left_hand("articulated-bus", articulated_bus)
 left_hand("electric-midibus", electric_midibus)
 left_hand("trolleybus", trolleybus)
+left_hand("articulated-trolleybus", articulated_trolleybus)
 
 
 # =============================================================================
@@ -1064,16 +1212,21 @@ CAPACITY = {
     "saloon":               (4, 0, 0, 1, 0.45, "", 2, 5, False, 0, 1),
     "estate":               (4, 0, 0, 1, 0.6, "", 2, 5, False, 0, 1),
     "taxi":                 (4, 0, 0, 1, 0.45, "", 2, 6, False, 0, 1),
+    "robotaxi":             (4, 0, 0, 0, 0.5, "", 2, 6, False, 0, 1),
     "police-car":           (3, 0, 0, 2, 0.5, "", 2, 5, False, 0, 1),
     "panel-van":            (2, 0, 0, 1, 11.0, "parcels", 1, 5, False, 15, 1),
     "rigid-lorry":          (1, 0, 0, 1, 40.0, "general", 1, 5, False, 30, 1),
     "articulated-lorry":    (1, 0, 0, 1, 90.0, "general", 1, 5, False, 45, 1),
     "city-bus":             (30, 60, 1, 1, 0, "", 3, 2.0, True, 0, 1),
     "articulated-bus":      (45, 95, 2, 1, 0, "", 4, 2.0, True, 0, 1),
+    "biarticulated-bus":    (50, 140, 2, 1, 0, "", 5, 2.0, True, 0, 1),
+    "autonomous-shuttle":   (8, 7, 1, 0, 0, "", 1, 3.0, True, 0, 1),
     "electric-midibus":     (20, 35, 1, 1, 0, "", 2, 2.5, True, 0, 1),
     "electric-minibus":     (14, 8, 1, 1, 0, "", 1, 4.0, True, 0, 1),
     "trolleybus":           (30, 60, 1, 1, 0, "", 3, 2.0, True, 0, 1),
     "coach":                (53, 0, 1, 1, 0, "", 1, 4.0, False, 0, 1),
+    "articulated-trolleybus": (45, 100, 2, 1, 0, "", 4, 2.0, True, 0, 1),
+    "double-deck-coach":    (80, 0, 1, 1, 0, "", 2, 4.0, False, 0, 1),
     "fire-engine":          (5, 0, 0, 1, 2.0, "water", 2, 3, False, 10, 1),
     "ambulance":            (2, 0, 1, 2, 0, "", 1, 30, False, 0, 1),
     "refuse-truck":         (3, 0, 0, 1, 21.0, "refuse", 1, 4, False, 30, 1),
@@ -1105,10 +1258,14 @@ CAPACITY = {
     "motor-launch":         (8, 0, 0, 1, 0, "", 1, 4, False, 0, 1),
     "sailing-yacht":        (6, 0, 0, 1, 0, "", 1, 6, False, 0, 1),
     "river-barge":          (0, 0, 0, 3, 1900.0, "bulk", 0, 0, False, 240, 1),
+    "oil-tanker":           (0, 0, 0, 22, 53000.0, "liquid", 0, 0, False, 1440, 1),
+    "lng-carrier":          (0, 0, 0, 30, 174000.0, "gas", 0, 0, False, 1440, 1),
+    "river-tank-barge":     (0, 0, 0, 3, 2400.0, "liquid", 0, 0, False, 360, 1),
     "harbour-tug":          (0, 0, 0, 4, 0, "", 0, 0, False, 0, 1),
     "narrow-body-airliner": (180, 0, 0, 6, 37.0, "general", 1, 5, False, 30, 1),
     "regional-turboprop":   (70, 0, 0, 4, 10.0, "general", 1, 5, False, 20, 1),
     "helicopter":           (6, 0, 0, 1, 0, "", 2, 8, False, 0, 1),
+    "evtol-air-taxi":       (4, 0, 0, 1, 0.3, "", 2, 8, False, 0, 1),
     "hot-air-balloon":      (4, 0, 0, 1, 0, "", 1, 20, False, 0, 1),
     "police-helicopter":    (4, 0, 0, 2, 0, "", 2, 8, False, 0, 1),
     "airship":              (12, 0, 0, 2, 0, "", 1, 20, False, 0, 1),
@@ -1121,16 +1278,21 @@ PERFORMANCE = {
     "saloon":               (3.0, 3.0, 9.5, 110, 1.5, 2.0, 2, 5.6, 30),
     "estate":               (3.5, 3.0, 9.0, 150, 2.0, 2.5, 2, 5.6, 30),
     "taxi":                 (2.8, 3.0, 9.0, 90, 1.45, 1.95, 2, 5.6, 30),
+    "robotaxi":             (2.8, 3.0, 9.0, 150, 2.2, 2.6, 2, 5.8, 30),
     "police-car":           (3.5, 3.5, 9.5, 140, 1.7, 2.3, 2, 5.6, 30),
     "panel-van":            (2.0, 2.5, 8.0, 120, 2.1, 3.5, 2, 6.5, 25),
     "rigid-lorry":          (1.2, 2.0, 6.5, 210, 8.0, 18.0, 2, 9.0, 20),
     "articulated-lorry":    (0.8, 1.8, 6.0, 330, 15.0, 40.0, 6, 12.5, 15),
     "city-bus":             (1.3, 1.3, 5.0, 220, 11.5, 19.0, 2, 11.0, 15),
     "articulated-bus":      (1.2, 1.3, 5.0, 250, 17.0, 29.0, 3, 11.8, 14),
+    "biarticulated-bus":    (1.1, 1.3, 5.0, 300, 22.0, 38.0, 4, 12.5, 12),
+    "autonomous-shuttle":   (1.0, 1.5, 5.0, 30, 2.9, 4.1, 2, 4.5, 12),
     "electric-midibus":     (1.3, 1.3, 5.0, 160, 8.5, 13.0, 2, 8.0, 16),
     "electric-minibus":     (1.5, 2.0, 6.5, 100, 3.6, 5.0, 2, 7.0, 18),
     "trolleybus":           (1.5, 1.3, 5.0, 250, 13.0, 20.0, 2, 11.0, 16),
     "coach":                (1.0, 2.0, 6.0, 330, 14.5, 24.0, 3, 11.5, 18),
+    "articulated-trolleybus": (1.4, 1.3, 5.0, 320, 19.0, 31.0, 3, 11.8, 15),
+    "double-deck-coach":    (0.9, 2.0, 6.0, 375, 18.5, 26.0, 3, 11.8, 16),
     "fire-engine":          (1.5, 2.5, 6.5, 240, 11.0, 16.0, 2, 9.0, 20),
     "ambulance":            (2.2, 2.5, 7.5, 120, 4.0, 5.0, 2, 7.0, 25),
     "refuse-truck":         (1.0, 2.0, 6.0, 250, 13.0, 26.0, 3, 9.5, 15),
@@ -1162,10 +1324,14 @@ PERFORMANCE = {
     "motor-launch":         (0.4, 0.4, 0.8, 60, 2.5, 3.5, 0, 12.0, 0),
     "sailing-yacht":        (0.2, 0.2, 0.4, 30, 7.5, 9.0, 0, 15.0, 0),
     "river-barge":          (0.05, 0.05, 0.1, 900, 550.0, 2050.0, 0, 150.0, 0),
+    "oil-tanker":           (0.02, 0.02, 0.05, 9500, 11000.0, 56000.0, 0, 800.0, 0),
+    "lng-carrier":          (0.02, 0.02, 0.04, 26000, 32000.0, 110000.0, 0, 1200.0, 0),
+    "river-tank-barge":     (0.05, 0.05, 0.1, 1000, 600.0, 2600.0, 0, 150.0, 0),
     "harbour-tug":          (0.2, 0.2, 0.4, 3800, 400.0, 550.0, 0, 30.0, 0),
     "narrow-body-airliner": (2.0, 2.0, 4.0, 20000, 42.0, 79.0, 0, 22.0, 0),
     "regional-turboprop":   (2.2, 2.0, 3.5, 3700, 13.5, 23.0, 0, 18.0, 0),
     "helicopter":           (2.0, 2.0, 3.0, 940, 1.9, 3.0, 0, 0, 0),
+    "evtol-air-taxi":       (2.0, 2.0, 3.0, 600, 1.6, 2.2, 0, 0, 0),
     "hot-air-balloon":      (0.2, 0.2, 0.5, 0, 0.4, 0.85, 0, 0, 0),
     "police-helicopter":    (2.0, 2.0, 3.0, 940, 2.0, 3.0, 0, 0, 0),
     "airship":              (0.3, 0.3, 0.6, 450, 6.5, 8.0, 0, 0, 0),
@@ -1180,16 +1346,21 @@ ENERGY = {
     "saloon":               ("diesel", 0.055, 1000, None, 0, 0, "single", 145, 0.08, 2, 70),
     "estate":               ("battery", 0.18, 420, None, 0, 0, "single", 0, 0, 0, 66),
     "taxi":                 ("petrol", 0.048, 900, "battery", 0, 2, "parallel", 111, 0.02, 1, 68),
+    "robotaxi":             ("battery", 0.19, 450, None, 0, 0, "single", 0, 0, 0, 62),
     "police-car":           ("diesel", 0.07, 900, None, 0, 0, "single", 185, 0.08, 2, 71),
     "panel-van":            ("diesel", 0.09, 900, None, 0, 0, "single", 238, 0.125, 3, 72),
     "rigid-lorry":          ("diesel", 0.25, 1200, None, 0, 0, "single", 660, 0.4, 10, 78),
     "articulated-lorry":    ("diesel", 0.32, 3000, None, 0, 0, "single", 845, 0.5, 15, 80),
     "city-bus":             ("diesel", 0.42, 500, None, 0, 0, "single", 1110, 0.6, 15, 77),
     "articulated-bus":      ("diesel", 0.48, 550, "battery", 0, 1, "parallel", 1270, 0.5, 12, 75),
+    "biarticulated-bus":    ("diesel", 0.6, 550, "battery", 0, 1, "parallel", 1600, 0.6, 14, 76),
+    "autonomous-shuttle":   ("battery", 0.25, 120, None, 0, 0, "single", 0, 0, 0, 58),
     "electric-midibus":     ("battery", 0.9, 250, None, 0, 0, "single", 0, 0, 0, 66),
     "electric-minibus":     ("battery", 0.35, 200, None, 0, 0, "single", 0, 0, 0, 64),
     "trolleybus":           ("overhead_wire", 1.8, 0, "battery", 2.0, 20, "dual_mode", 0, 0, 0, 70),
     "coach":                ("diesel", 0.30, 1500, None, 0, 0, "single", 790, 0.4, 10, 78),
+    "articulated-trolleybus": ("overhead_wire", 2.4, 0, "battery", 2.6, 20, "dual_mode", 0, 0, 0, 70),
+    "double-deck-coach":    ("diesel", 0.34, 1400, None, 0, 0, "single", 900, 0.45, 10, 78),
     "fire-engine":          ("diesel", 0.40, 500, None, 0, 0, "single", 1060, 0.6, 15, 80),
     "ambulance":            ("diesel", 0.14, 700, None, 0, 0, "single", 370, 0.2, 4, 73),
     "refuse-truck":         ("cng", 0.75, 300, None, 0, 0, "single", 2060, 0.3, 5, 77),
@@ -1221,10 +1392,14 @@ ENERGY = {
     "motor-launch":         ("diesel", 0.25, 300, None, 0, 0, "single", 660, 6, 300, 72),
     "sailing-yacht":        ("wind", 0, 0, "diesel", 0.3, 400, "dual_mode", 150, 1.5, 80, 50),
     "river-barge":          ("diesel", 3.0, 3000, None, 0, 0, "single", 7900, 100, 3000, 78),
+    "oil-tanker":           ("fuel_oil", 60, 18000, None, 0, 0, "single", 190000, 3000, 330000, 85),
+    "lng-carrier":          ("lng", 140, 20000, None, 0, 0, "single", 380000, 900, 20000, 85),
+    "river-tank-barge":     ("diesel", 3.3, 3000, None, 0, 0, "single", 8700, 110, 3300, 78),
     "harbour-tug":          ("diesel", 18, 2000, None, 0, 0, "single", 47000, 900, 25000, 85),
     "narrow-body-airliner": ("kerosene", 3.8, 6000, None, 0, 0, "single", 9500, 36, 100, 125),
     "regional-turboprop":   ("kerosene", 1.85, 1500, None, 0, 0, "single", 4700, 15, 60, 115),
     "helicopter":           ("kerosene", 1.1, 650, None, 0, 0, "single", 2800, 8, 40, 105),
+    "evtol-air-taxi":       ("battery", 1.2, 150, None, 0, 0, "single", 0, 0, 0, 70),
     "hot-air-balloon":      ("lpg", 2.7, 30, None, 0, 0, "single", 8100, 5, 0, 85),
     "police-helicopter":    ("kerosene", 1.1, 650, None, 0, 0, "single", 2800, 8, 40, 105),
     "airship":              ("avgas", 0.55, 900, None, 0, 0, "single", 1270, 4, 20, 75),
@@ -1239,16 +1414,21 @@ COSTS = {
     "saloon":               (38_000, 15, 250_000, 16, 5, 0.06, 500, 6, 60_000, 0.5),
     "estate":               (45_000, 15, 250_000, 18, 5, 0.03, 350, 5, 80_000, 0.5),
     "taxi":                 (34_000, 7, 500_000, 25, 5, 0.06, 600, 8, 70_000, 0.3),
+    "robotaxi":             (150_000, 6, 600_000, "straight_line", 10, 0.08, 4000, 6, 60_000, 0.3),
     "police-car":           (42_000, 6, 250_000, 25, 5, 0.08, 900, 8, 50_000, 0.3),
     "panel-van":            (42_000, 10, 300_000, 18, 5, 0.08, 700, 6, 60_000, 0.4),
     "rigid-lorry":          (110_000, 12, 800_000, 14, 5, 0.12, 2500, 5, 80_000, 0.4),
     "articulated-lorry":    (160_000, 10, 1_200_000, 15, 8, 0.11, 3500, 5, 100_000, 0.3),
     "city-bus":             (280_000, 15, 900_000, "straight_line", 3, 0.35, 3000, 4, 15_000, 0.4),
     "articulated-bus":      (480_000, 15, 900_000, "straight_line", 3, 0.45, 4000, 4, 14_000, 0.4),
+    "biarticulated-bus":    (750_000, 15, 1_000_000, "straight_line", 3, 0.6, 6000, 4, 12_000, 0.4),
+    "autonomous-shuttle":   (350_000, 8, 300_000, "straight_line", 5, 0.25, 8000, 6, 15_000, 0.5),
     "electric-midibus":     (380_000, 12, 700_000, "straight_line", 3, 0.18, 2500, 4, 20_000, 0.4),
     "electric-minibus":     (150_000, 8, 400_000, "straight_line", 5, 0.10, 1500, 5, 30_000, 0.4),
     "trolleybus":           (750_000, 20, 1_200_000, "straight_line", 3, 0.30, 3000, 3, 20_000, 0.4),
     "coach":                (350_000, 15, 1_500_000, 12, 5, 0.20, 4000, 5, 40_000, 0.4),
+    "articulated-trolleybus": (1_100_000, 20, 1_200_000, "straight_line", 3, 0.40, 4000, 3, 18_000, 0.4),
+    "double-deck-coach":    (480_000, 15, 1_500_000, 12, 5, 0.26, 5000, 5, 35_000, 0.4),
     "fire-engine":          (400_000, 20, 150_000, "straight_line", 5, 1.00, 8000, 4, 15_000, 0.7),
     "ambulance":            (140_000, 7, 300_000, "straight_line", 5, 0.15, 3000, 6, 30_000, 0.4),
     "refuse-truck":         (300_000, 10, 250_000, "straight_line", 5, 1.20, 6000, 6, 8_000, 0.4),
@@ -1280,10 +1460,14 @@ COSTS = {
     "motor-launch":         (60_000, 30, 150_000, 8, 5, 0.3, 2500, 4, 5_000, 0.6),
     "sailing-yacht":        (250_000, 35, 200_000, 7, 10, 0.5, 8000, 3, 6_000, 0.7),
     "river-barge":          (2_500_000, 50, 3_000_000, "straight_line", 5, 2.0, 80_000, 2, 20_000, 0.6),
+    "oil-tanker":           (40_000_000, 25, 4_000_000, "straight_line", 10, 6.0, 1_500_000, 3, 60_000, 0.6),
+    "lng-carrier":          (220_000_000, 35, 6_000_000, "straight_line", 10, 15.0, 5_000_000, 3, 80_000, 0.6),
+    "river-tank-barge":     (4_000_000, 40, 3_000_000, "straight_line", 5, 2.5, 100_000, 2, 20_000, 0.6),
     "harbour-tug":          (9_000_000, 35, 1_000_000, "straight_line", 5, 8.0, 400_000, 3, 15_000, 0.6),
     "narrow-body-airliner": (50_000_000, 25, 50_000_000, "straight_line", 10, 3.0, 500_000, 3, 100_000, 0.4),
     "regional-turboprop":   (25_000_000, 25, 25_000_000, "straight_line", 10, 2.0, 250_000, 3, 80_000, 0.4),
     "helicopter":           (7_000_000, 25, 3_000_000, "straight_line", 15, 8.0, 150_000, 4, 20_000, 0.4),
+    "evtol-air-taxi":       (4_500_000, 15, 2_000_000, "straight_line", 10, 3.0, 120_000, 4, 15_000, 0.4),
     "hot-air-balloon":      (50_000, 10, 5_000, "straight_line", 5, 2.0, 3000, 5, 1_000, 0.5),
     "police-helicopter":    (7_500_000, 25, 3_000_000, "straight_line", 15, 8.0, 180_000, 4, 20_000, 0.4),
     "airship":              (15_000_000, 25, 2_000_000, "straight_line", 10, 30.0, 600_000, 4, 10_000, 0.6),
@@ -1389,13 +1573,15 @@ def spec_toml(v):
 ROLES = {
     "hatchback": "car", "saloon": "car", "estate": "car", "taxi": "taxi", "police-car": "police",
     "panel-van": "van", "rigid-lorry": "lorry", "articulated-lorry": "lorry", "city-bus": "bus",
-    "articulated-bus": "bus", "electric-midibus": "bus", "electric-minibus": "bus", "trolleybus": "trolleybus", "coach": "coach", "fire-engine": "fire",
+    "articulated-bus": "bus", "electric-midibus": "bus", "electric-minibus": "bus", "trolleybus": "trolleybus", "articulated-trolleybus": "trolleybus", "coach": "coach", "double-deck-coach": "coach", "fire-engine": "fire",
     "ambulance": "ambulance", "refuse-truck": "refuse", "bicycle": "bicycle", "motorcycle": "motorcycle",
     "tram": "tram", "heritage-tram": "tram", "hill-tram": "tram", "heritage-streetcar": "tram", "metro-car": "metro", "commuter-train-car": "train", "high-speed-power-car": "train",
     "high-speed-coach": "train", "electric-locomotive": "locomotive", "container-wagon": "wagon",
     "tank-wagon": "wagon", "hopper-wagon": "wagon", "ro-pax-ferry": "ship", "container-feeder": "ship",
     "fishing-trawler": "ship", "narrow-body-airliner": "aircraft", "regional-turboprop": "aircraft",
     "helicopter": "aircraft", "hot-air-balloon": "aircraft",
+    "evtol-air-taxi": "aircraft", "biarticulated-bus": "bus", "autonomous-shuttle": "bus", "robotaxi": "taxi",
+    "oil-tanker": "ship", "lng-carrier": "ship", "river-tank-barge": "ship",
     "hearse": "car", "tank-lorry": "lorry", "cruise-ship-expedition": "ship", "cruise-ship-small": "ship",
     "cruise-ship-midsize": "ship", "cruise-ship": "ship", "cruise-ship-mega": "ship", "passenger-catamaran": "ship",
     "motor-launch": "ship", "sailing-yacht": "ship", "river-barge": "ship", "harbour-tug": "ship",

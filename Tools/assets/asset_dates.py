@@ -249,6 +249,8 @@ DATES = {
     "electric-minibus": ("2015", None),
     "trolleybus": ("2014", None),               # with a battery for wire-free stretches
     "coach": ("1980", None),
+    "articulated-trolleybus": ("2008", None),    # low-floor, with a battery for wire-free stretches
+    "double-deck-coach": ("1985", None),
     "fire-engine": ("1975", None),
     "ambulance": ("1995", None),
     "refuse-truck": ("1995", None),             # gas-powered
@@ -273,6 +275,13 @@ DATES = {
     "regional-turboprop": ("1989", None),
     "helicopter": ("1970", None),
     "hot-air-balloon": ("1960", None),
+    "biarticulated-bus": ("1990", None),        # double-articulated buses on busways (#421)
+    "autonomous-shuttle": ("2016", None),       # self-driving shuttles in service trials (#423)
+    "robotaxi": ("2018", None),                 # paid driverless rides (#423)
+    "oil-tanker": ("1950", None),               # product tankers (#428)
+    "lng-carrier": ("1964", None),              # the first LNG trades (#428)
+    "river-tank-barge": ("1955", None),         # motor tank barges (#428)
+    "evtol-air-taxi": ("2026", None),           # electric air taxis (#425)
 
     # --- core.europe-transit ----------------------------------------------------
     "tricable-tower": ("1991", None),
@@ -287,6 +296,22 @@ DATES = {
     "tricable-cabin": ("1991", None),            # tricable gondolas
     "ropeway-station": ("1975", None),
     "ropeway-tower": ("1975", None),
+    "chairlift-chair": ("1936", None),           # Sun Valley's first chairlift (#426)
+    "chairlift-chair-bubble": ("1985", None),    # detachable chairlifts with bubbles
+    "tbar-hanger": ("1934", None),               # Davos's first T-bar
+    "ski-lift-tower": ("1934", None),
+    "chairlift-station": ("1936", None),
+    "tbar-station": ("1934", None),
+    "snowmaking-station": ("1980", None),        # fan snow guns on alpine runs (#426)
+    "metro-depot-small": ("1900", None),         # depots per system (#433)
+    "metro-depot": ("1900", None),
+    "metro-depot-large": ("1900", None),
+    "metro-depot-access": ("1970", None),
+    "light-rail-depot": ("1978", None),
+    "metro-tram-depot": ("1990", None),
+    "maglev-depot": ("2004", None),              # future rail (#420)
+    "tube-depot": ("2020", None),               # built ahead of the pods (2045): the vehicles date the lines
+    "tube-station": ("2020", None),
     "funicular-car-street": ("1885", None),
     "funicular-car-hill": ("1880", None),
     "funicular-station": ("1880", None),
@@ -295,8 +320,10 @@ DATES = {
     "monorail-station": ("1960", None),
     "monorail-pier": ("1960", None),
     "bike-share-dock": ("2007", None),
+    "car-share-station": ("2000", None),       # car sharing bays with chargers (#424)
     "bus-interchange": ("1970", None),
     "metro-entrance": ("1990", None),
+    "mall-entrance": ("1990", None),            # glazed stair pavilion of an underground mall (#572)
     "platform-canopy": ("1960", None),
     "rail-platform": ("1990", None),            # tactile edges
     "rail-station": ("1850", None),
@@ -333,6 +360,7 @@ DATES = {
     "airport-fire-station": ("1960", None),
     "control-tower": ("1960", None),
     "hangar": ("1960", None),
+    "heliport": ("1960", None),                 # passenger heliports (#425)
     "jet-bridge": ("1959", None),
     "runway-section": ("1950", None),
     "runway-threshold": ("1950", None),
@@ -354,6 +382,8 @@ DATES = {
     "marina-pontoon": ("1970", None),
     "mooring-bollard": ("1850", None),
     "quay-section": ("1966", None),
+    "tanker-jetty": ("1950", None),             # tanker berths with loading arms (#428)
+    "tank-farm": ("1930", None),                # floating-roof storage tanks (#428)
 
     # --- core.europe-utilities --------------------------------------------------
     "power-solar-plant": ("2008", None),         # utility-scale solar

@@ -76,6 +76,9 @@ namespace OpenSkylines.Core.Saving
         public override int Version => 2;
         public override int Order => 20;
 
+        /// <summary>Most mods or achievements a save may list (#444).</summary>
+        const int MaxNames = 65536;
+
         public override void Write(SaveWriter w)
         {
             GameSetup s = GameSetup.Current;
@@ -129,7 +132,7 @@ namespace OpenSkylines.Core.Saving
                 StartCalendarMs = i.ReadInt64(),
                 RulesetId = i.ReadString(),
             };
-            var mods = new string[i.ReadInt32()];
+            var mods = new string[r.ReadCount(1, MaxNames, "the mod list")];
             for (int k = 0; k < mods.Length; k++) mods[k] = i.ReadString();
             s.EnabledMods = mods;
             GameSetup.Current = s;
@@ -139,7 +142,7 @@ namespace OpenSkylines.Core.Saving
 
             if (r.Version >= 2)
             {
-                var achievements = new string[i.ReadInt32()];
+                var achievements = new string[r.ReadCount(1, MaxNames, "the achievement list")];
                 for (int k = 0; k < achievements.Length; k++) achievements[k] = i.ReadString();
                 s.Achievements = achievements;
             }
@@ -232,7 +235,7 @@ namespace OpenSkylines.Core.Saving
             }
 
             MapStorage.ReadLayer1(MapSession.Current, r.In);
-            int layers = r.In.ReadInt32();
+            int layers = r.ReadCount(4, 4096, "the changed map layers");
             for (int i = 0; i < layers; i++)
             {
                 MapStorage.ReadLayerChanges(MapSession.Current, r.In);
@@ -261,7 +264,7 @@ namespace OpenSkylines.Core.Saving
                 return null;
             }
 
-            Reference saved = ReadReference(new BinaryReader(new MemoryStream(chunk.Data), Encoding.UTF8));
+            Reference saved = ReadReference(new BoundedBinaryReader(new MemoryStream(chunk.Data)));
             if (saved == null)
             {
                 errors.Add("The save has no map.");

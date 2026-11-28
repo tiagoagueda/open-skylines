@@ -252,10 +252,50 @@ namespace OpenSkylines.Tests
             Assert.That(PortSpec.FromVehicleCargo("container"), Is.EqualTo(PortCargo.Containers));
             Assert.That(PortSpec.FromVehicleCargo("vehicles"), Is.EqualTo(PortCargo.Vehicles));
             Assert.That(PortSpec.FromVehicleCargo("chilled"), Is.EqualTo(PortCargo.Fish));
-            Assert.That(PortSpec.FromVehicleCargo("liquid"), Is.EqualTo(PortCargo.Bulk));
+            Assert.That(PortSpec.FromVehicleCargo("liquid"), Is.EqualTo(PortCargo.Liquid), "tankers go to jetties, not bulk quays (#428)");
+            Assert.That(PortSpec.FromVehicleCargo("gas"), Is.EqualTo(PortCargo.Gas));
+            Assert.That(PortSpec.FromVehicleCargo("bulk"), Is.EqualTo(PortCargo.Bulk));
             Assert.That(PortSpec.FromVehicleCargo(""), Is.EqualTo(PortCargo.None));
             Assert.That(PortSpec.UnitOf(PortCargo.Cruise), Is.EqualTo(PortUnit.Passengers));
             Assert.That(PortSpec.UnitOf(PortCargo.Fish), Is.EqualTo(PortUnit.Tonnes));
+        }
+
+        /// <summary>
+        /// Issue #570: every facility has an upkeep (its kind's, or its own
+        /// <c>upkeep_cents_per_year</c>), its asset's jobs are posts on the
+        /// labour market, and the ports cost their upkeep and their staff's wages.
+        /// </summary>
+        [Test]
+        public void PortsCostTheirUpkeepAndTheirStaff()
+        {
+            Dictionary<string, AssetDefinition> a = Assets();
+            foreach (AssetDefinition d in a.Values.Where(d => d.Port != null))
+            {
+                Assert.That(d.Port.UpkeepCentsPerYear, Is.GreaterThan(0), $"{d.Id} has an upkeep");
+            }
+
+            Assert.That(a["ferry-terminal"].Jobs, Is.GreaterThan(0), "the ferry terminal employs people");
+            var own = new Dictionary<string, object> { ["port"] = new Dictionary<string, object> { ["kind"] = "quay", ["upkeep_cents_per_year"] = 1_234_00L } };
+            Assert.That(PortSpec.Read("x", own, 50).UpkeepCentsPerYear, Is.EqualTo(1_234_00L));
+            var wrong = new Dictionary<string, object> { ["port"] = new Dictionary<string, object> { ["kind"] = "quay", ["upkeep_cents_per_year"] = -1L } };
+            Assert.Throws<ModException>(() => PortSpec.Read("x", wrong, 50));
+
+            PortFacility quay = Quay(1, 0f);
+            PortFacility terminal = At("ferry-terminal", 2, 400f, -(float)a["ferry-terminal"].DepthMetres * 0.5f, 0f);
+            terminal.Jobs = a["ferry-terminal"].Jobs;
+            var ports = new PortFacilities();
+            ports.SetFacilities(new[] { quay, terminal });
+
+            var posts = new List<Core.Economy.PublicPost>();
+            PortBudget.AddPosts(ports, posts);
+            Assert.That(posts.Select(p => p.Id), Is.EqualTo(new[] { PortBudget.PostId(2) }), "only the terminal has jobs");
+            Assert.That(posts[0].Posts.Sum(), Is.EqualTo(terminal.Jobs));
+            Assert.That(posts[0].Posts[0], Is.GreaterThan(0), "dockers and deckhands");
+
+            long upkeep = (quay.Spec.UpkeepCentsPerYear + terminal.Spec.UpkeepCentsPerYear) / 12;
+            Assert.That(PortBudget.MonthlyCents(ports, null), Is.EqualTo(upkeep));
+            Assert.That(PortBudget.MonthlyCents(ports, id => id == PortBudget.PostId(2) ? 80_000_00 : 0), Is.EqualTo(upkeep + 80_000_00));
+            Assert.That(PortBudget.MonthlyCents(null, null), Is.Zero);
         }
     }
 }

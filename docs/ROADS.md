@@ -204,7 +204,7 @@ charge and the cars on charge are saved with the traffic (`traffic.agents`).
 driving or bus lanes, tram catenary over tram track. They are saved with the
 road and survive mirroring and reversing. Trams and trolleybuses do not run yet.
 `OverheadWirePresenter` draws them: a pair of masts on the pavements about
-every 30 m with a span wire across at 7 m (the `core.europe-catenary` span pole, or plain boxes without the pack), a tram contact wire over each
+every 30 m with a span wire across at 7 m (the `core.europe-catenary` span pole, or plain boxes without the pack; a street with one trolleybus wire pair only, one way, hangs it from bracket poles at that kerb instead, #436), a tram contact wire over each
 tram track at 6 m, zigzagging 0.2 m either side of the track's centre from
 mast to mast so it wears the pantograph's carbon strip evenly, and twin trolleybus wires 0.6 m apart over the kerbside
 lane each way at 5.8 m. The wires sag between masts (`OverheadSpans`, the
@@ -377,6 +377,17 @@ Rulesets can change all of it in a `bridges` table (see [RULESETS.md](RULESETS.m
 
 ### Movable bridges
 
+**Drawn and set** (#564): while a road-built movable span is not shut
+(opening, open, closing), its stretch of the road deck is left out of the
+road mesh (`RoadMeshBuilder.DeckGaps`), so only the moving leaves, swing span
+or lift span drawn by `MovableBridgePresenter` show there. A click on a
+movable bridge opens its panel (`MovableBridgeInspector`): where it is in its
+cycle, its openings and the traffic stopped, and its opening rules: on a
+boat's request or only at its timetable, whether a waiting train and an
+emergency vehicle hold an opening back, and for how long at most (1, 2, 5 or
+10 minutes; 5 by default). Each change sends `SetMovableBridgeRulesCommand`;
+bans and timetables stay with the console.
+
 Bridges that open for boats (#39), as along the Chicago River. Three more
 types the bridge tool builds (`BridgeStyle` and `BridgeType` `Bascule`,
 `Swing`, `VerticalLift`, after the fixed ones so older saves keep their
@@ -424,8 +435,9 @@ timetable (each opening may start up to 15 minutes after its time); bans in
 which no opening starts (`rushhour`: 7:30 to 9:30 and 16:30 to 18:30); at
 least 5 minutes shut between openings so the queues clear; at most 15
 minutes open (boats still waiting wait for the next); a train or an
-emergency vehicle waiting at the barriers or on the span holds an opening
-back, up to 5 minutes.
+emergency vehicle waiting at the barriers or on the span, or due there
+within 45 s along its route at the limits of its way (#564,
+`TrafficSim.DueAt`), holds an opening back, up to 5 minutes.
 
 **The boats' hook** (#214): `MovableBridgeSession.OnPath(x0, z0, x1, z1)`
 gives the movable bridges a straight stretch of a boat's course passes under,
@@ -443,8 +455,7 @@ hinges, a swing span turning, a lift span rising). Saved by
 
 **Not yet:** the road's own deck under a raised road-built leaf is still drawn
 (the moving slab is drawn over it); the bridge tool's panel shows no opening
-rules (the console sets them); trains and emergency vehicles coming but not
-yet at the barriers do not hold an opening back; retractable, pontoon,
+rules (the console sets them); retractable, pontoon,
 tilting and rolling bridges.
 
 ### Building under bridges
@@ -483,6 +494,22 @@ Over what is there: a new bridge keeps its clearance over roads and viaducts
 below (their class's clearance over their deck, no pier on them) and over
 buildings, services, transport facilities and utility works (their roofs plus
 `building_clearance`).
+
+**Landmark bridges** (issue #571) take part when their asset declares
+`[clearance]` (docs/ASSETS.md): their towers, piers and anchorages are
+supports, and their deck's underside is a deck, so everything above is
+checked under them as under a road bridge, and the service tool no longer
+refuses the whole footprint. A new elevated road keeps clear of their
+solids and over their deck where it passes above it. Tower Bridge
+(core.landmarks-uk) declares its four towers and its deck. Not yet: a road
+passing *under* a landmark deck is not checked against its underside (only
+against its solids when elevated); the Ponte 25 de Abril's pack
+(core.landmarks-portugal, owned elsewhere) still has to declare its two
+main towers (190.5 m above the sea, at the main span's ends 1,012.9 m
+apart), the anchorages and the approach viaduct's piers as `solids`, and
+its deck underside along its length (about 70 m above the water at mid
+span, falling over the side spans and the viaduct) as `deck`, generated
+from Tools/assets/landmarks_portugal.py.
 
 ### Bridges and tunnels carrying more than one kind of transport
 
@@ -537,8 +564,14 @@ carries to the piece nearest them; a carried deck split in two stays
 carried. Demolishing the structure leaves the deck standing as a bridge of
 its own.
 
-Not yet: a road tool mode to draw the second deck (only the console adds
-one); a single cross-section holding road lanes and tracks (each deck is
+The Roads menu has four "Second deck" tools (issue #569, `PathToolsHud`):
+beside on the right, beside on the left, below and above. Click a bridge or
+tunnel: the deck takes the road tool's chosen cross-section
+(`RoadTool.Section`), the hint says where it goes, how long it is and what
+its paving costs (`RoadCosts.Build` over the structure's length; the
+structure's share is added when it is built), or why it cannot go there, and
+the click sends `AddStructureDeckCommand` as the console's `structure add`
+does. Not yet: the deck drawn in the preview before the click; a single cross-section holding road lanes and tracks (each deck is
 its own segment); the barrier is drawn, not a lane strip; carried decks are
 not drawn in the road tool's preview, and a lower deck under the same plan
 line is hard to pick with the mouse (bulldozing or upgrading takes the
@@ -659,6 +692,14 @@ NativeArrays or blobs for jobs.
   current stage. Each junction has an offset so they do not switch together.
 
 ### Turn pockets
+
+**Drawn** (#563, `RoadMeshBuilder.Pockets.cs`): where the lane network built a
+pocket (`NetLane.Pocket`), the road mesh cuts it into the median: the strip is
+at carriageway level beside the lane it widens out of over the pocket's
+length, a widening wedge of it over the taper, with a kerb along the cut and
+a dashed line between the pocket and its lane. A shared turning lane is
+already at road level and is left as it is. A segment is drawn again when
+the lanes give it other pockets (a new road at the junction).
 
 Before a junction a road widens into a turn pocket for the turn across the
 oncoming traffic (left where traffic keeps right, right where it keeps left),
@@ -799,7 +840,11 @@ nothing.
   clock instead), signs drawn at banned movements, and the hierarchical route
   layer for a class some turn is closed to (those trips keep the plain search).
 
-- **Modal filters** (issue #168, `Core/Roads/Lanes/ModalFilters.cs`): bollards,
+- **Modal filters** (issue #168, `Core/Roads/Lanes/ModalFilters.cs`; drawn
+  by `JunctionFurniturePresenter`, #564: a row of `core.europe-starter` bollards
+  1.6 m apart across the carriageway 2 m back from the junction, 1.1 m apart
+  under the road-closed sign for a closure, and for a bus gate the
+  `core.europe-signs/bus-gate` sign at both kerbs with the carriageway open): bollards,
   bus gates and closures where a road meets a junction, which stop through
   traffic for some modes and let others by, as in a low-traffic neighbourhood.
   In the junction panel each road's row ends with a filter button; clicking it
@@ -822,7 +867,7 @@ nothing.
   vehicles only (to the nearest lane the other way), as at a dead end: drivers
   turn round at the filter, so homes and shops on the filtered road are still
   reached, from its other end. The traffic network closes the turns to the
-  classes stopped (`Turn.ClosedTo`, also on a turn pocket's twin turn), and the
+  classes stopped (`Turn.ClosedTo`), and the
   pathfinder routes round. People always pass (walking turns are not touched);
   trams and trains are never stopped; taxis drive as cars, so a filter that
   stops cars stops them too (`ModalFilters.Normalize`). Emergency vehicles
@@ -888,13 +933,15 @@ is the road lane's `Key`.
 
 A turn pocket is a traffic lane of its own (`Lane.PocketOf` names the lane it
 widens out of) from the junction before, as its parent lane: its path follows
-the parent, drifts across over the taper and runs along the pocket. Every turn
-into the parent has a twin into the pocket, with the same path and green, so
-vehicles choose the pocket at the junction before; turns into a lane and into
-its pocket conflict as merging turns do. Trips never start or end on a pocket
-(`LaneLocator` leaves them out). Until vehicles change lanes into a pocket
-over its taper (#141 can do that from `PocketOf`), vehicles on the pocket and
-on its parent pass through each other before the taper.
+the parent, drifts across over the taper and runs along the pocket. No turn
+leads into it (#563): the traffic network makes it its parent's lane-change
+neighbour on the side it widens to (`TrafficNetworkBuilder.LinkPockets`), and
+vehicles whose turn leaves from it change across from the start of its taper
+on (`Lane.PocketChangeFrom`, `TrafficNetwork.ChangeOpenAt`), as routes plan
+it (a lane change, as between any two lanes). Nobody changes into a pocket by
+choice, only when the route needs it; a vehicle queued short of the taper
+waits there without giving up. Trips never start or end on a pocket
+(`LaneLocator` leaves them out).
 
 `lanes.Segments[s]` and `lanes.Nodes[j]` map back to the road entities. When
 the road version changes, match vehicles to their lanes again by `NetLane.Key`.
@@ -961,10 +1008,18 @@ before earthworks and viaducts, which are priced as before (terraforming,
   wires, 4 % of trees, 8 % of chargers. `RoadUpkeepSystem` re-prices the
   network when it changes and books the city's share monthly as
   `upkeep:roads`.
-- **Demolition**: within a day of building, the full price comes back (a
-  mistake undone); afterwards removing a road costs 5 % of its price.
-  Segments remember when they were built (`RoadBuilt`, saved in core.roads
-  version 5); roads from older saves count as old.
+- **Demolition**: within a day of building, what was paid for the road
+  comes back (a mistake undone); afterwards removing a road costs 5 % of its
+  price. Segments remember when they were built (`RoadBuilt`, saved in
+  core.roads version 5) and, from version 7 (issue #543), what their owner
+  paid and over how many metres (`RoadBuilt.PaidCents`, `PaidMetres`; a
+  split piece gets its share by length): drawn roads, parallel strands,
+  rebuilt cross-sections and roundabout rings note it, so a road built free
+  (the scenario editor, the console's test grid) gives nothing back. Roads
+  from older saves count as old; one saved dated but before version 7 is
+  refunded at its price, as then. The console's free demo town
+  (`utility demo`) builds only in the scenario editor or with the
+  unlimited-money cheat.
 - Money: the city's roads go to `construction:roads` and `refund:roads` on
   the municipal budget, earthworks to `construction:ground`. The state's
   budget is not modelled: what it spends is totalled in
@@ -1002,6 +1057,17 @@ Roads wear out (`Core/Roads/RoadWear.cs`, stepped hourly by
   8 a m² of milling, paid up front on `repairs:roads`. The city's roads wait
   while it cannot pay or the department has a backlog; the state's are
   repaired at the state's expense. Roads under any works do not wear.
+- **Ground settlement** (#572): each hour a road reads the worst settlement
+  class of the groundwater works' cells under it (`RoadWearSystem.SettlementClassUnder`).
+  When the ground sinks a class further under it while it lies there, its
+  surface breaks to at least that class's wear (`RoadWear.SettlementWear`:
+  slight 0.45, cracked paving, 2.5 % slower; moderate 0.6, broken kerbs and a
+  stepped surface, 10 % slower and due for resurfacing; severe 0.85, a sunken
+  road, 22.5 % slower), once per class (`RoadWearCell.SettledClass`). The
+  slowdown reaches the lanes as wear does, and resurfacing lifts it: the new
+  surface is laid over the ground as it lies and breaks again only if it
+  sinks further. Ground that had stopped sinking breaks nothing new (a road
+  built over it).
 - The `roadwear` console command shows how worn the roads are, how many slow
   their traffic and the repairs under way or waiting for money. Saved in
   `roads.wear` (see SAVES.md).
@@ -1101,12 +1167,62 @@ laid with one track count all along; passing loops, sidings and yards;
 stations and platforms (`railway=station`, `public_transport=platform`);
 signals; switches are only where OSM joins ways.
 
-Not yet: dual carriageways stay two one-way roads (osm2streets merges
-them); `width:lanes`, `change:lanes`, `placement`, `divider` and medians;
-tram tracks in the street (`railway=tram` ways); street names; crossings
-(`highway=crossing` nodes) and traffic signals from OSM; building a large
-city is slow, as every piece searches the whole network (no spatial index
-in the editor yet).
+Each lane takes its own width from `width:lanes` (and `:forward`,
+`:backward`, in the drivers' order, kept to its type's least and 5 m; it
+wins over `width=*`), and a two-way street's `divider` puts a median
+between its directions: 0.8 m of concrete for a barrier, 1.2 m for a kerb,
+2 m of grass for grass; painted lines leave none (issue #566).
+
+`placement` (`left_of:N`, `middle_of:N`, `right_of:N`) moves the street's
+line from the OSM line to the street's middle, its two ends left at their
+junctions (`OsmStreetProfile.PlacementOffset`, `OsmStreetNetwork.Offset`).
+
+**Signals and crossings** come from OSM's nodes (the Overpass query asks
+for `highway=traffic_signals|crossing` nodes; `OsmStreetNetwork.ControlOf`):
+signals (or a crossing with `crossing=traffic_signals`) and crossings
+within 25 m along the street of a junction are that junction's: signals
+set its control to `Signal` (`JunctionSettings.Of`, only where it is still
+the game's choice), and a crossing makes that arm's crossing `Marked` (a
+zebra, `crossing=marked|uncontrolled`, or plain `highway=crossing`) or
+`Unmarked`. Further from a junction the street gets a node of its own
+there, with its signals, or a crossing over one of its two arms.
+
+**Tram tracks** in the street: a street tagged `railway=tram` or
+`embedded_rails=tram`, or one a `railway=tram` way runs along (most of the
+street's nodes within 4 m of it), is built with the street's tram option
+(`CrossSection.WithTramTracks`). Tram ways are not streets of their own.
+
+**Dual carriageways** (`OsmStreetNetwork.MergeDualCarriageways`): two
+one-way ways of the same class, level and name, running opposite ways at
+most 30 m apart over 80 % of each one's nodes, become one two-way street
+along their middle line: the lower way id is kept, the other's lanes are
+turned round onto its side, and a median takes the room between them (at
+least 0.8 m, grass from 2 m). Streets that met the dropped carriageway are
+moved to the kept one's nearest node. Pairs are taken by way id, on a 200 m
+grid of the ways' boxes, so the result depends only on the data.
+
+Streets and caches downloaded before this keep no signal or crossing nodes
+and no tram ways: delete `Cache/osm/streets_*.osm` to fetch them again.
+
+**Street names** (issue #566): each segment may have a name (`RoadName`,
+`Simulation/Roads/StreetNameSaveSection.cs`, saved by `core.street-names`).
+The import gives every segment of a street its OSM `name` (a merged dual
+carriageway the kept way's); both pieces of a split keep it, and so do a
+road's pieces outside a new roundabout. `StreetNames.Clean` keeps a name
+to 60 characters and 120 bytes of UTF-8, with no control or direction
+characters. A click on a road with no tool in hand opens the road
+inspector (`RoadInspector`): its name, class, speed and length, and a
+field to rename it, which sends `RenameStreetCommand` (validated; the
+`roads.build` permission, the state's on a state road; it renames every
+segment joined to it that had the same name).
+
+Not yet (issue #566): `change:lanes` (the lane network has no per-lane ban
+on changing lanes, only a whole segment's); dual carriageways whose two
+ways meet different junctions along the way (each side street is moved to
+the nearest node of the merged street, which may lie off its old junction);
+building a large city is slow,
+as every piece searches the whole network (no spatial index in the editor
+yet: see docs/PERFORMANCE.md for the plan and why it is not contained).
 
 ## Construction and roadworks
 
@@ -1230,10 +1346,10 @@ condition in the road inspector; widened decks are priced but not timed.
   before the click, no per-direction speed limits, and nothing for the
   utility lines under the road beyond the supplements.
 - Trams and trolleybuses running on their tracks and wires.
-- Turn pockets: drawing the road wider (the median cut back, arrows on the
-  pocket), pockets on roads with no median or turning lane (the kerb moving
-  out), near-side turn lanes, lengths set per junction, and vehicles changing
-  into the pocket over its taper rather than choosing it at the junction before.
+- Turn pockets: arrows on the pocket, pockets on roads with no median or
+  turning lane (the kerb moving out), near-side turn lanes and lengths set
+  per junction (vehicles change into the pocket over its taper since #563).
+  The taper is drawn in 3 m steps, the slices of the road mesh.
 - Tunnels. Roundabouts: a turbo's lanes are drawn as concentric circles
   with a straight divider (a real turbo's lanes spiral, with lane arrows and
   raised entry splitters); a spiral line is drawn wherever a road joins at a

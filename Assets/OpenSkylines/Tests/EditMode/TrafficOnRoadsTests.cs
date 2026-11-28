@@ -182,5 +182,30 @@ namespace OpenSkylines.Tests
 
             Assert.That(delivered, Is.EqualTo(new[] { 7L }));
         }
+
+        [Test]
+        public void FreightKeepsItsKerbStandsRightAfterARoadEdit()
+        {
+            Lanes.NetworkInput input = Junction(4);
+            ulong tick = 0;
+            TrafficSim current = new TrafficSim(Traffic(input));
+            var carrier = new TrafficFreightCarrier(() => current, () => tick);
+            carrier.Dispatch(new Core.Economy.Shipment { Id = 8, From = new Core.Economy.MapPoint(90, -4), To = new Core.Economy.MapPoint(-90, 4),
+                Mode = Core.Economy.TransportMode.Road });
+            Assert.That(current.StandAtEnd, Is.Not.Null, "the carrier answers where its vans stand");
+            for (int i = 0; i < 5 * SimConstants.TicksPerSecond; i++)
+            {
+                current.Step(++tick);
+            }
+
+            // A road edit mid-trip: the traffic follows the roads, and the carrier follows the traffic at once (#540),
+            // not at its next hourly dispatch.
+            TrafficSim before = current;
+            current = TrafficSim.Rebuild(current, Traffic(input));
+            carrier.FollowTraffic();
+            Assert.That(current.StandAtEnd, Is.Not.Null, "vans arriving now still stand at the kerb, use bays and keep delivery windows");
+            Assert.That(before.StandAtEnd, Is.Null, "the old traffic is let go");
+            Assert.That(carrier.TrucksOnTheRoad, Is.EqualTo(1), "the van drives on");
+        }
     }
 }

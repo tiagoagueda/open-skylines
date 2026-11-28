@@ -21,6 +21,12 @@ namespace OpenSkylines.Core.Rail
         Heavy,
         /// <summary>High-speed lines, passenger only, 250 km/h and more.</summary>
         HighSpeed,
+        /// <summary>Rack (cog) railway (issue #427): a toothed rack between the rails for gradients up to about 25 % (48 % on the steepest systems), slow; rack trains run on adhesion track too.</summary>
+        Rack,
+        /// <summary>Maglev guideway (issue #420): magnetic levitation, 400-600 km/h, no wheels on rails, so nothing else runs on it; the guideway powers the trains.</summary>
+        Maglev,
+        /// <summary>Vacuum tube (issue #420, hyperloop-style): pods in a low-pressure tube at 700-1000 km/h, very wide curves, on pylons or in tunnel.</summary>
+        VacuumTube,
     }
 
     /// <summary>How a line is electrified. Append only: part of the save format.</summary>
@@ -214,6 +220,9 @@ namespace OpenSkylines.Core.Rail
             RailKind.Commuter => "commuter",
             RailKind.Heavy => "heavy",
             RailKind.HighSpeed => "high_speed",
+            RailKind.Rack => "rack",
+            RailKind.Maglev => "maglev",
+            RailKind.VacuumTube => "vacuum_tube",
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 
@@ -230,6 +239,9 @@ namespace OpenSkylines.Core.Rail
                 case "commuter": case "suburban": case "regional": kind = RailKind.Commuter; return true;
                 case "heavy": case "main": case "mainline": case "heavy_rail": kind = RailKind.Heavy; return true;
                 case "high_speed": case "highspeed": case "hs": case "hsr": kind = RailKind.HighSpeed; return true;
+                case "rack": case "cog": case "rack_railway": case "cog_railway": kind = RailKind.Rack; return true;
+                case "maglev": kind = RailKind.Maglev; return true;
+                case "vacuum_tube": case "vacuumtube": case "hyperloop": kind = RailKind.VacuumTube; return true;
                 default: kind = default; return false;
             }
         }

@@ -89,8 +89,11 @@ return {
     expropriation        = { by = "state" },                                                            -- declared by the préfet
     contested_project    = { by = "conseil_municipal", consultation_days = 30, referendum_allowed = true },
     -- The council usually delegates contracts to the maire up to a ceiling
-    -- it sets; 221 000 € is the EU threshold for supplies and services (2024).
-    works = { { up_to = 221000, by = "mayor" }, { by = "conseil_municipal" } },
+    -- it sets; 216 000 € before VAT is the EU threshold for local
+    -- authorities' supplies and services in 2026-2027 (221 000 € in
+    -- 2024-2025; Commission delegated regulation of 22 October 2025, checked
+    -- 28 November 2026, issue #588).
+    works = { { up_to = 216000, by = "mayor" }, { by = "conseil_municipal" } },
     service_level        = { by = "mayor" },
     transit_line         = { by = "mayor" },
     sell_land            = { by = "conseil_municipal" },
@@ -191,7 +194,7 @@ return {
     { id = "1aux", name = "Zone 1AUx, activités à urbaniser", group = "industrial",  max_height_m = 15,  max_floor_area_ratio = 0.8, max_site_coverage = 0.5, max_pollution_class = 2, other_use_share = 0.2, front_setback_m = 10, parking_per_100m2 = 1 },
     -- 2AU: kept for later growth; farmed until the plan opens it.
     { id = "2au",  name = "Zone 2AU, urbanisation future",   group = "agricultural", max_height_m = 9,   max_floor_area_ratio = 0.01 },
-    { id = "a",    name = "Zone A, agricole",                group = "agricultural", max_height_m = 12,  max_floor_area_ratio = 0.03 },
+    { id = "a",    name = "Zone A, agricole",                group = "agricultural", max_height_m = 12,  max_floor_area_ratio = 0.03, max_pollution_class = 1 },
     { id = "n",    name = "Zone N, naturelle et forestière", group = "natural" },
     { id = "np",   name = "Zone N protégée (Natura 2000, espaces boisés classés)", group = "protected" },
   },
@@ -201,13 +204,14 @@ return {
   -- months to examine a house and three for anything else (Code de
   -- l'urbanisme, R423-23), counted here as up to 150 m² of floor. The
   -- application pays the taxe d'aménagement, the commune's share of it:
-  -- the 2025 flat value of about 930 € a m² outside Île-de-France at a
-  -- typical communal rate of 2.5 %. The works then take the default rates,
-  -- less the permit the default base includes.
+  -- the 2026 flat value of 892 € a m² outside Île-de-France (1 011 € in
+  -- it; 930 € in 2025; service-public.gouv.fr, checked 28 November 2026,
+  -- issue #588) at a typical communal rate of 2.5 %. The works then take
+  -- the default rates, less the permit the default base includes.
   construction = { base_days = 60 },
   building_permits = {
     days = { { up_to_m2 = 150, days = 60 }, { days = 90 } },
-    fee_per_m2 = 23, min_fee = 0,
+    fee_per_m2 = 22, min_fee = 0,
   },
 
   -- Costs (euros, 2025, before VAT) ----------------------------------------

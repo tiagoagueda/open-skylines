@@ -22,17 +22,23 @@ namespace OpenSkylines.Commands
     /// resource not dug from the ground or off the map. Needs
     /// <c>planning.land_use_plan</c>: what may be dug where is a planning matter.
     /// </summary>
-    public sealed class RequestExtractionPermitCommand : ISimCommand, IProposalPayload
+    public sealed class RequestExtractionPermitCommand : ISimCommand, IProposalPayload, IValidatedCommand, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => RadiusM == ExtractionPermits.ClampRadius(RadiusM) ? null : "RadiusM is out of range";
+
         public readonly string Resource;
         public readonly float2 Centre;
         public readonly int RadiusM;
 
         /// <summary>Made in the scenario editor (granted at once), captured when made so replays agree.</summary>
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Politics approved it (the copy carried out once enacted): no vote again.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>Politics took it as a proposal: no permit until it is approved.</summary>
         public bool Proposed { get; private set; }
@@ -82,7 +88,7 @@ namespace OpenSkylines.Commands
 
             if (!Editor && !Approved)
             {
-                ProposalRequest request = ExtractionPermits.Request(PoliticsSession.PlayerSponsor, Resource, At, RadiusM, AsApproved());
+                ProposalRequest request = ExtractionPermits.Request(CommandSponsor.Of(this), Resource, At, RadiusM, AsApproved());
                 if (!PoliticsSession.Gate(request, out _))
                 {
                     Proposed = true;

@@ -154,8 +154,11 @@ namespace OpenSkylines.Commands
     /// Paints a district within a radius, or (district 0) takes the land out
     /// of every district. Painting moves land from whatever district it was in.
     /// </summary>
-    public sealed class PaintDistrictCommand : ISimCommand
+    public sealed class PaintDistrictCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 1f, PaintZoneCommand.MaxRadius);
+
         public readonly float2 Centre;
         public readonly float Radius;
 

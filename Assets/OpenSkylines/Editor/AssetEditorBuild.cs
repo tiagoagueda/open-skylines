@@ -90,12 +90,34 @@ namespace OpenSkylines.Editor
         /// <summary>Default output of the asset editor's player for a desktop target (the .app on macOS).</summary>
         public static string DefaultPath(BuildTarget target) => AssetEditorPlatform.BuildOutput(PlatformOf(target));
 
+        /// <summary>The game's product name (ProjectSetup sets it), for a project a killed build left with the editor's.</summary>
+        const string GameProductName = "OpenSkylines";
+
+        /// <summary>
+        /// What a build changed in the project, written before it changes it and
+        /// deleted once it is undone. Its presence at the start of a build means
+        /// an earlier one was killed before its <c>finally</c> ran. In Library,
+        /// which CI keeps and git ignores.
+        /// </summary>
+        public const string PendingRestorePath = "Library/OpenSkylines/AssetEditorBuildRestore.json";
+
+        [System.Serializable]
+        class PendingRestore
+        {
+            public string productName;
+            public string[] shaders;
+        }
+
         static void Build(BuildTarget target, string path)
         {
             PlatformOf(target);
+            RestoreProjectSettings();
             EnsureScene();
             string oldProduct = PlayerSettings.productName;
-            List<Shader> added = IncludeShaders();
+            List<string> toAdd = MissingShaders();
+            Directory.CreateDirectory(Path.GetDirectoryName(PendingRestorePath));
+            File.WriteAllText(PendingRestorePath, JsonUtility.ToJson(new PendingRestore { productName = oldProduct, shaders = toAdd.ToArray() }));
+            List<Shader> added = IncludeShaders(toAdd);
 
             // Not one left from an earlier build: the check below must see this build's copy.
             string licenceFolder = BuildLicences.BesideExecutable(path);
@@ -123,6 +145,7 @@ namespace OpenSkylines.Editor
                 PlayerSettings.productName = oldProduct;
                 RemoveShaders(added);
                 AssetDatabase.SaveAssets();
+                File.Delete(PendingRestorePath);
             }
 
             Debug.Log($"OpenSkylines: asset editor {target} build {report.summary.result}, {report.summary.totalErrors} errors, {report.summary.totalSize / (1024 * 1024)} MB at {path}");
@@ -177,21 +200,90 @@ namespace OpenSkylines.Editor
             return graphics.FindProperty("m_AlwaysIncludedShaders");
         }
 
-        static List<Shader> IncludeShaders()
+        /// <summary>
+        /// Undoes what a killed build left in the project: the editor's product
+        /// name and the glTF shaders it adds to Always Included Shaders. Every
+        /// build calls it first; without a <see cref="PendingRestorePath"/> note
+        /// (a build killed before this existed) it still puts the game's name back.
+        /// </summary>
+        public static void RestoreProjectSettings()
         {
-            var added = new List<Shader>();
+            PendingRestore pending = null;
+            if (File.Exists(PendingRestorePath))
+            {
+                try
+                {
+                    pending = JsonUtility.FromJson<PendingRestore>(File.ReadAllText(PendingRestorePath));
+                }
+                catch (System.ArgumentException)
+                {
+                    // Cut short while writing: fall back to the checks below.
+                }
+            }
+
+            bool changed = false;
+            string product = pending != null && !string.IsNullOrEmpty(pending.productName) && pending.productName != ProductName
+                ? pending.productName
+                : GameProductName;
+            if (PlayerSettings.productName == ProductName)
+            {
+                Debug.LogWarning($"OpenSkylines: an earlier asset editor build was cut short; the product name goes back from '{PlayerSettings.productName}' to '{product}'.");
+                PlayerSettings.productName = product;
+                changed = true;
+            }
+
+            if (pending?.shaders != null && pending.shaders.Length > 0)
+            {
+                var shaders = pending.shaders.Select(p => AssetDatabase.LoadAssetAtPath<Shader>(p)).Where(s => s != null).ToList();
+                if (shaders.Count > 0)
+                {
+                    Debug.LogWarning("OpenSkylines: an earlier asset editor build was cut short; its glTF shaders leave Always Included Shaders again.");
+                    RemoveShaders(shaders);
+                    changed = true;
+                }
+            }
+
+            if (changed)
+            {
+                AssetDatabase.SaveAssets();
+            }
+
+            if (File.Exists(PendingRestorePath))
+            {
+                File.Delete(PendingRestorePath);
+            }
+        }
+
+        /// <summary>The glTF shaders not yet in Always Included Shaders: the ones a build adds.</summary>
+        static List<string> MissingShaders()
+        {
             SerializedProperty list = AlwaysIncluded(out SerializedObject graphics);
             var present = new HashSet<Object>(Enumerable.Range(0, list.arraySize).Select(i => list.GetArrayElementAtIndex(i).objectReferenceValue));
+            var missing = new List<string>();
             foreach (string path in GltfShaders)
             {
                 var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
                 if (shader == null)
                 {
                     Debug.LogWarning($"OpenSkylines: {path} not found; glTF materials may be missing in the asset editor build");
-                    continue;
                 }
+                else if (!present.Contains(shader))
+                {
+                    missing.Add(path);
+                }
+            }
 
-                if (present.Contains(shader))
+            return missing;
+        }
+
+        static List<Shader> IncludeShaders(List<string> paths)
+        {
+            var added = new List<Shader>();
+            SerializedProperty list = AlwaysIncluded(out SerializedObject graphics);
+            foreach (string path in paths)
+            {
+                var shader = AssetDatabase.LoadAssetAtPath<Shader>(path);
+                if (shader == null)
                 {
                     continue;
                 }

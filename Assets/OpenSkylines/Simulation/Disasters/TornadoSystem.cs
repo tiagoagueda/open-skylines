@@ -46,6 +46,9 @@ namespace OpenSkylines.Simulation.Disasters
         List<TornadoSite> m_Sites;
         Dictionary<ulong, Entity> m_ById;
 
+        /// <summary>Random stream of who a tornado kills or hurts (issue #580). Never reuse it.</summary>
+        public const uint CasualtyStream = 0x70E4_0580u;
+
         protected override void OnCreate()
         {
             RequireForUpdate<SimClock>();
@@ -85,6 +88,7 @@ namespace OpenSkylines.Simulation.Disasters
                 m_Events.Clear();
                 t.Step(now, () => Sites(t), m_Events);
                 var toll = new DisasterToll();
+                BuildingHits hits = null;
                 foreach (TornadoEvent e in m_Events)
                 {
                     switch (e.Kind)
@@ -96,8 +100,21 @@ namespace OpenSkylines.Simulation.Disasters
                             if (m_ById == null || !m_ById.TryGetValue(e.Building, out Entity entity) || !EntityManager.Exists(entity)) break;
                             DamageOutcome o = DisasterDamage.Hit(EntityManager, entity, e.DamagePermille, DisasterHazard.Wind, d.Id, raise: true);
                             toll.Add(o.Toll);
+
+                            // The people inside, by the share it destroyed and the share warned (issue #580).
+                            CasualtyChance chance = TornadoDamage.ChanceBetween(e.BeforePermille, e.DamagePermille, e.WarnedBp);
+                            if (chance.None) break;
+                            hits ??= new BuildingHits();
+                            AddHit(hits, entity, chance);
                             break;
                     }
+                }
+
+                if (hits != null)
+                {
+                    // Everyone in what it hit this second: at home, at work or at school there; the tick tells the seconds apart.
+                    CasualtyCount people = DisasterCasualties.InBuildings(EntityManager, hits, d.Id, CasualtyStream, clock.Tick, clock);
+                    t.CountCasualties(people.Deaths, people.Injured);
                 }
 
                 if (t.Stage == TornadoStage.OnGround || m_Events.Count > 0) toll.CostCents += DownLines(t, clock);
@@ -107,6 +124,21 @@ namespace OpenSkylines.Simulation.Disasters
 
             m_Sites = null;
             m_ById = null;
+        }
+
+        /// <summary>A building or service building the tornado damaged, with the chances of the people in it.</summary>
+        void AddHit(BuildingHits hits, Entity entity, in CasualtyChance chance)
+        {
+            if (EntityManager.HasComponent<Building>(entity))
+            {
+                Building b = EntityManager.GetComponentData<Building>(entity);
+                hits.Add(entity, b.Footprint.Centre.x, b.Footprint.Centre.y, math.cmax(b.Footprint.HalfSize), chance);
+            }
+            else if (EntityManager.HasComponent<ServiceBuilding>(entity))
+            {
+                float2 p = EntityManager.GetComponentData<ServiceBuilding>(entity).Position;
+                hits.Add(entity, p.x, p.y, 15f, chance);
+            }
         }
 
         // ------------------------------------------------------------------ the warning

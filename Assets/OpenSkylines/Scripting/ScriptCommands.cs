@@ -87,6 +87,43 @@ namespace OpenSkylines.Scripting
 
         /// <summary>A number stored in the simulation as a whole count of 1/scale units (cents, basis points).</summary>
         public long Fixed(string key, long scale) => ScriptValues.ToFixed(Number(key), scale);
+
+        /// <summary>The largest map coordinate a script may name, metres.</summary>
+        public const double MaxCoordinate = 1_000_000;
+
+        /// <summary>
+        /// A place: a table <c>{ x = ..., z = ... }</c> (metres east and north),
+        /// with <c>y</c> optional: the ground's height there when left out.
+        /// Coordinates are rounded to centimetres, here, the same way on every
+        /// machine.
+        /// </summary>
+        public Unity.Mathematics.float3 Point(string key)
+        {
+            if (!Get(key).TryRead(out LuaTable t))
+            {
+                throw new ArgumentException($"{m_Command}: '{key}' must be a place, {{ x = ..., z = ... }}");
+            }
+
+            var inner = new ScriptArgs(t, $"{m_Command}: {key}", Caller);
+            double x = inner.Coordinate("x"), z = inner.Coordinate("z");
+            double y = inner.Has("y")
+                ? inner.Coordinate("y")
+                : Core.Terrain.MapSession.HasMap ? Core.Terrain.MapSession.Current.HeightAt(new Unity.Mathematics.float2((float)x, (float)z)) : 0;
+            return new Unity.Mathematics.float3((float)Centimetres(x), (float)Centimetres(y), (float)Centimetres(z));
+        }
+
+        double Coordinate(string key)
+        {
+            double v = Number(key);
+            if (Math.Abs(v) > MaxCoordinate)
+            {
+                throw new ArgumentException($"{m_Command}: '{key}' must be within {MaxCoordinate} m of the map's origin");
+            }
+
+            return v;
+        }
+
+        static double Centimetres(double metres) => ScriptValues.ToFixed(metres, 100) / 100.0;
     }
 
     /// <summary>Conversions between script numbers and simulation numbers.</summary>
@@ -231,7 +268,70 @@ namespace OpenSkylines.Scripting
             Register("set_weather", args => new SetWeatherCommand(
                 ParseWord<WeatherOverride>(args.String("weather"), "set_weather", "weather"),
                 args.Has("hours") ? args.Integer("hours", 1, 24 * 31) : 24));
+
+            // Level 2 (#587): building, with the player's own commands, permissions and politics.
+            Register("build_road", args =>
+            {
+                Unity.Mathematics.float3 from = args.Point("from"), to = args.Point("to");
+                if (Unity.Mathematics.math.distance(from.xz, to.xz) > MaxRoadLength)
+                {
+                    throw new ArgumentException($"build_road: at most {MaxRoadLength} m in one command");
+                }
+
+                if (Unity.Mathematics.math.distance(from.xz, to.xz) < 1f)
+                {
+                    throw new ArgumentException("build_road: 'from' and 'to' must be at least 1 m apart");
+                }
+
+                return args.Has("via")
+                    ? BuildRoadCommand.Curved(from, args.Point("via"), to)
+                    : BuildRoadCommand.Straight(from, to);
+            });
+            Register("zone", args =>
+            {
+                Unity.Mathematics.float3 at = args.Point("at");
+                double radius = args.Number("radius");
+                if (radius < 1 || radius > PaintZoneCommand.MaxRadius)
+                {
+                    throw new ArgumentException($"zone: 'radius' must be from 1 to {PaintZoneCommand.MaxRadius} m");
+                }
+
+                // zone = "none" removes zoning.
+                string zone = args.String("zone");
+                return new PaintZoneCommand(at.xz, (float)radius, zone == "none" ? null : zone);
+            });
+            Register("place_service_building", args =>
+            {
+                Unity.Mathematics.float3 at = args.Point("at");
+                double yaw = args.Has("yaw") ? args.Number("yaw") : 0;
+                if (yaw < -360 || yaw > 360)
+                {
+                    throw new ArgumentException("place_service_building: 'yaw' must be in degrees, from -360 to 360");
+                }
+
+                return new PlaceServiceBuildingCommand(args.String("service"), at.xz, (float)yaw,
+                    OpenSkylines.Core.GameSession.IsScenarioEditor, approved: args.FromRules);
+            });
+            Register("demolish_building", args =>
+                new DemolishBuildingCommand(args.Point("at").xz, OpenSkylines.Core.GameSession.IsScenarioEditor, approved: false));
+            foreach (string name in s_Factories.Keys) s_BuiltIn.Add(name);
         }
+
+        static readonly HashSet<string> s_BuiltIn = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>True for the game's own commands, which nothing may replace or remove.</summary>
+        public static bool IsBuiltIn(string name) => name != null && s_BuiltIn.Contains(name);
+
+        /// <summary>Removes a command a C# plugin added (#587; done when it unloads). False for an unknown name or one of the game's own.</summary>
+        public static bool Unregister(string name)
+        {
+            if (name == null || IsBuiltIn(name) || !s_Factories.Remove(name)) return false;
+            s_Uses.Remove(name);
+            return true;
+        }
+
+        /// <summary>The longest road one <c>build_road</c> builds, metres.</summary>
+        public const float MaxRoadLength = 2000f;
 
         static T ParseWord<T>(string word, string command, string key) where T : struct
         {
@@ -264,6 +364,11 @@ namespace OpenSkylines.Scripting
             if (string.IsNullOrEmpty(name) || factory == null)
             {
                 throw new ArgumentException("a script command needs a name and a factory");
+            }
+
+            if (IsBuiltIn(name))
+            {
+                throw new ArgumentException($"'{name}' is one of the game's own commands; register a mod's under its own prefix");
             }
 
             s_Factories[name] = factory;

@@ -133,8 +133,11 @@ namespace OpenSkylines.Commands
     /// (its spending is totalled in <see cref="GameSession.StateRoadSpent"/>).
     /// Kept in saved games while the request waits (payload <c>state.works</c>).
     /// </summary>
-    public sealed class StateWorksCommand : ISimCommand, IGovernedCommand, IProposalPayload
+    public sealed class StateWorksCommand : ISimCommand, IGovernedCommand, IProposalPayload, IStateWork
     {
+        /// <summary>The granted request (issue #579), to settle what the works really cost; 0 for none.</summary>
+        [Net.NotSent] public int RequestId { get; set; }
+
         public readonly Bezier3 Curve;
         public readonly CrossSection Section;
         public readonly RoadVerticalMode Vertical;
@@ -165,6 +168,11 @@ namespace OpenSkylines.Commands
             var build = new BuildRoadCommand(Curve, GameSession.TerraformContext, Section, Vertical, shape: Shape) { Issuer = GovernanceActors.Rules };
             build.Apply(entityManager, tick);
             Reason = build.SegmentsCreated > 0 ? null : build.Reason ?? Translations.Mark("The works could not be built there.");
+            if (Reason == null)
+            {
+                StateWorks.Settle(RequestId, build.CostCents);   // the state pays what the works really cost (issue #579)
+            }
+
             if (Reason != null)
             {
                 using EntityQuery q = entityManager.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());

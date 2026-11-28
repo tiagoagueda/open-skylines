@@ -44,7 +44,10 @@ namespace OpenSkylines.Simulation.Utilities
             float minZ = r.In.ReadSingle();
             int width = r.In.ReadInt32();
             int height = r.In.ReadInt32();
-            int cells = width * height;
+            if (width < 0 || height < 0) throw new System.IO.InvalidDataException("The save is damaged (a groundwater grid of negative size).");
+            long area = (long)width * height;
+            r.CheckCount(area, 16, BoundedRead.MaxItems, "the groundwater grid");
+            int cells = (int)area;
             var table = new long[cells];
             var pollution = new long[cells];
             for (int i = 0; i < cells; i++)

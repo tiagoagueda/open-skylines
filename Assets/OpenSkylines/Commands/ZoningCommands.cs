@@ -17,8 +17,11 @@ namespace OpenSkylines.Commands
     /// cells where the land-use plan allows the zone change, and in a game
     /// only inside the governed municipality.
     /// </summary>
-    public sealed class PaintZoneCommand : ISimCommand
+    public sealed class PaintZoneCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 1f, MaxRadius);
+
         public const float MaxRadius = 1000f;
 
         public readonly float2 Centre;
@@ -31,7 +34,7 @@ namespace OpenSkylines.Commands
         public int CellsChanged { get; private set; }
 
         /// <summary>Whether it was made in the scenario editor (which may zone outside the municipality), captured when the command was made so replays agree.</summary>
-        public readonly bool InScenarioEditor;
+        [Net.RulesOnly] public readonly bool InScenarioEditor;
 
         public PaintZoneCommand(float2 centre, float radius, string zoneId)
             : this(centre, radius, zoneId, GameSession.IsScenarioEditor)
@@ -92,8 +95,14 @@ namespace OpenSkylines.Commands
     /// buildings stay. What the changed cells were is kept in
     /// <see cref="Before"/>, for undo (<see cref="RestoreLandUsePlanCommand"/>).
     /// </summary>
-    public sealed class ChangeLandUsePlanCommand : ISimCommand, IProposalPayload
+    public sealed class ChangeLandUsePlanCommand : ISimCommand, IProposalPayload, IValidatedCommand, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(Centres == null || Centres.Length == 0 ? "Centres is empty" : null, CommandLimits.Count("Centres", Centres, 10_000), CommandLimits.Range("Radius", Radius, 1f, PaintZoneCommand.MaxRadius));
+
         public readonly float2 Centre;
 
         /// <summary>The brush stroke: every point painted around (<see cref="Centre"/> is the first).</summary>
@@ -101,10 +110,10 @@ namespace OpenSkylines.Commands
 
         public readonly float Radius;
         public readonly LandUse Use;
-        public readonly PlanAuthority Authority;
+        [Net.RulesOnly(PlanAuthority.Player)] public readonly PlanAuthority Authority;
 
         /// <summary>Whether the change was made in the scenario editor, captured when the command was made so replays agree.</summary>
-        public readonly bool InScenarioEditor;
+        [Net.RulesOnly] public readonly bool InScenarioEditor;
 
         /// <summary>Plan cells changed; -1 when the change was refused.</summary>
         public int CellsChanged { get; private set; }
@@ -172,7 +181,7 @@ namespace OpenSkylines.Commands
                         return;
                     }
 
-                    if (!PoliticalGate.LandUsePlanChange(map, Use, cells, AsApproved()))
+                    if (!PoliticalGate.LandUsePlanChange(map, Use, cells, AsApproved(), CommandSponsor.Of(this)))
                     {
                         Proposed = true;
                         Reason = Translations.Mark("Proposed: the plan changes once it is approved.");
@@ -214,7 +223,7 @@ namespace OpenSkylines.Commands
         [ProposalPayloadReader("landuse.change")]
         static ChangeLandUsePlanCommand ReadPayload(BinaryReader i)
         {
-            var centres = new float2[i.ReadInt32()];
+            var centres = new float2[global::OpenSkylines.Core.Saving.BoundedRead.Count(i, 8, what: "the zoning centres")];
             for (int k = 0; k < centres.Length; k++) centres[k] = new float2(i.ReadSingle(), i.ReadSingle());
             float radius = i.ReadSingle();
             var use = (LandUse)i.ReadByte();
@@ -229,11 +238,14 @@ namespace OpenSkylines.Commands
     /// scenario editor, through politics in a game where the ruleset says.
     /// Zoning the change cleared does not come back.
     /// </summary>
-    public sealed class RestoreLandUsePlanCommand : ISimCommand, IProposalPayload
+    public sealed class RestoreLandUsePlanCommand : ISimCommand, IProposalPayload, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly PlanCell[] Cells;
-        public readonly PlanAuthority Authority;
-        public readonly bool InScenarioEditor;
+        [Net.RulesOnly(PlanAuthority.Player)] public readonly PlanAuthority Authority;
+        [Net.RulesOnly] public readonly bool InScenarioEditor;
 
         public int CellsChanged { get; private set; }
         public bool Proposed { get; private set; }
@@ -263,7 +275,7 @@ namespace OpenSkylines.Commands
                 {
                     authority = PlanAuthority.ScenarioEditor;
                 }
-                else if (!PoliticalGate.LandUsePlanChange(map, null, Cells, AsApproved()))
+                else if (!PoliticalGate.LandUsePlanChange(map, null, Cells, AsApproved(), CommandSponsor.Of(this)))
                 {
                     Proposed = true;
                     Reason = Translations.Mark("Proposed: the plan changes once it is approved.");
@@ -303,7 +315,7 @@ namespace OpenSkylines.Commands
         [ProposalPayloadReader("landuse.restore")]
         static RestoreLandUsePlanCommand ReadPayload(BinaryReader i)
         {
-            var cells = new PlanCell[i.ReadInt32()];
+            var cells = new PlanCell[global::OpenSkylines.Core.Saving.BoundedRead.Count(i, 9, what: "the land-use cells")];
             for (int k = 0; k < cells.Length; k++) cells[k] = new PlanCell(new int2(i.ReadInt32(), i.ReadInt32()), (LandUse)i.ReadByte());
             var authority = (PlanAuthority)i.ReadByte();
             return new RestoreLandUsePlanCommand(cells, authority, i.ReadBoolean());
@@ -425,13 +437,16 @@ namespace OpenSkylines.Commands
     /// copy pulls it down once enacted. God mode skips the vote; the scenario
     /// editor neither votes nor pays.
     /// </summary>
-    public sealed class DemolishBuildingCommand : ISimCommand, IProposalPayload
+    public sealed class DemolishBuildingCommand : ISimCommand, IProposalPayload, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly float2 Point;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Politics approved pulling down a protected building (the copy carried out once enacted).</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>The protected building's persistent id the approval was for; 0 otherwise.</summary>
         public readonly ulong BuildingId;

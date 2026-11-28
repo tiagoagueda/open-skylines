@@ -15,7 +15,8 @@ namespace OpenSkylines.Simulation.Utilities
     public sealed class GroundwaterWorksSaveSection : SaveSection
     {
         public override string Id => "utilities.groundwater-works";
-        public override int Version => 1;
+        /// <summary>2 (issue #572): the settlement damage each work and building has been assessed at.</summary>
+        public override int Version => GroundwaterWorks.Layout;
 
         /// <summary>After the groundwater (155).</summary>
         public override int Order => 156;
@@ -25,7 +26,7 @@ namespace OpenSkylines.Simulation.Utilities
         public override void Read(SaveReader r)
         {
             GroundwaterWorksSession.Reset();
-            if (!GroundwaterWorksSession.Works.Read(r.In, GroundwaterSession.Field))
+            if (!GroundwaterWorksSession.Works.Read(r.In, GroundwaterSession.Field, r.Version))
             {
                 r.Warnings?.Add("The sunken ground was saved for a map of another size; it is forgotten.");
             }

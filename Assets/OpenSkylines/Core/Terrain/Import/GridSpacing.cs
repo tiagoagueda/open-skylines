@@ -72,5 +72,82 @@ namespace OpenSkylines.Core.Terrain.Import
         /// </summary>
         public static string FolderName(string name, float cellSize) =>
             cellSize == Default ? name : name + " " + cellSize.ToString("0.##", CultureInfo.InvariantCulture) + " m";
+
+        /// <summary>The name a place gets when it has none fit for a folder.</summary>
+        public const string FallbackPlaceName = "Real place";
+
+        /// <summary>Longest folder name made from a place name, in characters.</summary>
+        public const int MaxPlaceNameLength = 100;
+
+        /// <summary>
+        /// A place name (from a search, so untrusted) made safe as one folder
+        /// name on every system: the characters Windows forbids and control
+        /// characters become '_', leading and trailing spaces and trailing dots
+        /// go (Windows drops them), a name of only dots or nothing becomes
+        /// <see cref="FallbackPlaceName"/>, a reserved device name (CON, NUL,
+        /// COM1, ...) gets a leading '_', and it is cut to
+        /// <see cref="MaxPlaceNameLength"/> characters. The same on every
+        /// system, unlike <c>Path.GetInvalidFileNameChars</c>.
+        /// </summary>
+        public static string SafeFolderName(string name)
+        {
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return FallbackPlaceName;
+            }
+
+            var chars = name.ToCharArray();
+            for (int i = 0; i < chars.Length; i++)
+            {
+                char c = chars[i];
+                if (c < 32 || c == 127 || c == '<' || c == '>' || c == ':' || c == '"' || c == '/' || c == '\\' ||
+                    c == '|' || c == '?' || c == '*')
+                {
+                    chars[i] = '_';
+                }
+            }
+
+            string safe = new string(chars);
+            if (safe.Length > MaxPlaceNameLength)
+            {
+                safe = safe.Substring(0, MaxPlaceNameLength);
+                // Do not cut a surrogate pair in two.
+                if (char.IsHighSurrogate(safe[safe.Length - 1])) safe = safe.Substring(0, safe.Length - 1);
+            }
+
+            safe = safe.Trim().TrimEnd('.', ' ');
+            if (safe.Length == 0)
+            {
+                return FallbackPlaceName;
+            }
+
+            return IsReservedDeviceName(safe) ? "_" + safe : safe;
+        }
+
+        static readonly string[] s_DeviceNames = { "CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$" };
+
+        /// <summary>Whether Windows treats a file name as a device (CON, NUL, COM1, LPT9, "con.txt", "nul .x" ...).</summary>
+        public static bool IsReservedDeviceName(string name)
+        {
+            int dot = name.IndexOf('.');
+            string stem = (dot >= 0 ? name.Substring(0, dot) : name).TrimEnd(' ').ToUpperInvariant();
+            if (Array.IndexOf(s_DeviceNames, stem) >= 0)
+            {
+                return true;
+            }
+
+            // COM0-9 and LPT0-9, also with the superscript digits Windows accepts.
+            return stem.Length == 4 && (stem.StartsWith("COM", StringComparison.Ordinal) || stem.StartsWith("LPT", StringComparison.Ordinal)) &&
+                   (char.IsDigit(stem[3]) || stem[3] == '¹' || stem[3] == '²' || stem[3] == '³');
+        }
+
+        /// <summary>Whether <paramref name="folderName"/>, put in <paramref name="root"/>, stays inside it as a direct child.</summary>
+        public static bool StaysInside(string root, string folderName)
+        {
+            string full = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, folderName));
+            string parent = System.IO.Path.GetDirectoryName(full.TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar));
+            string rootFull = System.IO.Path.GetFullPath(root).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar);
+            return parent != null && string.Equals(parent, rootFull, StringComparison.OrdinalIgnoreCase);
+        }
     }
 }

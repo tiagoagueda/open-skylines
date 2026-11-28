@@ -66,6 +66,20 @@ namespace OpenSkylines.Core.Roads.Osm
         public bool LeftHandTraffic;
 
         /// <summary>
+        /// Tram tracks in the street (issue #566): the way says so itself
+        /// (<c>railway=tram</c>, <c>embedded_rails=tram</c>), or a tram way runs
+        /// along it (<see cref="OsmStreetNetwork"/>). Built with the street's tram option.
+        /// </summary>
+        public bool Tram;
+
+        /// <summary>
+        /// Metres to the right (looking along the way) from the OSM line to the
+        /// middle of the street (issue #566, <c>placement</c>): the line is drawn
+        /// along one lane's edge or middle rather than the carriageway's middle.
+        /// </summary>
+        public float PlacementOffset;
+
+        /// <summary>
         /// A railway rather than a street (issue #206): its formation from
         /// <see cref="OsmRail"/>, laid out for right-hand running (the importer
         /// mirrors it for the kind's side). <see cref="Lanes"/> is empty then.
@@ -131,6 +145,7 @@ namespace OpenSkylines.Core.Roads.Osm
                 if (lane.Surface != lane.Type.DefaultSurface()) text.Append('/').Append(lane.Surface);
             }
 
+            if (Tram) text.Append(" +tram");
             return text.ToString();
         }
     }
@@ -251,6 +266,9 @@ namespace OpenSkylines.Core.Roads.Osm
 
             profile.SpeedLimit = SpeedOf(tags, kind, link);
             Street(tags, profile, kind, link, surface);
+            profile.Tram = Tag(tags, "railway") == "tram" || (Tag(tags, "embedded_rails") ?? string.Empty).Contains("tram") ||
+                           Tag(tags, "railway:embedded") == "tram";
+            profile.PlacementOffset = PlacementOffset(Tag(tags, "placement") ?? Tag(tags, "placement:forward"), profile);
             return profile;
         }
 
@@ -358,16 +376,19 @@ namespace OpenSkylines.Core.Roads.Osm
 
             // Per-lane tags run in the drivers' order: for a one-way street the plain key is its direction's.
             string fSuffix = oneWay > 0 ? "" : ":forward", bSuffix = oneWay < 0 ? "" : ":backward";
+            bool laneWidths = false;
             if (fwd > 0)
             {
                 PerLaneBus(tags, forwardLanes, fSuffix);
                 PerLaneTurns(Tag(tags, "turn:lanes" + fSuffix), forwardLanes);
+                laneWidths |= PerLaneWidths(Tag(tags, "width:lanes" + fSuffix), forwardLanes);
             }
 
             if (bwd > 0)
             {
                 PerLaneBus(tags, backwardLanes, bSuffix);
                 PerLaneTurns(Tag(tags, "turn:lanes" + bSuffix), backwardLanes);
+                laneWidths |= PerLaneWidths(Tag(tags, "width:lanes" + bSuffix), backwardLanes);
             }
 
             // Left to right looking along the way: the forward drivers' order is ours, the backward drivers' reversed.
@@ -375,14 +396,15 @@ namespace OpenSkylines.Core.Roads.Osm
             var motorLanes = new List<OsmLane>();
             motorLanes.AddRange(lht ? forwardLanes : backwardLanes);
             if (centre) motorLanes.Add(new OsmLane(LaneType.SharedLeftTurn, LaneDirection.Both, LaneType.SharedLeftTurn.DefaultWidth(), road));
+            else if (fwd > 0 && bwd > 0 && Divider(Tag(tags, "divider")) is OsmLane median) motorLanes.Add(median); // issue #566
             motorLanes.AddRange(lht ? backwardLanes : forwardLanes);
 
             // Bus lanes by side (busway=lane): the kerb lane on that side becomes one, or one is added.
             BusSide(tags, motorLanes, Side.Left, oneWay, lht, road);
             BusSide(tags, motorLanes, Side.Right, oneWay, lht, road);
 
-            // Overall carriageway width (width=*) spreads over the motor lanes.
-            if (Metres(Tag(tags, "width")) is float width && width > 0f)
+            // Overall carriageway width (width=*) spreads over the motor lanes, unless they have widths of their own (width:lanes).
+            if (!laneWidths && Metres(Tag(tags, "width")) is float width && width > 0f)
             {
                 float fixedWidth = 0f, motorWidth = 0f;
                 foreach (OsmLane lane in motorLanes)
@@ -637,6 +659,42 @@ namespace OpenSkylines.Core.Roads.Osm
             }
         }
 
+        /// <summary>
+        /// width:lanes (issue #566), in the drivers' order: each lane's own
+        /// width, kept to its type's least and 5 m; ignored when it does not
+        /// count the same lanes. Whether any width was taken.
+        /// </summary>
+        static bool PerLaneWidths(string value, List<OsmLane> lanes)
+        {
+            if (string.IsNullOrEmpty(value)) return false;
+            string[] parts = value.Split('|');
+            if (parts.Length != lanes.Count) return false;
+            bool any = false;
+            for (int i = 0; i < parts.Length; i++)
+            {
+                if (!(Metres(parts[i]) is float w)) continue;
+                OsmLane lane = lanes[i];
+                lane.Width = Math.Max(lane.Type.MinWidth(), Math.Min(5f, w));
+                lanes[i] = lane;
+                any = true;
+            }
+
+            return any;
+        }
+
+        /// <summary>
+        /// What divides the two directions (divider=*, issue #566): a barrier
+        /// or a kerb is a narrow median, grass a planted one; painted lines
+        /// and none leave the lanes side by side. Null for no median.
+        /// </summary>
+        public static OsmLane? Divider(string value) => value switch
+        {
+            "barrier" or "guard_rail" or "jersey_barrier" => new OsmLane(LaneType.Median, LaneDirection.Both, 0.8f, Surface.Concrete),
+            "kerb" or "curb" => new OsmLane(LaneType.Median, LaneDirection.Both, 1.2f, Surface.Concrete),
+            "grass" or "vegetation" => new OsmLane(LaneType.Median, LaneDirection.Both, LaneType.Median.DefaultWidth(), Surface.Grass),
+            _ => null,
+        };
+
         /// <summary>bus:lanes / psv:lanes: lanes marked designated are bus lanes.</summary>
         static void PerLaneBus(IReadOnlyDictionary<string, string> tags, List<OsmLane> lanes, string suffix)
         {
@@ -699,6 +757,43 @@ namespace OpenSkylines.Core.Roads.Osm
         // ---------------------------------------------------------------- values
 
         /// <summary>1 one way along the way, -1 against it, 0 both ways; motorways and roundabouts are one-way unless tagged otherwise.</summary>
+        /// <summary>
+        /// placement=* (issue #566): <c>left_of:N</c>, <c>middle_of:N</c>,
+        /// <c>right_of:N</c> say the OSM line runs along that edge or the middle
+        /// of the Nth carriageway lane from the left; <c>transition</c> and none
+        /// mean the middle. Returns metres to the right from the line to the
+        /// middle of the street; 0 when the lane is not there.
+        /// </summary>
+        public static float PlacementOffset(string value, OsmStreetProfile profile)
+        {
+            if (string.IsNullOrEmpty(value) || profile == null) return 0f;
+            int colon = value.IndexOf(':');
+            if (colon <= 0) return 0f;
+            string where = value.Substring(0, colon);
+            if (!int.TryParse(value.Substring(colon + 1), NumberStyles.None, CultureInfo.InvariantCulture, out int n) || n < 1) return 0f;
+            float x = 0f;
+            int motor = 0;
+            foreach (OsmLane lane in profile.Lanes)
+            {
+                bool carriageway = lane.Type == LaneType.Driving || lane.Type == LaneType.Bus || lane.Type == LaneType.SharedLeftTurn;
+                if (carriageway && ++motor == n)
+                {
+                    float at = where switch
+                    {
+                        "left_of" => x,
+                        "middle_of" => x + lane.Width * 0.5f,
+                        "right_of" => x + lane.Width,
+                        _ => float.NaN,
+                    };
+                    return float.IsNaN(at) ? 0f : profile.TotalWidth * 0.5f - at;
+                }
+
+                x += lane.Width;
+            }
+
+            return 0f;
+        }
+
         static int OneWay(IReadOnlyDictionary<string, string> tags, string kind, bool link)
         {
             switch (Tag(tags, "oneway"))

@@ -46,6 +46,11 @@ namespace OpenSkylines.Presentation.Roads
         }
 
         readonly List<Barrier> m_Barriers = new();
+
+        /// <summary>The footbridge model (#436), and the footbridges where footpaths cross railways and motorways (<see cref="AddFootbridge"/>).</summary>
+        public const string FootbridgeModel = "core.europe-railways/footbridge";
+        readonly ModelSet m_Footbridges = new();
+        uint m_FootbridgeKey;
         readonly Dictionary<int, float> m_Lowered = new();
         uint m_BuiltVersion;
         TrafficNetwork m_For;
@@ -73,6 +78,7 @@ namespace OpenSkylines.Presentation.Roads
                 }
             }
 
+            m_Footbridges.Draw();
             m_Posts.Clear();
             m_White.Clear();
             m_Red.Clear();
@@ -136,6 +142,8 @@ namespace OpenSkylines.Presentation.Roads
         void Build(EntityManager em, TrafficNetwork network)
         {
             m_Barriers.Clear();
+            m_Footbridges.Clear();
+            m_FootbridgeKey = AssetCatalog.Current?.Find(FootbridgeModel)?.Key ?? 0;
             bool leftHand = Core.Setup.GameSetup.Current?.TrafficSides.Road == Core.Setup.TrafficSide.Left;
             using EntityQuery nodes = em.CreateEntityQuery(typeof(RoadNode), typeof(NodeSegment));
             using NativeArray<Entity> entities = nodes.ToEntityArray(Allocator.Temp);
@@ -152,6 +160,7 @@ namespace OpenSkylines.Presentation.Roads
                     road |= kind == TrackNetwork.Road;
                 }
 
+                AddFootbridge(em, arms, entities[i], data[i].Position);
                 if (!rail || !road) continue;
 
                 int junction = Nearest(network, crossings, data[i].Position);
@@ -182,6 +191,43 @@ namespace OpenSkylines.Presentation.Roads
                     });
                 }
             }
+        }
+
+        /// <summary>
+        /// A footbridge (#436, core.europe-railways/footbridge, its span along
+        /// its +Z) where a footpath crosses a railway or a motorway or trunk road
+        /// on the level: a node met by two or more footway arms and track or
+        /// such a road, the bridge along the first footway arm, its stairs on
+        /// either side. Drawn only: the path still crosses on the level.
+        /// </summary>
+        void AddFootbridge(EntityManager em, DynamicBuffer<NodeSegment> arms, Entity node, float3 at)
+        {
+            if (m_FootbridgeKey == 0) return;
+            int footways = 0;
+            bool crossed = false;
+            float3 along = float3.zero;
+            foreach (NodeSegment a in arms)
+            {
+                CrossSection section = SegmentCrossSection.Read(em, a.Segment);
+                if (section == null) continue;
+                if (section.Network == TrackNetwork.Road && section.Class == RoadClass.Footway)
+                {
+                    if (footways++ == 0)
+                    {
+                        RoadSegment s = em.GetComponentData<RoadSegment>(a.Segment);
+                        float3 d = RoadGeometry.ArmDirection(s.Curve, s.Start == node);
+                        along = math.normalizesafe(new float3(d.x, 0f, d.z));
+                    }
+                }
+                else if (section.Network == TrackNetwork.Rail || (section.Network == TrackNetwork.Road && (section.Class == RoadClass.Motorway || section.Class == RoadClass.Trunk)))
+                {
+                    crossed = true;
+                }
+            }
+
+            if (footways < 2 || !crossed || math.lengthsq(along) < 1e-6f) return;
+            at.y = MapSession.GroundHeight(at.x, at.z);
+            m_Footbridges.Add(m_FootbridgeKey, (Vector3)at, AssetModels.YawOf(along.xz));
         }
 
         /// <summary>The traffic's level crossing at a node's position (-1 when the traffic has none there yet).</summary>

@@ -127,6 +127,7 @@ namespace OpenSkylines.Tests
             {
                 ("mine-headframe", 400.0), ("oil-pumpjack", 600.0), ("refinery", 500.0), ("steel-mill", 250.0), ("chemical-plant", 200.0),
                 ("paper-mill", 150.0), ("textile-mill", 60.0), ("car-plant", 120.0), ("sawmill", 150.0), ("brickworks", 200.0),
+                ("livestock-sheds", 250.0), // a livestock farm's buildings, not its fields (issue #432)
             })
             {
                 Assert.That(a[id].Jobs, Is.EqualTo(a[id].FloorArea / perWorker).Within(1.0), $"{id}: jobs for its floor area");

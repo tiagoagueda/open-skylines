@@ -282,6 +282,38 @@ def metro_entrance(m):
     recentre_all(m)
 
 
+@asset("mall-entrance", "Underground mall entrance", "A glazed stair pavilion over the way down to an underground shopping mall: glass walls on a steel frame, sliding doors at both ends, a flat dark roof with its fascia, and the stair and escalator going down inside.",
+       "transport", storeys=1, basement_levels=1, depth_m=4.5, icon="store")
+def mall_entrance(m):
+    # 5 m wide (X), 8 m long (Z), 3.5 m to the roof's top: UndergroundMalls.EntranceWidth, EntranceDepth, EntranceHeight.
+    W, D, H, roof = 5.0, 8.0, 3.5, 0.4
+    x0, x1, z0, z1 = -W / 2, W / 2, -D / 2, D / 2
+    m.box("paving", x0, x1, 0.0, 0.05, z0, z1)                                                  # floor at street level
+    # Stair and escalator going down along the pavilion, a dark well round them.
+    m.box("paint_black", x0 + 0.4, x1 - 0.4, 0.04, 0.06, z0 + 1.6, z1 - 1.6)
+    for i in range(10):
+        z = z1 - 1.6 - i * (D - 3.2) / 10
+        m.box("stair_stone", x0 + 0.5, -0.2, 0.06 - i * 0.12 - 0.05, 0.06 - i * 0.12, z - (D - 3.2) / 10, z)
+    m.box("aluminium", 0.2, x1 - 0.5, -0.6, 0.9, z0 + 1.6, z1 - 1.6)                             # escalator
+    m.box("glass", -0.15, 0.15, 0.06, 1.05, z0 + 1.6, z1 - 1.6)                                   # balustrade between them
+    # Steel frame and glass walls; the ends are glass with a door opening.
+    for x in (x0, x1):
+        for z in (z0, z0 + D / 3, z0 + 2 * D / 3, z1):
+            m.box("steel", x - 0.06, x + 0.06, 0.0, H - roof, z - 0.06, z + 0.06)
+        m.box("glass", x - 0.02, x + 0.02, 0.05, H - roof, z0, z1)
+    for z in (z0, z1):
+        for x in (x0, x1):
+            m.box("steel", x - 0.06, x + 0.06, 0.0, H - roof, z - 0.06, z + 0.06)
+        m.box("glass", x0, -1.0, 0.05, H - roof, z - 0.02, z + 0.02)
+        m.box("glass", 1.0, x1, 0.05, H - roof, z - 0.02, z + 0.02)
+        m.box("glass", -1.0, 1.0, 2.3, H - roof, z - 0.02, z + 0.02)                             # over the doors
+        m.box("steel", -1.05, 1.05, 2.25, 2.35, z - 0.05, z + 0.05)
+    # The flat roof, overhanging a little, with a dark fascia.
+    m.box("concrete_dark", x0 - 0.3, x1 + 0.3, H - roof, H, z0 - 0.3, z1 + 0.3)
+    m.box("paint_black", x0 - 0.32, x1 + 0.32, H - roof - 0.02, H - roof + 0.25, z0 - 0.32, z1 + 0.32)
+    recentre_all(m)
+
+
 # ---------------------------------------------------------------- rail
 
 @asset("rail-station", "Small rail station", "A one-storey station building with a pitched roof, a booking hall and waiting room, the station clock, and a steel canopy over the platform side.",
@@ -426,13 +458,36 @@ def bike_share(m):
     recentre_all(m)
 
 
+@asset("car-share-station", "Car sharing station", "Four marked bays for shared electric cars, each with its charging post, and a sign with the operator's map (issue #424).",
+       "prop", depth_m=5.0, icon="car")
+def car_share_station(m):
+    n, step = 4, 2.6
+    x0 = -(n - 1) * step / 2
+    m.box("share_teal", x0 - step / 2, -x0 + step / 2, 0.0, 0.02, -2.5, 2.5)   # the bays, painted
+    for i in range(n + 1):
+        x = x0 - step / 2 + i * step
+        m.box("paint_white", x - 0.06, x + 0.06, 0.02, 0.03, -2.5, 2.5)       # bay lines
+    for i in range(n):
+        x = x0 + i * step
+        m.box("aluminium", x - 0.15, x + 0.15, 0.0, 1.3, -2.45, -2.2)          # charging post
+        m.box("screen", x - 0.08, x + 0.08, 1.0, 1.15, -2.2, -2.19)
+    sx = -x0 + step / 2 + 0.4
+    m.frustum("steel", sx, -2.3, 0.05, 0.05, 0.0, 2.6, seg=8)
+    m.box("share_teal", sx - 0.35, sx + 0.35, 2.0, 2.6, -2.27, -2.23)
+    recentre_all(m)
+
+
 # ---------------------------------------------------------------- writing
 
 # Street lifts, funiculars, cable cars and monorails live in their own modules.
 import transit_lifts  # noqa: E402
 import transit_lines  # noqa: E402
+import transit_ski  # noqa: E402
+import transit_depots  # noqa: E402
 transit_lifts.register(globals())
 transit_lines.register(globals())
+transit_ski.register(globals())
+transit_depots.register(globals())
 
 
 def manifest():

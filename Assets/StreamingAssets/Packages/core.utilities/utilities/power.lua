@@ -68,6 +68,13 @@ return {
       role = "transformer", rating = 600, low_rating = 150, capacity = 40000000, size = 50, cost = 4000000 },
     { id = "power.transformer", name = "Transformer kiosk, 15 kV/400 V, 630 kVA", kind = "power", layer = "power_low_voltage",
       role = "transformer", rating = 150, low_rating = 4, capacity = 630000, size = 4, cost = 35000 },
+    -- Smaller works drawn as the starter pack's models (#436): a single-transformer substation and a kiosk.
+    { id = "power.substation_compact", name = "Substation, 60/15 kV, 1 × 20 MVA", kind = "power", layer = "power_high_voltage",
+      role = "transformer", rating = 600, low_rating = 150, capacity = 20000000, size = 40, cost = 2500000,
+      model = "core.europe-starter/substation" },
+    { id = "power.transformer_compact", name = "Compact substation, 15 kV/400 V, 250 kVA", kind = "power", layer = "power_low_voltage",
+      role = "transformer", rating = 150, low_rating = 4, capacity = 250000, size = 3, cost = 20000,
+      model = "core.europe-starter/compact-substation" },
     { id = "power.solar", name = "Solar farm, 5 MW", kind = "power", layer = "power_generation",
       role = "producer", rating = 150, capacity = 5000000, output = "solar", size = 320, cost = 4000000 },
     -- Drawn solar plants (issue #42): the player draws the site, the game lays

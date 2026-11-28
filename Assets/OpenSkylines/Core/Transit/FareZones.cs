@@ -62,6 +62,44 @@ namespace OpenSkylines.Core.Transit
             return max == 0 ? 1 : max - min + 1;
         }
 
+        /// <summary>
+        /// The points of ring <paramref name="ring"/>'s circle on the ground (x, z), closed (the
+        /// first point again at the end), <paramref name="segments"/> pieces; for the lines map (#567).
+        /// </summary>
+        public List<(float x, float z)> Outline(int ring, int segments = 96)
+        {
+            var points = new List<(float x, float z)>();
+            if (ring < 0 || ring >= Rings.Count) return points;
+            segments = Math.Max(8, segments);
+            double r = Rings[ring];
+            for (int i = 0; i <= segments; i++)
+            {
+                double a = 2 * Math.PI * (i % segments) / segments;
+                points.Add(((float)(CentreX + r * Math.Cos(a)), (float)(CentreZ + r * Math.Sin(a))));
+            }
+
+            return points;
+        }
+
+        /// <summary>
+        /// Where each zone's number is drawn on the lines map (#567): zone 1 at the centre, each
+        /// further zone halfway across its band to the south of the centre (south: -z), the
+        /// outermost zone half a band beyond the last ring. In zone order.
+        /// </summary>
+        public List<(float x, float z, int zone)> LabelPoints()
+        {
+            var labels = new List<(float x, float z, int zone)> { (CentreX, CentreZ, 1) };
+            for (int i = 0; i < Rings.Count; i++)
+            {
+                float inner = Rings[i];
+                float outer = i + 1 < Rings.Count ? Rings[i + 1] : inner + (i > 0 ? inner - Rings[i - 1] : inner) * 0.5f;
+                float mid = i + 1 < Rings.Count ? (inner + outer) / 2f : outer;
+                labels.Add((CentreX, CentreZ - mid, i + 2));
+            }
+
+            return labels;
+        }
+
         public FareZones Clone()
         {
             var c = new FareZones { CentreX = CentreX, CentreZ = CentreZ };

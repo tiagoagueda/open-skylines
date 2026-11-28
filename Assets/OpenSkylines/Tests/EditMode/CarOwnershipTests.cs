@@ -129,5 +129,87 @@ namespace OpenSkylines.Tests
             Assert.That(electric / 500.0, Is.LessThan(0.15));
             Assert.That(laterElectric, Is.GreaterThan(electric * 3));
         }
+
+        // ---------------------------------------------------------------- what cars cost (#575)
+
+        [Test]
+        public void ACarCostsItsOwningInsuranceUpkeepAndKilometres()
+        {
+            long combustion = CarCosts.CarMonthlyCents(false, 2026, 15);
+            Assert.That(combustion, Is.EqualTo(CarCosts.OwnCombustionCents + CarCosts.InsuranceCents + CarCosts.UpkeepCombustionCents + 15 * CarCosts.KmPerCarPerMonth));
+            Assert.That(combustion, Is.InRange(250_00L, 450_00L), "a few hundred euros a month");
+
+            // Electric: dearer to own for now, cheaper to run, the same to own from the parity year.
+            Assert.That(CarCosts.OwnCents(true, 2024), Is.GreaterThan(CarCosts.OwnCents(false, 2024)));
+            Assert.That(CarCosts.OwnCents(true, 2028), Is.LessThan(CarCosts.OwnCents(true, 2024)));
+            Assert.That(CarCosts.OwnCents(true, CarCosts.ElectricParityYear), Is.EqualTo(CarCosts.OwnCents(false, CarCosts.ElectricParityYear)));
+            Assert.That(CarCosts.PerKmCents(true, 15), Is.LessThan(CarCosts.PerKmCents(false, 15)));
+
+            Assert.That(CarCosts.MonthlyCents(new CarOwnership.Fleet(2, 1), 2026, 15), Is.EqualTo(CarCosts.CarMonthlyCents(true, 2026, 15) + combustion));
+            Assert.That(CarCosts.MonthlyCents(new CarOwnership.Fleet(0, 0), 2026, 15), Is.EqualTo(0));
+            Assert.That(CarCosts.MonthlyCents(new CarOwnership.Fleet(1, 0), 2026, 30), Is.GreaterThan(combustion), "dearer fuel, a dearer month");
+        }
+
+        [Test]
+        public void BuyingPaysADepositAndSellingFetchesSomething()
+        {
+            var none = new CarOwnership.Fleet(0, 0);
+            var one = new CarOwnership.Fleet(1, 0);
+            Assert.That(CarCosts.MonthCents(none, one, 2026, 15), Is.EqualTo(CarOwnership.BuyCashCents));
+            Assert.That(CarCosts.MonthCents(one, one, 2026, 15), Is.EqualTo(CarCosts.CarMonthlyCents(false, 2026, 15)));
+            Assert.That(CarCosts.MonthCents(one, none, 2026, 15), Is.EqualTo(CarCosts.CarMonthlyCents(false, 2026, 15) - CarCosts.SaleCents));
+        }
+
+        [Test]
+        public void ATripsCarCostIsTheMonthsPerKmOverTheSameDetour()
+        {
+            // 10 km in a straight line: 13 km of road at mode choice's per-km cost.
+            Assert.That(CarCosts.TripCents(10_000f, 15), Is.EqualTo(15 * 13));
+            Assert.That(CarCosts.DetourPermille / 1000f, Is.EqualTo(1.3f), "mode choice's detour");
+        }
+
+        [Test]
+        public void HouseholdsBuyOnlyCarsTheyCanAffordAndSellWhatTheyCannot()
+        {
+            int boughtRich = 0, boughtShort = 0, soldShort = 0, soldFine = 0;
+            long carCost = CarCosts.CarMonthlyCents(false, 2026, 15);
+            for (uint id = 1; id <= 300; id++)
+            {
+                uint seed = CarOwnership.HouseholdSeed(id);
+                var none = new CarOwnership.Fleet(0, 0);
+                var one = new CarOwnership.Fleet(1, 0);
+                for (long month = 0; month < 24; month++)
+                {
+                    boughtRich += CarOwnership.MonthlyStep(none, 1, 10_000_00, 2026, seed, month, carCost * 2, 15).Cars;
+                    boughtShort += CarOwnership.MonthlyStep(none, 1, 10_000_00, 2026, seed, month, carCost / 2, 15).Cars;
+                    soldShort += 1 - CarOwnership.MonthlyStep(one, 1, 10_000_00, 2026, seed, month, -1, 15).Cars;
+                    soldFine += 1 - CarOwnership.MonthlyStep(one, 1, 10_000_00, 2026, seed, month, carCost, 15).Cars;
+                }
+            }
+
+            Assert.That(boughtRich, Is.GreaterThan(300 * 24 / 10), "with the money to run it, they buy");
+            Assert.That(boughtShort, Is.EqualTo(0), "without it, they do not");
+            Assert.That(soldShort, Is.GreaterThan(300 * 24 / 10), "cars costing more than is left are sold");
+            Assert.That(soldFine, Is.EqualTo(0), "a car the household wants and can run stays");
+
+            // In debt: sold at once.
+            Assert.That(CarOwnership.MonthlyStep(new CarOwnership.Fleet(1, 0), 1, -1, 2026, 7, 0, -1, 15).Cars, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void WithoutAMonthlySpareTheOldStepIsUnchanged()
+        {
+            for (uint id = 1; id <= 200; id++)
+            {
+                uint seed = CarOwnership.HouseholdSeed(id);
+                var f = new CarOwnership.Fleet(1, 0);
+                for (long month = 0; month < 36; month++)
+                {
+                    CarOwnership.Fleet a = CarOwnership.MonthlyStep(f, 2, 5000_00, 2026, seed, month);
+                    CarOwnership.Fleet b = CarOwnership.MonthlyStep(f, 2, 5000_00, 2026, seed, month, long.MaxValue, 15);
+                    Assert.That((a.Cars, a.Electric), Is.EqualTo((b.Cars, b.Electric)));
+                }
+            }
+        }
     }
 }

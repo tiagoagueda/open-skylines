@@ -149,10 +149,19 @@ namespace OpenSkylines.Presentation.Roads
                 float3 p = centre.Position(t);
                 p.y = m_OnDeck ? p.y : 0f;
                 float3 r = centre.Right(t);
-                if (i > 0)
+                // An open movable span leaves its stretch of the deck to the moving leaves (#564, RoadMeshBuilder.Pockets.cs).
+                if (i > 0 && !InDeckGap((i - 1) / (float)steps, t))
                 {
                     for (int k = 0; k < lanes; k++)
                     {
+                        // A turn pocket cut into a median (#563, RoadMeshBuilder.Pockets.cs).
+                        if (raised[k] && Pockets.Count > 0 && PocketOf(k, out PocketCut cut) &&
+                            AddPocketSlice(cut, (i - 1) / (float)steps, t, previousP, previousR, p, r, edges[k],
+                                k > 0 && raised[k - 1], k < lanes - 1 && raised[k + 1], k == 0, k == lanes - 1, subMesh[k]))
+                        {
+                            continue;
+                        }
+
                         AddLaneSlice(previousP, previousR, p, r, edges[k], raised[k],
                             k > 0 && raised[k - 1], k < lanes - 1 && raised[k + 1], k == 0, k == lanes - 1, subMesh[k]);
                     }
@@ -161,6 +170,8 @@ namespace OpenSkylines.Presentation.Roads
                 previousP = p;
                 previousR = r;
             }
+
+            if (Pockets.Count > 0) AddPocketMarkings(centre, length, edges);
 
             // Dashed lines between neighbouring traffic lanes, measured along the curve
             // (t is close enough to arc length for road curves).
@@ -180,12 +191,14 @@ namespace OpenSkylines.Presentation.Roads
                 float offset = edges[k].x;
                 for (float d = DashGap * 0.5f; d + DashLength <= length; d += DashLength + DashGap)
                 {
+                    if (InDeckGap(d / length, (d + DashLength) / length)) continue;
                     AddMarking(centre, d / length, (d + DashLength) / length, offset);
                 }
             }
 
             // Track: two rails on every track, on sleepers where it is a railway.
             float gauge = (section.TrackGaugeMm > 0 ? section.TrackGaugeMm : 1435) / 1000f;
+            OpenSkylines.Core.Rail.TrackLook look = TrackLookOf(section);
             for (int k = 0; k < lanes; k++)
             {
                 LaneType type = section.Lanes[k].Type;
@@ -195,6 +208,12 @@ namespace OpenSkylines.Presentation.Roads
                 }
 
                 float middle = (edges[k].x + edges[k].y) * 0.5f;
+                if (type == LaneType.Rail && look != OpenSkylines.Core.Rail.TrackLook.Ballasted)
+                {
+                    // A maglev's guideway beam or a vacuum tube (#420), not rails on sleepers.
+                    AddGuidewayTrack(centre, length, middle, look);
+                    continue;
+                }
                 if (type == LaneType.Rail)
                 {
                     for (float d = SleeperSpacing * 0.5f; d < length; d += SleeperSpacing)
@@ -548,6 +567,7 @@ namespace OpenSkylines.Presentation.Roads
             for (int i = 0; i < steps; i++)
             {
                 float t0 = i / (float)steps, t1 = (i + 1) / (float)steps;
+                if (InDeckGap(t0, t1)) continue;
                 float3 p0 = centre.Position(t0) + down, p1 = centre.Position(t1) + down;
                 float3 r0 = centre.Right(t0) * halfWidth, r1 = centre.Right(t1) * halfWidth;
                 AddQuadDown(PavementSubMesh, p0 - r0, p0 + r0, p1 + r1, p1 - r1);

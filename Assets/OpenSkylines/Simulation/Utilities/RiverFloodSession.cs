@@ -320,6 +320,9 @@ namespace OpenSkylines.Simulation.Utilities
 
         public override bool PostsOwnNotices => true;
 
+        /// <summary>The people in deep or fast flood water are drawn from the households (issue #580, <c>FloodPeopleSystem</c>).</summary>
+        public override bool CountsOwnCasualties => true;
+
         /// <summary>The flood's depth where it stands, a metre of water half, two metres or more all.</summary>
         public override float IntensityAt(Disaster d, float x, float z, long nowMs)
         {

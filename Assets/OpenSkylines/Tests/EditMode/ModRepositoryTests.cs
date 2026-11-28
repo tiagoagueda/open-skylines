@@ -193,6 +193,25 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void HugeIndexesAreCappedAndStayQuick()
+        {
+            // #516: duplicate checks were quadratic and nothing bounded versions per package or packages per index.
+            string sha = new string('b', 64);
+            var versions = string.Join(",", Enumerable.Range(0, RepositoryIndex.MaxVersionsPerPackage + 50)
+                .Select(i => $"{{\"version\":\"1.0.{i}\",\"url\":\"x.osmod\",\"sha256\":\"{sha}\",\"size\":5}}"));
+            var packages = string.Join(",", Enumerable.Range(0, RepositoryIndex.MaxPackages + 10)
+                .Select(i => $"{{\"id\":\"many.p{i}\",\"versions\":[{{\"version\":\"1.0.0\",\"url\":\"x.osmod\",\"sha256\":\"{sha}\",\"size\":5}}]}}"));
+            string json = "{\"format\":1,\"packages\":[" + $"{{\"id\":\"many.versions\",\"versions\":[{versions}]}}," + packages + "]}";
+            var errors = new List<string>();
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            RepositoryIndex index = RepositoryIndex.Parse(json, IndexUrl, errors);
+            Assert.That(index.Packages.Count, Is.EqualTo(RepositoryIndex.MaxPackages));
+            Assert.That(index.Find("many.versions").Versions.Count, Is.EqualTo(RepositoryIndex.MaxVersionsPerPackage));
+            Assert.That(errors.Count, Is.EqualTo(2), string.Join("; ", errors.Take(5)));
+            Assert.That(watch.Elapsed.TotalSeconds, Is.LessThan(60));
+        }
+
+        [Test]
         public void RefusesAnIndexOfAnotherFormat()
         {
             var errors = new List<string>();

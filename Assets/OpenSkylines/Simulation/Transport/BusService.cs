@@ -369,6 +369,13 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>The network as passengers see it, for journey planning; rebuilt with the lines, headways kept current.</summary>
         public TransitGraph Graph { get; private set; } = new TransitGraph();
 
+        /// <summary>
+        /// How much of their service the lines run, basis points (issue #567, <see cref="ServiceCuts"/>):
+        /// the transport department's share of its costs paid, set each tick by <see cref="TransportSystem"/>
+        /// from the budget. Headways stretch in proportion at the next minute.
+        /// </summary>
+        public int ServiceLevelBp { get; set; } = ServiceCuts.FullBp;
+
         /// <summary>Calendar time per movement time (24 at the default pace): what one bus-hour on the road stands for in the accounts.</summary>
         public int TimeScale { get; set; } = 24;
 
@@ -906,7 +913,7 @@ namespace OpenSkylines.Simulation.Transport
             {
                 foreach ((int lane, float along) q in to.Candidates)
                 {
-                    Route r = m_Sim.Pathfinder.Find(line.Travel, line.Profile.MaxSpeed, s.lane, s.along, q.lane, q.along, null, line.Profile.LaneFilter);
+                    Route r = m_Sim.Pathfinder.Find(line.Travel, line.Profile.MaxSpeed, s.lane, s.along, q.lane, q.along, null, line.Profile.LaneFilter, VehicleClasses.None, line.Profile.RoadClassCost);
                     if (r == null && line.OffWire != null)
                     {
                         r = m_Sim.Pathfinder.Find(line.Travel, line.OffWire.MaxSpeed, s.lane, s.along, q.lane, q.along, null, line.OffWire.LaneFilter);
@@ -1088,6 +1095,15 @@ namespace OpenSkylines.Simulation.Transport
             if (type.AccelerationMs2 > 0f)
             {
                 profile.Accel = math.min(type.AccelerationMs2, 1.5f);
+            }
+
+            if (type.Mode == TransitMode.Coach)
+            {
+                // Coaches run at their own top speed where the road allows (not a city bus's 50 km/h),
+                // and keep to motorways and main roads between their stops (#431).
+                double kmh = model != null && model.MaxSpeedKmh > 1.0 ? model.MaxSpeedKmh : type.MaxSpeedKmh;
+                if (kmh > 1.0) profile.MaxSpeed = (float)(kmh / 3.6);
+                profile.RoadClassCost = CoachLinks.RoadClassCost();
             }
 
             if (type.Mode == TransitMode.Tram)
@@ -1817,7 +1833,7 @@ namespace OpenSkylines.Simulation.Transport
             Route best = null;
             foreach ((int lane, float along) in to.Candidates)
             {
-                Route route = m_Sim.Pathfinder.Find(travel, profile.MaxSpeed, fromLane, fromDistance, lane, along, null, profile.LaneFilter);
+                Route route = m_Sim.Pathfinder.Find(travel, profile.MaxSpeed, fromLane, fromDistance, lane, along, null, profile.LaneFilter, VehicleClasses.None, profile.RoadClassCost);
                 if (route != null && (best == null || route.Seconds < best.Seconds))
                 {
                     best = route;
@@ -2002,7 +2018,8 @@ namespace OpenSkylines.Simulation.Transport
             foreach (Line line in m_Lines)
             {
                 int wanted = line.Def.Timetable.HeadwayAt(day, minute);
-                int now = line.Plan.HeadwayWith(line.Runs.Count, wanted);
+                // Under a budget cut the lines run less often, in proportion (#567).
+                int now = line.Plan.HeadwayWith(line.Runs.Count, ServiceCuts.Headway(wanted, ServiceLevelBp));
                 if (now != line.HeadwayNow || wanted != line.TimetableHeadway)
                 {
                     line.HeadwayNow = now;
@@ -2233,7 +2250,9 @@ namespace OpenSkylines.Simulation.Transport
             m_Alighted.Clear();
             m_Boarded.Clear();
             bool outside = QueueOutsideRiders(line, index, tick, hour);
-            StopCall call = Boarding.Serve(line.TypeOf(run), run.Load, Queues, line.Number, index, tick, m_Alighted, m_Boarded);
+            // A bus rapid transit station's level platform and ticket gates shorten the dwell (#421).
+            StopBoarding boarding = index >= 0 && index < line.Round.Count ? BerthsOf(line.Round[index].Key).Boarding : default;
+            StopCall call = Boarding.Serve(line.TypeOf(run), run.Load, Queues, line.Number, index, tick, m_Alighted, m_Boarded, boarding);
             if (outside)
             {
                 SettleOutsideRiders(line, index);
@@ -2364,12 +2383,13 @@ namespace OpenSkylines.Simulation.Transport
                 return;
             }
 
-            double km = (line.LegMetres[index] + (index == line.OutsideIndex ? line.OutsideMetres : 0f)) / 1000.0 * TimeScale;
+            float metres = OutsideLinks.LegMetres(line.LegMetres[index], index == line.OutsideIndex, line.OutsideMetres);
+            double km = metres / 1000.0 * TimeScale;
             double hours = seconds / 3600.0 * TimeScale;
             if (run.VehicleId > 0)
             {
-                // The fleet vehicle ages by the real distance this leg stands for.
-                m_Odometer.Add((run.VehicleId, (long)math.round(line.LegMetres[index] * TimeScale)));
+                // The fleet vehicle ages by the real distance this leg stands for, beyond the map too (#539).
+                m_Odometer.Add((run.VehicleId, (long)math.round((double)metres * TimeScale)));
             }
 
             Book.Line(line.Number).VehicleKm += km;
@@ -2803,6 +2823,11 @@ namespace OpenSkylines.Simulation.Transport
             Stats.RidersStranded = s.Stats[5];
             Stats.NoPower = s.Stats[6];
             Stats.BatteryLegs = s.Stats[7];
+
+            // The saved game's riders replace the ones of the game before the load, so a load in a running process ends as one in a fresh process (#534).
+            DropRiders();
+            m_Income.Clear();
+            m_Costs.Clear();
             foreach ((int rider, bool arrived, ulong at) in s.Finished) m_Finished.Add((s.Riders[rider], arrived, at));
             m_Income.AddRange(s.Income);
             m_Costs.AddRange(s.Costs);
@@ -2985,7 +3010,7 @@ namespace OpenSkylines.Simulation.Transport
 
         static List<int> ReadIndices(System.IO.BinaryReader b)
         {
-            int count = b.ReadInt32();
+            int count = global::OpenSkylines.Core.Saving.BoundedRead.Count(b, 4, what: "a list of indices");
             var list = new List<int>(count);
             for (int i = 0; i < count; i++) list.Add(b.ReadInt32());
             return list;
@@ -3008,6 +3033,22 @@ namespace OpenSkylines.Simulation.Transport
             {
                 string line = b.ReadString();
                 into.Add((line, b.ReadInt64()));
+            }
+        }
+
+        /// <summary>
+        /// Forgets every rider without reporting them home: nobody waiting at a stop, nobody
+        /// aboard a vehicle, nobody arrived or gone since the demand last looked. For a load,
+        /// whose riders (or, a save without them, nobody) replace the ones of the game
+        /// played before it (#534).
+        /// </summary>
+        public void DropRiders()
+        {
+            Queues.Clear();
+            m_Finished.Clear();
+            foreach (Line l in m_Lines)
+            {
+                foreach (Run r in l.Runs) r.Load.Riders.Clear();
             }
         }
 

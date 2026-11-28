@@ -68,7 +68,7 @@ namespace OpenSkylines.UI
         {
             IReadOnlyList<CommandQueue.Entry> history = CommandQueue.History;
             int first = history.Count;
-            while (first > 0 && history[first - 1].Tick >= fromTick)
+            while (first > CommandQueue.HistoryStart && history[first - 1].Tick >= fromTick)
             {
                 first--;
             }

@@ -183,7 +183,7 @@ namespace OpenSkylines.Simulation.People
         public override void Read(SaveReader r)
         {
             EntityManager em = r.EntityManager;
-            int count = r.In.ReadInt32();
+            int count = r.ReadCount(sizeof(int), what: "the social homes");
             var ids = new List<int>(count);
             for (int i = 0; i < count; i++) ids.Add(r.In.ReadInt32());
             ids.Sort();

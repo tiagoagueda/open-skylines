@@ -16,8 +16,11 @@ namespace OpenSkylines.Commands
     /// scenario that locks some features until its unlock rules are met.
     /// Issued once when a game starts, so a replay sets the same state.
     /// </summary>
-    public sealed class BeginRulesCommand : ISimCommand
+    public sealed class BeginRulesCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("LockedFeatures", LockedFeatures);
+
         public readonly UnlockMode Mode;
         public readonly IReadOnlyList<string> LockedFeatures;
 
@@ -43,8 +46,11 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>Unlocks a feature the scenario had locked. Unlocking twice, or something never locked, does nothing.</summary>
-    public sealed class UnlockFeatureCommand : ISimCommand
+    public sealed class UnlockFeatureCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("FeatureId", FeatureId);
+
         public readonly string FeatureId;
         public readonly string Message;
 
@@ -69,8 +75,11 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>Records that a scenario objective was met or failed, and the scenario's outcome when that settles it.</summary>
-    public sealed class ObjectiveResultCommand : ISimCommand
+    public sealed class ObjectiveResultCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("ObjectiveId", ObjectiveId);
+
         public readonly string ObjectiveId;
         public readonly bool Failed;
         public readonly ScenarioOutcome OutcomeAfter;
@@ -163,8 +172,14 @@ namespace OpenSkylines.Commands
     /// keeps the rule; the state's own change goes to no municipal vote
     /// (issue #329).
     /// </summary>
-    public sealed class SetTaxRateCommand : ISimCommand, IProposalPayload, IGovernedCommand
+    public sealed class SetTaxRateCommand : ISimCommand, IProposalPayload, IGovernedCommand, IValidatedCommand, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("TaxId", TaxId);
+
         static Core.Economy.IFiscalRules FiscalRules => Core.Economy.EconomySession.Current?.Budget?.Rules;
 
         /// <summary>True when the economy in force has the state set this tax.</summary>
@@ -178,7 +193,7 @@ namespace OpenSkylines.Commands
         public readonly int MaxRateBp;
 
         /// <summary>Already approved (by politics, or because a script set it): apply without asking.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         public SetTaxRateCommand(string taxId, int rateBp, int minRateBp, int maxRateBp, bool approved = false)
         {
@@ -189,9 +204,30 @@ namespace OpenSkylines.Commands
             Approved = approved;
         }
 
+        /// <summary>
+        /// The bounds the rate must keep to: the economy's rules for the tax
+        /// when they know it, whatever the command says (issue #499: a peer
+        /// sends <see cref="MinRateBp"/> and <see cref="MaxRateBp"/> too), and
+        /// the command's own only when no rules know the tax.
+        /// </summary>
+        public (int min, int max) Bounds()
+        {
+            System.Collections.Generic.IReadOnlyList<Core.Economy.TaxRate> taxes = FiscalRules?.Taxes;
+            if (taxes != null)
+            {
+                foreach (Core.Economy.TaxRate t in taxes)
+                {
+                    if (t.Id == TaxId) return (t.MinRateBp, t.MaxRateBp);
+                }
+            }
+
+            return (MinRateBp, MaxRateBp);
+        }
+
         public void Apply(EntityManager em, ulong tick)
         {
-            if (RateBp < MinRateBp || RateBp > MaxRateBp)
+            (int min, int max) = Bounds();
+            if (RateBp < min || RateBp > max)
             {
                 return;
             }
@@ -216,6 +252,13 @@ namespace OpenSkylines.Commands
             // The state decides its own rates: no municipal vote.
             if (!Approved && !stateTax && PoliticsSession.Current != null && !PoliticalGate.TaxRate(em, this))
             {
+                return;
+            }
+
+            // A neighbour governed by players sets its own budget's rate, not the main municipality's (issue #442).
+            if (Core.Economy.BudgetScope.Override is Core.Economy.MunicipalBudget own)
+            {
+                own.SetTaxRate(TaxId, RateBp);
                 return;
             }
 
@@ -254,8 +297,11 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>A message on the notification timeline from a ruleset or scenario script.</summary>
-    public sealed class PostNotificationCommand : ISimCommand
+    public sealed class PostNotificationCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("Title", Title);
+
         public readonly Importance Importance;
         public readonly NotificationArea Area;
         public readonly string Title;

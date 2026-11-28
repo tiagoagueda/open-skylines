@@ -20,7 +20,7 @@ namespace OpenSkylines.Commands
         public readonly string Type;
         public readonly float3 Position;
         public readonly float Heading;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public Entity Site { get; private set; }
         public int Number { get; private set; }

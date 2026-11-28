@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
@@ -327,6 +328,31 @@ namespace OpenSkylines.Tests
             Assert.That(rule.PrivateAidBp, Is.EqualTo(2_000));
             Assert.That(rule.DelayDays, Is.EqualTo(90));
             Assert.That(read[1].Recovery.Id, Is.EqualTo(RecoveryRule.Default.Id), "a profile without the table gets the default");
+        }
+
+        [Test]
+        public void RepairsOnHoldNoticeIsSavedAndCleared()
+        {
+            // Issue #535: "Repairs on hold" is said once; a load must not say it again, a new game must not inherit it.
+            var city = new CityDamage();
+            city.Damage(House(3, 800), 0);
+            city.WaitingNoticed = true;
+            byte[] saved = Save(city);
+            var loaded = new CityDamage();
+            using (var reader = new BinaryReader(new MemoryStream(saved))) loaded.Read(reader, CityDamage.SaveVersion);
+            Assert.That(loaded.WaitingNoticed, Is.True);
+            Assert.That(Save(loaded), Is.EqualTo(saved));
+
+            // Layout 1 had no flag after the records: it reads as not said yet.
+            byte[] v1 = new byte[saved.Length - 1];
+            Array.Copy(saved, v1, v1.Length);
+            var old = new CityDamage();
+            using (var reader = new BinaryReader(new MemoryStream(v1))) old.Read(reader, 1);
+            Assert.That(old.WaitingNoticed, Is.False);
+            Assert.That(old.Count, Is.EqualTo(1));
+
+            loaded.Clear();
+            Assert.That(loaded.WaitingNoticed, Is.False);
         }
 
         static byte[] Save(CityDamage city)

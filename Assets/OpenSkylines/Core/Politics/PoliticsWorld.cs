@@ -74,7 +74,12 @@ namespace OpenSkylines.Core.Politics
         readonly uint m_Seed;
         readonly int m_StartYear;
         readonly List<Party> m_Parties;
+        // Open proposals and those settled in the last SettledWindowDays, by id (issue #560); older
+        // settled ones move to m_SettledHistory (the latest MaxSettledHistory); m_Open indexes the open
+        // ones by id (it may still hold one settled since the last day stepped: check IsOpen).
         readonly List<Proposal> m_Proposals = new List<Proposal>();
+        readonly List<Proposal> m_SettledHistory = new List<Proposal>();
+        readonly SortedDictionary<int, Proposal> m_Open = new SortedDictionary<int, Proposal>();
         readonly List<Promise> m_Promises = new List<Promise>();
         readonly List<ElectionResult> m_Elections = new List<ElectionResult>();
         readonly Dictionary<string, int[]> m_Seats = new Dictionary<string, int[]>();
@@ -143,7 +148,21 @@ namespace OpenSkylines.Core.Politics
         public Electorate Electorate { get; }
         public NewsFeed News { get; }
         public NationalGovernment National { get; }
+        /// <summary>Open proposals and those settled in the last <see cref="SettledWindowDays"/> days, by id (older ones: <see cref="SettledHistory"/>).</summary>
         public IReadOnlyList<Proposal> Proposals => m_Proposals;
+
+        /// <summary>Settled proposals older than <see cref="SettledWindowDays"/>, oldest first: the latest <see cref="MaxSettledHistory"/>.</summary>
+        public IReadOnlyList<Proposal> SettledHistory => m_SettledHistory;
+
+        /// <summary>The open proposals, by id (one settled since the last day stepped may still be among them: check <see cref="Proposal.IsOpen"/>).</summary>
+        public IEnumerable<Proposal> OpenProposals => m_Open.Values;
+
+        /// <summary>Days a settled proposal stays in <see cref="Proposals"/> (local projects move opinion for 180 days after they are enacted).</summary>
+        public const int SettledWindowDays = 365;
+
+        /// <summary>Settled proposals kept beyond the window.</summary>
+        public const int MaxSettledHistory = 200;
+
         public IReadOnlyList<Promise> Promises => m_Promises;
         public IReadOnlyList<ElectionResult> Elections => m_Elections;
 
@@ -189,7 +208,57 @@ namespace OpenSkylines.Core.Politics
         /// <summary>Raised after each local election.</summary>
         public event Action<ElectionResult> ElectionHeld;
 
-        public Proposal Proposal(int id) => m_Proposals.FirstOrDefault(p => p.Id == id);
+        public Proposal Proposal(int id) =>
+            m_Open.TryGetValue(id, out Proposal open) ? open : m_Proposals.FirstOrDefault(p => p.Id == id) ?? m_SettledHistory.FirstOrDefault(p => p.Id == id);
+
+        /// <summary>
+        /// Drops settled proposals from the open index, and moves those settled
+        /// more than <see cref="SettledWindowDays"/> ago to the capped
+        /// <see cref="SettledHistory"/> (issue #560). Daily, and on load.
+        /// </summary>
+        void RetireProposals()
+        {
+            List<int> settled = null;
+            foreach (KeyValuePair<int, Proposal> pair in m_Open)
+            {
+                if (!pair.Value.IsOpen) (settled ??= new List<int>()).Add(pair.Key);
+            }
+
+            if (settled != null)
+            {
+                foreach (int id in settled) m_Open.Remove(id);
+            }
+
+            int kept = 0;
+            for (int k = 0; k < m_Proposals.Count; k++)
+            {
+                Proposal p = m_Proposals[k];
+                if (!p.IsOpen && Day - p.SettledDay > SettledWindowDays)
+                {
+                    m_SettledHistory.Add(p);
+                    continue;
+                }
+
+                m_Proposals[kept++] = p;
+            }
+
+            m_Proposals.RemoveRange(kept, m_Proposals.Count - kept);
+            if (m_SettledHistory.Count > MaxSettledHistory)
+            {
+                m_SettledHistory.Sort((a, b) => a.Id.CompareTo(b.Id));
+                m_SettledHistory.RemoveRange(0, m_SettledHistory.Count - MaxSettledHistory);
+            }
+        }
+
+        /// <summary>Rebuilds the open index from <see cref="Proposals"/> (after a load).</summary>
+        void IndexProposals()
+        {
+            m_Open.Clear();
+            foreach (Proposal p in m_Proposals)
+            {
+                if (p.IsOpen) m_Open[p.Id] = p;
+            }
+        }
 
         /// <summary>
         /// Who moves to declare an insolvent municipality bankrupt (issue #306):
@@ -389,6 +458,7 @@ namespace OpenSkylines.Core.Politics
 
             p.Contested |= p.Kind == Decisions.ContestedProject || p.Rule.ConsultationDays > 0;
             m_Proposals.Add(p);
+            m_Open[p.Id] = p;
 
             bool mayorsSide = p.SponsorParty < 0 || p.SponsorParty == MayorPartyId;
             bool asState = p.Rule.By == Approver.State && PlayerActsAsState && (p.SponsorParty == PlayerPartyId || p.SponsorParty < 0);
@@ -573,8 +643,9 @@ namespace OpenSkylines.Core.Politics
 
         void StepProposals()
         {
-            // Copy: settling may submit new proposals (a court's ruling, motions).
-            foreach (Proposal p in m_Proposals.ToArray())
+            // Copy: settling may submit new proposals (a court's ruling, motions). Only the open ones, by id (issue #560).
+            RetireProposals();
+            foreach (Proposal p in m_Open.Values.ToArray())
             {
                 if (!p.IsOpen)
                 {

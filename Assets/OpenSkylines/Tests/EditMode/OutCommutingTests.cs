@@ -46,6 +46,52 @@ namespace OpenSkylines.Tests
             return list.Count;
         }
 
+        /// <summary>Straight-line commutes, one at a time or many to one place in one search; counts both.</summary>
+        sealed class BatchTravel : ITravelTimes, ICommutesTo
+        {
+            public int Single, Batches, BatchedHomes;
+            readonly StraightLineTravel m_Plain = new StraightLineTravel();
+
+            public int CommuteSeconds(MapPoint from, MapPoint to)
+            {
+                Single++;
+                return m_Plain.CommuteSeconds(from, to);
+            }
+
+            public void CommuteSecondsTo(MapPoint to, IReadOnlyList<MapPoint> froms, int maxSeconds, int[] seconds)
+            {
+                Batches++;
+                BatchedHomes += froms.Count;
+                for (int i = 0; i < froms.Count; i++)
+                {
+                    int t = m_Plain.CommuteSeconds(froms[i], to);
+                    seconds[i] = t <= maxSeconds ? t : -1;
+                }
+            }
+        }
+
+        /// <summary>
+        /// Issue #550: the trips of every resident looking for work to the road
+        /// they would leave by are asked in one search for the road, not one a
+        /// home; and the same people take the same jobs as asking one by one.
+        /// </summary>
+        [Test]
+        public void OutCommutersAreAskedAboutInOneSearchALink()
+        {
+            EconomyWorld one = World(3000, out _, out _);
+            EconomyWorld many = World(3000, out _, out _);
+            var travel = new BatchTravel();
+            many.Services.Travel = travel;
+            RunHours(one, 2);
+            RunHours(many, 2);
+            Assert.That(many.OutsideJobs.Count, Is.GreaterThan(100), "the town takes most of those looking");
+            Assert.That(travel.Batches, Is.EqualTo(1), "one search for the town's road");
+            Assert.That(travel.Single, Is.EqualTo(0), "no home asked on its own");
+            Assert.That(travel.BatchedHomes, Is.GreaterThan(100));
+            Assert.That(many.OutsideJobs.Workers.Select(j => (j.PersonId, j.RegionId, j.Skill)),
+                Is.EqualTo(one.OutsideJobs.Workers.Select(j => (j.PersonId, j.RegionId, j.Skill))), "the same people take the same jobs");
+        }
+
         [Test]
         public void ARegionOffersJobsByItsJobsAndSkill()
         {

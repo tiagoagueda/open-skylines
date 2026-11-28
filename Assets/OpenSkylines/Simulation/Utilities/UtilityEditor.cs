@@ -284,6 +284,15 @@ namespace OpenSkylines.Simulation.Utilities
                     return overhead;
                 }
             }
+            else if (MapSession.HasMap)
+            {
+                // A facility with no footprint (a mast from content, a stand-in) still keeps under the height limits (issue #573).
+                var spot = new Core.Zoning.Rect2(position.xz, new float2(0f, 1f), new float2(0.5f, 0.5f));
+                if (OverheadStructures.HeightLimitRefusal(MapSession.Current, spot, MapSession.GroundHeight(position.x, position.z), StandingHeight(type)) is string tooTall)
+                {
+                    return tooTall;
+                }
+            }
 
             return null;
         }
@@ -373,6 +382,12 @@ namespace OpenSkylines.Simulation.Utilities
 
             float3 endA = EndPosition(em, type, a), endB = EndPosition(em, type, b);
 
+            // Pylons, poles and their wires keep under airport cones and protected views (issue #573).
+            if (type.Overhead && OverheadLineHeightRefusal(type, endA, endB) is string tooTall)
+            {
+                return tooTall;
+            }
+
             // Along a utility gallery that takes it, a line runs inside: no trench, nothing in its way (docs/TUNNELS.md).
             if (OpenSkylines.Simulation.Underground.UtilityGalleryEditor.Host(em, type, endA, endB, out string full) != Entity.Null)
             {
@@ -386,6 +401,33 @@ namespace OpenSkylines.Simulation.Utilities
 
             // A buried line may cross other lines, not cut through a tunnel, car park or basement (docs/design/UNDERGROUND.md).
             return OpenSkylines.Simulation.Underground.UndergroundIndex.CheckBuriedLine(em, type, endA, endB);
+        }
+
+        /// <summary>
+        /// Why an overhead line from a to b would rise above the height limits
+        /// (issue #573): its supports' tops (<see cref="Core.Utilities.OverheadSpans.SupportHeight"/>
+        /// over the ground, every 25 m along it), or null when it keeps under or there are none.
+        /// </summary>
+        public static string OverheadLineHeightRefusal(LineType type, float3 a, float3 b)
+        {
+            if (type == null || !MapSession.HasMap) return null;
+            TerrainMap map = MapSession.Current;
+            if (map.HeightLimits.IsEmpty) return null;
+            float support = Core.Utilities.OverheadSpans.SupportHeight(type.Rating);
+            float half = math.max(0.5f, Core.Utilities.OverheadSpans.SupportWidth(type.Rating) * 0.5f);
+            int steps = math.clamp((int)math.ceil(math.distance(a.xz, b.xz) / 25f), 1, 2048);
+            var points = new List<(float x, float z)>(steps + 1);
+            var tops = new List<float>(steps + 1);
+            for (int s = 0; s <= steps; s++)
+            {
+                float2 p = math.lerp(a.xz, b.xz, s / (float)steps);
+                points.Add((p.x, p.y));
+                tops.Add(MapSession.GroundHeight(p.x, p.y) + support);
+            }
+
+            float over = map.HeightLimits.WorstExcessAlong(points, tops, half, out float limit, out float x, out float z);
+            if (over <= 0f) return null;
+            return Core.Terrain.Layers.HeightLimits.Refusal(limit, limit + over - support, support, map.HeightLimits.SourceAt(x, z));
         }
 
         /// <summary>Where <see cref="EndPoint"/> would put a line's end drawn to p, without creating anything.</summary>

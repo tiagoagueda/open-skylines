@@ -54,19 +54,24 @@ namespace OpenSkylines.Presentation.Buildings
 
         readonly List<CraneTop> m_Cranes = new List<CraneTop>();
         readonly List<(string fullId, Vector3 position, float yaw)> m_Kit = new List<(string, Vector3, float)>();
+
+        /// <summary>The site kit of <see cref="m_Kit"/> as models, cached while the sites stay as they are (#555).</summary>
+        readonly ModelSet m_KitModels = new ModelSet();
         Mesh m_Cube;
         readonly BuildingMeshBuilder m_Builder = new BuildingMeshBuilder();
         Material[] m_Materials;
-        readonly List<(uint key, Matrix4x4 world)> m_Models = new List<(uint, Matrix4x4)>();
+        /// <summary>
+        /// Buildings grown from package models (#555): their still parts cached
+        /// chunk by chunk, each worn (<see cref="Weathering"/>, issue #389) and
+        /// marked by fire (<see cref="DamageMarks"/>, issue #391) as it looks;
+        /// tagged with the premises whose firm's hours drive its <c>hours</c>
+        /// parts, or -1 (<see cref="Shutters"/>, issue #384).
+        /// </summary>
+        readonly ModelSet m_Models = new ModelSet();
 
-        /// <summary>For each of <see cref="m_Models"/>, the premises whose firm's hours drive its <c>hours</c> parts, or -1 (<see cref="Shutters"/>, issue #384).</summary>
-        readonly List<int> m_ModelSites = new List<int>();
-
-        /// <summary>For each of <see cref="m_Models"/>, how worn it looks (<see cref="Weathering"/>, issue #389).</summary>
-        readonly List<WearLook> m_ModelWear = new List<WearLook>();
-
-        /// <summary>For each of <see cref="m_Models"/>, what fire left on it (<see cref="DamageMarks"/>, issue #391).</summary>
-        readonly List<FireMark> m_ModelFire = new List<FireMark>();
+        ModelPose m_Pose;
+        long m_CalendarMs;
+        System.Func<int, ModelPose> m_PoseOfSite;
 
         /// <summary>Flames, smoke and flood marks over the buildings (issue #391).</summary>
         readonly DamageView m_Damage = new DamageView();
@@ -169,20 +174,17 @@ namespace OpenSkylines.Presentation.Buildings
 
             // Buildings grown from package models: drawn as the models themselves.
             ModelPose pose = ModelPose.Standing(clock);
-            for (int i = 0; i < m_Models.Count; i++)
-            {
-                // Shutters and doors follow the hours of the firm inside, when there is one.
-                AssetModels.Draw(m_Models[i].key, m_Models[i].world, Shutters.PoseFor(pose, m_ModelSites[i], clock.CalendarMs), m_ModelWear[i], m_ModelFire[i]);
-            }
+            // Shutters and doors follow the hours of the firm inside, when there is one.
+            m_Pose = pose;
+            m_CalendarMs = clock.CalendarMs;
+            m_PoseOfSite ??= site => Shutters.PoseFor(m_Pose, site, m_CalendarMs);
+            m_Models.Draw(pose, m_PoseOfSite);
 
             // Fire and flood (issue #391): flames and smoke over buildings on fire, the flood's mark on the walls.
             m_Damage.Draw(world.EntityManager, m_Cube, BuildingMeshBuilder.Crane, pose.Seconds);
 
             // The site kit: cabins, plant and materials, when their package is loaded.
-            foreach (var (fullId, position, yaw) in m_Kit)
-            {
-                AssetModels.Draw(fullId, position, yaw);
-            }
+            m_KitModels.Draw();
 
             DrawCranes();
 
@@ -419,9 +421,6 @@ namespace OpenSkylines.Presentation.Buildings
         {
             foreach (var list in m_Groups.Values) list.Clear();
             m_Models.Clear();
-            m_ModelSites.Clear();
-            m_ModelWear.Clear();
-            m_ModelFire.Clear();
             m_Damage.Clear();
             m_Cranes.Clear();
             m_Kit.Clear();
@@ -519,17 +518,24 @@ namespace OpenSkylines.Presentation.Buildings
                         // The model stands at its ground floor level; a plinth or stepped base fills the slope below it.
                         m_Builder.AddBase(building, ground, BuildingMeshBuilder.WallSlotOf(building, m_Builder.Style, m_Builder.StyleFallbackYear));
                         float2 c = building.Footprint.Centre;
-                        m_Models.Add((building.AssetKey, Matrix4x4.TRS(new Vector3(c.x, building.GroundLevel, c.y),
-                            Quaternion.Euler(0f, AssetModels.YawOf(building.Footprint.Forward), 0f), Vector3.one)));
-                        m_ModelSites.Add(Shutters.SiteFor(asset, premises));
-                        m_ModelWear.Add(chunk.Wear);
-                        m_ModelFire.Add(chunk.Fire);
+                        m_Models.Add(building.AssetKey, Matrix4x4.TRS(new Vector3(c.x, building.GroundLevel, c.y),
+                            Quaternion.Euler(0f, AssetModels.YawOf(building.Footprint.Forward), 0f), Vector3.one),
+                            chunk.Wear, chunk.Fire, Shutters.SiteFor(asset, premises));
                     }
                     else m_Builder.AddBuilding(building, ground, outline);
                 }
 
                 m_Builder.ToMesh(chunk.Mesh);
                 chunk.Used = true;
+            }
+
+            // The site kit, when its package is loaded.
+            m_KitModels.Clear();
+            AssetCatalog catalog = AssetCatalog.Current;
+            foreach (var (fullId, position, yaw) in m_Kit)
+            {
+                CatalogAsset kit = catalog?.Find(fullId);
+                if (kit != null) m_KitModels.Add(kit.Key, position, yaw);
             }
         }
 

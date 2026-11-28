@@ -584,6 +584,7 @@ namespace OpenSkylines.AssetEditor
             {
                 BuildBuildingFields(c, a);
                 BuildLandmarkFields(c, a);
+                BuildRoleFields(c, a);
             }
 
             AddAnimationFields(c, a);
@@ -666,6 +667,100 @@ namespace OpenSkylines.AssetEditor
             c.Add(IconRow(IconKind.Follow, "Heading: where the model's front (+Z) faces, degrees clockwise from north. Empty for north", heading));
             c.Add(IconRow(IconKind.Mountain, "Ground height above sea level there, in metres, for reference only (it stands on the map's own terrain). Empty if not known", elevation));
             c.Add(IconRow(IconKind.Link, "The OpenStreetMap object it stands for: node/123, way/123 or relation/123, or paste its openstreetmap.org link", osm));
+        }
+
+        /// <summary>
+        /// The roles panel (#418): [attraction] (visitors: off, open on these
+        /// terms, or not open to visitors) and [commerce] (business units
+        /// inside). [structure] and [broadcast] are read from the file as before.
+        /// </summary>
+        void BuildRoleFields(VisualElement c, AssetDefinition a)
+        {
+            c.Add(Section(IconKind.Ticket, "Roles: visitors"));
+            int mode = a.Attraction == null ? 0 : a.Attraction.None ? 2 : 1;
+            c.Add(IconRow(IconKind.Ticket, "Whether people come to visit it. Unsaid: a landmark draws visitors by its size, anything else none",
+                Ui.Segmented(new List<(int, string)> { (0, "Unsaid"), (1, "Open to visitors"), (2, "Not open to visitors") }, () => mode, v =>
+                {
+                    a.Attraction = v == 0 ? null : v == 2 ? new AssetAttraction { None = true }
+                        : new AssetAttraction { AutoPoints = true, Spec = new Core.Services.AttractionSpec { Kind = Core.Services.AttractionKind.Landmark, Outdoor = true } };
+                    Changed(rebuild: true);
+                })));
+
+            Core.Services.AttractionSpec s = a.Attraction != null && !a.Attraction.None ? a.Attraction.Spec : null;
+            if (s != null)
+            {
+                var kinds = new List<string> { "landmark", "museum", "park", "beach", "venue", "other" };
+                c.Add(IconRow(IconKind.Tag, "What kind of sight it is", Pick(kinds, s.Kind.ToString().ToLowerInvariant(), k => k,
+                    k => { if (Core.Services.AttractionSpec.TryParseKind(k, out Core.Services.AttractionKind kind)) s.Kind = kind; })));
+                c.Add(IconRow(IconKind.Notable, "How much it draws, 1 to 1000; 0 for the landmark guess from its size", Int(a.Attraction.AutoPoints ? 0 : s.Points, 0, v =>
+                {
+                    a.Attraction.AutoPoints = v == 0;
+                    s.Points = Math.Min(Core.Services.AttractionSpec.MaxPoints, v);
+                })));
+                c.Add(IconRow(IconKind.Residents, "Visitors a day", Int(s.CapacityPerDay, 1, v => s.CapacityPerDay = v)));
+                c.Add(IconRow(IconKind.Clock, "Opens, hour of the day (9.5 is 09:30)", Amount(s.Hours.OpenMinute / 60.0, v =>
+                    s.Hours = new Core.Economy.OpeningHours((int)Math.Round(Math.Min(23.99, v) * 60), s.Hours.CloseMinute, s.Hours.Days))));
+                c.Add(IconRow(IconKind.Clock, "Closes, hour of the day", Amount(s.Hours.CloseMinute / 60.0, v =>
+                    s.Hours = new Core.Economy.OpeningHours(s.Hours.OpenMinute, (int)Math.Round(Math.Min(24, v) * 60), s.Hours.Days))));
+                c.Add(IconRow(IconKind.Calendar, "Days: daily, weekdays, mon-sat, tue-sun or a list such as fri,sat", Text(s.Hours.Days == Core.Economy.OpeningHours.EveryDay ? "daily" : string.Empty, v =>
+                {
+                    if (Core.Economy.OpeningHours.TryParseDays(v, out byte days)) s.Hours = new Core.Economy.OpeningHours(s.Hours.OpenMinute, s.Hours.CloseMinute, days);
+                })));
+                c.Add(IconRow(IconKind.Money, "Ticket in euros; 0 for free", Amount(s.TicketCents / 100.0, v => s.TicketCents = (long)Math.Round(v * 100))));
+                c.Add(IconRow(IconKind.Clock, "How long a visit lasts, minutes (15 to 720)", Int(s.StayMinutes, 15, v => s.StayMinutes = Math.Min(720, v))));
+                c.Add(IconRow(IconKind.Weather, "Open air: bad weather keeps some visitors away",
+                    Ui.Segmented(new List<(bool, string)> { (false, "Indoors"), (true, "Open air") }, () => s.Outdoor, v => { s.Outdoor = v; Changed(); })));
+                c.Add(IconRow(IconKind.Storm, "Closed on days of storms (an observation deck); its other roles go on",
+                    Ui.Segmented(new List<(bool, string)> { (false, "Off"), (true, "On") }, () => s.ClosesInStorms, v => { s.ClosesInStorms = v; Changed(); })));
+                c.Add(IconRow(IconKind.Politics, "Who runs it and takes its tickets",
+                    Ui.Segmented(new List<(Core.Services.AttractionOwner, string)> { (Core.Services.AttractionOwner.Municipal, "The city"), (Core.Services.AttractionOwner.State, "The state"), (Core.Services.AttractionOwner.Private, "Private") },
+                        () => s.Owner, v => { s.Owner = v; Changed(); })));
+            }
+
+            c.Add(Section(IconKind.Shop, "Roles: businesses inside"));
+            string kindsText = a.Commerce == null ? string.Empty : string.Join(", ", a.Commerce.Units.Select(u => AssetCommerce.KindKey(u.Kind) + " " + u.FloorAreaM2));
+            c.Add(IconRow(IconKind.Shop, "Business units inside it, each a kind (restaurant, cafe, bar or shop) and its floor in square metres, such as: restaurant 400, shop 150. Empty for none",
+                Checked(kindsText, v => TrySetCommerce(a, v), () => a.Commerce == null ? string.Empty : string.Join(", ", a.Commerce.Units.Select(u => AssetCommerce.KindKey(u.Kind) + " " + u.FloorAreaM2)), rebuild: true)));
+            if (a.Commerce != null)
+            {
+                AssetCommerce commerce = a.Commerce;
+                c.Add(IconRow(IconKind.Politics, "Who lets them: the city (the rents are its), the state or a private owner",
+                    Ui.Segmented(new List<(Core.Services.AttractionOwner, string)> { (Core.Services.AttractionOwner.Municipal, "The city"), (Core.Services.AttractionOwner.State, "The state"), (Core.Services.AttractionOwner.Private, "Private") },
+                        () => commerce.Owner, v => { commerce.Owner = v; Changed(); })));
+            }
+        }
+
+        /// <summary>Reads "restaurant 400, shop 150" into [commerce]; empty removes it. False, changing nothing, when it cannot be read.</summary>
+        static bool TrySetCommerce(AssetDefinition a, string text)
+        {
+            string t = (text ?? string.Empty).Trim();
+            if (t.Length == 0)
+            {
+                a.Commerce = null;
+                return true;
+            }
+
+            var kinds = new List<object>();
+            var areas = new List<object>();
+            foreach (string part in t.Split(','))
+            {
+                string[] bits = part.Trim().Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (bits.Length != 2 || !long.TryParse(bits[1], NumberStyles.None, CultureInfo.InvariantCulture, out long area)) return false;
+                kinds.Add(bits[0].ToLowerInvariant());
+                areas.Add(area);
+            }
+
+            try
+            {
+                AssetCommerce read = AssetCommerce.Read(a.Id, new Dictionary<string, object> { ["kinds"] = kinds, ["floor_area_m2"] = areas });
+                read.Owner = a.Commerce?.Owner ?? read.Owner;
+                a.Commerce = read;
+                return true;
+            }
+            catch (ModException)
+            {
+                return false;
+            }
         }
 
         /// <summary>[vehicle] and the [vehicle_*] tables. Figures still at their role's typicals follow role, mode, load and length.</summary>
@@ -1277,6 +1372,25 @@ namespace OpenSkylines.AssetEditor
 
             if (!Save())
             {
+                return false;
+            }
+
+            // The game's own verification on this build (#409), so the author finds problems before players do.
+            try
+            {
+                using (ModPackage package = ModPackage.Open(m_Folder))
+                {
+                    ModVerificationResult check = ModVerification.Verify(package);
+                    if (!check.Passed)
+                    {
+                        Status(string.Format(T("Not packed: the game's check failed. {0}"), string.Join(" ", check.Failures.Take(5))), error: true);
+                        return false;
+                    }
+                }
+            }
+            catch (ModException e)
+            {
+                Status(e.Message, error: true);
                 return false;
             }
 

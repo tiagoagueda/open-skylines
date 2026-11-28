@@ -119,6 +119,24 @@ def _mean(points):
     return (sum(p[0] for p in points) / n, sum(p[1] for p in points) / n, sum(p[2] for p in points) / n)
 
 
+# Decimals kept in the file. math.cos and math.sin can differ in the last bit
+# between C runtimes (MSVC, glibc), so every float the writer stores is rounded
+# first: the same script then writes the same bytes on every machine, not only
+# on every run (issue #440). Rounding, + - * / and sqrt are exact IEEE
+# operations, so whatever is computed from rounded values agrees everywhere.
+POSITION_DIGITS = 4
+NORMAL_DIGITS = 6
+
+
+def _q(v, digits):
+    """v rounded to digits decimals; + 0.0 turns -0.0 into 0.0."""
+    return round(v, digits) + 0.0
+
+
+def _qp(p, digits=POSITION_DIGITS):
+    return (_q(p[0], digits), _q(p[1], digits), _q(p[2], digits))
+
+
 class Mesh:
     """Triangles grouped by material, flat shaded."""
 
@@ -131,7 +149,8 @@ class Mesh:
         `origin`, written as a child node called `name` (the game moves nodes
         named wheel..., door+z..., door-z...; see docs/ASSETS.md)."""
         m = Mesh()
-        self.children.append((name, tuple(float(c) for c in origin), m))
+        # Rounded like positions: bounds() adds it to the child's points.
+        self.children.append((name, _qp(tuple(float(c) for c in origin)), m))
         return m
 
     def _part(self, mat):
@@ -141,14 +160,20 @@ class Mesh:
 
     def face(self, mat, points, centre):
         """A planar convex polygon, turned to face away from centre."""
+        # The normal and the winding come from the exact corners; only what is
+        # stored is rounded, which drops the last-bit noise of the trigonometry.
+        # (Taking the normal from the rounded corners instead turns the
+        # normals of millimetre-thin faces by up to half a degree and flips a
+        # few faces whose centre test is close to zero: the airship hangar.)
         n = _norm(_cross(_sub(points[1], points[0]), _sub(points[2], points[0])))
         if _dot(n, _sub(_mean(points), centre)) < 0:
             points = list(reversed(points))
             n = (-n[0], -n[1], -n[2])
+        n = _qp(n, NORMAL_DIGITS)
         pos, nor, idx = self._part(mat)
         base = len(pos)
         for p in points:
-            pos.append(tuple(round(c, 4) for c in p))
+            pos.append(_qp(p))
             nor.append(n)
         for i in range(1, len(points) - 1):
             idx.extend((base, base + i, base + i + 1))
@@ -364,6 +389,10 @@ def write_glb(mesh, path, name):
         primitives = []
         for mat in sorted(m.parts):
             pos, nor, idx = m.parts[mat]
+            # Again here for what generators add or move themselves (place(),
+            # recentre()), some of it turned with cos and sin.
+            pos = [_qp(p) for p in pos]
+            nor = [_qp(n, NORMAL_DIGITS) for n in nor]
             pv = add_view(b"".join(struct.pack("<3f", *p) for p in pos), 34962)
             nv = add_view(b"".join(struct.pack("<3f", *n) for n in nor), 34962)
             wide = len(pos) > 65535
@@ -392,7 +421,7 @@ def write_glb(mesh, path, name):
         kids = []
         for child_name, origin, c in m.children:
             key = (child_name, repr(sorted((k, v) for k, v in c.parts.items())))
-            node = {"name": child_name, "translation": [round(v, 4) for v in origin]}
+            node = {"name": child_name, "translation": [_q(v, POSITION_DIGITS) for v in origin]}
             if c.parts:
                 if key not in shared:
                     shared[key] = add_mesh(c, child_name)

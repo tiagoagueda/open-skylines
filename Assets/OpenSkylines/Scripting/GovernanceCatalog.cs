@@ -48,7 +48,7 @@ namespace OpenSkylines.Scripting
         public static GovernanceDefinition FromSource(string packageId, string source, string chunkName)
         {
             using var sandbox = new LuaSandbox(packageId);
-            LuaValue[] returned = sandbox.Run(source, chunkName);
+            LuaValue[] returned = sandbox.RunWithoutCommands(source, chunkName); // no commands while content is read (#509)
             if (returned.Length == 0 || !returned[0].TryRead(out LuaTable table))
             {
                 throw new ScriptException($"{packageId}: {chunkName} must return a table");
@@ -94,6 +94,30 @@ namespace OpenSkylines.Scripting
         }
 
         public static void Clear() => s_Loaded.Clear();
+
+        /// <summary>
+        /// Keeps the loaded hierarchies as they are now and puts them back when
+        /// the handle is disposed: for reading a package's rulesets to check
+        /// them (#409, <c>LuaContentVerification</c>) without changing the game's.
+        /// </summary>
+        public static System.IDisposable Isolate()
+        {
+            var kept = new List<KeyValuePair<string, GovernanceDefinition>>(s_Loaded);
+            return new Restore(() =>
+            {
+                s_Loaded.Clear();
+                foreach (KeyValuePair<string, GovernanceDefinition> kv in kept) s_Loaded[kv.Key] = kv.Value;
+            });
+        }
+
+        sealed class Restore : System.IDisposable
+        {
+            readonly System.Action m_Then;
+
+            public Restore(System.Action then) => m_Then = then;
+
+            public void Dispose() => m_Then();
+        }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => Clear();

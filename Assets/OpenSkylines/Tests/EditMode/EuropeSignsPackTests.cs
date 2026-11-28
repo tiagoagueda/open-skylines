@@ -90,6 +90,42 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheJunctionSettingsHaveTheirSigns()
+        {
+            // Turning on red (#563) and the bus gate of a modal filter (#564), drawn by JunctionFurniturePresenter.
+            Dictionary<string, AssetDefinition> a = Assets();
+            foreach (string id in new[] { "turn-on-red", "turn-on-red-lh", "no-turn-on-red", "bus-gate" })
+            {
+                Assert.That(a.ContainsKey(id), Is.True, id);
+            }
+
+            Assert.That(a["turn-on-red"].TrafficSide, Is.EqualTo("right"), "the arrow points to the near side");
+            Assert.That(a["turn-on-red-lh"].TrafficSide, Is.EqualTo("left"));
+            Assert.That(a["turn-on-red"].WidthMetres, Is.LessThan(0.5), "a small plate beside the signals");
+        }
+
+        /// <summary>
+        /// Arrows point the way they read from the front. A sign faces +Z; seen
+        /// from there, glTF's +X is the viewer's right. The game negates X on
+        /// import (AssetModels), which is the change from glTF's right-handed axes
+        /// to Unity's left-handed ones: seen from the front, the viewer's right is
+        /// then the game's -X, the same points. So a face drawn with its arrow
+        /// towards +X in the glb shows it pointing right in the game, and the
+        /// generator draws faces as they read, without mirroring them (unlike a
+        /// model placed in map axes, as the Ponte 25 de Abril's viaduct was).
+        /// </summary>
+        [Test]
+        public void ArrowsPointTheWayTheyReadFromTheFront()
+        {
+            (double min, double max) right = XExtent("turn-on-red", "sign_green"), left = XExtent("turn-on-red-lh", "sign_green");
+            Assert.That(right.max, Is.GreaterThan(-right.min), "the near-side arrow points right where traffic keeps right");
+            Assert.That(left.min, Is.EqualTo(-right.max).Within(1e-4), "and left where it keeps left");
+            (double min, double max) turnRight = XExtent("turn-right-ahead", "sign_white"), turnLeft = XExtent("turn-left-ahead", "sign_white");
+            Assert.That(turnRight.max, Is.GreaterThan(-turnRight.min), "turn right points right");
+            Assert.That(turnLeft.min, Is.LessThan(-turnLeft.max), "turn left points left");
+        }
+
+        [Test]
         public void SignsAreTheUsualSizeAndHeightForATownStreet()
         {
             foreach (AssetDefinition s in Assets().Values)

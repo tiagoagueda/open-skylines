@@ -30,6 +30,14 @@ namespace OpenSkylines.Core.Multiplayer
 
         /// <summary>The coordinator sets who runs a municipality nobody is seated in: static or an AI mayor.</summary>
         SetFallback = 8,
+
+        /// <summary>
+        /// The coordinator lists one of the map's neighbours (2 to 254) with its
+        /// name, so players can be seated in it and its runner set on its own
+        /// (issue #442); listing a listed one renames it. It starts with
+        /// <see cref="LobbyState.NeighbourFallback"/> as its runner.
+        /// </summary>
+        ListMunicipality = 9,
     }
 
     /// <summary>
@@ -58,7 +66,7 @@ namespace OpenSkylines.Core.Multiplayer
         /// <summary>The player it is about.</summary>
         public int Player;
 
-        /// <summary><see cref="LobbyChangeKind.Join"/>, <see cref="LobbyChangeKind.Rename"/>: the name.</summary>
+        /// <summary><see cref="LobbyChangeKind.Join"/>, <see cref="LobbyChangeKind.Rename"/>: the name. <see cref="LobbyChangeKind.ListMunicipality"/>: the municipality's.</summary>
         public string Name = string.Empty;
 
         /// <summary><see cref="LobbyChangeKind.Ready"/>: ready or not.</summary>
@@ -90,6 +98,9 @@ namespace OpenSkylines.Core.Multiplayer
         public static LobbyChange SetFallback(int by, byte municipality, MunicipalityRunner runner) =>
             new LobbyChange { Kind = LobbyChangeKind.SetFallback, Issuer = by, Municipality = municipality, Runner = runner };
 
+        public static LobbyChange ListMunicipality(int by, byte municipality, string name) =>
+            new LobbyChange { Kind = LobbyChangeKind.ListMunicipality, Issuer = by, Municipality = municipality, Name = name ?? string.Empty };
+
         // ---- wire ----------------------------------------------------------------
 
         public void Write(BinaryWriter o)
@@ -115,7 +126,7 @@ namespace OpenSkylines.Core.Multiplayer
                 int version = i.ReadByte();
                 if (version < 1 || version > WireVersion) throw new InvalidDataException($"lobby change version {version} is not known");
                 var c = new LobbyChange { Kind = (LobbyChangeKind)i.ReadByte() };
-                if (c.Kind < LobbyChangeKind.Join || c.Kind > LobbyChangeKind.SetFallback) throw new InvalidDataException("unknown lobby change");
+                if (c.Kind < LobbyChangeKind.Join || c.Kind > LobbyChangeKind.ListMunicipality) throw new InvalidDataException("unknown lobby change");
                 c.Issuer = i.ReadInt32();
                 c.Revision = i.ReadUInt32();
                 c.Player = i.ReadInt32();
@@ -220,6 +231,14 @@ namespace OpenSkylines.Core.Multiplayer
                         return Translations.Mark("The main municipality is always simulated in full.");
                     return null;
 
+                case LobbyChangeKind.ListMunicipality:
+                    if (!byCoordinator) return Translations.Mark("Only the coordinator assigns municipalities and roles.");
+                    if (c.Municipality <= GovernedMunicipality || c.Municipality > LastNeighbour) return Translations.Mark("There is no such municipality in this game.");
+                    if (m_Municipalities.Count >= MaxMunicipalities && Municipality(c.Municipality) == null) return Translations.Mark("There is no such municipality in this game.");
+                    if ((c.Name ?? string.Empty).Length > MaxMunicipalityNameChars || (c.Name ?? string.Empty).Any(char.IsControl))
+                        return Translations.Mark("A municipality's name has at most 100 letters, without control characters.");
+                    return null;
+
                 default:
                     return Translations.Mark("That is not a lobby change.");
             }
@@ -299,6 +318,21 @@ namespace OpenSkylines.Core.Multiplayer
                     {
                         m.Fallback = c.Runner;
                         ResetReady();
+                    }
+
+                    break;
+
+                case LobbyChangeKind.ListMunicipality:
+                    LobbyMunicipality listed = Municipality(c.Municipality);
+                    if (listed == null)
+                    {
+                        // Listed as the neighbours not listed run, so nothing changes until someone is seated in it.
+                        m_Municipalities[c.Municipality] = new LobbyMunicipality { Number = c.Municipality, Name = (c.Name ?? string.Empty).Trim(), Fallback = NeighbourFallback };
+                        ResetReady();
+                    }
+                    else
+                    {
+                        listed.Name = (c.Name ?? string.Empty).Trim();
                     }
 
                     break;

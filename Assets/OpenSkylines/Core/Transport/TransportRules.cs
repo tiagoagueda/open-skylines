@@ -98,6 +98,14 @@ namespace OpenSkylines.Core.Transport
             _ => ParkingOwner,
         };
 
+        /// <summary>
+        /// Who builds a facility of this type: a depot with yards (issue #433)
+        /// is its main system's (a metro depot the metro's owner, a train depot
+        /// the main lines'), anything else its kind's (<see cref="OwnerOf(TransportFacilityKind)"/>).
+        /// </summary>
+        public TransportOwner OwnerOf(TransportFacilityType type) =>
+            type != null && Transit.DepotYards.MainSystem(type) is Rail.RailKind system ? Rail.RailRules.Current.OwnerOf(system) : OwnerOf(type?.Kind ?? TransportFacilityKind.SurfaceParking);
+
         /// <summary>The ruleset's network and part for a kind, as in its <c>networks</c> table.</summary>
         public static (string network, string part) RulesetPart(TransportFacilityKind kind) => kind switch
         {
@@ -166,6 +174,15 @@ namespace OpenSkylines.Core.Transport
             r.SetCost("bus_depot", new TransportCost { PerBayCents = 20_000_000, UpkeepPerBayCents = 600_000 });
             r.SetCost("tram_depot", new TransportCost { PerBayCents = 150_000_000, UpkeepPerBayCents = 2_500_000 });
             r.SetCost("rail_depot", new TransportCost { PerBayCents = 400_000_000, UpkeepPerBayCents = 6_000_000 });
+            // Depots per system (#433): a metro's surface yard (sidings, sheds, wash, test track) €40 million and €3 million a train;
+            // underground, the caverns' fit-out €150 million, and the box and shafts priced by the ground (UndergroundStations.BuildCostCents).
+            r.SetCost("metro_depot", new TransportCost { FixedCents = 4_000_000_000, PerBayCents = 300_000_000, UpkeepFixedCents = 80_000_000, UpkeepPerBayCents = 5_000_000 });
+            r.SetCost("metro_depot_underground", new TransportCost { FixedCents = 15_000_000_000, PerBayCents = 300_000_000, UpkeepFixedCents = 300_000_000, UpkeepPerBayCents = 8_000_000 });
+            // Maglev and vacuum-tube depots (#420): guideway switches, levitation test track, vacuum airlocks.
+            r.SetCost("maglev_depot", new TransportCost { FixedCents = 12_000_000_000, PerBayCents = 600_000_000, UpkeepFixedCents = 200_000_000, UpkeepPerBayCents = 10_000_000 });
+            // A vacuum tube's station (#420): its four airlocks and the vacuum plant at the platform.
+            r.SetCost("tube_station", new TransportCost { FixedCents = 6_000_000_000, UpkeepFixedCents = 120_000_000 });
+            r.SetCost("vacuum_tube_depot", new TransportCost { FixedCents = 20_000_000_000, PerBayCents = 400_000_000, UpkeepFixedCents = 300_000_000, UpkeepPerBayCents = 8_000_000 });
             r.SetCost("rail_station", new TransportCost { FixedCents = 250_000_000, UpkeepFixedCents = 4_000_000 });
             r.SetCost("rail_station_main", new TransportCost { FixedCents = 420_000_000, UpkeepFixedCents = 6_500_000 });
             // A 400 m high-speed platform with its canopy, passing loops' points and the signalling for 300 km/h running (#209).
@@ -178,6 +195,8 @@ namespace OpenSkylines.Core.Transport
             r.SetCost("bus_interchange", new TransportCost { FixedCents = 60_000_000, UpkeepFixedCents = 1_500_000 });
             // A lay-by shelter with a 450 kW pantograph mast and its grid connection (#189).
             r.SetCost("bus_charger", new TransportCost { FixedCents = 45_000_000, UpkeepFixedCents = 900_000 });
+            // A bus rapid transit station (#421): an interchange's platform raised to the bus floor, enclosed, with ticket gates and machines.
+            r.SetCost("brt_station", new TransportCost { FixedCents = 150_000_000, UpkeepFixedCents = 3_000_000 });
             // Freight yards (#208): four 120 m sidings with their points, the hardstanding along them and a floodlight mast; a goods shed with its siding.
             r.SetCost("freight_sidings", new TransportCost { FixedCents = 650_000_000, UpkeepFixedCents = 12_000_000 });
             r.SetCost("goods_shed", new TransportCost { FixedCents = 280_000_000, UpkeepFixedCents = 5_000_000 });

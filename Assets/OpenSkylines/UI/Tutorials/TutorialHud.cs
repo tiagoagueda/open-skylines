@@ -286,7 +286,7 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            for (; m_HistoryCursor < history.Count; m_HistoryCursor++)
+            for (m_HistoryCursor = System.Math.Max(m_HistoryCursor, CommandQueue.HistoryStart); m_HistoryCursor < history.Count; m_HistoryCursor++)
             {
                 CommandQueue.Entry entry = history[m_HistoryCursor];
                 if (entry.Issuer == GovernanceActors.Rules)

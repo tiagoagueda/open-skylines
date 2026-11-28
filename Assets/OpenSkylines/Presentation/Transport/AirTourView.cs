@@ -137,6 +137,17 @@ namespace OpenSkylines.Presentation.Transport
                 return;
             }
 
+            if (type.Kind == AirTourKind.Helicopter)
+            {
+                // A helipad (#425): a raised square pad, a small terminal and a windsock pole.
+                m_Builder.AddBoxAt(BuildingBucket, at, at.y, yaw, new float3(22f, 0.4f, 22f));
+                float3 office = at + forward * (type.Length * 0.5f - 6f);
+                m_Builder.AddBoxAt(BuildingBucket, office, at.y, yaw, new float3(12f, 3.2f, 6f));
+                float3 sock = at - forward * (type.Length * 0.5f - 3f) - across * (type.Width * 0.5f - 3f);
+                m_Builder.AddBoxAt(MastBucket, sock, at.y, yaw, new float3(0.2f, 6f, 0.2f));
+                return;
+            }
+
             // The hangar and the mast are drawn every frame (DrawHangarAndMast): their package models, or boxes until they load.
         }
 
@@ -219,8 +230,9 @@ namespace OpenSkylines.Presentation.Transport
                     }
                     else
                     {
-                        airshipUp = true;
-                        DrawAirship(view.Type, position + new Vector3(0f, 14f, 0f), yaw);
+                        airshipUp = view.Type.Kind == AirTourKind.Airship;
+                        // An airship's envelope is drawn about its middle, 14 m above its gondola; a helicopter (#425) by its skids.
+                        DrawAirship(view.Type, position + new Vector3(0f, view.Type.Kind == AirTourKind.Airship ? 14f : 0f, 0f), yaw);
                     }
                 }
 

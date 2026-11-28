@@ -192,6 +192,196 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TomlRefusesArraysNestedTooDeep()
+        {
+            // #507: a manifest of ten thousand '[' overflowed the stack, which kills the game at every start.
+            string hostile = "x = " + new string('[', 10_000) + new string(']', 10_000) + "\n";
+            var e = Assert.Throws<TomlLite.ParseException>(() => TomlLite.Parse(hostile));
+            Assert.That(e.Message, Does.Contain("nested"));
+            Assert.Throws<ModException>(() => ModManifest.Parse("id = \"a.b\"\nversion = \"1.0.0\"\nkind = " + new string('[', 10_000) + "\n"));
+
+            string deepest = "x = " + new string('[', TomlLite.MaxDepth) + new string(']', TomlLite.MaxDepth) + "\n";
+            Assert.That(TomlLite.Parse(deepest).ContainsKey("x"), Is.True, "nesting up to the limit still reads");
+            string over = "x = " + new string('[', TomlLite.MaxDepth + 1) + new string(']', TomlLite.MaxDepth + 1) + "\n";
+            Assert.Throws<TomlLite.ParseException>(() => TomlLite.Parse(over));
+            Assert.That(TomlLite.Parse("a = [[1, 2], [3]]\nb = 2\n")["b"], Is.EqualTo(2L), "depth is counted per value, not across the file");
+        }
+
+        [Test]
+        public void ResolverWalksALongDependencyChainWithoutRecursing()
+        {
+            // #516: the solver recursed once per requirement, so a long chain (or a package with
+            // tens of thousands of dependencies) overflowed the stack. 10 000 links, a few seconds at most.
+            const int links = 10_000;
+            var available = new List<ModPackage>();
+            for (int i = 0; i < links; i++)
+            {
+                available.Add(Package($"chain.p{i}", "1.0.0", deps: i + 1 < links ? $"\"chain.p{i + 1}\" = \"*\"" : ""));
+            }
+
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            ModResolution r = ModResolver.Resolve(available, new[] { Req("chain.p0") });
+            Assert.That(r.Success, Is.True, string.Join("; ", r.Errors));
+            Assert.That(r.LoadOrder.Count, Is.EqualTo(links));
+            Assert.That(r.LoadOrder[0].Id, Is.EqualTo($"chain.p{links - 1}"), "dependencies first");
+            Assert.That(r.LoadOrder[links - 1].Id, Is.EqualTo("chain.p0"));
+            Assert.That(watch.Elapsed.TotalSeconds, Is.LessThan(30));
+        }
+
+        [Test]
+        public void ResolverStillBacktracksAndReportsAfterTheRewrite()
+        {
+            var available = new[]
+            {
+                Package("a.mod", "2.0.0", deps: "\"b.mod\" = \">=2.0\""),
+                Package("a.mod", "1.0.0", deps: "\"b.mod\" = \"*\""),
+                Package("b.mod", "1.0.0"),
+                Package("c.mod", "1.0.0", conflicts: "\"b.mod\" = \"*\""),
+            };
+            ModResolution r = ModResolver.Resolve(available, new[] { Req("a.mod") });
+            Assert.That(r.Success, Is.True);
+            Assert.That(r.LoadOrder.Select(p => p.ToString()), Is.EqualTo(new[] { "b.mod 1.0.0", "a.mod 1.0.0" }), "a 2.0 needs a b nobody has: a 1.0 instead");
+
+            ModResolution clash = ModResolver.Resolve(available, new[] { Req("a.mod"), Req("c.mod") });
+            Assert.That(clash.Success, Is.False);
+            Assert.That(string.Join(" ", clash.Errors), Does.Contain("conflicts with"));
+        }
+
+        [Test]
+        public void ManifestsNameAtMostSoManyDependencies()
+        {
+            string Deps(int n) => string.Join("\n", Enumerable.Range(0, n).Select(i => $"\"dep.p{i}\" = \"*\""));
+            Assert.That(Package("many.deps", "1.0.0", deps: Deps(ModManifest.MaxRelations)).Manifest.Dependencies.Count, Is.EqualTo(ModManifest.MaxRelations));
+            var e = Assert.Throws<ModException>(() => Package("many.deps", "1.0.0", deps: Deps(50_000)));
+            Assert.That(e.Message, Does.Contain("at most"));
+            Assert.Throws<ModException>(() => Package("many.deps", "1.0.0", conflicts: Deps(ModManifest.MaxRelations + 1)));
+        }
+
+        [Test]
+        public void TheDefaultSetIsTheCorePackagesAndThoseSwitchedOn()
+        {
+            // #514: the game at boot loaded every installed package, so one just installed and still off already ran.
+            var installed = new[] { Package("core.rules", "1.0.0"), Package("someone.props", "1.0.0"), Package("someone.off", "1.0.0"), Package("someone.props", "1.1.0") };
+            List<ModRequest> requests = ModRequest.Enabled(installed, new[] { "someone.props", "not.installed" });
+            Assert.That(requests.Select(q => q.Id), Is.EqualTo(new[] { "core.rules", "someone.props" }));
+            Assert.That(ModRequest.Enabled(installed, null).Select(q => q.Id), Is.EqualTo(new[] { "core.rules" }));
+        }
+
+        static string NewTempDir()
+        {
+            string dir = Path.Combine(Path.GetTempPath(), "osmod-test-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(dir);
+            return dir;
+        }
+
+        static void WriteZip(string file, params (string Name, byte[] Bytes)[] entries)
+        {
+            using FileStream stream = File.Create(file);
+            using var zip = new System.IO.Compression.ZipArchive(stream, System.IO.Compression.ZipArchiveMode.Create);
+            foreach ((string name, byte[] bytes) in entries)
+            {
+                using Stream s = zip.CreateEntry(name, System.IO.Compression.CompressionLevel.Optimal).Open();
+                s.Write(bytes, 0, bytes.Length);
+            }
+        }
+
+        static readonly byte[] SmallManifest = System.Text.Encoding.UTF8.GetBytes("id = \"test.bomb\"\nversion = \"1.0.0\"\n");
+
+        [Test]
+        public void ArchivesThatInflateTooFarAreRefused()
+        {
+            // #508: every entry was inflated whole into memory, so a small archive could take gigabytes.
+            string dir = NewTempDir();
+            try
+            {
+                string bomb = Path.Combine(dir, "bomb.osmod");
+                WriteZip(bomb, ("manifest.toml", SmallManifest), ("assets/zeros.bin", new byte[4 << 20]));
+                Assert.That(new FileInfo(bomb).Length, Is.LessThan(64 * 1024), "4 MB of zeros packs small");
+                var e = Assert.Throws<ModException>(() => ModPackage.Open(bomb, 1 << 20, ModPackage.MaxFiles));
+                Assert.That(e.Message, Does.Contain("unpacks to more than"));
+
+                string spread = Path.Combine(dir, "spread.osmod");
+                WriteZip(spread, Enumerable.Range(0, 8).Select(i => ($"f{i}.bin", new byte[200 * 1024])).Prepend(("manifest.toml", SmallManifest)).ToArray());
+                Assert.Throws<ModException>(() => ModPackage.Open(spread, 1 << 20, ModPackage.MaxFiles), "the total counts, not only each entry");
+
+                string many = Path.Combine(dir, "many.osmod");
+                WriteZip(many, Enumerable.Range(0, 50).Select(i => ($"f{i}.txt", new byte[1])).Prepend(("manifest.toml", SmallManifest)).ToArray());
+                Assert.Throws<ModException>(() => ModPackage.Open(many, ModPackage.MaxUnpackedBytes, 20), "so many entries");
+
+                using (ModPackage fine = ModPackage.Open(bomb))
+                {
+                    Assert.That(fine.ReadBytes("assets/zeros.bin").Length, Is.EqualTo(4 << 20), "within the real limits it opens");
+                }
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Test]
+        public void AnUnreadablePackageSkipsOnlyItself()
+        {
+            // #508: an IOException (a locked file) escaped OpenFolder and stopped every package from loading.
+            string dir = NewTempDir();
+            try
+            {
+                WriteZip(Path.Combine(dir, "good.osmod"), ("manifest.toml", SmallManifest));
+                string locked = Path.Combine(dir, "locked.osmod");
+                WriteZip(locked, ("manifest.toml", System.Text.Encoding.UTF8.GetBytes("id = \"test.locked\"\nversion = \"1.0.0\"\n")));
+                File.WriteAllText(Path.Combine(dir, "garbage.osmod"), "not a zip at all");
+
+                var errors = new List<string>();
+                List<ModPackage> found;
+                using (new FileStream(locked, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+                {
+                    found = ModPackage.OpenFolder(dir, errors);
+                }
+
+                Assert.That(found.Select(p => p.Id), Has.Member("test.bomb"));
+                Assert.That(found.Select(p => p.Id), Has.No.Member("test.locked"));
+                Assert.That(errors.Count, Is.GreaterThanOrEqualTo(2), "the locked file and the garbage one, each reported: " + string.Join("; ", errors));
+                found.ForEach(p => p.Dispose());
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Test]
+        public void FolderPackagesReadOnlyTheFilesTheyList()
+        {
+            // #517: a folder package could name a .meta file or anything under .git/ as a plugin;
+            // the signature never covers those, so such a file ran although the package was "signed".
+            string dir = NewTempDir();
+            try
+            {
+                File.WriteAllText(Path.Combine(dir, "manifest.toml"), "id = \"test.folder\"\nversion = \"1.0.0\"\n");
+                File.WriteAllText(Path.Combine(dir, "plugin.lua"), "return 1");
+                File.WriteAllText(Path.Combine(dir, "plugin.lua.meta"), "return 'not signed'");
+                Directory.CreateDirectory(Path.Combine(dir, ".git"));
+                File.WriteAllText(Path.Combine(dir, ".git", "evil.lua"), "return 'not signed'");
+
+                using ModPackage package = ModPackage.Open(dir);
+                Assert.That(package.ListFiles(), Is.EqualTo(new[] { "manifest.toml", "plugin.lua" }));
+                Assert.That(package.ReadText("plugin.lua"), Is.EqualTo("return 1"));
+                foreach (string hidden in new[] { "plugin.lua.meta", "PLUGIN.LUA.META", ".git/evil.lua", ".GIT/evil.lua", "plugin.lua.meta." })
+                {
+                    Assert.That(package.Exists(hidden), Is.False, hidden);
+                    Assert.Throws<ModException>(() => package.ReadBytes(hidden), hidden);
+                }
+
+                File.WriteAllText(Path.Combine(dir, "later.lua"), "return 2");
+                Assert.That(package.ReadText("later.lua"), Is.EqualTo("return 2"), "a file added after opening is listed when asked for");
+            }
+            finally
+            {
+                Directory.Delete(dir, true);
+            }
+        }
+
+        [Test]
         public void PackedArchiveOpensWithTheSameFiles()
         {
             string dir = Path.Combine(Path.GetTempPath(), "osmod-test-" + System.Guid.NewGuid().ToString("N"));

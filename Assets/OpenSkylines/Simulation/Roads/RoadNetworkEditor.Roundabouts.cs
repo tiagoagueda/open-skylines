@@ -313,6 +313,7 @@ namespace OpenSkylines.Simulation.Roads
                 RoadTunnel tunnel = tunnelled ? em.GetComponentData<RoadTunnel>(cut.Segment) : default;
                 bool underWorks = em.HasComponent<RoadWorks>(cut.Segment);
                 RoadWorks works = underWorks ? em.GetComponentData<RoadWorks>(cut.Segment) : default;
+                string name = StreetNameEditor.Get(em, cut.Segment); // #566: the pieces outside the ring keep the street's name
 
                 // None of the tunnel is inside the ring, so the pieces kept share all its upkeep and load.
                 float keptRange = 0f, sharedRange = 0f;
@@ -334,6 +335,7 @@ namespace OpenSkylines.Simulation.Roads
                     Bezier3 piece = cut.Data.Curve.Sub(t0, t1).WithEnds(Position(em, start), Position(em, end));
                     Entity kept = CreateSegment(em, start, end, piece, cut.Section, cut.Data.Vertical);
                     CopyBridges(em, bridges, t0, t1, kept);
+                    StreetNameEditor.Carry(em, name, kept);
 
                     // As old as the road it came from, or cutting a road would renew its demolition refund.
                     if (dated) em.SetComponentData(kept, built);
@@ -373,6 +375,7 @@ namespace OpenSkylines.Simulation.Roads
                 Bezier3 arc = RoundaboutDesign.Arc(c, spec.CentreRadius, angles[i], angles[i] + sweep)
                     .WithEnds(Position(em, from), Position(em, to));
                 Entity segment = CreateSegment(em, from, to, arc, ring, RoadVerticalMode.FollowTerrain);
+                plan.RingSegments.Add(segment);
                 GradeSegment(em, segment, ring.HalfWidth, ring.HalfWidth * 2f, context, ref grading, ref structures);
             }
 

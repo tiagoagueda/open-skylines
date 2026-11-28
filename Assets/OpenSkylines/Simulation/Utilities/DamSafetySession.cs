@@ -50,10 +50,19 @@ namespace OpenSkylines.Simulation.Utilities
         }
 
         /// <summary>Adds to a plan's cost the spillway for its default design flood above the 100-year one every dam has (#401).</summary>
-        public static void PriceSpillway(DamPlan plan, double catchmentM2)
+        public static void PriceSpillway(DamPlan plan, double catchmentM2) => DamFloodDesign.Price(plan, catchmentM2);
+
+        /// <summary>
+        /// Links a dam just started to its safety with the spillway its plan chose (issue #584: design flood, gates
+        /// and how they are worked), so a save made before the next step keeps the choice.
+        /// </summary>
+        internal static void Configure(DamWorks works, Dam dam, DamPlan plan)
         {
-            if (plan == null || plan.Reason != null) return;
-            plan.CostCents += DamFloodDesign.ExtraCostCents(plan.MeanInflowM3s, catchmentM2, DamFloodDesign.DefaultReturnYears(plan.Type, plan.Large));
+            DamSafetyWorks safety = Current;
+            if (safety == null || works == null || dam == null || plan == null) return;
+            BeforeStep(works);
+            DamSafety s = dam.Safety ?? safety.Of(dam.Id);
+            DamSafetyWorks.Configure(s, dam, plan.DesignReturnYears, plan.Gated, plan.GateMode, s?.MeanM3s ?? plan.MeanInflowM3s, s?.CatchmentM2 ?? 0);
         }
 
         /// <summary>Links the dams to their safety before the water account (<see cref="DamSession.Step"/>).</summary>
@@ -134,6 +143,19 @@ namespace OpenSkylines.Simulation.Utilities
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("Dam break"), body, where);
                         Disasters.DamBreakKind.Record(e.DamId, w, nowMs);   // so warnings, response and damage hear of it (issue #342)
                         break;
+                    case DamSafetyEventKind.SlideWave:
+                        NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("Landslide into a reservoir"),
+                            Translations.T("{0}: a landslide into the reservoir sent a wave {1} over the crest. The dam held; it will be inspected.", name,
+                                Core.Setup.DisplayUnits.Height(e.WaveM)),
+                            where);
+                        break;
+                    case DamSafetyEventKind.GatesOpened:
+                        // A release warning (#584): the river below rises before the flood itself arrives.
+                        NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Warning, Translations.T("Dam gates opened"),
+                            Translations.T("{0}: a flood is coming and the gates are open to make room for it. The river below carries {1} m³/s: keep away from its banks.",
+                                name, Core.Setup.DisplayUnits.Number(e.FlowM3s, "#,0.#")),
+                            where);
+                        break;
                     case DamSafetyEventKind.Inspected:
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Info, Translations.T("Dam inspected"),
                             Translations.T("{0} was inspected and repaired for {1}.", name, Core.Setup.DisplayUnits.Money(e.Cents / 100.0)), where);
@@ -182,6 +204,50 @@ namespace OpenSkylines.Simulation.Utilities
             List<DamBreakWave> waves = safety.Shake(works, nowMs, pgaAt, map.PlayWater, Ground(map), DamSession.ReleasedDam);
             Notify(nowMs, safety.TakeEvents());
             return waves;
+        }
+
+        /// <summary>
+        /// Earth that slid (issue #584, the landslides of #350): each cell's debris, metres thick on
+        /// <paramref name="cellM2"/>, that came down into a dam's reservoir sends a wave at its wall
+        /// (<see cref="DamSafetyWorks.Slide"/>), which may go over the crest and break it
+        /// (<see cref="DamFailureCause.Landslide"/>). The waves of the dams that broke.
+        /// </summary>
+        public static List<DamBreakWave> SlideInto(IEnumerable<(float x, float z, float thicknessM)> debris, float cellM2, long nowMs)
+        {
+            var broke = new List<DamBreakWave>();
+            DamWorks works = DamSession.Current;
+            DamSafetyWorks safety = Current;
+            TerrainMap map = MapSession.Current;
+            if (works == null || safety == null || map == null || debris == null || works.Dams.Count == 0) return broke;
+
+            PlayWater water = map.PlayWater;
+            var byBody = new Dictionary<int, Dam>();
+            foreach (Dam d in works.Dams)
+            {
+                if (d.Built && d.BodyId != 0) byBody[d.BodyId] = d;
+            }
+
+            if (byBody.Count == 0) return broke;
+            var volume = new SortedDictionary<int, double>();   // by dam id: the same order on every machine
+            foreach ((float x, float z, float thicknessM) in debris)
+            {
+                if (!(thicknessM > 0)) continue;
+                int body = water.BodyAt(water.CellX(x), water.CellZ(z));
+                if (body == 0 || !byBody.TryGetValue(body, out Dam d)) continue;
+                volume.TryGetValue(d.Id, out double v);
+                volume[d.Id] = v + (double)thicknessM * cellM2;
+            }
+
+            if (volume.Count == 0) return broke;
+            BeforeStep(works);
+            foreach (KeyValuePair<int, double> kv in volume)
+            {
+                DamBreakWave w = safety.Slide(works, works.Get(kv.Key), kv.Value, nowMs, water, Ground(map), DamSession.ReleasedDam);
+                if (w != null) broke.Add(w);
+            }
+
+            Notify(nowMs, safety.TakeEvents());
+            return broke;
         }
 
         /// <summary>A dam's safety in words, with what a break would flood now.</summary>
@@ -250,7 +316,8 @@ namespace OpenSkylines.Simulation.Utilities
     public sealed class DamSafetySaveSection : SaveSection
     {
         public override string Id => "utilities.dam-safety";
-        public override int Version => 1;
+        /// <summary>2: each dam's last landslide wave (issue #584, <see cref="DamSafetyWorks.SaveFormat"/>, read by its own format byte); version 1 reads as none.</summary>
+        public override int Version => 3;   // 3: the spillway's gates (#584)
 
         /// <summary>After the dams (158).</summary>
         public override int Order => 159;

@@ -57,13 +57,17 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>How the signals time their stages: fixed time, actuated or adaptive (issue #162).</summary>
         public SignalMode Mode;
 
+        /// <summary>Transit priority here (#430): as the ruleset says, none, trams, or trams and buses (with queue jumps).</summary>
+        public OpenSkylines.Core.Traffic.TransitPrioritySetting TransitPriority;
+
         /// <summary>No override: the game chooses everything.</summary>
         public static JunctionSettings Auto => new JunctionSettings { OffsetMs = -1 };
 
         public static JunctionSettings Of(IntersectionControl control) =>
             new JunctionSettings { Override = true, Control = control, OffsetMs = -1 };
 
-        public bool IsAuto => !Override && GreenMs == 0 && OffsetMs < 0 && TollCents == 0 && TollServiceMs == 0 && Mode == SignalMode.FixedTime;
+        public bool IsAuto => !Override && GreenMs == 0 && OffsetMs < 0 && TollCents == 0 && TollServiceMs == 0 && Mode == SignalMode.FixedTime &&
+                              TransitPriority == OpenSkylines.Core.Traffic.TransitPrioritySetting.Auto;
 
         public bool IsToll => Override && (Control == IntersectionControl.TollBarrier || Control == IntersectionControl.TollGantry);
 
@@ -83,6 +87,9 @@ namespace OpenSkylines.Core.Roads.Lanes
             s.TollCents = Math.Max(0, s.TollCents);
             s.TollServiceMs = Math.Clamp(s.TollServiceMs, 0, 300_000);
             s.Mode = s.Mode <= SignalMode.Adaptive ? s.Mode : SignalMode.FixedTime;
+            s.TransitPriority = s.TransitPriority <= OpenSkylines.Core.Traffic.TransitPrioritySetting.TramsAndBuses
+                ? s.TransitPriority
+                : OpenSkylines.Core.Traffic.TransitPrioritySetting.Auto;
             return s;
         }
 
@@ -104,17 +111,18 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         public bool Equals(JunctionSettings other) =>
             Override == other.Override && Control == other.Control && GreenMs == other.GreenMs && OffsetMs == other.OffsetMs &&
-            TollCents == other.TollCents && TollServiceMs == other.TollServiceMs && Mode == other.Mode;
+            TollCents == other.TollCents && TollServiceMs == other.TollServiceMs && Mode == other.Mode && TransitPriority == other.TransitPriority;
 
         public override bool Equals(object obj) => obj is JunctionSettings other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(Override, (int)Control, GreenMs, OffsetMs, TollCents, TollServiceMs, (int)Mode);
+        public override int GetHashCode() => HashCode.Combine(Override, (int)Control, GreenMs, OffsetMs, TollCents, TollServiceMs, (int)Mode, (int)TransitPriority);
 
         public override string ToString() =>
             (Override ? Control.ToString() : "Auto") + (GreenMs > 0 ? $" green {GreenMs / 1000f:0.#} s" : string.Empty) +
             (OffsetMs >= 0 ? $" offset {OffsetMs / 1000f:0.#} s" : string.Empty) +
             (Mode != SignalMode.FixedTime ? $" {Mode.ToString().ToLowerInvariant()}" : string.Empty) +
-            (TollCents > 0 ? $" toll {TollCents / 100f:0.00}" : string.Empty);
+            (TollCents > 0 ? $" toll {TollCents / 100f:0.00}" : string.Empty) +
+            (TransitPriority != OpenSkylines.Core.Traffic.TransitPrioritySetting.Auto ? $" transit {TransitPriority.ToString().ToLowerInvariant()}" : string.Empty);
     }
 
     /// <summary>What the player set for one road where it meets a junction. Part of the save format.</summary>
@@ -129,17 +137,25 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         public CrossingRule Crossing;
 
-        public bool IsAuto => !OverrideRule && Crossing == CrossingRule.Auto;
+        /// <summary>
+        /// A sign at this approach's signals about turning on red (#563, #138): allowed, forbidden,
+        /// or none (the junction's, else the ruleset's rule). Saved in core.junctions version 7.
+        /// </summary>
+        public OpenSkylines.Core.Traffic.TurnOnRedSign TurnOnRed;
+
+        public bool IsAuto => !OverrideRule && Crossing == CrossingRule.Auto && TurnOnRed == OpenSkylines.Core.Traffic.TurnOnRedSign.None;
 
         public static ArmSettings WithRule(ApproachRule rule) => new ArmSettings { OverrideRule = true, Rule = rule };
 
-        public bool Equals(ArmSettings other) => OverrideRule == other.OverrideRule && Rule == other.Rule && Crossing == other.Crossing;
+        public bool Equals(ArmSettings other) =>
+            OverrideRule == other.OverrideRule && Rule == other.Rule && Crossing == other.Crossing && TurnOnRed == other.TurnOnRed;
 
         public override bool Equals(object obj) => obj is ArmSettings other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(OverrideRule, (int)Rule, (int)Crossing);
+        public override int GetHashCode() => HashCode.Combine(OverrideRule, (int)Rule, (int)Crossing, (int)TurnOnRed);
 
-        public override string ToString() => (OverrideRule ? Rule.ToString() : "auto") + (Crossing != CrossingRule.Auto ? $", crossing {Crossing}" : string.Empty);
+        public override string ToString() => (OverrideRule ? Rule.ToString() : "auto") + (Crossing != CrossingRule.Auto ? $", crossing {Crossing}" : string.Empty) +
+                                             (TurnOnRed != OpenSkylines.Core.Traffic.TurnOnRedSign.None ? $", turn on red {TurnOnRed.ToString().ToLowerInvariant()}" : string.Empty);
     }
 
     /// <summary>

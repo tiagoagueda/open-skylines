@@ -8,7 +8,8 @@ namespace OpenSkylines.Simulation.Roads
     /// <summary>
     /// Saves the wear on the roads (<see cref="RoadWearSession"/>): the hour
     /// last stepped, what repairs have cost, and each worn road or road being
-    /// repaired (its wear, whether it is being repaired), in persistent-id
+    /// repaired (its wear, whether it is being repaired, and since version 2 the ground
+    /// settlement class its surface has taken, #572), in persistent-id
     /// order, so a loaded city wears and repairs on exactly as the saved one
     /// would. The repair works themselves are road works, saved with them
     /// (<see cref="RoadWorks"/>). A save from before has new roads.
@@ -17,7 +18,8 @@ namespace OpenSkylines.Simulation.Roads
     public sealed class RoadWearSaveSection : SaveSection
     {
         public override string Id => "roads.wear";
-        public override int Version => 1;
+        /// <summary>1: wear and repairs; 2 (#572): and the settlement class each road's surface has taken.</summary>
+        public override int Version => 2;
 
         /// <summary>After the roads, before the traffic (which puts the wear on the lanes).</summary>
         public override int Order => 159;
@@ -45,6 +47,7 @@ namespace OpenSkylines.Simulation.Roads
                 w.WriteEntity(e);
                 w.Out.Write(c.Wear);
                 w.Out.Write(c.Repairing);
+                w.Out.Write(c.SettledClass); // version 2 (#572)
             }
         }
 
@@ -53,7 +56,7 @@ namespace OpenSkylines.Simulation.Roads
             RoadWearSession.Reset();
             long lastHour = r.In.ReadInt64();
             long paid = r.In.ReadInt64();
-            int count = r.In.ReadInt32();
+            int count = r.ReadCount(8 + 4 + 1 + (r.Version >= 2 ? 1 : 0), what: "the worn roads");
             var cells = new Dictionary<Entity, RoadWearCell>(count);
             for (int i = 0; i < count; i++)
             {
@@ -63,6 +66,12 @@ namespace OpenSkylines.Simulation.Roads
                     Wear = r.In.ReadSingle(),
                     Repairing = r.In.ReadBoolean(),
                 };
+                if (r.Version >= 2)
+                {
+                    byte settled = r.In.ReadByte(); // #572; older saves: none taken yet
+                    c.SettledClass = settled <= 4 ? settled : (byte)4;
+                }
+
                 if (e != Entity.Null)
                 {
                     cells[e] = c;

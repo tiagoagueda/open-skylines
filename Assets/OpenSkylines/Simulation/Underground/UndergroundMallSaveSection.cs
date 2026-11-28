@@ -16,7 +16,8 @@ namespace OpenSkylines.Simulation.Underground
     public sealed class UndergroundMallSaveSection : SaveSection
     {
         public override string Id => "underground.malls";
-        public override int Version => 1;
+        /// <summary>2 (issue #572): each mall's <see cref="UndergroundMall.Mitigation"/>, after its price.</summary>
+        public override int Version => 2;
         public override int Order => 165;
 
         public override ComponentType[] OwnedComponents => new[] { ComponentType.ReadOnly<UndergroundMall>() };
@@ -35,6 +36,7 @@ namespace OpenSkylines.Simulation.Underground
                 w.Out.Write(m.Yaw);
                 w.Out.Write(m.Levels);
                 w.Out.Write(m.CostCents);
+                w.Out.Write((byte)m.Mitigation);
                 if (em.HasBuffer<MallUnit>(e))
                 {
                     DynamicBuffer<MallUnit> units = em.GetBuffer<MallUnit>(e, true);
@@ -59,15 +61,22 @@ namespace OpenSkylines.Simulation.Underground
             for (int i = 0; i < count; i++)
             {
                 Entity e = r.ReadEntity();
-                em.AddComponentData(e, new UndergroundMall
+                var mall = new UndergroundMall
                 {
                     Type = new FixedString64Bytes(r.In.ReadString()),
                     Position = r.ReadFloat3(),
                     Yaw = r.In.ReadSingle(),
                     Levels = r.In.ReadByte(),
                     CostCents = r.In.ReadInt64(),
-                });
-                int units = r.In.ReadInt32();
+                };
+                if (r.Version >= 2)
+                {
+                    var mitigation = (Core.Underground.GroundMitigation)r.In.ReadByte();
+                    mall.Mitigation = Core.Underground.GroundMitigations.IsKnown(mitigation) ? mitigation : Core.Underground.GroundMitigation.Auto;
+                }
+
+                em.AddComponentData(e, mall);
+                int units = r.ReadCount(8, 4096, "a mall's units");
                 var read = new MallUnit[units];
                 for (int u = 0; u < units; u++)
                 {

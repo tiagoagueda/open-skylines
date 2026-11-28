@@ -32,6 +32,9 @@ namespace OpenSkylines.UI
         World m_QueryWorld;
         float m_NextRefresh;
 
+        // The next tile Update fills: tiles are made once and their texts updated in place (issue #559).
+        int m_Tile;
+
         public VisualElement Root { get; }
         public bool IsOpen { get; private set; }
 
@@ -118,7 +121,7 @@ namespace OpenSkylines.UI
             m_Households.text = DisplayUnits.Count(stats.Households);
             m_Empty.SetShown(stats.Residents == 0);
 
-            m_Tiles.Clear();
+            m_Tile = 0;
             Tile(IconKind.Infant, stats.Infants, "Under school age");
             Tile(IconKind.Pupil, stats.Pupils, "Pupils");
             Tile(IconKind.Graduate, stats.Students, "University students");
@@ -143,81 +146,134 @@ namespace OpenSkylines.UI
                 new[] { Translations.Mark("skill", "Basic"), Translations.Mark("skill", "Skilled"), Translations.Mark("skill", "Professional"), Translations.Mark("skill", "Expert") }, "skill");
             DrawPyramid(pyramid);
             DrawHistory(history, stats.Residents);
+            Trim(m_Tiles, m_Tile);
+        }
+
+        /// <summary>The child of <paramref name="parent"/> at <paramref name="index"/>, made by <paramref name="make"/> the first time.</summary>
+        static VisualElement Reuse(VisualElement parent, int index, Func<VisualElement> make)
+        {
+            if (index < parent.childCount)
+            {
+                return parent[index];
+            }
+
+            VisualElement made = make();
+            parent.Add(made);
+            return made;
+        }
+
+        /// <summary>Removes the children of <paramref name="parent"/> from <paramref name="count"/> on.</summary>
+        static void Trim(VisualElement parent, int count)
+        {
+            while (parent.childCount > count)
+            {
+                parent.RemoveAt(parent.childCount - 1);
+            }
+        }
+
+        static void SetText(Label label, string text)
+        {
+            if (label.text != text) label.text = text;
+        }
+
+        static void SetTooltip(VisualElement element, string tooltip)
+        {
+            if (element.tooltip != tooltip) element.tooltip = tooltip;
         }
 
         void Tile(IconKind icon, int value, [Localised] string tooltip, string extra = null, int year = -1, [Localised] string yearFormat = null)
         {
             string text = extra == null ? DisplayUnits.Count(value) : Translations.T("{0} · {1}", DisplayUnits.Count(value), extra);
-            var tile = TileText(icon, text, tooltip);
+            string tip = Translations.T(tooltip);
             if (year >= 0)
             {
-                tile.tooltip += "\n" + Translations.T(yearFormat, DisplayUnits.Count(year));
+                tip += "\n" + Translations.T(yearFormat, DisplayUnits.Count(year));
             }
+
+            Place(icon, text, tip);
         }
 
-        VisualElement TileText(IconKind icon, string text, [Localised] string tooltip)
+        void TileText(IconKind icon, string text, [Localised] string tooltip) => Place(icon, text, Translations.T(tooltip));
+
+        /// <summary>Fills the next tile, made the first time and updated in place after.</summary>
+        void Place(IconKind icon, string text, string tooltip)
         {
-            var tile = Ui.Box("os-row", "os-people-tile");
-            tile.Add(new Icon(icon).Classes("os-lead-sm"));
-            tile.Add(Ui.Raw(text, "os-stat-value"));
-            tile.tooltip = Translations.T(tooltip);
-            m_Tiles.Add(tile);
-            return tile;
+            VisualElement tile = Reuse(m_Tiles, m_Tile++, () =>
+            {
+                var made = Ui.Box("os-row", "os-people-tile");
+                made.Add(new Icon(icon).Classes("os-lead-sm"));
+                made.Add(Ui.Raw(string.Empty, "os-stat-value"));
+                return made;
+            });
+            if (tile[0] is Icon i && i.Kind != icon) i.Kind = icon;
+            SetText((Label)tile[1], text);
+            SetTooltip(tile, tooltip);
         }
 
         static string Percent(int part, int whole) => whole == 0 ? "-" : DisplayUnits.Permille((int)(part * 1000L / whole));
 
         static void Bar(VisualElement bar, int[] values, string[] names, string context = null)
         {
-            bar.Clear();
             int total = 0;
             foreach (int v in values) total += v;
             for (int i = 0; i < values.Length; i++)
             {
+                // One segment per value, kept and updated in place; an empty one is hidden.
+                int index = i;
+                VisualElement segment = Reuse(bar, i, () => Ui.Box("os-people-segment", "os-seg-" + index));
+                segment.SetShown(values[i] != 0);
                 if (values[i] == 0) continue;
-                var segment = Ui.Box("os-people-segment", "os-seg-" + i);
-                segment.style.flexGrow = values[i];
+                if (segment.style.flexGrow.value != values[i]) segment.style.flexGrow = values[i];
                 string name = context == null ? Translations.T(names[i]) : Translations.TC(context, names[i]);
-                segment.tooltip = Translations.T("{0}: {1} ({2})", name, DisplayUnits.Count(values[i]), Percent(values[i], total));
-                bar.Add(segment);
+                SetTooltip(segment, Translations.T("{0}: {1} ({2})", name, DisplayUnits.Count(values[i]), Percent(values[i], total)));
             }
+
+            Trim(bar, values.Length);
         }
 
         void DrawPyramid(DynamicBuffer<AgePyramidBand> bands)
         {
-            m_Pyramid.Clear();
             int max = 1;
             for (int i = 0; i < bands.Length; i++)
             {
                 max = Math.Max(max, Math.Max(bands[i].Male, bands[i].Female));
             }
 
-            // Oldest at the top.
+            // Oldest at the top; the rows are made once and resized in place.
             for (int i = bands.Length - 1; i >= 0; i--)
             {
                 AgePyramidBand b = bands[i];
-                var row = Ui.Box("os-pyramid-row");
-                var left = Ui.Box("os-pyramid-half", "os-pyramid-left");
-                var men = Ui.Box("os-pyramid-male");
-                men.style.width = Length.Percent(100f * b.Male / max);
-                left.Add(men);
-                var right = Ui.Box("os-pyramid-half");
-                var women = Ui.Box("os-pyramid-female");
-                women.style.width = Length.Percent(100f * b.Female / max);
-                right.Add(women);
-                row.Add(left);
-                row.Add(right);
+                VisualElement row = Reuse(m_Pyramid, bands.Length - 1 - i, () =>
+                {
+                    var made = Ui.Box("os-pyramid-row");
+                    var left = Ui.Box("os-pyramid-half", "os-pyramid-left");
+                    left.Add(Ui.Box("os-pyramid-male"));
+                    var right = Ui.Box("os-pyramid-half");
+                    right.Add(Ui.Box("os-pyramid-female"));
+                    made.Add(left);
+                    made.Add(right);
+                    return made;
+                });
+                SetWidth(row[0][0], 100f * b.Male / max);
+                SetWidth(row[1][0], 100f * b.Female / max);
                 int from = i * AgePyramidBand.Years;
-                row.tooltip = i == bands.Length - 1
+                SetTooltip(row, i == bands.Length - 1
                     ? Translations.T("Aged {0} and over: men {1}, women {2}", from, DisplayUnits.Count(b.Male), DisplayUnits.Count(b.Female))
-                    : Translations.T("Aged {0} to {1}: men {2}, women {3}", from, from + AgePyramidBand.Years - 1, DisplayUnits.Count(b.Male), DisplayUnits.Count(b.Female));
-                m_Pyramid.Add(row);
+                    : Translations.T("Aged {0} to {1}: men {2}, women {3}", from, from + AgePyramidBand.Years - 1, DisplayUnits.Count(b.Male), DisplayUnits.Count(b.Female)));
             }
+
+            Trim(m_Pyramid, bands.Length);
+        }
+
+        static void SetWidth(VisualElement element, float percent)
+        {
+            Length width = Length.Percent(percent);
+            if (element.style.width.value != width) element.style.width = width;
         }
 
         void DrawHistory(DynamicBuffer<PopulationMonth> history, int now)
         {
-            m_History.Clear();
+            m_Spark = 0;
             int start = Math.Max(0, history.Length - (HistoryMonths - 1));
             int max = Math.Max(1, now);
             for (int i = start; i < history.Length; i++)
@@ -233,14 +289,17 @@ namespace OpenSkylines.UI
             }
 
             Spark(now, max, Translations.T("Now: residents {0}", DisplayUnits.Count(now)));
+            Trim(m_History, m_Spark);
         }
+
+        int m_Spark;
 
         void Spark(int value, int max, string tooltip)
         {
-            var bar = Ui.Box("os-spark-bar");
-            bar.style.height = Length.Percent(Math.Max(2f, 100f * value / max));
-            bar.tooltip = tooltip;
-            m_History.Add(bar);
+            VisualElement bar = Reuse(m_History, m_Spark++, () => Ui.Box("os-spark-bar"));
+            Length height = Length.Percent(Math.Max(2f, 100f * value / max));
+            if (bar.style.height.value != height) bar.style.height = height;
+            SetTooltip(bar, tooltip);
         }
 
         bool TryRead(out PopulationStats stats, out DynamicBuffer<AgePyramidBand> pyramid, out DynamicBuffer<PopulationMonth> history)

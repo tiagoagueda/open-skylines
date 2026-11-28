@@ -64,8 +64,8 @@ household_size, 9, 1
         {
             CensusProfile lisboa = CensusCatalog.ForPlace("PT", "Lisboa", 38.72, -9.14);
             Assert.That(lisboa.Area, Is.EqualTo("Lisboa"));
-            Assert.That(lisboa.AverageHouseholdSize, Is.EqualTo(2.2).Within(0.01));
-            Assert.That(lisboa.HouseholdCount, Is.EqualTo(248091));
+            Assert.That(lisboa.AverageHouseholdSize, Is.EqualTo(2.25).Within(0.01));
+            Assert.That(lisboa.HouseholdCount, Is.EqualTo(242578), "INE: 242 571 private households");
             Assert.That(lisboa.IsComplete);
 
             Assert.That(CensusCatalog.ForPlace("PT", "guimaraes", 0, 0).Area, Is.EqualTo("Guimarães"));
@@ -73,6 +73,39 @@ household_size, 9, 1
             Assert.That(CensusCatalog.ForPlace("", "", 41.15, -8.61).Area, Is.EqualTo("Portugal"), "by place when the country is unknown");
             Assert.That(CensusCatalog.ForPlace("ES", "Madrid", 40.4, -3.7), Is.Null);
             Assert.That(CensusCatalog.ForPlace("", "", double.NaN, double.NaN), Is.Null, "an invented map");
+        }
+
+        /// <summary>
+        /// The shipped figures against INE's Censos 2021 definitive results, read
+        /// on 28 November 2026 (issue #588): indicators 0011609 (residents by
+        /// age), 0011529 (private households by size), 0011509 and 0011510
+        /// (seasonal and vacant dwellings).
+        /// </summary>
+        [Test]
+        public void TheShippedFiguresAreInes()
+        {
+            CensusProfile pt = CensusCatalog.Portugal;
+            Assert.That(pt.Population, Is.EqualTo(10_343_066).Within(1000));
+            Assert.That(pt.Households, Is.EqualTo(4_149_096).Within(1000));
+            double[] sizes = { 24.8, 33.3, 21.6, 14.7, 5.6 }; // 1 027 871, 1 382 996, 894 451, 611 861, 231 917
+            for (int i = 0; i < sizes.Length; i++) Assert.That(pt.HouseholdSizes[i], Is.EqualTo(sizes[i]).Within(0.051), "households of " + (i + 1));
+            double[] ages = { 12.9, 10.5, 53.2, 23.4 }; // 1 331 188, 1 088 087, 5 500 152, 2 423 639
+            for (int i = 0; i < ages.Length; i++) Assert.That(pt.Ages[i].Share, Is.EqualTo(ages[i]).Within(0.051), "age band " + i);
+            Assert.That(pt.OccupiedShare, Is.EqualTo(1 - 0.185 - 0.121).Within(0.005));
+
+            var residents = new Dictionary<string, long>
+            {
+                ["Lisboa"] = 545_796, ["Sintra"] = 385_606, ["Vila Nova de Gaia"] = 303_824, ["Porto"] = 231_800,
+                ["Cascais"] = 214_124, ["Loures"] = 201_590, ["Braga"] = 193_324, ["Almada"] = 177_238,
+                ["Matosinhos"] = 172_557, ["Oeiras"] = 171_658, ["Amadora"] = 171_454, ["Seixal"] = 166_507,
+                ["Gondomar"] = 164_257, ["Guimarães"] = 156_830, ["Odivelas"] = 148_034, ["Coimbra"] = 140_816,
+                ["Setúbal"] = 123_496, ["Funchal"] = 105_782, ["Aveiro"] = 80_954, ["Faro"] = 67_622, ["Évora"] = 53_577,
+            };
+            foreach (string name in CensusCatalog.MunicipalityNames)
+            {
+                Assert.That(residents.ContainsKey(name), name + " has an INE figure here");
+                Assert.That(CensusCatalog.ForPlace("PT", name, 0, 0).Population, Is.EqualTo(residents[name]).Within(50), name);
+            }
         }
 
         [Test]
@@ -134,7 +167,7 @@ household_size, 9, 1
                 }
             }
 
-            double[] expected = { 24.8, 33.3, 21.4, 15.0, 5.5 };
+            double[] expected = { 24.8, 33.3, 21.6, 14.7, 5.6 };
             for (int i = 0; i < sizes.Length; i++)
             {
                 Assert.That(sizes[i] * 100.0 / households, Is.EqualTo(expected[i]).Within(1.5), "households of " + (i + 1));

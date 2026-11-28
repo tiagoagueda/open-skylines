@@ -83,6 +83,32 @@ def edge_light(m, mat, x, z, y=0.05):
     m.frustum(mat, x, z, 0.09, 0.07, y + 0.3, y + 0.42, seg=6)
 
 
+# ---------------------------------------------------------------- heliport (#425)
+
+@asset("heliport", "Passenger heliport", "A ground-level heliport for helicopter shuttles: a 22 m touchdown pad with its H and edge lights, a small terminal with a waiting room, a windsock and a fuel bowser bay.",
+       "prop", depth_m=1.0, icon="plane-takeoff",
+       helipad=dict(height_m=0.0, size_m=22.0, approach_heading=0.0, passengers=True))
+def heliport(m):
+    W, D = 40.0, 50.0
+    slab(m, "concrete_light", -W / 2, W / 2, -D / 2, D / 2)
+    slab(m, "asphalt", -11.0, 11.0, -11.0, 11.0, t=0.08)                      # touchdown pad
+    paint(m, "paint_white", -11.0, 11.0, -11.0, -10.6, y=0.08)
+    paint(m, "paint_white", -11.0, 11.0, 10.6, 11.0, y=0.08)
+    paint(m, "paint_white", -11.0, -10.6, -11.0, 11.0, y=0.08)
+    paint(m, "paint_white", 10.6, 11.0, -11.0, 11.0, y=0.08)
+    paint(m, "paint_white", -3.5, -2.3, -4.5, 4.5, y=0.08)                     # the H
+    paint(m, "paint_white", 2.3, 3.5, -4.5, 4.5, y=0.08)
+    paint(m, "paint_white", -2.3, 2.3, -0.6, 0.6, y=0.08)
+    for x in (-11.0, 0.0, 11.0):
+        for z in (-11.0, 11.0):
+            edge_light(m, "blue_paint", x, z, y=0.08)
+    m.box("cladding_silver", -12.0, 12.0, 0.0, 3.6, D / 2 - 9.0, D / 2 - 1.0)  # terminal
+    windows_band(m, -11.0, 11.0, 0.6, 3.0, D / 2 - 9.0, bay=3.0, facing=-1)
+    m.box("paint_white", -12.5, 12.5, 3.6, 3.9, D / 2 - 10.0, D / 2 - 0.5)
+    m.frustum("steel", W / 2 - 3.0, -D / 2 + 3.0, 0.05, 0.05, 0.0, 5.0, seg=6)  # windsock pole
+    m.box("paint_orange", W / 2 - 3.0, W / 2 - 2.9, 4.4, 4.9, -D / 2 + 3.0, -D / 2 + 4.6)
+
+
 # ---------------------------------------------------------------- terminals
 
 @asset("terminal-small", "Regional terminal", "An 80 m terminal for a regional airport: check-in and arrivals on the ground floor, the departure lounge above with its glass wall onto the apron, and walk-out gates to aircraft on the stands.",

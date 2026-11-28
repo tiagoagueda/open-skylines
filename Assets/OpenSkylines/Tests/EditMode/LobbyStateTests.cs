@@ -188,12 +188,13 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
-        public void PlayersOnlyGovernTheMainMunicipalityForNow()
+        public void PlayersMayGovernANeighbour()
         {
+            // Issue #442: a neighbour the lobby lists gets a government of its own (NeighbourGovernmentTests).
             LobbyState s = WithPlayers(2);
             Ok(s, LobbyChange.Seat(0, 1, North));
             Ok(s, LobbyChange.SetReady(1, true));
-            Assert.That(s.CanStart(), Is.False);
+            Assert.That(s.CanStart(Town()), Is.True);
         }
 
         // ---- the coordinator -------------------------------------------------------

@@ -33,11 +33,11 @@ namespace OpenSkylines.Scripting
         readonly Dictionary<string, LuaValue> m_On = new Dictionary<string, LuaValue>(StringComparer.Ordinal);
         LuaValue m_OnEvent;
 
-        /// <summary>True when the plugin has any event handler.</summary>
-        public bool HasEventHandlers => m_On.Count > 0 || m_OnEvent.Type == LuaValueType.Function;
+        /// <summary>True when the plugin has any event handler (and they are not off, <see cref="HandlersOff"/>).</summary>
+        public bool HasEventHandlers => !HandlersOff && (m_On.Count > 0 || m_OnEvent.Type == LuaValueType.Function);
 
         /// <summary>True when an event of this name would call one of the plugin's handlers.</summary>
-        public bool ListensTo(string name) => m_OnEvent.Type == LuaValueType.Function || m_On.ContainsKey(name);
+        public bool ListensTo(string name) => !HandlersOff && (m_OnEvent.Type == LuaValueType.Function || m_On.ContainsKey(name));
 
         void ReadEvents(LuaTableReader reader)
         {
@@ -72,16 +72,20 @@ namespace OpenSkylines.Scripting
             }
 
             m_Sandbox.Enter(clock);
-            if (specific)
+            // Within the plugin's allowance for the tick; repeated budget stops turn its handlers off (#512).
+            RunHandlers(() =>
             {
-                m_Sandbox.Call(handler, "on." + e.Name, ToLua(e));
-            }
+                if (specific)
+                {
+                    m_Sandbox.Call(handler, "on." + e.Name, ToLua(e));
+                }
 
-            if (all)
-            {
-                // A fresh table: the specific handler may have changed its copy.
-                m_Sandbox.Call(m_OnEvent, "on_event", ToLua(e));
-            }
+                if (all)
+                {
+                    // A fresh table: the specific handler may have changed its copy.
+                    m_Sandbox.Call(m_OnEvent, "on_event", ToLua(e));
+                }
+            });
         }
 
         /// <summary>The table a handler gets: <c>name</c>, <c>date</c> (year, month, day, hour, minute) and the event's fields.</summary>
@@ -178,9 +182,12 @@ namespace OpenSkylines.Scripting
 
         /// <summary>
         /// Publishes a timeline entry (<see cref="PluginEvents.Notification"/>):
-        /// area, importance, source, title and body (display texts, in the
-        /// player's language) and x, z when it has a place. The plugins' own
-        /// failure reports (source "plugins") are left out.
+        /// area, importance, source, the language-free message (<c>message</c>,
+        /// the title's English id, and its values <c>arg1</c>... with
+        /// <c>args</c> their count) and x, z when it has a place. Not its
+        /// title and body: they are in the player's language, so a handler
+        /// that read them could act differently on each machine (#513). The
+        /// plugins' own failure reports (source "plugins") are left out.
         /// </summary>
         public static PluginEvent PublishNotification(in Notification n)
         {
@@ -190,8 +197,8 @@ namespace OpenSkylines.Scripting
             p.Set("area", PluginEventSources.SnakeCase(n.Area.ToString()))
                 .Set("importance", PluginEventSources.SnakeCase(n.Importance.ToString()))
                 .Set("source", n.Source)
-                .Set("title", n.Title)
-                .Set("body", n.Body);
+                .Set("message", n.MessageId); // the English id, "" when posted as plain text
+            PluginEventSources.SetMessageArgs(p, n.MessageArgs);
             if (n.HasLocation) p.Set("x", n.Location.x).Set("z", n.Location.z);
             return p;
         }

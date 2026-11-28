@@ -250,6 +250,16 @@ namespace OpenSkylines.UI
                 Translations.T("Under 30% of income is easy; over 50% makes a household unhappy"),
                 HouseholdFacts.RentTone(h.MonthlyRentCents, h.MonthlyIncomeCents));
             view.Row(IconKind.Shop, Translations.T("Living costs: {0}", DisplayUnits.Money(costs / 100.0)), Translations.T("Food, clothes and bills"));
+            // The car bill (issue #575): this month so far, its kilometres as the household's car trips drove them.
+            GameCalendar.CivilFromDays(today, out int carYear, out _, out _);
+            OpenSkylines.Core.Transport.CarBill cars = OpenSkylines.Simulation.People.HouseholdCarBills.SoFar(em.World, h, carYear);
+            if (h.Cars > 0 || cars.Running > 0)
+            {
+                view.Row(IconKind.Traffic, Translations.T("Cars: {0} this month so far", DisplayUnits.Money(cars.Running / 100.0)),
+                    Translations.T("Owning {0}, insurance and road tax {1}, upkeep {2}, fuel {3}, charging {4}",
+                        DisplayUnits.Money(cars.Owning / 100.0), DisplayUnits.Money(cars.Insurance / 100.0), DisplayUnits.Money(cars.Upkeep / 100.0),
+                        DisplayUnits.Money(cars.Fuel / 100.0), DisplayUnits.Money(cars.Charging / 100.0)));
+            }
             view.Row(IconKind.Savings, h.CashCents < 0 ? Translations.T("Debt: {0}", DisplayUnits.Money(-h.CashCents / 100.0)) : Translations.T("Savings: {0}", DisplayUnits.Money(h.CashCents / 100.0)),
                 null, HouseholdFacts.SavingsTone(h.CashCents, costs + h.MonthlyRentCents));
 

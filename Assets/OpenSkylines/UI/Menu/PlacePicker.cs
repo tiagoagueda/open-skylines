@@ -118,7 +118,7 @@ namespace OpenSkylines.UI
         public void SetArea(double latitude, double longitude, float width, float length, bool centreView)
         {
             AreaLatitude = math.clamp(latitude, -WebMercator.MaxLatitude + 1, WebMercator.MaxLatitude - 1);
-            AreaLongitude = ((longitude + 540.0) % 360.0) - 180.0;
+            AreaLongitude = Core.Terrain.Import.Longitudes.Wrap(longitude);
             AreaWidth = math.clamp(width, MinSide, MapDefinition.MaxSide);
             AreaLength = math.clamp(length, MinSide, MapDefinition.MaxSide);
             if (centreView)
@@ -155,7 +155,7 @@ namespace OpenSkylines.UI
         public void LookAt(double latitude, double longitude, int zoom)
         {
             m_Latitude = latitude;
-            m_Longitude = longitude;
+            m_Longitude = Core.Terrain.Import.Longitudes.Wrap(longitude);
             m_Zoom = Mathf.Clamp(zoom, MinZoom, MaxZoom);
             Refresh();
         }
@@ -177,6 +177,9 @@ namespace OpenSkylines.UI
         Vector2 LatLonToLocal(double latitude, double longitude)
         {
             double2 d = WebMercator.ToPixel(latitude, longitude, m_Zoom) - CentrePixel;
+            // The way round the globe that is nearer the view's centre (issue #531): an area at 179.9 seen from -179.9 is just east.
+            double world = WebMercator.TileSize * math.pow(2.0, m_Zoom);
+            d.x -= world * math.floor(d.x / world + 0.5);
             return new Vector2((float)(d.x + layout.width * 0.5), (float)(d.y + layout.height * 0.5));
         }
 
@@ -370,7 +373,15 @@ namespace OpenSkylines.UI
             {
                 try
                 {
-                    return Store(key, File.ReadAllBytes(file));
+                    Texture2D cached = Store(key, File.ReadAllBytes(file));
+                    if (cached != null)
+                    {
+                        return cached;
+                    }
+
+                    // A cached tile that does not decode would be re-read on every refresh
+                    // and stay blank for the whole cache lifetime: drop it and fetch it again.
+                    File.Delete(file);
                 }
                 catch (Exception)
                 {
@@ -427,19 +438,26 @@ namespace OpenSkylines.UI
                     if (request.result == UnityWebRequest.Result.Success)
                     {
                         byte[] data = request.downloadHandler.data;
-                        try
+                        if (data == null || Store(key, data) == null)
                         {
-                            string file = Path.Combine(CacheFolder, z.ToString(), x.ToString(), y + ".png");
-                            Directory.CreateDirectory(Path.GetDirectoryName(file));
-                            File.WriteAllBytes(file, data);
+                            // Not an image (an error page, a cut-off answer): neither cached nor asked for again this session.
+                            s_Failed.Add(key);
                         }
-                        catch (Exception)
+                        else
                         {
-                            // The cache is a nicety; showing the tile matters more.
-                        }
+                            try
+                            {
+                                string file = Path.Combine(CacheFolder, z.ToString(), x.ToString(), y + ".png");
+                                Directory.CreateDirectory(Path.GetDirectoryName(file));
+                                File.WriteAllBytes(file, data);
+                            }
+                            catch (Exception)
+                            {
+                                // The cache is a nicety; showing the tile matters more.
+                            }
 
-                        Store(key, data);
-                        TileArrived?.Invoke();
+                            TileArrived?.Invoke();
+                        }
                     }
                     else
                     {

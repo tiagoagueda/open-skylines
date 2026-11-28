@@ -151,6 +151,9 @@ namespace OpenSkylines.Core.Multiplayer
         /// <summary>On a dedicated server, seat the first player to come as mayor (<see cref="SeatTheFirstPlayer"/>). On by default.</summary>
         public bool AutoSeat { get; set; } = true;
 
+        /// <summary>On a dedicated server, who gets which office (<c>-osroles</c>, #448); null: the first player to come is mayor. Used only with <see cref="AutoSeat"/>.</summary>
+        public DedicatedSeating Seating { get; set; }
+
         public ILobbyLink Link => m_Link;
         public int LocalPlayer => m_Link.LocalPlayer;
         public bool IsCoordinator => m_Link.Coordinator != LobbyState.NoCoordinator && m_Link.Coordinator == m_Link.LocalPlayer;
@@ -169,11 +172,42 @@ namespace OpenSkylines.Core.Multiplayer
         /// the session passes the new lobby (<see cref="LobbyState.Create"/>);
         /// the others pass null and get the coordinator's.
         /// </summary>
-        public LobbyController(ILobbyLink link, LobbyState initial = null)
+        public LobbyController(ILobbyLink link, LobbyState initial = null, Func<long> clock = null)
         {
             m_Link = link ?? throw new ArgumentNullException(nameof(link));
             State = initial;
+            if (clock == null)
+            {
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                clock = () => watch.ElapsedMilliseconds;
+            }
+
+            m_Clock = clock;
             m_Link.Received += OnReceived;
+        }
+
+        /// <summary>The coordinator answers peers' <see cref="LobbyEnvelopeKind.NeedFull"/> with its whole lobby at most this often (#498); asks meanwhile wait for the next.</summary>
+        public const int FullAnswerEveryMs = 1000;
+
+        readonly Func<long> m_Clock;
+        long m_LastFullMs = long.MinValue;
+        bool m_FullWanted;
+
+        /// <summary>Sends the whole lobby to everyone (a joiner's copy, a hand-over, an answer to NeedFull).</summary>
+        void BroadcastFull()
+        {
+            m_FullWanted = false;
+            m_LastFullMs = m_Clock();
+            Broadcast(Started ? LobbyEnvelope.State(LobbyEnvelopeKind.Start, State) : LobbyEnvelope.State(LobbyEnvelopeKind.Full, State));
+        }
+
+        /// <summary>Answers a NeedFull heard, unless the last whole lobby went out less than <see cref="FullAnswerEveryMs"/> ago.</summary>
+        void AnswerNeedFull()
+        {
+            if (!m_FullWanted || !IsCoordinator || State == null) return;
+            long now = m_Clock();
+            if (m_LastFullMs != long.MinValue && now - m_LastFullMs < FullAnswerEveryMs) return;
+            BroadcastFull();
         }
 
         public void Dispose()
@@ -199,9 +233,11 @@ namespace OpenSkylines.Core.Multiplayer
             bool changed = SyncRoster();
             if (changed || tookOver)
             {
-                Broadcast(Started ? LobbyEnvelope.State(LobbyEnvelopeKind.Start, State) : LobbyEnvelope.State(LobbyEnvelopeKind.Full, State));
+                BroadcastFull();
                 if (changed) Changed?.Invoke();
             }
+
+            AnswerNeedFull();
         }
 
         bool SyncRoster()
@@ -233,7 +269,17 @@ namespace OpenSkylines.Core.Multiplayer
 
             if (AutoSeat && State.DedicatedCoordinator && !Started)
             {
-                changed |= SeatTheFirstPlayer(me);
+                if (Seating == null)
+                {
+                    changed |= SeatTheFirstPlayer(me);
+                }
+                else
+                {
+                    foreach (LobbyChange c in Seating.Changes(State, me))
+                    {
+                        changed |= State.Sequence(c) == null;
+                    }
+                }
             }
 
             return changed;
@@ -280,6 +326,12 @@ namespace OpenSkylines.Core.Multiplayer
             if (State == null) return LastError = Translations.Mark("Waiting for the lobby.");
             if (Started && IsAssignment(change.Kind)) return LastError = Translations.Mark("The game has started: assignments can change in the game.");
             change.Issuer = m_Link.LocalPlayer;
+            if (change.Kind == LobbyChangeKind.Leave && change.Player != change.Issuer)
+            {
+                // Others' leaves come from the session's roster only (#498).
+                return LastError = Translations.Mark("Only the player or the coordinator can say a player left.");
+            }
+
             if (IsCoordinator)
             {
                 string why = State.Sequence(change);
@@ -332,7 +384,7 @@ namespace OpenSkylines.Core.Multiplayer
         }
 
         static bool IsAssignment(LobbyChangeKind kind) =>
-            kind == LobbyChangeKind.Seat || kind == LobbyChangeKind.Unseat || kind == LobbyChangeKind.SetFallback || kind == LobbyChangeKind.Ready || kind == LobbyChangeKind.Remove;
+            kind == LobbyChangeKind.Seat || kind == LobbyChangeKind.Unseat || kind == LobbyChangeKind.SetFallback || kind == LobbyChangeKind.ListMunicipality || kind == LobbyChangeKind.Ready || kind == LobbyChangeKind.Remove;
 
         void Broadcast(byte[] data) => m_Link.Send(data);
 
@@ -350,6 +402,11 @@ namespace OpenSkylines.Core.Multiplayer
                 case LobbyEnvelopeKind.Request:
                     if (!IsCoordinator || State == null) return;
                     if (Started && IsAssignment(change.Kind)) return;
+
+                    // A player says only that they themselves left: leaves on anyone
+                    // else's behalf come from this machine's own roster (SyncRoster),
+                    // or player 1 could mark the coordinator gone and run the lobby (#498).
+                    if (change.Kind == LobbyChangeKind.Leave && change.Player != from) return;
                     change.Issuer = from;   // who sent it, never what the bytes say
                     if (State.Sequence(change) == null)
                     {
@@ -401,7 +458,8 @@ namespace OpenSkylines.Core.Multiplayer
 
                 case LobbyEnvelopeKind.NeedFull:
                     if (!IsCoordinator || State == null) return;
-                    Broadcast(Started ? LobbyEnvelope.State(LobbyEnvelopeKind.Start, State) : LobbyEnvelope.State(LobbyEnvelopeKind.Full, State));
+                    m_FullWanted = true;
+                    AnswerNeedFull(); // at once, or on a later Poll: never more than once a second (#498)
                     return;
             }
         }

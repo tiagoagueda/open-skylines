@@ -49,6 +49,21 @@ namespace OpenSkylines.Core.Politics.Policies
 
         /// <summary>A low-traffic neighbourhood: modal filters stop through traffic on its streets (issue #168); the value is the filter, 1 bollards, 2 bus gates.</summary>
         LowTraffic = 7,
+
+        /// <summary>Ride-hailing cars allowed per 10 000 residents; 0 bans ride-hailing (issue #422, <see cref="PolicyEffects.RideHailCapPer10k"/>).</summary>
+        RideHailCap = 8,
+
+        /// <summary>A levy on each ride-hailing or robotaxi trip, cents, to the municipality (issue #422).</summary>
+        RideHailLevy = 9,
+
+        /// <summary>Self-driving vehicles: 0 banned, 1 with a safety operator, 2 driverless (issue #423, <see cref="Transit.AutonomousPermit"/>).</summary>
+        AutonomousVehicles = 10,
+
+        /// <summary>What a car sharing operator pays a shared car a year, cents (issue #424).</summary>
+        CarShareLicence = 11,
+
+        /// <summary>A free-floating car sharing zone: shared cars may be left anywhere in the district (issue #424).</summary>
+        CarShareZone = 12,
     }
 
     /// <summary>The adjustable number of a policy: its range, default and unit.</summary>

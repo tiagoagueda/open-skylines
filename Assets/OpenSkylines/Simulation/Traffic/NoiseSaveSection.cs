@@ -58,7 +58,7 @@ namespace OpenSkylines.Simulation.Traffic
 
         static Dictionary<Entity, SegmentTraffic> ReadSegments(SaveReader r)
         {
-            int count = r.In.ReadInt32();
+            int count = r.ReadCount(8 + 4 * 4, what: "the noisy segments");
             var segments = new Dictionary<Entity, SegmentTraffic>(count);
             for (int i = 0; i < count; i++)
             {

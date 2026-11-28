@@ -71,6 +71,37 @@ namespace OpenSkylines.Core.Traffic
 
         readonly SortedDictionary<int, Entry> m_Junctions = new SortedDictionary<int, Entry>();
 
+        readonly int m_HoldTicks;
+        readonly int m_MaxGreenTicks;
+        readonly int m_CooldownTicks;
+        readonly bool m_CooldownAlways;
+
+        /// <summary>Pre-emption for emergency vehicles: <see cref="HoldTicks"/>, <see cref="MaxGreenTicks"/>, <see cref="CooldownTicks"/> after a green cut short.</summary>
+        public SignalPreemption() : this(HoldTicks, MaxGreenTicks, CooldownTicks, false)
+        {
+        }
+
+        /// <summary>
+        /// The same state machine with other limits (transit signal priority, #430,
+        /// <see cref="TransitPriority"/>): green held <paramref name="holdTicks"/> after the last
+        /// call and at most <paramref name="maxGreenTicks"/>, then <paramref name="cooldownTicks"/>
+        /// on the plan before the next call is answered: after every release when
+        /// <paramref name="cooldownAlways"/>, else only after a green cut short.
+        /// </summary>
+        public SignalPreemption(int holdTicks, int maxGreenTicks, int cooldownTicks, bool cooldownAlways)
+        {
+            m_HoldTicks = Math.Max(0, holdTicks);
+            m_MaxGreenTicks = Math.Max(1, maxGreenTicks);
+            m_CooldownTicks = Math.Max(0, cooldownTicks);
+            m_CooldownAlways = cooldownAlways;
+        }
+
+        /// <summary>Whether a junction is cooling down after a pre-emption (calls are not answered).</summary>
+        public bool IsCoolingDown(int junction) => m_Junctions.TryGetValue(junction, out Entry e) && e.CooldownUntil != 0;
+
+        /// <summary>Whether a junction has a pre-emption of any kind now (clearance, green, release or cooldown).</summary>
+        public bool Has(int junction) => m_Junctions.ContainsKey(junction);
+
         /// <summary>Junctions pre-empted now (in clearance, green or release), or cooling down.</summary>
         public int Count => m_Junctions.Count;
 
@@ -206,8 +237,8 @@ namespace OpenSkylines.Core.Traffic
                 if (e.ReleaseFrom == ulong.MaxValue)
                 {
                     if (tick < e.GreenFrom) continue;
-                    bool quiet = tick > e.LastCall + (ulong)HoldTicks;
-                    bool tooLong = tick >= e.GreenFrom + (ulong)MaxGreenTicks;
+                    bool quiet = tick > e.LastCall + (ulong)m_HoldTicks;
+                    bool tooLong = tick >= e.GreenFrom + (ulong)m_MaxGreenTicks;
                     if (quiet || tooLong)
                     {
                         e.ReleaseFrom = tick;
@@ -219,10 +250,10 @@ namespace OpenSkylines.Core.Traffic
 
                 if (tick >= e.ReleaseEnd)
                 {
-                    bool cutShort = e.ReleaseFrom >= e.GreenFrom + (ulong)MaxGreenTicks;
-                    if (cutShort && CooldownTicks > 0)
+                    bool cutShort = e.ReleaseFrom >= e.GreenFrom + (ulong)m_MaxGreenTicks;
+                    if ((cutShort || m_CooldownAlways) && m_CooldownTicks > 0)
                     {
-                        e.CooldownUntil = tick + (ulong)CooldownTicks;
+                        e.CooldownUntil = tick + (ulong)m_CooldownTicks;
                         m_Changed.Add(new KeyValuePair<int, Entry>(kv.Key, e));
                     }
                     else

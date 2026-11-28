@@ -47,16 +47,17 @@ class Pack:
         self.assets = []
 
     def asset(self, id, name, description, type, storeys=1, jobs=0, visitors=0, depth_m=1.0, icon=None,
-              footing=None, motion=None, parts=None, port=None):
+              footing=None, motion=None, parts=None, port=None, helipad=None):
         """Registers a model: the decorated function builds it into a Mesh.
         motion: {node name: what it does}, for the MOTION table.
         parts: the [animation] parts the game drives, "node:driver" (docs/ASSETS.md).
-        port: the [port] table of a port facility, {key: value} in order (docs/ASSETS.md "Ports")."""
+        port: the [port] table of a port facility, {key: value} in order (docs/ASSETS.md "Ports").
+        helipad: the [helipad] table of a building with a helipad, {key: value} (docs/ASSETS.md "Helipads")."""
         def wrap(fn):
             self.assets.append(dict(
                 id=id, name=name, description=description, type=type, zones=[], storeys=storeys,
                 households=0, jobs=jobs, visitors=visitors, basement_levels=0, depth_m=depth_m,
-                footing=footing, centred=False, icon=icon, motion=motion or {}, parts=parts or [], port=port or {}, build=fn))
+                footing=footing, centred=False, icon=icon, motion=motion or {}, parts=parts or [], port=port or {}, helipad=helipad or {}, build=fn))
             return fn
         return wrap
 
@@ -103,6 +104,8 @@ category = {self.category}
                 f.write(asset_toml(a, lo, hi, self.script))
                 if a["port"]:
                     f.write("\n[port]\n" + "".join(f"{k} = {toml_value(v)}\n" for k, v in a["port"].items()))
+                if a.get("helipad"):
+                    f.write("\n[helipad]\n" + "".join(f"{k} = {toml_value(v)}\n" for k, v in a["helipad"].items()))
                 if a["parts"]:
                     parts = ", ".join(f'"{p}"' for p in a["parts"])
                     f.write(f"\n[animation]\nparts = [{parts}]\n")
@@ -116,6 +119,8 @@ category = {self.category}
 
 def toml_value(v):
     """A [port] value as TOML: a string, a list of strings, a whole number or a number in metres."""
+    if isinstance(v, bool):
+        return "true" if v else "false"
     if isinstance(v, str):
         return quote(v)
     if isinstance(v, (list, tuple)):

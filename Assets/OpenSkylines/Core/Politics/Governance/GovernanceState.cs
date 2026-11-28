@@ -273,8 +273,109 @@ namespace OpenSkylines.Core.Politics
         /// territorial office's place-bound grants (<see cref="Permissions.IsPlaceBound"/>)
         /// count only in the district its holder serves (and
         /// <see cref="GovernedPlace.Anywhere"/>); its others count everywhere.
+        /// A new set the caller may change.
         /// </summary>
-        public SortedSet<string> PermissionsAt(int player, int place)
+        public SortedSet<string> PermissionsAt(int player, int place) => new SortedSet<string>(CachedPermissionsAt(player, place), StringComparer.Ordinal);
+
+        // ---- the permission cache (issue #558) ----------------------------------
+        //
+        // The HUD asks for every tool each frame and ApplyCommandsSystem for every
+        // place of every command; working the set out walks every office with
+        // LINQ. Sets are kept per (player, place) and dropped as soon as anything
+        // they are made from differs: rather than a list of mutation sites to keep
+        // in step (holders change in this file, GovernanceCover.cs and
+        // GovernanceTeamPolitics.cs, Host from outside), the cache keeps a
+        // fingerprint of those inputs (holder lists, holders, their players,
+        // territories and delegations, the players who dropped out, the host and
+        // the vacancy policy) and compares it on each use, which allocates nothing.
+
+        readonly Dictionary<long, SortedSet<string>> m_PermissionCache = new Dictionary<long, SortedSet<string>>();
+        readonly List<object> m_CacheRefs = new List<object>();
+        readonly List<int> m_CacheInts = new List<int>();
+
+        /// <summary>The cached permissions of <paramref name="player"/> at <paramref name="place"/>: never to be changed.</summary>
+        SortedSet<string> CachedPermissionsAt(int player, int place)
+        {
+            if (!CacheStillValid())
+            {
+                m_PermissionCache.Clear();
+                FillCacheKey();
+            }
+
+            long key = ((long)player << 32) | (uint)place;
+            if (!m_PermissionCache.TryGetValue(key, out SortedSet<string> set))
+            {
+                set = ComputePermissionsAt(player, place);
+                m_PermissionCache[key] = set;
+            }
+
+            return set;
+        }
+
+        bool CacheStillValid()
+        {
+            int r = 0, n = 0;
+            if (m_CacheInts.Count == 0)
+            {
+                return false;
+            }
+
+            bool Ref(object o) => r < m_CacheRefs.Count && ReferenceEquals(m_CacheRefs[r++], o);
+            bool Int(int v) => n < m_CacheInts.Count && m_CacheInts[n++] == v;
+
+            if (!Int(Host) || !Int((int)Vacancies) || !Int(m_Dropped.Count) || !Int(m_Holders.Count) || !Ref(Definition.Offices) || !Ref(Definition.KnownPermissions))
+            {
+                return false;
+            }
+
+            foreach (int p in m_Dropped)
+            {
+                if (!Int(p)) return false;
+            }
+
+            foreach (KeyValuePair<string, List<OfficeHolder>> pair in m_Holders)
+            {
+                if (!Ref(pair.Value) || !Int(pair.Value.Count)) return false;
+                foreach (OfficeHolder h in pair.Value)
+                {
+                    if (!Ref(h) || !Ref(h.Delegated) || !Int(h.Player) || !Int(h.Territory) || !Int(h.Delegated.Count)) return false;
+                }
+            }
+
+            return r == m_CacheRefs.Count && n == m_CacheInts.Count;
+        }
+
+        void FillCacheKey()
+        {
+            m_CacheRefs.Clear();
+            m_CacheInts.Clear();
+            m_CacheInts.Add(Host);
+            m_CacheInts.Add((int)Vacancies);
+            m_CacheInts.Add(m_Dropped.Count);
+            m_CacheInts.Add(m_Holders.Count);
+            m_CacheRefs.Add(Definition.Offices);
+            m_CacheRefs.Add(Definition.KnownPermissions);
+            foreach (int p in m_Dropped)
+            {
+                m_CacheInts.Add(p);
+            }
+
+            foreach (KeyValuePair<string, List<OfficeHolder>> pair in m_Holders)
+            {
+                m_CacheRefs.Add(pair.Value);
+                m_CacheInts.Add(pair.Value.Count);
+                foreach (OfficeHolder h in pair.Value)
+                {
+                    m_CacheRefs.Add(h);
+                    m_CacheRefs.Add(h.Delegated);
+                    m_CacheInts.Add(h.Player);
+                    m_CacheInts.Add(h.Territory);
+                    m_CacheInts.Add(h.Delegated.Count);
+                }
+            }
+        }
+
+        SortedSet<string> ComputePermissionsAt(int player, int place)
         {
             var result = new SortedSet<string>(StringComparer.Ordinal);
             if (player == GovernanceActors.Rules)
@@ -334,7 +435,7 @@ namespace OpenSkylines.Core.Politics
                 return true;
             }
 
-            return PermissionsAt(actor, place).Contains(permission);
+            return CachedPermissionsAt(actor, place).Contains(permission);
         }
 
         /// <summary>True when <paramref name="actor"/> holds, or runs, <paramref name="officeId"/>.</summary>

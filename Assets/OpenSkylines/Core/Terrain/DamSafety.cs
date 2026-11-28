@@ -26,6 +26,16 @@ namespace OpenSkylines.Core.Terrain
         Triggered = 5,
     }
 
+    /// <summary>How a gated spillway's gates are worked (issue #584); kept in saves and commands, so values never change.</summary>
+    public enum DamGateMode : byte
+    {
+        /// <summary>The gates hold the reservoir at its full level and open as a flood fills it: the rule curve does the rest.</summary>
+        RuleCurve = 0,
+
+        /// <summary>The gates open ahead of a flood, as the river rises (<see cref="DamFloodDesign.FloodAheadTimesMean"/> times its mean), letting the reservoir down to make room for it.</summary>
+        AheadOfFlood = 1,
+    }
+
     /// <summary>
     /// The design flood of a dam's spillway (issue #401): the peak of the
     /// flood of a chosen rarity at the wall, worked out from the river's mean
@@ -45,6 +55,72 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>A spillway's capacity above the 100-year flood's costs this much a m³/s, cents (30 000 EUR): the base cost of a dam covers a 100-year spillway.</summary>
         public const long SpillwayCentsPerM3s = 3_000_000;
+
+        /// <summary>Gates on a spillway cost this much a m³/s of its capacity, cents (15 000 EUR), on top of the spillway (issue #584).</summary>
+        public const long GateCentsPerM3s = 1_500_000;
+
+        /// <summary>A flood is on its way when the river comes in at this many times its mean flow: gates worked <see cref="DamGateMode.AheadOfFlood"/> open.</summary>
+        public const double FloodAheadTimesMean = 3;
+
+        /// <summary>Ahead of a flood the gates let the reservoir down by at most this share of its full volume, thousandths.</summary>
+        public const int FloodAheadPermille = 100;
+
+        /// <summary>Whether a rarity is one a spillway may be sized for (<see cref="ReturnPeriods"/>).</summary>
+        public static bool IsReturnPeriod(int years) => Array.IndexOf(ReturnPeriods, years) >= 0;
+
+        /// <summary>
+        /// Prices a plan's spillway as chosen (issue #584): its design flood (<see cref="DamPlan.DesignReturnYears"/>,
+        /// the type's default when 0 or not one of <see cref="ReturnPeriods"/>), its peak at the wall, and what the
+        /// spillway beyond the 100-year one and its gates (none on a weir) add to the cost. Adds that to the plan's cost.
+        /// </summary>
+        public static void Price(DamPlan plan, double catchmentM2)
+        {
+            if (plan == null || plan.Reason != null) return;
+            int years = IsReturnPeriod(plan.DesignReturnYears) ? plan.DesignReturnYears : DefaultReturnYears(plan.Type, plan.Large);
+            bool gated = plan.Gated && plan.Type != DamType.Weir;
+            plan.SpillwayYears = years;
+            plan.DesignPeakM3s = PeakM3s(plan.MeanInflowM3s, catchmentM2, years);
+            plan.SpillwayExtraCents = ExtraCostCents(plan.MeanInflowM3s, catchmentM2, years) + (gated ? GateCostCents(plan.MeanInflowM3s, catchmentM2, years) : 0);
+            plan.CostCents += plan.SpillwayExtraCents;
+        }
+
+        /// <summary>
+        /// A priced plan's spillway in words, for the dam tool's preview (issue #584): the design flood and the
+        /// spillway's capacity for it, against the rarest flood offered, the gates and what they all add to the cost.
+        /// </summary>
+        public static string Describe(DamPlan plan)
+        {
+            if (plan == null || plan.Reason != null || plan.SpillwayYears <= 0) return string.Empty;
+            string flow = Setup.DisplayUnits.Number(plan.DesignPeakM3s, "#,0.#");
+            int rarest = ReturnPeriods[ReturnPeriods.Length - 1];
+            string text = Translations.T("Spillway for the 1 in {0} year flood: it passes {1} m³/s.", Setup.DisplayUnits.Count(plan.SpillwayYears), flow);
+            if (plan.SpillwayYears < rarest)
+            {
+                double rare = plan.DesignPeakM3s * GrowthFactor(rarest) / GrowthFactor(plan.SpillwayYears);
+                text += " " + Translations.T("The 1 in {0} year flood would bring {1} m³/s and go over the crest.", Setup.DisplayUnits.Count(rarest),
+                    Setup.DisplayUnits.Number(rare, "#,0.#"));
+            }
+
+            if (plan.Type == DamType.Weir) text += " " + Translations.T("A weir has no gates: water goes over its crest.");
+            else if (plan.Gated)
+            {
+                text += " " + (plan.GateMode == DamGateMode.AheadOfFlood
+                    ? Translations.T("Gated, opened ahead of a flood.")
+                    : Translations.T("Gated, holding the full level."));
+            }
+            else text += " " + Translations.T("A free crest, without gates.");
+
+            if (plan.SpillwayExtraCents > 0)
+            {
+                text += " " + Translations.T("It adds {0} to the cost.", Setup.DisplayUnits.Money(plan.SpillwayExtraCents / 100.0));
+            }
+
+            return text;
+        }
+
+        /// <summary>What a gated spillway's gates cost for a design flood of <paramref name="years"/>, cents.</summary>
+        public static long GateCostCents(double meanM3s, double catchmentM2, int years) =>
+            (long)Math.Round(PeakM3s(meanM3s, catchmentM2, years) * GateCentsPerM3s);
 
         /// <summary>A broad crest's discharge coefficient (m^½/s): water over a wall of length L, h deep, flows at C·L·h^1.5.</summary>
         public const double CrestCoefficient = 1.7;
@@ -129,6 +205,22 @@ namespace OpenSkylines.Core.Terrain
         public double MeanM3s { get; internal set; }
         public double CatchmentM2 { get; internal set; }
 
+        /// <summary>
+        /// Gates on the spillway (issue #584): its whole capacity passes as soon as the water is at the full level
+        /// (a free crest needs the design head over it), so floods stand lower; worked by <see cref="GateMode"/>.
+        /// Saved from format 3.
+        /// </summary>
+        public bool Gated { get; internal set; }
+
+        /// <summary>How the gates are worked (the dam's rules; <c>SetDamRulesCommand</c>).</summary>
+        public DamGateMode GateMode { get; set; }
+
+        /// <summary>What the gates let down ahead of a flood at the last step, m³/s (0 when they did not).</summary>
+        public double AheadM3s { get; internal set; }
+
+        /// <summary>The gates are open ahead of a flood (for the notice once a flood).</summary>
+        internal bool AheadNoticed;
+
         // ---- the wall's condition
 
         double m_Condition = 1000;
@@ -169,6 +261,13 @@ namespace OpenSkylines.Core.Terrain
 
         internal bool OvertopNoticed;
 
+        /// <summary>Whether an inspection is waiting (after an overtopping or a landslide's wave), for the info panel.</summary>
+        public bool InspectionWaiting => InspectNow;
+
+        /// <summary>The last landslide wave over the crest that the dam held (issue #584): metres over it, and the game day (long.MinValue: none). Saved from format 2.</summary>
+        public double SlideWaveM { get; internal set; }
+        public long SlideDay { get; internal set; } = long.MinValue;
+
         // ---- the last step's flood
 
         /// <summary>Water standing above the full level, m³, and its height above it, metres.</summary>
@@ -190,7 +289,9 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>What the spillway passes with the water <paramref name="headM"/> above the full level, m³/s.</summary>
         public double SpillwayAt(double headM) =>
-            headM <= 0 || DesignHeadM <= 0 ? 0 : SpillwayM3s * Math.Pow(headM / DesignHeadM, 1.5);
+            headM <= 0 || DesignHeadM <= 0 ? 0
+            : Gated ? SpillwayM3s * Math.Max(1, Math.Pow(headM / DesignHeadM, 1.5))   // gates open: the whole capacity at once
+            : SpillwayM3s * Math.Pow(headM / DesignHeadM, 1.5);
 
         /// <summary>Whether an inspection is due on a game day.</summary>
         public bool InspectionDue(long day) =>
@@ -211,22 +312,23 @@ namespace OpenSkylines.Core.Terrain
         /// weir spills all above full at once. Returns what went over the
         /// spillway and the crest, m³/s; leaves what still stands above full in <paramref name="v"/>.
         /// </summary>
-        internal double Route(ref double v, double full, double area, double seconds, double freeboardM, double lengthM)
+        internal double Route(ref double v, double full, double area, double seconds, double freeboardM, double lengthM, double inflowM3s = 0)
         {
             OvertopM = OvertopM3s = OvertopSeconds = 0;
+            double ahead = AheadOfFlood(ref v, full, seconds, inflowM3s);
             double spill;
             if (Unlimited || area <= 0 || seconds <= 0)
             {
                 spill = v > full && seconds > 0 ? (v - full) / seconds : 0;
                 if (v > full) v = full;
                 SurchargeM3 = HeadM = 0;
-                return spill;
+                return spill + ahead;
             }
 
             if (v <= full)
             {
                 SurchargeM3 = HeadM = 0;
-                return 0;
+                return ahead;
             }
 
             // What stood above full before this step is there from the start; what came in on top arrives evenly through it.
@@ -260,7 +362,31 @@ namespace OpenSkylines.Core.Terrain
             OvertopHours += OvertopSeconds / 3_600d;
             MaxOvertopM = Math.Max(MaxOvertopM, OvertopM);
             spill = outM3 / seconds;
-            return spill;
+            return spill + ahead;
+        }
+
+        /// <summary>
+        /// Gates worked <see cref="DamGateMode.AheadOfFlood"/> (issue #584): while the river comes in at
+        /// <see cref="DamFloodDesign.FloodAheadTimesMean"/> times its mean or more, they let the reservoir down
+        /// towards <see cref="DamFloodDesign.FloodAheadPermille"/> below full, up to the spillway's capacity, so the
+        /// flood finds room. Takes it out of <paramref name="v"/>; returns it, m³/s.
+        /// </summary>
+        double AheadOfFlood(ref double v, double full, double seconds, double inflowM3s)
+        {
+            AheadM3s = 0;
+            if (!Gated || GateMode != DamGateMode.AheadOfFlood || Unlimited || seconds <= 0 || !(MeanM3s > 0)
+                || inflowM3s < DamFloodDesign.FloodAheadTimesMean * MeanM3s)
+            {
+                AheadNoticed = false;
+                return 0;
+            }
+
+            double floor = full * (1000 - DamFloodDesign.FloodAheadPermille) / 1000d;
+            double room = Math.Max(0, Math.Min(v, full) - floor);
+            double ahead = Math.Min(SpillwayM3s, room / seconds);
+            v -= ahead * seconds;
+            AheadM3s = ahead;
+            return ahead;
         }
 
         internal void Write(BinaryWriter w)
@@ -294,9 +420,14 @@ namespace OpenSkylines.Core.Terrain
             w.Write(MaxOvertopM);
             w.Write(PeakInM3s);
             w.Write(PeakOutM3s);
+            w.Write(SlideWaveM);   // format 2 (issue #584)
+            w.Write(SlideDay);
+            w.Write(Gated);        // format 3 (issue #584)
+            w.Write((byte)GateMode);
+            w.Write(AheadNoticed);
         }
 
-        internal static DamSafety Read(BinaryReader r)
+        internal static DamSafety Read(BinaryReader r, int version = DamSafetyWorks.SaveFormat)
         {
             var s = new DamSafety(r.ReadInt32())
             {
@@ -323,6 +454,20 @@ namespace OpenSkylines.Core.Terrain
             s.MaxOvertopM = r.ReadDouble();
             s.PeakInM3s = r.ReadDouble();
             s.PeakOutM3s = r.ReadDouble();
+            if (version >= 2)
+            {
+                s.SlideWaveM = r.ReadDouble();
+                s.SlideDay = r.ReadInt64();
+            }
+
+            if (version >= 3)
+            {
+                s.Gated = r.ReadBoolean();
+                byte mode = r.ReadByte();
+                s.GateMode = mode == (byte)DamGateMode.AheadOfFlood ? DamGateMode.AheadOfFlood : DamGateMode.RuleCurve;
+                s.AheadNoticed = r.ReadBoolean();
+            }
+
             return s;
         }
     }
@@ -667,6 +812,12 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>An inspection was made (<see cref="DamSafetyEvent.Cents"/>, repairs included).</summary>
         Inspected = 3,
+
+        /// <summary>A landslide into the reservoir sent a wave over the crest, and the dam held (<see cref="DamSafetyEvent.WaveM"/>).</summary>
+        SlideWave = 4,
+
+        /// <summary>The gates opened ahead of a flood (<see cref="DamSafetyEvent.FlowM3s"/>: what they let down the river).</summary>
+        GatesOpened = 5,
     }
 
     public struct DamSafetyEvent
@@ -677,6 +828,12 @@ namespace OpenSkylines.Core.Terrain
         public float X, Z;
         public long Cents;
         public DamBreakWave Wave;
+
+        /// <summary>A landslide's wave: how high it went over the crest, metres (<see cref="DamSafetyEventKind.SlideWave"/>).</summary>
+        public float WaveM;
+
+        /// <summary>What the gates let down ahead of a flood, m³/s (<see cref="DamSafetyEventKind.GatesOpened"/>).</summary>
+        public double FlowM3s;
     }
 
     /// <summary>
@@ -693,7 +850,10 @@ namespace OpenSkylines.Core.Terrain
     /// </summary>
     public sealed class DamSafetyWorks
     {
-        const byte FormatVersion = 1;
+        const byte FormatVersion = 3;
+
+        /// <summary>The save format (<see cref="Write"/>): 2 adds each dam's last landslide wave (issue #584); 3 its spillway gates and how they are worked. Older formats read as none and ungated.</summary>
+        public const int SaveFormat = FormatVersion;
 
         /// <summary>A wall's condition falls this much a year, thousandths (three times as fast with inspections overdue).</summary>
         public static double AgeingPermillePerYear(DamType type) => type switch
@@ -791,6 +951,19 @@ namespace OpenSkylines.Core.Terrain
             foreach (int id in gone) m_ByDam.Remove(id);
         }
 
+        /// <summary>
+        /// Sizes a new dam's spillway as its builder chose (issue #584): for the flood of <paramref name="years"/>
+        /// (0, or not one of <see cref="DamFloodDesign.ReturnPeriods"/>: the type's default), with gates or not
+        /// (a weir, which is overtopped by design, never has them), worked by <paramref name="mode"/>.
+        /// </summary>
+        public static void Configure(DamSafety s, Dam d, int years, bool gated, DamGateMode mode, double meanM3s, double catchmentM2)
+        {
+            if (s == null || d == null) return;
+            Size(s, d, DamFloodDesign.IsReturnPeriod(years) ? years : DamFloodDesign.DefaultReturnYears(d.Type, d.Large), meanM3s, catchmentM2);
+            s.Gated = gated && !s.Unlimited;
+            s.GateMode = s.Gated ? mode : DamGateMode.RuleCurve;
+        }
+
         /// <summary>Sizes (or re-sizes) a dam's spillway for the flood of <paramref name="years"/> at a river of this mean flow and catchment.</summary>
         public static void Size(DamSafety s, Dam d, int years, double meanM3s, double catchmentM2)
         {
@@ -844,6 +1017,13 @@ namespace OpenSkylines.Core.Terrain
                 // The flood: peaks in and out, the spillway overloaded, overtopping.
                 if (d.InflowM3s > s.PeakInM3s) s.PeakInM3s = d.InflowM3s;
                 if (d.ReleaseM3s > s.PeakOutM3s) s.PeakOutM3s = d.ReleaseM3s;
+
+                // The gates opened ahead of a flood (#584): said once a flood, so the valley below hears of the release.
+                if (s.AheadM3s > 0 && !s.AheadNoticed)
+                {
+                    s.AheadNoticed = true;
+                    m_Events.Add(new DamSafetyEvent { Kind = DamSafetyEventKind.GatesOpened, DamId = d.Id, Type = d.Type, X = d.BedX, Z = d.BedZ, FlowM3s = d.ReleaseM3s });
+                }
 
                 if (s.OvertopM > 0)
                 {
@@ -988,6 +1168,72 @@ namespace OpenSkylines.Core.Terrain
             return broke;
         }
 
+        /// <summary>The highest impulse wave a landslide raises at a wall, metres (Vajont 1963: about 250 m above the lake).</summary>
+        public const double MaxSlideWaveM = 250;
+
+        /// <summary>How long a landslide's wave goes over the crest, seconds: a surge of a few minutes, not a flood.</summary>
+        public const double SlideWaveSeconds = 600;
+
+        /// <summary>
+        /// The impulse wave a landslide of <paramref name="slideM3"/> into a reservoir of <paramref name="areaM2"/>
+        /// raises at the wall, metres: twice the depth the earth would make if spread over the lake (the wave
+        /// runs up the wall), <see cref="MaxSlideWaveM"/> at most. Vajont: 270 million m³ into a lake of about
+        /// 2.5 km² gives some 220 m (the wave went about 250 m up); a thousand m³ into a lake of 1 km² is 2 mm.
+        /// </summary>
+        public static double SlideWaveM(double slideM3, double areaM2)
+        {
+            if (!(slideM3 > 0) || !(areaM2 > 0)) return 0;
+            return Math.Min(MaxSlideWaveM, 2 * slideM3 / areaM2);
+        }
+
+        /// <summary>
+        /// A landslide of <paramref name="slideM3"/> of earth into a dam's reservoir (issue #584,
+        /// <see cref="DamFailureCause.Landslide"/>): its wave (<see cref="SlideWaveM"/>) above the water
+        /// goes over the crest by what it exceeds the freeboard. An embankment overtopped by it washes
+        /// away when its breach time (<see cref="BreachSeconds"/>) is shorter than the surge
+        /// (<see cref="SlideWaveSeconds"/>), and wears by the share it is not; a concrete wall fails by
+        /// the chance of <see cref="ConcreteOvertopPerHour"/> over the surge (Vajont's arch held).
+        /// Returns the wave of the break, or null when the dam held (a <see cref="DamSafetyEventKind.SlideWave"/>
+        /// event when the wave went over) or the earth missed the water. The earth's volume is not taken
+        /// off the reservoir's room.
+        /// </summary>
+        public DamBreakWave Slide(DamWorks works, Dam d, double slideM3, long nowMs, PlayWater water, Func<int, int, float> ground,
+            Action<Dam> released = null)
+        {
+            if (d == null || !d.Built || works.Get(d.Id) != d || !(slideM3 > 0)) return null;
+            WaterBody body = d.BodyId != 0 ? water.Get(d.BodyId) : null;
+            if (body == null || d.VolumeM3 <= 0) return null;
+            double waveM = SlideWaveM(slideM3, body.Area);
+            double overM = waveM - Math.Max(0, d.CrestLevel - body.Level);
+            if (overM <= 0) return null;
+
+            DamSafety s = d.Safety ?? Of(d.Id);
+            double condition = s?.Condition ?? 1000;
+            bool breaks;
+            if (d.Type == DamType.Embankment)
+            {
+                double share = SlideWaveSeconds / BreachSeconds(overM, condition, s?.Resistance ?? 1);
+                if (s != null && share < 1) s.ErosionPermille = Math.Min(999, s.ErosionPermille + 1000 * share);
+                breaks = share >= 1 || (s != null && s.ErosionPermille >= 999);
+            }
+            else
+            {
+                double p = d.Type == DamType.Weir ? 0 : 1 - Math.Exp(-ConcreteOvertopPerHour(overM, condition) * SlideWaveSeconds / 3_600d);
+                breaks = Chance(d.Id, nowMs, 5) < p;
+            }
+
+            if (breaks) return Break(works, d, DamFailureCause.Landslide, nowMs, water, ground, released);
+            if (s != null)
+            {
+                s.InspectNow = true;   // looked over after the wave
+                s.SlideWaveM = overM;
+                s.SlideDay = Calendar.GameCalendar.DayNumber(nowMs);
+            }
+
+            m_Events.Add(new DamSafetyEvent { Kind = DamSafetyEventKind.SlideWave, DamId = d.Id, Type = d.Type, X = d.BedX, Z = d.BedZ, WaveM = (float)overM });
+            return null;
+        }
+
         /// <summary>The play-time flood surface a dam break's wave stands at on sample (i, j), NaN where none does.</summary>
         public static float WaveSurfaceAt(PlayWater water, int i, int j)
         {
@@ -1059,7 +1305,7 @@ namespace OpenSkylines.Core.Terrain
             int n = r.ReadInt32();
             for (int k = 0; k < n; k++)
             {
-                DamSafety s = DamSafety.Read(r);
+                DamSafety s = DamSafety.Read(r, version);
                 m_ByDam[s.DamId] = s;
             }
 
@@ -1091,6 +1337,14 @@ namespace OpenSkylines.Core.Terrain
                 ? Translations.T("Water goes over the whole crest; the bottom outlet passes {0} m³/s.", Flow(s.OutletM3s))
                 : Translations.T("Spillway sized for the 1 in {0} year flood: {1} m³/s; the bottom outlet passes {2} m³/s.",
                     Setup.DisplayUnits.Count(s.ReturnYears), Flow(s.SpillwayM3s), Flow(s.OutletM3s));
+            if (s.Gated)
+            {
+                text += " " + (s.GateMode == DamGateMode.AheadOfFlood
+                    ? Translations.T("Its gates open ahead of a flood to make room for it.")
+                    : Translations.T("Its gates hold the full level and open as a flood comes."));
+            }
+
+            if (s.AheadM3s > 0) text += "\n" + Translations.T("The gates are letting {0} m³/s down the river ahead of a flood.", Flow(s.AheadM3s));
             string inspected = s.InspectedDay == long.MinValue ? Translations.T("not yet inspected")
                 : Translations.T("last inspected in {0}", Calendar.GameCalendar.ToDate(s.InspectedDay * Calendar.GameCalendar.MsPerDay).Year.ToString(Translations.Culture));
             text += "\n" + Translations.T("Condition {0}; {1}, every {2} years.", Setup.DisplayUnits.Permille(s.ConditionPermille), inspected,
@@ -1100,6 +1354,13 @@ namespace OpenSkylines.Core.Terrain
             if (s.HeadM > 0.005) text += "\n" + Translations.T("Flood: the water stands {0} above the full level.", Setup.DisplayUnits.Height(s.HeadM));
             if (s.OvertopM > 0) text += "\n" + Translations.T("Overtopping: water {0} deep goes over the crest.", Setup.DisplayUnits.Height(s.OvertopM));
             if (s.ErosionPermille > 0) text += "\n" + Translations.T("The embankment is wearing away: {0}.", Setup.DisplayUnits.Permille((int)Math.Round(s.ErosionPermille)));
+            if (s.SlideDay != long.MinValue)
+            {
+                text += "\n" + Translations.T("A landslide into the reservoir sent a wave {0} over the crest in {1}.", Setup.DisplayUnits.Height(s.SlideWaveM),
+                    Calendar.GameCalendar.ToDate(s.SlideDay * Calendar.GameCalendar.MsPerDay).Year.ToString(Translations.Culture));
+            }
+
+            if (s.InspectionWaiting) text += "\n" + Translations.T("An inspection is due: the wall is looked over at the next step.");
             if (s.PeakInM3s > 0 && s.PeakOutM3s > 0)
             {
                 text += "\n" + Translations.T("The highest flood came in at {0} m³/s and went on at {1} m³/s.", Flow(s.PeakInM3s), Flow(s.PeakOutM3s));

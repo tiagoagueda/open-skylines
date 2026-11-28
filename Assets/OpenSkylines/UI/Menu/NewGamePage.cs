@@ -366,6 +366,7 @@ namespace OpenSkylines.UI
         void BuildExisting(VisualElement body)
         {
             List<MapListing> maps = MapCreation.ListExisting();
+            maps.AddRange(MapCreation.ListPackaged()); // maps that came as packages (issue #574), after the player's own
             // The note has the column to itself (it used to share a row with the folder button and
             // push it out over the game options); the folder button sits under the list.
             body.Add(Ui.Text("Maps you made or downloaded before. The ground is kept as it was made; the grid is the map's own.", "os-note"));
@@ -390,7 +391,7 @@ namespace OpenSkylines.UI
                 var item = Ui.Box("os-list-item");
                 item.Add(new Icon(m.Definition.IsGeographic ? IconKind.Globe : IconKind.Mountain).Classes("os-lead-lg"));
                 var text = Ui.Box("os-col", "os-grow");
-                text.Add(Ui.Raw(m.Name, "os-list-item-title"));
+                text.Add(Ui.Raw(m.Package == null ? m.Name : Translations.T("{0} (from {1})", m.Name, m.Package), "os-list-item-title"));
                 string where = m.Definition.IsGeographic
                     ? $"{m.Definition.CentreLatitude.ToString("0.000", CultureInfo.InvariantCulture)}, {m.Definition.CentreLongitude.ToString("0.000", CultureInfo.InvariantCulture)}"
                     : Translations.T("generated");

@@ -25,6 +25,12 @@ namespace OpenSkylines.Core.Transport
 
         /// <summary>"crane": no berth of its own; it stands on a quay and adds what it handles to that quay's line.</summary>
         Crane,
+
+        /// <summary>"jetty": a tanker berth out in deep water at the head of a trestle, with its loading arms (issue #428); oil, chemicals or liquefied gas, kept clear around (<see cref="PortSpec.ExclusionMetres"/>).</summary>
+        Jetty,
+
+        /// <summary>"tank-farm": storage tanks on land (an LNG terminal's tanks and regasification), no berth; it holds the cargo of the nearest jetty within <see cref="PortSiting.PipeMetres"/> handling the same (issue #428).</summary>
+        TankFarm,
     }
 
     /// <summary>What a port facility handles (issue #213). Named in asset.toml's <c>[port]</c> handles by <see cref="PortSpec.CargoName"/>.</summary>
@@ -56,6 +62,12 @@ namespace OpenSkylines.Core.Transport
 
         /// <summary>"cruise" passengers; people.</summary>
         Cruise = 1 << 7,
+
+        /// <summary>"liquid" in bulk by tanker: crude oil, oil products, chemicals; tonnes (issue #428).</summary>
+        Liquid = 1 << 8,
+
+        /// <summary>"gas" liquefied by gas carrier: LNG and LPG; tonnes (issue #428).</summary>
+        Gas = 1 << 9,
     }
 
     /// <summary>The unit a cargo is counted in (<see cref="PortSpec.UnitOf"/>).</summary>
@@ -76,6 +88,9 @@ namespace OpenSkylines.Core.Transport
 
         /// <summary>"quay": on a quay, facing the same way (cranes).</summary>
         Quay,
+
+        /// <summary>"land": all of it on dry land, away from the water (tank farms).</summary>
+        Land,
     }
 
     /// <summary>How a ship lies at a berth.</summary>
@@ -94,8 +109,8 @@ namespace OpenSkylines.Core.Transport
     /// it needs and the ships it takes, and how much it handles an hour.
     /// <code>
     /// [port]
-    /// kind = "quay"                    # quay, ferry-terminal, linkspan, marina, crane
-    /// handles = ["general", "bulk"]    # containers, general, bulk, passengers, vehicles, fish, leisure, cruise
+    /// kind = "quay"                    # quay, ferry-terminal, linkspan, marina, crane, jetty, tank-farm
+    /// handles = ["general", "bulk"]    # containers, general, bulk, passengers, vehicles, fish, leisure, cruise, liquid, gas
     /// berths = 1                       # berths along the front edge (0 for a crane)
     /// berth_length_m = 50.0            # a berth's length: the longest ship one berth takes on its own
     /// min_depth_m = 4.0                # the shallowest water at low tide the berths work in (placement refuses less)
@@ -103,6 +118,9 @@ namespace OpenSkylines.Core.Transport
     /// keel_clearance_m = 1.0           # water kept under the keel
     /// berth_offset_m = 3.0             # where the berth's water is measured: metres out from the front edge (negative: inside it)
     /// tonnes_per_hour = 100.0          # also teu_per_hour, passengers_per_hour, vehicles_per_hour
+    /// storage_tonnes = 0.0             # jetties and tank farms (#428): what the tanks hold
+    /// exclusion_m = 0.0                # jetties and tank farms: the safety distance kept clear of homes
+    /// upkeep_cents_per_year = 4000000  # the city's yearly upkeep besides the staff (issue #570; each kind has a default)
     /// </code>
     /// Keys left out take the kind's defaults (<see cref="Defaults"/>).
     /// </summary>
@@ -123,12 +141,26 @@ namespace OpenSkylines.Core.Transport
         public double PassengersPerHour;
         public double VehiclesPerHour;
 
-        public static readonly string[] KindNames = { "quay", "ferry-terminal", "linkspan", "marina", "crane" };
+        /// <summary>Tonnes of liquid or liquefied gas it stores (a tank farm's tanks, a jetty's own); 0 for none (issue #428).</summary>
+        public double StorageTonnes;
+
+        /// <summary>The safety distance kept clear of homes and crowds around it, metres (a jetty's or tank farm's); 0 for none (issue #428).</summary>
+        public double ExclusionMetres;
+
+        /// <summary>
+        /// What keeping it up costs the city a year, cents, besides its staff's
+        /// wages (issue #570): the quay wall, dredging, fenders, the cranes'
+        /// maintenance, the terminal. Each kind has a default (<see cref="Defaults"/>).
+        /// </summary>
+        public long UpkeepCentsPerYear;
+
+        public static readonly string[] KindNames = { "quay", "ferry-terminal", "linkspan", "marina", "crane", "jetty", "tank-farm" };
 
         public static readonly (PortCargo Cargo, string Name)[] CargoNames =
         {
             (PortCargo.Containers, "containers"), (PortCargo.General, "general"), (PortCargo.Bulk, "bulk"), (PortCargo.Passengers, "passengers"),
             (PortCargo.Vehicles, "vehicles"), (PortCargo.Fish, "fish"), (PortCargo.Leisure, "leisure"), (PortCargo.Cruise, "cruise"),
+            (PortCargo.Liquid, "liquid"), (PortCargo.Gas, "gas"),
         };
 
         public static string KindName(PortKind kind) => KindNames[(int)kind];
@@ -162,13 +194,15 @@ namespace OpenSkylines.Core.Transport
             _ => PortUnit.Tonnes,
         };
 
-        /// <summary>The port cargo a vehicle's <c>cargo_kind</c> lands as (<see cref="Assets.VehicleSpec.CargoKinds"/>): container, vehicles, chilled (fish), bulk, liquid and gas (bulk), the rest general.</summary>
+        /// <summary>The port cargo a vehicle's <c>cargo_kind</c> lands as (<see cref="Assets.VehicleSpec.CargoKinds"/>): container, vehicles, chilled (fish), bulk, liquid and gas (at jetties, #428), the rest general.</summary>
         public static PortCargo FromVehicleCargo(string cargoKind) => cargoKind switch
         {
             "container" => PortCargo.Containers,
             "vehicles" => PortCargo.Vehicles,
             "chilled" => PortCargo.Fish,
-            "bulk" or "liquid" or "gas" => PortCargo.Bulk,
+            "bulk" => PortCargo.Bulk,
+            "liquid" => PortCargo.Liquid,
+            "gas" => PortCargo.Gas,
             null or "" => PortCargo.None,
             _ => PortCargo.General,
         };
@@ -225,10 +259,48 @@ namespace OpenSkylines.Core.Transport
                     s.KeelClearanceMetres = 0;
                     s.BerthOffsetMetres = 0;
                     break;
+                case PortKind.Jetty:
+                    // A product tanker's berth: deep water, loading arms pumping some 2 000 t an hour, 200 m kept clear.
+                    s.Handles = PortCargo.Liquid;
+                    s.BerthLengthMetres = 250;
+                    s.MinDepthMetres = 12.0;
+                    s.MaxDraughtMetres = 16.0;
+                    s.KeelClearanceMetres = 1.5;
+                    s.TonnesPerHour = 2_000;
+                    s.ExclusionMetres = 200;
+                    break;
+                case PortKind.TankFarm:
+                    s.Site = PortPlacement.Land;
+                    s.Handles = PortCargo.Liquid;
+                    s.Berths = 0;
+                    s.KeelClearanceMetres = 0;
+                    s.BerthOffsetMetres = 0;
+                    s.StorageTonnes = 100_000;
+                    s.ExclusionMetres = 300;
+                    break;
             }
 
+            s.UpkeepCentsPerYear = DefaultUpkeepCentsPerYear(kind);
             return s;
         }
+
+        /// <summary>
+        /// A kind's yearly upkeep, cents (issue #570): about 1 % a year of what
+        /// it costs to build (a 50 m quay section some 4 million euros, a ferry
+        /// terminal 15 million, a container crane 8 million, a tanker jetty 20
+        /// million), a marina's pontoons less.
+        /// </summary>
+        public static long DefaultUpkeepCentsPerYear(PortKind kind) => kind switch
+        {
+            PortKind.Quay => 40_000_00,
+            PortKind.FerryTerminal => 150_000_00,
+            PortKind.Linkspan => 60_000_00,
+            PortKind.Marina => 10_000_00,
+            PortKind.Crane => 80_000_00,
+            PortKind.Jetty => 200_000_00,
+            PortKind.TankFarm => 150_000_00,
+            _ => 0,
+        };
 
         /// <summary>
         /// Reads an asset's <c>[port]</c> table; null when it has none.
@@ -277,6 +349,9 @@ namespace OpenSkylines.Core.Transport
             s.TonnesPerHour = Num("tonnes_per_hour", s.TonnesPerHour);
             s.PassengersPerHour = Num("passengers_per_hour", s.PassengersPerHour);
             s.VehiclesPerHour = Num("vehicles_per_hour", s.VehiclesPerHour);
+            s.StorageTonnes = Num("storage_tonnes", s.StorageTonnes);
+            s.ExclusionMetres = Num("exclusion_m", s.ExclusionMetres);
+            s.UpkeepCentsPerYear = (long)Num("upkeep_cents_per_year", s.UpkeepCentsPerYear);
             if (s.Check() is string wrong) throw new ModException($"{id}: [port] {wrong}");
             return s;
         }
@@ -284,13 +359,17 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Null when it is sound, else why not.</summary>
         public string Check()
         {
-            if (Kind == PortKind.Crane ? Berths != 0 : Berths < 1 || Berths > 64) return Kind == PortKind.Crane ? "a crane has no berths" : "berths must be 1 to 64";
+            bool berthless = Kind == PortKind.Crane || Kind == PortKind.TankFarm;
+            if (berthless ? Berths != 0 : Berths < 1 || Berths > 64) return berthless ? $"a {KindName(Kind)} has no berths" : "berths must be 1 to 64";
+            if (StorageTonnes < 0 || StorageTonnes > 10_000_000 || ExclusionMetres < 0 || ExclusionMetres > 5_000) return "storage_tonnes must be 0 to 10 000 000 and exclusion_m 0 to 5 000";
+            if (Kind == PortKind.TankFarm && (Handles & ~(PortCargo.Liquid | PortCargo.Gas)) != 0) return "a tank farm holds liquid or gas only";
             if (Berths > 0 && (BerthLengthMetres <= 0 || BerthLengthMetres > 500)) return "berth_length_m must be above 0 and at most 500";
             if (MinDepthMetres < 0 || MaxDraughtMetres < 0 || KeelClearanceMetres < 0) return "depths and draughts cannot be negative";
             if (Berths > 0 && MaxDraughtMetres <= 0) return "max_draught_m must be above 0";
             if (Math.Abs(BerthOffsetMetres) > 100) return "berth_offset_m must be within 100 m of the front edge";
             if (TeuPerHour < 0 || TonnesPerHour < 0 || PassengersPerHour < 0 || VehiclesPerHour < 0) return "what it handles an hour cannot be negative";
             if (Handles == PortCargo.None) return "handles nothing";
+            if (UpkeepCentsPerYear < 0 || UpkeepCentsPerYear > 100_000_000_00) return "upkeep_cents_per_year must be 0 to 10 000 000 000";
             return null;
         }
 
@@ -314,6 +393,9 @@ namespace OpenSkylines.Core.Transport
             if (TonnesPerHour > 0) w.Set("tonnes_per_hour", TonnesPerHour);
             if (PassengersPerHour > 0) w.Set("passengers_per_hour", PassengersPerHour);
             if (VehiclesPerHour > 0) w.Set("vehicles_per_hour", VehiclesPerHour);
+            if (StorageTonnes > 0) w.Set("storage_tonnes", StorageTonnes);
+            if (ExclusionMetres > 0) w.Set("exclusion_m", ExclusionMetres);
+            if (UpkeepCentsPerYear != DefaultUpkeepCentsPerYear(Kind)) w.Set("upkeep_cents_per_year", UpkeepCentsPerYear);
         }
     }
 
@@ -406,11 +488,14 @@ namespace OpenSkylines.Core.Transport
 
         public readonly List<PortBerth> Berths = new List<PortBerth>();
 
-        /// <summary>A crane's quay (the facility id), 0 when it stands on none; 0 for anything else.</summary>
+        /// <summary>A crane's quay (the facility id), 0 when it stands on none; a tank farm's jetty (#428); 0 for anything else.</summary>
         public int QuayId;
 
         /// <summary>The line it belongs to (<see cref="PortLine.Id"/>); a crane's is its quay's, 0 without one.</summary>
         public int LineId;
+
+        /// <summary>People working there: the asset's <c>[capacity] jobs</c> (issue #570, <see cref="PortBudget"/>).</summary>
+        public int Jobs;
 
         public PortKind Kind => Spec.Kind;
 
@@ -464,6 +549,12 @@ namespace OpenSkylines.Core.Transport
 
         /// <summary>The cranes standing on its quays, by id.</summary>
         public readonly List<int> Cranes = new List<int>();
+
+        /// <summary>A jetty's tank farms (issue #428), by id.</summary>
+        public readonly List<int> Tanks = new List<int>();
+
+        /// <summary>Tonnes its facilities and tank farms store (issue #428).</summary>
+        public double StorageTonnes;
 
         /// <summary>Its berths, in order along the line.</summary>
         public readonly List<PortBerth> Berths = new List<PortBerth>();
@@ -600,6 +691,19 @@ namespace OpenSkylines.Core.Transport
                 return QuayUnder(f, quays) == null ? Translations.Mark("A crane stands on a quay, facing the water.") : null;
             }
 
+            if (spec.Site == PortPlacement.Land)
+            {
+                // A tank farm (#428): every corner and its middle on dry land.
+                double hx = f.WidthMetres * 0.45, hz = f.DepthMetres * 0.45;
+                foreach ((double mx, double mz) in new[] { (-hx, -hz), (hx, -hz), (-hx, hz), (hx, hz), (0.0, 0.0) })
+                {
+                    (float x, float z) = f.ToMap(mx, mz);
+                    if (!dry(x, z)) return Translations.Mark("Tanks stand on dry land.");
+                }
+
+                return null;
+            }
+
             double back = -f.DepthMetres * 0.5 + Math.Min(1.0, f.DepthMetres * 0.25);
             double hw = f.WidthMetres * 0.5;
             foreach (double mx in new[] { -hw * 0.9, 0, hw * 0.9 })
@@ -621,6 +725,53 @@ namespace OpenSkylines.Core.Transport
             }
 
             return null;
+        }
+
+        /// <summary>Furthest a tank farm stands from the jetty it serves (the pipes between them), metres (issue #428).</summary>
+        public const double PipeMetres = 2_000.0;
+
+        /// <summary>
+        /// The jetty a tank farm serves (issue #428): the nearest within
+        /// <see cref="PipeMetres"/> that handles something the farm holds; the
+        /// lowest id when two are as near. Null when none.
+        /// </summary>
+        public static PortFacility JettyFor(PortFacility farm, IEnumerable<PortFacility> facilities)
+        {
+            if (facilities == null) return null;
+            PortFacility best = null;
+            double bestD = PipeMetres * PipeMetres;
+            foreach (PortFacility j in facilities)
+            {
+                if (j.Kind != PortKind.Jetty || (j.Spec.Handles & farm.Spec.Handles) == 0) continue;
+                double dx = j.X - farm.X, dz = j.Z - farm.Z, d = dx * dx + dz * dz;
+                if (d < bestD || (d == bestD && best != null && j.Id < best.Id) || (d <= bestD && best == null))
+                {
+                    best = j;
+                    bestD = d;
+                }
+            }
+
+            return best;
+        }
+
+        /// <summary>
+        /// The points (homes, schools, crowds) within a facility's safety distance
+        /// (<see cref="PortSpec.ExclusionMetres"/>, issue #428) of its middle, by
+        /// their index in <paramref name="points"/>; empty when it has none.
+        /// </summary>
+        public static List<int> InExclusionZone(PortFacility f, IReadOnlyList<(float x, float z)> points)
+        {
+            var inside = new List<int>();
+            double r = f?.Spec?.ExclusionMetres ?? 0;
+            if (r <= 0 || points == null) return inside;
+            double reach = r + Math.Max(f.WidthMetres, f.DepthMetres) * 0.5;
+            for (int i = 0; i < points.Count; i++)
+            {
+                double dx = points[i].x - f.X, dz = points[i].z - f.Z;
+                if (dx * dx + dz * dz <= reach * reach) inside.Add(i);
+            }
+
+            return inside;
         }
 
         /// <summary>The quay a crane stands on: its middle on the quay (or within 5 m of it), facing the same way within <see cref="CraneTurn"/>; the lowest id when several. Null when none.</summary>
@@ -772,6 +923,12 @@ namespace OpenSkylines.Core.Transport
                 crane.QuayId = PortSiting.QuayUnder(crane, quays)?.Id ?? 0;
             }
 
+            // A tank farm's jetty (#428), as a crane's quay.
+            foreach (PortFacility farm in m_Facilities.Where(f => f.Kind == PortKind.TankFarm))
+            {
+                farm.QuayId = PortSiting.JettyFor(farm, m_Facilities)?.Id ?? 0;
+            }
+
             BuildLines(quays);
 
             var gone = new List<long>();
@@ -812,7 +969,7 @@ namespace OpenSkylines.Core.Transport
 
             foreach (PortFacility f in m_Facilities)
             {
-                if (f.Kind == PortKind.Crane) continue;
+                if (f.Kind == PortKind.Crane || f.Kind == PortKind.TankFarm) continue;
                 int id = f.Kind == PortKind.Quay ? Root(f.Id) : f.Id;
                 if (!m_LineById.TryGetValue(id, out PortLine line))
                 {
@@ -829,6 +986,12 @@ namespace OpenSkylines.Core.Transport
             {
                 crane.LineId = Get(crane.QuayId).LineId;
                 m_LineById[crane.LineId].Cranes.Add(crane.Id);
+            }
+
+            foreach (PortFacility farm in m_Facilities.Where(f => f.Kind == PortKind.TankFarm && f.QuayId != 0))
+            {
+                farm.LineId = Get(farm.QuayId).LineId;
+                m_LineById[farm.LineId].Tanks.Add(farm.Id);
             }
 
             m_Lines.Sort((a, b) => a.Id.CompareTo(b.Id));
@@ -857,11 +1020,14 @@ namespace OpenSkylines.Core.Transport
                 line.X = (float)(sx / line.Facilities.Count);
                 line.Z = (float)(sz / line.Facilities.Count);
                 foreach (int id in line.Cranes) Add(line, Get(id).Spec);
+                // Tank farms add their storage, not what the line handles (a farm of gas tanks does not make an oil jetty a gas one).
+                foreach (int id in line.Tanks) line.StorageTonnes += Get(id).Spec.StorageTonnes;
             }
         }
 
         static void Add(PortLine line, PortSpec spec)
         {
+            line.StorageTonnes += spec.StorageTonnes;
             line.Handles |= spec.Handles;
             for (int u = 0; u < line.PerHour.Length; u++) line.PerHour[u] += spec.PerHour((PortUnit)u);
         }
@@ -1096,6 +1262,69 @@ namespace OpenSkylines.Core.Transport
             }
 
             return string.Join("\n", parts);
+        }
+    }
+
+    /// <summary>
+    /// The city's ports in the budget (issue #570, docs/TRANSIT.md "Ports and
+    /// piers"): each facility with jobs (its asset's <c>[capacity] jobs</c>) is
+    /// a public employer on the labour market, and the ports cost their
+    /// facilities' upkeep (<see cref="PortSpec.UpkeepCentsPerYear"/>) and
+    /// their staff's wages every month, as the recurring cost <see cref="UpkeepId"/>.
+    /// </summary>
+    public static class PortBudget
+    {
+        public const string UpkeepId = "transport.ports";
+
+        /// <summary>Port facilities' posts carry ids from here (plus the placed asset's id), above the airports'.</summary>
+        public const int PostIdBase = 1 << 28;
+
+        /// <summary>Dockers and deckhands, crane drivers and clerks, engineers and pilots, the harbour master.</summary>
+        public static readonly int[] StaffSkillsMilli = { 350, 450, 160, 40 };
+
+        public static int PostId(int facilityId) => PostIdBase + facilityId;
+
+        /// <summary>The budget line of harbour dues (issue #570).</summary>
+        public const string DuesLine = "tariff:harbour_dues";
+
+        /// <summary>What a cargo ship pays for each call, cents, before its cargo: the port's dues for the ship (pilotage and mooring are its own).</summary>
+        public const long CallDuesCents = 1_000_00;
+
+        /// <summary>Cargo dues, cents a tonne lifted off or on.</summary>
+        public const long DuesCentsPerTonne = 80;
+
+        /// <summary>A cargo ship's harbour dues for one call at which it lifts <paramref name="kgOff"/> off and <paramref name="kgOn"/> on, cents.</summary>
+        public static long CargoCallDues(long kgOff, long kgOn) =>
+            CallDuesCents + (Math.Max(0, kgOff) + Math.Max(0, kgOn)) / 1000 * DuesCentsPerTonne;
+
+        /// <summary>Every facility's posts, where it stands; none for one without jobs.</summary>
+        public static void AddPosts(PortFacilities ports, List<Economy.PublicPost> into)
+        {
+            if (ports == null) return;
+            foreach (PortFacility f in ports.All)
+            {
+                if (f.Jobs <= 0 || f.Id < 0 || f.Id >= PostIdBase) continue;
+                into.Add(new Economy.PublicPost
+                {
+                    Id = PostId(f.Id),
+                    Position = new Economy.MapPoint((int)Math.Round(f.X, MidpointRounding.AwayFromZero), (int)Math.Round(f.Z, MidpointRounding.AwayFromZero)),
+                    Posts = Air.AirportCharges.Split(f.Jobs, StaffSkillsMilli),
+                });
+            }
+        }
+
+        /// <summary>The ports' monthly cost, cents: every facility's upkeep and its staff's wages (<paramref name="wages"/>, by post id; null: none known).</summary>
+        public static long MonthlyCents(PortFacilities ports, Func<int, long> wages)
+        {
+            if (ports == null) return 0;
+            long yearly = 0, monthlyWages = 0;
+            foreach (PortFacility f in ports.All)
+            {
+                yearly += Math.Max(0, f.Spec?.UpkeepCentsPerYear ?? 0);
+                if (wages != null && f.Jobs > 0) monthlyWages += wages(PostId(f.Id));
+            }
+
+            return yearly / 12 + monthlyWages;
         }
     }
 }

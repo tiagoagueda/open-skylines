@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Modding;
+using OpenSkylines.Scripting;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -27,7 +28,164 @@ namespace OpenSkylines.UI
         static readonly Dictionary<string, GitUpdateResult> s_LastResults = new Dictionary<string, GitUpdateResult>(StringComparer.OrdinalIgnoreCase);
         static readonly object s_Lock = new object();
 
-        public static GitInstaller Installer => s_Installer ??= new GitInstaller(ModPaths.UserModsFolder, new ProcessGitRunner(), CredentialStores.ForThisSystem());
+        public static GitInstaller Installer => s_Installer ??= CreateInstaller();
+
+        static GitInstaller CreateInstaller()
+        {
+            var installer = new GitInstaller(ModPaths.UserModsFolder, new ProcessGitRunner(), CredentialStores.ForThisSystem());
+            // Git LFS (#416): the game downloads LFS files itself, from the repository's own host only.
+            var lfs = new GitLfs(new HttpLfsTransport());
+            lfs.Progress = (done, total) => Report(Translations.T("Downloading Git LFS files: {0} of {1} MB...",
+                (done / (1024.0 * 1024.0)).ToString("0.0"), (total / (1024.0 * 1024.0)).ToString("0.0")), false);
+            // ssh addresses log in to LFS over the same ssh login; https LFS servers that want a login git did not ask the player's credential helpers.
+            lfs.SshAuthenticate = GitLfsLogin.SshAuthenticate;
+            if (installer.Git is ProcessGitRunner process)
+            {
+                lfs.CredentialHelper = endpoint => GitLfsLogin.FromCredentialHelper(process, endpoint);
+                // Clone and fetch progress as a percentage (#586), from git's --progress lines.
+                process.Progress = (phase, percent) => Report(Translations.T("git: {0} {1}%", PhaseName(phase), percent), false);
+            }
+            installer.Lfs = lfs;
+            return installer;
+        }
+
+        /// <summary>git's own phase names, in the player's language where known.</summary>
+        static string PhaseName(string phase) => phase switch
+        {
+            "Receiving objects" => Translations.T("receiving"),
+            "Resolving deltas" => Translations.T("unpacking"),
+            "Counting objects" => Translations.T("counting"),
+            "Compressing objects" => Translations.T("compressing"),
+            "Updating files" => Translations.T("writing files"),
+            _ => phase,
+        };
+
+        // ---------- Approving a Git LFS download (#416): the size is shown before anything downloads ----------
+
+        static GitLfsPlan? s_PendingPlan;
+        static bool s_Approved;
+        static readonly System.Threading.ManualResetEventSlim s_Answered = new System.Threading.ManualResetEventSlim(false);
+
+        /// <summary>Asked on the job's thread: shows the plan in the panel and waits (at most ten minutes) for the player.</summary>
+        static bool AskApproval(GitLfsPlan plan)
+        {
+            lock (s_Lock)
+            {
+                s_PendingPlan = plan;
+                s_Approved = false;
+                s_Answered.Reset();
+            }
+
+            Report(Translations.T("The repository keeps {0} files ({1} MB) in Git LFS; {2} MB to download. Download them?",
+                plan.Files, (plan.Bytes / (1024.0 * 1024.0)).ToString("0.0"), (plan.DownloadBytes / (1024.0 * 1024.0)).ToString("0.0")), false);
+            bool answered = s_Answered.Wait(TimeSpan.FromMinutes(10));
+            lock (s_Lock)
+            {
+                s_PendingPlan = null;
+                return answered && s_Approved;
+            }
+        }
+
+        static void Answer(bool approved)
+        {
+            lock (s_Lock)
+            {
+                if (s_PendingPlan == null) return;
+                s_Approved = approved;
+            }
+
+            s_Answered.Set();
+        }
+
+        /// <summary>Runs a manual job with the LFS download asked about first.</summary>
+        static void RunAsking(Action job)
+        {
+            GitLfs lfs = Installer.Lfs;
+            Run(() =>
+            {
+                if (lfs != null) lfs.Approve = AskApproval;
+                try
+                {
+                    job();
+                }
+                finally
+                {
+                    if (lfs != null) lfs.Approve = null;
+                }
+            });
+        }
+
+        /// <summary>An updated package is verified on this game version when the Content page next fills (#409).</summary>
+        static void QueueCheck(GitUpdateResult r)
+        {
+            if (r != null && r.Outcome == GitUpdateOutcome.Updated) ModsPage.VerifyWhenShown(System.IO.Path.Combine(Installer.ModsFolder, r.Source.Folder));
+        }
+
+        // ---------- For the content pre-flight (#410) ----------
+
+        /// <summary>The git source of an installed package, by package id; null when it was not installed from git.</summary>
+        static GitSource SourceOfPackage(string id)
+        {
+            List<ModPackage> installed = GameContent.FindInstalled(new List<string>());
+            try
+            {
+                return installed.Where(p => p.Id == id).Select(p => Installer.SourceOf(p.Location)).FirstOrDefault(s => s != null);
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
+            {
+                return null;
+            }
+            finally
+            {
+                installed.ForEach(p => p.Dispose());
+            }
+        }
+
+        /// <summary>The commit a git-installed package is at (#586), by package id; null when it was not installed from git.</summary>
+        public static string CommitOf(string id) => SourceOfPackage(id)?.Commit;
+
+        /// <summary>Checks out the commit a save was made with, and pins the package (#586); the task's result is null when it worked, else why not.</summary>
+        public static Task<string> CheckOutForPreflight(string id, string commit)
+        {
+            GitSource source = SourceOfPackage(id);
+            if (source == null || Busy) return Task.FromResult(Translations.T("{0} was not installed from git.", id));
+            var job = Task.Run(() =>
+            {
+                GitUpdateResult r = Installer.CheckOut(source, commit);
+                QueueCheck(r);
+                return r.Outcome == GitUpdateOutcome.Updated ? null : r.Message;
+            });
+            s_Job = job;
+            return job;
+        }
+
+        /// <summary>True when the package was installed from git, so an update from its repository may bring a version that fits.</summary>
+        public static bool CanUpdate(string id) => !Busy && SourceOfPackage(id) != null;
+
+        /// <summary>Updates the git package in the background (as "Update now"); the task's result is null when it worked, else why not.</summary>
+        public static Task<string> UpdateForPreflight(string id)
+        {
+            GitSource source = SourceOfPackage(id);
+            if (source == null || Busy) return Task.FromResult(Translations.T("{0} was not installed from git.", id));
+            var job = Task.Run(() =>
+            {
+                GitUpdateResult r = Installer.Update(source, manual: true);
+                QueueCheck(r);
+                return r.Outcome == GitUpdateOutcome.Updated || r.Outcome == GitUpdateOutcome.UpToDate ? null : r.Message;
+            });
+            s_Job = job;
+            return job;
+        }
+
+        /// <summary>A sentence about the Git LFS files of the last install or update, or empty when it had none.</summary>
+        static string LfsSummary()
+        {
+            GitLfsResult r = Installer.Lfs?.LastResult;
+            if (r == null || !r.Success || r.Files == 0) return string.Empty;
+            string text = " " + Translations.T("{0} files ({1} MB) came from Git LFS.", r.Files, (r.Bytes / (1024.0 * 1024.0)).ToString("0.0"));
+            if (r.OtherHosts.Count > 0) text += " " + Translations.T("Served by {0} for the repository's host.", string.Join(", ", r.OtherHosts));
+            return text;
+        }
 
         /// <summary>True while a clone or update runs.</summary>
         public static bool Busy => s_Job != null && !s_Job.IsCompleted;
@@ -62,6 +220,8 @@ namespace OpenSkylines.UI
                 {
                     foreach (GitUpdateResult r in results) s_LastResults[r.Source.Folder] = r;
                 }
+
+                results.ForEach(QueueCheck);
 
                 int updated = results.Count(r => r.Outcome == GitUpdateOutcome.Updated);
                 int failed = results.Count(r => r.Outcome == GitUpdateOutcome.Failed || r.Outcome == GitUpdateOutcome.Refused);
@@ -119,11 +279,12 @@ namespace OpenSkylines.UI
                 var credential = string.IsNullOrEmpty(token.value) ? null : new GitCredential(username.value, token.value);
                 token.value = string.Empty; // never shown again
                 Report(Translations.T("Downloading {0}...", u), false);
-                Run(() =>
+                RunAsking(() =>
                 {
                     GitInstallResult result = Installer.Install(u, r, credential, allowPrompts: true);
+                    if (result.Success) ModsPage.VerifyWhenShown(System.IO.Path.Combine(Installer.ModsFolder, result.Source.Folder)); // #409
                     string text = result.Success
-                        ? Translations.T("Installed {0} {1} into the folder {2}. Switch it on below to use it.", result.Manifest.Id, result.Manifest.Version, result.Source.Folder)
+                        ? Translations.T("Installed {0} {1} into the folder {2}. Switch it on below to use it.", result.Manifest.Id, result.Manifest.Version, result.Source.Folder) + LfsSummary()
                         : result.Error;
                     if (result.CredentialPersisted == false) text += " " + Translations.T("The token is kept only until the game closes.");
                     Report(text, !result.Success);
@@ -143,9 +304,15 @@ namespace OpenSkylines.UI
                 }
             });
 
-            box.Add(Ui.Box("os-row").With(install));
+            Button cancel = Ui.Button("Stop the download", () => Installer.Lfs?.Cancel());
+            Ui.LocaliseTooltip(cancel, "Stops downloading Git LFS files; what was downloaded is kept, and the next try goes on from there.");
+            box.Add(Ui.Box("os-row").With(install, cancel));
             box.Add(Ui.Field("Update content from git when the game starts", auto));
             box.Add(status);
+            Button approve = Ui.Button("Download", () => Answer(true), "os-primary");
+            Button decline = Ui.Button("Do not download", () => Answer(false));
+            VisualElement approval = Ui.Box("os-row").With(approve, decline);
+            box.Add(approval);
 
             // Poll the background job; refresh the list once when it ends.
             bool wasBusy = Busy;
@@ -155,9 +322,11 @@ namespace OpenSkylines.UI
                 {
                     status.text = s_Progress;
                     status.EnableInClassList("os-error", s_ProgressIsError);
+                    approval.SetShown(s_PendingPlan != null);
                 }
 
                 install.SetEnabled(!Busy);
+                cancel.SetShown(Busy);
                 bool busy = Busy;
                 if (wasBusy && !busy) refresh?.Invoke();
                 wasBusy = busy;
@@ -217,9 +386,10 @@ namespace OpenSkylines.UI
             {
                 if (Busy) return;
                 Report(Translations.T("Updating {0}...", source.Folder), false);
-                Run(() =>
+                RunAsking(() =>
                 {
                     GitUpdateResult r = Installer.Update(source, manual: true); // manual: the credential manager may ask to sign in
+                    QueueCheck(r);
                     lock (s_Lock)
                     {
                         s_LastResults[source.Folder] = r;

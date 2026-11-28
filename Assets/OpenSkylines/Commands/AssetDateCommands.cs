@@ -16,8 +16,11 @@ namespace OpenSkylines.Commands
     /// changing nothing, when a line is malformed or not allowed for its
     /// source (<see cref="Reason"/>).
     /// </summary>
-    public sealed class SetAssetDateOverridesCommand : ISimCommand
+    public sealed class SetAssetDateOverridesCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Given("SourceId", SourceId), CommandLimits.Given("Lines", Lines), CommandLimits.Count("Lines", Lines, 100_000));
+
         public readonly AssetDateSource Source;
         public readonly string SourceId;
         public readonly IReadOnlyList<string> Lines;
@@ -54,8 +57,11 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>Drops what a policy (or the scenario) says about asset dates: a ban is lifted. Nothing happens when it said nothing.</summary>
-    public sealed class RemoveAssetDateOverridesCommand : ISimCommand
+    public sealed class RemoveAssetDateOverridesCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("SourceId", SourceId);
+
         public readonly AssetDateSource Source;
         public readonly string SourceId;
 

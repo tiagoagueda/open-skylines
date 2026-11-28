@@ -205,8 +205,13 @@ namespace OpenSkylines.Core.Transport
         /// <paramref name="waited"/> is how long it queued and
         /// <paramref name="doubleParked"/> whether it stood in the street.
         /// </summary>
-        public ulong Book(ulong arrive, ulong durationTicks, out ulong waited, out bool doubleParked)
+        public ulong Book(ulong arrive, ulong durationTicks, out ulong waited, out bool doubleParked) =>
+            Book(arrive, durationTicks, out waited, out doubleParked, out _);
+
+        /// <summary>As <see cref="Book(ulong, ulong, out ulong, out bool)"/>, with what it took, for <see cref="Cancel"/>.</summary>
+        public ulong Book(ulong arrive, ulong durationTicks, out ulong waited, out bool doubleParked, out BayBooking booking)
         {
+            booking = BayBooking.None;
             int best = 0;
             for (int i = 1; i < m_FreeAt.Length; i++)
             {
@@ -227,8 +232,42 @@ namespace OpenSkylines.Core.Transport
             }
 
             waited = start - arrive;
+            booking = new BayBooking(best, m_FreeAt[best], start + durationTicks);
             m_FreeAt[best] = start + durationTicks;
             return m_FreeAt[best];
         }
+
+        /// <summary>
+        /// Gives back a booking for a vehicle that does not come after all (it could not set
+        /// off), so the vehicles after it are not kept waiting for it (#541). Only while no
+        /// later booking took the bay; returns whether it was given back.
+        /// </summary>
+        public bool Cancel(in BayBooking booking)
+        {
+            if (booking.Bay < 0 || booking.Bay >= m_FreeAt.Length || m_FreeAt[booking.Bay] != booking.FreeAt)
+            {
+                return false;
+            }
+
+            m_FreeAt[booking.Bay] = booking.WasFreeAt;
+            return true;
+        }
+    }
+
+    /// <summary>A bay booked by <see cref="BaySchedule.Book(ulong, ulong, out ulong, out bool, out BayBooking)"/>: the bay (-1: none, the vehicle stood in the street), when it was free before and when after.</summary>
+    public readonly struct BayBooking
+    {
+        public readonly int Bay;
+        public readonly ulong WasFreeAt;
+        public readonly ulong FreeAt;
+
+        public BayBooking(int bay, ulong wasFreeAt, ulong freeAt)
+        {
+            Bay = bay;
+            WasFreeAt = wasFreeAt;
+            FreeAt = freeAt;
+        }
+
+        public static BayBooking None => new BayBooking(-1, 0, 0);
     }
 }

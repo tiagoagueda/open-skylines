@@ -17,15 +17,18 @@ namespace OpenSkylines.Commands
     /// game's own code). Works whether disasters are on or off. See
     /// docs/design/DISASTERS.md "God mode".
     /// </summary>
-    public sealed class TriggerDisasterCommand : ISimCommand
+    public sealed class TriggerDisasterCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(double.IsNaN(Severity) ? null : CommandLimits.Range("Severity", Severity, 0.0, 1.0), CommandLimits.Range("RadiusM", RadiusM, 0f, 100_000f));
+
         public readonly string KindId;
-        public readonly double Severity;
+        [Net.AllowNonFinite] public readonly double Severity;
         public readonly float2? At;
         public readonly float RadiusM;
 
         /// <summary>From a scenario or the game itself, not the player: no god mode needed.</summary>
-        public bool Scripted;
+        [Net.RulesOnly] public bool Scripted;
 
         public bool Done { get; private set; }
         public string Reason { get; private set; }
@@ -73,7 +76,7 @@ namespace OpenSkylines.Commands
         public readonly int DisasterId;
 
         /// <summary>From a scenario or the game itself: no god mode needed.</summary>
-        public bool Scripted;
+        [Net.RulesOnly] public bool Scripted;
 
         public bool Done { get; private set; }
         public string Reason { get; private set; }

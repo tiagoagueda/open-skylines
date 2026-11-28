@@ -124,7 +124,7 @@ namespace OpenSkylines.Tests
                 ModPackage.Pack(PackageFolder(), output);
                 using ModPackage packed = ModPackage.Open(output);
                 Assert.That(packed.Id, Is.EqualTo(Airports));
-                Assert.That(ReadAssets(packed).Count, Is.EqualTo(13));
+                Assert.That(ReadAssets(packed).Count, Is.EqualTo(14), "the passenger heliport (#425) among them");
             }
             finally
             {

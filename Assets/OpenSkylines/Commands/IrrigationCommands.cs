@@ -23,7 +23,7 @@ namespace OpenSkylines.Commands
         public readonly int DamId;
         public readonly float2[] Canal;
         public readonly float ServeM;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>The scheme built, 0 until applied or when refused.</summary>
         public int Built { get; private set; }

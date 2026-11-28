@@ -517,7 +517,6 @@ namespace OpenSkylines.Simulation.Disasters
         public static bool Enabled = true;
 
         readonly Purse m_Purse = new Purse();
-        bool m_WaitingNoticed;
 
         protected override void OnCreate()
         {
@@ -582,13 +581,14 @@ namespace OpenSkylines.Simulation.Disasters
             }
 
             DisasterDamage.Sync(em, byKey);
-            if (waiting > 0 && !m_WaitingNoticed)
+            // Whether it was said is the city's damage state, saved with it (issue #535), not this system's.
+            if (waiting > 0 && !city.WaitingNoticed)
             {
                 NotificationFeed.Post(clock.CalendarMs, NotificationArea.Finance, Importance.Warning, Translations.T("Repairs on hold"),
                     Translations.T("The city cannot pay for the repairs after the disaster: the works wait until there is money for them."));
             }
 
-            m_WaitingNoticed = waiting > 0;
+            city.WaitingNoticed = waiting > 0;
         }
 
         static void Notify(long nowMs, CityDamage city, DamageDay d)

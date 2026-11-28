@@ -568,6 +568,60 @@ def dead_end(m):
     f.plate("sign_red", rect(-0.16, 0.12, 0.16, 0.22), 2)
 
 
+# ---------------------------------------------------------------- turning on red (#563)
+
+def small_plate_sign(m, w, h):
+    """A small plate on its own post at the signal's height, as the green arrow hangs beside the red light."""
+    bottom = CLEARANCE + 0.4          # level with the signal head's red lamp
+    cy = bottom + h / 2
+    mount(m, bottom + h)
+    clamps(m, cy - h * 0.3, cy + h * 0.3)
+    f = Face(m, cy)
+    f.back(rect(-w / 2, -h / 2, w / 2, h / 2))
+    return f
+
+
+def green_arrow(f):
+    f.plate("sign_black", rect(-0.17, -0.12, 0.17, 0.12), 1)
+    f.arrow("sign_green", -0.12, 0.0, 0.13, 0.0, 0.05, 0.09, 2)
+
+
+@sign("turn-on-red", "Turn on red allowed", "A green arrow on a black plate beside the signals: turning to the near side on red is allowed after stopping, giving way to everyone.")
+def turn_on_red(m):
+    green_arrow(small_plate_sign(m, 0.36, 0.26))
+
+
+traffic_side("right")
+
+
+@sign("turn-on-red-lh", "Turn on red allowed (left-hand traffic)", "A green arrow pointing left on a black plate beside the signals, where traffic drives on the left: turning left on red is allowed after stopping.")
+def turn_on_red_lh(m):
+    green_arrow(mirrored(small_plate_sign(m, 0.36, 0.26)))
+
+
+traffic_side("left")
+
+
+@sign("no-turn-on-red", "No turn on red", "A red light over a turning arrow, struck through in a red ring: no turning on red here, whatever the general rule.")
+def no_turn_on_red(m):
+    f = prohibition(m)
+    f.plate("sign_red", shift(circle(0.055), 0.0, 0.13), 3)
+    bent_arrow(f, "sign_black", 3, right=True)
+    f.plate("sign_red", bar(-0.17, -0.17, 0.17, 0.17, 0.05), 4)
+
+
+# ---------------------------------------------------------------- modal filters (#168, #564)
+
+@sign("bus-gate", "Bus gate", "A white bus on a blue disc: buses only beyond this point, the sign of a bus gate in a low-traffic neighbourhood.")
+def bus_gate(m):
+    f = mandatory(m)
+    f.plate("sign_white", rect(-0.2, -0.09, 0.2, 0.1), 2)
+    for x in (-0.15, -0.07, 0.01, 0.09):
+        f.plate("sign_blue", rect(x, 0.01, x + 0.06, 0.07), 3)
+    for x in (-0.12, 0.12):
+        f.plate("sign_white", shift(circle(0.04), x, -0.12), 2)
+
+
 # ---------------------------------------------------------------- writing
 
 def manifest():

@@ -57,7 +57,17 @@ network is replaced (after any road edit), it converts it with
   into) and its destination, and gets a new route;
 - agents whose lane or destination was removed, or that have no way left,
   are dropped and counted in `TrafficStats.EditRemovals`;
-- junction requests start over; freight follows its trucks across.
+- junction requests start over; freight follows its trucks across, and is
+  bound to the new traffic at once (`TrafficFreightCarrier.FollowTraffic`,
+  #540), so vans and lorries arriving in the next minutes still stand at the
+  kerb, use bays and keep delivery windows (before, that waited for the next
+  hourly dispatch);
+- level crossings with their barriers down and lanes barred at movable
+  bridges stay so, matched by their lanes' road keys, for the new traffic's
+  first step (#540): the bridges set theirs before the traffic steps and the
+  trains' service after it, so without this nobody would be held there for a
+  tick. A barrier nobody sets again in that step is lifted, so a crossing or
+  bridge the edit took away keeps none.
 
 `traffic demo` swaps the roads for a demo grid until `traffic clear`.
 `traffic trips` adds random trips on the roads until households make their
@@ -114,7 +124,13 @@ congestion to within about 6 %; the ends count it exactly), water on a lane
 or in a junction (the cells of the arcs it touches), or any junction's
 control or toll (`TrafficNetwork.ControlRevision`: every cell). A clique is a
 pure function of the costs at that moment, so the layer is a cache, never
-saved, and a loaded game routes as the running one did.
+saved, and a loaded game routes as the running one did. Snow and road wear
+(`TrafficNetwork.SetSnowLoss`, `SetWearLoss`) slow the vehicles on a lane but
+are not route costs (#446, checked 28 November 2026), so they need no
+refresh; `PathfinderHierarchyTests.ALongRunningLayerFindsTheRoutesAFreshOneFinds`
+holds the layer to that: a pathfinder that has routed through changing snow,
+wear, jams and water finds the very routes a fresh one does. Anything made a
+route cost later must mark the cells it touches stale in `Pathfinder.Refresh`.
 
 Measured in .NET (28 November 2026, a busy machine): on a 200 km region of
 country roads and 400 towns (100 000 nodes), a 40 km route settles 2 000
@@ -187,8 +203,26 @@ lane speeds) and carried across road edits by lane key, like the live one.
 Drives are cached per pair of (lane, 25 m stretch) and routed between the
 stretches' middles, so a cached time depends only on where the ends are and on
 saved state (expected congestion, water, snow, junction controls), never on
-which query came first; the cache empties when any of those changes (at most
-every 5 minutes for the congestion) or past 200 000 pairs. **Open:** whether a
+which query came first; the cache empties when any of those changes or past
+200 000 pairs. The drives are routed at the traffic's daily copy of the
+expected congestion (issue #550, `TrafficSim.DailyCommuteCongestion`): taken
+once a day of the movement clock (`TypicalCongestion.IsDailyDue`, after that
+tick's fold), saved with the traffic (section version 12) and carried across
+road edits, so the cache lasts a day instead of emptying at every fold, and a
+loaded game routes at the same copy. Before the first copy (a new game, an
+older save) the expected congestion itself is used. Rounding the expected
+congestion to steps of about 12 % was tried first: in a large city some lane
+still changes step at about 200 of a day's 288 folds and a thousand lanes a
+day change (`CoreBenchmarks.ExpectedCongestionInStepsOverDaysOfTraffic`,
+20 000 lanes), so the cache would still empty all day. A drive between roads not joined at all
+(no turn, lane change or road in common links their lanes: an island, a
+piece of road on its own) is no way without a search (issue #441); before,
+it searched every road reachable from the start. Many commutes to one place
+(`TrafficTravelTimes.CommuteSecondsTo`, the economy's `ICommutesTo`) are one
+search backwards from the place (`Pathfinder.ReachTo`, `Pathfinder.Reach.cs`:
+the same lane, turn, junction, lane-change, water and access costs as `Find`,
+without the route hierarchy, cut off at the commute's limit), read for every
+home between the same stretches' middles. **Open:** whether a
 job seeker has a car (the commute assumes the better of both); the time of day
 of the trip (one expectation for all hours); accessibility and land value
 still use the free-flow travel graphs (#117).
@@ -220,6 +254,12 @@ it is at least 7.5 m long (`AgentProfile.HeavyFromLength`), as before.
 - **Driving.** Their own size, acceleration and headway from the profile; the
   road class's `heavy_speed_limit` (`Lane.HeavySpeedLimit`); heavy for road
   wear (#154), air pollution and noise (#110) through `AgentProfile.IsHeavy`.
+- **Routing** (#563). Routes and estimates for lorries, buses and coaches
+  (the classes `Lorry` and `Bus`) cost each lane at its `heavy_speed_limit`,
+  as they drive it, so a lorry leaves a motorway whose heavy limit makes a
+  slower road quicker. The route layer keeps separate cells for heavy
+  vehicles (`LaneOverlay.Heavy`), so a car's search and a lorry's never
+  share one; reach searches for commutes (`Pathfinder.ReachTo`) follow it too.
 - **Saved.** The class is saved with each profile (`traffic.agents` version 9);
   older saves tell lorries by length.
 
@@ -367,7 +407,15 @@ in heavy rain, 2 on snow). Cars, buses and bikes take the lower free speed
 (both detailed and coarse, so free runs take longer too) and multiply their
 IDM time headway by the headway factor. People on foot take half the speed
 loss and no headway change. Trams and trains run as on a dry day (on rails,
-signalled). Route estimates and the pathfinder use dry-road speeds (slowed only by measured congestion, see Routes). The
+signalled). Route estimates know the weather too (#563): the traffic passes its
+speed factor to its pathfinder (`Pathfinder.WeatherSpeedFactor`), and every
+route's seconds and `SecondsAhead` are divided by the mode's share of it
+(`WeatherShareOf`: all for road vehicles, half the loss on foot, none on
+rails). The factor is the same everywhere, so it changes how long a way
+takes but never which way is quickest, and the route layer's cells need no
+refresh. Snow lying on single roads and road wear are not in route costs
+(see the hierarchical layer); the commute pathfinder (`TrafficTravelTimes`)
+keeps dry-road times, as commuters plan for a usual day. The
 factors carry over a rebuild after a road edit; with no weather yet the roads
 are dry.
 
@@ -402,6 +450,30 @@ reach the simulation directly. Instead:
 New games still start with everything detailed; switching to the camera
 (`traffic detail camera`) is a console choice until there is a setting or a
 size threshold for it (**open**).
+
+### Queues (#553, #554, 28 November 2026)
+
+Every lane and turn keeps its vehicles in a queue, front first
+(`TrafficSim.Queues.cs`). Each vehicle also knows its place in its queue
+(`TrafficAgent.QueueIndex`), so finding the vehicle ahead (car following,
+keeping clear, lane changes) is a lookup, not a search of a queue that may
+hold 150 cars on a motorway. Every change to a queue goes through
+`QueueInsert`, `QueueRemoveAt` and `QueueSet`; places count from a base per
+queue that moves when the front leaves or a vehicle joins at the front, so
+those, the commonest changes, renumber nobody, and a change in the middle
+renumbers those behind. A place is checked against the queue before it is
+used and searched for when stale (after a load the queues are numbered
+again), so the answer is always the queue's own and runs stay deterministic.
+
+A vehicle moved by events is as far along as the one ahead lets it be, so
+`CurrentDistance` walks its queue from the front. The simulation keeps doing
+that, exactly; drawing, sounds and the camera targets ask instead for
+`DrawDistance` / `GetDrawPose`, which work out a whole queue in one pass and
+keep it until the traffic steps or a queue changes. The traffic presenter
+also skips vehicles on lanes and turns outside the camera's view (their
+outline grown by 30 m; trains, whose cars reach far behind the front, are
+always drawn), and the vehicle sounds place only vehicles on lanes within
+hearing (`TrafficSim.MayBeNear`).
 
 ## Junctions
 
@@ -469,7 +541,16 @@ room. Requests are served in the order they were made, then by agent id.
   allowing it (`Intersection.TurnOnRedSign`, set with
   `TrafficNetwork.SetTurnOnRedSign`; Portugal's flashing amber arrow), and
   `never` nowhere. A "no turn on red" sign forbids it under
-  `kerb_side_after_stop`. Trams and trains never turn on red.
+  `kerb_side_after_stop`. Trams and trains never turn on red. The player puts
+  signs per approach (#563): the junction panel's arm row at a signalled
+  junction (as the rules say, allowed, forbidden) sends `SetJunctionArmCommand`
+  with `ArmSettings.TurnOnRed`, saved in `core.junctions` version 7 and gated
+  like the other arm settings; the adapter puts it on the approach's lanes
+  (`Lane.TurnOnRedSign`), which goes before the junction's own sign. The
+  sign is drawn (`JunctionFurniturePresenter`) 3 m back on the kerb the
+  traffic comes up on, facing it: `core.europe-signs/turn-on-red` (a green
+  arrow on a black plate; `turn-on-red-lh` where traffic keeps left) where it
+  is allowed, `no-turn-on-red` where it is forbidden.
 - **Stop signs**: listed lanes stop for a second at the line, then give way
   to lanes without a sign; all-way stop when every lane has one. Lanes
   without a sign still give way at zebras (see Crossings).
@@ -559,13 +640,82 @@ queue) is not modelled yet: it waits in the queue like anyone, though
 pre-emption clears the queue ahead of it at signals. Nor do emergency
 vehicles drive faster than their own top speed or the lane's limit.
 
+### Transit priority (#430, 28 November 2026)
+
+Trams have priority over all other road traffic, and buses on bus lanes
+(BRT, #421) over general traffic but not over trams. The rules are
+`Core/Traffic/TransitPriority.cs` (pure, tested in .NET); the traffic applies
+them in `TrafficSim.TransitPriority.cs`. Emergency vehicles go before both.
+
+- **Signals** (`traffic.transit_signal_priority`, default true). At the start
+  of each tick, after the emergency vehicles, every tram, and every bus or
+  trolleybus on a `LaneKind.Bus` lane, crossing a signalled junction or
+  within 8 s (at its speed, at least 60 m) of its line calls for the stage
+  that lets its movement go; at each junction the call of the highest level
+  (tram, then bus), then the lowest id, is the one answered. When that
+  stage shows green but would turn before the vehicle gets there, the green
+  is held for it (an extension). When another stage shows green and has had
+  its shortest green (`SignalStage.MinGreen`), that green ends early: its
+  amber and all-red, then the transit stage (an early green), called no
+  sooner than the clearance plus 8 s before the vehicle reaches the line.
+  Either way the green is held while the vehicle calls, plus 1 s, at most
+  20 s, and the junction then runs its plan for 20 s before it answers
+  transit again, so general traffic keeps most of its time and a line of
+  trams cannot hold a junction. It is the pre-emption state machine with
+  these limits (`SignalPreemption` with a cooldown after every release);
+  the plan (fixed time, actuated or adaptive) keeps running underneath, and
+  an emergency pre-emption overrides it. The junctions served are saved with
+  the pre-emptions (`traffic.preemption` version 2, docs/SAVES.md).
+- **No signals** (`traffic.tram_priority`, default true). At stop and give-way
+  signs, roundabouts and uncontrolled junctions a tram has right of way: it
+  gives way only to trams (and to people on foot who go first), stops at no
+  stop sign, and road vehicles give way to a tram waiting to take a turn
+  that crosses or merges with theirs, or about to reach the junction on
+  track within the critical gap. Requests at a junction are looked at trams
+  first (after emergency vehicles).
+- **Shared lanes.** Trams run on their own `LaneKind.Tram` lanes (track in the
+  street has its own queue), so cars on the same street never hold them up
+  between junctions. Buses in mixed traffic get **queue jumps** where the
+  junction has them (below): a bus stopped in the queue at a red light,
+  within 60 m of the line (`TransitPriority.QueueJumpMetres`), in the lane of
+  its turn, behind vehicles that are all stopped (none let through, standing
+  at the kerb or on an emergency), goes to the front, as by a short bus lane
+  and a pre-signal; the front vehicle gives up its request and those passed
+  move back by the bus's length (vehicles moved by events follow their queue
+  on their own). Jumps run at the start of each tick, in id order
+  (`TrafficSim.QueueJumps` counts them).
+- **Per junction** (the junction panel, `JunctionSettings.TransitPriority`,
+  sent by `SetJunctionCommand` like the other junction settings and saved in
+  `core.junctions` version 7): *as the rules say* (the default: the two
+  ruleset keys), *none*, *trams* (signal priority and right of way for trams,
+  whatever the ruleset), or *trams and buses* (also buses on bus lanes at the
+  signals, and queue jumps for buses in mixed traffic). It reaches the traffic
+  as `Intersection.TransitPriority` (not a route cost).
+- **Delays** (`TrafficSim.Delays`, `Core/Traffic/TransitPriority.cs`
+  `JunctionDelays`): per junction, how many trams, buses and other vehicles
+  were let through and their mean wait from asking for their turn. The
+  junction panel shows them under the setting; `Delays.All` gives the
+  city-wide figures for line panels and statistics. Statistics only: the
+  traffic never reads them, and they start again with the traffic (a road
+  edit, a load).
+- **The modes are a table**, `TransitPriority.Modes`: per mode its level on
+  its own lane and in mixed traffic, whether it has right of way without
+  signals and whether it jumps queues. When transit modes become data (#434,
+  M12) each row moves into its mode's definition; the traffic already looks
+  modes up there by name.
+
+Both ruleset rules are read every tick, like `emergency_signal_preemption`, so
+changing them does not rebuild the traffic. **Open:** levels beyond the four
+settings (say, buses before trams at one junction); showing the delays in
+the line panels and the statistics window (the API is there); queue jumps
+drawn as built lanes and pre-signals.
+
 **Open:** ruleset hooks for actuated and adaptive signals (detector
 distance, extension, saturation flow are constants), coordinating adaptive
 junctions with each other (offsets are ignored once a junction is actuated
 or adaptive), keeping their running state across a road edit, showing the
-live splits in the junction panel; pulling aside for emergency vehicles; placing turn-on-red signs from
-the junction editor (the traffic network has them, the road data doesn't
-yet).
+live splits in the junction panel; pulling aside for emergency vehicles; drawing
+the turn-on-red signs the player placed (#563 places them; no sign model is drawn yet).
 
 ## Collisions (28 November 2026)
 
@@ -864,7 +1014,12 @@ in `OutsideFlowsTests`), `Simulation/Traffic/TrafficSim.Outside.cs` and
   lane is full), or, if the trip ends outside, it arrives there. Coming back
   is the same trip: its start time stays and it is not counted as a new
   spawn. Trams and trains stay agents everywhere (signals and their services
-  follow them block by block). Vehicles already on an outside lane when the
+  follow them block by block), and so does an emergency vehicle while the
+  services say it is on an emergency run (`TrafficSim.IsEmergency`, #579):
+  on a neighbour's land it keeps its signal pre-emption and others give way to
+  it, as at home (dispatch never filtered by municipality). Skidding on ash or
+  ice as accidents is not modelled yet (#580: there is no traffic accident to
+  raise). Vehicles already on an outside lane when the
   territory changes go on as agents until their next lane.
 - **Summed flows.** Each outside lane counts the vehicles that entered it in
   twelve five-minute buckets (the last hour, rolling), plus a background flow.

@@ -15,8 +15,11 @@ namespace OpenSkylines.Commands
     /// same. A refusal (outside the rules, no money) is posted to the
     /// timeline and kept in <see cref="Error"/>.
     /// </summary>
-    public abstract class EconomyCommand : ISimCommand
+    public abstract class EconomyCommand : ISimCommand, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         /// <summary>Why the command was refused, translated, or null when it was carried out (or proposed).</summary>
         public string Error { get; private set; }
 
@@ -55,7 +58,7 @@ namespace OpenSkylines.Commands
         public readonly long AmountCents;
 
         /// <summary>Already approved (by politics), or made in the scenario editor: apply without asking.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         public SetFeeCommand(string feeId, long amountCents) : this(feeId, amountCents, GameSession.IsScenarioEditor)
         {
@@ -126,7 +129,7 @@ namespace OpenSkylines.Commands
         public readonly int Years;
 
         /// <summary>Already approved (by politics), or made in the scenario editor: borrow without asking.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         public TakeLoanCommand(long amountCents, int years) : this(amountCents, years, GameSession.IsScenarioEditor)
         {
@@ -314,7 +317,7 @@ namespace OpenSkylines.Commands
         public readonly int[] SharesBp;
 
         /// <summary>Already approved (by politics), or made in the scenario editor: apply without asking.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         public SetBudgetSharesCommand(int[] sharesBp) : this(sharesBp, GameSession.IsScenarioEditor)
         {
@@ -372,7 +375,7 @@ namespace OpenSkylines.Commands
         static SetBudgetSharesCommand ReadPayload(BinaryReader i)
         {
             bool has = i.ReadBoolean();
-            var shares = new int[i.ReadInt32()];
+            var shares = new int[global::OpenSkylines.Core.Saving.BoundedRead.Count(i, 4, what: "the budget shares")];
             for (int k = 0; k < shares.Length; k++) shares[k] = i.ReadInt32();
             return new SetBudgetSharesCommand(has ? shares : null, i.ReadBoolean());
         }

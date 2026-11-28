@@ -194,6 +194,7 @@ namespace OpenSkylines.Tests
                     CommandQueue.Enqueue(new SetJunctionCommand(float3.zero, new OpenSkylines.Core.Roads.Lanes.JunctionSettings
                     {
                         Override = true, Control = OpenSkylines.Core.Roads.Lanes.IntersectionControl.Signal, GreenMs = 20_000, OffsetMs = -1,
+                        TransitPriority = OpenSkylines.Core.Traffic.TransitPrioritySetting.TramsAndBuses, // #430: saved with the junction
                     }));
                     CommandQueue.Enqueue(new SetJunctionArmCommand(float3.zero, new float3(0, 0, -100),
                         new OpenSkylines.Core.Roads.Lanes.ArmSettings { Crossing = OpenSkylines.Core.Roads.Lanes.CrossingRule.Marked }));

@@ -18,7 +18,7 @@ namespace OpenSkylines.Commands
     /// </summary>
     public abstract class GovernanceCommand : ISimCommand, IIssuedCommand, IProposalPayload
     {
-        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
         /// <summary>Politics already approved it.</summary>
         public bool Approved { get; protected set; }
@@ -28,7 +28,8 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager em, ulong tick)
         {
-            GovernanceState state = GovernanceSession.Current;
+            // The issuer's own municipality's government (issue #442): Current in single player.
+            GovernanceState state = GovernanceSession.GovernmentOf(Issuer);
             if (state == null)
             {
                 return;
@@ -38,6 +39,7 @@ namespace OpenSkylines.Commands
             long now = q.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
             state.NowMs = now;
             GovernanceResult result = Act(state, Approved);
+            // A neighbour's office goes to its own assembly: its politics is the running one while its players' commands apply (issue #442).
             if (result.Outcome == GovernanceOutcome.NeedsVote)
             {
                 result = PutToVote(state, result.DecisionKind);
@@ -107,7 +109,7 @@ namespace OpenSkylines.Commands
 
         protected static string[] ReadStrings(BinaryReader i)
         {
-            var values = new string[i.ReadInt32()];
+            var values = new string[global::OpenSkylines.Core.Saving.BoundedRead.Count(i, 1, what: "a list of names")];
             for (int k = 0; k < values.Length; k++) values[k] = i.ReadString();
             return values;
         }
@@ -277,7 +279,7 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager em, ulong tick)
         {
-            GovernanceState state = GovernanceSession.Current;
+            GovernanceState state = GovernanceSession.GovernmentOf(Player);   // the player's municipality's (issue #442)
             OfficeDefinition o = state?.Definition.Office(Office);
             if (o == null || o.Filling == OfficeFilling.ExOfficio)
             {
@@ -301,14 +303,14 @@ namespace OpenSkylines.Commands
     /// </summary>
     public abstract class TeamPoliticsCommand : ISimCommand, IIssuedCommand
     {
-        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
         /// <summary>Why it was refused (English), or null.</summary>
         public string Error { get; private set; }
 
         public void Apply(EntityManager em, ulong tick)
         {
-            GovernanceState state = GovernanceSession.Current;
+            GovernanceState state = GovernanceSession.GovernmentOf(Issuer);   // the issuer's municipality's (issue #442)
             if (state == null)
             {
                 return;

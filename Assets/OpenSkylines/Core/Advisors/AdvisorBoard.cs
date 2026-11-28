@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
@@ -259,8 +260,9 @@ namespace OpenSkylines.Core.Advisors
     /// gets worse (a higher severity) or its cool-down passes; advice that
     /// clears is forgotten, so it is posted again if the problem returns. A
     /// muted area is not looked at. Output only: nothing in the simulation
-    /// reads it, and its memory is not saved (after a load, standing advice
-    /// is given once more).
+    /// reads it. Its memory is saved with the game (<see cref="Write"/>,
+    /// issue #447), so a loaded game does not repeat what it already said;
+    /// it is one machine's own, left out of the multiplayer hash.
     /// </summary>
     public sealed class AdvisorBoard
     {
@@ -339,12 +341,62 @@ namespace OpenSkylines.Core.Advisors
         /// <summary>Whether a run at this time would look at anything: a new calendar day.</summary>
         public bool IsDue(long calendarMs) => GameCalendar.DayNumber(calendarMs) != m_LastDay;
 
-        /// <summary>Forgets everything (a new game or a load).</summary>
+        /// <summary>Forgets everything (a new game, or a load of a save without the board's memory).</summary>
         public void Reset()
         {
             m_Memory.Clear();
             m_LastDay = m_LastMonth = long.MinValue;
         }
+
+        /// <summary>The most remembered checks a saved memory may hold (#444: saves are read as hostile).</summary>
+        public const int MaxRemembered = 4096;
+
+        /// <summary>
+        /// Writes what the board remembers (#447): the day and month it last
+        /// ran, and each check's last posted severity and time, by check id in
+        /// ordinal order, so the same memory always writes the same bytes.
+        /// </summary>
+        public void Write(BinaryWriter w)
+        {
+            w.Write(m_LastDay);
+            w.Write(m_LastMonth);
+            var ids = new List<string>(m_Memory.Keys);
+            ids.Sort(StringComparer.Ordinal);
+            w.Write(ids.Count);
+            foreach (string id in ids)
+            {
+                Memory m = m_Memory[id];
+                w.Write(id);
+                w.Write(m.Severity);
+                w.Write(m.PostedMs);
+            }
+        }
+
+        /// <summary>Replaces the memory with what <see cref="Write"/> wrote, so a loaded game does not post again what it already said.</summary>
+        public void Read(BinaryReader r)
+        {
+            Reset();
+            long lastDay = r.ReadInt64();
+            long lastMonth = r.ReadInt64();
+            int count = r.ReadInt32();
+            // At least a one-byte id, the severity and the time each.
+            if (count < 0 || count > MaxRemembered || (r.BaseStream.CanSeek && (long)count * 13 > r.BaseStream.Length - r.BaseStream.Position))
+            {
+                throw new InvalidDataException($"The save is damaged (the advisors remember {count} things).");
+            }
+
+            for (int k = 0; k < count; k++)
+            {
+                string id = r.ReadString();
+                m_Memory[id] = new Memory { Severity = r.ReadInt32(), PostedMs = r.ReadInt64() };
+            }
+
+            m_LastDay = lastDay;
+            m_LastMonth = lastMonth;
+        }
+
+        /// <summary>The severity the board last posted or saw for a check, 0 when it remembers nothing of it (tests, the docs' examples).</summary>
+        public int Remembered(string checkId) => m_Memory.TryGetValue(checkId, out Memory m) ? m.Severity : 0;
 
         /// <summary>
         /// Runs the checks due at <see cref="AdvisorReadings.CalendarMs"/> (daily

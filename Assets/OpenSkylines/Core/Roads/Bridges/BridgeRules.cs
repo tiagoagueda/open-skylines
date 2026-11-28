@@ -151,6 +151,40 @@ namespace OpenSkylines.Core.Roads.Bridges
         /// <summary>Sag of a suspension bridge's main cable below its tower tops.</summary>
         public float CableSag(float span) => span * 0.1f;
 
+        /// <summary>Half the length of deck a tower stands over at each end of its span, metres (for <see cref="SuperstructureAt"/>).</summary>
+        public const float TowerReach = 15f;
+
+        /// <summary>
+        /// How far a span's structure rises over its deck at a point
+        /// <paramref name="along"/> metres from the span's start, metres
+        /// (issue #573, for height limits): the towers of a cable-stayed,
+        /// suspension or lift span near its ends, the stays falling to the
+        /// deck mid-span, a suspension bridge's main cable, a tied arch's
+        /// crown; 0 for spans with nothing over the deck.
+        /// </summary>
+        public float SuperstructureAt(in BridgeSpan span, float along)
+        {
+            float length = span.Length;
+            if (length <= 0f) return 0f;
+            float u = Math.Max(0f, Math.Min(1f, along / length));
+            bool atTower = along <= TowerReach || along >= length - TowerReach;
+            float tower = TowerHeight(span.Type, length);
+            switch (span.Type)
+            {
+                case BridgeType.Arch:
+                    return span.Above ? ArchRise(length) * 4f * u * (1f - u) : 0f;
+                case BridgeType.CableStayed:
+                    return atTower ? tower : tower * Math.Abs(2f * u - 1f);
+                case BridgeType.Suspension:
+                    float w = 2f * u - 1f;
+                    return atTower ? tower : Math.Max(0f, tower - CableSag(length) * (1f - w * w));
+                case BridgeType.VerticalLift:
+                    return atTower ? tower : 0f;
+                default:
+                    return 0f;
+            }
+        }
+
         /// <summary>
         /// Headroom over still water under a movable span when open (#39):
         /// unlimited (+infinity) for a bascule or a swing, the closed headroom

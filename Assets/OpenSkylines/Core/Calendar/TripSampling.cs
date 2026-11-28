@@ -35,6 +35,21 @@ namespace OpenSkylines.Core.Calendar
         public static int WeightOf(int weight, int fallback) => weight > 0 ? weight : Math.Max(1, fallback);
 
         /// <summary>
+        /// Set in the trip id of the part of a sampled trip split off to go another way
+        /// (issue #541: more people than shared bikes, the rest choosing again). Its outcome
+        /// counts in the statistics by its weight, but the person's agent-level effects (the
+        /// household's commute) come from the trip it was split from only. Day numbers keep
+        /// well below this bit; bit 63 tags riders from beyond the map.
+        /// </summary>
+        public const ulong SplitBit = 1UL << 62;
+
+        /// <summary>The trip id of a part split off <paramref name="tripId"/> (<see cref="SplitBit"/>).</summary>
+        public static ulong SplitOff(ulong tripId) => tripId | SplitBit;
+
+        /// <summary>Whether a trip is a part split off another (<see cref="SplitBit"/>).</summary>
+        public static bool IsSplitOff(ulong tripId) => (tripId & SplitBit) != 0;
+
+        /// <summary>
         /// Adds one finished trip to a day's weighted counters: it counts as
         /// <paramref name="weight"/> trips of <paramref name="travelSeconds"/> each.
         /// </summary>

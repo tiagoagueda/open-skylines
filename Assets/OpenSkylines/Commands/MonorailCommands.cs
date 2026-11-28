@@ -28,7 +28,7 @@ namespace OpenSkylines.Commands
         /// <summary>Trains to buy for it; 0 for the default for its length.</summary>
         public readonly int Trains;
 
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public Entity Line { get; private set; }
         public int Number { get; private set; }
@@ -111,7 +111,7 @@ namespace OpenSkylines.Commands
     {
         public readonly int Number;
         public readonly int Trains;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>The trains the line has now (0: no such line).</summary>
         public int Result { get; private set; }

@@ -62,6 +62,20 @@ namespace OpenSkylines.Simulation.Disasters
         static readonly HashSet<long> s_ShutAirports = new HashSet<long>();
         static TerrainMap s_Map;
 
+        // The speed the ash lying on each road takes (issue #580), worked out from the saved ash layer: each hour stepped, and after a load.
+        static readonly Dictionary<Entity, short> s_AshRoads = new Dictionary<Entity, short>();
+        static bool s_AshRoadsDirty = true;
+
+        /// <summary>Changes whenever the ash on the roads does (the traffic puts it on the lanes); not saved.</summary>
+        public static uint AshRoadsRevision { get; private set; } = 1;
+
+        /// <summary>The speed the ash on a road takes from its users, thousandths (0 when clear, <see cref="VolcanicAsh.RoadSpeedLossPermille"/>).</summary>
+        public static int AshSpeedLossPermilleOf(Entity segment) =>
+            s_AshRoads.Count > 0 && segment != Entity.Null && s_AshRoads.TryGetValue(segment, out short loss) ? loss : 0;
+
+        /// <summary>The share of its water a surface intake at a point can still treat with the ash lying there, thousandths (<see cref="VolcanicAsh.IntakeOutputPermille"/>).</summary>
+        public static int IntakeOutputPermilleAt(float x, float z) => VolcanicAsh.IntakeOutputPermille(AshAt(x, z));
+
         /// <summary>The calendar hour last stepped, long.MinValue before the first.</summary>
         public static long LastHour { get; set; } = long.MinValue;
 
@@ -126,6 +140,18 @@ namespace OpenSkylines.Simulation.Disasters
             if (map == null || scheduler == null) return;
 
             long now = clock.CalendarMs;
+            if (s_RecheckAirports)
+            {
+                // A version 1 save: the airports shut as the hour last stepped left them, without a second notice (issue #536).
+                s_RecheckAirports = false;
+                bool erupting = false;
+                foreach (Disaster _ in Active()) erupting = true;
+                UpdateAirports(map, now, erupting, notify: false);
+            }
+
+            // A game just loaded (or a new map): the ash on the roads from the saved layer, as the hour last stepped left it.
+            if (s_AshRoadsDirty) UpdateAshRoads(em, map.NumberLayers.Get(VolcanicAsh.LayerName));
+
             long hour = FloorDiv(now, GameCalendar.MsPerHour);
             if (LastHour == long.MinValue || hour < LastHour)
             {
@@ -146,7 +172,20 @@ namespace OpenSkylines.Simulation.Disasters
                 float keep = rain ? VolcanicAsh.KeepPerRainyHour : VolcanicAsh.KeepPerHour;
                 float k = 1f;
                 for (int h = 0; h < hours; h++) k *= keep;
+
+                // What goes weathers into the soil: the crops feel it later (issue #580).
+                SoilFertility.WeatherAsh(deposit, SoilFertility.AshBoost(map.NumberLayers), 1f - k);
                 deposit.Decay(k);
+            }
+
+            // The ash's boost to the soil fades over decades, a day at a time.
+            long daysCrossed = FloorDiv(hour, 24) - FloorDiv(hour - hours, 24);
+            NumberLayer boost = SoilFertility.ExistingAshBoost(map.NumberLayers);
+            if (daysCrossed > 0 && boost != null && !boost.IsEmpty)
+            {
+                float keepBoost = 1f;
+                for (long day = 0; day < Math.Min(daysCrossed, 366L); day++) keepBoost *= SoilFertility.AshBoostDailyKeep;
+                boost.Decay(keepBoost);
             }
 
             bool any = false;
@@ -166,6 +205,83 @@ namespace OpenSkylines.Simulation.Disasters
             }
 
             UpdateAirports(map, now, any);
+
+            // What the ash lying on the ground does this hour (issue #580): the roads slowed, the crops spoilt.
+            deposit = map.NumberLayers.Get(VolcanicAsh.LayerName);
+            UpdateAshRoads(em, deposit);
+            SpoilCrops(deposit, hours);
+        }
+
+        // ------------------------------------------------------------------ ash on the ground (issue #580)
+
+        /// <summary>
+        /// The ash on the roads worked out now if a load (or a new map) left it to do: the traffic asks
+        /// before it reads <see cref="AshSpeedLossPermilleOf"/> (it steps before the eruptions in a
+        /// tick), so a game restored from a snapshot slows its lanes from its first tick on as the
+        /// running game did (#580, SnapshotDeterminismTests).
+        /// </summary>
+        public static void RefreshAshRoads(EntityManager em)
+        {
+            if (!s_AshRoadsDirty)
+            {
+                return;
+            }
+
+            TerrainMap map = MapSession.HasMap ? MapSession.Current : null;
+            if (map == null || map != s_Map)
+            {
+                return; // another map: the eruptions' own step starts afresh first
+            }
+
+            UpdateAshRoads(em, map.NumberLayers.Get(VolcanicAsh.LayerName));
+        }
+
+        /// <summary>The speed the ash takes on every road, from the ash at its middle; the revision moves when any changed.</summary>
+        static void UpdateAshRoads(EntityManager em, NumberLayer deposit)
+        {
+            s_AshRoadsDirty = false;
+            bool none = deposit == null || deposit.IsEmpty;
+            if (none && s_AshRoads.Count == 0) return;
+            var next = new Dictionary<Entity, short>();
+            if (!none)
+            {
+                using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<Core.Roads.RoadSegment>());
+                using Unity.Collections.NativeArray<Entity> entities = q.ToEntityArray(Unity.Collections.Allocator.Temp);
+                using Unity.Collections.NativeArray<Core.Roads.RoadSegment> segments = q.ToComponentDataArray<Core.Roads.RoadSegment>(Unity.Collections.Allocator.Temp);
+                for (int i = 0; i < entities.Length; i++)
+                {
+                    float3 mid = segments[i].Curve.Position(0.5f);
+                    int loss = VolcanicAsh.RoadSpeedLossPermille(deposit.Sample(mid.x, mid.z));
+                    if (loss > 0) next[entities[i]] = (short)loss;
+                }
+            }
+
+            bool changed = next.Count != s_AshRoads.Count;
+            if (!changed)
+            {
+                foreach (KeyValuePair<Entity, short> p in next)
+                {
+                    if (!s_AshRoads.TryGetValue(p.Key, out short was) || was != p.Value)
+                    {
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!changed) return;
+            s_AshRoads.Clear();
+            foreach (KeyValuePair<Entity, short> p in next) s_AshRoads[p.Key] = p.Value;
+            AshRoadsRevision++;
+        }
+
+        /// <summary>The crops under the ash lose condition for each hour it lies on them (<see cref="VolcanicAsh.CropLossPermillePerHour"/>).</summary>
+        static void SpoilCrops(NumberLayer deposit, int hours)
+        {
+            if (deposit == null || deposit.IsEmpty || hours <= 0) return;
+            Core.Farming.FarmFields fields = Zoning.FarmingSession.Current;
+            if (fields == null || fields.Count == 0) return;
+            fields.Spoil(f => (int)Math.Min(1000L, (long)VolcanicAsh.CropLossPermillePerHour(deposit.Sample(f.X, f.Z)) * hours));
         }
 
         static void StepEruption(EntityManager em, DisasterScheduler scheduler, TerrainMap map, Disaster d, VolcanoEruption e, long now, int hours, in AirWeather weather)
@@ -297,6 +413,32 @@ namespace OpenSkylines.Simulation.Disasters
             e.BuildingsBuried += hit;
             e.UnreportedBuried += hit;
             if (!summary.Toll.IsZero) scheduler.Report(d, summary.Toll, now);
+            BlockRoads(em, lava, buried);
+        }
+
+        /// <summary>
+        /// Roads the lava buried (at their middle) are closed until it has set
+        /// and cooled enough to be built over (<see cref="VolcanicAsh.LavaRoadClosedDays"/>,
+        /// issue #580), whatever the damage model's repair says; in
+        /// persistent-id order.
+        /// </summary>
+        static void BlockRoads(EntityManager em, LavaField lava, HashSet<int> buried)
+        {
+            var hit = new List<(ulong id, Entity e)>();
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<Core.Roads.RoadSegment>(), ComponentType.ReadOnly<PersistentId>()))
+            {
+                using Unity.Collections.NativeArray<Entity> entities = q.ToEntityArray(Unity.Collections.Allocator.Temp);
+                using Unity.Collections.NativeArray<Core.Roads.RoadSegment> segments = q.ToComponentDataArray<Core.Roads.RoadSegment>(Unity.Collections.Allocator.Temp);
+                using Unity.Collections.NativeArray<PersistentId> ids = q.ToComponentDataArray<PersistentId>(Unity.Collections.Allocator.Temp);
+                for (int k = 0; k < entities.Length; k++)
+                {
+                    float3 mid = segments[k].Curve.Position(0.5f);
+                    if (lava.CellOf(mid.x, mid.z, out int i, out int j) && buried.Contains(j * LavaField.Size + i)) hit.Add((ids[k].Value, entities[k]));
+                }
+            }
+
+            hit.Sort((a, b) => a.id.CompareTo(b.id));
+            foreach ((ulong id, Entity seg) in hit) RoadBlocks.Block(em, seg, VolcanicAsh.LavaRoadClosedDays);
         }
 
         /// <summary>Set lava thick enough becomes volcanic ground (the geology layer's overrides).</summary>
@@ -346,7 +488,7 @@ namespace OpenSkylines.Simulation.Disasters
         }
 
         /// <summary>Shuts the airports ash reaches, opens those it has left; a notice when that changes.</summary>
-        static void UpdateAirports(TerrainMap map, long now, bool anyEruption)
+        static void UpdateAirports(TerrainMap map, long now, bool anyEruption, bool notify = true)
         {
             int before = s_ShutAirports.Count;
             s_ShutAirports.Clear();
@@ -373,6 +515,7 @@ namespace OpenSkylines.Simulation.Disasters
             }
 
             int after = s_ShutAirports.Count;
+            if (!notify) return;
             if (before == 0 && after > 0)
             {
                 NotificationFeed.Post(now, NotificationArea.Environment, Importance.Warning, Translations.T("Airports shut by ash"),
@@ -438,13 +581,40 @@ namespace OpenSkylines.Simulation.Disasters
 
         // ------------------------------------------------------------------ saving
 
-        public static void Write(System.IO.BinaryWriter w) => w.Write(LastHour);
+        /// <summary>The save layout (<see cref="VolcanoSaveSection"/>): 2 adds the airports shut by ash (issue #536).</summary>
+        public const int SaveVersion = 2;
 
-        public static void Read(System.IO.BinaryReader r)
+        /// <summary>Most airports a save may name as shut.</summary>
+        const int MaxSavedAirports = 65_536;
+
+        /// <summary>Set by reading a version 1 save, which did not say which airports were shut: the next step works them out again, posting nothing.</summary>
+        static bool s_RecheckAirports;
+
+        /// <summary>The last hour stepped, then (version 2) the airports shut by ash, by id in id order.</summary>
+        public static void Write(System.IO.BinaryWriter w)
+        {
+            w.Write(LastHour);
+            var shut = new List<long>(s_ShutAirports);
+            shut.Sort();
+            w.Write(shut.Count);
+            foreach (long id in shut) w.Write(id);
+        }
+
+        public static void Read(System.IO.BinaryReader r, int version = SaveVersion)
         {
             Reset();
             s_Map = MapSession.HasMap ? MapSession.Current : null;
             LastHour = r.ReadInt64();
+            if (version < 2)
+            {
+                // Which airports were shut was not saved: work it out at the next step, as the game would have kept them.
+                s_RecheckAirports = true;
+                return;
+            }
+
+            int count = r.ReadInt32();
+            if (count < 0 || count > MaxSavedAirports) throw new System.IO.InvalidDataException("The airports shut by volcanic ash are damaged.");
+            for (int i = 0; i < count; i++) s_ShutAirports.Add(r.ReadInt64());
         }
 
         /// <summary>Not yet stepped, no airport shut (a new game, a save without the section, tests).</summary>
@@ -452,7 +622,11 @@ namespace OpenSkylines.Simulation.Disasters
         {
             LastHour = long.MinValue;
             s_ShutAirports.Clear();
+            s_RecheckAirports = false;
             s_Map = null;
+            s_AshRoads.Clear();
+            s_AshRoadsDirty = true;
+            AshRoadsRevision++;
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -494,23 +668,25 @@ namespace OpenSkylines.Simulation.Disasters
 
     /// <summary>
     /// The volcanoes' hour (<c>disasters.volcano</c>, issue #354): the last
-    /// calendar hour the eruptions were stepped. The eruptions themselves are
+    /// calendar hour the eruptions were stepped and (version 2, issue #536)
+    /// the airports shut by ash. The eruptions themselves are
     /// saved with the disasters (<see cref="DisasterSaveSection"/>), the ash
     /// with the map's number layers, the lava in the terrain. A save without
-    /// it starts counting at the next hour.
+    /// it starts counting at the next hour; a version 1 save works out the
+    /// airports shut at its first step, posting nothing.
     /// </summary>
     [SaveSection]
     public sealed class VolcanoSaveSection : SaveSection
     {
         public override string Id => "disasters.volcano";
-        public override int Version => 1;
+        public override int Version => VolcanoSession.SaveVersion;
 
         /// <summary>After the disasters (600).</summary>
         public override int Order => 601;
 
         public override void Write(SaveWriter w) => VolcanoSession.Write(w.Out);
 
-        public override void Read(SaveReader r) => VolcanoSession.Read(r.In);
+        public override void Read(SaveReader r) => VolcanoSession.Read(r.In, r.Version);
 
         public override void ReadMissing(SaveReader r) => VolcanoSession.Reset();
     }

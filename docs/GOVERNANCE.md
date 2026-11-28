@@ -136,12 +136,12 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 
 | Permission | Lets the holder | Commands and tools |
 | --- | --- | --- |
-| `roads.build` | Build roads and change their cross-section; close a road tunnel for works (issue #235) (the municipality's roads) | `BuildRoadCommand`, `BuildRoadGridCommand`, `SetCrossSectionCommand`, `BuildRoundaboutCommand`, `CloseTunnelForWorksCommand`; road tools and presets, `tunnel close` |
+| `roads.build` | Build roads and change their cross-section; close a road tunnel for works (issue #235); name streets (issue #566) (the municipality's roads) | `BuildRoadCommand`, `BuildRoadGridCommand`, `SetCrossSectionCommand`, `RenameStreetCommand`, `BuildRoundaboutCommand`, `CloseTunnelForWorksCommand`; road tools and presets, `tunnel close` |
 | `roads.traffic` | Set junctions: lights, signs, priority, crossings, tolls, modal filters (bollards, bus gates; issue #168), lorry bans on single roads (issue #167; a district's is the `lorry_ban` policy), road tunnels' dangerous-goods categories (issue #235), a district's kerb parking rules: charge, time limit, residents' permits (issue #183; the parking policies in force there override them), movable bridges' opening rules and openings (issue #39) (the municipality's roads) | `SetJunctionCommand`, `SetJunctionArmCommand`, `ResetJunctionCommand`, `SetJunctionRoundaboutCommand`, `SetModalFilterCommand`, `SetRoadLorryBanCommand`, `SetTunnelDangerousGoodsCommand`, `SetDistrictParkingCommand`, `SetMovableBridgeRulesCommand`, `OpenMovableBridgeCommand`; `bridge` console command; junction tool (each road's lorry button), district panel's parking row, `parking zone` |
 | `roads.demolish` | Bulldoze the municipality's roads | `BulldozeRoadCommand`; bulldoze |
 | `terrain.shape` | Raise, lower, flatten, smooth, restore the ground; clean up contaminated ground; commission resource surveys; restore worked-out quarries and clay pits; build and remove retaining walls (issue #38) | `TerraformCommand`, `CleanUpContaminationCommand`, `CommissionSurveyCommand`, `RestorePitCommand`, `BuildWallCommand` and `RemoveWallCommand` for a retaining wall; terrain tools |
 | `planning.zone` | Paint and remove zoning | `PaintZoneCommand`; zoning tools |
-| `planning.land_use_plan` | Propose land-use plan changes; propose expropriating a private building (issue #324; pulling it down besides also needs `buildings.demolish`); ask for and revoke environmental permits for quarries, mines and fields (issue #136); grant oil pipeline routes and take pipelines out (issue #255: the oil companies build and pay for them); propose listing a building as heritage or lifting its listing (issue #277); declare and lift protected views, which set height limits (issue #119) | `ChangeLandUsePlanCommand`, `RestoreLandUsePlanCommand`, `SetHeritageListingCommand`, `ProtectViewCommand`, `RemoveProtectedViewCommand`, `ExpropriateBuildingCommand`, `RequestExtractionPermitCommand`, `RevokeExtractionPermitCommand`, `BuildOilPipelineCommand`, `RemoveOilPipelineCommand`; land-use plan tool (and its undo); `expropriate`, `permit`, `pipeline`, `heritage list\|delist` and `heightlimit view` console commands |
+| `planning.land_use_plan` | Propose land-use plan changes; propose expropriating a private building (issue #324; pulling it down besides also needs `buildings.demolish`); ask for and revoke environmental permits for quarries, mines and fields (issue #136); grant oil pipeline routes and take pipelines out (issue #255: the oil companies build and pay for them); propose listing a building as heritage or lifting its listing (issue #277); declare and lift protected views, which set height limits (issue #119) | `ChangeLandUsePlanCommand`, `RestoreLandUsePlanCommand`, `SetHeritageListingCommand`, `ProtectViewCommand`, `RemoveProtectedViewCommand`, `ExpropriateBuildingCommand`, `RequestExtractionPermitCommand`, `RevokeExtractionPermitCommand`, `BuildOilPipelineCommand`, `RemoveOilPipelineCommand`, `SellPropertyCommand` (selling municipal property, `sell_land`, issue #579); land-use plan tool (and its undo); `expropriate`, `permit`, `pipeline`, `heritage list\|delist` and `heightlimit view` console commands |
 | `planning.districts` | Add, rename, recolour, paint and delete districts | `CreateDistrictCommand`, `RenameDistrictCommand`, `SetDistrictColourCommand`, `PaintDistrictCommand`, `DeleteDistrictCommand`; district tool and panel |
 | `buildings.place`, `buildings.demolish` | Start and demolish buildings (a protected historic one through politics, `heritage_demolition`, issue #324); build and fill in underground malls | `PlaceBuildingCommand`, `DemolishBuildingCommand`, `PlaceUndergroundMallCommand`, `RemoveUndergroundMallCommand` |
 | `props.place` | Place and remove props and trees | `PlaceAssetsCommand`, `RemovePlacedAssetsCommand`, `ClearPlacedAssetsCommand`; props tool |
@@ -149,12 +149,12 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 | `utilities.operator` | Choose who runs a municipal utility; buy and sell power and water with neighbours; keep the grid ready for storms (trees trimmed back from the lines, line crews on standby) | `SetUtilityOperatorCommand`, `SignTradeContractCommand`, `EndTradeContractCommand`, `SetStormReadinessCommand` |
 | `services.build` | Build and pull down public service buildings (schools, clinics, stations...) the municipality runs | `PlaceServiceBuildingCommand`, `RemoveServiceBuildingCommand`; service placement tool (`services.*` tools) |
 | `services.level` | Run them: open and close service buildings, set a service's level (the share of its staff the city pays for), the winter service, a flu vaccination campaign, the epidemic response (advice, schools shut, lockdown), evacuating the low coast before a storm surge (issue #345), ordering and lifting an evacuation (issue #358) | `SetServiceBuildingOpenCommand`, `SetServiceLevelCommand`, `SetWinterServiceCommand` (ploughs and gritters), `SetVaccinationCampaignCommand` and `SetEpidemicResponseCommand` (as the clinics' owner: `state.services` where the state runs them), `EvacuateCoastCommand`, `OrderEvacuationCommand`, `LiftEvacuationCommand`; `winter`, `disease campaign`, `disease response`, `surge evacuate` and `evacuate` console commands |
-| `transport.facilities`, `transport.remove` | Build and remove car parks, depots and stops, cable cars, monorails (issue #199), balloon fields and airship masts (issue #222), airports (issue #219) | `PlaceTransportFacilityCommand`, `RemoveTransportFacilityCommand`, `AddCableCarLineCommand`, `RemoveCableCarLineCommand`, `AddMonorailLineCommand`, `RemoveMonorailLineCommand`, `AddAirTourSiteCommand`, `RemoveAirTourSiteCommand`, `PlaceAirportCommand`, `RemoveAirportCommand`; `monorail`, `airtour` and `airport` console commands |
-| `transport.lines` | Open, change and close transit lines; set fares and fare zones | `AddBusLineCommand`, `SetBusLineBusesCommand`, `RemoveBusLineCommand`, `SetBusLineServiceCommand`, `SetTransitFaresCommand`; ferry lines with their piers (issue #215): `AddFerryLineCommand`, `RemoveFerryLineCommand`, `SetFerryColourCommand`, `SetFerryTimetableCommand`; a monorail's trains and colour (issue #199): `SetMonorailTrainsCommand`, `SetMonorailColourCommand`; bus line tool, ferry tool and lines panel |
+| `transport.facilities`, `transport.remove` | Build and remove car parks, depots and stops, cable cars, monorails (issue #199), balloon fields and airship masts (issue #222), airports (issue #219) | `PlaceTransportFacilityCommand`, `RemoveTransportFacilityCommand`, `AddCableCarLineCommand`, `RemoveCableCarLineCommand`, `AddSkiRunCommand`, `RemoveSkiRunCommand` (ski runs, #426), `AddMonorailLineCommand`, `RemoveMonorailLineCommand`, `AddAirTourSiteCommand`, `RemoveAirTourSiteCommand`, `PlaceAirportCommand`, `RemoveAirportCommand`; `monorail`, `airtour` and `airport` console commands |
+| `transport.lines` | Open, change and close transit lines; set fares and fare zones | `AddBusLineCommand`, `SetBusLineBusesCommand`, `RemoveBusLineCommand`, `SetBusLineServiceCommand`, `SetTransitFaresCommand`; ferry lines with their piers (issue #215): `AddFerryLineCommand`, `RemoveFerryLineCommand`, `SetFerryColourCommand`, `SetFerryTimetableCommand`; a monorail's trains and colour (issue #199): `SetMonorailTrainsCommand`, `SetMonorailColourCommand`; helicopter shuttle lines (issue #425): `AddHeliLineCommand`, `RemoveHeliLineCommand`; bus line tool, ferry tool, lines panel and the `heli` console command |
 | `finance.taxes`, `finance.fees`, `finance.loans`, `finance.grants`, `finance.incentives` | Money | `SetTaxRateCommand` (a municipal tax; `state.taxes` for the state's), `SetFeeCommand`, `TakeLoanCommand`, `RepayLoanCommand`, `ApplyForGrantCommand`, `SetIncentiveCommand`, `SetLandIncentiveCommand`, `SetTrainingProgrammeCommand`, `SetRenovationGrantCommand`, `SetRooftopSolarSubsidyCommand` |
 | `finance.budget` | Share out the budget between departments | `SetBudgetSharesCommand` |
-| `politics.vote`, `politics.propose`, `politics.decide`, `politics.referendum`, `politics.petition`, `politics.coalition`, `politics.campaign`, `politics.motion`, `politics.lobby` | Politics (`politics.lobby`: ask the state for works and co-funding, issue #325) | `SetPartyVoteCommand`, `WithdrawProposalCommand`, `EnactPolicyCommand`, `RepealPolicyCommand` (`politics.propose`, then through politics), `DecideProposalCommand`, `CallReferendumCommand`, `StartPetitionCommand`, `ProposeCoalitionCommand`, `EndCoalitionCommand`, `MakePromiseCommand`, `SetCampaignSpendingCommand`, `NoConfidenceCommand`; `LobbyForWorksCommand`, `LobbyForFundingCommand`, `LobbyMeetingCommand`, `WithdrawLobbyCommand` (`politics.lobby`; the works the state then builds, `StateWorksCommand`, come from the rules and name `state.roads` or `state.rail`) |
-| `politics.territory` | Propose growing the municipality: annexing a neighbour's land, merging with a neighbour (issue #337; decided by the ruleset's `annexation` and `merger` approvals). Covered by the mayors' `politics.*` | `AnnexTerritoryCommand`, `MergeNeighbourCommand`; `territory annex` and `territory merge` console commands |
+| `politics.vote`, `politics.propose`, `politics.decide`, `politics.referendum`, `politics.petition`, `politics.coalition`, `politics.campaign`, `politics.motion`, `politics.lobby` | Politics (`politics.lobby`: ask the state for works and co-funding, issue #325) | `SetPartyVoteCommand`, `WithdrawProposalCommand`, `EnactPolicyCommand`, `RepealPolicyCommand` (`politics.propose`, then through politics), `DecideProposalCommand`, `CallReferendumCommand`, `StartPetitionCommand`, `ProposeCoalitionCommand`, `EndCoalitionCommand`, `MakePromiseCommand`, `SetCampaignSpendingCommand`, `NoConfidenceCommand`; `LobbyForWorksCommand`, `LobbyForFundingCommand`, `LobbyForServiceCommand`, `LobbyForGridCommand`, `ObjectToStateProjectCommand`, `LobbyMeetingCommand`, `WithdrawLobbyCommand` (`politics.lobby`; a state-run service the state then builds, `StateServiceCommand`, needs `state.services`, a line of its grid, `StateGridCommand`, `state.grid`; the works the state then builds, `StateWorksCommand`, come from the rules and name `state.roads` or `state.rail`) |
+| `politics.territory` | Propose growing the municipality: annexing a neighbour's land, merging with a neighbour (issue #337; decided by the ruleset's `annexation` and `merger` approvals). Covered by the mayors' `politics.*` | `AnnexTerritoryCommand`, `MergeNeighbourCommand`; the Planning group's "Annex land" tool (issue #576); `territory annex` and `territory merge` console commands |
 | `politics.agreements` | Negotiate, sign and end agreements with neighbouring municipalities and the region (issue #336; signing is decided by the ruleset's `agreement` approvals). Covered by the mayors' `politics.*` | `NegotiateAgreementCommand`, `SignAgreementCommand`, `EndAgreementCommand`; the `agreements` console command |
 | `team.appoint`, `team.dismiss`, `team.delegate` | The team | `AppointCommand`, `DismissCommand`, `DelegateCommand` (also checked against the hierarchy) |
 | `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's (issue #329: each is checked on the commands it covers). `state.roads`: build, rebuild and remove state roads (trunk roads, motorways by default; the ruleset's road class owners), instead of `roads.build` and `roads.demolish`. `state.rail`: the same for the state's railways (main, commuter and high-speed lines by default; the ruleset's `networks.rail` owners), and for the junction commands at a level crossing of one. `state.grid`: the dams, power lines and substations the ruleset gives the state. `state.services`: build and run the services the ruleset gives the state or a private concession (below), instead of `services.build` and `services.level`. `state.taxes`: set a tax the state sets (`set_by = "state"`: VAT, IMT, the state's income tax), instead of `finance.taxes`; no municipal vote. `state.oversight`: the state's say on local decisions, deciding proposals the ruleset leaves to the state (`by = "state"`) and giving the state's opinion where an approval asks for it (`state_opinion`) | God mode; `BuildRoadCommand`, `SetCrossSectionCommand`, `BulldozeRoadCommand`, `BuildRoundaboutCommand`, `AddStructureDeckCommand` and the junction and lane commands on state roads and railways, their presets (`state.roads`, `state.rail`); `BuildDamCommand`, `SetDamRulesCommand`, `BreakDamCommand`, `PlaceUtilityFacilityCommand`, `BuildUtilityLineCommand` asked of the state (`state.grid`); the service commands (`state.services`); `SetTaxRateCommand` on a state tax (`state.taxes`); `DecideAsStateCommand`, `GiveStateOpinionCommand`, the politics panel's state buttons (`state.oversight`); `TransferNationalAssetCommand` (buying and selling national assets, issue #330: the asset's own, `state.roads`, `state.rail`, `state.grid` or `state.services`; see "National assets" in [POLITICS.md](POLITICS.md)) |
@@ -202,6 +202,64 @@ game and returning (`PlayerDroppedCommand`, `PlayerReturnedCommand`,
 issue #376, "AI cover" below): the rules' only, and a copy a player issues is
 refused by the command itself. Looking is never restricted.
 
+**Cheats, demos and the scenario's events** (issue #501). Some of the
+`Ungoverned` commands change the game rather than play it. They are listed in
+`CommandPermissions.ChangesRules`:
+
+- the console's demos: random trips, stub homes and jobs, settled
+  households, the traffic and economy demos;
+- the calendar jumping ahead, and construction finished at once;
+- the scenario's own bookkeeping: `BeginRulesCommand`, `UnlockFeatureCommand`,
+  `ObjectiveResultCommand`, `PlayOnAfterScenarioCommand`, scripted
+  notifications and asset date overrides;
+- the scenario editor's brushes: geology, territory, protected areas,
+  contamination, census and building imports;
+- events: outbreaks, epidemics, high water, tunnel fires, the surge climate
+  and god mode's disasters;
+- governing a neighbour.
+
+A player gives one of these only in the scenario editor, when its cheat is
+on, or holding `game.roles`, which only the host holds (all of `game.*` is
+the host's). The cheats are `InstantConstruction` for finishing
+construction, `GodModeDisasters` for the events and disasters, and
+`GodModeGovernment` for governing a neighbour. A game with no government
+and no multiplayer session (a single player's own console) allows them
+too. The rules and the game's AI always may. Anything else is refused,
+with a "Not your office's to do" note on the issuer's machine. The rest of
+`Ungoverned` is bookkeeping any player may do: offices, a member's own
+politics, presence and the traffic view.
+
+**Politics acts for the issuer's party** (issue #546). Votes, petitions,
+promises, campaign spending, referendums, coalitions and the mayor's
+decisions are the player's party's. A player who changed party
+(`GovernanceState.PartyOf`) is refused them. A motion of no confidence
+and withdrawing a proposal act for the issuer's own party. A refusal is
+shown on the issuer's machine only.
+
+Every command that can go to politics as a proposal knows its issuer
+(`IIssuedCommand`), and its proposal is sponsored by the issuer's own party
+(`CommandSponsor.Of`). Those commands are:
+
+- taxes, fees, loans, budget shares and fares;
+- bus, tram and train lines;
+- public service buildings and utility facilities (public works and
+  contested projects);
+- dams, extraction permits and heritage listing;
+- expropriation and pulling down a protected building;
+- policies, land-use plan changes and their undo;
+- annexation, mergers and agreements with neighbours.
+
+A player still in the player's party sponsors as before. One who changed
+party sponsors for their new party, which is not the mayor's side, so even
+small works go to a vote. The rules and the game's AI sponsor as the
+player's party, unchanged. `Issuer` is never sent: `ApplyCommandsSystem`
+sets it from the turn's sender.
+
+The console's `time +N` and `time hh:mm` say before trying when they are
+not allowed. Moving the calendar forward is one of the commands above that
+change the rules: in a game with a government only the host may, or the
+scenario editor.
+
 ## Territory
 
 A sub-municipal office (a presidente de junta, a maire délégué, the generic
@@ -225,10 +283,18 @@ freguesia).
   (`GovernanceSession.AllowsAt`, `GovernanceState.PermissionsAt`). A
   command that is not placed is checked city-wide (`GovernedPlace.CityWide`).
   Placed so far: `PlaceAssetsCommand` (every copy), `RemovePlacedAssetsCommand`
-  (the brush's centre and rim), `PlaceServiceBuildingCommand`,
+  (the brush's centre and every asset it would remove, issue #549: the centre
+  and rim alone could miss a sliver of another district), `PlaceServiceBuildingCommand`,
   `RemoveServiceBuildingCommand`, `SetServiceBuildingOpenCommand` (the
-  building). Refused outside the district: "Only in the district your office
+  building), `TerraformCommand` (the brush's centre and eight points on its
+  rim, `CommandPermissions.Circle`, issue #547). Refused outside the district: "Only in the district your office
   serves".
+  `GovernanceState` keeps each (player, place) permission set it works out
+  (issue #558: the toolbar asks for every tool each frame) and drops them all
+  as soon as a fingerprint of what they are made from changes: the holder
+  lists, each holder's player, territory and delegation, the players who
+  dropped out, the host and the vacancy policy. `PermissionsAt` returns a copy
+  the caller may change.
 - **The toolbar** asks whether the player may act somewhere
   (`GovernedPlace.Anywhere`), so a parish president keeps the props tool
   and is refused only where it is not theirs.
@@ -394,6 +460,142 @@ machine applies them at the same tick. A copy with a player as issuer
 Not covered yet: a dropped player with no government running (no ruleset)
 has nothing to cover and their commands are not refused.
 
+## One government per municipality
+
+In multiplayer a player may run a neighbouring municipality next to
+another player's (issue #442; the lobby seats them:
+[MULTIPLAYER.md](MULTIPLAYER.md#lobby), "Neighbours governed by players").
+Each neighbour with players seated in it has a `GovernanceState` of its own
+under the game's hierarchy: its offices, holders, delegations, team
+politics, AI cover and permissions, apart from the governed municipality's
+(`GovernanceSession.Current`, number 1 on the territory layer).
+
+- **Who belongs where.** `GovernanceSession.MunicipalityOf(player)` is the
+  neighbour the lobby seated them in, else the governed municipality (the
+  AI, the rules and anyone watching too). `GovernmentOf(player)` is that
+  municipality's government, `For(number)` a municipality's, `Local` the
+  local player's. `Allows`, `AllowsAt` and `LocalMay` ask the actor's own
+  government; with no neighbour governments (single player, one-municipality
+  multiplayer) every one of them is `Current`, so nothing changes there.
+- **Commands carry the municipality they act on.** A placed command
+  (`IPlacedCommand`) and the commands that build on the land (roads, their
+  cross-sections and roundabouts, the road grid, zoning, buildings and their
+  demolition, district painting: `Commands/LandPlaces.cs`) act on the
+  municipalities their places lie in (the territory layer,
+  `CommandPermissions.MunicipalPlacesOf`); any other acts on its issuer's
+  municipality, and a command done for a neighbour by the game
+  (`InMunicipalityCommand`: what its politics enacted, the game's duties in
+  its offices) on that neighbour. Once a neighbour has a government,
+  `ApplyCommandsSystem` checks each permission against the government of the
+  municipality acted on (`MunicipalChecks.Check`), at the district of each
+  place: a neighbour's player acts only on their own land, and the governed
+  municipality's players act on a player-run neighbour's land only through
+  its government (so not at all unless they hold an office there). Land of a
+  neighbour nobody governs as a player is checked as the governed
+  municipality's, as before. Refused: "That is another municipality's land,
+  and its own government's to decide." The land commands stay city-wide for
+  a territorial office's district check, so single player is unchanged. The
+  game's own permissions (`game.*`) follow the host wherever they play
+  (`GovernanceSession.FollowHost`: every government has the same host).
+- **City-wide commands in a neighbour.** Those that act only on the
+  municipality's own budget and politics (`NeighbourCommands.CityWide`: a
+  tax rate, a fee, a loan and its repayment, a party vote, deciding and
+  withdrawing proposals, promises, campaign spending, a motion of no
+  confidence, a new district) are a neighbour's player's to give in their
+  own municipality. Everything else city-wide (a service level, a policy,
+  the utilities' operator, the budget shares, renaming or deleting a
+  district) acts on the governed municipality's town and is refused there:
+  "This acts on the main municipality's whole town; in yours, act on your own
+  land, your budget and your assembly."
+- **Its own budget, politics and census** (`GovernanceSession.Worlds.cs`).
+  Every neighbour government has a `MunicipalBudget` of its own (the
+  economy's fiscal rules, its own starting cash, rates, fees and loans), a
+  `PoliticsWorld` of its own (the governed municipality's political rules;
+  its electorate is the households whose home lies on its land,
+  `TerritoryVoters`; its city readings its budget and census,
+  `NeighbourCity`) and a census (`MunicipalCensus`). They are made at a tick
+  boundary (`EnsureNeighbourWorlds`, from the government system, on every
+  machine), never when something only looks. While one of its players'
+  commands applies, `GovernanceSession.EnterMunicipality` makes them the
+  economy's budget (`EconomyWorld.Budget`, through `BudgetScope`; the
+  governed municipality's is `HomeBudget`) and the running politics
+  (`PoliticsSession.Current`, through `PoliticsSession.Scoped`; the governed
+  municipality's is `PoliticsSession.Home`): what they build is paid from
+  their budget, their tax and fee changes and loans go to their assembly
+  under the ruleset's approvals, and what their politics enacts is carried
+  out for them (`InMunicipalityCommand`, from the rules).
+- **Its month.** On the first tick of a month the government system counts
+  the households on each neighbour's land (`MunicipalCensusCount`: residents,
+  adults, workers, job seekers, income, and what they owe under the
+  neighbour's own rates), then closes its budget's month
+  (`CloseNeighbourMonths`: those taxes and fees as `tax:residents`, the
+  state's transfers by its residents, its upkeep and loans).
+- **Its politics and elections.** Its politics steps a day at a time with
+  the game (`StepNeighbourPolitics`): its assembly, proposals, votes,
+  referendums and elections. Its elections are about its head as the lobby
+  seated it (`ElectionPlayerOf`): winning keeps them the head office, losing
+  gives it to the AI and seats them in the opposition, as in the governed
+  municipality.
+- **The team.** Appointments, dismissals, delegations, resignations, a
+  member's own politics, `TakeOfficeCommand` and the AI cover's
+  `PlayerDroppedCommand`/`PlayerReturnedCommand` act on the issuer's (or
+  the player's) own government; an office that needs a vote goes to the
+  neighbour's own assembly. Once a month the team's politics steps with its
+  own politics' climate, and the game does its duties in the offices the
+  neighbour leaves to it (`OfficeAi`, with its own treasury: borrowing when
+  overdrawn, repaying when flush), as commands done for it.
+- **Districts and territorial offices.** Districts are painted on a
+  neighbour's governed land like the main municipality's (the district
+  layer already takes governed neighbours' land); painting is a land
+  command, so on a neighbour's land it is checked against its government at
+  the district painted, and a neighbour's territorial offices (filled with
+  the district, as anywhere) act only in their district there.
+- **What the player sees.** The toolbar's greying, the team panel, the role
+  on the top bar, the panels' co-op notes, the budget panel, the politics
+  panel and the advisors (their budget and politics readings, through
+  `EnterMunicipality`) follow `GovernanceSession.Local`. The top bar shows the
+  neighbour's name, its residents from its census (`LocalMunicipality`; the
+  neighbours' record until the first month is counted) and its own balance.
+- **Saves.** The `governance` section (`GovernanceSession.SaveVersion` 6)
+  follows the governed municipality's government with the neighbours'
+  (number, then the same state, then, from layout 6, the person its
+  elections are about, its budget, its politics with their layout, and its
+  census) and who sits in them (player, neighbour), all bounded on reading
+  (at most 253 governments and 1 024 seats, 64 MB a block; a bad number, a
+  seat in a neighbour with no government, an unknown layout, a negative
+  count are refused). A loaded budget and politics wait as saved until the
+  next tick makes them (so a save from a machine that has not made them yet
+  is the same). Layout 5 saves have no neighbour budgets or politics: they
+  are made fresh at the next tick. Older saves have no neighbour governments.
+
+**Its people.** When a neighbour comes to be governed, its record's
+residents move into the homes standing on its land as households
+(`TerritorySettlement`, issue #576; see [PEOPLE.md](PEOPLE.md), "Governed
+neighbours"). They vote in the neighbour's own elections, not the main
+municipality's (`IMunicipalVoters`: the people model's directory gives each
+municipality its own households). Their taxes go to their own budget: the
+economy is one, so they pay the main municipality's taxes and fees with the
+rest, and once a month, when the neighbour's census is counted, each is
+refunded those and charged its own municipality's instead, and the main
+municipality hands what it took from them to the neighbour
+(`transfer:neighbours_residents`); the neighbour receives what they owe
+under its own rates (`tax:residents`). No money is made or lost.
+
+**Its firms** (issue #576). When a neighbour comes to be governed, its
+record's jobs become firms on the free sites of its land, through the
+economy's own founding (`NeighbourFirms.Found`: each industry of the
+catalogue in turn, each firm sized to the jobs left, within its industry's
+workers and its site's floor). The business taxes the firms on a
+player-run neighbour's land paid the main municipality last month, at the
+main municipality's share, are handed to the neighbour each month
+(`transfer:neighbours_firms`, `tax:firms`): zero-sum.
+
+**Simplifications, by design for now.** A neighbour's firms pay the main
+municipality's business tax rates (its own rates are its residents'). The advisors' readings of
+the map (traffic, services, pollution) are the whole simulation's; only
+their budget and politics readings follow the neighbour. A district lying
+across two municipalities' land is checked where each stroke falls.
+
 ## Where it lives
 
 | Where | What |
@@ -403,6 +605,7 @@ has nothing to cover and their commands are not refused.
 | `Scripting/GovernanceSystem.cs` | Starts the government with the ruleset's hierarchy, follows elections and god mode, posts changes to the timeline |
 | `Scripting/GovernanceSaveSection.cs` | Saved games (section `governance`) |
 | `Commands/CommandQueue.cs`, `ApplyCommandsSystem.cs` | Every command carries its issuer; a command the issuer may not do is refused and posted to the timeline |
+| `Core/Politics/Governance/GovernanceSession.Municipalities.cs`, `GovernanceSession.Worlds.cs`, `NeighbourWorlds.cs`, `MunicipalChecks.cs`, `LocalMunicipality.cs`; `Core/Economy/BudgetScope.cs`; `Commands/MunicipalCommands.cs`, `LandPlaces.cs`; `Simulation/People/MunicipalCensusCount.cs` | One government per governed municipality (issue #442): the neighbours' own governments, budgets, politics and census, who belongs where, the check against the government of the municipality acted on, commands done for a neighbour, the top bar's figures |
 | `Core/Politics/Governance/GovernanceCover.cs`, `Commands/MultiplayerCommands.cs` | AI cover for players who drop out of a live game ("AI cover"): `PlayerDroppedCommand`, `PlayerReturnedCommand` |
 | `Commands/GovernanceCommands.cs` | `AppointCommand`, `DismissCommand`, `ResignCommand`, `DelegateCommand`, `TakeOfficeCommand`; a member's own politics: `SpeakOutCommand`, `ChangePartyCommand`, `RunAgainstMayorCommand` |
 | `Core/Politics/Governance/GovernanceTeamPolitics.cs`, `OfficeAi.cs` | The team's politics (loyalty, speaking out, former members) and the game's duties in the offices it runs (below) |
@@ -421,6 +624,7 @@ For other systems:
 | Who holds an office | `GovernanceSession.Current.HoldersOf("treasurer")` |
 | A command that is the rules' doing | `CommandQueue.EnqueueFromRules(command)` |
 | The next game in co-op | `LobbyStart.Arm(LobbyStart.Plan(lobby, localPlayer))`: sets `GovernanceSession.LocalPlayer` and `NextVacancies` (`VacancyPolicy.Ai` when the municipality is shared) and seats the lobby's head and roles when the government starts ([MULTIPLAYER.md](MULTIPLAYER.md#lobby)) |
+| The government a player is checked against | `GovernanceSession.GovernmentOf(player)` (a neighbour's own, issue #442; `Current` in single player); the local player's: `GovernanceSession.Local` |
 | A player dropped out of or returned to a live game | `CommandQueue.EnqueueFromRules(new PlayerDroppedCommand(player))`, `PlayerReturnedCommand`, from the session's turn entries on every machine ("AI cover") |
 
 The municipality's own territory exists (the governed municipality and its

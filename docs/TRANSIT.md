@@ -18,7 +18,7 @@ Code: `Core/Transit` (plain .NET, tested by `dotnet test DotNet/OpenSkylines.Pur
 
 | Concept | Type | What it is |
 | --- | --- | --- |
-| Mode | `TransitMode`, `Guideway` | Bus, trolleybus, coach, tram, light rail, metro, commuter, heavy and high-speed rail, ferry, cable car, funicular, freight, monorail. Each has a guideway (road, rail, water, cable, beam), a walking reach to its stops (500 m to a bus stop, 900 m to a metro station, 1.2 km to a railway station) and a minimum layover |
+| Mode | `TransitMode`, `Guideway` | Bus, trolleybus, coach, tram, light rail, metro, commuter, heavy and high-speed rail, ferry, cable car, funicular, freight, monorail, rack railway, maglev, vacuum tube. Each has a guideway (road, rail, water, cable, beam), a walking reach to its stops (500 m to a bus stop, 900 m to a metro station, 1.2 km to a railway station) and a minimum layover |
 | Stop or station | a stop key | Anything vehicles call at: a bus stop pole or shelter today, platforms and piers later. Stops are keyed by their persistent id |
 | Line | `TransitLine` | A label, a mode, a shape, stops, a vehicle type, an operator, a depot and a timetable |
 | Shape | `LineShape` | `Loop`: round and round, resting at the first stop. `TwoWay`: out through the stops to the far terminus, rest, back through the return stops (the outbound ones reversed unless the line names its own, for the stop across the street), rest. A terminus stop is called at once |
@@ -80,6 +80,61 @@ fixed costs (251 weekdays, 52 Saturdays, 62 Sundays and holidays), what
 buying the fleet costs, CO₂, and the cost per place-km. The lines panel
 shows one card per vehicle; `bus vehicles <line>` lists them.
 
+### How the modes compare (issue #429)
+
+The base game's vehicles (core.europe-vehicles, `TransitVehicleCatalog.BaseTypes`)
+are set so the modes compare as the design intends; `TransitModelTests.TheModesCompareAsTheDesignIntends`
+checks it from the shipped figures, so later edits keep it.
+
+| Mode | Vehicle | Places | Energy, CO₂ | Maintenance |
+|---|---|---|---|---|
+| Bus | `bus.city`, 12 m | 90 | diesel, 1 110 g/km | €0.35/km, the lowest |
+| High-capacity bus | `bus.articulated`, 18 m | 140 | diesel, 1 270 g/km (a little more than a bus) | €0.45/km, above a bus |
+| Trolleybus | `trolleybus.articulated`, 18 m (new lines' default), `trolleybus.standard`, 12 m | 145, 90 | overhead wire and a traction battery, none | €0.40 and €0.30/km for the vehicle, near a diesel bus; with its wires above a high-capacity bus |
+| Tram | `tram.lowfloor`, 30 m | 200 | overhead wire, none | €1.20/km, with its track and wires above a trolleybus |
+| Metro | `metro.4car`, a 4-car train | 600 | third rail, none | €4.00/km a train, above a tram; medium per place-km, below a tram |
+| Coach | `coach.standard`, 13 m, `coach.doubledeck`, 14 m | 53, 80 (seated only) | diesel, 790 and 900 g/km | €0.20 and €0.26/km |
+
+A trolleybus costs a little more than a diesel bus to service, as real ones
+do; what makes a trolleybus network dear is its **overhead wires**
+(`RoadCostRules.TrolleybusWirePerMetreCents`, €400 a metre a direction, and
+3 % of that a year in upkeep, `WiresUpkeepBp`), paid by the road. On a
+reference service (both ways, a vehicle every 10 minutes for 18 hours a
+day) the wires add about €0.30 a vehicle-km, so a trolleybus with its wires
+(€0.60) costs more than a high-capacity bus (€0.45); a tram's embedded track
+and wires add about €1.60, which keeps it above the trolleybus and below a
+metro train. Trams take tighter curves than rail (25 m for light rail
+against 120 m for metro and 190 m for heavy rail, `Core/Rail/RailRules.cs`),
+run in traffic only where they share a lane, and every electric mode draws
+on the power grid (`Traction`, `TractionPower`). The high-capacity bus of a
+BRT line (#421) and the helicopter (#425) follow the same table when they
+come; vehicle types as data per transit system (#434, M12) will move these
+figures and the checks into content.
+
+## Bus rapid transit (issue #421)
+
+Bus rapid transit is a bus line, not a kind of its own: it is what its
+vehicles, stops and roads are, all content, so no new switch (see #434).
+
+- **Vehicles**: the `bus.biarticulated` line type (core.europe-vehicles'
+  `biarticulated-bus`: 24 m, five doors, 190 places, a hybrid at 1 600 g CO₂
+  a km, more upkeep than an articulated bus) beside the 18 m articulated bus.
+- **Stations**: the `bus.brt` stop type (in the buses menu, "Bus rapid
+  transit station"; the interchange's model, three off-street bays) has
+  `level_boarding` and `off_board_fares` (`TransportFacilityType`, any stop
+  type may set them). At such a stop people board at every door, a quarter
+  quicker for tickets checked at the gates and a fifth quicker on and off
+  for the level platform, and the doors open 1.5 s sooner
+  (`DwellModel.Seconds` with the stop's `StopBoarding`, carried by
+  `StopBerths`). Cost key `brt_station` (€1.5 million).
+- **Busways**: the `core.brt-avenue` road preset, a busway down the middle on
+  concrete, kerbed off from two traffic lanes each way (bus lanes are
+  `LaneType.Bus`: buses cross the general lanes only at junctions).
+
+Transit signal priority (#430, `TransitPriority`) serves bi-articulated
+buses on the busway like any bus on a bus lane (`LaneKind.Bus`), below
+trams. Not yet: median platforms with doors on the left, and BRT stations drawn as their own model.
+
 ## Kinds of line
 
 A line is made as a kind (`Core/Transit/LineKinds.cs`, a `TransitMode`):
@@ -96,10 +151,14 @@ that kind, and the tool keeps it for the next line. The console takes
 | Bus, trolleybus | Bus depot | The standard urban one (every 8 minutes in the peaks) |
 | Coach | Bus depot or coach terminal | Hourly at the same minutes on weekdays 6-22, two-hourly at weekends |
 | Tram | Tram depot | The standard urban one |
-| Metro | Train depot | Frequent: every 5 minutes in the peaks, 8 between them |
+| Light rail | Light rail depot (or a combined site's light-rail yard) | The standard urban one |
+| Metro | Metro depot, surface or underground (or a combined site's metro yard) | Frequent: every 5 minutes in the peaks, 8 between them |
 | Commuter rail | Train depot | Suburban: every 15 minutes in the peaks, 30 otherwise |
 | Intercity | Train depot | Hourly at the same minutes on weekdays 6-22, two-hourly at weekends |
 | High-speed | Train depot | Hourly in the weekday peaks, two-hourly otherwise and at weekends |
+| Rack railway (#427) | Train depot | Suburban |
+| Maglev (#420) | Maglev depot | As high-speed |
+| Vacuum tube (#420) | Vacuum tube depot | As high-speed |
 
 The kind also gives the line its first vehicle (the catalog's first of the
 mode on the market that day) and operator (`TransitRules.DefaultOperatorFor`),
@@ -112,10 +171,88 @@ every stop is refused with the reason; a metro line also needs the
 (#205): they follow one another at braking distance plus a margin instead of
 one train per block (docs/design/NETWORKS.md, "Moving block"). Automatic (the default) gives a bus
 line from a bus depot and a tram line from a tram depot; a train line tries
-commuter rail, then metro, intercity, high-speed and light rail, and takes
-the first whose train fits every platform and reaches every stop, so a line
-drawn on metro track becomes a metro line; when none does, commuter rail's
-reason is given.
+commuter rail, then metro, intercity, high-speed, light rail, rack, maglev
+and vacuum tube, kept to the kinds its depot's yards take (see "Depots per
+system" below), and takes the first whose train fits every platform and
+reaches every stop; when none does, the first kind's reason is given.
+
+**Transit systems as data (#434, M12).** Rack railways, maglev and vacuum
+tubes (#420, #427), the ski lifts (#426) and the depots per system (#433)
+were added as data where the code already had a table: the rack systems
+(`RailRules.RackSystems`, ruleset `rack_systems`), a rail kind's rules
+(`RailKindRules`: `Look`, `Airlocks`, `Electrifications`, `PoweredGuideway`, `LevelCrossings`,
+`MaxTracks`, `AlsoRunsOn`, ruleset keys too), a depot's `yards`, a cable car
+type's `kind`, wind hold, snow and `travellers`, and the vehicles' `line_kind`.
+What is still a switch or a list in the code, for #434 to move into a
+transit system's definition: the `TransitMode` and `RailKind` enums
+themselves; `TransitModes.WalkReachMetres`, `MinLayoverSeconds` and
+`RulesetPart`; `LineKinds.All`, the automatic order, `DefaultTimetable`,
+`Name`, `TryParse` and `DepotReason`'s messages; `TrainRoutes.KindOf` and
+the main lines' `KindRunsOn`; `RailPresets`' kind names;
+`VehicleSpec.LineKindWords`; `Fleet`'s roles; and in the HUD the kinds'
+codes and icons (`TransportHud`), the depot buttons, the track menu's
+kinds (`Hud.RegisterTracks`) and the ski lift buttons (`RopewayHud`).
+
+### Depots per system (issue #433)
+
+Rail, metro, light rail, rack, maglev and vacuum-tube trains differ in
+gauge, loading gauge, power and maintenance gear, so they do not share a
+depot. A rail depot type names the kinds of line its yards serve (`yards`
+in its package file, one yard each, with `yard_bays` the trains each holds;
+`Core/Transit/DepotYards.cs`): a line runs from a depot only if it has a
+yard of the line's kind (`LineKinds.RunsFrom(mode, type)`; "A metro line
+runs from a metro depot."), its trains go in that yard
+(`TransportEditor.FreeYardBays`), and the depot is built by its main
+system's owner (`TransportRules.OwnerOf(type)`: a metro depot by the
+metro's, usually the city; the train depot by the main lines', the state's
+in most rulesets). The base game's (`core.transport/transport/facilities.toml`):
+
+| Depot | Id | Yards | Trains | Footprint | Power, noise |
+| --- | --- | --- | --- | --- | --- |
+| Train depot | `rail.depot` | commuter, intercity, high-speed, rack | 6 | 136 x 18 m shed | (the railway's) |
+| Metro depot, small | `metro.depot.small` | metro | 12 | 260 x 50 m yard | 400 kW, 100 dB(A) |
+| Metro depot | `metro.depot` | metro | 24 | 260 x 80 m | 800 kW, 103 dB(A) |
+| Metro depot, large | `metro.depot.large` | metro | 48 | 380 x 100 m (3.8 ha) | 1.5 MW, 106 dB(A) |
+| Underground metro depot | `metro.depot.underground` | metro | 12 | a box dug round tunnelled track like an underground station (placed with the same tool, priced by the ground, shown in the underground view, saved with the stations' boxes), 240 m stabling roads; at the street its access buildings and ventilation shafts (the stair heads, `metro-depot-access`) | 900 kW, silent at the street |
+| Light rail depot | `lightrail.depot` | light rail | 10 | 160 x 45 m | 300 kW, 98 dB(A) |
+| Combined metro and light rail depot | `metro.lightrail.depot` | metro (16), light rail (8) | 24 | 260 x 80 m | 800 kW, 103 dB(A) |
+| Combined metro and tram depot | `metro.tram.depot` | metro (16), tram (10) | 16 + 10 trams | 260 x 70 m, the tram yard behind a fence on street track | 900 kW, 103 dB(A) |
+| Maglev depot | `maglev.depot` | maglev | 6 | 220 x 50 m, guideway beams | 1.2 MW, 92 dB(A) |
+| Vacuum tube depot | `tube.depot` | vacuum tube | 12 | 140 x 40 m sealed hall, vacuum pumps | 2.5 MW, 95 dB(A) |
+
+Metro depots cost EUR 40 M and 3 M a train (`metro_depot`); underground,
+EUR 150 M fit-out and 3 M a train before the dig; maglev EUR 120 M and 6 M
+a train; vacuum tube EUR 200 M and 4 M a pod. Each yard holds only its own
+system's trains: a line's vehicles are counted against its yard when it is
+made and when its number of vehicles changes (`TransportEditor.FreeYardBays`,
+`SetLineBuses`). A combined site's tram yard runs trams on street track from
+the depot's gate: a tram line chosen in the line tool, or an automatic line
+whose stops are not rail stations, is a tram line there; its wires are fed
+from the city's grid as a tram depot's. A depot's own draw (`power_kw`:
+workshops, wash, stabling, ventilation) goes on the city's grid at the depot
+(`TransportSystem.AddDepotLoads`, through `TractionPower`), and a surface
+depot is a source of noise (`noise_db`, a line along the yard:
+`DepotYards.NoiseOf`, added by `NoiseSystem`). A depot is on the national
+grid only when its system's owner is not the city.
+
+The models are the whole yard (core.europe-transit, Tools/assets/transit_depots.py):
+stabling roads, a maintenance shed, a wash, a test track along the back and
+offices by the gate, sized to the type (TransportModelTests). A depot type
+without `yards` (a mod's from before) runs every train, as rail depots did.
+Old saves keep working: a metro line that already runs from a train depot
+keeps running from it (the depot is checked only when a line is made), and
+once after the game loads a notice names each such line
+(`TransportSystem.NoticeSharedDepots`, `DepotYards.SharesDepot`); new metro
+lines need a metro depot. The yard's roads are part of the model: the game
+does not keep two systems' running tracks apart outside it (the player lays
+them apart: joining, say, metro and commuter track at a junction is not
+refused, though no train can cross from one to the other). **The line
+tool** says before the depot is clicked which kinds of line the depot under
+the cursor runs (`DepotYards.KindsOf`), and with a kind chosen that it
+cannot run, why not, refusing the click, and which depots can
+(`DepotYards.DepotsFor`: "Depots for this kind of line: Metro depot, small,
+Metro depot..."); once the depot is chosen the hint keeps saying what it runs.
+
 
 After that the line's kind is its vehicle's mode (`BusLine.Mode`):
 choosing a vehicle of another kind in the lines panel changes it, and the
@@ -154,7 +291,10 @@ below, issue #190), and a battery bus's charge is part of its record
   order, so every machine gives out the same vehicles.
 - **Ageing.** Each run on the road carries its vehicle's fleet number
   (`BusService.Run.VehicleId`) and credits it the real distance of each
-  leg (the bus-km the accounts count, `TimeScale` times the simulated leg).
+  leg (the bus-km the accounts count, `TimeScale` times the simulated leg),
+  the kilometres beyond the map included on the leg that leaves it
+  (`OutsideLinks.LegMetres`, #539), so coaches and intercity trains wear,
+  break down, drain their batteries and retire by all they run.
   Once a calendar day the fleet steps (`TransitFleet.Step`): every vehicle
   loses condition with age and distance (`VehicleEconomics.WearBp`, three
   times as fast while the transport department pays under 90 % of its
@@ -270,6 +410,9 @@ cars' `EvBattery`).
   (`FleetVehicleState.Charging`) and the line's spare takes its runs at once,
   as for a breakdown; with no spare left the line runs one fewer until it
   is back. At 80 % (`ReturnPermille`) it goes back to its line as a spare.
+  A bus charging when its line closes (or no longer needs it) stays on
+  charge and goes idle once charged (#542), so no line takes it with a
+  low battery.
   News: "Line N: a bus is charging" (once a day a line). `bus fleet` shows
   each battery's charge.
 - **Deterministic and saved.** Vehicles in fleet-number order, integer
@@ -388,6 +531,9 @@ A stop takes as many buses at once as it has **bays** (`StopBerths`,
   behind the kerb, clear of roads and buildings.
 - Buses stand in a row, the first bay at the stop and each further bay a bus
   and 2 m behind; those waiting queue behind the last bay.
+- A stop beside tram track (`TransportEditor.BesideTramTrack`, on the street,
+  not a lay-by or interchange) is drawn as the `core.europe-transit/tram-stop`
+  platform with its shelter, whatever stop type was placed (`TransportView`, #436).
 - Only buses and trolleybuses (and coaches) use bays; trams keep to their
   track and trains to their signal blocks. Stops the game gave no bays for
   (lines built in tests, the coach terminal so far) take any number.
@@ -506,8 +652,40 @@ it drives on round the loop. Elsewhere on the line a tram never reverses.
 
 Long-distance coaches (issue #185) are road lines like any other: the same
 rounds, stops, timetables, operators, fares and riders, run by `BusService`,
-with the coach (`coach.standard`, 53 seats) as their vehicle. What sets them
-apart is where they start and where they go.
+with the coach (`coach.standard`, 53 seats) or the double-deck coach
+(`coach.doubledeck`, 80 seats, 14 m, for the busiest routes; #431) as their
+vehicle. Coaches are seated only, so 80 is their ceiling, below a
+high-capacity bus. What sets them apart is where they start, where they
+call and where they go.
+
+**Where coaches call** (#431). Coaches pick up and set down only at coach
+stops, not at ordinary bus stops (`CoachLinks.MayCall`): a coach terminal;
+a stop with coach bays (a facility type with `coach_stop = true`, the bus
+interchange in the base game: an airport's or a station's coach bays are an
+interchange placed there); and any bus stop in a hub with a railway station
+or a coach terminal (`CoachLinks.HubServesCoaches`, see "Hubs"). Making a
+coach line, adding stops to one, or turning a bus line into a coach line
+says why when a stop is none of these ("Coaches call only at coach
+terminals, bus interchanges and stops in a hub with a railway station.").
+The stops a line already had stay (a line imported from real data, or one
+from before the rule), and the scenario editor's lines (imported real
+lines) may call anywhere. A hub broken up later does not take its stops off
+the coach lines that call there.
+
+**Main roads** (#431). Coaches run at their own top speed where the road
+allows (100 km/h, not a city bus's 50), and between their stops they keep
+to motorways and main roads: their traffic profile counts a second on a
+road of each class longer (`CoachLinks.RoadClassFactor`: motorway 1, trunk
+1.05, arterial and rural 1.15, collector 1.4, local 1.8;
+`AgentProfile.RoadClassCost`, by `Lane.RoadClass`, which the lane network
+takes from each road's class). The path finder (`Pathfinder.Find`'s
+`classCost`) chooses the route by those weighted seconds but gives the
+route's real seconds, so learnt leg times, reroutes round jams and the
+timetable stay in real time; weighted searches skip the route hierarchy
+(its cell crossings are in plain seconds). A coach takes a local street
+only where it saves a good deal of time. Not saved: the profile is set
+again from the line's vehicle when a game loads, as the lanes a trolleybus
+keeps to are.
 
 **The coach terminal** (`coach.terminal`, `TransportFacilityKind.CoachTerminal`;
 the bus interchange model of core.europe-transit, three bays under a
@@ -938,11 +1116,13 @@ spread by their bays. No ranks, no taxis.
   not the budget. Fewer licences take waiting taxis off at once and busy ones
   after their fare.
 - `bus stats` in the console shows the taxi share and the fleet.
+- Each rank is drawn with the `core.europe-transit/taxi-rank` shelter and
+  sign on the pavement by its first bay, facing the kerb (`TransportView`, #436).
 
 Not yet: taxis cruising for fares or hailed in the street away from a rank,
-the taxi-rank prop (`core.europe-transit/taxi-rank`) counting as a rank,
+the taxi-rank prop placed by hand counting as a rank,
 taxis on bus lanes (`VehicleMask.Taxi` allows it; the profile has no lane
-filter yet), night and luggage surcharges, ride-hailing apps, licence fees
+filter yet), night and luggage surcharges (ride-hailing apps are in "On-demand mobility" below), licence fees
 in the budget, and taxis as a leg of a multi-modal journey (#181: the mode
 is `TripMode.Taxi`, and `TaxiFleet.Quote` is the hook).
 
@@ -968,7 +1148,12 @@ nothing places yet.
 - A trip that chooses one **takes** as many vehicles as it stands for
   (sampled trips), keeps a dock at the far end for each bike, and the vehicles
   arrive there when the ride ends, so stations empty and fill with use.
-  The trip is reported at once with its planned time (walk plus ride), as a
+  When fewer vehicles or docks are left than the trip stands for (those
+  before took them), as many ride as there are, paying a fare each, and the
+  rest choose again as a trip of their own with the stations as they are
+  now (its trip id tagged `TripSampling.SplitBit`, so it counts in the
+  statistics by its weight but the household's commute only once); with none left, the whole trip chooses again without a shared one
+  (#541). The trip is reported at once with its planned time (walk plus ride), as a
   bike trip; `ModeSplit.SharedBike` counts it.
 - Every `rebalance_minutes` the operator's **vans** (one per
   `stations_per_van` stations, `van_capacity` vehicles each) move vehicles
@@ -990,6 +1175,104 @@ batteries and charging, the route graph's shared-bike edges (the hook
 above), a stats panel (the `bus stats` console line does not show the
 shared share yet), and stations full of docks from other packs.
 
+### On-demand mobility: ride-hailing, robotaxis, car sharing (issues #422 to #424)
+
+`Core/Transit/OnDemand.cs`, `Simulation/Transport/OnDemandSystem.cs`. The
+services are content, the `mobility` catalogue (core.transport's
+`transport/mobility.toml`, `MobilityServiceType`), one table per operator's
+offer with its `kind`: `ride-hail` (an app with drivers), `robotaxi` (an
+operator's driverless fleet) or `car-share` (cars by the minute, driven by
+the member). A type runs from its `available_year` where the rules allow it.
+
+- **Rules and settings**: the ruleset's `transit.on_demand` (see
+  [RULESETS.md](RULESETS.md)) under the policies (see
+  [POLITICS.md](POLITICS.md) "Policies"): `ride_hailing_cap` (cars per 10 000
+  residents, 0 bans, town or district), `ride_hailing_levy` (a levy a trip to
+  `fee:on_demand_mobility`), `autonomous_vehicles` (banned, with a safety
+  operator, driverless; town or district), `car_share_licence` (a car a year)
+  and `car_share_zone` (a district where free-floating shared cars may be
+  left). The rules at the trip's start apply (`PolicyEffects.OnDemandAt`).
+- **Ride-hailing and robotaxis** are counted, not driven car by car. Each has
+  cars on the road: drivers online (out of a pool of `drivers_per10k`
+  residents) or the robotaxi fleet (`fleet_per10k`). A quote
+  (`OnDemandMobility.QuoteRide`) is a minute to book plus the drive to the
+  passenger, half the spacing of the free cars over the area the town covers
+  (`residents_per_km2`), and the fare (start, per km, per minute, at least
+  the minimum, surged, plus the booking fee and the levy; a robotaxi with a
+  safety operator adds the operator's wage). Every calendar hour the surge
+  follows how busy the cars were (above 60 % of their time, up to
+  `max_surge_bp`) and drivers log on or off by the square root of what the
+  hour paid them (after the platform's commission and the car's running
+  costs) against `driver_hour_cents`, halfway, within the pool and the cap.
+  Each trip drives empty to its passenger and cruises `deadhead_bp` of its
+  paid distance between fares (`OnDemandStats.EmptyMetres`); electric fleets
+  count the charge they need.
+- **Car sharing** moves real cars. A type with a `station_asset` keeps its
+  cars in the `station_bays` of every placed station
+  (`core.europe-transit/car-share-station`, four bays with chargers, in the
+  transport props); without one it is free-floating, `fleet_per10k` cars in
+  the districts under `car_share_zone`. A rental takes a car from the nearest
+  station with one within `max_walk_metres` and leaves it at a station with a
+  bay free near the door (kept for it while it drives), or takes a
+  free-floating car when the trip starts and ends in the zone. Members are
+  adults. Every day the schemes pay the licence for their cars.
+- **Mode choice** (`ModeChoice`): `TripMode.RideHail` weighs the wait, the
+  drive and the fare (no parking, `ride_hail_bias`); `TripMode.CarShare` the
+  walks (counted double, in the weather), the drive and the fare
+  (`car_share_bias`). Both come after the other modes in the draw, so without
+  them every draw falls as before. A chosen ride or rental is booked and
+  reported at once with its planned time (as a taxi or a car trip); the mode
+  split counts them (`ModeSplit.RideHail`, `CarShare`).
+- **Car ownership**: households with shared cars in reach of home (a station
+  within its walk, or home in a zone) keep one car fewer than they would,
+  `car_share_forgo` of them, by a fixed draw from the household
+  (`CarShareOwnership`).
+- **Self-driving vehicles** (#423): robotaxis above; a road vehicle with
+  `crew = 0` (core.europe-vehicles' `autonomous-shuttle`, line type
+  `bus.autonomous`) runs a bus line at a remote supervisor's share an hour
+  instead of a driver, and is offered only when self-driving vehicles are
+  not banned city-wide (`AutonomousPolicy`); private self-driving cars,
+  `private_autonomous_*` of the cars from their year, drop their owners and
+  park themselves away where driverless running is allowed, cutting the
+  parking time mode choice weighs (`TripOptions.CarParkFactor`).
+- Saved in `transport.on-demand` ([SAVES.md](SAVES.md)).
+
+- **On the traffic**: every booked ride puts a car on the player's roads
+  (`OnDemandTrafficRoads`): empty from a free car's distance away to the
+  passenger, then to the destination; every rental from the car to the
+  destination. They load the streets as the other cars do and are not
+  followed back (the booking already counted the trip).
+- **Pick-up zones**: taxi ranks and the forecourts of rail stations,
+  coach terminals and airports. A ride starting within 150 m of one has its passenger
+  walk there and the car wait off the traffic lane
+  (`RideQuote.AtZone`); the others stop at the kerb. `OnDemandStats`
+  counts both.
+- **Collisions** (#423): each service's cars have
+  `crashes_per_million_km` (0.9 driven, 0.3 for robotaxis). The fraction
+  is carried from drive to drive, so collisions come at their rate and the
+  same on every machine (`OnDemandStats.Accidents`).
+- **Safety operators**: while `autonomous_vehicles` requires one, a
+  self-driving line vehicle pays a driver's wage an hour
+  (`TransitVehicleType.HourCostCents`, used by the line accounts).
+- **Charging**: each electric scheme's stations draw
+  `OnDemandMobility.ChargeWattsPerCar` (450 W) a bay from the street's low
+  voltage (`OnDemandSystem.ChargingLoads`, added by the utility system).
+- **Tools**: "Car sharing bays" in the parking menu places the station prop
+  (four bays with chargers). The `bus stats` console line shows the
+  ride-hailing and shared-car shares beside the taxis, with each service's
+  cars, surge, empty km, pick-ups and collisions.
+
+- **Drivers' minimum wage** (#422): the ruleset's `on_demand.min_driver_hour`
+  (none by default). The platform tops each online hour up to it, passes
+  the cost on in the next hour's fares (`OnDemandService.TopUpCentsPerTrip`),
+  and drivers come online as if paid at least that.
+- **Free-floating electric cars** charge at the public kerb chargers (the
+  roads' `EvCharging` bays): eight cars a charge point at most, a quarter
+  of the fleet with none (the operator swaps batteries by van). Their
+  energy is in those chargers' average draw.
+
+Not yet: robotaxi operating zones other than districts.
+
 ### Fares and fare zones set by the player
 
 The ruleset's `transit.fares` are the starting point. Whoever runs the buses
@@ -1006,7 +1289,9 @@ set over them, in the lines panel's fares view (the ticket button):
   `PerZoneCents` (€0 to €10) more for every zone it covers beyond the first,
   from the innermost to the outermost stop it touches (an integrated ticket
   over the whole journey, else each leg its own). The monthly pass covers
-  every zone.
+  every zone. The zones in force are drawn on the lines overlay as grey
+  rings with each zone's number in it (`LineMapView.ZoneLabels`,
+  `FareZones.Outline` and `LabelPoints`, #567).
 
 `SetTransitFaresCommand` sets them (permission `transport.lines`). While
 politics runs a player's change goes through `PoliticalGate.TransitFares`,
@@ -1067,6 +1352,19 @@ hour with overheads. The municipal company buys its vehicles and pays
 their yearly maintenance (growing with age) and €3 000 insurance each (see
 "Fleet"). Depots and stops keep their own upkeep (`transport.facilities`).
 
+**Budget cuts cut service** (issue #567). When the transport department can
+pay only part of its costs (`MunicipalBudget.ServiceLevelBp`, set by the
+monthly budget step under `OverrunRule.CutService`), the lines run that much
+of their service: every timetable's headway is stretched in proportion
+(`ServiceCuts.Headway`: at 80 % a 10-minute service runs every 12.5 minutes),
+never below a quarter of the service (four times the headway), from the
+next calendar minute. The vehicles still run their timetables' order; the
+journey planner and mode choice see the longer waits, so fewer ride. The
+city is told when the cut begins or changes ("Public transport cut back")
+and when the full service is back; below 90 % the vehicles are also not
+maintained (see "Fleet"). The level told is saved with the runs, so a
+loaded game does not tell it again.
+
 ## Freight: loading and unloading
 
 Road shipments of the economy become vehicles (`Deliveries`,
@@ -1091,7 +1389,11 @@ haulier's vehicles are at the seller's door, so a busy fleet delays it:
   pallet truck in a yard, 1.5 t with a forklift at a dock; bulk tips, liquids
   pump, cold chain is a fifth slower.
 - Vehicles **queue** for a free bay; at the kerb, a vehicle that finds the
-  loading zone taken double-parks instead (counted).
+  loading zone taken double-parks instead (counted). A vehicle booked a bay
+  that then cannot set off (no route for it: a lorry ban, access-only roads,
+  a tunnel it may not use) gives the bay back (`BaySchedule.Cancel`, #541),
+  so the vehicles after it are not kept waiting for it, and nothing it would
+  have waited for a delivery window is counted; it goes by estimate.
 - **Loading zones** are the kerb bays reserved for loading (`road bays loading
   <per 100 m>`, or the loading pictogram). A kerbside delivery uses the nearest
   zone within 80 m of the door, as many vehicles at once as the zone has bays,
@@ -1125,6 +1427,50 @@ haulier's vehicles are at the seller's door, so a busy fleet delays it:
 - Goods are delivered when the last vehicle of the shipment is unloaded.
 
 `transit freight` shows the vehicles, bays, loading zones used (and deliveries with none near), double-parking and queuing, the vehicles that stood in the lane at the kerb and the lorries that waited for a delivery window.
+
+## Railway signals and track ends
+
+Drawn by `RailSignalPresenter` from the traffic network's railway lanes
+(placed again whenever track is built, extended or bulldozed); display only.
+
+- **Main signals** (`core.europe-railways/rail-signal`) stand 6 m into every
+  block a train can run into: each railway lane a railway turn leads into
+  (after a junction, at a block boundary), 2.6 m to the right of the track,
+  facing the trains, red while a train holds the block, amber while the next
+  one is held, green otherwise. The lane leaving an **open end** has none
+  (#417, `TrackEnds.SignalAtEntrance`): nothing comes up to it. A terminus
+  platform gets no starting signal either: the view does not know which
+  ends are station tracks (decided for #417).
+- **Gantries** (`signal-gantry`, #436): where three or more tracks run side by
+  side on one road, pairs of tracks going the same way share a gantry over
+  them, stretched to their spacing (0.8 to 1.4 times the 4.5 m it is drawn
+  for), its lamps over each track; a track left over keeps its post.
+- **Buffer stops** (#417, `Core/Rail/TrackEnds.cs`): every track end no
+  railway turn joins gets one, one per track however many lanes run on it,
+  facing the trains, its buffers `TrackEnds.Clearance` (1 m) short of the
+  end. Track within 40 m of the map's edge leaves the map and gets none. The
+  piece drawn is the kind of railway's (`TrackEnds.EndPieceFor`): the friction
+  buffer stop for every kind by default, metro included; a package or ruleset
+  may set another, or none, with `TrackEnds.SetEndPiece`. Tram track on the
+  street and monorail beams are not railway lanes and get none. #434 will
+  move the end piece into the track types' content.
+- **Shunting signals** (`shunting-signal`, #436): a dead-end track of 1 km or
+  less (a siding) gets a ground signal 6 m before it runs out to the points.
+- **Signal boxes** (`signal-box`, #436): one per junction area (railway
+  junctions with points, within 600 m of the area's first junction by id,
+  `TrackEnds.JunctionAreas`), 9 m beside the track 40, 70 or 110 m before
+  that junction's points, its glazed front to the line, on the first side
+  and distance where its middle stays 7 m clear of every lane; an area with
+  no clear spot has none. Drawn only: its three jobs are not in the
+  economy, and buildings are not checked for (only lanes).
+- **Footbridges** (`footbridge`, #436, `LevelCrossingPresenter`): where a
+  footpath (two or more footway arms) crosses railway track or a motorway
+  or trunk road at a node, a footbridge stands over it along the path.
+  Drawn only: people still cross on the level.
+- Not yet: trains are not given a stop line short of the buffer stop; they
+  stop at stations, which never reach the end of the track, and
+  `RailFreight` keeps its sidings' last metres free. Depot exits get no
+  shunting signal of their own.
 
 ## Freight trains
 
@@ -1270,6 +1616,23 @@ do together (TEU, tonnes, passengers, vehicles; boats are not limited).
 | `car-ferry-pier` | linkspan | vehicles | 1, 130 m stern-to | 5.5 m, needs 5 m | 240 vehicles |
 | `linkspan` | linkspan | vehicles | 1, 130 m stern-to | 6 m, needs 5 m | 300 vehicles |
 | `marina-pontoon` | marina | leisure | 6 of 10 m, stern-to | 2.5 m, needs 1.5 m | |
+
+**In the budget (issue #570).** Every facility costs the city its yearly
+upkeep (`[port] upkeep_cents_per_year`; by default about 1 % a year of what
+the kind costs to build: a quay section 40 000 €, a ferry terminal
+150 000 €, a linkspan 60 000 €, a marina 10 000 €, a crane 80 000 €, a
+jetty 200 000 €, a tank farm 150 000 €, `PortSpec.DefaultUpkeepCentsPerYear`).
+A facility whose model has `[capacity] jobs` (the ferry terminal's 40, the
+car ferry pier's, the cranes') is a public employer on the labour market, its posts
+split by `PortBudget.StaffSkillsMilli` with post ids `PortBudget.PostIdBase`
+(2^28) plus the placed asset's id. `PortSystem` books the upkeep and the
+staff's wages as the recurring cost `transport.ports`, paid from the
+transport budget (`PortBudget.MonthlyCents`). Each cargo ship's call
+pays harbour dues (`SeaFreightFleet.Called`, `PortBudget.CargoCallDues`:
+1 000 € a call and 0.80 € a tonne lifted off or on), the budget line
+`tariff:harbour_dues`. Ferry fares already go through the transit fares
+(`FerrySystem.ChargeFare`, `fee:transit_fares`, "Ferries" below), and
+cruise passengers pay their fee per head (`fee:cruise-passengers`).
 
 **For the ships.** `PortSession.Refresh(em)` (or `PortSession.Current`,
 refreshed every tick by `PortSystem` before the economy and the traffic)
@@ -1470,6 +1833,88 @@ clock and the view only places them); ports placed with their own berths, cranes
 every sea shipment goes in containers); port dues and a port handling charge
 in the economy's freight price; tides (a deep ship waiting for high water).
 
+## Rack railways (issue #427)
+
+Trains that climb with a cogwheel on a toothed rack between the rails, for
+mountain lines and steep town lines. Rack track is a kind of railway of its
+own (`RailKind.Rack`, ruleset key `rack`): metre gauge (standard offered),
+one or two tracks, unelectrified or under 1.5 kV DC or 15 kV wire (no third
+rail beside the rack), up to 25 % (Abt, Strub and Riggenbach; a ruleset's
+`max_grade` takes it to Locher's 48 %), 30 km/h, 60 m curves, EUR 5 000 a
+metre of track. Lines are mixed: rack trains (`TransitMode.RackRailway`,
+kind of line `rack`) also run on light-rail and commuter track of their
+gauge and power (`RailKindRules.AlsoRunsOn`), so the player lays rack only
+on the steep stretches and the places where rack and adhesion track meet
+are the rack entries; no other train climbs the rack. The vehicle is the
+Swiss pack's two-car metre-gauge rack railcar (`ch-rack-railcar`, 40 km/h,
+25 %), which runs from the train depot and calls at rail stations. Laid
+with the track tool (the cog in the rail presets).
+
+**Rack systems** (`RailRules.RackSystems`, ruleset `rail.rack_systems`; each
+its own rack preset, its key the last part of the id, `RailCrossSection.RackSystem`):
+
+| System | Key | Steepest | Speed on the rack | Price |
+| --- | --- | --- | --- | --- |
+| Abt (two offset bars; Brünig, Brienz Rothorn) | `abt` | 25 % | 30 km/h | rack track's |
+| Strub (one flat-bottom bar; Jungfraubahn) | `strub` | 25 % | 30 km/h | 5 % less |
+| Riggenbach (a ladder; Vitznau-Rigi) | `riggenbach` | 25 % | 20 km/h | 10 % more |
+| Locher (horizontal cogs either side; Pilatus) | `locher` | 48 % | 12 km/h | 80 % more |
+
+The rack system sets how steep the track may be laid (`RailRules.MaxGradeOf`)
+and the line speed on it, so trains slow on the rack sections and run at
+the adhesion track's speed between them. **Mountain lines draw tourists:**
+a rack railway's line climbing 50 m or more is an attraction at its top
+station (`AttractionSource.MountainRailway`, `SkiRuns.MountainLine`: 20
+points and one more for every 5 m it climbs, up to 300; a EUR 25 excursion
+ticket to `attractions:tickets`; three hours). Rack-only locomotives pushing
+coaches (a rack engine below its coaches on the climb, as on the Brienz
+Rothorn) are not modelled: rack lines run self-propelled railcars.
+
+
+## Maglev and vacuum tubes (issue #420)
+
+Future rail, sitting in the track menu after high speed:
+
+| Kind | Rules (`RailRules.Default`) | Vehicles |
+| --- | --- | --- |
+| Maglev guideway (`RailKind.Maglev`, `maglev`) | 500 km/h; banked guideway (cant 250 + 200 mm on the nominal 1 435 mm): 6.6 km curves at full speed, 350 m at the least; 10 %; one or two guideways; EUR 15 000 a metre; the state's | China's airport maglev (`cn-maglev`, 5 cars, 430 km/h, from 2004), Japan's superconducting maglev (`jp-maglev`, 16 cars, 505 km/h, from 2034) |
+| Vacuum tube (`RailKind.VacuumTube`, `vacuum_tube`) | 1000 km/h, curves of 21 km at full speed (1.5 km at the least), 6 %, twin tubes, EUR 35 000 a metre; the state's | The vacuum-tube pod (`fu-vacuum-tube-pod` in `core.vehicles-future`, 28 seats, 1000 km/h, from 2045) |
+
+Both share nothing with other trains: no train of another kind runs on them
+and theirs run nowhere else (`TrainRoutes.KindRunsOn`). The guideway drives
+the trains (`RailKindRules.PoweredGuideway`), so it comes unelectrified and
+no wire or third rail is checked (`TrainRoutes.CanRun`); neither crosses a
+road on the level (`RailKindRules.LevelCrossings`, also false for metro and
+high speed, as before). Lines (`TransitMode.Maglev`, `TransitMode.VacuumTube`,
+kinds `maglev` and `vacuum_tube`) run from their own depots (`maglev.depot`,
+`tube.depot`) on the high-speed timetable, call at rail stations, and are
+priced and timetabled like other trains. They appear by date: a line needs a
+vehicle the calendar offers, so vacuum tubes come only in games from 2045
+(or in the editor and sandbox, which ignore dates), Japan's maglev from
+2034.
+
+**Drawn** by the kind's look (`RailKindRules.Look`, `TrackLook`;
+`RoadMeshBuilder.Guideways.cs`): a maglev's track as a raised concrete
+beam with its stators along the top edges, a vacuum tube as a closed steel
+tube on saddles every 25 m, instead of rails on sleepers. **Airlocks:** a
+vacuum tube's pods dock only at stations with airlocks
+(`RailKindRules.Airlocks`, the station's `airlocks`; `RailStations.CallsAt`):
+the vacuum tube station (`tube.station`, 60 m platform, four airlocks,
+EUR 60 M, `tube-station` model); a tube line through any other station is
+refused, naming it. **Power:** the guideway's linear motors draw from the
+city's grid at the line's depot whoever owns the line
+(`Traction.GuidewayWatts`: energy a km at 60 % of the train's top speed, so
+a Transrapid-style train some 8 MW), shed in a shortage like other traction.
+**Eras.** Track has its own years (`RailKindRules.AvailableYear`,
+`RackSystemRules.AvailableYear`, ruleset `available_from`;
+`RailRules.AvailableYear` and `InEra` for a preset): rack track from 1871
+(Riggenbach; Abt from 1885, Locher 1889, Strub 1898), maglev from 2004,
+vacuum tubes from 2045. The track menu greys a preset before its year
+("Not built anywhere yet in this year"; the scenario editor offers all);
+the road editor itself does not refuse one laid by the console or a
+script. The vehicles' dates gate the lines as before.
+
+
 ## Funiculars
 
 Two cars on one cable over a pulley at the top: as one goes up the other
@@ -1610,7 +2055,14 @@ climb sinks its foot into the ground and a taller one gets iron legs drawn
 under it. The cabins (`street-lift-cabin`) ride the open shafts; the
 footbridge past the model's stub is drawn with a deck, parapets and posts.
 
-**Not yet.** No click tool (the console builds them), no queue at the door
+**Click tools** (issue #569): "Street lift: tower and footbridge" and
+"Street lift: panoramic" with the public transport tools (`UI/Hud/PathToolsHud.cs`
+on `PathTool`): click the lower street, then the upper; the rise, the
+footbridge and the price show before the second click (`StreetLiftEditor.Check`,
+`CostCents`), and it builds with `PlaceStreetLiftCommand`. "Take down a
+street lift" removes the one clicked (`RemoveStreetLiftCommand`).
+
+**Not yet.** No queue at the door
 (the cabins' capacity does not limit the walkers; the crossing is the
 average), no fares, no hours (it runs day and night), no ruleset numbers
 (types and prices are package data, `core.transport`), no import of OpenStreetMap's public
@@ -1702,10 +2154,201 @@ and prices yet (they are package data, `core.transport/transport/cable-cars.toml
 does not count cable cars yet. GTFS `route_type` 6 and OSM
 `aerialway=gondola` are not imported.
 
+## Ski lifts and runs (issue #426)
+
+Chairlifts, drag lifts and magic carpets for ski resorts and mountain
+towns, built with the cable car tools (the public transport menu: "Ski
+lift: ...", or `cablecar chairlift|chairlift.detachable|tbar|carpet <x1>
+<z1> <x2> <z2>`), from the valley station to the top. They are cable car
+types (`RopewayType`) with a `kind` (`RopewayKind`: gondola, chairlift,
+drag lift, magic carpet) and package data like the gondolas
+(`core.transport/transport/cable-cars.toml`):
+
+| Type | Id | Chairs | Speed | Capacity | Spans | Runs |
+| --- | --- | --- | --- | --- | --- | --- |
+| Fixed-grip chairlift | `ski.chairlift` | 4 seats, open, every 8 s | 2.3 m/s | 1 800 an hour | 250 m, towers 10 m (up to 25) | 08:30-16:30; stops in gusts over 18 m/s; runs in summer for hikers and bikers |
+| Detachable chairlift | `ski.chairlift.detachable` | 6 seats with bubbles, every 8 s | 5 m/s | 2 700 an hour | 350 m | as above, holds at 20 m/s |
+| T-bar drag lift | `ski.tbar` | 2 skiers a bar, every 8 s | 3 m/s | 900 an hour | 120 m, 70 % at most | 09:00-16:30 with 25 mm of snow water lying; holds at 22 m/s |
+| Magic carpet | `ski.carpet` | a belt on the snow | 0.8 m/s | 1 200 an hour | rollers every 20 m or so, 25 % at most, 200 m long at most | 09:00-16:30 with 20 mm of snow |
+
+**Running.** `RopewayOperation.StatusOf` decides each minute from the
+saved weather (`WeatherNow`): closed outside its hours, stopped for the
+wind above `wind_hold_ms`, and a lift that carries skiers on the snow
+(`snow_water_mm`, without `summer_service`) shut while too little snow
+lies (`WeatherState.SnowWater`). The gondolas have no wind hold, so they
+run as before. Chairlifts are lines of the journey planner like a gondola;
+drag lifts and carpets (`travellers = false`) are not: skiers ride them,
+not commuters. The models are core.europe-transit's `chairlift-chair`,
+`chairlift-chair-bubble`, `tbar-hanger`, `ski-lift-tower`,
+`chairlift-station` and `tbar-station` (Tools/assets/transit_ski.py); the
+carpet is drawn as boxes, and a stopped lift's chairs stand still.
+
+**Runs.** `Core/Transit/SkiRuns.cs` grades a run by its steepest stretch,
+by the European colours (green to 12 %, blue to 25 %, red to 40 %, black
+steeper, nothing over 100 %), and says whether it can open (30 mm of snow
+water lying, or snowmaking at -2 °C or colder). `cablecar` lists each ski
+lift with the grade of the run down beside it (the ground surveyed along
+its line) and whether it runs now.
+
+**Runs on the map** (`Simulation/Transport/SkiRunEditor.cs`, `SkiRuns.Lay`,
+saved in `transport.skiruns`; `AddSkiRunCommand`, `RemoveSkiRunCommand`,
+permissions `transport.facilities` and `transport.remove`; the tool and its
+drawing `Presentation/Transport/SkiRunTool.cs`; buttons "Ski run", "Ski run
+with snowmaking" and "Remove a ski run" in the public transport menu;
+console `cablecar run|run-snow <x z>...`, `cablecar remove-run <n>`). Click
+from the top down to the foot, up to 16 points, Enter lays it: 100 m to 6 km
+long, dropping at least 20 m, never climbing more than 5 % on the way, no
+steeper than 100 %; graded by its steepest stretch and drawn as a 30 m
+ribbon in its colour. EUR 150 a metre (clearing and grooming), EUR 8 a
+metre a year (budget line "Ski runs").
+
+**Snowmaking.** A run with snowmaking has snow guns along it (EUR 1 200 a
+metre, EUR 40 a metre a year) and a pump house at its foot (EUR 2 M, the
+`snowmaking-station` model). Its guns make snow while it is -2 °C or colder
+and less than 60 mm of snow water lies (`SkiRuns.MakingSnow`), drawing
+0.8 MW a km from the city's grid at the pump house; ski lifts with a
+snowmaking run near a station (400 m) run without natural snow while it is
+no warmer than 5 °C (`RopewayOperation.StatusOf`, `snowmaking`).
+
+**The resort as an attraction** (#308, #309). Each ski lift is a tourist
+attraction on days it runs (`AttractionSource.SkiLift`, `SkiRuns.Attraction`):
+10 points and one for every 100 places an hour it lifts, and 10 more for
+each run that starts or ends within 400 m of one of its stations (and one
+for every 200 m of it), up to 400; its lift pass (`lift_pass_cents`:
+EUR 45 for the fixed-grip chairlift, 55 for the detachable one, 30 for the
+T-bar, 10 for the carpet) is the ticket, to `attractions:tickets`; it is
+open its hours, five hours a visit, outdoors. Without snow a chairlift with
+summer service draws hikers and bikers (half the points, half the ticket);
+a drag lift or carpet draws nobody. More attractions bring more hotel
+guests (`AttractionSpec.DrawPermille`), so snowy weeks fill the town.
+**Riders.** Tourists' visits to a ski lift's resort count as riders on the
+lift (`SkiRunEditor.CountLiftRiders`, once a day when the day's tourism is
+first counted): eight rides a skier, two (up and down) a summer visitor
+(`SkiRuns.LiftRides`), so `cablecar` shows skiers in a lift's riders. Ski
+lifts close on days of storms. Ski gondolas are the urban gondola.
+
+**Wind holds** for every cable car: `wind_hold_ms` per type (the gondola
+20 m/s, the tricable 25 m/s, the chairlifts 18 and 20, the T-bar 22). Above
+it, from the saved weather's gusts, the line stops (`RopewayOperation.StatusOf`:
+no cabins leave, the journey planner has no service, the cabins stand still)
+and the city is told once when it stops and once when it runs again
+(`RopewaySystem.NoticeWindHolds`, `RopewayOperation.WindHoldChange`); the
+same weather gives the same holds on every machine.
+
+
 ## Flights (issue #220)
 
 Planes as agents, landing, taxiing, turning round and taking off on their
 flight paths: see "Flights" in [AVIATION.md](AVIATION.md).
+
+## Tankers and their terminals (issue #428)
+
+Liquid and gas cargo have their own port cargo kinds now: `liquid` (crude
+oil, oil products, chemicals) and `gas` (LNG, LPG), in tonnes; a vehicle's
+`cargo_kind` of `liquid` or `gas` lands as them, not as bulk
+(`PortSpec.FromVehicleCargo`). Two port kinds handle them
+(`Core/Transport/Ports.cs`, core.europe-ports):
+
+- `jetty` (`tanker-jetty`): a tanker berth in deep water at the head of a
+  trestle with loading arms, 12 m of water at least, up to 16 m draught,
+  2 000 t an hour, 200 m kept clear (`exclusion_m`).
+- `tank-farm` (`tank-farm`): storage tanks wholly on dry land, no berth; it
+  adds its `storage_tonnes` (120 000) to the nearest jetty within 2 km
+  handling what it holds (`PortSiting.JettyFor`, `PortLine.Tanks`).
+  `PortSiting.InExclusionZone` lists the homes inside a facility's safety distance.
+
+The ships are content, the `tankers` catalogue (core.transport's
+`transport/tankers.toml`, `TankerType`): crude (Aframax), product, chemical,
+LNG and LPG carriers and the river tank barge, with their tonnes, draught,
+length, pump rate and the spills and fires per million calls; models
+`oil-tanker`, `lng-carrier` and `river-tank-barge` in core.europe-vehicles.
+`TankerTerminals` says which is the largest class a jetty's water and berth
+take, how long a call lies there (mooring and pumping at the slower of the
+ship and the arms), the calls a year's trade needs and the berth occupancy,
+and the spills (tonnes a year into the water, for `SurfaceWaterPollution`)
+and fires (the disaster hook) to expect, each call drawn from its key so a
+replay spills the same.
+
+- **The trade** (`TankerTrade`, `Simulation/Transport/TankerSession.cs`): a
+  sea shipment of a liquid or gas good goes by tanker to the jetty
+  handling it (the lowest line id that takes a class), not by container
+  ship: it arrives after the voyage from the far port and its share of the
+  pumping. Shipments fill tankers; each full shipload is a port call, and
+  each call may spill or burn by its key. Jetties count as cargo berths of
+  the sea lanes. Saved in `transport.tankers`.
+- **The land leg**: the firm's end goes by tank lorry on the traffic, to or
+  from the jetty's gate (its tank farm when it has one), through the
+  freight dispatch as any road shipment; the tank farm holds the cargo
+  between the ship and the lorries.
+- **Fires**: a call that burns sets alight the building nearest the jetty
+  within 400 m through the fire service (`TankerHazardSystem`), so engines
+  are sent and the damage done as for any fire.
+- **Safety distance**: developers build no homes or shops on plots inside
+  a jetty's or tank farm's `exclusion_m` (`TankerSession.DevelopmentPermille`,
+  in the zoning's growth).
+- **Spills** go into the water: `TankerSpills`, added to the water
+  pollution's sources at the utility system's next step, a tonne of oil
+  counting as 100 000 m³ of raw sewage.
+
+Not yet: pipelines joined to tank farms, refineries and power plants,
+tankers drawn at sea, buildings already standing in a safety distance
+(only new ones are refused), and grouping under Water → Cargo (#419).
+
+## Passenger helicopters (issue #425)
+
+**Drawn** (`HeliShuttleView`, `Core/Transit/HeliFlights.cs`): every flight of
+a line's timetable in the air now, each way, along the straight line between
+its pads: climbing to 300 m over the first fifth of the flight, level, and
+down onto the other pad over the last, nosed down a little in cruise, rotors
+turning. The model is the type's `vehicle_asset`; charter lines have no
+timetable and are not drawn.
+
+- **Sightseeing**: `air.helicopter-tours` in core.transport's `air-tours.toml`
+  (`AirTourKind.Helicopter`): a helipad with a small terminal, five
+  passengers on a 20-minute round over the town every 40 minutes by day, an
+  attraction like the balloons (the "Sightseeing helicopter pad" tool, or
+  `airtour helicopter <x> <z>`). It flies the airship's round, faster and lower.
+- **Shuttles**: the `helicopters` catalogue (`transport/helicopters.toml`,
+  `HelicopterServiceType`): the helicopter shuttle (six seats, hourly) and the
+  electric air taxi (`evtol-air-taxi`, from 2026). `HeliShuttles` works out a
+  day of a shuttle between two pads: who flies (the time saved over driving
+  at €200 an hour against the fare, on a share of the town's trips and of the
+  airport's passengers), the seats, fares, flight-hour costs and the noise
+  movements. Nothing flies off the map: shuttles to the airport feed its
+  flights (the external air link).
+- **Rooftop helipads**: any building asset may declare a `[helipad]`
+  ([ASSETS.md](ASSETS.md) "Helipads"); `HelipadSpec.Obstructions` checks its
+  approach and departure surface against the buildings around.
+
+- **Shuttle lines** (`HeliShuttleSystem`, `HeliLineSet`): the pads are every
+  placed asset with a passenger `[helipad]` (core.europe-airports'
+  `heliport`, placed from the props menu, or a tower's roof) and every
+  airport (pad id below 0). `heli pads` lists them, `heli line <from> <to>
+  [<type>]` opens a line (`AddHeliLineCommand`, permission
+  `transport.lines`), `heli remove <n>` closes one, and `heli` lists the
+  lines and their last day. Each calendar day a line flies its type's
+  timetable (`HeliShuttles.Day`, the drive between the pads from the
+  traffic); the municipality takes the fares (`fee:helicopter_fares`) and
+  pays the flight hours and lease (`transport:helicopters`). A line whose
+  pad went stays but does not fly. Saved in `transport.helicopters`.
+
+- **The map tool**: "Helicopter shuttle / charter / electric air taxi
+  between two pads" in the buses menu (`PathToolsHud`): click the pad it
+  leaves from, then the one it flies to; the preview says the distance,
+  flights and fare, or why not.
+- **Charters**: `heli.charter` (`charter = true`) flies only what is
+  booked, a craftload at a time, up to its timetable's flights.
+- **Noise**: each flying line's take-offs and landings are a source at
+  both its pads in the noise layer (`HeliShuttles.PadNoise`: the craft's
+  sound power for a minute a movement, as the day's mean).
+- **Height limits** (#119): every placed passenger helipad sets an obstacle
+  surface in the map's height limits (`AerodromeClass.Heliport`: nothing
+  above the pad, then one in eight along its heading and back for 1 km,
+  widening 15 % a side), so buildings and structures are refused there as
+  under an airport cone.
+
+Not yet: flight corridors over dense areas, and shuttles drawn in the air
+(the rendering agent's).
 
 ## Balloons and airships
 
@@ -1876,8 +2519,18 @@ under the beams, a suspended portal over them). Columns, legs, lifts and
 the foot of the stairs are carried on down to the ground as boxes. Boxes
 stand in while a model loads.
 
-**Not yet.** No click tool or toolbar button (the console builds them),
-no crowding
+**Click tools** (issue #569): "Monorail: straddle beam" and "Monorail:
+suspended" with the public transport tools (`PathToolsHud`, `PathTool`):
+click the stations in order, Shift-click for a bend, Enter builds; the beam,
+stations, trains and price show as the cursor moves (`MonorailEditor.Check`),
+and it builds with `AddMonorailLineCommand`. "Take down a monorail" removes
+the line clicked. The lines panel lists each monorail as a chip in its
+colour ("M1", `UI/Hud/LinesPanel.Monorails.cs`); picked, it shows its
+stations, beam, trains, headway and capacity, riders, fares and running
+costs, with the colour swatch (`SetMonorailColourCommand`), one train fewer
+or more (`SetMonorailTrainsCommand`) and taking it down.
+
+**Not yet.** No crowding
 (the trains' places do not limit the riders), curves do not slow the trains,
 no switches or branches (each line runs end to end on its own beams), no
 shared stations or interchange with another monorail, no lines panel entry
@@ -2081,6 +2734,12 @@ between stops; ferries and cable cars are left out.
 
 ## Next
 
+- Transit systems as data (#434, M12): the services of #421 to #425 and #428
+  already are content (mobility, tankers and helicopters catalogues, stop and
+  vehicle fields, policies), but mode choice still has one `TripMode` and one
+  `TripOptions` block per on-demand kind, and `ModeSplit` one counter each;
+  #434 should move those to a table of modes read from the catalogue, along
+  with the `TransitMode` switches.
 - Trolleybus wires: choosing which turns at a junction are wired (today
   every way between wired streets is), the time a trolleybus stands to put
   its poles up at a pole funnel, and masts or span wires holding the

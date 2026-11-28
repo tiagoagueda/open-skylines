@@ -23,9 +23,14 @@ namespace OpenSkylines.Tests
             IReadOnlyList<string> ids = RailPresets.Ids;
             // Power systems per kind (none + overhead + third rail): light rail 1+2+1,
             // metro 1+2+2, commuter and main line 1+4+1, high speed 1+2; for 1 to 4
-            // tracks; in standard, Iberian and dual gauge, and metre gauge for light
-            // rail, commuter and main lines (not metro or high speed).
-            Assert.That(ids.Count, Is.EqualTo((4 * 4 + 5 * 3 + 6 * 4 + 6 * 4 + 3 * 3) * 4));
+            // tracks; in standard, Iberian and dual gauge, and metre and cape gauge (1067 mm, #568) for light
+            // rail, commuter and main lines (not metro or high speed), and 900 mm (Lisbon's trams, #568) for light rail.
+            // Rack (#427): none + two overhead systems, metre and standard gauge, 1 or 2 tracks, four rack systems;
+            // maglev and vacuum tube (#420): unelectrified, one gauge, 1 or 2 tracks.
+            Assert.That(ids.Count, Is.EqualTo((4 * 6 + 5 * 3 + 6 * 5 + 6 * 5 + 3 * 3) * 4 + 3 * 2 * 2 * 4 + 1 * 2 + 1 * 2));
+            Assert.That(ids, Does.Contain("core.rail.commuter-double-overhead-1.5kv-dc-cape"));
+            Assert.That(ids, Does.Contain("core.rail.light-rail-double-overhead-750v-dc-900mm"));
+            Assert.That(ids.Any(id => id.StartsWith("core.rail.commuter-") && id.EndsWith("-900mm")), Is.False);
             Assert.That(ids, Does.Contain("core.rail.heavy-single-none-metre"));
             Assert.That(ids.Any(id => id.StartsWith("core.rail.high-speed-") && id.EndsWith("-metre")), Is.False);
             Assert.That(ids.Any(id => id.StartsWith("core.rail.metro-") && id.EndsWith("-metre")), Is.False);

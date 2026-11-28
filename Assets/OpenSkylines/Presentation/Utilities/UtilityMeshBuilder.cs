@@ -107,6 +107,71 @@ namespace OpenSkylines.Presentation.Utilities
             }
         }
 
+        /// <summary>How a point of an <see cref="AddExtrusion"/> profile takes its height.</summary>
+        public enum ProfileHeight : byte
+        {
+            /// <summary>Its height above the ground there.</summary>
+            Ground,
+
+            /// <summary>At the crest given, but never less than its height above the ground.</summary>
+            Crest,
+
+            /// <summary>At the foot given (a quay's bed, a retaining wall's low side), metres.</summary>
+            Foot,
+        }
+
+        /// <summary>
+        /// A cross-section swept from <paramref name="a"/> to <paramref name="b"/>
+        /// over the ground (#569: walls, levees, quays, pipes): each point of
+        /// <paramref name="profile"/> is an offset across the line (right of it,
+        /// seen from a) and a height taken as its <see cref="ProfileHeight"/>
+        /// says; consecutive points make a face, lit square to it. Sampled
+        /// every 8 m, so it follows the ground.
+        /// </summary>
+        public void AddExtrusion(int bucket, float3 a, float3 b, IReadOnlyList<(float across, float height, ProfileHeight mode)> profile,
+            float crestY = 0f, float footY = 0f, float centreHeight = float.NaN)
+        {
+            float2 d = b.xz - a.xz;
+            float length = math.length(d);
+            if (length < 0.01f || profile == null || profile.Count < 2)
+            {
+                return;
+            }
+
+            float2 dir = d / length;
+            float2 right = new float2(dir.y, -dir.x);
+            int steps = math.clamp((int)math.ceil(length / 8f), 1, 512);
+            Vector3 Point(float2 at, float ground, int k)
+            {
+                (float across, float height, ProfileHeight mode) = profile[k];
+                float y = mode == ProfileHeight.Crest ? math.max(crestY, ground + height) : mode == ProfileHeight.Foot ? footY : ground + height;
+                float2 p = at + right * across;
+                return new Vector3(p.x, y, p.y);
+            }
+
+            for (int i = 0; i < steps; i++)
+            {
+                float2 p0 = a.xz + d * (i / (float)steps);
+                float2 p1 = a.xz + d * ((i + 1) / (float)steps);
+                float g0 = Ground(p0), g1 = Ground(p1);
+                for (int k = 0; k + 1 < profile.Count; k++)
+                {
+                    Vector3 a0 = Point(p0, g0, k), b0 = Point(p0, g0, k + 1), a1 = Point(p1, g1, k), b1 = Point(p1, g1, k + 1);
+                    // The face's outward normal: square to its edge in the cross-section, away from the profile's middle.
+                    float du = profile[k + 1].across - profile[k].across, dy = b0.y - a0.y;
+                    var normal = new Vector3(right.x * dy, -du, right.y * dy);
+                    float mid = (profile[k].across + profile[k + 1].across) * 0.5f;
+                    if (normal.sqrMagnitude < 1e-8f) normal = Vector3.up;
+                    // Faces of a closed profile point away from its middle; the top of a wall points up.
+                    // A closed profile round a centre (a pipe, centreHeight above the ground) points away from it.
+                    float up = float.IsNaN(centreHeight) ? 1f : (a0.y + b0.y) * 0.5f - (g0 + centreHeight);
+                    var outward = new Vector3(right.x * mid, up, right.y * mid);
+                    if (Vector3.Dot(normal, outward) < 0f) normal = -normal;
+                    Quad(bucket, a0, b0, b1, a1, normal.normalized);
+                }
+            }
+        }
+
         /// <summary>A box standing on the ground: <paramref name="size"/> is width (x), height and depth (z) before the yaw.</summary>
         public void AddBox(int bucket, float3 centre, float yaw, float3 size) => AddBoxAt(bucket, centre, Ground(centre.xz), yaw, size);
 

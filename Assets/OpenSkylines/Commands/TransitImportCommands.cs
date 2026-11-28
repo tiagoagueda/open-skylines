@@ -32,8 +32,11 @@ namespace OpenSkylines.Commands
     /// stops are ordinary ones, saved as any others; a line keeps the game's
     /// number, not its real one.
     /// </summary>
-    public sealed class ImportTransitLinesCommand : ISimCommand, IGovernedCommand
+    public sealed class ImportTransitLinesCommand : ISimCommand, IGovernedCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("Lines", Lines);
+
         public readonly IReadOnlyList<RealLine> Lines;
 
         /// <summary>Lines opened and refused; stops and depots placed; what planning left out.</summary>

@@ -1,0 +1,80 @@
+# On-demand mobility (issues #422 to #424; docs/TRANSIT.md "On-demand
+# mobility"): ride-hailing apps, robotaxi fleets and car sharing schemes.
+# kind is ride-hail, robotaxi or car-share. Fares in cents: flag_fall (to
+# unlock a shared car), per_km, per_minute, min_fare, booking_fee; surges
+# up to max_surge_bp (10000 = none). Ride-hailing drivers come from a pool
+# of drivers_per10k residents and log on while an hour pays them at least
+# driver_hour_cents; robotaxis and free-floating cars run fleet_per10k.
+# A car sharing type with station_asset keeps its cars in the bays of those
+# placed assets; without, it is free-floating in the districts under the
+# free-floating policy. Keys are the type's fields in snake_case
+# (docs/MODDING.md "Transport types"). Names are English, translated when shown.
+
+catalog = "mobility"
+
+# Uber or Bolt in a European city of the 2020s: about EUR 1 to start, 70 c a
+# km, 15 c a minute, EUR 4 at least, a quarter to the platform.
+["mobility.ride-hail"]
+name = "Ride-hailing app"
+kind = "ride-hail"
+vehicle_asset = "core.europe-vehicles/saloon"
+available_year = 2014
+flag_fall_cents = 100
+per_km_cents = 70
+per_minute_cents = 15
+min_fare_cents = 400
+booking_fee_cents = 50
+commission_bp = 2500
+drivers_per10k = 20
+driver_hour_cents = 1200
+car_cost_per_km_cents = 15
+deadhead_bp = 3500
+max_surge_bp = 25000
+
+# Driverless cars of an operator's fleet (Waymo's fares in San Francisco,
+# 2024, about matching ride-hailing's, with no driver to pay but more empty running).
+["mobility.robotaxi"]
+name = "Robotaxi service"
+kind = "robotaxi"
+vehicle_asset = "core.europe-vehicles/robotaxi"
+available_year = 2030
+flag_fall_cents = 100
+per_km_cents = 50
+per_minute_cents = 10
+min_fare_cents = 300
+booking_fee_cents = 0
+fleet_per10k = 8
+deadhead_bp = 5000
+max_surge_bp = 15000
+electric = true
+crashes_per_million_km = 0.3
+
+# Station-based car sharing (Zipcar, Getaround's fixed bays): electric cars
+# in four bays a station, by the minute.
+["mobility.car-share-stations"]
+name = "Car sharing, station-based"
+kind = "car-share"
+vehicle_asset = "core.europe-vehicles/hatchback"
+available_year = 2005
+flag_fall_cents = 100
+per_km_cents = 10
+per_minute_cents = 30
+min_fare_cents = 0
+station_asset = "core.europe-transit/car-share-station"
+station_bays = 4
+max_walk_metres = 600.0
+electric = true
+
+# Free-floating car sharing (Share Now, Free2Move): left anywhere in the zone.
+["mobility.car-share-floating"]
+name = "Car sharing, free-floating"
+kind = "car-share"
+vehicle_asset = "core.europe-vehicles/hatchback"
+available_year = 2011
+flag_fall_cents = 100
+per_km_cents = 0
+per_minute_cents = 35
+min_fare_cents = 0
+fleet_per10k = 6
+max_walk_metres = 500.0
+electric = true

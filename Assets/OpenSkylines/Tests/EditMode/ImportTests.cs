@@ -164,6 +164,19 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ABadElevationFileClosesTheTilesOpenedBeforeIt()
+        {
+            // Issue #532: the tiles already opened stayed open (locked on Windows) when a later one threw.
+            string good = Path.Combine(m_Folder, "a.tif");
+            string bad = Path.Combine(m_Folder, "b.tif");
+            WritePlaneTiff(good, 16, -10.0, 38.0);
+            File.WriteAllBytes(bad, new byte[] { (byte)'I', (byte)'I', 42, 0, 0xF0, 0xFF, 0xFF, 0xFF });
+            Assert.Throws<InvalidDataException>(() => new GeoElevationSource(new[] { good, bad }).Dispose());
+            File.Delete(good);
+            Assert.That(File.Exists(good), Is.False);
+        }
+
+        [Test]
         public void ImportedMapIsCentredOnTheRequestedPlace()
         {
             WritePlaneTiff(Path.Combine(m_Folder, "plane.tif"), 64, -10.0, 38.0);

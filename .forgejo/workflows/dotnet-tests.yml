@@ -1,7 +1,13 @@
 # Plain .NET tests of the Unity-free code (DotNet/OpenSkylines.Pure.sln), on
 # every push and pull request. Needs no Unity and no license. Runs on the
 # shared Linux runner (label ubuntu-latest), in the same Node image Postulo's
-# CI uses, so the JavaScript actions work. About two minutes.
+# CI uses, so the JavaScript actions work. About three minutes.
+#
+# Actions are pinned by commit and the image by digest, with the tag
+# alongside, so a moved tag cannot change what runs (issue #523). To update
+# one: git ls-remote https://data.forgejo.org/actions/<name> refs/tags/<tag>
+# (the same commits as on GitHub), and for the image
+# docker buildx imagetools inspect node:22-bookworm (the index digest).
 name: .NET tests
 
 on:
@@ -19,28 +25,55 @@ jobs:
     name: Unity-free tests
     runs-on: ubuntu-latest
     container:
-      image: node:22-bookworm
-    timeout-minutes: 20
+      image: node:22-bookworm@sha256:7c400d78797d8cbe3f6bb21d2227b86af4cd24b0014cc9f62ff989cc16de988e
+    timeout-minutes: 30
     steps:
-      - name: Install Git LFS
-        # Lua.dll and the asset packs' models are LFS files the tests read.
+      - name: Install Git LFS and Python
+        # Lua.dll and the asset packs' models are LFS files the tests read;
+        # Python runs the asset generators' check below.
         run: |
           apt-get update
-          apt-get install -y --no-install-recommends git-lfs
-      - uses: actions/checkout@v4
+          apt-get install -y --no-install-recommends git-lfs python3
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           lfs: true
-      - uses: actions/setup-dotnet@v4
+      - uses: actions/setup-dotnet@67a3573c9a986a3f9c594539f4ab511d57bb3ce9 # v4.3.1
         with:
           dotnet-version: "8.0.x"
       - name: Test
         run: dotnet test DotNet/OpenSkylines.Pure.sln --logger "trx;LogFileName=dotnet-results.trx" --results-directory DotNet/TestResults
+      - name: Test under a Portuguese culture
+        # The container has no LANG, so the run above is culture-invariant.
+        # Players are not: pt-PT writes 1,5 and sorts with its own rules.
+        # TestCulture (DotNet/OpenSkylines.Pure.Tests) sets this culture on
+        # every test thread (issue #525).
+        if: always()
+        env:
+          OPENSKYLINES_TEST_CULTURE: pt-PT
+        run: dotnet test DotNet/OpenSkylines.Pure.sln --logger "trx;LogFileName=dotnet-results-pt-PT.trx" --results-directory DotNet/TestResults
       - name: List Unity-free files not covered yet
         if: always()
         run: bash Tools/ci/check-pure-sources.sh
+      - name: Check that the asset generators reproduce the packages
+        # Runs every Tools/assets generator in a temporary copy and fails on
+        # any package file it writes differently (issue #440): a generator
+        # that is not byte-stable across machines, or one changed without its
+        # regenerated output. core.landmarks-portugal is checked on its own
+        # below: its generator is being reworked (the Ponte 25 de Abril).
+        # Not blocking until the packs are regenerated with the rounding
+        # writer and committed (issue #440); then drop continue-on-error.
+        if: always()
+        continue-on-error: true
+        run: python3 Tools/assets/check_generated.py --skip landmarks_portugal
+      - name: Check that landmarks_portugal reproduces its pack (not blocking)
+        # Blocking once core.landmarks-portugal is regenerated with the
+        # rounding writer (issue #440): then fold it into the step above.
+        if: always()
+        continue-on-error: true
+        run: python3 Tools/assets/check_generated.py --only landmarks_portugal
       - name: Upload test results
         if: always()
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
         with:
           name: dotnet-test-results
           path: DotNet/TestResults

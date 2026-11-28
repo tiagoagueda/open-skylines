@@ -21,7 +21,7 @@ namespace OpenSkylines.UI
                 return Translations.T("God");
             }
 
-            GovernanceState state = GovernanceSession.Current;
+            GovernanceState state = GovernanceSession.Local;   // the local player's municipality's (issue #442)
             if (state == null)
             {
                 return null;

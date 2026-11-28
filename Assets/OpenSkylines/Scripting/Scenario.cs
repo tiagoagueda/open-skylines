@@ -308,11 +308,13 @@ namespace OpenSkylines.Scripting
 
         public static Scenario FromSource(string packageId, string source, string chunkName, in SimClock clock)
         {
-            var sandbox = new LuaSandbox(packageId);
+            // Scenarios are read to be listed too: game.command stays closed but in the running
+            // scenario's calendar hooks (CalendarHooks.Run, #509); its conditions may not act.
+            var sandbox = new LuaSandbox(packageId) { CommandsOpen = false };
             try
             {
                 sandbox.Enter(clock);
-                LuaValue[] returned = sandbox.Run(source, chunkName);
+                LuaValue[] returned = sandbox.RunWithoutCommands(source, chunkName);
                 if (returned.Length == 0 || !returned[0].TryRead(out LuaTable table))
                 {
                     throw new ScriptException($"{packageId}: {chunkName} must return a table");
@@ -595,7 +597,135 @@ namespace OpenSkylines.Scripting
             Current = null;
         }
 
+        /// <summary>
+        /// Puts a loaded game's scenario back in force (#443): loads the
+        /// scenario <paramref name="fullId"/> afresh from the running game's
+        /// packages (<see cref="GameContent.Loaded"/>) and activates it, so its
+        /// unlock rules, objectives and calendar hooks run again. Nothing is
+        /// queued: what it locked, unlocked and decided is the save's rule
+        /// state. It is read with the same clock as a new start
+        /// (<see cref="GameContent.StartScenario"/>), so every machine that
+        /// loads the save runs the same script. An empty id changes nothing:
+        /// a sandbox save is loaded with no scenario in force already (the
+        /// load flows clear it), and a scenario's starting city (made in the
+        /// editor, so it names none) must keep the scenario its new game just
+        /// started. False, with a warning, when the scenario is not among the
+        /// packages: the game goes on without its script.
+        /// </summary>
+        public static bool Resume(string fullId, List<string> warnings)
+        {
+            if (string.IsNullOrEmpty(fullId))
+            {
+                return true;
+            }
+
+            Clear();
+            if (!LooksLikeId(fullId))
+            {
+                // A damaged or hostile save: no package can hold it, so no package is read for it.
+                warnings?.Add("The save names a scenario that cannot exist; the game goes on without a scenario script.");
+                return false;
+            }
+
+            if (Find != null)
+            {
+                Scenario found = Find(fullId);
+                if (found != null)
+                {
+                    Activate(found);
+                    return true;
+                }
+            }
+
+            IReadOnlyList<ModPackage> packages = GameContent.Loaded?.LoadOrder;
+            if (packages == null)
+            {
+                warnings?.Add($"The scenario '{fullId}' could not be started again: no packages are loaded. Its script does not run.");
+                return false;
+            }
+
+            var errors = new List<string>();
+            SimClock clock = SimClock.Create(Simulation.SimClockSystem.DefaultWorldSeed, GameCalendar.DefaultStartMs);
+            List<Scenario> scenarios = Scenario.LoadAll(packages, clock, errors);
+            Scenario chosen = scenarios.FirstOrDefault(s => s.FullId == fullId);
+            scenarios.Where(s => s != chosen).ToList().ForEach(s => s.Dispose());
+            if (chosen == null)
+            {
+                warnings?.Add($"The scenario '{fullId}' this game was playing is not loaded, so its script does not run." +
+                              (errors.Count > 0 ? " " + string.Join(" ", errors) : ""));
+                return false;
+            }
+
+            Activate(chosen);
+            return true;
+        }
+
+        /// <summary>"package/id": at most 256 characters, letters, digits, '.', '-' and '_' around one '/'.</summary>
+        static bool LooksLikeId(string fullId)
+        {
+            if (fullId.Length > 256) return false;
+            int slash = fullId.IndexOf('/');
+            if (slash <= 0 || slash == fullId.Length - 1 || fullId.IndexOf('/', slash + 1) >= 0) return false;
+            foreach (char c in fullId)
+            {
+                if (!(c == '/' || c == '.' || c == '-' || c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>
+        /// Where <see cref="Resume"/> looks first for a scenario by full id (a new
+        /// instance, or null to look in the packages). For tests; null in a game.
+        /// </summary>
+        public static Func<string, Scenario> Find;
+
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => Clear();
+        static void ResetStatics()
+        {
+            Clear();
+            Find = null;
+        }
+    }
+
+    /// <summary>
+    /// Which scenario the game runs (#443): its full id, or empty for a
+    /// sandbox game or the scenario editor (reading empty changes nothing).
+    /// Reading an id starts that scenario's
+    /// script again (<see cref="Scenarios.Resume"/>), on every load: a single
+    /// player's, a joiner's of the coordinator's snapshot, a replay's. After
+    /// the game setup (20) and the rule state (550), which hold what the
+    /// scenario already decided. A save from before this section runs the
+    /// scenario its game setup names.
+    ///
+    /// <para>What the script keeps in its own Lua variables between calendar
+    /// hooks is not saved: a scenario that needs to remember something should
+    /// read it from the game (statistics, the date, what it unlocked), so a
+    /// loaded game goes on as one played through (docs/RULESETS.md).</para>
+    /// </summary>
+    [Core.Saving.SaveSection]
+    public sealed class ScenarioSaveSection : Core.Saving.SaveSection
+    {
+        public const string SectionId = "scripting.scenario";
+
+        public override string Id => SectionId;
+        public override int Version => 1;
+        public override int Order => 560;
+
+        public override void Write(Core.Saving.SaveWriter w) => w.Out.Write(Scenarios.Current?.FullId ?? string.Empty);
+
+        public override void Read(Core.Saving.SaveReader r) =>
+            Scenarios.Resume(Core.Saving.BoundedRead.String(r.In, 1024), r.Warnings);
+
+        public override void ReadMissing(Core.Saving.SaveReader r)
+        {
+            Core.Setup.GameSetup setup = Core.Setup.GameSetup.Current;
+            bool scenario = setup != null && setup.Mode == Core.Setup.GameMode.Scenario && !string.IsNullOrEmpty(setup.ScenarioId) &&
+                            !Core.GameSession.IsScenarioEditor;
+            Scenarios.Resume(scenario ? setup.ScenarioId : null, r.Warnings);
+        }
     }
 }

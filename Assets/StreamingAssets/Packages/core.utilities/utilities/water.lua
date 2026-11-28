@@ -76,6 +76,10 @@ return {
       role = "reservoir", capacity = 100000, head_mm = 30000, storage_litres = 1000000, size = 16, cost = 1500000 },
     { id = "water.pump", name = "Pumping station, 150 L/s, 60 m", kind = "water", layer = "water_distribution",
       role = "pump", capacity = 150000, head_mm = 60000, wh_per_m3 = 235, size = 12, cost = 800000 },
+    -- A small booster pumping station, drawn as the starter pack's brick pump house (#436).
+    { id = "water.pump_small", name = "Pumping station, 50 L/s, 40 m", kind = "water", layer = "water_distribution",
+      role = "pump", capacity = 50000, head_mm = 40000, wh_per_m3 = 160, size = 15, cost = 400000,
+      model = "core.europe-starter/pumping-station" },
 
     { id = "sewage.connection", name = "Connection to the regional interceptor, 300 L/s", kind = "sewage", layer = "sewage_treatment",
       role = "outside_connection", capacity = 300000, size = 10 },

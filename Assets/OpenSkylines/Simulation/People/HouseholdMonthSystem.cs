@@ -73,6 +73,11 @@ namespace OpenSkylines.Simulation.People
             int unemploymentPermille = em.GetComponentData<PopulationStats>(singleton).UnemploymentPermille;
             // Shelter beds still free this month (issue #268).
             int shelterBeds = CityMarkets.Shelters?.Beds ?? 0;
+            // What a car costs a km: mode choice's own figure, so a trip and the month's bill agree (issue #575).
+            long perKmCents = HouseholdCarBills.PerKmCents;
+            // The kilometres each household's car trips drove this month (null: nobody counted, a fixed figure a car).
+            CarMileage mileage = HouseholdCarBills.MileageOf(em.World);
+            var carBills = new List<(float3 home, CarBill bill)>();
 
             using (NativeArray<Entity> households = HouseholdOps.SortedHouseholds(em, Allocator.Temp))
             {
@@ -140,9 +145,19 @@ namespace OpenSkylines.Simulation.People
                     h.Satisfaction = (byte)HouseholdRules.Satisfaction(array, h, today, quality, CityMarkets.Life.ReligiousServiceNear(h.HomePosition));
                     h.Kind = HouseholdRules.Classify(array, today);
 
-                    // Cars: bought and sold as income and the family change, replaced by electric ones over the years.
-                    HouseholdOps.SetCars(ref h, CarOwnership.MonthlyStep(new CarOwnership.Fleet(h.Cars, h.ElectricCars),
-                        HouseholdOps.CarTarget(h, array, today), h.CashCents, year, CarOwnership.HouseholdSeed(h.Id), month));
+                    // Cars: bought and sold as income and the family change and as the household can afford them (issue #575),
+                    // replaced by electric ones over the years. The month's driving, insurance, upkeep and owning are paid,
+                    // with the deposit for a car bought, less what a car sold fetched.
+                    var carsBefore = new CarOwnership.Fleet(h.Cars, h.ElectricCars);
+                    long roadMetres = mileage != null ? mileage.Take(h.Id) : -1;
+                    long carCents = CarCosts.Bill(carsBefore, carsBefore, year, perKmCents, roadMetres).Running;
+                    long spare = (long)h.MonthlyIncomeCents - h.MonthlyRentCents - HouseholdRules.LivingCosts(array, today, settings) - carCents;
+                    CarOwnership.Fleet carsAfter = CarOwnership.MonthlyStep(carsBefore, HouseholdOps.CarTarget(h, array, today), h.CashCents - carCents,
+                        year, CarOwnership.HouseholdSeed(h.Id), month, spare, perKmCents);
+                    CarBill carBill = CarCosts.Bill(carsBefore, carsAfter, year, perKmCents, roadMetres);
+                    h.CashCents -= carBill.Total;
+                    if (carBill.Running > 0 || carBill.Deposit > 0) carBills.Add((h.HomePosition, carBill));
+                    HouseholdOps.SetCars(ref h, carsAfter);
 
                     // Rooftop solar (issue #36): panels, solar thermal and a heat pump on the home, with any subsidy.
                     OpenSkylines.Simulation.Utilities.RooftopSolarOps.MonthlyStep(em, ref h, array, today, year, month);
@@ -167,6 +182,15 @@ namespace OpenSkylines.Simulation.People
 
                 PairUp(em, households, leaving, today, seed, month);
             }
+
+            // The car bills' money reaches the city's fuel stations and car dealers, in household id order (issue #575);
+            // what households that left drove this month goes with them.
+            foreach ((float3 home, CarBill bill) in carBills)
+            {
+                HouseholdCarBills.Spend(EconomySession.Current, home, bill);
+            }
+
+            mileage?.Clear();
 
             // Social housing tenants' rents are the municipality's income (issue #267).
             EconomySession.Current?.Budget?.Receive(SocialHousingRules.RentLine, socialRents);

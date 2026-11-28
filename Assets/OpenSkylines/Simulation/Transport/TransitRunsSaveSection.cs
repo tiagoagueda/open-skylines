@@ -25,13 +25,17 @@ namespace OpenSkylines.Simulation.Transport
     /// Version 4 (#207) adds, at the end, the goods of the freight trains
     /// (<see cref="Core.Transit.RailFreightBook"/>: waiting at the yards and the
     /// map edge, aboard each train, on lorries to the yards); older saves read
-    /// with none.
+    /// with none. Version 5 (#567) adds, at the end, the lines' and the mode
+    /// split's statistics of today and yesterday (<see cref="TransitStatsBook.Write"/>)
+    /// and the service level the player was last told of (budget cuts,
+    /// <see cref="ServiceCuts"/>); older saves read with none so far and the full
+    /// service told.
     /// </summary>
     [SaveSection]
     public sealed class TransitRunsSaveSection : SaveSection
     {
         public override string Id => "transport.runs";
-        public override int Version => 4;
+        public override int Version => 5;
 
         /// <summary>After the traffic (520).</summary>
         public override int Order => 530;
@@ -84,6 +88,10 @@ namespace OpenSkylines.Simulation.Transport
             Traffic.TrafficFreightCarrier freight = world.GetExistingSystemManaged<Traffic.TrafficSystem>()?.Freight;
             w.Out.Write(freight != null);
             freight?.WriteRail(w.Out);
+
+            // Since version 5 (#567): the day's statistics and the service level told.
+            transport.Buses.Book.Write(w.Out);
+            w.Out.Write(transport.NoticedServiceLevelBp);
         }
 
         public override void Read(SaveReader r)
@@ -92,12 +100,13 @@ namespace OpenSkylines.Simulation.Transport
             TransportSystem transport = TransportSystem.Of(world);
             if (!r.In.ReadBoolean() || transport == null)
             {
+                Forget(world);
                 return;
             }
 
             transport.ReadState(r);
             List<Rider> riders = transport.Buses.ReadState(r.In);
-            int count = r.In.ReadInt32();
+            int count = r.ReadCount(64, what: "the riders");
             var riding = new List<(Rider rider, TripRequest trip)>(count);
             for (int i = 0; i < count; i++)
             {
@@ -134,6 +143,33 @@ namespace OpenSkylines.Simulation.Transport
                     new Core.Transit.RailFreightBook().Read(r.In);
                 }
             }
+
+            // Version 5 (#567): the day's statistics, read last so they are the saved ones; an older save starts them afresh.
+            if (r.Version >= 5)
+            {
+                transport.Buses.Book.Read(r.In);
+                transport.NoticedServiceLevelBp = ServiceCuts.LevelBp(r.In.ReadInt32());
+            }
+            else
+            {
+                transport.Buses.Book.Clear();
+                transport.NoticedServiceLevelBp = ServiceCuts.FullBp;
+            }
+        }
+
+        /// <summary>
+        /// A save without this section opens with nobody waiting or aboard: the riders of
+        /// the game played before the load are forgotten, as in a fresh process (#534).
+        /// </summary>
+        public override void ReadMissing(SaveReader r) => Forget(r.EntityManager.World);
+
+        static void Forget(World world)
+        {
+            TransportSystem transport = TransportSystem.Of(world);
+            transport?.Buses.DropRiders();
+            transport?.Buses.Book.Clear();
+            if (transport != null) transport.NoticedServiceLevelBp = ServiceCuts.FullBp;
+            world.GetExistingSystemManaged<TransitDemandSystem>()?.RestoreRiding(new List<(Rider rider, TripRequest trip)>());
         }
 
         static void WritePlace(SaveWriter w, PlaceRef p)

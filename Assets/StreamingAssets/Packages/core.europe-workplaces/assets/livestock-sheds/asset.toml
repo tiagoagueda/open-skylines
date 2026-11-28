@@ -15,7 +15,7 @@ available = "1960"
 
 [capacity]
 households = 0
-jobs = 2
+jobs = 3
 visitors = 0
 
 [underground]

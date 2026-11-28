@@ -143,6 +143,7 @@ namespace OpenSkylines.UI
 
         static long State()
         {
+            using System.IDisposable local = GovernanceSession.EnterMunicipality(GovernanceSession.LocalMunicipality);   // a neighbour's player: its own politics (issue #442)
             PoliticsWorld w = PoliticsSession.Current;
             return w == null ? -1 : (w.Day * 1_000 + w.News.Items.Count) * 1_000 + w.Proposals.Count + w.Promises.Count * 7 + LobbyState(w);
         }
@@ -156,6 +157,7 @@ namespace OpenSkylines.UI
 
         void Refresh()
         {
+            using System.IDisposable local = GovernanceSession.EnterMunicipality(GovernanceSession.LocalMunicipality);   // a neighbour's player: its own politics (issue #442)
             m_RefreshAt = -1f;
             m_ShownState = State();
             foreach (KeyValuePair<Tab, Button> t in m_TabButtons)

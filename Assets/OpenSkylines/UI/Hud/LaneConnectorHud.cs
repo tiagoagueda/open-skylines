@@ -204,15 +204,16 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            if (m_Pending.Applied)
+            SetLaneConnectionCommand done = SentCommands.Result(m_Pending); // in a session, the copy that applied (issue #544)
+            if (done.Applied)
             {
                 m_Pending = null;
                 m_Refusal = null;
                 m_Dirty = true;
             }
-            else if (m_Pending.Refusal != null)
+            else if (done.Refusal != null)
             {
-                m_Refusal = m_Pending.Refusal;
+                m_Refusal = done.Refusal;
                 m_Pending = null;
                 m_Dirty = true;
             }
@@ -316,7 +317,7 @@ namespace OpenSkylines.UI
                             bool joined = LaneConnections.Has(view.Current, from, fromLane, segment, lane);
                             m_Refusal = null;
                             m_Pending = new SetLaneConnectionCommand(at, Towards(em, node, at, fromRoad), fromLane, Towards(em, node, at, road), lane, !joined);
-                            CommandQueue.Enqueue(m_Pending);
+                            SentCommands.Send(m_Pending);
                         }));
                 }
             }

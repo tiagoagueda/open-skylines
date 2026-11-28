@@ -247,7 +247,7 @@ namespace OpenSkylines.Core.Economy
             int version = r.ReadInt32();
             if (version > SaveVersion) throw new InvalidDataException($"economy save version {version} is newer than this game");
 
-            int savedGoods = r.ReadInt32();
+            int savedGoods = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 1, 65536, "the goods");
             var goodMap = new int[savedGoods];
             for (int i = 0; i < savedGoods; i++) goodMap[i] = Catalog.Good(r.ReadString())?.Index ?? -1;
 

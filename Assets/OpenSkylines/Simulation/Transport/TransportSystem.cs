@@ -98,10 +98,12 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             KeepParkingZones();
+            NoticeSharedDepots();
             SimClock clock = SystemAPI.GetSingleton<SimClock>();
             Parking.Update(tick);
             Buses.TimeScale = TransitSampling.Factor(clock.CalendarMsPerTick, 1);
             KeepTraction();
+            KeepServiceLevel(clock.CalendarMs);
             Buses.Update(tick, clock.CalendarMs);
             KeepFleet(clock);
             NotifyCuts(clock.CalendarMs);
@@ -331,6 +333,9 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
+            // Underground malls' passages into their stations (issue #572): their stair pavilions are ways in too.
+            Underground.UndergroundMallEditor.AddPassageAccess(em, keys, Buses.StopAccess);
+
             Buses.FreightBook = freight?.Rail;
             Buses.Rebuild(sim, lines, tick);
             DescribeCuts(keys);
@@ -489,6 +494,42 @@ namespace OpenSkylines.Simulation.Transport
         }
 
         /// <summary>News of lines cut off by a road change, and of lines running again.</summary>
+        /// <summary>
+        /// The service level the city last told the player about (issue #567), basis points;
+        /// saved with the runs (<see cref="TransitRunsSaveSection"/> version 5), so a loaded game
+        /// does not tell it again.
+        /// </summary>
+        internal int NoticedServiceLevelBp = ServiceCuts.FullBp;
+
+        /// <summary>
+        /// The transport department's share of its costs paid sets how much service the lines run
+        /// (<see cref="ServiceCuts"/>, issue #567): under budget, longer headways in proportion.
+        /// The budget's level changes with its monthly step, so every machine reads the same; the
+        /// player is told when it changes.
+        /// </summary>
+        void KeepServiceLevel(long now)
+        {
+            MunicipalBudget budget = EconomySession.Current?.Budget;
+            int level = ServiceCuts.LevelBp(budget?.ServiceLevelBp(Departments.Transport) ?? ServiceCuts.FullBp);
+            Buses.ServiceLevelBp = level;
+            if (level == NoticedServiceLevelBp)
+            {
+                return;
+            }
+
+            if (ServiceCuts.Cuts(level))
+            {
+                NotificationFeed.Post(now, NotificationArea.Transport, Importance.Warning, Translations.T("Public transport cut back"),
+                    Translations.T("The transport department can pay {0} % of its costs: the lines run less often, {0} % of their service.", level / 100));
+            }
+            else
+            {
+                NotificationFeed.Post(now, NotificationArea.Transport, Importance.Info, Translations.T("Public transport back to its full service"));
+            }
+
+            NoticedServiceLevelBp = level;
+        }
+
         void NotifyCuts(long now)
         {
             foreach ((int line, string reason) in m_NewlyCut)
@@ -541,21 +582,32 @@ namespace OpenSkylines.Simulation.Transport
                     }
 
                     m_LineDepot[line.Number] = line.Depot;
-                    if (OnNationalGrid(em, line.Depot))
+                    // A maglev's or vacuum tube's guideway (#420) is fed from the city's grid along it, whoever owns the line.
+                    bool guideway = Traction.GuidewayWatts(type, 1) > 0;
+                    if (!guideway && OnNationalGrid(em, line.Depot))
                     {
                         continue; // Fed by the railway's own substations, not the city's network.
                     }
 
                     BusService.Line running = Buses.LineByNumber(line.Number);
                     int out_ = running == null || running.HeadwayNow <= 0 ? 0 : running.Runs.Count;
-                    long watts = Traction.LineWatts(type, out_);
+                    long watts = guideway ? Traction.GuidewayWatts(type, out_) : Traction.LineWatts(type, out_);
                     float3 at = em.GetComponentData<TransportFacility>(line.Depot).Position;
                     m_Traction[line.Depot] = m_Traction.TryGetValue(line.Depot, out (float3 at, long watts) d) ? (at, d.watts + watts) : (at, watts);
                 }
 
                 AddChargerLoads(em);
+                AddDepotLoads(em);
                 var loads = new List<(Entity, float3, long)>();
                 foreach (KeyValuePair<Entity, (float3 at, long watts)> kv in m_Traction)
+                {
+                    loads.Add((kv.Key, kv.Value.at, kv.Value.watts));
+                }
+
+                // Ski runs' snow guns while they make snow (#426): worked out again from the weather, not saved here.
+                var snow = new Dictionary<Entity, (float3 at, long watts)>();
+                SkiRunEditor.AddSnowmakingLoads(em, snow);
+                foreach (KeyValuePair<Entity, (float3 at, long watts)> kv in snow)
                 {
                     loads.Add((kv.Key, kv.Value.at, kv.Value.watts));
                 }
@@ -574,10 +626,30 @@ namespace OpenSkylines.Simulation.Transport
         /// a railway the state or region runs, fed by its own traction
         /// substations rather than the city's network.
         /// </summary>
-        static bool OnNationalGrid(EntityManager em, Entity depot) =>
-            em.HasComponent<TransportFacility>(depot) &&
-            TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString())?.Kind == TransportFacilityKind.RailDepot &&
-            TransportRules.Current.RailOwner != TransportOwner.Municipal;
+        static bool OnNationalGrid(EntityManager em, Entity depot)
+        {
+            if (!em.HasComponent<TransportFacility>(depot)) return false;
+            TransportFacilityType type = TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString());
+            // A depot's system's owner (#433): a city's metro or combined metro and tram site is on the city's grid.
+            return type?.Kind == TransportFacilityKind.RailDepot &&
+                   (type.Yards == null ? TransportRules.Current.RailOwner : TransportRules.Current.OwnerOf(type)) != TransportOwner.Municipal;
+        }
+
+        /// <summary>
+        /// Depots' own draw (#433): workshops, washing plant, stabling heat and
+        /// lighting, their type's <see cref="TransportFacilityType.PowerKw"/>, from
+        /// the city's grid, on top of any wires they feed.
+        /// </summary>
+        void AddDepotLoads(EntityManager em)
+        {
+            foreach ((Entity e, TransportFacility f) in TransportEditor.Facilities(em))
+            {
+                TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
+                if (type == null || type.PowerKw <= 0) continue;
+                long watts = type.PowerKw * 1000L;
+                m_Traction[e] = m_Traction.TryGetValue(e, out (float3 at, long watts) d) ? (d.at, d.watts + watts) : (f.Position, watts);
+            }
+        }
 
         /// <summary>Whether a depot's lines have power: the national grid's for the state's railways, else its feed from the city's network.</summary>
         static bool DepotPowered(EntityManager em, Entity depot) => OnNationalGrid(em, depot) || TractionPower.IsPowered(depot);
@@ -943,8 +1015,42 @@ namespace OpenSkylines.Simulation.Transport
             }
         }
 
+        /// <summary>Whether the lines have been checked against their depots' yards since the game was loaded (#433).</summary>
+        bool m_DepotsChecked;
+
+        /// <summary>
+        /// Once after a game loads (#433): lines that run from a depot without a
+        /// yard of their kind (a metro line from a train depot, made before
+        /// metro trains had depots of their own) keep running, and the player is
+        /// told once, so new lines go from the right depot.
+        /// </summary>
+        void NoticeSharedDepots()
+        {
+            if (m_DepotsChecked)
+            {
+                return;
+            }
+
+            m_DepotsChecked = true;
+            EntityManager em = EntityManager;
+            foreach ((Entity _, BusLine line) in TransportEditor.Lines(em))
+            {
+                if (!em.Exists(line.Depot) || !em.HasComponent<TransportFacility>(line.Depot)) continue;
+                TransportFacilityType depot = TransportCatalog.Type(em.GetComponentData<TransportFacility>(line.Depot).Type.ToString());
+                TransitVehicleType type = TransitVehicleCatalog.Type(line.VehicleType.ToString());
+                if (depot == null || type == null || !DepotYards.SharesDepot(type.Mode, depot)) continue;
+                using EntityQuery clockQuery = em.CreateEntityQuery(typeof(SimClock));
+                long now = clockQuery.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
+                NotificationFeed.Post(now, NotificationArea.Transport, Importance.Info,
+                    new Core.Politics.LocalText("{0} {1} runs from a depot without a yard for its trains; it keeps running, but new lines of its kind need their own depot.",
+                        new Core.Politics.LocalText(LineKinds.Name(type.Mode)), line.Number),
+                    location: em.GetComponentData<TransportFacility>(line.Depot).Position, source: "transport");
+            }
+        }
+
         internal void ReadState(SaveReader r)
         {
+            m_DepotsChecked = false;
             m_Cut.Clear();
             int count = r.In.ReadInt32();
             for (int i = 0; i < count; i++)

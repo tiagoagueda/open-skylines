@@ -370,6 +370,13 @@ namespace OpenSkylines.Commands.Multiplayer
             s.Welcomed += () =>
             {
                 GovernanceSession.LocalPlayer = s.LocalPlayer;
+
+                // A client of a server game stops listening once welcomed (#494): nobody may dial it.
+                if (!s.IsListening)
+                {
+                    ListenPort = 0;
+                }
+
                 Debug.Log(LogPrefix + $"welcomed as player {s.LocalPlayer} in a {(s.Kind == SessionKind.Mesh ? "serverless" : "server")} game");
                 Welcomed?.Invoke();
                 OpenLobbyScreen(false);

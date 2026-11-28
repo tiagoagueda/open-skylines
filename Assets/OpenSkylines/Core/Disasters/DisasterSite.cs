@@ -134,6 +134,59 @@ namespace OpenSkylines.Core.Disasters
         /// <summary>Whether a point is on the map.</summary>
         public bool Contains(float x, float z) => x >= MinX && x <= MaxX && z >= MinZ && z <= MaxZ;
 
+        // ------------------------------------------------------------------ saving
+
+        /// <summary>Most features and spots a saved site may hold (a damaged save is refused, not allocated).</summary>
+        public const int MaxSavedFeatures = 1024, MaxSavedSpots = 1 << 20;
+
+        /// <summary>
+        /// The site as built (issue #537: saved, so a load goes on with the day's site instead of building it again
+        /// from that moment's dams, rivers and buildings): the bounds, then each feature in name order with its
+        /// spots in the order they were added (x, z, weight, target id).
+        /// </summary>
+        public void Write(System.IO.BinaryWriter w)
+        {
+            w.Write(MinX);
+            w.Write(MinZ);
+            w.Write(MaxX);
+            w.Write(MaxZ);
+            w.Write(m_Spots.Count);
+            foreach (KeyValuePair<string, List<DisasterSpot>> f in m_Spots)
+            {
+                w.Write(f.Key);
+                w.Write(f.Value.Count);
+                foreach (DisasterSpot s in f.Value)
+                {
+                    w.Write(s.X);
+                    w.Write(s.Z);
+                    w.Write(s.Weight);
+                    w.Write(s.TargetId);
+                }
+            }
+        }
+
+        /// <summary>Reads what <see cref="Write"/> wrote.</summary>
+        public static DisasterSite Read(System.IO.BinaryReader r)
+        {
+            var site = new DisasterSite(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadSingle());
+            int features = r.ReadInt32();
+            if (features < 0 || features > MaxSavedFeatures) throw new System.IO.InvalidDataException("The disaster site's features are damaged.");
+            int total = 0;
+            for (int k = 0; k < features; k++)
+            {
+                string name = r.ReadString();
+                int spots = r.ReadInt32();
+                if (spots < 0 || spots > MaxSavedSpots - total) throw new System.IO.InvalidDataException("The disaster site's spots are damaged.");
+                total += spots;
+                for (int i = 0; i < spots; i++)
+                {
+                    site.Add(name, new DisasterSpot(r.ReadSingle(), r.ReadSingle(), r.ReadSingle(), r.ReadInt32()));
+                }
+            }
+
+            return site;
+        }
+
         // ------------------------------------------------------------------ builders
 
         static readonly SortedDictionary<string, Action<DisasterSite>> s_Builders = new SortedDictionary<string, Action<DisasterSite>>(StringComparer.Ordinal);

@@ -40,11 +40,38 @@ def read_package(path):
     return manifest, hashlib.sha256(data).hexdigest(), len(data), key
 
 
+INT_MAX = 2**31 - 1
+
+
+def _number(text):
+    """An int the way the game reads one (int.TryParse, NumberStyles.None): ASCII digits only, 32-bit."""
+    if not text or not all("0" <= ch <= "9" for ch in text):
+        return None
+    value = int(text)
+    return value if value <= INT_MAX else None
+
+
 def version_key(text):
-    core, _, pre = text.partition("-")
-    parts = [int(p) for p in core.split(".")] + [0, 0, 0]
+    """The sort key of a version, ordered as the game's SemVersion.CompareTo
+    orders them; None when the game would not read it as a version.
+    Build metadata after '+' is ignored, "1.2" reads as 1.2.0, and pre-release
+    identifiers compare one by one: numbers by value and before words, words
+    by their characters, and a shorter list first (so beta.2 < beta.10 < beta.10.1)."""
+    if not isinstance(text, str) or not text.strip():
+        return None
+    core = text.strip().split("+", 1)[0]
+    core, dash, pre = core.partition("-")
+    if dash and not pre:
+        return None
+    parts = core.split(".")
+    numbers = [_number(p) for p in parts]
+    if not 1 <= len(parts) <= 3 or None in numbers:
+        return None
+    numbers += [0] * (3 - len(numbers))
+    identifiers = tuple((0, n, "") if n is not None else (1, 0, p)
+                        for p, n in ((p, _number(p)) for p in pre.split("."))) if pre else ()
     # A release sorts after its pre-releases.
-    return (parts[0], parts[1], parts[2], pre == "", pre)
+    return (numbers[0], numbers[1], numbers[2], not pre, identifiers)
 
 
 def as_list(value):
@@ -73,6 +100,10 @@ def main():
         pid, version = manifest.get("id"), manifest.get("version")
         if not pid or not version or path.name != f"{pid}-{version}.osmod":
             print(f"skipped {path.name}: name it <id>-<version>.osmod after its manifest", file=sys.stderr)
+            continue
+        if version_key(version) is None:
+            # One bad file must not stop the whole index.
+            print(f"skipped {path.name}: version {version!r} is not major.minor.patch[-pre][+build]", file=sys.stderr)
             continue
         entry = {"version": version, "url": args.base_url + path.name, "sha256": sha, "size": size}
         for field in ("game", "api"):

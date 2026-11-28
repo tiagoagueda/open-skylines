@@ -22,12 +22,14 @@ namespace OpenSkylines.Core.Transit
         {
             TransitMode.Bus, TransitMode.Trolleybus, TransitMode.Coach, TransitMode.Tram,
             TransitMode.LightRail, TransitMode.Metro, TransitMode.CommuterRail, TransitMode.HeavyRail, TransitMode.HighSpeedRail,
+            TransitMode.RackRailway, TransitMode.Maglev, TransitMode.VacuumTube,
         };
 
         /// <summary>The kinds an automatic train line tries, in order: commuter first (it was the only one), then the rest.</summary>
         static readonly TransitMode[] s_AutoRail =
         {
             TransitMode.CommuterRail, TransitMode.Metro, TransitMode.HeavyRail, TransitMode.HighSpeedRail, TransitMode.LightRail,
+            TransitMode.RackRailway, TransitMode.Maglev, TransitMode.VacuumTube,
         };
 
         /// <summary>The kind a line from this depot gets when none is chosen and nothing else fits.</summary>
@@ -83,6 +85,68 @@ namespace OpenSkylines.Core.Transit
         }
 
         /// <summary>
+        /// Whether a line of this kind runs from a depot of this type: a depot
+        /// with yards (<see cref="TransportFacilityType.Yards"/>, issue #433)
+        /// runs only the kinds of its yards (metro trains from a metro depot,
+        /// main-line trains from a train depot, each yard of a combined site
+        /// its own system); one without runs what its kind does
+        /// (<see cref="RunsFrom(TransitMode, TransportFacilityKind)"/>).
+        /// </summary>
+        public static bool RunsFrom(TransitMode mode, TransportFacilityType depot) =>
+            depot != null && (depot.Yards == null ? RunsFrom(mode, depot.Kind) : DepotYards.IndexOf(depot, mode) >= 0);
+
+        /// <summary>Why a line of this kind cannot run from a depot of this type, or null when it can. Untranslated.</summary>
+        public static string DepotReason(TransitMode mode, TransportFacilityType depot)
+        {
+            if (depot == null || RunsFrom(mode, depot))
+            {
+                return null;
+            }
+
+            if (depot.Yards == null || TrainRoutes.KindOf(mode) == null)
+            {
+                return DepotReason(mode, depot.Kind);
+            }
+
+            return mode switch
+            {
+                TransitMode.Metro => Translations.Mark("A metro line runs from a metro depot."),
+                TransitMode.LightRail => Translations.Mark("A light rail line runs from a light rail depot."),
+                TransitMode.Maglev => Translations.Mark("A maglev line runs from a maglev depot."),
+                TransitMode.VacuumTube => Translations.Mark("A vacuum tube line runs from a vacuum tube depot."),
+                _ => Translations.Mark("This depot has no yard for this kind of train."),
+            };
+        }
+
+        /// <summary>The kinds an automatic line from a depot of this type tries, best first: its kind's, kept to those its yards take.</summary>
+        public static IReadOnlyList<TransitMode> AutomaticFor(TransportFacilityType depot)
+        {
+            if (depot == null)
+            {
+                return new[] { TransitMode.Bus };
+            }
+
+            if (depot.Yards == null)
+            {
+                return AutomaticFor(depot.Kind);
+            }
+
+            var kinds = new List<TransitMode>();
+            foreach (TransitMode m in AutomaticFor(depot.Kind))
+            {
+                if (RunsFrom(m, depot)) kinds.Add(m);
+            }
+
+            // A yard's kind the depot's kind does not try (a rack yard): after them, in the yards' order.
+            for (int i = 0; i < depot.Yards.Length; i++)
+            {
+                if (TryParse(depot.Yards[i], out TransitMode m) && !kinds.Contains(m)) kinds.Add(m);
+            }
+
+            return kinds.Count > 0 ? kinds : AutomaticFor(depot.Kind);
+        }
+
+        /// <summary>
         /// The timetable a new line of this kind starts with, or null for the
         /// standard urban timetable (<see cref="Timetable.UrbanDefault"/>):
         /// metros run often, commuter trains every quarter of an hour in the
@@ -93,7 +157,8 @@ namespace OpenSkylines.Core.Transit
             TransitMode.Metro => Timetable.Frequent(),
             TransitMode.CommuterRail => Timetable.Suburban(),
             TransitMode.HeavyRail or TransitMode.Coach => Intercity(),
-            TransitMode.HighSpeedRail => HighSpeed(),
+            TransitMode.HighSpeedRail or TransitMode.Maglev or TransitMode.VacuumTube => HighSpeed(),
+            TransitMode.RackRailway => Timetable.Suburban(),
             _ => null,
         };
 
@@ -140,6 +205,9 @@ namespace OpenSkylines.Core.Transit
             TransitMode.Funicular => Translations.Mark("Funicular"),
             TransitMode.Freight => Translations.Mark("Freight train service"),
             TransitMode.Monorail => Translations.Mark("Monorail line"),
+            TransitMode.RackRailway => Translations.Mark("Rack railway line"),
+            TransitMode.Maglev => Translations.Mark("Maglev line"),
+            TransitMode.VacuumTube => Translations.Mark("Vacuum tube line"),
             _ => Translations.Mark("Cable car line"),
         };
 
@@ -161,6 +229,9 @@ namespace OpenSkylines.Core.Transit
                 case "commuter": case "commuter_rail": case "suburban": case "regional": mode = TransitMode.CommuterRail; return true;
                 case "intercity": case "heavy": case "main_line": case "mainline": case "ic": mode = TransitMode.HeavyRail; return true;
                 case "high_speed": case "highspeed": case "hs": case "hsr": mode = TransitMode.HighSpeedRail; return true;
+                case "rack": case "cog": case "rack_railway": case "cog_railway": mode = TransitMode.RackRailway; return true;
+                case "maglev": mode = TransitMode.Maglev; return true;
+                case "vacuum_tube": case "vacuumtube": case "hyperloop": mode = TransitMode.VacuumTube; return true;
                 default: return false;
             }
         }

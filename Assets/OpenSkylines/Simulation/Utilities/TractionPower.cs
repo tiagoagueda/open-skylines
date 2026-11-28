@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Saving;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -31,16 +32,22 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>Changes when a depot starts or stops needing power, so the utility system solves again at once.</summary>
         public static uint Version { get; private set; }
 
-        /// <summary>The depots that draw power and what each draws, in a stable order (by entity).</summary>
-        public static List<(Entity depot, float3 at, long watts)> Loads()
+        /// <summary>
+        /// The depots that draw power and what each draws, in a stable order: by persistent id, which a
+        /// load keeps (entity indices it does not, issue #538), then by entity for any without one.
+        /// </summary>
+        public static List<(Entity depot, float3 at, long watts)> Loads(EntityManager em)
         {
-            var list = new List<(Entity, float3, long)>(s_Loads.Count);
+            var keyed = new List<(ulong id, Entity depot, float3 at, long watts)>(s_Loads.Count);
             foreach (KeyValuePair<Entity, (float3 at, long watts)> kv in s_Loads)
             {
-                list.Add((kv.Key, kv.Value.at, kv.Value.watts));
+                keyed.Add((PersistentIds.Of(em, kv.Key), kv.Key, kv.Value.at, kv.Value.watts));
             }
 
-            list.Sort((a, b) => a.Item1.Index != b.Item1.Index ? a.Item1.Index.CompareTo(b.Item1.Index) : a.Item1.Version.CompareTo(b.Item1.Version));
+            keyed.Sort((a, b) => a.id != b.id ? a.id.CompareTo(b.id)
+                : a.depot.Index != b.depot.Index ? a.depot.Index.CompareTo(b.depot.Index) : a.depot.Version.CompareTo(b.depot.Version));
+            var list = new List<(Entity, float3, long)>(keyed.Count);
+            foreach ((ulong _, Entity depot, float3 at, long watts) in keyed) list.Add((depot, at, watts));
             return list;
         }
 

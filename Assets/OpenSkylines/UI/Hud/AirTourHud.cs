@@ -35,6 +35,7 @@ namespace OpenSkylines.UI
 
             Build(AirTourCatalog.BalloonField, Translations.Mark("Hot-air balloon field"));
             Build(AirTourCatalog.AirshipMast, Translations.Mark("Airship mast and hangar"));
+            Build(AirTourCatalog.HelicopterTours, Translations.Mark("Sightseeing helicopter pad"));
             HudRegistry.Register(new HudTool
             {
                 Id = "transport.air.remove", Group = group, Order = 42, Name = Translations.Mark("Take down a launch site"), Icon = IconKind.Remove,

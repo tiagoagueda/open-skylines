@@ -17,6 +17,9 @@ namespace OpenSkylines.Core.Net
         const int MaxTurnsAhead = 2048;
         const int MaxHeldTurnsBeforeSnapshot = 8192;
 
+        /// <summary>Input bytes held for one player (or relayed by one link), at most (#495).</summary>
+        const long MaxHeldInputBytesPerPlayer = 8L * 1024 * 1024;
+
         sealed class Member
         {
             /// <summary>The first turn this player's input counts; -1 while their join is not yet run here.</summary>
@@ -47,6 +50,9 @@ namespace OpenSkylines.Core.Net
         readonly List<(Link from, DropRoundMessage query, long atMs)> m_PendingQueries = new List<(Link, DropRoundMessage, long)>();
         readonly List<(Link from, TurnNumberMessage drop, long atMs)> m_PendingDrops = new List<(Link, TurnNumberMessage, long)>();
         readonly Dictionary<int, long> m_WaitingSince = new Dictionary<int, long>();
+        readonly Dictionary<int, long> m_HeldInputBytes = new Dictionary<int, long>();
+        readonly Dictionary<(Link from, int player, long turn), InputMessage> m_Relayed = new Dictionary<(Link, int, long), InputMessage>();
+        readonly Dictionary<Link, long> m_RelayedBytes = new Dictionary<Link, long>();
         bool m_Sending;
         long m_LastSentTurn = -1;
         DropRound m_Round;
@@ -59,6 +65,12 @@ namespace OpenSkylines.Core.Net
         /// server: for a client that far behind) drops it: 2 minutes.
         /// </summary>
         public int StallDropMs { get; set; } = 120_000;
+
+        /// <summary>Drop queries and drops waiting for their sender to be this machine's coordinator (tests, #503).</summary>
+        internal int PendingDropMessages => m_PendingQueries.Count + m_PendingDrops.Count;
+
+        /// <summary>Input bytes held for <paramref name="player"/> (tests, #495).</summary>
+        internal long HeldInputBytes(int player) => m_HeldInputBytes.TryGetValue(player, out long b) ? b : 0;
 
         bool IsActiveMember(int p) => m_Members.TryGetValue(p, out Member m) && m.From >= 0 && m.Until == Forever;
 
@@ -152,6 +164,21 @@ namespace OpenSkylines.Core.Net
             MeshEmitInputs();
         }
 
+        /// <summary>The lowest-numbered member whose input <paramref name="turn"/> needs: the one whose joins count.</summary>
+        int LowestRequired(long turn)
+        {
+            int lowest = NoPlayer;
+            foreach (KeyValuePair<int, Member> kv in m_Members)
+            {
+                if (Required(kv.Value, turn) && (lowest == NoPlayer || kv.Key < lowest))
+                {
+                    lowest = kv.Key;
+                }
+            }
+
+            return lowest;
+        }
+
         bool LocalCounts(long turn) => m_Members.TryGetValue(LocalPlayer, out Member me) && Required(me, turn);
 
         /// <summary>Sends this machine's input for every turn up to the current one plus the delay.</summary>
@@ -179,7 +206,9 @@ namespace OpenSkylines.Core.Net
                     }
 
                     m_Queued.RemoveRange(0, taken);
-                    while (m_PendingControls.Count > 0 && input.Controls.Count < NetLimits.MaxControls)
+
+                    // Joins count only in the lowest member's input (see MeshRunTurn): keep them till then.
+                    while (m_PendingControls.Count > 0 && input.Controls.Count < NetLimits.MaxControls && LowestRequired(t) == LocalPlayer)
                     {
                         input.Controls.Add(m_PendingControls[0]);
                         m_PendingControls.RemoveAt(0);
@@ -212,7 +241,27 @@ namespace OpenSkylines.Core.Net
             }
 
             d[input.Player] = input;
+            m_HeldInputBytes.TryGetValue(input.Player, out long held);
+            m_HeldInputBytes[input.Player] = held + InputBytes(input);
             return true;
+        }
+
+        /// <summary>Forgets every input of <paramref name="turn"/>.</summary>
+        void RemoveInputTurn(long turn)
+        {
+            if (!m_Inputs.TryGetValue(turn, out Dictionary<int, InputMessage> d))
+            {
+                return;
+            }
+
+            m_Inputs.Remove(turn);
+            foreach (KeyValuePair<int, InputMessage> kv in d)
+            {
+                if (m_HeldInputBytes.TryGetValue(kv.Key, out long held))
+                {
+                    m_HeldInputBytes[kv.Key] = Math.Max(0, held - InputBytes(kv.Value));
+                }
+            }
         }
 
         void OnInput(Link l, InputMessage input)
@@ -240,7 +289,159 @@ namespace OpenSkylines.Core.Net
                 throw new NetProtocolException("too many turns held");
             }
 
+            if (!MayCarryInputOf(l, input.Player))
+            {
+                // Nobody sends input as another player (#495): at most a relay, held apart.
+                HoldRelayed(l, input);
+                return;
+            }
+
+            if (m_Inputs.TryGetValue(input.Turn, out Dictionary<int, InputMessage> d) && d.ContainsKey(input.Player))
+            {
+                return; // the first copy stays
+            }
+
+            m_HeldInputBytes.TryGetValue(input.Player, out long held);
+            if (held + InputBytes(input) > MaxHeldInputBytesPerPlayer)
+            {
+                throw new NetProtocolException($"too much input held for player {input.Player}");
+            }
+
             StoreInput(input);
+        }
+
+        /// <summary>
+        /// Whether link <paramref name="l"/> may bring <paramref name="player"/>'s
+        /// input straight into the turns (#495): the player's own; to a joiner,
+        /// everyone's from the coordinator that sends it the save; and to the
+        /// coordinator during a drop round, the gone player's from those it
+        /// asked. The coordinator's relay before a Drop is held apart instead
+        /// (<see cref="HoldRelayed"/>).
+        /// </summary>
+        bool MayCarryInputOf(Link l, int player)
+        {
+            if (l.Player == player)
+            {
+                return true;
+            }
+
+            if (l.Player < 0)
+            {
+                return false;
+            }
+
+            if (l.IsServerLink && Phase != SessionPhase.Active)
+            {
+                return true;
+            }
+
+            return m_Round != null && m_Round.Player == player && IsCoordinator && m_Round.Awaiting.Contains(l.Player);
+        }
+
+        /// <summary>
+        /// Another player's input from a peer that is not that player: kept
+        /// aside, and taken only if the same link's Drop of that player is
+        /// applied (the coordinator relays the gone player's input before its
+        /// Drop). Bounded per player.
+        /// </summary>
+        void HoldRelayed(Link l, InputMessage input)
+        {
+            var key = (l, input.Player, input.Turn);
+            if (m_Relayed.ContainsKey(key) || (CanRunAtAll && input.Turn < NextTurn - KeepTurns))
+            {
+                return;
+            }
+
+            int bytes = InputBytes(input);
+            m_RelayedBytes.TryGetValue(l, out long held);
+            if (held + bytes > MaxHeldInputBytesPerPlayer)
+            {
+                return; // more than any coordinator relays: not kept
+            }
+
+            m_RelayedBytes[l] = held + bytes;
+            m_Relayed[key] = input;
+        }
+
+        /// <summary>A Drop of <paramref name="player"/> from <paramref name="from"/> is applied: its relay of their input before <paramref name="cut"/> counts.</summary>
+        void TakeRelayed(Link from, int player, long cut)
+        {
+            if (m_Relayed.Count == 0)
+            {
+                return;
+            }
+
+            var taken = new List<(Link, int, long)>();
+            foreach (KeyValuePair<(Link from, int player, long turn), InputMessage> kv in m_Relayed)
+            {
+                if (kv.Key.from == from && kv.Key.player == player)
+                {
+                    taken.Add(kv.Key);
+                    if (kv.Key.turn < cut)
+                    {
+                        StoreInput(kv.Value);
+                    }
+                }
+            }
+
+            foreach ((Link, int, long) k in taken)
+            {
+                ForgetRelayed(k);
+            }
+        }
+
+        void ForgetRelayed((Link from, int player, long turn) key)
+        {
+            if (m_Relayed.TryGetValue(key, out InputMessage input))
+            {
+                m_Relayed.Remove(key);
+                if (m_RelayedBytes.TryGetValue(key.from, out long b))
+                {
+                    b -= InputBytes(input);
+                    if (b <= 0)
+                    {
+                        m_RelayedBytes.Remove(key.from);
+                    }
+                    else
+                    {
+                        m_RelayedBytes[key.from] = b;
+                    }
+                }
+            }
+        }
+
+        /// <summary>Relayed input of turns already run, or from closed links, is no use any more.</summary>
+        void PruneRelayed()
+        {
+            if (m_Relayed.Count == 0)
+            {
+                return;
+            }
+
+            var old = new List<(Link, int, long)>();
+            foreach ((Link from, int player, long turn) k in m_Relayed.Keys)
+            {
+                if (k.from.Closed || k.turn < NextTurn - KeepTurns)
+                {
+                    old.Add(k);
+                }
+            }
+
+            foreach ((Link, int, long) k in old)
+            {
+                ForgetRelayed(k);
+            }
+        }
+
+        static int InputBytes(InputMessage input)
+        {
+            int n = 32 + 8 * input.Controls.Count;
+            foreach (NetCommand c in input.Commands)
+            {
+                n += 8 + c.Bytes.Length;
+            }
+
+            return n;
         }
 
         bool MeshTurnComplete(long turn, List<int> waiting)
@@ -283,6 +484,7 @@ namespace OpenSkylines.Core.Net
 
             m_Inputs.TryGetValue(turn, out Dictionary<int, InputMessage> held);
             var joins = new List<int>();
+            int scheduler = NoPlayer;
             foreach (int p in players)
             {
                 if (!Required(m_Members[p], turn))
@@ -290,6 +492,10 @@ namespace OpenSkylines.Core.Net
                     continue;
                 }
 
+                // Joins count only from the coordinator's input: the lowest-numbered
+                // member of this turn, the same on every machine (#495).
+                bool coordinates = scheduler == NoPlayer;
+                scheduler = coordinates ? p : scheduler;
                 m_LastRunWith[p] = turn;
                 InputMessage input = held[p];
                 foreach (NetCommand c in input.Commands)
@@ -304,7 +510,7 @@ namespace OpenSkylines.Core.Net
 
                 foreach (NetControl c in input.Controls)
                 {
-                    if (c.Kind == NetControlKind.Joined)
+                    if (c.Kind == NetControlKind.Joined && coordinates)
                     {
                         joins.Add(c.Player);
                     }
@@ -354,9 +560,10 @@ namespace OpenSkylines.Core.Net
                     break;
                 }
 
-                m_Inputs.Remove(first);
+                RemoveInputTurn(first);
             }
 
+            PruneRelayed();
             MeshEmitInputs();
         }
 
@@ -439,7 +646,7 @@ namespace OpenSkylines.Core.Net
 
             foreach (long t in old)
             {
-                m_Inputs.Remove(t);
+                RemoveInputTurn(t);
             }
         }
 
@@ -563,6 +770,12 @@ namespace OpenSkylines.Core.Net
                         throw new NetProtocolException("bad admission");
                     }
 
+                    // Only the coordinator admits, and never over a player in the game (#496).
+                    if (IsCoordinator || l.Player != Coordinator || IsActiveMember(a.Player) || (LinkOf(a.Player) is Link holder && IsAlive(holder)))
+                    {
+                        return;
+                    }
+
                     m_Roster[a.Player] = new RosterEntry { Player = a.Player, Name = NetNames.Clean(a.Name, a.Player), Address = a.Address, Token = a.Token };
                     return;
                 case NetMessageKind.Linked:
@@ -580,8 +793,11 @@ namespace OpenSkylines.Core.Net
 
                     return;
                 case NetMessageKind.DropQuery:
-                    m_PendingQueries.Add((l, (DropRoundMessage)m, m_Now));
-                    AnswerQueries();
+                    // One waiting query per link and player: a flood replaces, never piles up (#503).
+                    var query = (DropRoundMessage)m;
+                    m_PendingQueries.RemoveAll(x => x.from == l && x.query.Player == query.Player);
+                    m_PendingQueries.Add((l, query, m_Now));
+                    AnswerQueries(m_PendingQueries.Count - 1);
                     return;
                 case NetMessageKind.DropReport:
                     var report = (DropRoundMessage)m;
@@ -598,8 +814,9 @@ namespace OpenSkylines.Core.Net
                         throw new NetProtocolException("bad drop");
                     }
 
+                    m_PendingDrops.RemoveAll(x => x.from == l && x.drop.Player == drop.Player);
                     m_PendingDrops.Add((l, drop, m_Now));
-                    AcceptDrops();
+                    AcceptDrops(m_PendingDrops.Count - 1);
                     return;
                 default:
                     throw new NetProtocolException("unexpected " + m.Kind);
@@ -607,10 +824,16 @@ namespace OpenSkylines.Core.Net
         }
 
         /// <summary>Answers drop queries from whoever is now our coordinator (leaving the player in question out).</summary>
-        void AnswerQueries()
+        /// <param name="only">Just that entry (one that just arrived; the rest wait for the next poll, #503), or -1 for all.</param>
+        void AnswerQueries(int only = -1)
         {
             for (int i = m_PendingQueries.Count - 1; i >= 0; i--)
             {
+                if (only >= 0 && i != only)
+                {
+                    continue;
+                }
+
                 (Link from, DropRoundMessage q, long at) = m_PendingQueries[i];
                 if (from.Closed || m_Now - at > Settings.TimeoutMs * 4L)
                 {
@@ -628,10 +851,16 @@ namespace OpenSkylines.Core.Net
         }
 
         /// <summary>Applies drops from the sender we take for coordinator, leaving the dropped player out.</summary>
-        void AcceptDrops()
+        /// <param name="only">Just that entry (one that just arrived; the rest wait for the next poll, #503), or -1 for all.</param>
+        void AcceptDrops(int only = -1)
         {
             for (int i = m_PendingDrops.Count - 1; i >= 0; i--)
             {
+                if (only >= 0 && i != only)
+                {
+                    continue;
+                }
+
                 (Link from, TurnNumberMessage d, long at) = m_PendingDrops[i];
                 if (m_Now - at > Settings.TimeoutMs * 4L)
                 {
@@ -639,9 +868,11 @@ namespace OpenSkylines.Core.Net
                     continue;
                 }
 
-                if (d.Player == LocalPlayer || MeshCoordinator(d.Player) == from.Player)
+                // Our own drop too: only from our coordinator (#493).
+                if (MeshCoordinator(d.Player) == from.Player)
                 {
                     m_PendingDrops.RemoveAt(i);
+                    TakeRelayed(from, d.Player, d.Turn);
                     ApplyDrop(d.Player, d.Turn);
                     if (Phase == SessionPhase.Ended)
                     {

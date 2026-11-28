@@ -43,21 +43,47 @@ jobs:
             folder: Build/AssetEditorOSX
             executable: OpenSkylinesAssetEditor.app
     steps:
+      - name: Stop Unity and players a cancelled run left
+        # A cancelled run kills the step's shell, not Unity or the smoke test's
+        # player, which keep the project locked (issue #522). The runner takes
+        # one job at a time, so whatever still runs from this clone is left over.
+        shell: bash
+        run: |
+          dir="$HOME/forgejo-ci/open-skylines"
+          for pid in $(pgrep -f -- "$dir/" || true); do
+            [ "$pid" = "$$" ] && continue
+            echo "Stopping $(ps -o args= -p "$pid" 2>/dev/null || echo "$pid"), left by an earlier run"
+            kill -KILL "$pid" 2>/dev/null || true
+          done
+          exit 0
       - name: Check out
         shell: bash
+        # Through the environment, never pasted into the script: a branch name
+        # may hold $(...) or quotes (issue #523).
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
           dir="$HOME/forgejo-ci/open-skylines"
           export GIT_LFS_SKIP_SMUDGE=1
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "Not a commit id: $SHA"; exit 1; }
+          # No hooks and no fsmonitor command from the clone's own .git (issue #521).
+          hooks="$HOME/forgejo-ci/no-hooks"
+          mkdir -p "$hooks"
+          safe=(-c "core.hooksPath=$hooks" -c core.fsmonitor=false)
           if [ ! -d "$dir/.git" ]; then
-            git clone --no-checkout "${{ github.server_url }}/${{ github.repository }}.git" "$dir"
+            git "${safe[@]}" clone --no-checkout "$REPO_URL" "$dir"
           fi
-          git -C "$dir" fetch --force --prune origin "+${{ github.ref }}:refs/remotes/ci/head"
-          git -C "$dir" checkout --force --detach "${{ github.sha }}"
-          # Without -x: ignored folders (Library, Logs, Build) stay between runs.
-          git -C "$dir" clean -fd
-          git -C "$dir" lfs pull
-          echo "Checked out ${{ github.sha }} in $dir"
+          git "${safe[@]}" -C "$dir" config core.hooksPath "$hooks"
+          git "${safe[@]}" -C "$dir" fetch --force --prune origin "+$REF:refs/remotes/ci/head"
+          git "${safe[@]}" -C "$dir" checkout --force --detach "$SHA"
+          # -x: ignored files go too (baked EntityScenes, Build, Temp...); only
+          # Unity's import cache and the logs stay between runs.
+          git "${safe[@]}" -C "$dir" clean -ffdx -e /Library/ -e /Logs/
+          git "${safe[@]}" -C "$dir" lfs pull
+          echo "Checked out $SHA in $dir"
       - name: Build
         shell: bash
         run: |
@@ -94,20 +120,23 @@ jobs:
           echo "The asset editor starts."
       - name: Pack
         shell: bash
+        env:
+          SHA: ${{ github.sha }}
+          RUN: ${{ github.run_number }}
         run: |
           set -euo pipefail
           dir="$HOME/forgejo-ci/open-skylines"
-          short="$(echo '${{ github.sha }}' | cut -c1-8)"
+          short="${SHA:0:8}"
           mkdir -p player
           if [ "${{ matrix.os }}" = macos ]; then
             # ditto keeps the bundle's symlinks and permissions.
-            (cd "$dir/${{ matrix.folder }}" && ditto -c -k --keepParent . "$GITHUB_WORKSPACE/player/OpenSkylinesAssetEditor-macos-${{ github.run_number }}-$short.zip")
+            (cd "$dir/${{ matrix.folder }}" && ditto -c -k --keepParent . "$GITHUB_WORKSPACE/player/OpenSkylinesAssetEditor-macos-$RUN-$short.zip")
           else
-            tar -C "$dir/${{ matrix.folder }}" -czf "player/OpenSkylinesAssetEditor-linux-${{ github.run_number }}-$short.tar.gz" .
+            tar -C "$dir/${{ matrix.folder }}" -czf "player/OpenSkylinesAssetEditor-linux-$RUN-$short.tar.gz" .
           fi
           ls -l player
       - name: Upload the player
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
         with:
           name: OpenSkylinesAssetEditor-${{ matrix.os }}
           path: player
@@ -120,7 +149,7 @@ jobs:
           cp "$HOME/forgejo-ci/open-skylines/Logs/ci-asset-editor-${{ matrix.os }}.log" buildlog/ 2>/dev/null || true
       - name: Upload the build log
         if: failure()
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
         with:
           name: asset-editor-build-log-${{ matrix.os }}
           path: buildlog

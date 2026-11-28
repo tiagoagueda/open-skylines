@@ -23,14 +23,17 @@ namespace OpenSkylines.Commands
     /// where there is no building, one coming down, or one already so.
     /// Needs <c>planning.land_use_plan</c>.
     /// </summary>
-    public sealed class SetHeritageListingCommand : ISimCommand, IProposalPayload
+    public sealed class SetHeritageListingCommand : ISimCommand, IProposalPayload, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly float2 Point;
         public readonly bool Listed;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Politics approved it (the copy carried out once enacted): no vote again.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>The listing changed.</summary>
         public bool Changed { get; private set; }
@@ -71,8 +74,8 @@ namespace OpenSkylines.Commands
             {
                 var at = new MapPoint((int)math.round(b.Footprint.Centre.x), (int)math.round(b.Footprint.Centre.y));
                 ProposalRequest request = Listed
-                    ? HeritageListing.ListRequest(PoliticsSession.PlayerSponsor, b.BuiltYear, at, AsApproved())
-                    : HeritageListing.DelistRequest(PoliticsSession.PlayerSponsor, b.BuiltYear, at, AsApproved());
+                    ? HeritageListing.ListRequest(CommandSponsor.Of(this), b.BuiltYear, at, AsApproved())
+                    : HeritageListing.DelistRequest(CommandSponsor.Of(this), b.BuiltYear, at, AsApproved());
                 if (!PoliticsSession.Gate(request, out _))
                 {
                     Proposed = true;

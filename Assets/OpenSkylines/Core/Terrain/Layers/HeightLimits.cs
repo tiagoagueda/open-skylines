@@ -21,6 +21,9 @@ namespace OpenSkylines.Core.Terrain.Layers
 
         /// <summary>A large airport with precision approaches (code 4, precision approach category I).</summary>
         International = 2,
+
+        /// <summary>A helipad (issue #425; ICAO Annex 14 vol. II): its pad, and the approach and departure rising one in eight along its heading.</summary>
+        Heliport = 3,
     }
 
     /// <summary>
@@ -96,6 +99,9 @@ namespace OpenSkylines.Core.Terrain.Layers
             // Code 3, non-precision: strip 280 m, inner horizontal out to 4 km, conical to 75 m, approach 3.33 % for 3 km then 2.5 %
             // up to 150 m, 15 km long, widening 15 % a side; transitional 14.3 %.
             AerodromeClass.Regional => new ObstacleSurfaces(140f, 60f, 45f, 4000f, 0.05f, 75f, 140f, 0.15f, 15000f, 3000f, 0.0333f, 0.025f, 150f, 0.143f),
+            // A helipad (#425): an 11 m pad each way, no inner horizontal or conical surface, approach and departure from
+            // the pad's 22 m edge widening 15 % a side at 12.5 % for 1 km (HelipadSpec.Obstructions), transitional 50 %.
+            AerodromeClass.Heliport => new ObstacleSurfaces(11f, 11f, 0f, 0f, 0f, 0f, 11f, 0.15f, 1000f, 1000f, 0.125f, 0.125f, 500f, 0.5f),
             // Code 4, precision category I: as code 3 with a 300 m inner edge, 2 % for the first 3 km and a 100 m conical surface.
             _ => new ObstacleSurfaces(140f, 60f, 45f, 4000f, 0.05f, 100f, 150f, 0.15f, 15000f, 3000f, 0.02f, 0.025f, 150f, 0.143f),
         };
@@ -485,6 +491,49 @@ namespace OpenSkylines.Core.Terrain.Layers
             }
 
             return low;
+        }
+
+        /// <summary>
+        /// Where a structure along a line goes highest over the limits (issue
+        /// #573: a viaduct, a bridge's towers, an overhead line's pylons and
+        /// wires). <paramref name="points"/> are its centre line's points (x,
+        /// z) and <paramref name="tops"/> the world Y of its top at each; it is
+        /// <paramref name="halfWidth"/> wide each side. Each stretch between
+        /// two points is checked as a rectangle (<see cref="LowestOver"/>)
+        /// against the higher of its two tops. Returns how far over the
+        /// limit the worst stretch reaches (0 when everything keeps under),
+        /// with that stretch's limit and where its middle is.
+        /// </summary>
+        public float WorstExcessAlong(IReadOnlyList<(float x, float z)> points, IReadOnlyList<float> tops, float halfWidth,
+            out float limit, out float atX, out float atZ)
+        {
+            limit = float.PositiveInfinity;
+            atX = atZ = 0f;
+            if (IsEmpty || points == null || tops == null) return 0f;
+            int n = Math.Min(points.Count, tops.Count);
+            float worst = 0f;
+            // One point alone is a stretch of no length; otherwise every pair of neighbours.
+            for (int k = n == 1 ? 0 : 1; k < n; k++)
+            {
+                int a = n == 1 ? 0 : k - 1;
+                (float x0, float z0) = points[a];
+                (float x1, float z1) = points[k];
+                float top = Math.Max(tops[a], tops[k]);
+                float cx = (x0 + x1) * 0.5f, cz = (z0 + z1) * 0.5f;
+                float dx = x1 - x0, dz = z1 - z0;
+                float half = (float)Math.Sqrt(dx * dx + dz * dz) * 0.5f;
+                float here = LowestOver(cx, cz, half > 1e-4f ? dx : 0f, half > 1e-4f ? dz : 1f, halfWidth, half);
+                float over = top - here;
+                if (over > HeightLimits.Tolerance && over > worst)
+                {
+                    worst = over;
+                    limit = here;
+                    atX = cx;
+                    atZ = cz;
+                }
+            }
+
+            return worst;
         }
 
         // ---- The layers ----------------------------------------------------------------

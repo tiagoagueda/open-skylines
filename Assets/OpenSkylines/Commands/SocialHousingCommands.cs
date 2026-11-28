@@ -27,7 +27,7 @@ namespace OpenSkylines.Commands
     public sealed class TakeIntoSocialHousingCommand : ISimCommand
     {
         public readonly float2 Point;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Why it was refused (marked, not yet translated), or null.</summary>
         public string Reason { get; private set; }

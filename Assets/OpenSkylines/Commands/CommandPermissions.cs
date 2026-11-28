@@ -64,6 +64,7 @@ namespace OpenSkylines.Commands
             { typeof(BuildRoadCommand), Permissions.RoadsBuild },
             { typeof(BuildRoadGridCommand), Permissions.RoadsBuild },
             { typeof(SetCrossSectionCommand), Permissions.RoadsBuild },
+            { typeof(RenameStreetCommand), Permissions.RoadsBuild }, // issue #566
             { typeof(BuildRoundaboutCommand), Permissions.RoadsBuild },
             { typeof(AddStructureDeckCommand), Permissions.RoadsBuild },
             { typeof(BulldozeRoadCommand), Permissions.RoadsDemolish },
@@ -102,6 +103,8 @@ namespace OpenSkylines.Commands
             // Cable cars (issue #196): built and removed as transport facilities, coloured like lines.
             { typeof(AddCableCarLineCommand), Permissions.TransportFacilities },
             { typeof(RemoveCableCarLineCommand), Permissions.TransportRemove },
+            { typeof(AddSkiRunCommand), Permissions.TransportFacilities },
+            { typeof(RemoveSkiRunCommand), Permissions.TransportRemove },
             // Ferry lines (issue #215): opened, run and closed as transit lines (their piers come with them).
             { typeof(AddFerryLineCommand), Permissions.TransportLines },
             { typeof(RemoveFerryLineCommand), Permissions.TransportLines },
@@ -116,6 +119,8 @@ namespace OpenSkylines.Commands
             // Balloon fields and airship masts (issue #222): transport facilities too.
             { typeof(AddAirTourSiteCommand), Permissions.TransportFacilities },
             { typeof(RemoveAirTourSiteCommand), Permissions.TransportRemove },
+            { typeof(AddHeliLineCommand), Permissions.TransportLines },
+            { typeof(RemoveHeliLineCommand), Permissions.TransportLines },
             { typeof(TakeIntoSocialHousingCommand), Permissions.ServicesBuild },
             { typeof(ReleaseSocialHousingCommand), Permissions.ServicesBuild },
             // Public service buildings name their own (services.build, services.level or
@@ -195,6 +200,9 @@ namespace OpenSkylines.Commands
             { typeof(LobbyForFundingCommand), Permissions.PoliticsLobby },
             { typeof(LobbyMeetingCommand), Permissions.PoliticsLobby },
             { typeof(WithdrawLobbyCommand), Permissions.PoliticsLobby },
+            { typeof(LobbyForServiceCommand), Permissions.PoliticsLobby }, // issue #579: a service the state runs
+            { typeof(LobbyForGridCommand), Permissions.PoliticsLobby }, // issue #579: a line of the state's grid
+            { typeof(ObjectToStateProjectCommand), Permissions.PoliticsLobby }, // issue #579: the city's say on the state's projects
             { typeof(StateWorksCommand), Permissions.StateRoads },
             // Agreements with neighbours and the region (issue #336): the mayor's office negotiates;
             // signing agreed terms is what an approved agreement proposal carries out.
@@ -256,6 +264,33 @@ namespace OpenSkylines.Commands
             return districts.Count == 0 ? s_CityWide : new List<int>(districts);
         }
 
+        /// <summary>
+        /// Where <paramref name="command"/> acts, by municipality (the territory
+        /// layer's value) and district, for the check once neighbours have
+        /// governments of their own (issue #442, <see cref="MunicipalChecks"/>):
+        /// distinct pairs, sorted; null for a command that is not placed (or no map is loaded).
+        /// </summary>
+        public static IReadOnlyList<MunicipalPlace> MunicipalPlacesOf(ISimCommand command, Unity.Entities.EntityManager em)
+        {
+            // Placed commands, and the land commands (roads, zoning, buildings: LandPlaces), which stay city-wide for districts.
+            IEnumerable<Unity.Mathematics.float2> where = command is IPlacedCommand placed ? placed.PlacesIn(em) : LandPlaces.Of(command);
+            if (where == null || !Core.Terrain.MapSession.HasMap)
+            {
+                return null;
+            }
+
+            var seen = new SortedSet<(byte, int)>();
+            Core.Terrain.TerrainMap map = Core.Terrain.MapSession.Current;
+            foreach (Unity.Mathematics.float2 xz in where)
+            {
+                seen.Add((Core.Terrain.Layers.TerritoryLayer.At(map, xz), Core.Terrain.Layers.DistrictLayer.At(map, xz)));
+            }
+
+            var result = new List<MunicipalPlace>(seen.Count);
+            foreach ((byte municipality, int district) in seen) result.Add(new MunicipalPlace(municipality, district));
+            return result.Count == 0 ? null : result;
+        }
+
         static readonly int[] s_CityWide = { GovernedPlace.CityWide };
 
         /// <summary>The places a brush of <paramref name="radius"/> at <paramref name="centre"/> acts at, for <see cref="IPlacedCommand"/>: its centre and eight points on its rim.</summary>
@@ -304,6 +339,10 @@ namespace OpenSkylines.Commands
             // Governing a neighbour as a municipality of its own (issue #305): the scenario editor's and the console's, and later
             // multiplayer's. In a game the governed way to take land over is annexation or merger (issue #337, politics.territory).
             "GovernNeighbourCommand",
+            // Done for a neighbour governed by players (issue #442): checked as the command it carries, against that neighbour's government.
+            "InMunicipalityCommand",
+            // A neighbour's request for the city's land, once politics approved it (issue #576): the rules' only.
+            "CedeTerritoryCommand",
             // A storm surge or river flood (issue #38) is the scenario's or the console's event, like an outbreak.
             "StartHighWaterCommand",
             // A fire in a road tunnel (issue #235): the scenario's or the console's event too.
@@ -318,6 +357,71 @@ namespace OpenSkylines.Commands
             // from the session's own turn entries, never from the network); a player's copy is refused by the command itself.
             "PlayerDroppedCommand", "PlayerReturnedCommand",
         };
+
+        /// <summary>
+        /// The <see cref="Ungoverned"/> commands that change the game rather
+        /// than play it (issue #501): the console's cheats and demos, the
+        /// scenario's events and bookkeeping, the scenario editor's brushes.
+        /// The rest of <see cref="Ungoverned"/> is bookkeeping any player may
+        /// do (offices, a member's own politics, presence). A human issuer
+        /// gives these only when <see cref="MayChangeRules"/>; the value is
+        /// the cheat that also lets any player give it, or None.
+        /// </summary>
+        public static readonly IReadOnlyDictionary<string, Core.Setup.Cheats> ChangesRules = new Dictionary<string, Core.Setup.Cheats>
+        {
+            { "AddRandomTripsCommand", Core.Setup.Cheats.None }, { "AddStubHomesAndJobsCommand", Core.Setup.Cheats.None },
+            { "AdvanceCalendarCommand", Core.Setup.Cheats.None }, { "AdvanceConstructionCommand", Core.Setup.Cheats.InstantConstruction },
+            { "BeginRulesCommand", Core.Setup.Cheats.None }, { "ClearTrafficCommand", Core.Setup.Cheats.None },
+            { "ObjectiveResultCommand", Core.Setup.Cheats.None }, { "PlayOnAfterScenarioCommand", Core.Setup.Cheats.None },
+            { "UnlockFeatureCommand", Core.Setup.Cheats.None }, { "PostNotificationCommand", Core.Setup.Cheats.None },
+            { "PaintGeologyCommand", Core.Setup.Cheats.None }, { "PaintGeologyOverrideCommand", Core.Setup.Cheats.None },
+            { "RestoreGeologyCommand", Core.Setup.Cheats.None }, { "SeedContaminationCommand", Core.Setup.Cheats.None },
+            { "PaintTerritoryCommand", Core.Setup.Cheats.None }, { "PaintProtectedAreaCommand", Core.Setup.Cheats.None },
+            { "SettleHouseholdsCommand", Core.Setup.Cheats.None }, { "SettleCensusCommand", Core.Setup.Cheats.None },
+            { "ImportOsmBuildingsCommand", Core.Setup.Cheats.None }, { "StartEconomyDemoCommand", Core.Setup.Cheats.None },
+            { "StartTrafficDemoCommand", Core.Setup.Cheats.None },
+            { "SetAssetDateOverridesCommand", Core.Setup.Cheats.None }, { "RemoveAssetDateOverridesCommand", Core.Setup.Cheats.None },
+            { "GovernNeighbourCommand", Core.Setup.Cheats.GodModeGovernment },
+            { "SeedOutbreakCommand", Core.Setup.Cheats.GodModeDisasters }, { "StartEpidemicCommand", Core.Setup.Cheats.GodModeDisasters },
+            { "StartHighWaterCommand", Core.Setup.Cheats.GodModeDisasters }, { "StartTunnelFireCommand", Core.Setup.Cheats.GodModeDisasters },
+            { "SetSurgeClimateCommand", Core.Setup.Cheats.GodModeDisasters },
+            { "TriggerDisasterCommand", Core.Setup.Cheats.GodModeDisasters }, { "EndDisasterCommand", Core.Setup.Cheats.GodModeDisasters },
+        };
+
+        /// <summary>
+        /// Whether <paramref name="issuer"/> may give <paramref name="command"/>
+        /// (true for every command not in <see cref="ChangesRules"/>). The
+        /// rules and the game's AI always may; a player may in the scenario
+        /// editor, in a game with no government and no multiplayer session (a
+        /// single player's own console), when the command's cheat is on, or
+        /// holding <c>game.roles</c>, which only the host holds of right
+        /// (the game's own permissions, <c>game.*</c>). Deterministic: it reads
+        /// the game's setup and the government, the same on every machine.
+        /// </summary>
+        public static bool MayChangeRules(ISimCommand command, int issuer)
+        {
+            if (command == null || !GovernanceActors.IsHuman(issuer) || !ChangesRules.TryGetValue(command.GetType().Name, out Core.Setup.Cheats cheat))
+            {
+                return true;
+            }
+
+            if (Core.GameSession.IsScenarioEditor)
+            {
+                return true;
+            }
+
+            if (cheat != Core.Setup.Cheats.None && (Core.Setup.GameSetup.Current?.Has(cheat) ?? false))
+            {
+                return true;
+            }
+
+            if (GovernanceSession.Current == null)
+            {
+                return !Multiplayer.MultiplayerRuntime.InSession;
+            }
+
+            return GovernanceSession.Allows(issuer, Permissions.GameRoles);
+        }
 
         /// <summary>Every command type the table governs, with its permission, for docs and tests.</summary>
         public static IEnumerable<KeyValuePair<Type, string>> Table => s_ByType;

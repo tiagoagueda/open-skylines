@@ -188,7 +188,7 @@ namespace OpenSkylines.Simulation.Utilities
             bool started = r.ReadBoolean();
             RiverWeather pending = RiverWeather.Read(r);
             long coverMonth = r.ReadInt64();
-            int count = r.ReadInt32();
+            int count = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 12, what: "the river exchanges");
             var exchanges = new List<RiverExchange>(count);
             for (int i = 0; i < count; i++)
             {

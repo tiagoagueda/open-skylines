@@ -71,6 +71,9 @@ namespace OpenSkylines.Core.Modding
         /// <summary>The button's label, for the player.</summary>
         public string Text { get; }
 
+        /// <summary>For <see cref="ModFixKind.GetDependency"/>: the versions that would do (#410); any version otherwise.</summary>
+        public VersionRange Range { get; set; } = VersionRange.Any;
+
         public ModFix(ModFixKind kind, string packageId, IReadOnlyList<string> disable, string text)
         {
             Kind = kind;
@@ -122,6 +125,9 @@ namespace OpenSkylines.Core.Modding
         public IReadOnlyList<string> Providers { get; }
 
         public string Winner => Providers[Providers.Count - 1];
+
+        /// <summary>The player chose its winner (#410, <c>GameSetup.LoadLast</c>): not a problem any more.</summary>
+        public bool ChosenByPlayer { get; internal set; }
 
         public ModOverlap(string what, string id, IReadOnlyList<string> providers)
         {
@@ -383,7 +389,7 @@ namespace OpenSkylines.Core.Modding
         /// <param name="runtimeErrors">Errors of the last game (<see cref="ModRuntimeErrors.All"/>).</param>
         public static ModDiagnosis Diagnose(IReadOnlyCollection<ModPackage> installed, IEnumerable<string> enabledIds,
             IEnumerable<string> installErrors = null, IEnumerable<ModRuntimeError> runtimeErrors = null,
-            SemVersion? gameVersion = null, IReadOnlyList<string> supportedApis = null)
+            SemVersion? gameVersion = null, IReadOnlyList<string> supportedApis = null, IReadOnlyList<string> loadLast = null)
         {
             SemVersion game = gameVersion ?? GameVersion.Current;
             IReadOnlyList<string> apis = supportedApis ?? GameVersion.SupportedApis;
@@ -395,7 +401,7 @@ namespace OpenSkylines.Core.Modding
             foreach (string id in enabled.Where(byId.ContainsKey)) requested.Add(id);
 
             var d = new ModDiagnosis { Requested = requested.ToList() };
-            d.Resolution = ModResolver.Resolve(installed, requested.Select(id => new ModRequest(id)), game);
+            d.Resolution = ModResolver.Resolve(installed, ModRequest.WithLoadLast(requested.Select(id => new ModRequest(id)), loadLast), game);
             d.Active = d.Resolution.Success ? d.Resolution.LoadOrder : BestGuess(requested, byId, installed, game, apis);
 
             foreach (string id in enabled.Where(id => !byId.ContainsKey(id)).OrderBy(id => id, StringComparer.Ordinal))
@@ -419,6 +425,12 @@ namespace OpenSkylines.Core.Modding
             {
                 List<string> optional = o.Providers.Where(id => !IsCore(byId, id)).ToList();
                 if (optional.Count < 2) continue; // a package replacing the game's own content is what it is for
+                if (loadLast != null && loadLast.Contains(o.Winner))
+                {
+                    o.ChosenByPlayer = true; // the player's choice, kept in the load order (#410)
+                    continue;
+                }
+
                 var problem = new ModProblem(ModProblemKind.Overlap, ModHealth.Warning, o.Providers.Reverse().ToList(),
                     Translations.T("{0} and {1} both provide the {2} {3}; {4} wins because it loads last.",
                         string.Join(", ", o.Providers.Take(o.Providers.Count - 1)), o.Winner, Translations.T(o.What), o.Id, o.Winner), o.Id);
@@ -533,7 +545,7 @@ namespace OpenSkylines.Core.Modding
                         dep.Value == VersionRange.Any
                             ? Translations.T("{0} needs {1}, which is not installed.", p, dep.Key)
                             : Translations.T("{0} needs {1} {2}, which is not installed.", p, dep.Key, dep.Value.Text), dep.Key);
-                    problem.Fixes.Add(new ModFix(ModFixKind.GetDependency, dep.Key, null, Translations.T("Get {0}", dep.Key)));
+                    problem.Fixes.Add(new ModFix(ModFixKind.GetDependency, dep.Key, null, Translations.T("Get {0}", dep.Key)) { Range = dep.Value });
                     d.Problems.Add(WithDisable(d, problem, p.Id, enabled, byId));
                 }
                 else if (!versions.Any(v => dep.Value.Matches(v.Version)))
@@ -542,7 +554,7 @@ namespace OpenSkylines.Core.Modding
                     var problem = new ModProblem(ModProblemKind.DependencyVersion, ModHealth.Error, new[] { p.Id, dep.Key },
                         Translations.T("{0} needs {1} {2}; installed: {3}.", p, dep.Key, dep.Value.Text,
                             string.Join(", ", versions.OrderBy(v => v.Version).Select(v => v.Version.ToString()))), dep.Key);
-                    problem.Fixes.Add(new ModFix(ModFixKind.GetDependency, dep.Key, null, Translations.T("Get {0} {1}", dep.Key, dep.Value.Text)));
+                    problem.Fixes.Add(new ModFix(ModFixKind.GetDependency, dep.Key, null, Translations.T("Get {0} {1}", dep.Key, dep.Value.Text)) { Range = dep.Value });
                     d.Problems.Add(WithDisable(d, problem, p.Id, enabled, byId));
                 }
             }
@@ -665,7 +677,7 @@ namespace OpenSkylines.Core.Modding
         }
 
         /// <summary>Files the manifest lists that are not in the package.</summary>
-        static void ListedFiles(ModPackage p, List<string> brokenFiles)
+        internal static void ListedFiles(ModPackage p, List<string> brokenFiles)
         {
             ModManifest m = p.Manifest;
             var lists = new (string Key, IReadOnlyList<string> Paths)[]

@@ -363,6 +363,20 @@ as a water account" in [design/DAMS.md](design/DAMS.md)). Fines fall on the
 municipality's dams, not those the state keeps. Both keys are optional; the
 values above are the game's defaults.
 
+#### Regional utility networks
+
+```lua
+regional_networks = {
+  cost_share = 0.25,  -- the municipality's share of the upkeep and running of regional bodies' lines and works
+},
+```
+
+Where the `networks` table gives a layer to an `intermunicipal` body, its
+lines and works cost the municipality this share of their upkeep, staff,
+energy and fuel (issue #578, `UtilityRules.RegionalCostShareBp`,
+`UtilityCosts.Month`). Left out: 0, the regional body recovering its costs
+through what it sells (bulk water is bought by the unit at the connection).
+
 #### Utility concessions
 
 ```lua
@@ -487,6 +501,7 @@ transit = {
     car_park_minutes = 5,
     walk_bias = 0, bike_bias = -15, car_bias = 0, transit_bias = -5,   -- minutes
     taxi_bias = -5, shared_bias = -10,   -- minutes
+    ride_hail_bias = -4, car_share_bias = -8,   -- minutes (issues #422 to #424)
     own_bike_share = 0.5,       -- share of households with bicycles (everyone aged 8 to 80 in them has one)
   },
   taxis = {
@@ -503,6 +518,18 @@ transit = {
     target_fill = 0.6, scooters_per_station = 4,
     rebalance_minutes = 60, van_capacity = 20, stations_per_van = 10,
     rebalance_per_vehicle = 1.50, vehicle_per_day = 1.50,
+  },
+  on_demand = {                 -- issues #422 to #424; the policies of the same names change them in play
+    autonomous = "safety_operator",   -- "banned", "safety_operator" or "driverless": self-driving vehicles
+    ride_hail_cap_per_1000 = -0.1,    -- ride-hailing cars per 1 000 residents; negative: no cap, 0: banned
+    levy = 0,                   -- euros a ride-hailing or robotaxi trip, to the municipality
+    car_share_licence = 200,    -- euros a shared car a year, to the municipality
+    residents_per_km2 = 4000,   -- the area the cars serve, for waits and walks
+    safety_operator_per_hour = 20.00,
+    car_share_forgo = 0.2,      -- households near shared cars that keep one car fewer
+    private_autonomous_from = 2035, private_autonomous_per_year = 0.03, private_autonomous_max = 0.6,
+    autonomous_park_factor = 0.3,     -- parking time left with a self-driving car
+    min_driver_hour = 0,        -- euros a ride-hailing driver earns at least an online hour; 0: no rule
   },
   operators = {
     municipal = { name = "Municipal transport company", kind = "municipal" },
@@ -533,7 +560,10 @@ away (see "Taxis" in [TRANSIT.md](TRANSIT.md)). `bike_share` sets who runs
 the shared bikes and e-scooters, their fares (unlock plus each started
 minute), how the stations are stocked and how often vans rebalance them; and
 `mode_choice.own_bike_share` how many households own bikes (everyone aged 8 to 80 in them has one, issue #177; see
-"Bike and scooter sharing" in [TRANSIT.md](TRANSIT.md)). Every entry is optional; what
+"Bike and scooter sharing" in [TRANSIT.md](TRANSIT.md)). `on_demand` sets
+the defaults for ride-hailing, robotaxis, car sharing and self-driving cars
+before any policy (see "On-demand mobility" in [TRANSIT.md](TRANSIT.md));
+the services themselves are content (core.transport's `mobility.toml`). Every entry is optional; what
 is left out keeps the defaults above. See [TRANSIT.md](TRANSIT.md).
 
 ### Telecommunications
@@ -585,7 +615,7 @@ The Portuguese ruleset gives Programa de Apoio a Edifícios Mais Sustentáveis
 
 ```lua
 rail = {
-  gauges = { metre = 1000, standard = 1435, iberian = 1668 },   -- the gauges presets come in (mm)
+  gauges = { metre = 1000, cape = 1067, standard = 1435, iberian = 1668 },   -- the gauges presets come in (mm); cape: Japan's narrow gauge (#568)
   dual_gauge = { "iberian+standard" },             -- gauges that can share a track (a third rail)
   dual_gauge_premium = 1.5,      -- dual-gauge track costs 150 % more to build and keep
   dual_gauge_max_speed = 160,    -- km/h
@@ -594,7 +624,7 @@ rail = {
   narrow_gauge_min_radius = 60,  -- metres: narrow gauge may curve tighter than the kind's min_radius
   heavy = {
     gauge = "iberian",           -- a gauge name or millimetres: the kind's own gauge
-    other_gauges = { "standard", "metre" },   -- other gauges offered; left out, every one in gauges
+    other_gauges = { "standard", "metre" },   -- other gauges offered; left out, the default (every one in gauges, and for light_rail also 900 mm, Lisbon's trams)
     overhead = { "25kV 50Hz", "3kV DC" },   -- systems offered as presets, the kind's own first
     third_rail = { "750V DC" },
     design_speed = 160,          -- km/h
@@ -608,8 +638,25 @@ rail = {
 }
 ```
 
-Kinds: `light_rail`, `metro`, `commuter`, `heavy`, `high_speed` (trams are
-road lanes). The game makes a railway preset for every kind, 1 to 4 tracks,
+Kinds: `light_rail`, `metro`, `commuter`, `heavy`, `high_speed`, `rack`,
+`maglev` and `vacuum_tube` (trams are road lanes; rack railways #427,
+maglev and vacuum tubes #420). What a kind is can be retuned too:
+
+```lua
+  maglev = {
+    electrification = { "none" },   -- the electrifications its presets come in (left out: all three)
+    powered_guideway = true,        -- the guideway drives the trains: no wire or third rail is checked
+    level_crossings = false,        -- never across a road on the level (metro, high_speed, maglev, vacuum_tube)
+    max_tracks = 2,                 -- presets of 1 to this many tracks
+  },
+  rack = { also_runs_on = { "light_rail", "commuter" } },   -- rack trains on adhesion track too
+  vacuum_tube = { airlocks = true, available_from = 2045 },  -- calls only at stations with airlocks; offered from 2045
+  -- Rack systems (#427), one rack preset each: retune or add (speed km/h, cost_premium a share of the track's price).
+  rack_systems = { locher = { max_grade = 0.48, speed = 12, cost_premium = 0.8 }, abt = { max_grade = 0.25 } },
+```
+
+`max_grade` goes up to 0.5 and `design_speed` to 1200 km/h. The game makes
+a railway preset for every kind, 1 to 4 tracks (up to its `max_tracks`),
 no electrification, each `overhead` system and each `third_rail` system,
 and each gauge (the kind's own first, the other `gauges`, then each
 `dual_gauge` pair): see [design/NETWORKS.md](design/NETWORKS.md). Power
@@ -675,6 +722,8 @@ traffic = {
   turn_on_red = "where_signed",         -- never, where_signed, kerb_side_after_stop
   pedestrian_priority_at_crossings = true,   -- at zebras; crossings without markings never give priority
   emergency_signal_preemption = true,  -- emergency vehicles turn signals green for their approach (default true)
+  transit_signal_priority = true,      -- trams, and buses on bus lanes, get green held or brought forward (default true)
+  tram_priority = true,                -- trams have right of way at junctions without signals (default true)
   min_driving_age = 18,
   blood_alcohol_limit = 0.5, novice_blood_alcohol_limit = 0.2,
   lorry_delivery_window = { from = 7, to = 11 },   -- hours a district's delivery window takes when turned on (issue #182)
@@ -698,7 +747,12 @@ ruleset without a `traffic` table (France, for now) never allows it.
 `emergency_signal_preemption` (default true) lets emergency vehicles turn
 signals green for their approach; turned off, they still go through red
 with care and others still give way to them (design/TRAFFIC.md
-"Junctions"). `lorry_delivery_window` (hours, decimals for minutes; `to`
+"Junctions"). `transit_signal_priority` (default true) holds a green for
+an approaching tram, or a bus on a bus lane, or ends a conflicting green
+early once it has had its shortest green, within limits (trams before
+buses); `tram_priority` (default true) gives trams right of way at stop and
+give-way signs, roundabouts and junctions without control (design/TRAFFIC.md,
+"Transit priority"). `lorry_delivery_window` (hours, decimals for minutes; `to`
 before `from` runs past midnight) is the window a district gets when the
 players keep lorries to delivery hours there without giving their own
 (docs/TRANSIT.md, "Freight"); left out, 07:00 to 11:00. A road class without `min_curve_radius` takes
@@ -794,7 +848,11 @@ Gregorian one. The day planner reads it as `SchoolCalendar.Current`
 
 `on_new_day`, `on_new_month` and `on_new_year` get a `date` table
 (`year`, `month`, `day`) and run on the main thread at the start of each
-calendar day, after player commands. They act through `game.command`.
+calendar day, after player commands. They act through `game.command`, and
+they are the only place a ruleset or scenario may: it is refused while the
+file is read (every package's rulesets are read at every start and load,
+chosen or not), in `tax_due`, seat functions and conditions (#509). Only
+the chosen ruleset's and the running scenario's hooks run.
 
 ### Disasters
 
@@ -932,6 +990,19 @@ return {
   and achievements after (docs/ASSETS.md "Overriding dates"). A malformed
   entry stops the scenario loading.
 
+A saved scenario game names its scenario (#443, save section
+`scripting.scenario`), and opening it starts the scenario's script again from its package,
+read with the same clock as a new start, so its unlock rules, objectives
+and calendar hooks go on after a load, in single player and for every
+player who joins a multiplayer game. Nothing is queued again: what it
+locked, unlocked and decided is in the save's rule state. A scenario that
+is no longer installed is reported and the game goes on without it.
+What a script keeps in its own Lua variables between hooks is **not**
+saved: keep no state of your own across days, or read it back from the
+game (statistics, the date, what is unlocked), so a loaded game goes on as
+one played through. Plugins' calendar hooks run after a load too (every
+load loads the plugins, as a new game does), with the same caveat.
+
 ### A scenario's map and city
 
 Without `map` the player picks the map on the new-game screen. With it,
@@ -982,11 +1053,25 @@ work goes on from there; export the result as a new version (each
 version has its own folder and games load the newest), since the open
 map reads its tiles from the old one and is never replaced under it.
 
+**A map alone** (issue #574): the same page's "The map alone, with no
+scenario" (or the console: `exportmap <package.id> [name]`) writes a map
+package instead (`ScenarioExporter.ExportMap`, `MapExport`): a manifest
+(id, name, version, the Maps category, nothing to run) and `maps/<id>/`,
+the map written as above, with no scenario and no city. Before it goes to
+the content folder it is read back: the manifest must be the export's and
+run no script, the package must hold exactly that map, and its `map.json`
+must read as a map (`MapExport.CheckWritten`, `MapCreation.ReadListing`);
+the same id and version is replaced only when asked, never the version
+the open map comes from. A packed copy goes to the exports folder. The
+new-game screen lists the maps of every installed community package after
+the player's own, marked "(from <package>)" (`MapCreation.ListPackaged`,
+`ScenarioPackage.MapFoldersIn`; a packed package's map is unpacked once into
+the cache, as a scenario's is).
+
 Not yet: exporting runs on the main thread, so folding layer 1 into a
 large map (every tile of every level is written) freezes the game for a
-while; a map exported without a scenario (a map package alone); and
-saves of a game on an unpacked `.osmod` map need the unpacked copy in the
-cache (it is made again when the scenario starts).
+while; and saves of a game on an unpacked `.osmod` map need the unpacked
+copy in the cache (it is made again when the scenario starts).
 
 ### The scenario editor
 
@@ -1047,7 +1132,7 @@ Feature ids name what a scenario can lock: `service.<service id>`
 | `game.can(name, args)` | Whether the command would be accepted now; `false` and why not ([PLUGINS.md](PLUGINS.md)) |
 | `game.query(name, args)` | Read-only data: taxes, fees, loans, policies and more ([PLUGINS.md](PLUGINS.md)) |
 | `game.api` | `{ version = "1", level = ... }`, the plugin API's version |
-| `sortedpairs(t)` | `pairs` in a fixed key order |
+| `sortedpairs(t)` | `pairs` in a fixed key order: numbers, strings, then `false` and `true`; other keys are an error |
 
 ### Commands
 
@@ -1064,6 +1149,10 @@ Feature ids name what a scenario can lock: `service.<service id>`
 | `enact_policy` | `policy`, optional `district` (0, the default, for the whole municipality), `value` | Puts a policy in force or changes its value |
 | `repeal_policy` | `policy`, optional `district` | Repeals a policy there |
 | `set_weather` | `weather` (`none`, `clear`, `cloudy`, `fog`, `rain`, `heavy_rain`, `snow`, `storm`, `wind`, `heat`, `cold`), optional `hours` (default 24) | Forces the weather for a while; `none` hands it back |
+| `build_road` | `from`, `to` (places `{ x, z }`, metres, with `y` optional: the ground's height when left out), optional `via` (a place the road bends towards); at most 2 km, ends at least 1 m apart | Builds a road of the default kind, as the road tool does: graded, priced and paid by its owner |
+| `zone` | `at` (a place), `radius` (1 to 1000 m), `zone` (a zone id of the ruleset, or `"none"`) | Paints a zone, or removes zoning, where the land-use plan allows it |
+| `place_service_building` | `service` (a service type id or an asset's full id), `at` (a place), optional `yaw` (degrees, -360 to 360) | Places a service building as the service tool does; a contested one goes to politics first (from the rules it is already approved) |
+| `demolish_building` | `at` (a place) | Starts pulling down the building or site standing there; a protected historic building goes to a vote |
 
 A command with bad arguments stops the script with a message saying what
 is wrong. From rulesets and scenarios these changes are the rules' own: no vote,

@@ -409,10 +409,17 @@ namespace OpenSkylines.Simulation.Traffic
                     w.Write(a.StandingUntil);
                 }
             }
+
+            // Since version 12 (issue #550): the day's copy of the expected congestion commute times route on, if taken yet.
+            if (agentLayout >= 12)
+            {
+                w.Write(m_DailyCommute != null);
+                m_DailyCommute?.Write(w, l => m_Network.Lanes[l].RoadId);
+            }
         }
 
         /// <summary>The section version whose layout <see cref="WriteState"/> writes (see <see cref="TrafficSaveSection"/>).</summary>
-        public const int StateVersion = 11;
+        public const int StateVersion = 12;
 
         /// <summary>Top bit of the saved detail mode: the players' views (<see cref="Views"/>) follow the detail area.</summary>
         const byte ViewsSavedFlag = 0x80;
@@ -471,7 +478,7 @@ namespace OpenSkylines.Simulation.Traffic
             long eventSequence = r.ReadInt64();
 
             AgentProfile[] builtIn = BuiltInProfiles;
-            int profileCount = r.ReadInt32();
+            int profileCount = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 4, what: "the agent profiles");
             var profiles = new AgentProfile[profileCount];
             var shared = new bool[profileCount];
             for (int i = 0; i < profileCount; i++)
@@ -660,6 +667,10 @@ namespace OpenSkylines.Simulation.Traffic
                 }
             }
 
+            // Version 12: the day's copy of the expected congestion (issue #550). Older saves take their first at the next day's fold.
+            bool hasDaily = version >= 12 && r.ReadBoolean();
+            LaneCongestion.Saved dailyCommute = hasDaily ? LaneCongestion.Read(r) : default;
+
             var sim = new TrafficSim(network) { Tick = tick, Stats = stats, Gridlocks = gridlocks };
             sim.SetWeather(speedFactor, headwayFactor);
             if (views != null)
@@ -682,6 +693,11 @@ namespace OpenSkylines.Simulation.Traffic
 
             sim.Congestion.Restore(congestion, sameRoads, key => laneOfKey.TryGetValue(key, out int l) ? l : -1);
             sim.CommuteCongestion.Restore(commuteCongestion, sameRoads, key => laneOfKey.TryGetValue(key, out int l) ? l : -1);
+            if (hasDaily)
+            {
+                sim.m_DailyCommute = new LaneCongestion(network.Lanes.Count);
+                sim.m_DailyCommute.Restore(dailyCommute, sameRoads, key => laneOfKey.TryGetValue(key, out int l) ? l : -1);
+            }
             sim.m_OutsideFlows.Restore(outside, sameRoads, key => laneOfKey.TryGetValue(key, out int l) ? l : -1);
             if (signature == Signature(network))
             {
@@ -695,7 +711,11 @@ namespace OpenSkylines.Simulation.Traffic
                 sim.QueueFinishedKept();
                 sim.m_Active.AddRange(active);
                 sim.m_Pending.AddRange(pending);
-                foreach ((int traversable, List<int> ids) in queues) sim.m_Queues[traversable].AddRange(ids);
+                foreach ((int traversable, List<int> ids) in queues)
+                {
+                    sim.m_Queues[traversable].AddRange(ids);
+                    sim.Renumber(traversable); // each vehicle's place (TrafficSim.Queues.cs)
+                }
                 foreach ((int lane, float metres) in reserved) sim.m_Reserved[lane] = metres;
                 foreach ((int turn, int count) in users) sim.m_TurnUsers[turn] = count;
                 foreach ((int junction, List<int> ids) in waiting) sim.m_Waiting[junction].AddRange(ids);
@@ -757,7 +777,7 @@ namespace OpenSkylines.Simulation.Traffic
                     Map(places[i].endKey, saved.EndLane >= 0 ? saved.EndDistance : 0f, places[i].endLength, out int endLane, out float endDist))
                 {
                     route = sim.m_Pathfinder.Find(saved.Mode, saved.Profile.MaxSpeed, startLane, startDist, endLane, endDist, null, saved.Profile.LaneFilter,
-                        saved.Profile.ClassFor(saved.Mode));
+                        saved.Profile.ClassFor(saved.Mode), saved.Profile.RoadClassCost);
                     agent.EndLane = endLane;
                     agent.EndDistance = endDist;
                 }
@@ -796,7 +816,7 @@ namespace OpenSkylines.Simulation.Traffic
 
         static List<int> ReadIds(BinaryReader r)
         {
-            int count = r.ReadInt32();
+            int count = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 4, what: "a list of ids");
             var ids = new List<int>(count);
             for (int i = 0; i < count; i++)
             {

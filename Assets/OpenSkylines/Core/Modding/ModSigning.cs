@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -253,7 +254,7 @@ namespace OpenSkylines.Core.Modding
 
             string dir = Path.GetDirectoryName(Path.GetFullPath(path));
             if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            File.WriteAllText(path, ToFileText());
+            PrivateFile.Write(path, ToFileText());
         }
 
         internal byte[] SignHash(byte[] sha256)
@@ -302,6 +303,114 @@ namespace OpenSkylines.Core.Modding
         Unsigned,
         /// <summary>A signature that does not match the files (changed after signing) or cannot be read. Such a package does not load.</summary>
         Invalid,
+    }
+
+    /// <summary>
+    /// Writes files only their owner may read: signing keys (#519). The file
+    /// is created empty, restricted (mode 0600 on Linux and macOS, an
+    /// owner-only ACL without inherited entries on Windows), and only then
+    /// filled; when it cannot be restricted it is deleted and a
+    /// <see cref="ModException"/> thrown, so a key is never left readable.
+    /// </summary>
+    public static class PrivateFile
+    {
+        public static void Write(string path, string text)
+        {
+            using (new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+            }
+
+            try
+            {
+                Restrict(path);
+                using (var stream = new FileStream(path, FileMode.Truncate, FileAccess.Write, FileShare.None))
+                {
+                    byte[] bytes = new UTF8Encoding(false).GetBytes(text);
+                    stream.Write(bytes, 0, bytes.Length);
+                }
+            }
+            catch
+            {
+                try { File.Delete(path); } catch (Exception) { /* best effort */ }
+                throw;
+            }
+        }
+
+        static void Restrict(string path)
+        {
+            string full = Path.GetFullPath(path);
+            if (Environment.OSVersion.Platform == PlatformID.Win32NT)
+            {
+                RestrictWindows(full);
+            }
+            else
+            {
+                RestrictUnix(full);
+            }
+        }
+
+        const int OwnerReadWrite = 0x180; // 0600
+
+        [DllImport("libc", EntryPoint = "chmod", SetLastError = true)]
+        static extern int Chmod(string path, int mode);
+
+        static void RestrictUnix(string path)
+        {
+            // .NET 7+: File.SetUnixFileMode, found by reflection (this code builds against .NET Standard 2.1).
+            Type modeType = Type.GetType("System.IO.UnixFileMode");
+            System.Reflection.MethodInfo set = modeType == null ? null : typeof(File).GetMethod("SetUnixFileMode", new[] { typeof(string), modeType });
+            if (set != null)
+            {
+                set.Invoke(null, new[] { path, Enum.ToObject(modeType, OwnerReadWrite) });
+                return;
+            }
+
+            try
+            {
+                if (Chmod(path, OwnerReadWrite) == 0) return; // Mono maps "libc" to the system's C library
+            }
+            catch (Exception e) when (e is DllNotFoundException || e is EntryPointNotFoundException)
+            {
+            }
+
+            RunTool(path, "chmod", "600", path);
+        }
+
+        static void RestrictWindows(string path)
+        {
+            // icacls ships with every Windows; the .NET Standard profile has no ACL API.
+            // Replaces the inherited entries (Users, Authenticated Users...) with full control for this user only.
+            string user = string.IsNullOrEmpty(Environment.UserDomainName) ? Environment.UserName : Environment.UserDomainName + "\\" + Environment.UserName;
+            RunTool(path, "icacls", path, "/inheritance:r", "/grant:r", user + ":F");
+        }
+
+        static void RunTool(string path, string tool, params string[] args)
+        {
+            var info = new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = tool,
+                Arguments = string.Join(" ", Array.ConvertAll(args, ProcessGitRunner.QuoteArgument)),
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            ChildProcess.Outcome run;
+            try
+            {
+                run = ChildProcess.Run(info, TimeSpan.FromSeconds(30));
+            }
+            catch (Exception e) when (e is System.ComponentModel.Win32Exception || e is InvalidOperationException || e is IOException)
+            {
+                throw new ModException($"{path} could not be made private: {e.Message}");
+            }
+
+            if (!run.Started || run.TimedOut || run.ExitCode != 0)
+            {
+                throw new ModException($"{path} could not be made private: {tool} failed {run.Error.Trim()}");
+            }
+        }
     }
 
     /// <summary>The result of checking one package's signature.</summary>
@@ -603,6 +712,11 @@ namespace OpenSkylines.Core.Modding
             {
                 return new ModSignatureReport(ModSignatureStatus.Unsigned);
             }
+
+            // What is hashed below is what the game reads afterwards: a signed
+            // folder is read into memory once, so a git update running at the
+            // same time cannot swap files after the check (#517).
+            package.LoadIntoMemory();
 
             Dictionary<string, object> toml;
             try

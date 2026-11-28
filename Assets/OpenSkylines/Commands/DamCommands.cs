@@ -30,15 +30,28 @@ namespace OpenSkylines.Commands
     /// contested project first (<see cref="DamApproval"/>) and is built from
     /// its approved copy. The state's dams and god mode skip the vote.
     /// </summary>
-    public sealed class BuildDamCommand : ISimCommand, IWorldGovernedCommand, IProposalPayload
+    public sealed class BuildDamCommand : ISimCommand, IWorldGovernedCommand, IProposalPayload, IIssuedCommand, IValidatedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly float2[] Wall;
         public readonly float Crest;
         public readonly DamType? Type;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Politics approved it (the copy carried out once enacted): no vote again.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
+
+        /// <summary>
+        /// The spillway's design flood, a once in so many years (issue #584): one of
+        /// <see cref="DamFloodDesign.ReturnPeriods"/>, or 0 for the type's default (as before).
+        /// </summary>
+        public readonly int ReturnYears;
+
+        /// <summary>Gates on the spillway (issue #584; never on a weir), worked by <see cref="GateMode"/>. False as before.</summary>
+        public readonly bool Gated;
+        public readonly DamGateMode GateMode;
 
         /// <summary>Politics took it as a proposal: nothing is built until it is approved.</summary>
         public bool Proposed { get; private set; }
@@ -63,24 +76,38 @@ namespace OpenSkylines.Commands
         {
         }
 
-        public BuildDamCommand(float2[] wall, float crest, DamType? type, bool editor, bool approved = false)
+        public BuildDamCommand(float2[] wall, float crest, DamType? type, bool editor, bool approved = false,
+            int returnYears = 0, bool gated = false, DamGateMode gateMode = DamGateMode.RuleCurve)
         {
             Wall = wall != null ? (float2[])wall.Clone() : null;
             Crest = crest;
             Type = type;
             Editor = editor;
             Approved = approved;
+            ReturnYears = returnYears;
+            Gated = gated;
+            GateMode = gateMode;
         }
+
+        /// <summary>The spillway's choices within their limits (they come from a peer without a constructor running, issue #500).</summary>
+        public string Validate()
+        {
+            if (ReturnYears != 0 && !DamFloodDesign.IsReturnPeriod(ReturnYears)) return $"design flood of {ReturnYears} years is not one of 100, 1000, 10000";
+            if (GateMode != DamGateMode.RuleCurve && GateMode != DamGateMode.AheadOfFlood) return $"gate mode {(byte)GateMode} is unknown";
+            return null;
+        }
+
+        DamPlan PlanIn(EntityManager em) => DamSession.Plan(em, Wall, Crest, Type, Editor, ReturnYears, Gated, GateMode);
 
         public string PermissionIn(EntityManager em)
         {
-            m_Checked = DamSession.Plan(em, Wall, Crest, Type, Editor);
+            m_Checked = PlanIn(em);
             return DamSession.StateBuilds(m_Checked) ? Permissions.StateGrid : Permissions.UtilitiesBuild;
         }
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
-            DamPlan plan = m_Checked ?? DamSession.Plan(entityManager, Wall, Crest, Type, Editor);
+            DamPlan plan = m_Checked ?? PlanIn(entityManager);
             m_Checked = null;
             Plan = plan;
             if ((Reason = plan.Reason) != null)
@@ -106,7 +133,7 @@ namespace OpenSkylines.Commands
 
             if (!Editor && !Approved && !state && !god && DamApproval.NeedsVote(plan.Large, losses))
             {
-                ProposalRequest request = DamApproval.Request(PoliticsSession.PlayerSponsor, plan.HeightM, plan.AreaM2, losses, total,
+                ProposalRequest request = DamApproval.Request(CommandSponsor.Of(this), plan.HeightM, plan.AreaM2, losses, total,
                     plan.BedX, plan.BedZ, (int)math.ceil(math.max(plan.ReachUpstreamM, plan.LengthM)), AsApproved());
                 if (!PoliticsSession.Gate(request, out _))
                 {
@@ -123,7 +150,7 @@ namespace OpenSkylines.Commands
         }
 
         /// <summary>The copy politics carries out once it approves the dam.</summary>
-        public BuildDamCommand AsApproved() => new BuildDamCommand(Wall, Crest, Type, Editor, approved: true);
+        public BuildDamCommand AsApproved() => new BuildDamCommand(Wall, Crest, Type, Editor, approved: true, ReturnYears, Gated, GateMode);
 
         // Kept in saved games while its proposal is open.
         public string PayloadId => "utilities.dam";
@@ -144,17 +171,33 @@ namespace OpenSkylines.Commands
             o.Write(Type.HasValue);
             o.Write((byte)(Type ?? DamType.Embankment));
             o.Write(Editor);
+
+            // Appended (issue #584): the spillway as chosen. A payload saved before has none: the defaults.
+            o.Write(ReturnYears);
+            o.Write(Gated);
+            o.Write((byte)GateMode);
         }
 
         [ProposalPayloadReader("utilities.dam")]
         static BuildDamCommand ReadPayload(System.IO.BinaryReader i)
         {
-            var wall = new float2[i.ReadInt32()];
+            var wall = new float2[global::OpenSkylines.Core.Saving.BoundedRead.Count(i, 8, what: "a dam wall")];
             for (int k = 0; k < wall.Length; k++) wall[k] = new float2(i.ReadSingle(), i.ReadSingle());
             float crest = i.ReadSingle();
             bool typed = i.ReadBoolean();
             var type = (DamType)i.ReadByte();
-            return new BuildDamCommand(wall, crest, typed ? type : (DamType?)null, i.ReadBoolean(), approved: true);
+            bool editor = i.ReadBoolean();
+            if (i.BaseStream.Position >= i.BaseStream.Length)
+            {
+                return new BuildDamCommand(wall, crest, typed ? type : (DamType?)null, editor, approved: true);
+            }
+
+            int years = i.ReadInt32();
+            bool gated = i.ReadBoolean();
+            var mode = (DamGateMode)i.ReadByte();
+            var read = new BuildDamCommand(wall, crest, typed ? type : (DamType?)null, editor, approved: true, years, gated, mode);
+            if (read.Validate() is string why) throw new System.IO.InvalidDataException("A saved dam proposal is damaged: " + why);
+            return read;
         }
     }
 
@@ -221,6 +264,9 @@ namespace OpenSkylines.Commands
         public DamPurpose[] Order;
         public int? PowerBelowTargetPermille;
 
+        /// <summary>How a gated spillway's gates are worked (issue #584): by the rule curve, or opened ahead of a flood. Refused on a dam without gates.</summary>
+        public DamGateMode? GateMode;
+
         public bool Done { get; private set; }
         public string Reason { get; private set; }
 
@@ -259,6 +305,23 @@ namespace OpenSkylines.Commands
                 return;
             }
 
+            DamSafety safety = null;
+            if (GateMode is DamGateMode gates)
+            {
+                safety = dam.Safety ?? DamSafetySession.Current?.Of(dam.Id);
+                if (gates != DamGateMode.RuleCurve && gates != DamGateMode.AheadOfFlood)
+                {
+                    Reason = Translations.Mark("No such way of working the gates.");
+                    return;
+                }
+
+                if (safety == null || !safety.Gated)
+                {
+                    Reason = Translations.Mark("This dam's spillway has no gates.");
+                    return;
+                }
+            }
+
             if (Order != null && !dam.Rules.SetOrder(Order))
             {
                 Reason = Translations.Mark("Give each purpose once: drinking water, minimum flow, irrigation, power.");
@@ -280,6 +343,7 @@ namespace OpenSkylines.Commands
             if (Mode is DamMode mode) dam.Rules.Mode = mode;
             if (ManualReleaseM3s is double release) dam.Rules.ManualReleaseM3s = math.max(0, release);
             if (PowerBelowTargetPermille is int power) dam.Rules.PowerBelowTargetPermille = math.clamp(power, 0, 1000);
+            if (GateMode is DamGateMode gateMode && safety != null) safety.GateMode = gateMode;
             DamId = dam.Id;
         }
     }

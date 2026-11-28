@@ -63,6 +63,19 @@ namespace OpenSkylines.Simulation.Zoning
                 s.FloodDamagePermille = FloodDamageSession.RepairPermille(entities[i], UtilityStatus.SolvedAtMs);
                 m_BySite[slots[i].Id] = s;
             }
+
+            // An underground mall standing flooded is shut (issue #572): its shops make no sales until it is pumped dry.
+            foreach ((Entity mall, Underground.UndergroundMall m) in Underground.UndergroundMallEditor.Malls(m_EntityManager))
+            {
+                Core.Underground.MallType type = Core.Underground.UndergroundMalls.Type(m.Type.ToString());
+                if (type == null || !m_EntityManager.HasBuffer<Underground.MallUnit>(mall) || !Underground.UndergroundMallEditor.IsFlooded(type, m)) continue;
+                foreach (Underground.MallUnit unit in m_EntityManager.GetBuffer<Underground.MallUnit>(mall, true))
+                {
+                    SiteServices flooded = SiteServices.All;
+                    flooded.FloodDamagePermille = 1000;
+                    m_BySite[unit.SiteId] = flooded;
+                }
+            }
         }
     }
 }

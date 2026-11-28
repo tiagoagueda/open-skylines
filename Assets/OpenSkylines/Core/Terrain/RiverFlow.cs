@@ -124,6 +124,11 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>Lowest flow of the last whole calendar year, or of this year so far, m³/s.</summary>
         public double LowestM3s => !double.IsNaN(LastMin) ? LastMin : YearMin < double.MaxValue ? YearMin : FlowM3s;
 
+        /// <summary>The points of its line, in order (issue #580: the evacuation of its plain walks them).</summary>
+        public int PointCount => Xs?.Length ?? 0;
+        public float PointX(int i) => Xs[i];
+        public float PointZ(int i) => Zs[i];
+
         public float StartX => Xs[0];
         public float StartZ => Zs[0];
         public float EndX => Xs[Xs.Length - 1];

@@ -628,6 +628,22 @@ namespace OpenSkylines.UI
                         sb.Append(Translations.T("Taxis: {0} on the road ({1} waiting at {2} ranks) · {3} rides, {4} gave up waiting · {5} in fares",
                             taxis.Count, taxis.Waiting, ranks, taxis.Stats.Rides, taxis.Stats.GaveUp, MunicipalBudget.Money(taxis.Stats.FareCents))).Append('\n');
                     }
+
+                    // Beside the taxis: ride-hailing, robotaxis and shared cars (#422 to #424).
+                    OnDemandSystem onDemand = OnDemandSystem.Of(World);
+                    if (onDemand != null)
+                    {
+                        sb.Append(Translations.T("Booked by app {0}, shared cars {1}", Percent(m.ShareBp(TripMode.RideHail)), Percent(m.ShareBp(TripMode.CarShare)))).Append('\n');
+                        foreach (OnDemandService s in onDemand.Mobility.Services)
+                        {
+                            MobilityServiceType type = MobilityCatalog.Type(s.TypeId);
+                            OnDemandStats st = s.Stats;
+                            sb.Append(Translations.T("{0}: {1} cars, fares at {2} % · {3} trips, {4} km empty of {5} km · {6} picked up at zones, {7} at the kerb · {8} collisions · {9} in fares",
+                                type != null ? Translations.T(type.Name) : s.TypeId, s.Vehicles, s.SurgeBp / 100, st.Trips, (st.EmptyMetres / 1000).ToString(CultureInfo.InvariantCulture),
+                                ((st.PaidMetres + st.EmptyMetres) / 1000).ToString(CultureInfo.InvariantCulture), st.ZonePickups, st.KerbPickups, st.Accidents,
+                                MunicipalBudget.Money(st.FareCents))).Append('\n');
+                        }
+                    }
                     FareRules f = FareState.Effective(Em, TransitRules.Current.Fares);
                     sb.Append(Translations.T("Fares: single {0}, monthly pass {1}, {2} minutes to change", MunicipalBudget.Money(f.SingleFor(0)), MunicipalBudget.Money(f.MonthlyPassCents), f.TransferMinutes));
                     if (f.Zones != null)

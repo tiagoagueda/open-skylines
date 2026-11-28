@@ -2,9 +2,13 @@
 # nothing until it is copied there (docs/CI.md, "Turning CI on").
 #
 # Option B in docs/CI.md: Unity in GameCI's Docker images, on a Linux runner.
-# Edit-mode tests on every push and pull request; desktop builds of the game
-# and of the asset editor on main and on demand. Use this OR unity-host.yml,
-# not both.
+# Edit-mode tests on every push; desktop builds of the game and of the asset
+# editor on main and on demand. Use this OR unity.yml, not both.
+#
+# Not on pull_request: the runner is in host mode and the jobs hold the Unity
+# licence secrets, so only code pushed to this repository runs (as in
+# unity.yml, issue #521). Actions are pinned by commit with the tag alongside
+# (issue #523); the secrets reach only those commits.
 #
 # Needs, once, on the server:
 #   - a Linux Forgejo runner with the label "unity-docker", running jobs on
@@ -16,7 +20,6 @@ name: Unity (GameCI)
 on:
   push:
     branches: ["**"]
-  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -29,16 +32,16 @@ jobs:
     runs-on: unity-docker
     timeout-minutes: 60
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           lfs: true
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: Library
           key: library-test-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: library-test-
       - name: Run edit-mode tests
-        uses: https://github.com/game-ci/unity-test-runner@v4
+        uses: https://github.com/game-ci/unity-test-runner@32e57712352b500e17974b245a6dce9e11a73213 # v4.4.0
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -48,7 +51,7 @@ jobs:
           artifactsPath: test-results
       - name: Upload test results
         if: always()
-        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4
         with:
           name: test-results
           path: test-results
@@ -71,16 +74,16 @@ jobs:
           - targetPlatform: StandaloneOSX
             executable: OpenSkylines.app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           lfs: true
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: Library
           key: library-${{ matrix.targetPlatform }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: library-${{ matrix.targetPlatform }}-
       - name: Build
-        uses: https://github.com/game-ci/unity-builder@v4
+        uses: https://github.com/game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -92,7 +95,7 @@ jobs:
           customParameters: -buildOutput build/${{ matrix.targetPlatform }}/${{ matrix.executable }}
           versioning: None
       - name: Upload build
-        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4
         with:
           name: OpenSkylines-${{ matrix.targetPlatform }}
           path: build/${{ matrix.targetPlatform }}
@@ -118,16 +121,16 @@ jobs:
           - targetPlatform: StandaloneOSX
             executable: OpenSkylinesAssetEditor.app
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           lfs: true
-      - uses: actions/cache@v4
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         with:
           path: Library
           key: library-${{ matrix.targetPlatform }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
           restore-keys: library-${{ matrix.targetPlatform }}-
       - name: Build
-        uses: https://github.com/game-ci/unity-builder@v4
+        uses: https://github.com/game-ci/unity-builder@4423ee75828dff56037d1d1cfdac6b68e3a6ba00 # v4.8.2
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -139,7 +142,7 @@ jobs:
           customParameters: -buildOutput build/AssetEditor-${{ matrix.targetPlatform }}/${{ matrix.executable }}
           versioning: None
       - name: Upload build
-        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4
         with:
           name: OpenSkylinesAssetEditor-${{ matrix.targetPlatform }}
           path: build/AssetEditor-${{ matrix.targetPlatform }}

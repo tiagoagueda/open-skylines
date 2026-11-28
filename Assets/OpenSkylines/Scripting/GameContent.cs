@@ -11,8 +11,9 @@ namespace OpenSkylines.Scripting
 {
     /// <summary>
     /// Finds packages, resolves the set for a game and puts its ruleset in
-    /// force. Until the start menu exists, a new game uses every installed
-    /// package (latest compatible versions) and the default ruleset.
+    /// force. A game nobody chose packages for (the one at boot) uses the
+    /// core packages and those switched on (latest compatible versions) and
+    /// the default ruleset.
     /// </summary>
     public static class GameContent
     {
@@ -35,16 +36,29 @@ namespace OpenSkylines.Scripting
         }
 
         /// <summary>
-        /// Resolves <paramref name="requests"/> (or every installed package),
+        /// Resolves <paramref name="requests"/> (or, when null, the core
+        /// packages and those switched on in <see cref="Core.Setup.GameSetup.Current"/>),
         /// loads their rulesets and activates the scenario's, the player's or
         /// the default one. Returns false and fills <paramref name="errors"/>
-        /// when the set cannot be loaded.
+        /// when the set cannot be loaded, or while content is being installed
+        /// or updated from git (#517).
         /// </summary>
         public static bool StartGame(IEnumerable<ModRequest> requests, string scenarioRulesetId, string playerRulesetId, List<string> errors)
         {
+            if (GitInstaller.AnyJobRunning)
+            {
+                errors.Add(Core.Localization.Translations.T("Content is being installed or updated from git; start the game when it is done."));
+                return false;
+            }
+
+            return StartGameNow(requests, scenarioRulesetId, playerRulesetId, errors);
+        }
+
+        static bool StartGameNow(IEnumerable<ModRequest> requests, string scenarioRulesetId, string playerRulesetId, List<string> errors)
+        {
             Scenarios.Clear();
             List<ModPackage> installed = FindInstalled(errors);
-            requests ??= installed.Select(p => p.Id).Distinct().Select(id => new ModRequest(id));
+            requests ??= ModRequest.Enabled(installed, Core.Setup.GameSetup.Current.EnabledMods);
             ModResolution resolution = ModResolver.Resolve(installed, requests);
             if (!resolution.Success)
             {
@@ -166,8 +180,14 @@ namespace OpenSkylines.Scripting
         /// </summary>
         public static bool StartScenario(IEnumerable<ModRequest> requests, string scenarioId, List<string> errors)
         {
+            if (GitInstaller.AnyJobRunning)
+            {
+                errors.Add(Core.Localization.Translations.T("Content is being installed or updated from git; start the game when it is done."));
+                return false;
+            }
+
             List<ModPackage> installed = FindInstalled(errors);
-            requests ??= installed.Select(p => p.Id).Distinct().Select(id => new ModRequest(id));
+            requests ??= ModRequest.Enabled(installed, Core.Setup.GameSetup.Current.EnabledMods);
             ModResolution resolution = ModResolver.Resolve(installed, requests);
             if (!resolution.Success)
             {
@@ -206,8 +226,12 @@ namespace OpenSkylines.Scripting
                 return;
             }
 
+            // Only the core packages and those switched on (#514): a package just installed from git or a
+            // repository, still off, does not run. Not held back by a git job (the main menu may start its
+            // update at the same moment): the game must have rules from the first frame. Signed folder
+            // packages are read into memory by their signature check, so an update cannot change them under it.
             var errors = new List<string>();
-            if (StartGame(null, null, null, errors))
+            if (StartGameNow(null, null, null, errors))
             {
                 Core.Setup.GameSetup.Current.Achievements = GameAchievements.ForNewGame(false);
                 Debug.Log($"OpenSkylines: packages {string.Join(", ", Loaded.LoadOrder)}; rules {Rules.Current.FullId}");

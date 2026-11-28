@@ -58,16 +58,144 @@ namespace OpenSkylines.UI
         /// null), and from its starting city when it has one.
         /// </summary>
         public static bool StartGame(GameSetup setup, TerrainMap map, string mapName, List<string> errors, string mapFolder = null, bool editor = false)
+            => StartGame(setup, map, mapName, errors, mapFolder, editor, preflight: true);
+
+        // ---------- The content pre-flight (#410) ----------
+
+        /// <summary>What the pre-flight dialog can do; an action left null is not offered.</summary>
+        public sealed class PreflightActions
         {
+            /// <summary>"Fix and continue": applies the recommended fix and loads.</summary>
+            public System.Action Fix;
+
+            /// <summary>"Continue anyway": loads as asked (only when that can work).</summary>
+            public System.Action Anyway;
+
+            /// <summary>Runs when the player closes the dialog without loading.</summary>
+            public System.Action Cancelled;
+
+            /// <summary>Runs the pre-flight again and goes on (after a package was got, #410): loads when nothing is wrong any more.</summary>
+            public System.Action Recheck;
+
+            /// <summary>Keeps a package as the winner of an overlap (#410): it loads after the others from now on; then checks again.</summary>
+            public System.Action<string> ChooseWinner;
+        }
+
+        /// <summary>
+        /// Shows the content pre-flight dialog (<c>PreflightDialog</c>, set by
+        /// the UI): the problems of the set about to load and the actions.
+        /// Null: no dialog, games start as before.
+        /// </summary>
+        public static System.Action<ModPreflightResult, PreflightActions> ShowPreflight;
+
+        /// <summary>Shows errors of a start or load that failed after the pre-flight dialog was answered (the caller's error line is gone by then).</summary>
+        public static System.Action<List<string>> ShowLateErrors;
+
+        /// <summary>
+        /// Whether a version of a package in the range can be installed, or
+        /// updated to, from a repository or git (set by the Content page's
+        /// panels; null: never, and the dialog then only offers the Content page).
+        /// </summary>
+        public static System.Func<string, VersionRange, bool> CanGetPackage;
+
+        /// <summary>
+        /// Installs or updates a package to a version in the range, from a
+        /// repository or git, as <see cref="CanGetPackage"/> said it could:
+        /// the task's result is null when done, else why not (set beside it;
+        /// used by the join screen, #587).
+        /// </summary>
+        public static System.Func<string, VersionRange, System.Threading.Tasks.Task<string>> GetPackage;
+
+        /// <summary>The commit a git-installed package is at now (#586), by package id; null when it was not installed from git. Set by the Content page's git panel.</summary>
+        public static System.Func<string, string> GitCommitOf;
+
+        /// <summary>The overlap winners with <paramref name="winner"/> moved to the end (it wins over every earlier choice).</summary>
+        public static string[] KeepLast(string[] loadLast, string winner) =>
+            (loadLast ?? new string[0]).Where(id => id != winner).Concat(new[] { winner }).ToArray();
+
+        static void LateErrors(List<string> errors)
+        {
+            if (errors.Count == 0) return;
+            foreach (string e in errors) Debug.LogWarning("OpenSkylines: " + e);
+            ShowLateErrors?.Invoke(errors);
+        }
+
+        /// <summary>
+        /// After content loaded with errors (assets, presets, plugins:
+        /// <see cref="ModRuntimeErrors"/>), says so in the city, not only in the log.
+        /// </summary>
+        static void PostContentErrors(long calendarMs)
+        {
+            int count = ModRuntimeErrors.All.Count;
+            if (count == 0 || MultiplayerStart) return;
+            NotificationFeed.Post(calendarMs, NotificationArea.General, Importance.Warning,
+                Translations.N(count, "{0} content error while loading", "{0} content errors while loading", count),
+                Translations.T("Some content could not be loaded and is left out. The main menu's Content page lists what failed and how to fix it."));
+        }
+
+        static bool StartGame(GameSetup setup, TerrainMap map, string mapName, List<string> errors, string mapFolder, bool editor, bool preflight)
+        {
+            if (preflight && !MultiplayerStart && ShowPreflight != null && !Application.isBatchMode) // unattended runs have nobody to ask
+            {
+                ModPreflightResult check = PreflightForSetup(setup);
+                if (check != null && check.NeedsAttention)
+                {
+                    void Retry()
+                    {
+                        var late = new List<string>();
+                        if (!StartGame(setup, map, mapName, late, mapFolder, editor, preflight: false)) LateErrors(late);
+                    }
+
+                    System.Action fix = null;
+                    if (check.HasFix)
+                    {
+                        fix = () =>
+                        {
+                            setup.EnabledMods = check.RecommendedEnabled.ToArray();
+                            UserSettings.Current.LastSetup.EnabledMods = setup.EnabledMods;
+                            UserSettings.Current.Save();
+                            Retry();
+                        };
+                    }
+
+                    ShowPreflight(check, new PreflightActions
+                    {
+                        Fix = fix,
+                        Anyway = check.CanContinueAnyway ? Retry : (System.Action)null,
+                        Cancelled = () => map?.Dispose(),
+                        Recheck = () =>
+                        {
+                            var late = new List<string>();
+                            if (!StartGame(setup, map, mapName, late, mapFolder, editor, preflight: true)) LateErrors(late);
+                        },
+                        ChooseWinner = winner =>
+                        {
+                            setup.LoadLast = KeepLast(setup.LoadLast, winner);
+                            UserSettings.Current.LastSetup.LoadLast = setup.LoadLast;
+                            UserSettings.Current.Save();
+                            var late = new List<string>();
+                            if (!StartGame(setup, map, mapName, late, mapFolder, editor, preflight: true)) LateErrors(late);
+                        },
+                    });
+                    return true; // the dialog takes it from here
+                }
+            }
+
+            if (preflight && MultiplayerStart && ShowPreflight != null && !Application.isBatchMode)
+            {
+                // On top of the lobby's handshake (#377): the agreed set cannot be changed here, but the player hears what is wrong.
+                ModPreflightResult check = PreflightForRequests();
+                if (check != null && check.NeedsAttention) ShowPreflight(check, new PreflightActions());
+            }
+
             List<ModPackage> installed = GameContent.FindInstalled(errors);
             IEnumerable<ModRequest> requests = MultiplayerStart
                 ? MultiplayerContent.Requests(installed, MultiplayerMods()) // exactly the set compared at the handshake
-                : installed
+                : ModRequest.WithLoadLast(installed
                     .Where(p => p.Manifest.IsCore || setup.EnabledMods.Contains(p.Id))
                     .Select(p => p.Id)
                     .Distinct()
-                    .Select(id => new ModRequest(id))
-                    .ToList();
+                    .Select(id => new ModRequest(id)), setup.LoadLast); // the player's overlap winners load last (#410)
             installed.ForEach(p => p.Dispose());
 
             // Clear the old session first: starting a scenario queues the command that locks its features.
@@ -187,8 +315,73 @@ namespace OpenSkylines.UI
                     Translations.T("Cheats on: {0}", CheatList(setup.Cheats)));
             }
 
+            PostContentErrors(setup.StartCalendarMs);
             SceneManager.LoadScene(CityScene);
             return true;
+        }
+
+        /// <summary>The pre-flight of a new game or scenario's enabled set; null when it cannot be worked out (the start then reports its own errors).</summary>
+        static ModPreflightResult PreflightForSetup(GameSetup setup)
+        {
+            var ignored = new List<string>();
+            List<ModPackage> installed = GameContent.FindInstalled(ignored);
+            try
+            {
+                ModPreflightKind kind = setup.Mode == GameMode.Scenario && !string.IsNullOrEmpty(setup.ScenarioId) ? ModPreflightKind.Scenario : ModPreflightKind.NewGame;
+                return ModPreflight.ForSet(kind, installed, setup.EnabledMods ?? new string[0], CanGetPackage, loadLast: setup.LoadLast);
+            }
+            catch (System.Exception e) when (!(e is System.OutOfMemoryException))
+            {
+                Debug.LogException(e);
+                return null;
+            }
+            finally
+            {
+                installed.ForEach(p => p.Dispose());
+            }
+        }
+
+        /// <summary>The pre-flight of a multiplayer start: the handshake's set; null when it cannot be worked out.</summary>
+        static ModPreflightResult PreflightForRequests()
+        {
+            var ignored = new List<string>();
+            List<ModPackage> installed = GameContent.FindInstalled(ignored);
+            try
+            {
+                return ModPreflight.ForRequests(installed, MultiplayerContent.Requests(installed, MultiplayerMods()));
+            }
+            catch (System.Exception e) when (!(e is System.OutOfMemoryException))
+            {
+                Debug.LogException(e);
+                return null;
+            }
+            finally
+            {
+                installed.ForEach(p => p.Dispose());
+            }
+        }
+
+        /// <summary>The pre-flight of a save's recorded packages; null when it records none (older saves) or it cannot be worked out.</summary>
+        static ModPreflightResult PreflightForSave(SaveFile file)
+        {
+            SaveHeader header = file.Header;
+            if (string.IsNullOrWhiteSpace(header.ModSet)) return null;
+            var ignored = new List<string>();
+            List<ModPackage> installed = GameContent.FindInstalled(ignored);
+            try
+            {
+                return ModPreflight.ForSave(ModSetRecord.Deserialise(header.ModSet), installed, CanGetPackage, usage: ModContentUsage.FromSave(file),
+                    git: ModGitRecord.FromSave(file), installedCommit: GitCommitOf);
+            }
+            catch (System.Exception e) when (!(e is System.OutOfMemoryException))
+            {
+                Debug.LogException(e);
+                return null;
+            }
+            finally
+            {
+                installed.ForEach(p => p.Dispose());
+            }
         }
 
         /// <summary>
@@ -298,7 +491,7 @@ namespace OpenSkylines.UI
         public static bool LoadGame(string path, List<string> errors)
         {
             SaveFile file = SaveGames.Open(path, errors);
-            return file != null && OpenSave(file, errors, null);
+            return file != null && OpenSave(file, errors, null, preflight: true);
         }
 
         /// <summary>
@@ -321,7 +514,10 @@ namespace OpenSkylines.UI
         public static bool OpenSessionSave(SaveFile file, List<string> errors, System.Action opened, System.Action<List<string>> failed) =>
             OpenSave(file, errors, opened, failed, quiet: true);
 
-        static bool OpenSave(SaveFile file, List<string> errors, System.Action opened, System.Action<List<string>> failed = null, bool quiet = false)
+        /// <param name="preflight">Run the content pre-flight (#410) first: a save whose packages differ from what is installed asks the player before loading.</param>
+        /// <param name="requestsOverride">The packages to load instead of the save's own list (the pre-flight's fix).</param>
+        static bool OpenSave(SaveFile file, List<string> errors, System.Action opened, System.Action<List<string>> failed = null, bool quiet = false,
+            bool preflight = false, IEnumerable<ModRequest> requestsOverride = null)
         {
             // Everything that can fail without changing the running game first.
             MapSaveSection.Reference map = MapSaveSection.Resolve(file, errors);
@@ -331,8 +527,29 @@ namespace OpenSkylines.UI
             }
 
             SaveHeader header = file.Header;
+            if (preflight && !quiet && !MultiplayerStart && ShowPreflight != null && requestsOverride == null && !Application.isBatchMode)
+            {
+                ModPreflightResult check = PreflightForSave(file);
+                if (check != null && check.NeedsAttention)
+                {
+                    void OpenWith(IEnumerable<ModRequest> chosen, bool again)
+                    {
+                        var late = new List<string>();
+                        if (!OpenSave(file, late, opened, failed, quiet, preflight: again, requestsOverride: chosen)) LateErrors(late);
+                    }
+
+                    ShowPreflight(check, new PreflightActions
+                    {
+                        Fix = check.HasFix ? () => OpenWith(check.RecommendedRequests, false) : (System.Action)null,
+                        Anyway = check.CanContinueAnyway ? () => OpenWith(null, false) : (System.Action)null,
+                        Recheck = () => OpenWith(null, true),
+                    });
+                    return true; // the dialog takes it from here
+                }
+            }
+
             string ruleset = string.IsNullOrEmpty(header.RulesetId) ? null : header.RulesetId;
-            IEnumerable<ModRequest> requests = SaveGames.ModRequests(header);
+            IEnumerable<ModRequest> requests = requestsOverride ?? SaveGames.ModRequests(header);
             if (MultiplayerStart)
             {
                 // A multiplayer game loads exactly the set compared at the handshake, not the save's own list.
@@ -407,6 +624,7 @@ namespace OpenSkylines.UI
             {
                 NotificationFeed.Post(file.Header.CalendarMs, NotificationArea.General, Importance.Info,
                     Translations.T("Loaded {0}", file.Header.Title));
+                PostContentErrors(file.Header.CalendarMs);
             }
 
             foreach (string w in warnings)
@@ -571,6 +789,9 @@ namespace OpenSkylines.UI
             OpenSkylines.Core.Territory.NeighbourSession.Clear();
             // Nothing bought or sold by god mode yet (issue #330; a save reads its own).
             OpenSkylines.Core.Politics.NationalAssets.Reset();
+            // No utility solve yet (#445): the last one was another world's, by its entities, and billing,
+            // costs, firms and growth read it until the new world's first solve.
+            OpenSkylines.Simulation.Utilities.UtilityStatus.Clear();
         }
 
         /// <summary>Starts both clocks again from the setup's seed, date and pace.</summary>

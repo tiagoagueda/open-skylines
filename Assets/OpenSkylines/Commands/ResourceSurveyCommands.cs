@@ -21,8 +21,11 @@ namespace OpenSkylines.Commands
     /// <see cref="Reason"/>, off the map, without geology, or when the city
     /// cannot afford it. Needs <c>terrain.shape</c>, like other works on the ground.
     /// </summary>
-    public sealed class CommissionSurveyCommand : ISimCommand
+    public sealed class CommissionSurveyCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => Radius == ResourceSurveys.ClampRadius(Method, Radius) ? null : "Radius is out of range";
+
         public const string BudgetLine = "construction:surveys";
 
         public readonly SurveyMethod Method;
@@ -30,10 +33,10 @@ namespace OpenSkylines.Commands
         public readonly float Radius;
 
         /// <summary>Made in the scenario editor (free and at once), captured when made so replays agree.</summary>
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Done at once (the editor or the instant construction cheat), captured when made.</summary>
-        public readonly bool Instant;
+        [Net.RulesOnly] public readonly bool Instant;
 
         /// <summary>The survey started; null when refused.</summary>
         public SurveyJob Job { get; private set; }
@@ -83,7 +86,8 @@ namespace OpenSkylines.Commands
                 return;
             }
 
-            Job = ResourceSurveySession.Current.Commission(deposits, Method, Centre.x, Centre.y, Radius, Today(entityManager), Instant, free: Editor);
+            Job = ResourceSurveySession.Current.Commission(deposits, Method, Centre.x, Centre.y, Radius, Today(entityManager),
+                Instant || (GameSetup.Current?.Has(Cheats.InstantConstruction) ?? false), free: Editor); // a peer's copy: the game's cheat, not the sender's word (issue #499)
             CostCents = Job.CostCents;
             if (budget != null && CostCents > 0) budget.Pay(BudgetLine, CostCents);
         }

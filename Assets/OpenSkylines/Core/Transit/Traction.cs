@@ -59,6 +59,28 @@ namespace OpenSkylines.Core.Transit
             // Wh per km times km per h is W.
             return type.WireWhPerKm * ServiceSpeedKmh * vehiclesOut;
         }
+
+        /// <summary>Share of its top speed a guideway train averages between stations, percent.</summary>
+        public const int GuidewayCruisePercent = 60;
+
+        /// <summary>
+        /// What a maglev or vacuum-tube line draws from the city's grid while
+        /// its trains run (issue #420): the guideway's linear motors, fed by
+        /// substations along it, push each train at its cruising speed (60 %
+        /// of its top speed between stops), so energy per km times that. A
+        /// Transrapid-style train of 30 kWh/km at 430 km/h draws some 8 MW.
+        /// Zero for trains whose track does not drive them.
+        /// </summary>
+        public static long GuidewayWatts(TransitVehicleType type, int vehiclesOut)
+        {
+            if (type == null || vehiclesOut <= 0 || !(TrainRoutes.KindOf(type.Mode) is Rail.RailKind kind) || !Rail.RailRules.Current.PoweredGuideway(kind))
+            {
+                return 0;
+            }
+
+            long kmh = (long)Math.Round(type.MaxSpeedKmh * GuidewayCruisePercent / 100.0);
+            return type.WireWhPerKm * kmh * vehiclesOut;
+        }
     }
 
     /// <summary>

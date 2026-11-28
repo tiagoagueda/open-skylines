@@ -319,6 +319,21 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>A drought warning when the reservoir is this far below its target, thousandths of full (#395).</summary>
         public const int DroughtPermille = 300;
 
+        /// <summary>The drought warning's notice ends only once the reservoir is this far above the warning's threshold again, thousandths of full (#581).</summary>
+        public const int DroughtRecoverPermille = 50;
+
+        /// <summary>
+        /// The drought notice's state after a step (#581): on when a working reservoir is <see cref="DroughtPermille"/>
+        /// or more below its target; once on, off only when it is back within
+        /// <see cref="DroughtPermille"/> less <see cref="DroughtRecoverPermille"/> of the target, or no longer working.
+        /// </summary>
+        public static bool DroughtNotice(bool noticed, bool operating, int fullPermille, int targetPermille)
+        {
+            if (!operating) return false;
+            int threshold = targetPermille - DroughtPermille;
+            return noticed ? fullPermille < threshold + DroughtRecoverPermille : fullPermille < threshold;
+        }
+
         /// <summary>The first year a type may be built (#31): masonry gravity dams long before, concrete arches from the 1930s.</summary>
         public static int IntroducedYear(DamType type) => type switch
         {
@@ -523,6 +538,20 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>A large dam (<see cref="DamDesign.IsLarge"/>).</summary>
         public bool Large;
+
+        /// <summary>
+        /// The spillway as the builder chose it (issue #584): its design flood, a once in so many years (0: the
+        /// type's default, <see cref="DamFloodDesign.DefaultReturnYears"/>), and gates on it, worked by
+        /// <see cref="GateMode"/>. Set before the spillway is priced.
+        /// </summary>
+        public int DesignReturnYears;
+        public bool Gated;
+        public DamGateMode GateMode;
+
+        /// <summary>Once priced: the design flood's rarity in force and its peak at the wall (the spillway's capacity), m³/s, and what the spillway and its gates add to the cost, cents.</summary>
+        public int SpillwayYears;
+        public double DesignPeakM3s;
+        public long SpillwayExtraCents;
 
         /// <summary>The reservoir at full level, on a layer of its own (not the map's): for drawing the preview and counting what it drowns.</summary>
         public PlayWater Preview;
@@ -1143,6 +1172,15 @@ namespace OpenSkylines.Core.Terrain
         public bool Drought => Stage == DamStage.Operating && FullPermille < TargetPermille - DamDesign.DroughtPermille;
 
         /// <summary>
+        /// Whether the drought warning's notice stands after this step (issue #581), with hysteresis so a
+        /// reservoir hovering at the threshold does not post again and again: it starts when the reservoir is in
+        /// <see cref="Drought"/>, and ends only once it is <see cref="DamDesign.DroughtRecoverPermille"/> above the
+        /// threshold again (or no longer working). <paramref name="noticed"/>: whether it stood before.
+        /// </summary>
+        public bool DroughtNoticeAfter(bool noticed) =>
+            DamDesign.DroughtNotice(noticed, Stage == DamStage.Operating, FullPermille, TargetPermille);
+
+        /// <summary>
         /// Days until the water above the dead storage is gone at the last
         /// step's use (draws, turbines, minimum flow, evaporation and seepage
         /// less what comes in); infinity when it is not going down.
@@ -1642,7 +1680,7 @@ namespace OpenSkylines.Core.Terrain
 
                 if (safety != null)
                 {
-                    spill = safety.Route(ref v, full, area, s, d.CrestLevel - d.FullLevel, d.LengthM);   // #401: the spillway's capacity, overtopping
+                    spill = safety.Route(ref v, full, area, s, d.CrestLevel - d.FullLevel, d.LengthM, inflow);   // gates ahead of a flood (#584)   // #401: the spillway's capacity, overtopping
                 }
                 else if (v > full)
                 {
@@ -1839,7 +1877,7 @@ namespace OpenSkylines.Core.Terrain
             for (int c = 0; c < count; c++)
             {
                 var d = new Dam(r.ReadInt32()) { Type = (DamType)r.ReadByte(), Stage = (DamStage)r.ReadByte() };
-                int points = r.ReadInt32();
+                int points = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 8, what: "a dam wall");
                 d.Xs = new float[points];
                 d.Zs = new float[points];
                 for (int k = 0; k < points; k++)
@@ -1916,6 +1954,15 @@ namespace OpenSkylines.Core.Terrain
         };
 
         static string Flow(double m3s) => Setup.DisplayUnits.Number(m3s, "0.###");
+
+        /// <summary>The order the purposes are served in when water is short, as a line (issue #582).</summary>
+        public static string Order(DamRules rules)
+        {
+            if (rules == null) return string.Empty;
+            var names = new List<string>();
+            foreach (DamPurpose p in rules.Order) names.Add(Translations.T(PurposeName(p)));
+            return Translations.T("When water is short: {0}.", string.Join(", ", names));
+        }
 
         /// <summary>Several lines: the dam and its stage; level, volume and how full against the target; inflow and each outflow; days of supply; the warnings.</summary>
         public static string Describe(Dam d, float level)

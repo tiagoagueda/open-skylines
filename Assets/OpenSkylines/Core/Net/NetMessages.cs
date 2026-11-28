@@ -33,6 +33,12 @@ namespace OpenSkylines.Core.Net
 
         /// <summary>A machine's per-save-section hashes for a hash turn, sent after a desync so the report names the sections that differ (#372).</summary>
         SectionHashes = 24,
+
+        /// <summary>Before joining (#587): "what game is this?", on a fresh connection instead of Hello. An older game closes the connection.</summary>
+        Probe = 25,
+
+        /// <summary>The answer to a Probe, then the connection closes: the game's version, kind, players and packages (<see cref="SessionInfoMessage"/>).</summary>
+        SessionInfo = 26,
     }
 
     /// <summary>Which kind of game a session is: chosen when the game is created, sent at Welcome, followed by every joiner.</summary>
@@ -725,6 +731,49 @@ namespace OpenSkylines.Core.Net
         internal static DropRoundMessage Read(NetMessageKind kind, NetReader r) => new DropRoundMessage(kind) { Player = NetCodec.ReadPlayer(r), Round = r.U32() };
     }
 
+    /// <summary>
+    /// The answer to a <see cref="NetMessageKind.Probe"/> (#587): what a
+    /// joiner may want to know before it joins. A format byte first, so a
+    /// later version can add fields; an older format's reader takes what it
+    /// knows. The packages are <see cref="SessionPackages"/> bytes (empty: not
+    /// told), read with <see cref="SessionPackages.TryRead(byte[], out SessionPackages)"/>.
+    /// </summary>
+    public sealed class SessionInfoMessage : NetMessage
+    {
+        public const byte InfoFormat = 1;
+
+        public override NetMessageKind Kind => NetMessageKind.SessionInfo;
+        public string GameVersion = "";
+        public SessionKind SessionKind;
+        public int Players;
+        public int MaxPlayers;
+        public byte[] Packages = Array.Empty<byte>();
+
+        internal override void Write(NetWriter w)
+        {
+            w.U8(InfoFormat);
+            w.String(GameVersion, NetLimits.MaxVersionBytes);
+            w.U8((byte)SessionKind);
+            w.U8((byte)Math.Max(0, Math.Min(255, Players)));
+            w.U8((byte)Math.Max(0, Math.Min(255, MaxPlayers)));
+            w.Bytes(Packages, SessionPackages.MaxBytes);
+        }
+
+        internal static SessionInfoMessage Read(NetReader r)
+        {
+            byte format = r.U8();
+            if (format != InfoFormat) throw new NetProtocolException("session info format " + format + " is not known");
+            return new SessionInfoMessage
+            {
+                GameVersion = r.String(NetLimits.MaxVersionBytes),
+                SessionKind = (SessionKind)r.Enum(2),
+                Players = r.U8(),
+                MaxPlayers = r.U8(),
+                Packages = r.Bytes(SessionPackages.MaxBytes),
+            };
+        }
+    }
+
     /// <summary>Encodes and decodes messages; decoding refuses anything out of bounds with <see cref="NetProtocolException"/>.</summary>
     public static class NetCodec
     {
@@ -763,8 +812,10 @@ namespace OpenSkylines.Core.Net
                 case NetMessageKind.Admitted: m = AdmittedMessage.Read(r); break;
                 case NetMessageKind.Linked:
                 case NetMessageKind.Ready:
+                case NetMessageKind.Probe:
                     m = new SignalMessage(kind);
                     break;
+                case NetMessageKind.SessionInfo: m = SessionInfoMessage.Read(r); break;
                 case NetMessageKind.Lobby: m = LobbyMessage.Read(r); break;
                 case NetMessageKind.SnapshotBegin: m = SnapshotBeginMessage.Read(r); break;
                 case NetMessageKind.SnapshotChunk: m = SnapshotChunkMessage.Read(r); break;

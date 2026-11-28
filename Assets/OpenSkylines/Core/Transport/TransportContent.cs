@@ -94,6 +94,15 @@ namespace OpenSkylines.Core.Transport
         public const string AircraftCatalog = "aircraft";
         public const string TunnelProfilesCatalog = "tunnel-profiles";
 
+        /// <summary>Ride-hailing apps, robotaxi fleets and car sharing schemes (issues #422 to #424).</summary>
+        public const string MobilityCatalog = "mobility";
+
+        /// <summary>Tankers and gas carriers, and their river barges (issue #428).</summary>
+        public const string TankersCatalog = "tankers";
+
+        /// <summary>Passenger helicopter shuttles and air taxis (issue #425).</summary>
+        public const string HelicoptersCatalog = "helicopters";
+
         public readonly TransportTypeList<TransportFacilityType> Facilities = new TransportTypeList<TransportFacilityType>(t => t.Id);
         public readonly TransportTypeList<FerryType> Ferries = new TransportTypeList<FerryType>(t => t.Id);
         public readonly TransportTypeList<MonorailType> Monorails = new TransportTypeList<MonorailType>(t => t.Id);
@@ -102,6 +111,9 @@ namespace OpenSkylines.Core.Transport
         public readonly TransportTypeList<StreetLiftType> StreetLifts = new TransportTypeList<StreetLiftType>(t => t.Id);
         public readonly TransportTypeList<FunicularType> Funiculars = new TransportTypeList<FunicularType>(t => t.Id);
         public readonly TransportTypeList<AirportType> Airports = new TransportTypeList<AirportType>(t => t.Id);
+        public readonly TransportTypeList<MobilityServiceType> Mobility = new TransportTypeList<MobilityServiceType>(t => t.Id);
+        public readonly TransportTypeList<TankerType> Tankers = new TransportTypeList<TankerType>(t => t.Id);
+        public readonly TransportTypeList<HelicopterServiceType> Helicopters = new TransportTypeList<HelicopterServiceType>(t => t.Id);
 
         /// <summary>The airliners, smallest first (by <see cref="AircraftCategory.Class"/>), one per class.</summary>
         public readonly TransportTypeList<AircraftCategory> Aircraft = new TransportTypeList<AircraftCategory>(a => KebabCase(a.Class.ToString()));
@@ -518,6 +530,26 @@ namespace OpenSkylines.Core.Transport
                         p.Add("runway lengths must be 0 < min_runway_m <= default_runway_m <= max_runway_m");
                     if (t.CodeNumber < 1 || t.CodeNumber > 4) p.Add("'code_number' must be 1 to 4");
                 }),
+            [MobilityCatalog] = Of<MobilityServiceType>(new[] { "name", "kind" }, (c, t) => c.Mobility.Add(t), (t, p) =>
+            {
+                if (t.Kind == MobilityKind.RideHail && t.DriversPer10k <= 0) p.Add("a ride-hailing service needs 'drivers_per10k' above 0");
+                if (t.Kind != MobilityKind.RideHail && t.StationAsset == null && t.FleetPer10k <= 0) p.Add("'fleet_per10k' must be above 0");
+                if (t.Kind != MobilityKind.CarShare && t.StationAsset != null) p.Add("only car sharing has stations");
+                if (t.StationAsset != null && t.StationBays < 1) p.Add("'station_bays' must be at least 1");
+                if (t.MaxSurgeBp < 10_000) p.Add("'max_surge_bp' must be at least 10000 (no surge)");
+                if (t.CommissionBp > 10_000 || t.DeadheadBp > 100_000) p.Add("'commission_bp' is at most 10000 and 'deadhead_bp' at most 100000");
+                if (!(t.MaxWalkMetres > 0f)) p.Add("'max_walk_metres' must be above 0");
+            }),
+            [TankersCatalog] = Of<TankerType>(new[] { "name", "cargo", "asset_id", "cargo_tonnes", "draught_m", "length_m" }, (c, t) => c.Tankers.Add(t), (t, p) =>
+            {
+                Positive(p, ("cargo_tonnes", t.CargoTonnes), ("draught_m", t.DraughtM), ("length_m", t.LengthM), ("pump_tonnes_per_hour", t.PumpTonnesPerHour));
+                if (t.Cargo != PortCargo.Liquid && t.Cargo != PortCargo.Gas) p.Add("'cargo' must be liquid or gas");
+            }),
+            [HelicoptersCatalog] = Of<HelicopterServiceType>(new[] { "name", "vehicle_asset", "seats", "cruise_speed_ms" }, (c, t) => c.Helicopters.Add(t), (t, p) =>
+            {
+                Positive(p, ("seats", t.Seats), ("cruise_speed_ms", t.CruiseSpeedMs), ("headway_minutes", t.HeadwayMinutes));
+                OpeningHours(p, t.OpenMinute, t.CloseMinute);
+            }),
             [AircraftCatalog] = new Catalog
             {
                 Type = typeof(AircraftCategory),
@@ -541,6 +573,9 @@ namespace OpenSkylines.Core.Transport
                 problems.Add($"an underground car park needs level_height above 0 and at most {TransportCatalog.MaxUndergroundLevels} levels");
             if (t.Kind == TransportFacilityKind.RailStation && !(t.PlatformMetres > 0f))
                 problems.Add("a rail station needs platform_metres");
+            if (t.IsUndergroundDepot && !(t.PlatformMetres > 0f))
+                problems.Add("an underground depot needs platform_metres (the length of its stabling roads)");
+            Transit.DepotYards.Check(t, problems);
         }
 
         static void Positive(List<string> problems, params (string key, double value)[] values)
@@ -602,6 +637,21 @@ namespace OpenSkylines.Core.Transport
             {
                 expected = $"one of {Choices(type)}";
                 if (raw is string s && TryEnum(type, s, out object e)) value = e;
+            }
+            else if (type == typeof(string[]))
+            {
+                expected = "a list of words";
+                if (raw is IList<object> words && words.Count <= 64)
+                {
+                    var texts = new string[words.Count];
+                    for (int i = 0; i < texts.Length; i++)
+                    {
+                        if (!(words[i] is string w) || w.Length == 0 || w.Length > 64) return false;
+                        texts[i] = w;
+                    }
+
+                    value = texts;
+                }
             }
             else if (type == typeof(int[]))
             {

@@ -205,13 +205,13 @@ namespace OpenSkylines.Presentation.Transport
 
         void Send(ISimCommand command)
         {
-            CommandQueue.Enqueue(command);
+            SentCommands.Send(command); // in a session the copy that applies carries the result (issue #544)
             m_Pending = command;
         }
 
         void CollectResult()
         {
-            switch (m_Pending)
+            switch (SentCommands.Result(m_Pending))
             {
                 case AddCableCarLineCommand add when add.Line != Entity.Null || add.Reason != null:
                     LastMessage = add.Reason != null

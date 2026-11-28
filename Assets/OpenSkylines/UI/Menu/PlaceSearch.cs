@@ -70,7 +70,20 @@ namespace OpenSkylines.UI
                         return;
                     }
 
-                    done(Parse(request.downloadHandler.text), null);
+                    List<Result> results;
+                    try
+                    {
+                        results = Parse(request.downloadHandler.text);
+                    }
+                    catch (Exception)
+                    {
+                        // JsonUtility throws on anything that is not JSON (a proxy's error page, a cut-off answer);
+                        // without this, done is never called and "Searching..." stays up.
+                        done(null, Translations.Mark("The search server's answer could not be read."));
+                        return;
+                    }
+
+                    done(results, null);
                 }
                 finally
                 {

@@ -463,5 +463,39 @@ namespace OpenSkylines.Tests
             Assert.That(o.Rules.Order, Is.EqualTo(DamRules.DefaultOrder));
             Assert.That(o.Draws.Count, Is.Zero);
         }
+
+        [Test]
+        public void TheDroughtNoticeStartsAtTheWarningAndEndsOnlyWellAboveIt()
+        {
+            // Issue #581: a reservoir hovering at the threshold does not post again and again.
+            const int target = 900;
+            int threshold = target - DamDesign.DroughtPermille;
+            bool on = false;
+            int posts = 0;
+            void Step(int full, bool operating = true)
+            {
+                bool next = DamDesign.DroughtNotice(on, operating, full, target);
+                if (next != on) posts++;
+                on = next;
+            }
+
+            Step(threshold + 10);
+            Assert.That(on, Is.False, "above the warning");
+            Step(threshold - 1);
+            Assert.That(on, Is.True, "into the warning");
+            foreach (int full in new[] { threshold + 5, threshold - 5, threshold + 20, threshold - 2, threshold + DamDesign.DroughtRecoverPermille - 1 })
+            {
+                Step(full);
+                Assert.That(on, Is.True, "hovering about the threshold keeps the one notice");
+            }
+
+            Assert.That(posts, Is.EqualTo(1));
+            Step(threshold + DamDesign.DroughtRecoverPermille);
+            Assert.That(on, Is.False, "recovered well above it");
+            Assert.That(posts, Is.EqualTo(2));
+            Step(threshold - 1);
+            Step(threshold - 50, operating: false);
+            Assert.That(on, Is.False, "a reservoir out of use has no notice");
+        }
     }
 }

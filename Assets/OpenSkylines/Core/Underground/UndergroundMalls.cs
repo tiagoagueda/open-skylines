@@ -121,6 +121,53 @@ namespace OpenSkylines.Core.Underground
         public static long BuildCostCents(MallType type, int levels, int groundFactorBp) =>
             FloorAreaM2(type, levels) * BuildPerM2Cents * Math.Max(0, groundFactorBp) / 10_000;
 
+        /// <summary>An entrance pavilion over a mall's stairs, width across and depth along the stairs, and height, metres (issue #572).</summary>
+        public const float EntranceWidth = 5f, EntranceDepth = 8f, EntranceHeight = 3.5f;
+
+        /// <summary>
+        /// Where a mall's stair pavilions stand on the ground, centres (x, z),
+        /// in a fixed order (issue #572): the main entrance at the front middle
+        /// and one at the back, each just inside the footprint's short edge;
+        /// a shopping centre (16 units a level or more) adds one on each side.
+        /// <paramref name="forward"/> is the unit vector of the front.
+        /// </summary>
+        public static List<Vector2> Entrances(MallType type, float x, float z, Vector2 forward)
+        {
+            var result = new List<Vector2>();
+            if (type == null)
+            {
+                return result;
+            }
+
+            var centre = new Vector2(x, z);
+            var right = new Vector2(forward.Y, -forward.X);
+            float along = Math.Max(0f, type.Depth * 0.5f - EntranceDepth * 0.5f);
+            result.Add(centre + forward * along);
+            result.Add(centre - forward * along);
+            if (type.UnitsPerLevel >= 16)
+            {
+                float across = Math.Max(0f, type.Width * 0.5f - EntranceDepth * 0.5f);
+                result.Add(centre + right * across);
+                result.Add(centre - right * across);
+            }
+
+            return result;
+        }
+
+        /// <summary>Walking speed through a mall's passage to its station, metres a second (a crowd with shops to look at).</summary>
+        public const float PassageWalkSpeed = 1.2f;
+
+        /// <summary>Seconds a metre of height takes on the stairs and escalators.</summary>
+        public const float StairSecondsPerMetre = 3f;
+
+        /// <summary>
+        /// Seconds from a mall's stair pavilion to its linked station (issue
+        /// #572): down to the first shopping level, along <paramref name="lengthM"/>
+        /// of passage, and up again at the station.
+        /// </summary>
+        public static float PassageSeconds(float lengthM) =>
+            Math.Max(0f, lengthM) / PassageWalkSpeed + 2f * (RoofCover + LevelHeight) * StairSecondsPerMetre;
+
         /// <summary>Footfall of a mall, basis points of a street shop's: more where a station's passengers walk through.</summary>
         public static int FootfallBp(bool linkedToStation) => linkedToStation ? StationFootfallBp : StreetFootfallBp;
 

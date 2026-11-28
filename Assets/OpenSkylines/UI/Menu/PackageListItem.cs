@@ -56,6 +56,8 @@ namespace OpenSkylines.UI
             Badges.Add(Ui.Raw(string.IsNullOrEmpty(m.Name) ? m.Id : m.Name, "os-list-item-title"));
             Badges.Add(Ui.Raw(string.Join(", ", versions.OrderBy(p => p.Version).Select(p => p.Version.ToString())), "os-badge"));
             if (compatibility != null) Badges.Add(CompatibilityBadge(compatibility, versions.Count > 1));
+            Label evidence = compatibility == null ? null : EvidenceBadge(compatibility);
+            if (evidence != null) Badges.Add(evidence);
             if (m.IsCore) Badges.Add(Ui.Text("game", "os-badge", "os-badge--core"));
             if ((m.Kind & ModKind.Lua) != 0) Badges.Add(Ui.Raw("Lua", "os-badge")); // i18n-ignore: a name
             Signature = ModSigning.Verify(Newest);
@@ -69,6 +71,14 @@ namespace OpenSkylines.UI
                 foreach (string reason in compatibility.Reasons)
                 {
                     Details.Add(Ui.Raw(reason, "os-tiny", "os-package-reason"));
+                }
+            }
+
+            if (compatibility?.Evidence == ModCompatibilityEvidence.FailedCheck)
+            {
+                foreach (string failure in compatibility.Verification.Failures.Take(5))
+                {
+                    Details.Add(Ui.Raw(failure, "os-tiny", "os-package-reason"));
                 }
             }
 
@@ -87,6 +97,40 @@ namespace OpenSkylines.UI
                 : new List<string> { Translations.T("Made for this game version ({0}), with everything it needs installed.", GameVersion.Current) });
             badge.tooltip = string.Join("\n", lines);
             return badge;
+        }
+
+        /// <summary>
+        /// Where the compatibility claim comes from (#409): Verified (checked
+        /// on this game version, with the date and what was checked on
+        /// hover), Failed check, or Declared (only the manifest says so).
+        /// Null for a package that is not compatible anyway and was never checked.
+        /// </summary>
+        public static Label EvidenceBadge(ModCompatibilityReport report)
+        {
+            ModCompatibilityEvidence evidence = report.Evidence;
+            ModVerificationResult check = report.Verification;
+            switch (evidence)
+            {
+                case ModCompatibilityEvidence.Verified:
+                {
+                    Label badge = Ui.Text(ModVerification.EnglishName(evidence), "os-badge", "os-badge--compatible");
+                    badge.tooltip = Translations.T("Checked on game version {0} on {1}.", check.Game, check.CheckedUtc.ToString("yyyy-MM-dd")) + "\n" + string.Join("\n", check.Log);
+                    return badge;
+                }
+                case ModCompatibilityEvidence.FailedCheck:
+                {
+                    Label badge = Ui.Text(ModVerification.EnglishName(evidence), "os-badge", "os-badge--incompatible");
+                    badge.tooltip = Translations.T("Checked on game version {0} on {1}; it failed:", check.Game, check.CheckedUtc.ToString("yyyy-MM-dd")) + "\n" + string.Join("\n", check.Failures);
+                    return badge;
+                }
+                default:
+                {
+                    if (report.State != ModCompatibilityState.Compatible) return null;
+                    Label badge = Ui.Text(ModVerification.EnglishName(evidence), "os-badge", "os-badge--untested");
+                    badge.tooltip = Translations.T("Its manifest says it works with this game version, but it has not been checked here. \"Check\" loads its content to make sure.");
+                    return badge;
+                }
+            }
         }
 
         /// <summary>

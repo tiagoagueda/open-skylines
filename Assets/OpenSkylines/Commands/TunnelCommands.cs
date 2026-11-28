@@ -103,8 +103,11 @@ namespace OpenSkylines.Commands
     /// state's roads, the state's. Routine closures are scheduled by themselves
     /// (<see cref="TunnelMaintenance"/>).
     /// </summary>
-    public sealed class CloseTunnelForWorksCommand : ISimCommand, IWorldGovernedCommand
+    public sealed class CloseTunnelForWorksCommand : ISimCommand, IWorldGovernedCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Days", Days, 1, MaxDays);
+
         public const int MaxDays = 3_650;
 
         public readonly float3 Point;

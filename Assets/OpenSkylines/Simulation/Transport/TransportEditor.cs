@@ -242,6 +242,41 @@ namespace OpenSkylines.Simulation.Transport
         }
 
         /// <summary>
+        /// Trains of a kind of line a depot with yards (#433) still has room
+        /// for in that kind's yard (<see cref="DepotYards.BaysFor"/>), less
+        /// what the lines of that kind from it run; never more than the depot's free bays.
+        /// </summary>
+        public static int FreeYardBays(EntityManager em, Entity depot, TransportFacilityType type, TransitMode mode, Entity exceptLine = default)
+        {
+            int free = DepotYards.BaysFor(type, mode);
+            foreach ((Entity e, BusLine line) in Lines(em))
+            {
+                if (line.Depot == depot && e != exceptLine && TransitVehicleCatalog.Type(line.VehicleType.ToString())?.Mode == mode)
+                {
+                    free -= line.Buses;
+                }
+            }
+
+            return math.max(0, math.min(free, FreeBays(em, depot, exceptLine)));
+        }
+
+        /// <summary>Null when every station of the line takes its trains' doors (#420: a vacuum tube's pods need airlocks), else which does not.</summary>
+        static string AirlocksMissing(EntityManager em, IReadOnlyList<Entity> stops, TransitMode mode)
+        {
+            for (int i = 0; i < stops.Count; i++)
+            {
+                TransportFacilityType station = em.HasComponent<TransportFacility>(stops[i])
+                    ? TransportCatalog.Type(em.GetComponentData<TransportFacility>(stops[i]).Type.ToString()) : null;
+                if (!RailStations.CallsAt(station, mode))
+                {
+                    return Translations.T("A vacuum tube line calls only at stations with airlocks; stop {0} has none.", i + 1);
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
         /// Where a stop goes for a cursor at <paramref name="p"/>: beside the
         /// nearest road within <see cref="StopSnapRadius"/>, on the cursor's
         /// side, on the pavement, facing the road. False when no road is near.
@@ -396,6 +431,18 @@ namespace OpenSkylines.Simulation.Transport
         public static long CostCents(TransportFacilityType type, float3 position, int levels) =>
             TransportRules.Current.BuildCostCents(type, levels, GroundFactorBp(type, position, levels));
 
+        /// <summary>
+        /// Like <see cref="CostCents(EntityManager, TransportFacilityType, float3, float, int)"/>,
+        /// with the premium of how an underground car park or station is kept dry
+        /// below the water table (issue #572, <see cref="Core.Underground.GroundMitigations.PremiumBp"/>).
+        /// </summary>
+        public static long CostCents(EntityManager em, TransportFacilityType type, float3 position, float yaw, int levels, Core.Underground.GroundMitigation mitigation)
+        {
+            long cents = CostCents(em, type, position, yaw, levels);
+            float bottom = Underground.UndergroundMitigation.BottomOf(em, type, new float3(position.x, GroundAt(position), position.z), levels);
+            return float.IsNaN(bottom) ? cents : Underground.UndergroundMitigation.WithPremium(cents, mitigation, position.x, position.z, bottom);
+        }
+
         /// <summary>What it costs to build here, cents, with moving the utility lines in an underground car park's way.</summary>
         public static long CostCents(EntityManager em, TransportFacilityType type, float3 position, float yaw, int levels)
         {
@@ -433,7 +480,7 @@ namespace OpenSkylines.Simulation.Transport
                 return Translations.Mark("Not unlocked yet in this scenario.");
             }
 
-            if (!editor && OwnerReason(TransportRules.Current.OwnerOf(type.Kind)) is string owner)
+            if (!editor && OwnerReason(TransportRules.Current.OwnerOf(type)) is string owner)
             {
                 return owner;
             }
@@ -722,7 +769,8 @@ namespace OpenSkylines.Simulation.Transport
         /// snap to the nearest road first. <paramref name="levels"/> 0 means the
         /// type's default.
         /// </summary>
-        public static Entity Place(EntityManager em, TransportFacilityType type, float3 position, float yaw, int levels, bool editor, out string reason, out long costCents)
+        public static Entity Place(EntityManager em, TransportFacilityType type, float3 position, float yaw, int levels, bool editor, out string reason, out long costCents,
+            Core.Underground.GroundMitigation mitigation = Core.Underground.GroundMitigation.Auto)
         {
             costCents = 0;
             if (type != null && type.Kind == TransportFacilityKind.BusStop)
@@ -750,7 +798,15 @@ namespace OpenSkylines.Simulation.Transport
                 }
 
                 costCents = editor ? 0 : plan.BuildCents + plan.RelocateCents;
+                if (!editor)
+                {
+                    // How its box is kept dry below the water table (issue #572).
+                    List<Core.Underground.UndergroundVolume> box = OpenSkylines.Simulation.Underground.UndergroundStationEditor.Volumes(-1, plan);
+                    if (box.Count > 0) costCents = Underground.UndergroundMitigation.WithPremium(costCents, mitigation, plan.Position.x, plan.Position.z, box[0].Bottom);
+                }
+
                 Entity station = OpenSkylines.Simulation.Underground.UndergroundStationEditor.Create(em, type, plan, costCents);
+                Underground.UndergroundMitigation.Set(em, station, mitigation);
                 Bump(em);
                 return station;
             }
@@ -758,7 +814,7 @@ namespace OpenSkylines.Simulation.Transport
             int n = type.ClampLevels(levels);
             position.y = GroundAt(position);
             // Utility lines through an underground car park's dig are diverted round it at the city's expense.
-            costCents = editor ? 0 : CostCents(em, type, position, yaw, n);
+            costCents = editor ? 0 : type.IsUnderground ? CostCents(em, type, position, yaw, n, mitigation) : CostCents(em, type, position, yaw, n);
             Entity e = em.CreateEntity(typeof(TransportFacility));
             PersistentIds.Assign(em, e);
             em.SetComponentData(e, new TransportFacility
@@ -769,6 +825,11 @@ namespace OpenSkylines.Simulation.Transport
                 Levels = (byte)n,
                 CostCents = costCents,
             });
+            if (type.IsUnderground)
+            {
+                Underground.UndergroundMitigation.Set(em, e, mitigation); // issue #572
+            }
+
             Bump(em);
             return e;
         }
@@ -837,15 +898,19 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             TransportFacilityType depotType = TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString());
-            bool tram = depotType.Kind == TransportFacilityKind.TramDepot;
-            bool rail = depotType.Kind == TransportFacilityKind.RailDepot;
-            if (!editor && OwnerReason(TransportRules.Current.OwnerOf(depotType.Kind)) is string owner)
+            // A combined site's tram yard (#433) runs trams on street track: a tram line when chosen,
+            // or made automatic through stops that are not rail stations.
+            bool tramYard = DepotYards.IndexOf(depotType, TransitMode.Tram) >= 0;
+            bool tram = depotType.Kind == TransportFacilityKind.TramDepot || (tramYard && (kind == TransitMode.Tram ||
+                (!kind.HasValue && stopPoints.Count > 0 && FindFacility(em, stopPoints[0], radius, t => t.Kind == TransportFacilityKind.RailStation) == Entity.Null)));
+            bool rail = depotType.Kind == TransportFacilityKind.RailDepot && !tram;
+            if (!editor && OwnerReason(TransportRules.Current.OwnerOf(depotType)) is string owner)
             {
                 reason = owner;
                 return Entity.Null;
             }
 
-            if (kind.HasValue && LineKinds.DepotReason(kind.Value, depotType.Kind) is string wrongDepot)
+            if (kind.HasValue && LineKinds.DepotReason(kind.Value, depotType) is string wrongDepot)
             {
                 reason = wrongDepot;
                 return Entity.Null;
@@ -906,7 +971,7 @@ namespace OpenSkylines.Simulation.Transport
             // platform and reaches every stop; when none does, the first kind's reason is given.
             TransitVehicleCatalog.Refresh(Core.Assets.AssetCatalog.Current);
             bool dated = TryNow(em, out long now);
-            IReadOnlyList<TransitMode> tries = kind.HasValue ? new[] { kind.Value } : LineKinds.AutomaticFor(depotType.Kind);
+            IReadOnlyList<TransitMode> tries = kind.HasValue ? new[] { kind.Value } : LineKinds.AutomaticFor(depotType);
             TransitMode mode = tries[0];
             TransitVehicleType first = null;
             reason = null;
@@ -920,7 +985,7 @@ namespace OpenSkylines.Simulation.Transport
                 TransitVehicleType candidate = dated ? TransitVehicleCatalog.DefaultFor(m, now) : TransitVehicleCatalog.DefaultFor(m);
                 string why = candidate == null
                     ? Translations.Mark("No vehicle for this kind of line is made yet.")
-                    : PlatformsTooShort(em, stops, candidate.Id) ?? CannotReach(em, depot, stops, candidate.Id, LineShape.Loop);
+                    : PlatformsTooShort(em, stops, candidate.Id) ?? AirlocksMissing(em, stops, m) ?? CannotReach(em, depot, stops, candidate.Id, LineShape.Loop);
                 if (why == null)
                 {
                     first = candidate;
@@ -934,6 +999,20 @@ namespace OpenSkylines.Simulation.Transport
             if (first == null)
             {
                 reason ??= Translations.Mark("No vehicle for this kind of line is made yet.");
+                return Entity.Null;
+            }
+
+            // A depot with yards (#433) holds each system's trains in its own yard.
+            if (depotType.Yards != null && buses > FreeYardBays(em, depot, depotType, mode))
+            {
+                reason = NoRoom(em, depot);
+                return Entity.Null;
+            }
+
+            // Coaches call only at coach terminals, interchanges and station hubs (#431); the editor (real lines imported) places them anywhere.
+            if (mode == TransitMode.Coach && !editor && CoachStopsReason(em, stops) is string coachStops)
+            {
+                reason = coachStops;
                 return Entity.Null;
             }
 
@@ -999,6 +1078,15 @@ namespace OpenSkylines.Simulation.Transport
 
             BusLine line = em.GetComponentData<BusLine>(e);
             if (buses < 1 || buses > FreeBays(em, line.Depot, e))
+            {
+                return NoRoom(em, line.Depot);
+            }
+
+            // A depot with yards (#433): the line's trains in its own system's yard.
+            TransportFacilityType depotType = em.Exists(line.Depot) && em.HasComponent<TransportFacility>(line.Depot)
+                ? TransportCatalog.Type(em.GetComponentData<TransportFacility>(line.Depot).Type.ToString()) : null;
+            if (depotType?.Yards != null && TransitVehicleCatalog.Type(line.VehicleType.ToString()) is TransitVehicleType lineType &&
+                DepotYards.IndexOf(depotType, lineType.Mode) >= 0 && buses > FreeYardBays(em, line.Depot, depotType, lineType.Mode, e))
             {
                 return NoRoom(em, line.Depot);
             }
@@ -1078,6 +1166,17 @@ namespace OpenSkylines.Simulation.Transport
                 if (depotKind == TransportFacilityKind.CoachTerminal && type.Mode != TransitMode.Coach)
                 {
                     return Translations.Mark("A coach terminal's lines run coaches.");
+                }
+
+                // A bus line turned into a coach line: coaches call only where coaches may (#431).
+                if (type.Mode == TransitMode.Coach && TransitVehicleCatalog.Type(line.VehicleType.ToString())?.Mode != TransitMode.Coach)
+                {
+                    var stops = new List<Entity>();
+                    foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e)) stops.Add(s.Stop);
+                    if (CoachStopsReason(em, stops) is string coachStops)
+                    {
+                        return coachStops;
+                    }
                 }
 
                 // A line that leaves the map keeps to vehicles that may, on the same kind of way out (#185, #211).
@@ -1385,6 +1484,17 @@ namespace OpenSkylines.Simulation.Transport
                 return Translations.Mark("A line needs at least two stops.");
             }
 
+            // Coaches call only where coaches may (#431); the stops the line had stay, as an imported line's.
+            if (TransitVehicleCatalog.Type(current.VehicleType.ToString())?.Mode == TransitMode.Coach)
+            {
+                var had = new HashSet<Entity>();
+                foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e)) had.Add(s.Stop);
+                if (CoachStopsReason(em, stops, had) is string coachStops)
+                {
+                    return coachStops;
+                }
+            }
+
             string cut = PlatformsTooShort(em, stops, current.VehicleType.ToString()) ?? MixPlatformsTooShort(em, e, stops) ??
                          CannotReach(em, current.Depot, stops, current.VehicleType.ToString(), (LineShape)current.Shape, OutsidePoint(em, current));
             if (cut != null)
@@ -1410,6 +1520,29 @@ namespace OpenSkylines.Simulation.Transport
         /// stop (added when the player did not name it first), so its coaches
         /// take on passengers where they lay over.
         /// </summary>
+        /// <summary>
+        /// Why coaches cannot call at one of <paramref name="stops"/> (#431), or null: they call
+        /// only at coach terminals, stops with coach bays (a bus interchange) and stops in a hub
+        /// with a railway station or coach terminal (<see cref="CoachLinks.MayCall"/>). Stops in
+        /// <paramref name="already"/> (on the line before) are not judged again.
+        /// </summary>
+        static string CoachStopsReason(EntityManager em, IReadOnlyList<Entity> stops, ICollection<Entity> already = null)
+        {
+            TransitHubs hubs = TransitHubSystem.Of(em.World)?.Hubs;
+            foreach (Entity stop in stops)
+            {
+                if (already != null && already.Contains(stop)) continue;
+                TransportFacilityType type = TransportCatalog.Type(em.GetComponentData<TransportFacility>(stop).Type.ToString());
+                TransitHub hub = hubs?.HubOf(HubMemberKind.Stop, (long)PersistentIds.Of(em, stop));
+                if (!CoachLinks.MayCall(type, CoachLinks.HubServesCoaches(hub)))
+                {
+                    return Translations.Mark("Coaches call only at coach terminals, bus interchanges and stops in a hub with a railway station.");
+                }
+            }
+
+            return null;
+        }
+
         static void StartAtTerminal(EntityManager em, Entity depot, List<Entity> stops)
         {
             if (!em.Exists(depot) || !em.HasComponent<TransportFacility>(depot) ||

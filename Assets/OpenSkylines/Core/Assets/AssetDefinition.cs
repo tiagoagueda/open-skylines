@@ -212,6 +212,17 @@ namespace OpenSkylines.Core.Assets
         /// <summary>TV, radio and mobile services it transmits ([broadcast]); null when none.</summary>
         public BroadcastSpec Broadcast;
 
+        /// <summary>
+        /// Its tourism role ([attraction], #418): visited on these terms, or
+        /// explicitly not (<see cref="AssetAttraction.None"/>); null when it
+        /// says nothing (a landmark then gets the size-based guess). Read the
+        /// role with <see cref="AssetAttraction.Of"/>.
+        /// </summary>
+        public AssetAttraction Attraction;
+
+        /// <summary>Its commercial role ([commerce], #418): business units inside it that the economy lets to firms; null when none.</summary>
+        public AssetCommerce Commerce;
+
         /// <summary>Lamps and beacons that glow at night ([lights]), in model axes; empty when none.</summary>
         public List<AssetLight> Lights = new List<AssetLight>();
 
@@ -226,6 +237,12 @@ namespace OpenSkylines.Core.Assets
 
         /// <summary>A port facility's berths, what it handles and the water it needs ([port], issue #213); null when it is none.</summary>
         public OpenSkylines.Core.Transport.PortSpec Port;
+
+        /// <summary>A helipad on it ([helipad], issue #425: an office tower's roof); null when it has none.</summary>
+        public HelipadSpec Helipad;
+
+        /// <summary>A structure's solid parts and deck, what may stand under it and what passes over it ([clearance], issue #571); null: its whole footprint is solid.</summary>
+        public ClearanceSpec Clearance;
 
         /// <summary>When the real thing first existed (a model's launch, a building's opening): <c>available</c>; null when not given.</summary>
         public AssetDate? Available;
@@ -454,7 +471,11 @@ namespace OpenSkylines.Core.Assets
             }
 
             Port?.Write(w);
+            Helipad?.Write(w);
+            Clearance?.Write(w);
             Movable?.Write(w);
+            Attraction?.Write(w);
+            Commerce?.Write(w);
             Animation?.Write(w);
 
             return w.ToString();
@@ -616,6 +637,16 @@ namespace OpenSkylines.Core.Assets
                 };
             }
 
+            if (t.ContainsKey("attraction"))
+            {
+                a.Attraction = AssetAttraction.Read(a.Id, Table(a.Id, t, "attraction"));
+            }
+
+            if (t.ContainsKey("commerce"))
+            {
+                a.Commerce = AssetCommerce.Read(a.Id, Table(a.Id, t, "commerce"));
+            }
+
             if (t.ContainsKey("structure"))
             {
                 Dictionary<string, object> st = Table(a.Id, t, "structure");
@@ -661,6 +692,8 @@ namespace OpenSkylines.Core.Assets
             a.Animation = AssetAnimation.Read(a.Id, t);
             a.Movable = !vehicle && t.ContainsKey(MovableSpec.Table) ? MovableSpec.Read(a.Id, Table(a.Id, t, MovableSpec.Table)) : null;
             a.Port = vehicle ? null : OpenSkylines.Core.Transport.PortSpec.Read(a.Id, t, a.WidthMetres);
+            a.Helipad = vehicle ? null : HelipadSpec.Read(a.Id, t);
+            a.Clearance = vehicle ? null : ClearanceSpec.Read(a.Id, t);
 
             // Vehicles stand on the ground (or float, or fly): nothing of them is underground.
             Dictionary<string, object> under = Table(a.Id, t, "underground");

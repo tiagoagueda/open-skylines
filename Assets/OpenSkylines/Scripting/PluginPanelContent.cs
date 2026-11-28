@@ -29,6 +29,12 @@ namespace OpenSkylines.Scripting
         Button,
         /// <summary>A thin line between groups of lines.</summary>
         Separator,
+        /// <summary>An on/off switch with a label (#587); the game keeps its value.</summary>
+        Toggle,
+        /// <summary>A number picked on a slider between a minimum and a maximum (#587); the game keeps its value.</summary>
+        Slider,
+        /// <summary>A line of text the player types (#587); the game keeps its value.</summary>
+        Input,
     }
 
     /// <summary>
@@ -67,6 +73,24 @@ namespace OpenSkylines.Scripting
 
         /// <summary>Button: the Lua function run when it is pressed.</summary>
         public LuaValue OnClick = LuaValue.Nil;
+
+        /// <summary>Toggle, slider and input: the id its value is kept and handed back under (in <c>inputs</c>).</summary>
+        public string InputId;
+
+        /// <summary>Toggle, slider and input: the value it starts with (bool, double or string) until the player changes it.</summary>
+        public object Default;
+
+        /// <summary>Slider: the smallest and largest value and the step (0 for any value).</summary>
+        public double Min, Max = 1, Step;
+
+        /// <summary>Input: the most characters it takes.</summary>
+        public int MaxLength = PluginPanelContent.MaxInputLength;
+
+        /// <summary>Toggle, slider and input: run with the new value and the panel's inputs when the player changes it, or Nil. It may not issue commands.</summary>
+        public LuaValue OnChange = LuaValue.Nil;
+
+        /// <summary>True for the kinds that keep a value.</summary>
+        public bool IsInput => Kind == PanelItemKind.Toggle || Kind == PanelItemKind.Slider || Kind == PanelItemKind.Input;
     }
 
     /// <summary>
@@ -109,13 +133,16 @@ namespace OpenSkylines.Scripting
         /// <summary>A text is cut to this many characters.</summary>
         public const int MaxTextLength = 1000;
 
+        /// <summary>An input takes at most this many characters.</summary>
+        public const int MaxInputLength = 200;
+
         /// <summary>The formats a value line understands.</summary>
         public static readonly IReadOnlyList<string> Formats = new[]
         {
             "number", "integer", "money", "percent", "length", "area", "speed", "temperature", "text",
         };
 
-        static readonly string[] s_Types = { "heading", "text", "value", "bar", "button", "separator" };
+        static readonly string[] s_Types = { "heading", "text", "value", "bar", "button", "separator", "toggle", "slider", "input" };
         static readonly string[] s_Tones = { "good", "warning", "bad" };
 
         /// <summary>
@@ -212,9 +239,16 @@ namespace OpenSkylines.Scripting
                 throw new PanelContentException($"{where}: a panel shows at most {MaxItems} lines, not {count}");
             }
 
+            var inputIds = new HashSet<string>(StringComparer.Ordinal);
             for (int i = 1; i <= count; i++)
             {
-                items.Add(ReadItem(list[(double)i], $"{where}[{i}]"));
+                PanelItem item = ReadItem(list[(double)i], $"{where}[{i}]");
+                if (item.IsInput && !inputIds.Add(item.InputId))
+                {
+                    throw new PanelContentException($"{where}[{i}]: input id '{item.InputId}' is used twice in the panel");
+                }
+
+                items.Add(item);
             }
 
             return items;
@@ -291,9 +325,106 @@ namespace OpenSkylines.Scripting
                     break;
                 case PanelItemKind.Separator:
                     break;
+                case PanelItemKind.Toggle:
+                case PanelItemKind.Slider:
+                case PanelItemKind.Input:
+                    ReadInput(item, t, at);
+                    break;
             }
 
             return item;
+        }
+
+        static void ReadInput(PanelItem item, LuaTable t, string at)
+        {
+            item.InputId = RequiredString(t, "id", at);
+            if (!IsId(item.InputId))
+            {
+                throw new PanelContentException($"{at}: 'id' may hold only lower-case letters, digits, '-' and '_'");
+            }
+
+            item.Text = Cut(RequiredString(t, "label", at));
+            item.Args = ReadArgs(t, at);
+            item.Enabled = OptionalBool(t, "enabled", at, true);
+            item.OnChange = t["on_change"];
+            if (item.OnChange.Type != LuaValueType.Nil && item.OnChange.Type != LuaValueType.Function)
+            {
+                throw new PanelContentException($"{at}: 'on_change' must be a function");
+            }
+
+            switch (item.Kind)
+            {
+                case PanelItemKind.Toggle:
+                    item.Default = OptionalBool(t, "value", at, false);
+                    break;
+                case PanelItemKind.Slider:
+                    item.Min = RequiredNumber(t, "min", at);
+                    item.Max = RequiredNumber(t, "max", at);
+                    if (!(item.Max > item.Min))
+                    {
+                        throw new PanelContentException($"{at}: 'max' must be greater than 'min'");
+                    }
+
+                    item.Step = t["step"].Type == LuaValueType.Nil ? 0 : RequiredNumber(t, "step", at);
+                    if (item.Step < 0 || item.Step > item.Max - item.Min)
+                    {
+                        throw new PanelContentException($"{at}: 'step' must be from 0 to max - min");
+                    }
+
+                    item.Default = Normalise(item, t["value"].Type == LuaValueType.Nil ? item.Min : RequiredNumber(t, "value", at));
+                    break;
+                default:
+                    LuaValue max = t["max_length"];
+                    if (max.Type != LuaValueType.Nil)
+                    {
+                        double m = RequiredNumber(t, "max_length", at);
+                        if (m < 1 || m > MaxInputLength || m != Math.Floor(m))
+                        {
+                            throw new PanelContentException($"{at}: 'max_length' must be a whole number from 1 to {MaxInputLength}");
+                        }
+
+                        item.MaxLength = (int)m;
+                    }
+
+                    item.Default = Normalise(item, OptionalString(t, "value", at) ?? string.Empty);
+                    break;
+            }
+        }
+
+        /// <summary>
+        /// A value for an input as the game keeps it: a toggle's a bool, a
+        /// slider's a double clamped to its range and snapped to its step, an
+        /// input's a string cut to its length. Anything else, or the wrong
+        /// type, gives the input's default. The player's UI sends what it
+        /// likes; this is what reaches the plugin.
+        /// </summary>
+        public static object Normalise(PanelItem item, object value)
+        {
+            switch (item.Kind)
+            {
+                case PanelItemKind.Toggle:
+                    return value is bool b ? b : item.Default ?? false;
+                case PanelItemKind.Slider:
+                {
+                    if (!(value is double d) || double.IsNaN(d) || double.IsInfinity(d)) return item.Default ?? item.Min;
+                    if (item.Step > 0) d = item.Min + Math.Round((d - item.Min) / item.Step, MidpointRounding.AwayFromZero) * item.Step;
+                    return Math.Max(item.Min, Math.Min(item.Max, d));
+                }
+                case PanelItemKind.Input:
+                {
+                    if (!(value is string s)) return item.Default ?? string.Empty;
+                    var clean = new StringBuilder(Math.Min(s.Length, item.MaxLength));
+                    foreach (char c in s)
+                    {
+                        if (clean.Length >= item.MaxLength) break;
+                        if (!char.IsControl(c)) clean.Append(c);
+                    }
+
+                    return clean.ToString();
+                }
+                default:
+                    return null;
+            }
         }
 
         /// <summary>
@@ -309,7 +440,10 @@ namespace OpenSkylines.Scripting
                 b.Append((int)item.Kind).Append('\u001f').Append(item.Text).Append('\u001f')
                     .Append(item.Value.ToString("R", CultureInfo.InvariantCulture)).Append('\u001f')
                     .Append(item.Format).Append('\u001f').Append(item.Tone).Append('\u001f')
-                    .Append(item.Icon).Append('\u001f').Append(item.ValueText).Append('\u001f').Append(item.Enabled ? '1' : '0');
+                    .Append(item.Icon).Append('\u001f').Append(item.ValueText).Append('\u001f').Append(item.Enabled ? '1' : '0')
+                    .Append('\u001f').Append(item.InputId).Append('\u001f').Append(Show(item.Default)).Append('\u001f')
+                    .Append(item.Min.ToString("R", CultureInfo.InvariantCulture)).Append('\u001f').Append(item.Max.ToString("R", CultureInfo.InvariantCulture))
+                    .Append('\u001f').Append(item.Step.ToString("R", CultureInfo.InvariantCulture)).Append('\u001f').Append(item.MaxLength);
                 foreach (object arg in item.Args)
                 {
                     b.Append('\u001f').Append(arg is double d ? d.ToString("R", CultureInfo.InvariantCulture) : arg as string);
@@ -320,6 +454,8 @@ namespace OpenSkylines.Scripting
 
             return b.ToString();
         }
+
+        static string Show(object v) => v is double d ? d.ToString("R", CultureInfo.InvariantCulture) : v is bool b ? (b ? "true" : "false") : v as string;
 
         /// <summary>Whether <paramref name="id"/> is a valid panel id: lower-case letters, digits, '-' and '_'.</summary>
         public static bool IsId(string id)

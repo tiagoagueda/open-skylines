@@ -45,6 +45,7 @@ namespace OpenSkylines.Core.Modding
         public TomlWriter Set(string key, double value) => Line(key, Number(value));
         public TomlWriter Set(string key, bool value) => Line(key, value ? "true" : "false");
         public TomlWriter Set(string key, IEnumerable<string> values) => Line(key, "[" + string.Join(", ", values.Select(Quote)) + "]");
+        public TomlWriter Set(string key, IEnumerable<long> values) => Line(key, "[" + string.Join(", ", values.Select(v => v.ToString(CultureInfo.InvariantCulture))) + "]");
 
         /// <summary>One [x, y, z] point.</summary>
         public TomlWriter Set(string key, (double, double, double) point) =>
@@ -57,6 +58,10 @@ namespace OpenSkylines.Core.Modding
         /// <summary>A list of number pairs, such as a polygon: [[x, z], [x, z]].</summary>
         public TomlWriter Set(string key, IEnumerable<(double, double)> pairs) =>
             Line(key, "[" + string.Join(", ", pairs.Select(p => "[" + Number(p.Item1) + ", " + Number(p.Item2) + "]")) + "]");
+
+        /// <summary>A list of number rows of any length, such as boxes: [[x, z, a, b, c], ...].</summary>
+        public TomlWriter Set(string key, IEnumerable<double[]> rows) =>
+            Line(key, "[" + string.Join(", ", rows.Select(r => "[" + string.Join(", ", r.Select(Number)) + "]")) + "]");
 
         TomlWriter Line(string key, string value)
         {

@@ -63,10 +63,14 @@ namespace OpenSkylines.Simulation.People
     /// <summary>
     /// The economy's view of households (see <c>Core/Economy/Seams.cs</c>).
     /// Main thread only. Household and person lookups use indexes rebuilt
-    /// whenever an id is not where the index says.
+    /// when an id is not where the index says and households came or went
+    /// since it was built (issue #552).
     /// </summary>
-    public sealed class HouseholdDirectory : IHouseholdDirectory, IWorkShifts, IShoppingTrips, ISkillTraining
+    public sealed class HouseholdDirectory : IHouseholdDirectory, IWorkShifts, IShoppingTrips, ISkillTraining, IGoodsBoughtElsewhere
     {
+        /// <summary>Cars, their fuel and repairs come from each household's car bill (issue #575, <see cref="HouseholdCarBills"/>), not the daily shopping.</summary>
+        public bool BuysElsewhere(GoodDef good) => good != null && OpenSkylines.Core.Transport.CarCosts.IsBilledGood(good.Id);
+
         readonly World m_World;
         readonly Dictionary<uint, Entity> m_Households = new Dictionary<uint, Entity>();
         readonly Dictionary<ulong, Entity> m_People = new Dictionary<ulong, Entity>();
@@ -291,6 +295,13 @@ namespace OpenSkylines.Simulation.People
                 return true;
             }
 
+            // An index built since households last came or went knows them all: one not in it has left (issue #552).
+            if (!IndexIsStale())
+            {
+                e = Entity.Null;
+                return false;
+            }
+
             Reindex();
             return m_Households.TryGetValue(id, out e);
         }
@@ -308,7 +319,10 @@ namespace OpenSkylines.Simulation.People
                     }
                 }
 
-                if (attempt == 0) Reindex();
+                // Someone who died or moved away. People also move between households' members
+                // without households coming or going, so only an index of this very update knows them all.
+                if (attempt > 0 || !IndexIsStale() && Em.GlobalSystemVersion == m_IndexedSystemVersion) break;
+                Reindex();
             }
 
             e = Entity.Null;
@@ -316,8 +330,27 @@ namespace OpenSkylines.Simulation.People
             return false;
         }
 
+        /// <summary>
+        /// When the index was built (issue #552): households that moved away
+        /// keep shopping and being paid for the rest of the day, and each miss
+        /// used to rebuild the whole index. Now a miss rebuilds it only when
+        /// households were created or removed since (the household component's
+        /// order version: a household id comes only with a new entity), and for
+        /// people, also when this is a later system update.
+        /// </summary>
+        int m_IndexedOrder = -1;
+        uint m_IndexedSystemVersion;
+
+        bool IndexIsStale() => m_IndexedOrder < 0 || Em.GetComponentOrderVersion<Household>() != m_IndexedOrder;
+
+        /// <summary>Times the index was rebuilt (for tests and profiling).</summary>
+        public int Reindexes { get; private set; }
+
         void Reindex()
         {
+            Reindexes++;
+            m_IndexedOrder = Em.GetComponentOrderVersion<Household>();
+            m_IndexedSystemVersion = Em.GlobalSystemVersion;
             m_Households.Clear();
             m_People.Clear();
             using EntityQuery query = Em.CreateEntityQuery(typeof(Household), typeof(Person));

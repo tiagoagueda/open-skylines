@@ -1604,7 +1604,12 @@ Tests: `Tests/EditMode/DisasterResponseTests.cs`.
   ("Health" above). The first 200 of a disaster get an ambulance each; the
   rest are answered at the month's mean response time, as sampled
   emergencies are. The disaster's toll counts the hurt beyond what its kind
-  reported (`Scheduler.Report`, `Toll.Injured`).
+  reported (`Scheduler.Report`, `Toll.Injured`). A kind that takes its own
+  dead and hurt from the households (`DisasterKind.CountsOwnCasualties`:
+  the earthquake, tornado, tsunami, meteor, monster, river and coastal
+  floods and dam breaks; issue #580,
+  "Casualties" in [DISASTERS.md](DISASTERS.md)) makes its hurt emergencies
+  itself, and the response draws none of its own for it.
 - **Work.** Each service has work at the scene, in crew-seconds, which
   only grows while the scene lasts (`NeedSeconds`):
 
@@ -1776,6 +1781,27 @@ the storm surge's own evacuation
 for those without a car (they walk, or the stand-in carries them); special
 needs (care homes, hospitals); a map view of the zones and a tool to draw
 one; the homeless in the zone.
+
+## Civic buildings, social care and worship (#436)
+
+`core.europe-services` `services/civic.lua` makes the models nothing placed
+before into services the player places from the services menu, each with its
+staff. None of the three categories is in the rulesets' `services` tables, so
+each is the municipality's (a category the ruleset does not name is).
+
+| Service | Model | Serves | Effects |
+| --- | --- | --- | --- |
+| `civic.town_hall`, the municipality's seat | `core.europe-city/town-hall` | the whole town (20 km, 30 min drive), 120 staff | quality 3 |
+| `civic.library` | `core.europe-city/public-library` | 20 000 residents within 15 min walk, 18 staff | leisure 30, quality 3 |
+| `social_care.care_home` | `core.europe-services/care-home` | 15 000 residents within 12 min drive, 75 staff | healthcare 15, quality 3 |
+| `worship.church`, `.chapel`, `.mosque`, `.synagogue` | `modern-church`, `small-chapel`, `mosque`, `synagogue` | 1 500 to 6 000 residents within a walk, 1 to 6 staff | worship 60 to 70, quality 2 |
+
+Places of worship have small upkeep and building costs: their congregations
+keep them up. The `worship` effect is the one religious households look for
+(`ServiceCityLife`); `leisure` sends households' leisure trips to the library
+as to parks. Not yet: one town hall per municipality (the game does not stop
+a second one), and the town hall as where the council meets in the politics
+model.
 
 ## Extension points, by later issue
 

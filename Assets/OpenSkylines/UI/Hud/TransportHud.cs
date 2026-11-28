@@ -43,9 +43,43 @@ namespace OpenSkylines.UI
             Place("bus.layby", buses, 41, Translations.Mark("Bus stop with a shelter in a lay-by"), IconKind.BusShelter, Features.Bus);
             Place("bus.interchange", buses, 41, Translations.Mark("Bus interchange, 3 bays"), IconKind.Transport, Features.Bus);
             Place("bus.charger", buses, 41, Translations.Mark("Bus terminus with a fast charger"), IconKind.Battery, Features.Bus);
+            // High capacity (#421): level platforms and ticket gates for bus rapid transit.
+            Place("bus.brt", buses, 41, Translations.Mark("Bus rapid transit station"), IconKind.Transport, Features.Bus);
+
+            // Car sharing bays (#424): the station prop, placed with the props tool, here beside the other kerb uses.
+            string carShare = Simulation.Transport.OnDemandSystem.CarShareStationAsset;
+            Presentation.Tools.PropTool FindProps() => UnityEngine.Object.FindAnyObjectByType<Presentation.Tools.PropTool>();
+            HudRegistry.Register(new HudTool
+            {
+                Id = "transport.car-share-station", Group = parking, Order = 40, Name = Translations.Mark("Car sharing bays"), Icon = IconKind.Battery, Feature = Features.Parking,
+                IsActive = () => FindProps() is Presentation.Tools.PropTool p && p.AssetId == carShare && p.IsOn(Presentation.Tools.PropTool.Mode.Single),
+                Toggle = () =>
+                {
+                    Presentation.Tools.PropTool p = FindProps();
+                    if (p == null) return;
+                    if (p.AssetId == carShare && p.IsOn(Presentation.Tools.PropTool.Mode.Single)) p.Toggle(Presentation.Tools.PropTool.Mode.Single);
+                    else
+                    {
+                        p.Pick(carShare);
+                        if (!p.IsOn(Presentation.Tools.PropTool.Mode.Single)) p.Toggle(Presentation.Tools.PropTool.Mode.Single);
+                    }
+                },
+                Hint = () => FindProps()?.Hint() ?? string.Empty,
+            });
             Place("coach.terminal", buses, 41, Translations.Mark("Coach terminal"), IconKind.Coach, Features.Bus);
             Place("tram.depot", buses, 41, Translations.Mark("Tram depot"), IconKind.TramDepot, Features.Tram);
             Place("rail.depot", buses, 41, Translations.Mark("Train depot"), IconKind.Warehouse, Features.Rail);
+            // A depot per system (#433): metro, light rail, maglev and vacuum-tube trains keep to their own yards.
+            Place("metro.depot.small", buses, 41, Translations.Mark("Metro depot, small"), IconKind.Warehouse, Features.Metro);
+            Place("metro.depot", buses, 41, Translations.Mark("Metro depot"), IconKind.Warehouse, Features.Metro);
+            Place("metro.depot.large", buses, 41, Translations.Mark("Metro depot, large"), IconKind.Warehouse, Features.Metro);
+            Place("metro.depot.underground", buses, 41, Translations.Mark("Underground metro depot"), IconKind.Warehouse, Features.Metro);
+            Place("lightrail.depot", buses, 41, Translations.Mark("Light rail depot"), IconKind.Warehouse, Features.Rail);
+            Place("metro.lightrail.depot", buses, 41, Translations.Mark("Combined metro and light rail depot"), IconKind.Warehouse, Features.Metro);
+            Place("metro.tram.depot", buses, 41, Translations.Mark("Combined metro and tram depot"), IconKind.Warehouse, Features.Metro);
+            Place("maglev.depot", buses, 41, Translations.Mark("Maglev depot"), IconKind.Warehouse, Features.Rail);
+            Place("tube.depot", buses, 41, Translations.Mark("Vacuum tube depot"), IconKind.Warehouse, Features.Rail);
+            Place("tube.station", buses, 41, Translations.Mark("Vacuum tube station with airlocks"), IconKind.Train, Features.Rail);
             Place("rail.station", buses, 41, Translations.Mark("Rail station, 160 m platform"), IconKind.Train, Features.Rail);
             Place("rail.station.main", buses, 41, Translations.Mark("Main rail station, 240 m platform"), IconKind.Train, Features.Rail);
             Place("rail.station.highspeed", buses, 41, Translations.Mark("High-speed station, 400 m platform"), IconKind.Train, Features.Rail);
@@ -76,11 +110,8 @@ namespace OpenSkylines.UI
             int kindOrder = 1;
             foreach (TransitMode kind in LineKinds.All)
             {
-                if (TransitVehicleCatalog.DefaultFor(kind) == null)
-                {
-                    continue; // no vehicle of the kind in the base game (light rail): nothing to make it with
-                }
-
+                // A kind whose trains only the vehicle packs bring (light rail, rack, maglev, vacuum tube: #420, #427)
+                // is greyed while no loaded package offers one, rather than left out.
                 TransitMode k = kind;
                 HudRegistry.Register(new HudMenuOption
                 {
@@ -88,6 +119,7 @@ namespace OpenSkylines.UI
                     Name = LineKinds.Name(k), LucideIcon = KindIcon(k), Feature = KindFeature(k),
                     Value = KindCode(k) is string code ? new System.Func<string>(() => Translations.T(code)) : null,
                     IsSelected = () => tool.Is(TransportTool.Mode.Line) && tool.LineKind == k,
+                    Permission = () => TransitVehicleCatalog.DefaultFor(k) == null ? Translations.Mark("No vehicle for this kind of line is made yet.") : null,
                     Select = () => tool.SelectLine(k),
                 });
             }
@@ -129,6 +161,9 @@ namespace OpenSkylines.UI
             TransitMode.CommuterRail => Translations.Mark("C"),
             TransitMode.HeavyRail => Translations.Mark("IC"),
             TransitMode.HighSpeedRail => Translations.Mark("HS"),
+            TransitMode.RackRailway => Translations.Mark("R"),
+            TransitMode.Maglev => Translations.Mark("MG"),
+            TransitMode.VacuumTube => Translations.Mark("VT"),
             _ => null,
         };
 

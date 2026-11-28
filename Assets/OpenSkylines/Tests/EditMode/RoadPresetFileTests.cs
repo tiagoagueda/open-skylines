@@ -21,7 +21,7 @@ namespace OpenSkylines.Tests
         {
             "core.local-street", "core.local-street-parking", "core.one-way-street", "core.collector", "core.avenue",
             "core.rural-road", "core.country-lane", "core.motorway", "core.pedestrian-street", "core.narrow-street",
-            "core.serviced-street", "core.wide-street", "core.tram-street", "core.trolleybus-avenue", "core.tram-track",
+            "core.serviced-street", "core.wide-street", "core.tram-street", "core.trolleybus-avenue", "core.brt-avenue", "core.tram-track",
             "core.tram-track-ballast", "core.trunk-road", "core.expressway", "core.gravel-road", "core.dirt-track",
             "core.cycle-track", "core.footpath",
         };

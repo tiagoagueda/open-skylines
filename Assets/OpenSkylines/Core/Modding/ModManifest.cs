@@ -98,6 +98,9 @@ namespace OpenSkylines.Core.Modding
 
         public bool IsCore => Id.StartsWith(CorePrefix, StringComparison.Ordinal);
 
+        /// <summary>Most packages one <c>[dependencies]</c> or <c>[conflicts]</c> table may name (#516).</summary>
+        public const int MaxRelations = 256;
+
         readonly Dictionary<string, VersionRange> m_Dependencies = new Dictionary<string, VersionRange>(StringComparer.Ordinal);
         readonly Dictionary<string, VersionRange> m_Conflicts = new Dictionary<string, VersionRange>(StringComparer.Ordinal);
         readonly List<string> m_Rulesets = new List<string>();
@@ -290,6 +293,11 @@ namespace OpenSkylines.Core.Modding
             if (!(value is Dictionary<string, object> entries))
             {
                 throw new ModException($"{m.Id}: [{table}] must be a table");
+            }
+
+            if (entries.Count > MaxRelations)
+            {
+                throw new ModException($"{m.Id}: [{table}] lists {entries.Count} packages; at most {MaxRelations} are allowed");
             }
 
             foreach (KeyValuePair<string, object> e in entries)

@@ -98,6 +98,11 @@ namespace OpenSkylines.Sign
                         }
                     }
 
+                    // The game's verification on this build (#409): manifest, listed files, presets, assets, Lua plugins' game API.
+                    ModVerificationResult verified = ModVerification.Verify(package);
+                    foreach (string f in verified.Failures) errors.Add("verify: " + f);
+                    foreach (string l in verified.Log) infos.Add("verify: " + l);
+
                     ModTrust trust = trustedFile != null ? ModTrust.Load(trustedFile) : ModTrust.GameOnly();
                     ModSignatureReport report = ModSigning.Verify(package, trust);
                     switch (report.Status)

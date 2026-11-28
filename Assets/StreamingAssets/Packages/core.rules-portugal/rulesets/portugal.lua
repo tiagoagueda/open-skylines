@@ -1,4 +1,5 @@
--- Portugal: local government as Portuguese law has it (2025), simplified
+-- Portugal: local government as Portuguese law has it (2026; the building
+-- permit deadlines still as in 2025, see building_permits), simplified
 -- only where the game does not model the thing yet. The laws behind each
 -- part are named so they can be checked and kept up to date:
 --
@@ -24,15 +25,28 @@
 local IMI_FAMILIAR = true
 local IMI_FAMILIAR_DEDUCTION = { 30, 70, 140 }   -- 1, 2, 3 or more dependants (CIMI, art. 112.º-A)
 
--- IMT on a buyer's own permanent home (CIMT, art. 17.º; 2024 table).
--- Each row: up to this price, the rate, and the amount to deduct.
+-- IMT on a buyer's own permanent home (CIMT, art. 17.º, as the Orçamento
+-- do Estado para 2026, Lei 73-A/2025, set it): the AT's Ofício Circulado
+-- 40129/2026, Tabela I, checked 28 November 2026 (issue #588). Each row: up
+-- to this price, the rate, and the amount to deduct.
 local IMT_OWN_HOME = {
-  { up_to = 101917,     rate = 0,     deduct = 0 },
-  { up_to = 139412,     rate = 0.02,  deduct = 2038.34 },
-  { up_to = 190086,     rate = 0.05,  deduct = 6220.70 },
-  { up_to = 316772,     rate = 0.07,  deduct = 10022.42 },
-  { up_to = 633453,     rate = 0.08,  deduct = 13190.14 },
-  { up_to = 1102920,    rate = 0.06,  deduct = 0 },        -- single rate on the whole price
+  { up_to = 106346,     rate = 0,     deduct = 0 },
+  { up_to = 145470,     rate = 0.02,  deduct = 2126.92 },
+  { up_to = 198347,     rate = 0.05,  deduct = 6491.02 },
+  { up_to = 330539,     rate = 0.07,  deduct = 10457.96 },
+  { up_to = 660982,     rate = 0.08,  deduct = 13763.35 },
+  { up_to = 1150853,    rate = 0.06,  deduct = 0 },        -- single rate on the whole price
+  { up_to = math.huge,  rate = 0.075, deduct = 0 },
+}
+-- Any other home (a second home, a home to let): Tabela III of the same
+-- circular. 6.5 % is for urban property that is not housing.
+local IMT_HOME = {
+  { up_to = 106346,     rate = 0.01,  deduct = 0 },
+  { up_to = 145470,     rate = 0.02,  deduct = 1063.46 },
+  { up_to = 198347,     rate = 0.05,  deduct = 5427.56 },
+  { up_to = 330539,     rate = 0.07,  deduct = 9394.50 },
+  { up_to = 633931,     rate = 0.08,  deduct = 12699.89 },
+  { up_to = 1150853,    rate = 0.06,  deduct = 0 },        -- single rate on the whole price
   { up_to = math.huge,  rate = 0.075, deduct = 0 },
 }
 local IMT_OTHER_URBAN = 0.065
@@ -41,8 +55,9 @@ local IMT_RURAL = 0.05
 local function imt(price, details)
   local use = details.use or "own_home"
   if use == "rural" then return price * IMT_RURAL end
-  if use ~= "own_home" then return price * IMT_OTHER_URBAN end
-  for _, row in ipairs(IMT_OWN_HOME) do
+  local table_ = use == "own_home" and IMT_OWN_HOME or (use == "home" and IMT_HOME or nil)
+  if table_ == nil then return price * IMT_OTHER_URBAN end
+  for _, row in ipairs(table_) do
     if price <= row.up_to then
       return price * row.rate - row.deduct
     end
@@ -107,8 +122,8 @@ return {
     },
     service_level        = { by = "mayor" },
     transit_line         = { by = "camara" },
-    sell_land = {                                                       -- art. 25.º 1 i): above 1000 minimum monthly wages (870 € in 2025)
-      { up_to = 870000, by = "camara" },
+    sell_land = {                                                       -- art. 25.º 1 i): above 1000 minimum monthly wages
+      { up_to = 920000, by = "camara" },                                -- 920 € from 1 January 2026 (Decreto-Lei 139/2025; 870 € in 2025)
       { by = "assembleia" },
     },
     concession           = { by = "assembleia" },                       -- art. 25.º 1 p)
@@ -154,7 +169,7 @@ return {
     { id = "imt", name = "IMT, property transfer", base = "sale_price", period = "transaction",
       set_by = "state", default_rate = IMT_OTHER_URBAN, municipal_share = 1 },
     { id = "irc", name = "IRC, corporate income tax", base = "taxable_profit",
-      set_by = "state", default_rate = 0.20 },                                       -- 2025
+      set_by = "state", default_rate = 0.19 },                                       -- 2026 (20 % in 2025; checked 28 November 2026, issue #588)
     { id = "iva", name = "IVA, value added tax", base = "sale_price", period = "transaction",
       set_by = "state", default_rate = 0.23 },
     -- Taxa municipal turística, a taxa set by the assembleia by regulation
@@ -199,7 +214,7 @@ return {
     { id = "atividades_economicas", name = "Espaço de atividades económicas", group = "industrial", max_height_m = 15, max_floor_area_ratio = 1.0, max_pollution_class = 2, other_use_share = 0.25, front_setback_m = 10, parking_per_100m2 = 1 },
     { id = "industria_pesada",      name = "Indústria pesada",          group = "industrial",   max_height_m = 40, max_floor_area_ratio = 0.8, max_pollution_class = 3, front_setback_m = 15, parking_per_100m2 = 0.5 },
     { id = "comercio_servicos",     name = "Comércio e serviços",       group = "commercial",   max_height_m = 20, max_floor_area_ratio = 2.0, other_use_share = 0.25, front_setback_m = 3, parking_per_100m2 = 2 },
-    { id = "agricola",              name = "Espaço agrícola",           group = "agricultural", max_height_m = 9,  max_floor_area_ratio = 0.03 },
+    { id = "agricola",              name = "Espaço agrícola",           group = "agricultural", max_height_m = 9,  max_floor_area_ratio = 0.03, max_pollution_class = 1 },
     { id = "florestal",             name = "Espaço florestal",          group = "natural",      max_height_m = 6,  max_floor_area_ratio = 0.005 },
     { id = "natural",               name = "Espaço natural",            group = "natural" },
     { id = "rede_natura",           name = "Rede Natura 2000 / REN",    group = "protected" },
@@ -222,6 +237,10 @@ return {
   -- above). The application pays the taxas urbanísticas: the licence fee
   -- and the TRIU for the infrastructure the building will use, set by each
   -- municipality's regulation (typical values, euros per m² of floor).
+  -- Not yet here: Decreto-Lei 108/2026 (published 29 May 2026, in force from
+  -- August 2026) drops these deadlines by floor area for stage deadlines in
+  -- working days (20 to check the file, 30 for the architecture, 20 for the
+  -- licence of building works), with tacit approval after them (issue #588).
   building_permits = {
     days = { { up_to_m2 = 300, days = 120 }, { up_to_m2 = 2200, days = 150 }, { days = 200 } },
     fee_per_m2 = 8, min_fee = 150,
@@ -306,7 +325,7 @@ return {
   rail = {
     -- Metre gauge survives on the Linha do Vouga (Espinho - Oliveira de
     -- Azeméis, Aveiro - Sernada do Vouga), unelectrified.
-    gauges = { metre = 1000, standard = 1435, iberian = 1668 },
+    gauges = { metre = 1000, cape = 1067, standard = 1435, iberian = 1668 },
     dual_gauge = { "iberian+standard" },
     dual_gauge_premium = 1.5,
     commuter = { gauge = "iberian", overhead = { "25kV 50Hz", "1.5kV DC", "3kV DC", "15kV 16.7Hz" } },

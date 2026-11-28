@@ -51,7 +51,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return (stage, phase, ticksLeft);
             }
 
-            return PlanState(junction); // fixed time, or actuated or adaptive control (TrafficSim.Signals.cs)
+            return TransitOrPlanState(junction); // transit priority (TrafficSim.TransitPriority.cs), else fixed time, or actuated or adaptive control (TrafficSim.Signals.cs)
         }
 
         /// <summary>
@@ -189,7 +189,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return; // a movement the plan never lets go
             }
 
-            (int planStage, SignalPhase planPhase, int ticksLeft) = PlanState(junction);
+            (int planStage, SignalPhase planPhase, int ticksLeft) = TransitOrPlanState(junction); // what shows without it, transit priority included
             m_Preemption.Call(junction, stage, Tick, planStage, planPhase, ticksLeft, plan.AmberTicks, plan.AllRedTicks);
         }
 
@@ -275,6 +275,9 @@ namespace OpenSkylines.Simulation.Traffic
         {
             IsEmergency = old.IsEmergency;
             SignalPreemptionEnabled = old.SignalPreemptionEnabled;
+            TransitSignalPriorityEnabled = old.TransitSignalPriorityEnabled; // TrafficSim.TransitPriority.cs
+            TramPriorityEnabled = old.TramPriorityEnabled;
+            BurstMovement = old.BurstMovement; // TrafficSim.Burst.cs
         }
 
         /// <summary>After a load: drops pre-emptions of junctions that no longer have signals or the stages named.</summary>

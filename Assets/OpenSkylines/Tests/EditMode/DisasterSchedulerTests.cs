@@ -410,5 +410,60 @@ namespace OpenSkylines.Tests
                 DisasterSite.UnregisterBuilder("test.b");
             }
         }
+
+        [Test]
+        public void TheSiteIsSavedAndReadBackSpotForSpot()
+        {
+            // Issue #537: a game loaded mid-day goes on with the day's site, not one built from that moment's map.
+            var site = new DisasterSite(-1024f, -900f, 1024f, 900f);
+            site.Add(DisasterFeatures.Dam, 10f, 20f, 3.5f, 7);
+            site.Add(DisasterFeatures.Coast, -5f, 6f);
+            site.Add(DisasterFeatures.Dam, 30f, 40f, 1f, 8);
+            byte[] saved = SaveSite(site);
+            DisasterSite back;
+            using (var r = new BinaryReader(new MemoryStream(saved))) back = DisasterSite.Read(r);
+            Assert.That(SaveSite(back), Is.EqualTo(saved));
+            Assert.That(back.MinX, Is.EqualTo(-1024f));
+            Assert.That(back.MaxZ, Is.EqualTo(900f));
+            Assert.That(back.SpotsOf(DisasterFeatures.Dam).Select(s => s.TargetId), Is.EqualTo(new[] { 7, 8 }));
+            Assert.That(back.Amount(DisasterFeatures.Dam), Is.EqualTo(4.5).Within(1e-6));
+
+            // The same picks from either.
+            var a = DisasterRandom.For(5, 1, 2, 3);
+            var b = DisasterRandom.For(5, 1, 2, 3);
+            for (int i = 0; i < 20; i++)
+            {
+                site.TryPick(DisasterFeatures.Dam, ref a, out DisasterSpot x);
+                back.TryPick(DisasterFeatures.Dam, ref b, out DisasterSpot y);
+                Assert.That(y.TargetId, Is.EqualTo(x.TargetId));
+            }
+        }
+
+        [Test]
+        public void ADamagedSavedSiteIsRefused()
+        {
+            var ms = new MemoryStream();
+            using (var w = new BinaryWriter(ms, System.Text.Encoding.UTF8, true))
+            {
+                w.Write(0f);
+                w.Write(0f);
+                w.Write(1f);
+                w.Write(1f);
+                w.Write(1);
+                w.Write("coast");
+                w.Write(int.MaxValue);   // spots: far more than a site holds
+            }
+
+            ms.Position = 0;
+            using var r = new BinaryReader(ms);
+            Assert.Throws<InvalidDataException>(() => DisasterSite.Read(r));
+        }
+
+        static byte[] SaveSite(DisasterSite site)
+        {
+            var ms = new MemoryStream();
+            using (var w = new BinaryWriter(ms)) site.Write(w);
+            return ms.ToArray();
+        }
     }
 }

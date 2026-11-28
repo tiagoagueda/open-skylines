@@ -21,7 +21,7 @@ namespace OpenSkylines.Commands
         public readonly string Type;
         public readonly float3 A;
         public readonly float3 B;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public Entity Placed { get; private set; }
         public string Reason { get; private set; }

@@ -52,7 +52,7 @@ namespace OpenSkylines.Tests
                 Assert.That(errors, Is.Empty, string.Join("\n", errors));
                 Assert.That(c.Growables.Count, Is.GreaterThanOrEqualTo(12));
                 Assert.That(c.Props.Count, Is.GreaterThanOrEqualTo(15));
-                Assert.That(c.Vehicles.Count, Is.EqualTo(56), "52 vehicles and the left-hand traffic versions of 4 buses");
+                Assert.That(c.Vehicles.Count, Is.EqualTo(66), "61 vehicles (the articulated trolleybus, #429, the double-deck coach, #431, and the BRT, autonomous, tanker and air taxi models of #421, #423, #425 and #428 among them) and the left-hand traffic versions of 5 buses");
                 CatalogAsset bus = c.Find("core.europe-vehicles/city-bus"), busLh = c.Find("core.europe-vehicles/city-bus-lh");
                 Assert.That(c.ForSide(bus, Core.Setup.TrafficSide.Left), Is.SameAs(busLh), "doors on the kerb side where traffic keeps left");
                 Assert.That(c.ForSide(busLh, Core.Setup.TrafficSide.Right), Is.SameAs(bus));

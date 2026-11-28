@@ -334,6 +334,9 @@ namespace OpenSkylines.UI
             return $"{LayerName(layer.Value)}: {op.ToString().ToLowerInvariant()} from the next tick (refused if the rules do not allow it; see 'utility operator').";
         }
 
+        /// <summary>Whether the free demo town may be built: in the scenario editor, or under the unlimited-money cheat.</summary>
+        public static bool DemoAllowed(bool scenarioEditor, bool unlimitedMoney) => scenarioEditor || unlimitedMoney;
+
         /// <summary>
         /// A 3 by 3 block grid at the map centre with power cables and water
         /// mains under its roads, a 15 kV feeder from a grid connection to a
@@ -341,6 +344,12 @@ namespace OpenSkylines.UI
         /// </summary>
         static string Demo()
         {
+            // Everything here is built free: in a normal game only with the unlimited-money cheat (issue #543).
+            if (!DemoAllowed(OpenSkylines.Core.GameSession.IsScenarioEditor, OpenSkylines.Core.Setup.GameSetup.Current.Has(OpenSkylines.Core.Setup.Cheats.UnlimitedMoney)))
+            {
+                return "The demo town is built free, so it is only for the scenario editor or a game with the unlimited money cheat.";
+            }
+
             const float block = 100f;
             const int blocks = 3;
             float half = blocks * block * 0.5f;

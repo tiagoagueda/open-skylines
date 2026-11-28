@@ -197,7 +197,14 @@ namespace OpenSkylines.UI
                         return Translations.T("Use: time 21:30, or time +3 for three hours on.");
                     }
 
-                    CommandQueue.Enqueue(new AdvanceCalendarCommand(target));
+                    var advance = new AdvanceCalendarCommand(target);
+                    if (!CommandPermissions.MayChangeRules(advance, OpenSkylines.Core.Politics.GovernanceSession.LocalPlayer))
+                    {
+                        // Said before trying (issue #501): the simulation would refuse it anyway.
+                        return Translations.T("Moving the calendar forward is a cheat: in a game with a government only the host can, or the scenario editor.");
+                    }
+
+                    CommandQueue.Enqueue(advance);
                     return Translations.T("Moving on to {0} {1}.", GameDates.Day(target), GameDates.Time(target));
                 },
             });

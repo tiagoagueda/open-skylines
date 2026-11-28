@@ -81,14 +81,94 @@ namespace OpenSkylines.Core.Rail
         public long UpkeepPerTrackKmCents;
         public int ElectrifiedUpkeepPremiumBp = 2_000;
 
+        /// <summary>
+        /// The electrifications this kind's presets come in, or null for all
+        /// three (third rail still only up to <see cref="RailRules.ThirdRailMaxSpeed"/>).
+        /// A maglev guideway or a vacuum tube is offered unelectrified only:
+        /// it powers its trains itself (<see cref="PoweredGuideway"/>).
+        /// </summary>
+        public Electrification[] Electrifications;
+
+        /// <summary>The guideway itself drives the trains (a maglev's long stator, a tube's linear motors): no wire or third rail is needed or checked.</summary>
+        public bool PoweredGuideway;
+
+        /// <summary>Whether its track may cross a road on the level (never with third rail; never on metro, high-speed, maglev or tube lines).</summary>
+        public bool LevelCrossings = true;
+
+        /// <summary>Most tracks side by side its presets come with (1 to 4).</summary>
+        public int MaxTracks = 4;
+
+        /// <summary>
+        /// Other kinds of track this kind's trains also run on when gauge and
+        /// power fit, or null: rack trains run on the adhesion track of light
+        /// rail and commuter lines between their rack sections (a mixed line,
+        /// issue #427). The main-line kinds' rules (high speed on main lines)
+        /// are <see cref="OpenSkylines.Core.Transit.TrainRoutes.KindRunsOn"/>'s.
+        /// </summary>
+        public RailKind[] AlsoRunsOn;
+
         public RailKindRules Clone()
         {
             var copy = (RailKindRules)MemberwiseClone();
             copy.OverheadSystems = (PowerSystem[])OverheadSystems.Clone();
             copy.ThirdRailSystems = (PowerSystem[])ThirdRailSystems.Clone();
             copy.OtherGauges = (int[])OtherGauges?.Clone();
+            copy.Electrifications = (Electrification[])Electrifications?.Clone();
+            copy.AlsoRunsOn = (RailKind[])AlsoRunsOn?.Clone();
             return copy;
         }
+
+        /// <summary>The first year its track is built anywhere (0: always): the track menu offers its presets from then (rack 1871, maglev 2004, vacuum tube 2045).</summary>
+        public int AvailableYear;
+
+        /// <summary>Its trains call only at stations with airlocks (a vacuum tube: the pods stay at low pressure).</summary>
+        public bool Airlocks;
+
+        /// <summary>How its track is drawn: ballast, sleepers and rails; a raised concrete guideway (maglev); or a tube on its supports.</summary>
+        public TrackLook Look;
+
+        /// <summary>Whether its presets come with this electrification (see <see cref="Electrifications"/>).</summary>
+        public bool Offers(Electrification e) => Electrifications == null || Array.IndexOf(Electrifications, e) >= 0;
+    }
+
+    /// <summary>How a kind of track looks (issue #420). Part of the rules, not of a save.</summary>
+    public enum TrackLook : byte
+    {
+        /// <summary>Ballast, sleepers and two rails.</summary>
+        Ballasted,
+        /// <summary>A raised concrete beam the trains wrap round, its stators along the top edges (a maglev).</summary>
+        Guideway,
+        /// <summary>A closed tube, the pods inside (a vacuum tube).</summary>
+        Tube,
+    }
+
+    /// <summary>
+    /// One rack system (issue #427): how the rack between the rails is made,
+    /// which decides how steep it climbs, how fast trains go on it and what it
+    /// costs. Riggenbach's ladder, Abt's two offset bars, Strub's single bar
+    /// and Locher's horizontal cogs (the only one for Pilatus's 48 %).
+    /// </summary>
+    public sealed class RackSystemRules
+    {
+        /// <summary>Its word in preset ids and the ruleset: "abt", "strub", "riggenbach", "locher".</summary>
+        public string Key;
+
+        /// <summary>English, translated when shown (a preset's name).</summary>
+        public string Name;
+
+        /// <summary>Steepest grade (0.25 = 25 %).</summary>
+        public float MaxGrade;
+
+        /// <summary>Fastest a train climbs or descends on it, m/s: rack track's line speed.</summary>
+        public float RackSpeed;
+
+        /// <summary>How much dearer than plain rack track it is, basis points of the track (8 000 = 80 % more).</summary>
+        public int CostPremiumBp;
+
+        /// <summary>The year it was first built (Riggenbach 1871, Abt 1885, Locher 1889, Strub 1898): its preset is offered from then.</summary>
+        public int AvailableYear;
+
+        public RackSystemRules Clone() => (RackSystemRules)MemberwiseClone();
     }
 
     /// <summary>
@@ -117,6 +197,12 @@ namespace OpenSkylines.Core.Rail
         public const int StandardGaugeMm = 1435;
         public const int IberianGaugeMm = 1668;
         public const int MetreGaugeMm = 1000;
+
+        /// <summary>Cape gauge (#568): Japan's, southern Africa's and Indonesia's narrow main lines.</summary>
+        public const int CapeGaugeMm = 1067;
+
+        /// <summary>Lisbon's tramways (#568): narrower than metre gauge, for steep and tight streets; light rail only.</summary>
+        public const int LisbonGaugeMm = 900;
 
         /// <summary>Narrow-gauge track (below standard): slower and with tighter curves, in m/s and metres.</summary>
         public float NarrowGaugeMaxSpeed = 100f / 3.6f;
@@ -224,6 +310,60 @@ namespace OpenSkylines.Core.Rail
 
         public void SetOwner(RailKind kind, TransportOwner owner) => m_Owners[kind] = owner;
 
+        /// <summary>Whether trains of one kind also run on another's track by the kind's <see cref="RailKindRules.AlsoRunsOn"/> (rack trains on adhesion track).</summary>
+        public bool AlsoRunsOn(RailKind train, RailKind track) =>
+            m_Kinds.TryGetValue(train, out RailKindRules k) && k.AlsoRunsOn != null && Array.IndexOf(k.AlsoRunsOn, track) >= 0;
+
+        /// <summary>Whether a kind's guideway drives its trains itself, so no wire or third rail is checked (<see cref="RailKindRules.PoweredGuideway"/>).</summary>
+        public bool PoweredGuideway(RailKind kind) => m_Kinds.TryGetValue(kind, out RailKindRules k) && k.PoweredGuideway;
+
+        /// <summary>Whether a kind's track may cross roads on the level (<see cref="RailKindRules.LevelCrossings"/>); a kind the rules do not know may.</summary>
+        public bool LevelCrossings(RailKind kind) => !m_Kinds.TryGetValue(kind, out RailKindRules k) || k.LevelCrossings;
+
+        /// <summary>Whether a kind's trains call only at stations with airlocks (<see cref="RailKindRules.Airlocks"/>).</summary>
+        public bool NeedsAirlocks(RailKind kind) => m_Kinds.TryGetValue(kind, out RailKindRules k) && k.Airlocks;
+
+        /// <summary>How a kind's track is drawn (<see cref="RailKindRules.Look"/>).</summary>
+        public TrackLook LookOf(RailKind kind) => m_Kinds.TryGetValue(kind, out RailKindRules k) ? k.Look : TrackLook.Ballasted;
+
+        readonly List<RackSystemRules> m_RackSystems = new List<RackSystemRules>();
+
+        /// <summary>The rack systems rack track's presets come in (issue #427), the usual one first.</summary>
+        public IReadOnlyList<RackSystemRules> RackSystems => m_RackSystems;
+
+        public void SetRackSystems(IEnumerable<RackSystemRules> systems)
+        {
+            m_RackSystems.Clear();
+            m_RackSystems.AddRange(systems);
+        }
+
+        /// <summary>The rack system with this key, or null.</summary>
+        public RackSystemRules RackSystem(string key)
+        {
+            foreach (RackSystemRules r in m_RackSystems)
+            {
+                if (r.Key == key) return r;
+            }
+
+            return null;
+        }
+
+        /// <summary>The first year a section's track is built anywhere: its kind's, or its rack system's when later; 0 for always.</summary>
+        public int AvailableYear(RailCrossSection section)
+        {
+            if (section == null || !m_Kinds.TryGetValue(section.Kind, out RailKindRules k)) return 0;
+            int year = k.AvailableYear;
+            if (section.Kind == RailKind.Rack && RackSystem(section.RackSystem) is RackSystemRules r) year = Math.Max(year, r.AvailableYear);
+            return year;
+        }
+
+        /// <summary>Whether a section's track is built in this year (<see cref="AvailableYear(RailCrossSection)"/>).</summary>
+        public bool InEra(RailCrossSection section, int year) => year >= AvailableYear(section);
+
+        /// <summary>The steepest a section may climb: its rack system's on rack track, else its kind's.</summary>
+        public float MaxGradeOf(RailCrossSection section) =>
+            section.Kind == RailKind.Rack && RackSystem(section.RackSystem) is RackSystemRules r ? r.MaxGrade : Kind(section.Kind).MaxGrade;
+
         /// <summary>The ruleset's network and part for a kind, as in its <c>networks</c> table: ("rail", "heavy").</summary>
         public static (string network, string part) RulesetPart(RailKind kind) => ("rail", kind.Key());
 
@@ -314,6 +454,11 @@ namespace OpenSkylines.Core.Rail
                 track += track * DualGaugePremiumBp / 10_000;
             }
 
+            if (section.Kind == RailKind.Rack && RackSystem(section.RackSystem) is RackSystemRules rack)
+            {
+                track += track * rack.CostPremiumBp / 10_000;
+            }
+
             long perTrack = track + section.Electrification switch
             {
                 Electrification.Overhead => k.OverheadPerTrackMetreCents,
@@ -346,6 +491,7 @@ namespace OpenSkylines.Core.Rail
             var copy = new RailRules { ThirdRailMaxSpeed = ThirdRailMaxSpeed, DualGaugePremiumBp = DualGaugePremiumBp, DualGaugeMaxSpeed = DualGaugeMaxSpeed, NarrowGaugeMaxSpeed = NarrowGaugeMaxSpeed, NarrowGaugeMinRadius = NarrowGaugeMinRadius };
             copy.m_Gauges.AddRange(m_Gauges);
             copy.m_DualGauges.AddRange(m_DualGauges);
+            foreach (RackSystemRules r in m_RackSystems) copy.m_RackSystems.Add(r.Clone());
             foreach (KeyValuePair<RailKind, RailKindRules> pair in m_Kinds)
             {
                 copy.m_Kinds[pair.Key] = pair.Value.Clone();
@@ -376,7 +522,7 @@ namespace OpenSkylines.Core.Rail
         public static RailRules Default()
         {
             var r = new RailRules();
-            r.SetGauges(new[] { ("metre", MetreGaugeMm), ("standard", StandardGaugeMm), ("iberian", IberianGaugeMm) });
+            r.SetGauges(new[] { ("metre", MetreGaugeMm), ("cape", CapeGaugeMm), ("standard", StandardGaugeMm), ("iberian", IberianGaugeMm) });
             r.SetDualGauges(new[] { (IberianGaugeMm, StandardGaugeMm) });
             r.SetKind(RailKind.LightRail, new RailKindRules
             {
@@ -386,6 +532,8 @@ namespace OpenSkylines.Core.Rail
                 OverheadSystems = new[] { PowerSystem.Dc750V, PowerSystem.Dc1500V }, ThirdRailSystems = new[] { PowerSystem.Dc750V },
                 CostPerTrackMetreCents = 350_000, OverheadPerTrackMetreCents = 60_000, ThirdRailPerTrackMetreCents = 50_000,
                 UpkeepPerTrackKmCents = 4_000_000,
+                // Every main gauge, and Lisbon's 900 mm tram gauge (#568), which no main line is built to.
+                OtherGauges = new[] { LisbonGaugeMm, MetreGaugeMm, CapeGaugeMm, IberianGaugeMm },
             });
             r.SetKind(RailKind.Metro, new RailKindRules
             {
@@ -396,6 +544,7 @@ namespace OpenSkylines.Core.Rail
                 CostPerTrackMetreCents = 300_000, OverheadPerTrackMetreCents = 50_000, ThirdRailPerTrackMetreCents = 40_000,
                 UpkeepPerTrackKmCents = 5_000_000,
                 OtherGauges = new[] { IberianGaugeMm },
+                LevelCrossings = false,
             });
             r.SetKind(RailKind.Commuter, new RailKindRules
             {
@@ -424,8 +573,63 @@ namespace OpenSkylines.Core.Rail
                 CostPerTrackMetreCents = 600_000, OverheadPerTrackMetreCents = 90_000, ThirdRailPerTrackMetreCents = 50_000,
                 UpkeepPerTrackKmCents = 6_000_000,
                 OtherGauges = new[] { IberianGaugeMm },
+                LevelCrossings = false,
+            });
+            // Rack railways (#427): metre gauge (standard offered), Swiss practice: 25 % on Abt, Strub or Riggenbach rack
+            // (Locher's 48 % takes a ruleset's max_grade), 30 km/h on the rack, 1.5 kV DC or 15 kV wire.
+            // Their trains run on light-rail and commuter track too, so a line can climb on rack only where it is steep.
+            r.SetKind(RailKind.Rack, new RailKindRules
+            {
+                GaugeMm = MetreGaugeMm, OtherGauges = new[] { StandardGaugeMm },
+                DesignSpeed = 30f * Kmh, TrackSpacing = 3.6f, CessWidth = 0.8f, MastWidth = 0.4f, Interspace = 1.0f,
+                MaxGrade = 0.25f, AbsoluteMinRadius = 60f, MaxCantMm = 60, MaxCantDeficiencyMm = 60,
+                Clearance = 4.0f, OverheadClearance = 5.3f, ContactWireHeight = 4.8f,
+                OverheadSystems = new[] { PowerSystem.Dc1500V, PowerSystem.Ac15kV16Hz7 }, ThirdRailSystems = new[] { PowerSystem.Dc750V },
+                Electrifications = new[] { Electrification.None, Electrification.Overhead },
+                CostPerTrackMetreCents = 500_000, OverheadPerTrackMetreCents = 70_000, ThirdRailPerTrackMetreCents = 0,
+                UpkeepPerTrackKmCents = 6_000_000,
+                MaxTracks = 2, AvailableYear = 1871,
+                AlsoRunsOn = new[] { RailKind.LightRail, RailKind.Commuter },
+            });
+            // Maglev (#420): a Transrapid-style guideway for 500 km/h, banked up to 12 degrees (cant 250 + 200 mm deficiency
+            // on the nominal 1435 mm: 6.6 km curves at full speed), climbing 10 %; it drives the trains itself.
+            // €15 000 a metre of guideway, on its beams.
+            r.SetKind(RailKind.Maglev, new RailKindRules
+            {
+                OtherGauges = Array.Empty<int>(),
+                DesignSpeed = 500f * Kmh, TrackSpacing = 5.1f, CessWidth = 1.5f, MastWidth = 0f, Interspace = 1.0f,
+                MaxGrade = 0.10f, AbsoluteMinRadius = 350f, MaxCantMm = 250, MaxCantDeficiencyMm = 200,
+                Clearance = 4.6f, OverheadClearance = 4.6f, ContactWireHeight = 4.6f,
+                Electrifications = new[] { Electrification.None }, PoweredGuideway = true, LevelCrossings = false, MaxTracks = 2, Look = TrackLook.Guideway, AvailableYear = 2004,
+                CostPerTrackMetreCents = 1_500_000, OverheadPerTrackMetreCents = 0, ThirdRailPerTrackMetreCents = 0,
+                UpkeepPerTrackKmCents = 8_000_000,
+            });
+            // Vacuum tube (#420): twin low-pressure tubes for pods at 1000 km/h; curves of 21 km at full speed, 6 % at most.
+            // €35 000 a metre of tube (pylons, vacuum pumps, airlocks' share).
+            r.SetKind(RailKind.VacuumTube, new RailKindRules
+            {
+                OtherGauges = Array.Empty<int>(),
+                DesignSpeed = 1000f * Kmh, TrackSpacing = 5.0f, CessWidth = 1.0f, MastWidth = 0f, Interspace = 1.0f,
+                MaxGrade = 0.06f, AbsoluteMinRadius = 1500f, MaxCantMm = 250, MaxCantDeficiencyMm = 300,
+                Clearance = 4.5f, OverheadClearance = 4.5f, ContactWireHeight = 4.5f,
+                Electrifications = new[] { Electrification.None }, PoweredGuideway = true, LevelCrossings = false, MaxTracks = 2, Look = TrackLook.Tube, Airlocks = true, AvailableYear = 2045,
+                CostPerTrackMetreCents = 3_500_000, OverheadPerTrackMetreCents = 0, ThirdRailPerTrackMetreCents = 0,
+                UpkeepPerTrackKmCents = 12_000_000,
             });
 
+            // Rack systems (#427), Swiss practice: Abt's two offset bars the commonest (Brünig, Brienz Rothorn),
+            // Strub's single flat bar (Jungfraubahn), Riggenbach's ladder (Vitznau-Rigi), Locher's horizontal cogs (Pilatus, 48 %).
+            r.SetRackSystems(new[]
+            {
+                new RackSystemRules { Key = "abt", Name = Localization.Translations.Mark("Rack railway, Abt rack"), MaxGrade = 0.25f, RackSpeed = 30f * Kmh, CostPremiumBp = 0, AvailableYear = 1885 },
+                new RackSystemRules { Key = "strub", Name = Localization.Translations.Mark("Rack railway, Strub rack"), MaxGrade = 0.25f, RackSpeed = 30f * Kmh, CostPremiumBp = -500, AvailableYear = 1898 },
+                new RackSystemRules { Key = "riggenbach", Name = Localization.Translations.Mark("Rack railway, Riggenbach ladder rack"), MaxGrade = 0.25f, RackSpeed = 20f * Kmh, CostPremiumBp = 1_000, AvailableYear = 1871 },
+                new RackSystemRules { Key = "locher", Name = Localization.Translations.Mark("Rack railway, Locher rack"), MaxGrade = 0.48f, RackSpeed = 12f * Kmh, CostPremiumBp = 8_000, AvailableYear = 1889 },
+            });
+
+            r.SetOwner(RailKind.Rack, TransportOwner.Municipal);
+            r.SetOwner(RailKind.Maglev, TransportOwner.State);
+            r.SetOwner(RailKind.VacuumTube, TransportOwner.State);
             r.SetOwner(RailKind.LightRail, TransportOwner.Municipal);
             r.SetOwner(RailKind.Metro, TransportOwner.Municipal);
             r.SetOwner(RailKind.Commuter, TransportOwner.State);

@@ -89,17 +89,67 @@ namespace OpenSkylines.Core.Routing
         /// </summary>
         public int Seconds(RouteNetwork routes, CommuteRouteCosts costs, float fromX, float fromZ, float toX, float toZ)
         {
+            Refresh(routes, costs);
+            return Lookup(fromX, fromZ, toX, toZ);
+        }
+
+        RouteNetwork m_Routes;
+        CommuteRouteCosts m_Costs;
+
+        /// <summary>Times the network was checked for changes (<see cref="Refresh"/>; for tests and profiling).</summary>
+        public int Refreshes { get; private set; }
+
+        /// <summary>
+        /// Checks <paramref name="routes"/>' graph and the peak headways of
+        /// <paramref name="costs"/> against the cached times (a walk over every
+        /// line) and starts the cache again when they changed; the next
+        /// <see cref="Lookup"/>s use them. An owner asking many times while
+        /// nothing can change (one simulation tick, issue #551) refreshes once
+        /// and then only looks up.
+        /// </summary>
+        public void Refresh(RouteNetwork routes, CommuteRouteCosts costs)
+        {
+            Refreshes++;
+            m_Routes = routes;
+            m_Costs = costs;
+            RouteGraph graph = routes?.Graph;
+            if (graph == null || costs == null)
+            {
+                return;
+            }
+
+            ulong stamp = Stamp(graph, costs);
+            if (graph != m_Graph || stamp != m_Stamp)
+            {
+                m_Graph = graph;
+                m_Stamp = stamp;
+                m_Cache.Clear();
+            }
+        }
+
+        /// <summary>
+        /// Seconds between two places on the network and costs of the last
+        /// <see cref="Refresh"/>, without checking them again; -1 without a
+        /// graph or a way.
+        /// </summary>
+        public int Lookup(float fromX, float fromZ, float toX, float toZ)
+        {
+            RouteNetwork routes = m_Routes;
+            CommuteRouteCosts costs = m_Costs;
             RouteGraph graph = routes?.Graph;
             if (graph == null || costs == null)
             {
                 return -1;
             }
 
-            ulong stamp = Stamp(graph, costs);
-            if (graph != m_Graph || stamp != m_Stamp || m_Cache.Count >= MaxCached)
+            if (graph != m_Graph)
             {
-                m_Graph = graph;
-                m_Stamp = stamp;
+                // Rebuilt since (a new graph object): never answer from another graph's times.
+                Refresh(routes, costs);
+            }
+
+            if (m_Cache.Count >= MaxCached)
+            {
                 m_Cache.Clear();
             }
 

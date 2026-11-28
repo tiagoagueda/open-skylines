@@ -197,6 +197,35 @@ namespace OpenSkylines.UI
                     b.Add(Ui.Raw(Text(item.Text, item.Args)));
                     return b;
                 }
+                case PanelItemKind.Toggle:
+                {
+                    // Inputs (#587): the plugin keeps the value in its UI state; a button acts on it.
+                    var toggle = new Toggle(Text(item.Text, item.Args)) { value = e.Plugin.PanelInputValue(e.Panel, item) is bool on && on };
+                    toggle.AddToClassList("os-plugin-panel-input");
+                    toggle.SetEnabled(item.Enabled);
+                    toggle.RegisterValueChangedCallback(ev => Changed(e, item, ev.newValue));
+                    return WithIcon(item, toggle);
+                }
+                case PanelItemKind.Slider:
+                {
+                    double start = e.Plugin.PanelInputValue(e.Panel, item) is double d ? d : item.Min;
+                    var slider = new Slider(Text(item.Text, item.Args), (float)item.Min, (float)item.Max) { value = (float)start, showInputField = true };
+                    slider.AddToClassList("os-plugin-panel-input");
+                    slider.SetEnabled(item.Enabled);
+                    slider.RegisterValueChangedCallback(ev => Changed(e, item, (double)ev.newValue));
+                    return WithIcon(item, slider);
+                }
+                case PanelItemKind.Input:
+                {
+                    var field = new TextField(Text(item.Text, item.Args), item.MaxLength, false, false, '*')
+                    {
+                        value = e.Plugin.PanelInputValue(e.Panel, item) as string ?? string.Empty,
+                    };
+                    field.AddToClassList("os-plugin-panel-input");
+                    field.SetEnabled(item.Enabled);
+                    field.RegisterValueChangedCallback(ev => Changed(e, item, ev.newValue));
+                    return WithIcon(item, field);
+                }
                 default:
                     return Ui.Box("os-plugin-separator");
             }
@@ -207,7 +236,7 @@ namespace OpenSkylines.UI
             if (index >= e.Items.Count || e.Items[index].Kind != PanelItemKind.Button || !TryClock(out SimClock clock)) return;
             try
             {
-                e.Plugin.ClickPanelItem(e.Items[index], clock, CommandQueue.Enqueue);
+                e.Plugin.ClickPanelItem(e.Items[index], clock, CommandQueue.Enqueue, e.Panel);
             }
             catch (ScriptException x)
             {
@@ -216,6 +245,23 @@ namespace OpenSkylines.UI
             }
 
             e.NextDraw = 0; // show what the click changed as soon as the command has run
+        }
+
+        /// <summary>The player changed an input: the plugin keeps the value and its on_change runs (#587).</summary>
+        static void Changed(Entry e, PanelItem item, object value)
+        {
+            if (!TryClock(out SimClock clock)) return;
+            try
+            {
+                e.Plugin.SetPanelInput(e.Panel, item, value, clock);
+            }
+            catch (ScriptException x)
+            {
+                Fail(e, x.Message);
+                return;
+            }
+
+            e.NextDraw = 0; // the panel may show something else for the new value
         }
 
         static void Fail(Entry e, string message)

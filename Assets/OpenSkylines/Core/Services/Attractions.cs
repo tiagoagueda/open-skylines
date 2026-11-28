@@ -17,6 +17,17 @@ namespace OpenSkylines.Core.Services
         Other,
     }
 
+    /// <summary>Who runs an attraction or the businesses in an asset (#418, with #330's owners).</summary>
+    public enum AttractionOwner : byte
+    {
+        /// <summary>The city: its tickets and rents go to the city's budget.</summary>
+        Municipal,
+        /// <summary>The state: its takings go to the state, not the city.</summary>
+        State,
+        /// <summary>A private owner: its takings are its own.</summary>
+        Private,
+    }
+
     /// <summary>
     /// What makes a place worth visiting for people from beyond the
     /// neighbours (issue #308, docs/ECONOMY.md "Tourists and attractions"):
@@ -48,6 +59,12 @@ namespace OpenSkylines.Core.Services
 
         /// <summary>Open air: bad weather keeps some visitors away (<c>WeatherEffects.LeisureTripPercent</c>).</summary>
         public bool Outdoor;
+
+        /// <summary>Who runs it and takes its tickets (#418): the city's budget gets only a municipal attraction's.</summary>
+        public AttractionOwner Owner = AttractionOwner.Municipal;
+
+        /// <summary>Closed on a day of storms (#418, #348): an observation deck, a tower's lift; the asset's other roles go on.</summary>
+        public bool ClosesInStorms;
 
         public const int MaxPoints = 1000;
 

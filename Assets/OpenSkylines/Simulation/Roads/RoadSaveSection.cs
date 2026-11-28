@@ -23,13 +23,15 @@ namespace OpenSkylines.Simulation.Roads
     /// unknown), for demolition refunds. Version 6 ends with whether the
     /// network singleton exists: a city that never had one loads without one
     /// (older saves always get one), so a loaded game has the same lanes and
-    /// traffic as the one that ran on (issue #373).
+    /// traffic as the one that ran on (issue #373). Version 7 adds, after
+    /// each segment's build date, what its owner paid for it and over how
+    /// many metres (issue #543); older roads' is not known, refunded from the price.
     /// </summary>
     [SaveSection]
     public sealed class RoadSaveSection : SaveSection
     {
         public override string Id => "core.roads";
-        public override int Version => 6;
+        public override int Version => 7;
         public override int Order => 100;
 
         public override ComponentType[] OwnedComponents => new[]
@@ -140,7 +142,11 @@ namespace OpenSkylines.Simulation.Roads
                     w.Out.Write(-1);
                 }
 
-                w.Out.Write(em.HasComponent<RoadBuilt>(segment) ? em.GetComponentData<RoadBuilt>(segment).CalendarMs : -1L);
+                RoadBuilt dated = em.HasComponent<RoadBuilt>(segment) ? em.GetComponentData<RoadBuilt>(segment) : new RoadBuilt { CalendarMs = -1L, PaidCents = -1L };
+                w.Out.Write(dated.CalendarMs);
+                // Version 7: what was paid for it, over how many metres (issue #543).
+                w.Out.Write(dated.PaidCents);
+                w.Out.Write(dated.PaidMetres);
             }
 
             // Version 6: whether the road network exists at all. A city that never built a road has
@@ -161,7 +167,7 @@ namespace OpenSkylines.Simulation.Roads
             {
                 Entity node = r.ReadEntity();
                 var data = new RoadNode { Position = r.ReadFloat3(), Revision = r.In.ReadUInt32() };
-                int count = r.In.ReadInt32();
+                int count = r.ReadCount(sizeof(ulong), 4096, "a node's segments");
                 var segments = new Entity[count];
                 for (int k = 0; k < count; k++)
                 {
@@ -269,9 +275,12 @@ namespace OpenSkylines.Simulation.Roads
                 if (r.Version >= 5)
                 {
                     long built = r.In.ReadInt64();
+                    // Version 7 keeps what was paid; older roads' is not known (-1: refunded from the price, as they were).
+                    long paid = r.Version >= 7 ? r.In.ReadInt64() : -1L;
+                    float paidMetres = r.Version >= 7 ? r.In.ReadSingle() : 0f;
                     if (built >= 0)
                     {
-                        em.AddComponentData(segment, new RoadBuilt { CalendarMs = built });
+                        em.AddComponentData(segment, new RoadBuilt { CalendarMs = built, PaidCents = paid, PaidMetres = paidMetres });
                     }
                 }
             }

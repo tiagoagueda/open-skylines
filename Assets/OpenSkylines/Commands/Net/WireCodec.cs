@@ -230,6 +230,11 @@ namespace OpenSkylines.Commands.Net
                         continue;
                     }
 
+                    if (f.Finite && m_Limits.FiniteNumbersOnly && !WireSchema.AllFinite(v))
+                    {
+                        throw new CommandCodecException($"{where}.{f.Name} holds a NaN or an infinity, which the other players would refuse.");
+                    }
+
                     Value(f.Shape, v, depth + 1, where + "." + f.Name);
                 }
             }
@@ -590,7 +595,13 @@ namespace OpenSkylines.Commands.Net
                 {
                     if (f.Sent)
                     {
-                        f.Field.SetValue(obj, Value(f.Shape, depth + 1, where + "." + f.Name));
+                        object value = Value(f.Shape, depth + 1, where + "." + f.Name);
+                        if (f.Finite && m_Limits.FiniteNumbersOnly && !WireSchema.AllFinite(value))
+                        {
+                            throw new CommandCodecException($"{where}.{f.Name} holds a NaN or an infinity.");
+                        }
+
+                        f.Field.SetValue(obj, value);
                     }
                 }
             }

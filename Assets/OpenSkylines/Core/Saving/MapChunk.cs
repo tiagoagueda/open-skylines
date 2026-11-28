@@ -25,7 +25,7 @@ namespace OpenSkylines.Core.Saving
         /// <summary>The terraformed tiles a <c>core.map</c> chunk holds; -1 when it has no map.</summary>
         public static int Layer1TileCount(byte[] data)
         {
-            using var r = new BinaryReader(new MemoryStream(data), Encoding.UTF8);
+            using var r = new BoundedBinaryReader(new MemoryStream(data));
             if (!r.ReadBoolean()) return -1;
             SkipReference(r);
             if (r.ReadUInt32() != Layer1Magic) throw new InvalidDataException("Not a terraforming layer.");
@@ -36,7 +36,7 @@ namespace OpenSkylines.Core.Saving
         /// <summary>The map name and <c>map.json</c> text a <c>core.map</c> chunk refers to; false when it has no map.</summary>
         public static bool TryReadReference(byte[] data, out string name, out string folder, out string description)
         {
-            using var r = new BinaryReader(new MemoryStream(data), Encoding.UTF8);
+            using var r = new BoundedBinaryReader(new MemoryStream(data));
             name = folder = description = null;
             if (!r.ReadBoolean()) return false;
             name = r.ReadString();
@@ -56,7 +56,7 @@ namespace OpenSkylines.Core.Saving
         /// </summary>
         public static byte[] Rebase(byte[] data, string name, string folder, string description)
         {
-            using var r = new BinaryReader(new MemoryStream(data), Encoding.UTF8);
+            using var r = new BoundedBinaryReader(new MemoryStream(data));
             if (!r.ReadBoolean())
             {
                 throw new InvalidDataException("The save has no map to point elsewhere.");

@@ -80,10 +80,44 @@ namespace OpenSkylines.Presentation.Roads
         /// <summary>How much a tram pole's arms may be stretched or shortened along their length to reach the track.</summary>
         const float SideStretchMin = 0.6f, SideStretchMax = 1.6f, CentreStretchMin = 0.75f, CentreStretchMax = 1.5f;
 
-        /// <summary>A railway's masts: an H-beam beside each track, its cantilever reaching <see cref="CantileverReach"/> over to the wires.</summary>
+        /// <summary>
+        /// A railway's masts: an H-beam beside each track, its cantilever
+        /// reaching <see cref="CantileverReach"/> over to the wires; the mast
+        /// stands <see cref="CantileverMastBehindOrigin"/> behind the model's origin.
+        /// </summary>
         const string RailMastModel = "core.europe-catenary/rail-cantilever-mast";
-        const float CantileverReach = 3f;
+        const float CantileverReach = 3f, CantileverMastBehindOrigin = 1.45f;
         const float MastBehindOrigin = 0.125f, EyeBeforeMast = 0.6f;
+
+        /// <summary>
+        /// Supports shared by several tracks (#436, attachment points in
+        /// Tools/assets/europe_catenary.py): a twin cantilever mast between two
+        /// tracks <see cref="TwinSpacing"/> apart, portals over two tracks that
+        /// far apart and over four (<see cref="Portal4Spread"/> between the outer
+        /// ones), each stretched across to the tracks it stands over.
+        /// </summary>
+        const string TwinMastModel = "core.europe-catenary/rail-twin-cantilever-mast";
+        const string Portal2Model = "core.europe-catenary/rail-portal-2-track", Portal4Model = "core.europe-catenary/rail-portal-4-track";
+        const float TwinSpacing = 4.5f, Portal4Spread = 13.5f;
+        const float TwinStretchMin = 0.8f, TwinStretchMax = 1.5f, PortalStretchMin = 0.6f, PortalStretchMax = 2.2f;
+
+        /// <summary>
+        /// The mast where a wire section ends (#436): every
+        /// <see cref="TensionLength"/> metres along a line and at the line's
+        /// ends and junctions, beside each track like a cantilever mast, the
+        /// mast <see cref="TensionMastBeforeOrigin"/> in front of the model's origin.
+        /// </summary>
+        const string TensionMastModel = "core.europe-catenary/rail-tension-mast";
+        public const float TensionLength = 1400f;
+        const float TensionMastBeforeOrigin = 0.975f;
+
+        /// <summary>
+        /// A trolleybus street with one wire pair, along one side (#436): bracket
+        /// poles at that kerb, their arm reaching <see cref="BracketReach"/> to
+        /// the middle of the pair, the pole <see cref="BracketPoleBehindOrigin"/> behind the model's origin.
+        /// </summary>
+        const string BracketPoleModel = "core.europe-catenary/trolleybus-bracket-pole";
+        const float BracketReach = 4.5f, BracketPoleBehindOrigin = 2.275f, BracketStretchMin = 0.6f, BracketStretchMax = 1.6f;
 
         const int Wire = 0, Mast = 1, Buckets = 2;
         const int WirePieces = 4;
@@ -99,9 +133,22 @@ namespace OpenSkylines.Presentation.Roads
         uint m_MastKey;
         uint m_RailMastKey;
         uint m_TramSideKey, m_TramCentreKey;
+        uint m_TwinKey, m_Portal2Key, m_Portal4Key, m_TensionKey, m_BracketKey;
         readonly List<(uint key, Matrix4x4 world)> m_TramPoles = new List<(uint, Matrix4x4)>();
         readonly List<(Vector3 position, float yaw)> m_Masts = new List<(Vector3, float)>();
         readonly List<(Vector3 position, float yaw)> m_RailMasts = new List<(Vector3, float)>();
+
+        /// <summary>Railway portals, twin and tension masts and trolleybus bracket poles (#436).</summary>
+        readonly List<(uint key, Matrix4x4 world)> m_Placed = new List<(uint, Matrix4x4)>();
+
+        /// <summary>Every mast, pole and portal as models, cached until the wires are rebuilt (#555).</summary>
+        readonly ModelSet m_Supports = new ModelSet();
+
+        /// <summary>For each railway segment with catenary, how far along its line (from the last end or junction) it starts and whether the line runs from its end to its start.</summary>
+        readonly Dictionary<Entity, (float start, bool reversed)> m_Chain = new Dictionary<Entity, (float, bool)>();
+
+        /// <summary>How many railway segments with catenary meet at each node: 2 where a line runs on, anything else an end or a junction.</summary>
+        readonly Dictionary<Entity, int> m_CatenaryDegree = new Dictionary<Entity, int>();
 
         void Awake()
         {
@@ -132,20 +179,7 @@ namespace OpenSkylines.Presentation.Roads
                 Rebuild(em);
             }
 
-            foreach ((Vector3 position, float yaw) in m_Masts)
-            {
-                AssetModels.Draw(m_MastKey, position, yaw);
-            }
-
-            foreach ((Vector3 position, float yaw) in m_RailMasts)
-            {
-                AssetModels.Draw(m_RailMastKey, position, yaw);
-            }
-
-            foreach ((uint key, Matrix4x4 pole) in m_TramPoles)
-            {
-                AssetModels.Draw(key, pole);
-            }
+            m_Supports.Draw();
 
             if (m_Mesh.subMeshCount < Buckets) return;
             if (m_Mesh.GetSubMesh(Wire).indexCount > 0) Graphics.RenderMesh(new RenderParams(m_WireMaterial), m_Mesh, Wire, Matrix4x4.identity);
@@ -158,19 +192,29 @@ namespace OpenSkylines.Presentation.Roads
             m_Masts.Clear();
             m_RailMasts.Clear();
             m_TramPoles.Clear();
-            m_TramSideKey = AssetCatalog.Current?.Find(TramSidePoleModel)?.Key ?? 0;
-            m_TramCentreKey = AssetCatalog.Current?.Find(TramCentrePoleModel)?.Key ?? 0;
-            CatalogAsset mast = AssetCatalog.Current?.Find(MastModel);
+            m_Placed.Clear();
+            AssetCatalog catalog = AssetCatalog.Current;
+            m_TramSideKey = catalog?.Find(TramSidePoleModel)?.Key ?? 0;
+            m_TramCentreKey = catalog?.Find(TramCentrePoleModel)?.Key ?? 0;
+            CatalogAsset mast = catalog?.Find(MastModel);
             m_MastKey = mast?.Key ?? 0;
-            m_RailMastKey = AssetCatalog.Current?.Find(RailMastModel)?.Key ?? 0;
+            m_RailMastKey = catalog?.Find(RailMastModel)?.Key ?? 0;
+            m_TwinKey = catalog?.Find(TwinMastModel)?.Key ?? 0;
+            m_Portal2Key = catalog?.Find(Portal2Model)?.Key ?? 0;
+            m_Portal4Key = catalog?.Find(Portal4Model)?.Key ?? 0;
+            m_TensionKey = catalog?.Find(TensionMastModel)?.Key ?? 0;
+            m_BracketKey = catalog?.Find(BracketPoleModel)?.Key ?? 0;
             using EntityQuery query = em.CreateEntityQuery(typeof(RoadSegment));
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+            var sections = new CrossSection[entities.Length];
+            for (int i = 0; i < entities.Length; i++) sections[i] = SegmentCrossSection.Read(em, entities[i]);
+            ChainCatenary(entities, segments, sections);
             var junctions = new Dictionary<Entity, List<TrolleyArm>>();
             var order = new List<Entity>();
             for (int i = 0; i < entities.Length; i++)
             {
-                CrossSection section = SegmentCrossSection.Read(em, entities[i]);
+                CrossSection section = sections[i];
                 if (section == null)
                 {
                     continue;
@@ -193,7 +237,71 @@ namespace OpenSkylines.Presentation.Roads
             }
 
             m_Builder.ToMesh(m_Mesh);
+
+            m_Supports.Clear();
+            foreach ((Vector3 position, float yaw) in m_Masts) m_Supports.Add(m_MastKey, position, yaw);
+            foreach ((Vector3 position, float yaw) in m_RailMasts) m_Supports.Add(m_RailMastKey, position, yaw);
+            foreach ((uint key, Matrix4x4 pole) in m_TramPoles) m_Supports.Add(key, pole);
+            foreach ((uint key, Matrix4x4 world) in m_Placed) m_Supports.Add(key, world);
         }
+
+        /// <summary>
+        /// Follows each railway line with catenary from its ends and junctions
+        /// (nodes where other than two such segments meet), noting how far along
+        /// the line each segment starts, so tension masts stand every
+        /// <see cref="TensionLength"/> along the line whatever its segments.
+        /// </summary>
+        void ChainCatenary(NativeArray<Entity> entities, NativeArray<RoadSegment> segments, CrossSection[] sections)
+        {
+            m_Chain.Clear();
+            m_CatenaryDegree.Clear();
+            var wired = new List<int>();
+            var atNode = new Dictionary<Entity, List<int>>();
+            for (int i = 0; i < entities.Length; i++)
+            {
+                CrossSection s = sections[i];
+                if (s == null || s.Network != TrackNetwork.Rail || (s.Overhead & OverheadWires.RailCatenary) == 0) continue;
+                wired.Add(i);
+                foreach (Entity node in new[] { segments[i].Start, segments[i].End })
+                {
+                    if (node == Entity.Null) continue;
+                    if (!atNode.TryGetValue(node, out List<int> list)) atNode[node] = list = new List<int>();
+                    list.Add(i);
+                    m_CatenaryDegree[node] = list.Count;
+                }
+            }
+
+            var done = new HashSet<int>();
+            void Walk(Entity node, int segment)
+            {
+                float along = 0f;
+                while (segment >= 0 && done.Add(segment))
+                {
+                    bool reversed = segments[segment].Start != node;
+                    m_Chain[entities[segment]] = (along, reversed);
+                    along += segments[segment].TrimmedCurve.Length();
+                    node = reversed ? segments[segment].Start : segments[segment].End;
+                    if (node == Entity.Null || !atNode.TryGetValue(node, out List<int> next) || next.Count != 2) break;
+                    segment = next[0] == segment ? next[1] : next[0];
+                }
+            }
+
+            // From every end and junction first, then round any loop with neither.
+            foreach (int i in wired)
+            {
+                foreach (Entity node in new[] { segments[i].Start, segments[i].End })
+                {
+                    if (!done.Contains(i) && (node == Entity.Null || CatenaryDegree(node) != 2)) Walk(node, i);
+                }
+            }
+
+            foreach (int i in wired)
+            {
+                if (!done.Contains(i)) Walk(segments[i].Start, i);
+            }
+        }
+
+        int CatenaryDegree(Entity node) => node != Entity.Null && m_CatenaryDegree.TryGetValue(node, out int n) ? n : 0;
 
         // ------------------------------------------------- trolleybus junctions
 
@@ -456,13 +564,17 @@ namespace OpenSkylines.Presentation.Roads
 
             if (section.Network == TrackNetwork.Rail)
             {
-                AddRailMasts(curve, section, stations, mounts);
+                AddRailMasts(curve, section, stations, mounts, TensionStations(entity, segment, curve, stations));
             }
 
             float2 kerbs = section.CarriagewayEdges();
             float left = kerbs.x - MastFromKerb, right = kerbs.y + MastFromKerb;
             // Tram wires alone hang from tram poles; with trolleybus wires as well, everything hangs from span wires.
             bool tramPoles = (section.Overhead & OverheadWires.TramCatenary) != 0 && (section.Overhead & OverheadWires.Trolleybus) == 0;
+            // Trolleybus wires one way only, without tram wires: bracket poles on that side (#436).
+            float bracketOffset = 0f;
+            bool bracketPoles = m_BracketKey != 0 && (section.Overhead & OverheadWires.Trolleybus) != 0 && (section.Overhead & OverheadWires.TramCatenary) == 0
+                                && OneWirePair(section, out bracketOffset);
             for (int k = 0; k < stations.Count; k++)
             {
                 float t = stations[k];
@@ -479,6 +591,11 @@ namespace OpenSkylines.Presentation.Roads
                 bool deck = mounts[k] == Mount.Deck;
                 float footLeft = deck ? -section.HalfWidth + MastFromDeckEdge : left, footRight = deck ? section.HalfWidth - MastFromDeckEdge : right;
                 if (tramPoles && AddTramPoles(centre, across, section, footLeft, footRight))
+                {
+                    continue;
+                }
+
+                if (bracketPoles && AddBracketPole(centre, across, bracketOffset, footLeft, footRight))
                 {
                     continue;
                 }
@@ -517,18 +634,37 @@ namespace OpenSkylines.Presentation.Roads
         /// outside of the formation (the right of a single track), its
         /// cantilever reaching back over the track to the wires.
         /// </summary>
-        void AddRailMasts(in Bezier3 curve, CrossSection section, List<float> stations, Mount[] mounts)
+        void AddRailMasts(in Bezier3 curve, CrossSection section, List<float> stations, Mount[] mounts, bool[] tension)
         {
+            var tracks = new List<float>();
+            for (int i = 0; i < section.Lanes.Count; i++)
+            {
+                if (section.Lanes[i].Type == LaneType.Rail) tracks.Add(section.LaneOffset(i));
+            }
+
+            tracks.Sort();
             for (int k = 0; k < stations.Count; k++)
             {
                 if (mounts[k] == Mount.Tunnel) continue; // Hung from the roof instead (AddRoofBracket).
                 float t = stations[k];
                 float3 centre = curve.Position(t);
                 float3 across = curve.Right(t);
-                for (int i = 0; i < section.Lanes.Count; i++)
+                // Where a wire section ends, a tension mast beside each track anchors its wires (#436).
+                if (tension[k] && m_TensionKey != 0 && mounts[k] == Mount.Ground)
                 {
-                    if (section.Lanes[i].Type != LaneType.Rail) continue;
-                    float offset = section.LaneOffset(i);
+                    foreach (float offset in tracks)
+                    {
+                        float side = offset >= 0f ? 1f : -1f;
+                        float3 toward = -across * side;
+                        float3 origin = centre + across * (offset + side * CantileverReach) - toward * TensionMastBeforeOrigin;
+                        m_Placed.Add((m_TensionKey, Matrix4x4.TRS(new Vector3(origin.x, centre.y, origin.z), Quaternion.Euler(0f, AssetModels.YawOf(toward.xz), 0f), Vector3.one)));
+                    }
+                }
+
+                // Two tracks share a twin mast between them, three or more a portal over them all (#436).
+                if (mounts[k] == Mount.Ground && AddSharedSupport(centre, across, tracks)) continue;
+                foreach (float offset in tracks)
+                {
                     float side = offset >= 0f ? 1f : -1f;
                     // On a bridge the mast stands on the parapet, however near the track that is.
                     float reach = offset + side * CantileverReach;
@@ -537,7 +673,9 @@ namespace OpenSkylines.Presentation.Roads
                     float3 toward = -across * side;
                     if (m_RailMastKey != 0)
                     {
-                        m_RailMasts.Add((new Vector3(foot.x, centre.y, foot.z), AssetModels.YawOf(toward.xz)));
+                        // The model's mast stands behind its origin: the origin goes that far towards the track, so the cantilever ends over it.
+                        float3 origin = foot + toward * CantileverMastBehindOrigin;
+                        m_RailMasts.Add((new Vector3(origin.x, centre.y, origin.z), AssetModels.YawOf(toward.xz)));
                     }
                     else
                     {
@@ -545,6 +683,96 @@ namespace OpenSkylines.Presentation.Roads
                     }
                 }
             }
+        }
+
+        /// <summary>
+        /// One support for all of a railway's tracks at a station on the ground:
+        /// two tracks a twin cantilever mast between them (a portal where they
+        /// lie too close for a mast between), three tracks the two-track portal
+        /// stretched over the outer ones, four or more the four-track portal.
+        /// False, with nothing added, for a single track, a missing model or
+        /// tracks too far apart: each track then gets its own mast.
+        /// </summary>
+        bool AddSharedSupport(float3 centre, float3 across, List<float> tracks)
+        {
+            int n = tracks.Count;
+            if (n < 2) return false;
+            float spread = tracks[n - 1] - tracks[0];
+            float3 at = centre + across * ((tracks[0] + tracks[n - 1]) * 0.5f);
+            at.y = centre.y;
+            uint key = 0;
+            float stretch = 0f;
+            if (n == 2 && m_TwinKey != 0 && spread / TwinSpacing >= TwinStretchMin && spread / TwinSpacing <= TwinStretchMax)
+            {
+                key = m_TwinKey;
+                stretch = spread / TwinSpacing;
+            }
+            else if (n >= 4 && m_Portal4Key != 0)
+            {
+                key = m_Portal4Key;
+                stretch = spread / Portal4Spread;
+            }
+            else if (m_Portal2Key != 0)
+            {
+                key = m_Portal2Key;
+                stretch = spread / TwinSpacing;
+            }
+
+            if (key == 0 || (key != m_TwinKey && (stretch < PortalStretchMin || stretch > PortalStretchMax))) return false;
+            // The model's +Z runs across the tracks, its wires either side of the origin.
+            m_Placed.Add((key, Matrix4x4.TRS(at, Quaternion.Euler(0f, AssetModels.YawOf(across.xz), 0f), new Vector3(1f, 1f, stretch))));
+            return true;
+        }
+
+        /// <summary>
+        /// The stations of a railway segment where a wire section ends: its ends
+        /// where the line ends or meets a junction, and wherever the line has run
+        /// another <see cref="TensionLength"/> since its last end.
+        /// </summary>
+        bool[] TensionStations(Entity entity, in RoadSegment segment, in Bezier3 curve, List<float> stations)
+        {
+            var tension = new bool[stations.Count];
+            if (stations.Count == 0) return tension;
+            if (CatenaryDegree(segment.Start) != 2) tension[0] = true;
+            if (CatenaryDegree(segment.End) != 2) tension[stations.Count - 1] = true;
+            if (!m_Chain.TryGetValue(entity, out (float start, bool reversed) chain)) return tension;
+            float length = curve.Length();
+            float Along(float t) => chain.start + length * (chain.reversed ? 1f - t : t);
+            for (int k = 1; k < stations.Count; k++)
+            {
+                if (math.floor(Along(stations[k]) / TensionLength) != math.floor(Along(stations[k - 1]) / TensionLength))
+                {
+                    tension[chain.reversed ? k - 1 : k] = true;
+                }
+            }
+
+            return tension;
+        }
+
+        /// <summary>Whether a street's trolleybus wires are one pair only (one way, or a kerbside lane one way only), and the pair's middle across the street.</summary>
+        static bool OneWirePair(CrossSection section, out float offset)
+        {
+            int forward = Kerbside(section, LaneDirection.Forward), backward = Kerbside(section, LaneDirection.Backward);
+            offset = forward >= 0 ? section.LaneOffset(forward) : backward >= 0 ? section.LaneOffset(backward) : 0f;
+            return (forward >= 0) != (backward >= 0);
+        }
+
+        /// <summary>
+        /// A trolleybus bracket pole at the kerb nearer the one wire pair, its
+        /// arm stretched along its length to reach the pair. False, with nothing
+        /// added, when it would stretch too far: span-wire masts then.
+        /// </summary>
+        bool AddBracketPole(float3 centre, float3 across, float pair, float footLeft, float footRight)
+        {
+            float foot = math.abs(pair - footLeft) <= math.abs(pair - footRight) ? footLeft : footRight;
+            float stretch = math.abs(pair - foot) / BracketReach;
+            if (stretch < BracketStretchMin || stretch > BracketStretchMax) return false;
+            float3 toward = across * math.sign(pair - foot);
+            float3 at = centre + across * foot;
+            at.y = centre.y;
+            m_Placed.Add((m_BracketKey, Matrix4x4.TRS(at, Quaternion.Euler(0f, AssetModels.YawOf(toward.xz), 0f), new Vector3(1f, 1f, stretch))
+                                        * Matrix4x4.Translate(new Vector3(0f, 0f, BracketPoleBehindOrigin))));
+            return true;
         }
 
         /// <summary>

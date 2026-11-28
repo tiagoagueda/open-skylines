@@ -25,6 +25,7 @@ namespace OpenSkylines.Tests
             {
                 PolicyMechanism.SpeedLimit, PolicyMechanism.ParkingCharge, PolicyMechanism.ParkingTimeLimit, PolicyMechanism.ResidentsParking,
                 PolicyMechanism.PropertyTax, PolicyMechanism.LorryBan, PolicyMechanism.LowTraffic,
+                PolicyMechanism.RideHailCap, PolicyMechanism.RideHailLevy, PolicyMechanism.AutonomousVehicles, PolicyMechanism.CarShareLicence, PolicyMechanism.CarShareZone,
             }));
             foreach (PolicyDefinition d in all)
             {

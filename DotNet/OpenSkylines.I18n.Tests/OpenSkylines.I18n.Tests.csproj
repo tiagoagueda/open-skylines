@@ -12,6 +12,8 @@
 
   <ItemGroup>
     <Compile Include="*.cs" />
+    <!-- The culture OPENSKYLINES_TEST_CULTURE names (docs/CI.md, issue #525). -->
+    <Compile Include="..\OpenSkylines.Pure.Tests\TestCulture.cs" Link="TestCulture.cs" />
   </ItemGroup>
 
   <ItemGroup>

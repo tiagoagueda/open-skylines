@@ -117,6 +117,9 @@ namespace OpenSkylines.Core.Economy
         public int MaxPollutionClass;
         public long MonthlyRentCents;
         public long AssessedValueCents;
+
+        /// <summary>The city lets it (a unit inside a municipal asset, #418): the rent goes to the city's budget (<see cref="EconomyWorld.CityRentLine"/>).</summary>
+        public bool CityLandlord;
     }
 
     /// <summary>
@@ -267,6 +270,25 @@ namespace OpenSkylines.Core.Economy
     {
         /// <summary>Door-to-door commute time in seconds, or -1 when there is no way.</summary>
         int CommuteSeconds(MapPoint from, MapPoint to);
+    }
+
+    /// <summary>
+    /// Optional, beside <see cref="ITravelTimes"/> (issue #550): many commutes
+    /// to one place in one search (backwards from the place), for a workplace's
+    /// candidates or a road link's out-commuters. The times may differ a little
+    /// from <see cref="ITravelTimes.CommuteSeconds"/>'s (another search), but
+    /// they are as deterministic.
+    /// </summary>
+    public interface ICommutesTo
+    {
+        /// <summary>
+        /// Sets <paramref name="seconds"/>[i] to the door-to-door seconds from
+        /// <paramref name="froms"/>[i] to <paramref name="to"/>, as
+        /// <see cref="ITravelTimes.CommuteSeconds"/> (the better of driving and
+        /// public transport), or -1 when there is no way within <paramref name="maxSeconds"/>
+        /// (a time over it may also be given).
+        /// </summary>
+        void CommuteSecondsTo(MapPoint to, IReadOnlyList<MapPoint> froms, int maxSeconds, int[] seconds);
     }
 
     // ---------------- External connections ----------------

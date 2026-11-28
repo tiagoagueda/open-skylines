@@ -51,7 +51,7 @@ namespace OpenSkylines.Core.Assets
         /// <summary>Buildings that grow on zoned land, in load order.</summary>
         public IReadOnlyList<CatalogAsset> Growables { get; private set; } = Array.Empty<CatalogAsset>();
 
-        /// <summary>Street furniture and trees the player can place.</summary>
+        /// <summary>Street furniture, trees and port facilities (any asset with a [port] table, #436) the player can place.</summary>
         public IReadOnlyList<CatalogAsset> Props { get; private set; } = Array.Empty<CatalogAsset>();
 
         public IReadOnlyList<CatalogAsset> Vehicles { get; private set; } = Array.Empty<CatalogAsset>();
@@ -160,7 +160,10 @@ namespace OpenSkylines.Core.Assets
             // A seasonal look of another asset is not placed by itself: placing the base shows it in its season.
             catalog.Seasons = SeasonalVariants.Build(catalog);
             // Creatures (props named creature-...) are drawn by god mode's monster attack, never placed by hand (issue #356).
-            catalog.Props = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Prop && !catalog.Seasons.IsVariant(a.Key)
+            // Port facilities (a [port] table) are placed by hand like props wherever they stand: quays and pontoons, and the
+            // cranes and ferry terminals drawn as transport buildings (#436).
+            catalog.Props = catalog.m_All.Where(a => (a.Definition.Type == BuildingType.Prop || (a.Definition.Port != null && a.Definition.Type != BuildingType.Vehicle))
+                && !catalog.Seasons.IsVariant(a.Key)
                 && !(a.Definition.Id ?? string.Empty).StartsWith(Disasters.MonsterSpecies.AssetPrefix, System.StringComparison.Ordinal)).ToList();
             catalog.Vehicles = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Vehicle).ToList();
             catalog.Landmarks = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Landmark).ToList();

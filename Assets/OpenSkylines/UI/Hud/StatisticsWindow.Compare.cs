@@ -22,7 +22,7 @@ namespace OpenSkylines.UI
         static string CompareSignature()
         {
             BeforeAfterSession.Result last = BeforeAfterSession.Last;
-            return BeforeAfterSession.HasMark + "/" + BeforeAfterSession.Running + "/" + BeforeAfterSession.RunningWithChanges + "/" +
+            return BeforeAfterSession.HasMark + "/" + (BeforeAfterSession.Unavailable != null) + "/" + BeforeAfterSession.Running + "/" + BeforeAfterSession.RunningWithChanges + "/" +
                    (int)(BeforeAfterSession.Progress * 100) + "/" + BeforeAfterSession.ActionCount + "/" + BeforeAfterSession.Unreplayable + "/" +
                    (last == null ? 0 : last.GetHashCode());
         }
@@ -39,6 +39,13 @@ namespace OpenSkylines.UI
                     : Translations.T("Playing the day without your changes: {0}%", percent), "os-econ-strong"));
                 Note(body, "The city is paused while the comparison runs, and opens again when it is done.");
                 Actions(body).Add(Ui.Button("Stop", BeforeAfterSession.Cancel));
+                return;
+            }
+
+            if (BeforeAfterSession.Unavailable is string unavailable)
+            {
+                // Issue #545: a replay in a multiplayer game would make this machine diverge and leave.
+                body.Add(Ui.Raw(unavailable, "os-note"));
                 return;
             }
 

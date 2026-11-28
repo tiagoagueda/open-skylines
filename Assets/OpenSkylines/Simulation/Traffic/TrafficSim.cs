@@ -73,6 +73,14 @@ namespace OpenSkylines.Simulation.Traffic
         public int BikesArrived;
         public double BikeLaneMetres;
         public double BikeMixedMetres;
+
+        /// <summary>
+        /// Speed against the limit (#590): at every congestion measure, each road vehicle on a lane
+        /// adds its speed over its lane's limit (for it: heavy vehicles at theirs) to the sum and one
+        /// to the samples, so the mean is <c>SpeedShareSum / SpeedSamples</c>. Statistics only.
+        /// </summary>
+        public double SpeedShareSum;
+        public long SpeedSamples;
     }
 
     /// <summary>
@@ -152,6 +160,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Lowers or raises a level crossing's barriers. While down, nobody but trains may go into the junction.</summary>
         public void SetCrossingClosed(int junction, bool closed)
         {
+            m_CarriedCrossings?.Remove(junction); // set on this traffic: no longer only carried over a road edit
             if (closed ? m_ClosedCrossings.Add(junction) : m_ClosedCrossings.Remove(junction))
             {
                 // Those waiting at it ask again.
@@ -173,6 +182,7 @@ namespace OpenSkylines.Simulation.Traffic
         public void SetLaneBarred(int lane, bool barred)
         {
             if (lane < 0 || lane >= m_Network.Lanes.Count) return;
+            m_CarriedBarredLanes?.Remove(lane); // set on this traffic: no longer only carried over a road edit
             if (barred ? m_BarredLanes.Add(lane) : m_BarredLanes.Remove(lane))
             {
                 // Those waiting at either end ask again (people on foot may walk a lane either way).
@@ -184,6 +194,76 @@ namespace OpenSkylines.Simulation.Traffic
 
         /// <summary>Whether a lane is behind a movable bridge's barriers.</summary>
         public bool IsLaneBarred(int lane) => m_BarredLanes.Contains(lane);
+
+        /// <summary>Barriers carried over from the traffic this one replaced (<see cref="Rebuild"/>), until they are set again; null when none.</summary>
+        List<int> m_CarriedCrossings, m_CarriedBarredLanes;
+
+        /// <summary>
+        /// After a road edit (#540): the level crossings whose barriers were down and the lanes barred at
+        /// movable bridges in the old traffic, matched by their lanes' road keys, so nobody drives
+        /// into a crossing or onto a raised span in the first step, before the trains' service and the
+        /// bridges set them on this traffic. They hold for that one step only, unless set again: a
+        /// crossing or bridge the edit took away does not keep its barriers.
+        /// </summary>
+        void CarryBarriersFrom(TrafficSim old, Dictionary<long, int> byKey)
+        {
+            TrafficNetwork before = old.m_Network;
+            if (old.m_ClosedCrossings.Count > 0)
+            {
+                var junctions = new List<int>(old.m_ClosedCrossings);
+                junctions.Sort();
+                foreach (int junction in junctions)
+                {
+                    // The junction is where one of its lanes, still there, begins or ends.
+                    foreach (Lane lane in before.Lanes)
+                    {
+                        bool ends = lane.To == junction;
+                        if (!ends && lane.From != junction || lane.RoadId < 0 || !byKey.TryGetValue(lane.RoadId, out int now))
+                        {
+                            continue;
+                        }
+
+                        int moved = ends ? m_Network.Lanes[now].To : m_Network.Lanes[now].From;
+                        if (moved >= 0 && moved < m_Network.Intersections.Count && m_ClosedCrossings.Add(moved))
+                        {
+                            (m_CarriedCrossings ??= new List<int>()).Add(moved);
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            if (old.m_BarredLanes.Count > 0)
+            {
+                var lanes = new List<int>(old.m_BarredLanes);
+                lanes.Sort();
+                foreach (int lane in lanes)
+                {
+                    if (lane < before.Lanes.Count && before.Lanes[lane].RoadId >= 0 && byKey.TryGetValue(before.Lanes[lane].RoadId, out int now) &&
+                        m_BarredLanes.Add(now))
+                    {
+                        (m_CarriedBarredLanes ??= new List<int>()).Add(now);
+                    }
+                }
+            }
+        }
+
+        /// <summary>At the end of the first step after a road edit: the barriers carried over and not set again since are lifted.</summary>
+        void DropCarriedBarriers()
+        {
+            List<int> crossings = m_CarriedCrossings, lanes = m_CarriedBarredLanes;
+            m_CarriedCrossings = m_CarriedBarredLanes = null;
+            if (crossings != null)
+            {
+                foreach (int junction in crossings) SetCrossingClosed(junction, false);
+            }
+
+            if (lanes != null)
+            {
+                foreach (int lane in lanes) SetLaneBarred(lane, false);
+            }
+        }
 
         /// <summary>Whether nobody is on a lane now (a movable bridge waits for its span to clear before it opens).</summary>
         public bool IsLaneEmpty(int lane) =>
@@ -222,6 +302,61 @@ namespace OpenSkylines.Simulation.Traffic
 
             return count;
         }
+        /// <summary>A train or emergency vehicle this many seconds away (at the limits of its way) is due at a movable bridge (#564).</summary>
+        public const float DueSeconds = 45f;
+
+        /// <summary>
+        /// Whether a train, or an emergency vehicle (<see cref="IsEmergency"/>), will reach a lane within
+        /// <see cref="DueSeconds"/> along its route, at the speed limits of the way there (#564): a movable
+        /// bridge holds its opening back for them as for those already at its barriers. Looks only at
+        /// trains and emergency vehicles, in id order; from positions alone, so a loaded game agrees.
+        /// </summary>
+        public void DueAt(int lane, out bool train, out bool emergency)
+        {
+            train = emergency = false;
+            if (lane < 0 || lane >= m_Network.Lanes.Count)
+            {
+                return;
+            }
+
+            Predicate<int> isEmergency = IsEmergency;
+            foreach (int id in m_Active)
+            {
+                TrafficAgent agent = m_Agents[id];
+                bool isTrain = agent.Mode == TravelMode.Train;
+                if (agent.Finished || !agent.Spawned || agent.Route == null || isTrain && train || !isTrain && (emergency || !agent.IsVehicle))
+                {
+                    continue;
+                }
+
+                if (!isTrain && (isEmergency == null || !isEmergency(id)))
+                {
+                    continue;
+                }
+
+                // Along its route from where it is, until the lane or the time runs out.
+                float seconds = 0f;
+                for (int s = agent.Step; s < agent.Route.Steps.Count && seconds <= DueSeconds; s++)
+                {
+                    int trav = agent.Route.Steps[s].Traversable;
+                    if (trav == lane && s > agent.Step)
+                    {
+                        if (isTrain) train = true;
+                        else emergency = true;
+                        break;
+                    }
+
+                    float metres = m_Network.LengthOf(trav) - (s == agent.Step ? CurrentDistance(agent) : 0f);
+                    seconds += math.max(0f, metres) / math.max(1f, math.min(agent.Profile.MaxSpeed, m_Network.SpeedLimitOf(trav)));
+                }
+
+                if (train && emergency)
+                {
+                    return;
+                }
+            }
+        }
+
         readonly MinHeap<ulong, (int agent, int generation)> m_Events = new();
         long m_EventSequence;
         float[] m_Accel = Array.Empty<float>();
@@ -328,6 +463,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             WeatherSpeedFactor = math.clamp(speedFactor, 0.3f, 1f);
             WeatherHeadwayFactor = math.clamp(headwayFactor, 1f, 3f);
+            m_Pathfinder.WeatherSpeedFactor = WeatherSpeedFactor; // route estimates in today's weather (#563)
         }
 
         /// <summary>
@@ -341,7 +477,7 @@ namespace OpenSkylines.Simulation.Traffic
             Stats.TripsAdded++;
             profile ??= AgentProfile.For(mode);
             Route route = m_Pathfinder.Find(mode, profile.MaxSpeed, startLane, startDist, endLane, endDist, null, profile.LaneFilter,
-                profile.ClassFor(mode));
+                profile.ClassFor(mode), profile.RoadClassCost);
             if (route == null)
             {
                 Stats.NoRoute++;
@@ -370,6 +506,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             Detail = mode;
             DetailArea = area;
+            m_DrawGeneration++;
             var next = new bool[m_Detailed.Length];
             for (int t = 0; t < next.Length; t++)
             {
@@ -420,8 +557,10 @@ namespace OpenSkylines.Simulation.Traffic
         public void Step(ulong tick)
         {
             Tick = tick;
+            m_DrawGeneration++; // where vehicles are drawn is worked out again (TrafficSim.Queues.cs)
             StepSignals(); // actuated and adaptive signals: TrafficSim.Signals.cs
             FindEmergencies(); // signal pre-emption: TrafficSim.Emergency.cs
+            FindTransitCalls(); // transit signal priority, after the emergencies: TrafficSim.TransitPriority.cs
             m_JamSearchesLeft = JamSearchesPerTick;
             m_OutsideFlows.Advance(tick); // the summed flows beyond the municipality forget what is an hour old
             SpawnPending();
@@ -444,7 +583,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             // Finished, and handed over beyond the municipality during the step (TrafficSim.Outside.cs).
-            m_Active.RemoveAll(id => m_Agents[id].Finished || !m_Agents[id].Spawned);
+            m_Active.RemoveAll(m_LeftTheNetwork ??= id => m_Agents[id].Finished || !m_Agents[id].Spawned); // made once (#557)
             ForgetFinished(); // TrafficSim.Agents.cs
             if (LaneCongestion.IsDue(tick))
             {
@@ -453,6 +592,11 @@ namespace OpenSkylines.Simulation.Traffic
 
             // Searches round jams happen only inside a step, so a save between steps loads the same.
             m_JamSearchesLeft = 0;
+            m_DrawGeneration++;
+            if (m_CarriedCrossings != null || m_CarriedBarredLanes != null)
+            {
+                DropCarriedBarriers(); // the first step after a road edit is over: the services set their own (#540)
+            }
         }
 
         /// <summary>Metres along the agent's current step, for either mode.</summary>
@@ -486,11 +630,14 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         /// <summary>World position and heading of an agent on the network.</summary>
-        public void GetPose(TrafficAgent agent, out float3 position, out float3 direction)
+        public void GetPose(TrafficAgent agent, out float3 position, out float3 direction) =>
+            PoseAt(agent, CurrentDistance(agent), out position, out direction);
+
+        /// <summary>World position and heading of an agent <paramref name="d"/> metres along its current step.</summary>
+        void PoseAt(TrafficAgent agent, float d, out float3 position, out float3 direction)
         {
             RouteStep step = agent.CurrentStep;
             Polyline path = m_Network.PathOf(step.Traversable);
-            float d = CurrentDistance(agent);
             if (step.Forward)
             {
                 position = path.PointAt(d);
@@ -510,10 +657,14 @@ namespace OpenSkylines.Simulation.Traffic
         /// is, back along the way it came (the cars of a train): through the
         /// steps of its route already driven, stopping at the start of the first.
         /// </summary>
-        public void GetPoseBehind(TrafficAgent agent, float back, out float3 position, out float3 direction)
+        public void GetPoseBehind(TrafficAgent agent, float back, out float3 position, out float3 direction) =>
+            PoseBehind(agent, CurrentDistance(agent), back, out position, out direction);
+
+        /// <summary><see cref="GetPoseBehind"/> from a front <paramref name="front"/> metres along the current step.</summary>
+        void PoseBehind(TrafficAgent agent, float front, float back, out float3 position, out float3 direction)
         {
             int step = agent.Step;
-            float d = CurrentDistance(agent) - back;
+            float d = front - back;
             while (d < 0f && step > 0)
             {
                 step--;
@@ -562,9 +713,19 @@ namespace OpenSkylines.Simulation.Traffic
                 byKey.TryAdd(lane.RoadId, lane.Id);
             }
 
+            // Level crossings with their barriers down and movable bridges barred stay so (#540): the
+            // trains' service and the bridges set them again only after this traffic's first step.
+            sim.CarryBarriersFrom(old, byKey);
+
             // Lanes that are still there keep their measured speeds, before anyone looks for a new route.
             sim.Congestion.CarryFrom(old.Congestion, l => byKey.TryGetValue(old.m_Network.Lanes[l].RoadId, out int n) ? n : -1);
             sim.CommuteCongestion.CarryFrom(old.CommuteCongestion, l => byKey.TryGetValue(old.m_Network.Lanes[l].RoadId, out int n) ? n : -1); // issue #179
+            if (old.m_DailyCommute != null)
+            {
+                // The day's copy commute times route on (issue #550), on the new lanes.
+                sim.m_DailyCommute = new LaneCongestion(sim.m_Network.Lanes.Count);
+                sim.m_DailyCommute.CarryFrom(old.m_DailyCommute, l => byKey.TryGetValue(old.m_Network.Lanes[l].RoadId, out int n) ? n : -1);
+            }
 
             // The same territory on the new lanes, and their summed flows beyond the municipality (TrafficSim.Outside.cs).
             sim.SetTerritory(old.m_TerritoryAt);
@@ -629,7 +790,7 @@ namespace OpenSkylines.Simulation.Traffic
                 if (Map(laneId, along, out int startLane, out float startDist) && Map(previous.EndLane, previous.EndDistance, out int endLane, out float endDist))
                 {
                     route = sim.m_Pathfinder.Find(previous.Mode, previous.Profile.MaxSpeed, startLane, startDist, endLane, endDist, null, previous.Profile.LaneFilter,
-                        previous.Profile.ClassFor(previous.Mode));
+                        previous.Profile.ClassFor(previous.Mode), previous.Profile.RoadClassCost);
                     agent.EndLane = endLane;
                     agent.EndDistance = endDist;
                 }
@@ -813,8 +974,7 @@ namespace OpenSkylines.Simulation.Traffic
 
             if (agent.IsVehicle)
             {
-                List<int> queue = m_Queues[trav];
-                queue.Insert(queueIndex < 0 ? queue.Count : queueIndex, agent.Id);
+                QueueInsert(trav, queueIndex < 0 ? m_Queues[trav].Count : queueIndex, agent.Id); // TrafficSim.Queues.cs
             }
 
             agent.Ticked = m_Detailed[trav];
@@ -861,8 +1021,8 @@ namespace OpenSkylines.Simulation.Traffic
             if (agent.IsVehicle)
             {
                 List<int> queue = m_Queues[trav];
-                int index = queue.IndexOf(agent.Id);
-                queue.RemoveAt(index);
+                int index = QueueIndexOf(agent, trav);
+                QueueRemoveAt(trav, index);
                 if (!onTurn)
                 {
                     m_Reserved[trav] = math.max(0f, m_Reserved[trav] - agent.Profile.Footprint);
@@ -1178,7 +1338,12 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             // Accelerations from everyone's positions at the start of the tick...
-            for (int i = 0; i < count; i++)
+            if (BurstMovement)
+            {
+                AccelerationsInBurst(count); // the same, in Burst (#565, off by default): TrafficSim.Burst.cs
+            }
+
+            for (int i = 0; i < count && !BurstMovement; i++)
             {
                 TrafficAgent agent = m_Agents[m_Active[i]];
                 if (agent.Ticked && !agent.Finished)
@@ -1299,33 +1464,16 @@ namespace OpenSkylines.Simulation.Traffic
         }
 
         /// <summary>Intelligent Driver Model acceleration towards the free speed, behind the vehicle or line ahead.</summary>
-        float VehicleAccel(TrafficAgent agent)
-        {
-            AgentProfile p = agent.Profile;
-            int trav = agent.CurrentStep.Traversable;
-            float v = agent.Speed;
-            float v0 = FreeSpeed(agent, trav);
-            (float gap, float leaderSpeed, bool vehicle) = GapAhead(agent);
-            float free = 1f - math.pow(v / v0, 4f);
-            if (float.IsPositiveInfinity(gap))
-            {
-                return p.Accel * free;
-            }
-
-            float s = math.max(gap, 0.01f);
-            float desired = vehicle && p.MovingBlockMargin > 0f
-                ? Core.Rail.MovingBlock.DesiredGap(v, leaderSpeed, p.Accel, p.Decel, p.MovingBlockMargin) // a metro train on moving blocks: its braking distance and a margin behind the train ahead (#205)
-                : p.MinGap + math.max(0f, v * p.Headway * HeadwayOf(agent.Mode, trav) + v * (v - leaderSpeed) / (2f * math.sqrt(p.Accel * p.Decel)));
-            float accel = p.Accel * (free - (desired / s) * (desired / s));
-            return math.max(accel, -9f);
-        }
+        // The inputs and the formula are shared with the Burst job (TrafficSim.Burst.cs), so both give the same floats.
+        // A metro train on moving blocks keeps its braking distance and a margin behind the train ahead (#205).
+        float VehicleAccel(TrafficAgent agent) => IdmMath.Accel(IdmInputOf(agent));
 
         /// <summary>Bumper gap to the next obstacle (vehicle or stop line) within two steps, its speed, and whether it is a vehicle.</summary>
         (float gap, float speed, bool vehicle) GapAhead(TrafficAgent agent)
         {
             int trav = agent.CurrentStep.Traversable;
             List<int> queue = m_Queues[trav];
-            int index = queue.IndexOf(agent.Id);
+            int index = QueueIndexOf(agent, trav);
             if (index > 0)
             {
                 TrafficAgent leader = m_Agents[queue[index - 1]];
@@ -1462,7 +1610,7 @@ namespace OpenSkylines.Simulation.Traffic
             float distance = CurrentDistance(agent);
             float along = agent.CurrentStep.Forward ? distance : m_Network.LengthOf(lane) - distance;
             Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, along, agent.EndLane, agent.EndDistance, null, null,
-                agent.Profile.ClassFor(agent.Mode));
+                agent.Profile.ClassFor(agent.Mode), agent.Profile.RoadClassCost);
             if (route == null || route.Steps[0].Traversable != lane || route.Steps[0].Forward != agent.CurrentStep.Forward)
             {
                 Remove(agent);
@@ -1477,9 +1625,9 @@ namespace OpenSkylines.Simulation.Traffic
             Stats.FloodReroutes++;
             if (agent.OnLastStep)
             {
-                // The destination is just ahead on this lane after all.
+                // The destination is just ahead on this lane after all (a van or lorry may stand there to load, #542).
                 agent.Distance = math.max(distance, Target(agent));
-                Arrive(agent);
+                ArriveOrStand(agent);
                 return false;
             }
 
@@ -1494,7 +1642,9 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             // Signals change on their own, so junctions with anyone waiting stay busy.
-            var junctions = new List<int>(m_BusyJunctions);
+            List<int> junctions = m_AdmitJunctions; // a scratch list, in junction order (#557)
+            junctions.Clear();
+            junctions.AddRange(m_BusyJunctions);
             m_BusyJunctions.Clear();
             foreach (int junction in junctions)
             {
@@ -1514,18 +1664,9 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
-            waiting.Sort((a, b) =>
-            {
-                // Emergency vehicles first (TrafficSim.Emergency.cs).
-                bool ea = IsEmergencyNow(a), eb = IsEmergencyNow(b);
-                if (ea != eb)
-                {
-                    return ea ? -1 : 1;
-                }
-
-                int c = m_Agents[a].RequestTick.CompareTo(m_Agents[b].RequestTick);
-                return c != 0 ? c : a.CompareTo(b);
-            });
+            m_AdmitOrder ??= new AdmitOrder(this); // one comparer for every junction and tick (#557)
+            m_AdmitOrder.Node = m_Network.Intersections[junction];
+            waiting.Sort(m_AdmitOrder);
 
             for (int i = 0; i < waiting.Count; i++)
             {
@@ -1543,6 +1684,52 @@ namespace OpenSkylines.Simulation.Traffic
             }
         }
 
+        // Scratch kept from tick to tick so that junctions are admitted without allocating (#557).
+        readonly List<int> m_AdmitJunctions = new();
+        readonly List<int> m_RingScratch = new();
+        readonly Dictionary<int, TrafficAgent> m_GridWaitsFor = new();
+        readonly List<int> m_GridLanes = new();
+        readonly HashSet<int> m_GridVisited = new();
+        readonly List<int> m_GridPath = new();
+        readonly Dictionary<int, int> m_GridOnPath = new();
+        readonly List<TrafficAgent> m_GridCycle = new();
+        AdmitOrder m_AdmitOrder;
+        Predicate<int> m_LeftTheNetwork;
+
+        /// <summary>
+        /// The order a junction's requests are looked at: emergency vehicles first
+        /// (TrafficSim.Emergency.cs), then trams where transit has priority
+        /// (TrafficSim.TransitPriority.cs), then by when they asked, then by id.
+        /// </summary>
+        sealed class AdmitOrder : IComparer<int>
+        {
+            readonly TrafficSim m_Sim;
+
+            /// <summary>The junction being admitted.</summary>
+            public Intersection Node;
+
+            public AdmitOrder(TrafficSim sim) => m_Sim = sim;
+
+            public int Compare(int a, int b)
+            {
+                bool ea = m_Sim.IsEmergencyNow(a), eb = m_Sim.IsEmergencyNow(b);
+                if (ea != eb)
+                {
+                    return ea ? -1 : 1;
+                }
+
+                TrafficAgent x = m_Sim.m_Agents[a], y = m_Sim.m_Agents[b];
+                int levels = m_Sim.TransitLevelAtJunction(y, Node).CompareTo(m_Sim.TransitLevelAtJunction(x, Node));
+                if (levels != 0)
+                {
+                    return levels;
+                }
+
+                int c = x.RequestTick.CompareTo(y.RequestTick);
+                return c != 0 ? c : a.CompareTo(b);
+            }
+        }
+
         void Grant(TrafficAgent agent)
         {
             Turn turn = m_Network.Turns[agent.RequestedTurn];
@@ -1551,6 +1738,7 @@ namespace OpenSkylines.Simulation.Traffic
             agent.BlockedLane = -1;
             m_TurnUsers[turn.Id]++;
             CountServed(turn); // adaptive signals measure flows: TrafficSim.Signals.cs
+            CountDelay(agent, turn); // how long it waited, for the panels: TrafficSim.TransitPriority.cs
             if (agent.IsVehicle)
             {
                 int toll = m_Network.Intersections[turn.Intersection].TollCents;
@@ -1600,6 +1788,14 @@ namespace OpenSkylines.Simulation.Traffic
 
             bool emergency = IsEmergencyNow(agent.Id);
 
+            // Away from lights, where trams have right of way: road users give way to them, and they to trams only (TrafficSim.TransitPriority.cs).
+            if (GivesWayToTram(agent, node, turn, waiting))
+            {
+                return WaitReason.GiveWay;
+            }
+
+            bool tramFirst = TramHasRightOfWay(agent, node);
+
             // Away from lights: without priority, people cross only in a gap.
             if (walking && node.Control != IntersectionControl.Signal && !PedestrianGoesFirst(agent, turn) &&
                 VehicleAboutToGo(turn, waiting))
@@ -1628,7 +1824,7 @@ namespace OpenSkylines.Simulation.Traffic
                         return WaitReason.Signal; // don't start crossing on a flashing man
                     }
 
-                    if (!isProtected && YieldsTo(agent, turn, waiting, other => node.Signals.Allows(stage, other.RequestedTurn, out bool p) && p))
+                    if (!isProtected && YieldsTo(agent, turn, waiting, Precedence.ProtectedGreen, node, stage))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1638,7 +1834,7 @@ namespace OpenSkylines.Simulation.Traffic
 
                 case IntersectionControl.StopSign:
                 {
-                    bool mustStop = !walking && !emergency && node.MustStop(turn.FromLane);
+                    bool mustStop = !walking && !emergency && !tramFirst && node.MustStop(turn.FromLane);
                     int stopTicks = node.StopTicks > 0 ? node.StopTicks : StopTicks;
                     if (mustStop && (agent.StoppedSince == ulong.MaxValue || Tick - agent.StoppedSince < (ulong)stopTicks))
                     {
@@ -1652,8 +1848,7 @@ namespace OpenSkylines.Simulation.Traffic
                     }
 
                     bool givesWay = mustStop || !walking && !emergency && node.MustYield(turn.FromLane);
-                    if (givesWay && YieldsTo(agent, turn, waiting, other => other.IsVehicle &&
-                            HasPriority(node, m_Network.Turns[other.RequestedTurn].FromLane)))
+                    if (givesWay && YieldsTo(agent, turn, waiting, Precedence.MajorRoad, node, 0))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1678,9 +1873,8 @@ namespace OpenSkylines.Simulation.Traffic
                     // for an entry that has no room to go, nor for any for longer than a while.
                     bool patienceOver = node.RingGivesWay && Tick - agent.RequestTick > (ulong)GiveWayPatienceTicks;
                     if (node.MustYield(turn.FromLane) && !patienceOver &&
-                        (YieldsTo(agent, turn, waiting, other => other.IsVehicle && !(node.RingGivesWay && other.Waiting == WaitReason.NoRoom) &&
-                             !node.MustYield(m_Network.Turns[other.RequestedTurn].FromLane)) ||
-                         PriorityTrafficComing(node, turn)))
+                        (YieldsTo(agent, turn, waiting, Precedence.Ring, node, 0) ||
+                         !tramFirst && PriorityTrafficComing(node, turn)))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1690,7 +1884,7 @@ namespace OpenSkylines.Simulation.Traffic
 
                 default:
                 {
-                    if (!walking && !emergency && GivesWayUncontrolled(agent, turn, waiting))
+                    if (!walking && !emergency && (tramFirst ? PedestrianWaiting(turn, waiting) : GivesWayUncontrolled(agent, turn, waiting)))
                     {
                         return WaitReason.GiveWay;
                     }
@@ -1749,7 +1943,9 @@ namespace OpenSkylines.Simulation.Traffic
         {
             float spare = AgentProfile.Car.Footprint;
             bool roomLeft = false;
-            var ring = new List<int> { lane };
+            List<int> ring = m_RingScratch; // kept from call to call (#557)
+            ring.Clear();
+            ring.Add(lane);
             for (int i = 0; i < ring.Count; i++)
             {
                 int at = ring[i];
@@ -1804,7 +2000,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             // In amber and all-red nobody is let go, so only those already in the junction (the conflict check) matter.
-            if (green && (YieldsTo(agent, turn, waiting, other => node.Signals.Allows(stage, other.RequestedTurn, out _)) ||
+            if (green && (YieldsTo(agent, turn, waiting, Precedence.Green, node, stage) ||
                           GreenTrafficComing(node, turn, stage)))
             {
                 return WaitReason.GiveWay;
@@ -1840,14 +2036,48 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Whether a lane is on the major road of a priority junction (neither stop nor yield sign).</summary>
         static bool HasPriority(Intersection node, int lane) => !node.MustStop(lane) && !node.MustYield(lane);
 
-        /// <summary>Whether another waiting agent with a conflicting turn, matching <paramref name="hasPriority"/>, goes first.</summary>
-        bool YieldsTo(TrafficAgent agent, Turn turn, List<int> waiting, Func<TrafficAgent, bool> hasPriority)
+        /// <summary>Who goes before a waiting agent at a junction, for <see cref="YieldsTo"/> (a rule, not a delegate: nothing allocated per agent, #557).</summary>
+        enum Precedence : byte
+        {
+            /// <summary>At signals: those the stage shows a protected green.</summary>
+            ProtectedGreen,
+
+            /// <summary>Turning on red: everyone the stage lets go.</summary>
+            Green,
+
+            /// <summary>At stop and give-way signs: vehicles on the major road.</summary>
+            MajorRoad,
+
+            /// <summary>At roundabouts: vehicles on lanes that do not give way (not an entry with no room, where the ring gives way).</summary>
+            Ring,
+        }
+
+        /// <summary>Whether <paramref name="other"/>, waiting at <paramref name="node"/>, goes first under <paramref name="rule"/>.</summary>
+        bool GoesFirst(Precedence rule, Intersection node, int stage, TrafficAgent other)
+        {
+            switch (rule)
+            {
+                case Precedence.ProtectedGreen:
+                    return node.Signals.Allows(stage, other.RequestedTurn, out bool isProtected) && isProtected;
+                case Precedence.Green:
+                    return node.Signals.Allows(stage, other.RequestedTurn, out _);
+                case Precedence.MajorRoad:
+                    return other.IsVehicle && HasPriority(node, m_Network.Turns[other.RequestedTurn].FromLane);
+                default:
+                    return other.IsVehicle && !(node.RingGivesWay && other.Waiting == WaitReason.NoRoom) &&
+                           !node.MustYield(m_Network.Turns[other.RequestedTurn].FromLane);
+            }
+        }
+
+        /// <summary>Whether another waiting agent with a conflicting turn goes first under <paramref name="rule"/>.</summary>
+        bool YieldsTo(TrafficAgent agent, Turn turn, List<int> waiting, Precedence rule, Intersection node, int stage)
         {
             if (IsEmergencyNow(agent.Id))
             {
                 return false; // an emergency vehicle gives way to none waiting; they give way to it (TrafficSim.Emergency.cs)
             }
 
+            bool tramFirst = TramHasRightOfWay(agent, node); // a tram gives way to other trams only (TrafficSim.TransitPriority.cs)
             foreach (int id in waiting)
             {
                 if (id == agent.Id)
@@ -1856,7 +2086,12 @@ namespace OpenSkylines.Simulation.Traffic
                 }
 
                 TrafficAgent other = m_Agents[id];
-                if (turn.ConflictsWith(other.RequestedTurn) && hasPriority(other))
+                if (tramFirst && other.Mode != TravelMode.Tram)
+                {
+                    continue;
+                }
+
+                if (turn.ConflictsWith(other.RequestedTurn) && GoesFirst(rule, node, stage, other))
                 {
                     return true;
                 }
@@ -2067,7 +2302,8 @@ namespace OpenSkylines.Simulation.Traffic
         void ResolveGridlock()
         {
             Gridlocks.Forget(Tick);
-            var waitsFor = new Dictionary<int, TrafficAgent>();
+            Dictionary<int, TrafficAgent> waitsFor = m_GridWaitsFor; // scratch kept from second to second (#557)
+            waitsFor.Clear();
             foreach (List<int> list in m_Waiting)
             {
                 foreach (int id in list)
@@ -2082,9 +2318,14 @@ namespace OpenSkylines.Simulation.Traffic
 
             if (waitsFor.Count > 0)
             {
-                var lanes = new List<int>(waitsFor.Keys);
+                List<int> lanes = m_GridLanes;
+                lanes.Clear();
+                lanes.AddRange(waitsFor.Keys);
                 lanes.Sort();
-                var visited = new HashSet<int>();
+                HashSet<int> visited = m_GridVisited;
+                visited.Clear();
+                List<int> path = m_GridPath;
+                Dictionary<int, int> onPath = m_GridOnPath;
                 foreach (int startLane in lanes)
                 {
                     if (visited.Contains(startLane))
@@ -2092,8 +2333,8 @@ namespace OpenSkylines.Simulation.Traffic
                         continue;
                     }
 
-                    var path = new List<int>();
-                    var onPath = new Dictionary<int, int>();
+                    path.Clear();
+                    onPath.Clear();
                     int lane = startLane;
                     while (waitsFor.TryGetValue(lane, out TrafficAgent agent) && !visited.Contains(lane))
                     {
@@ -2109,7 +2350,8 @@ namespace OpenSkylines.Simulation.Traffic
                     }
 
                     Stats.GridlocksFound++;
-                    var cycle = new List<TrafficAgent>();
+                    List<TrafficAgent> cycle = m_GridCycle;
+                    cycle.Clear();
                     for (int i = cycleStart; i < path.Count; i++)
                     {
                         cycle.Add(waitsFor[path[i]]);
@@ -2140,7 +2382,7 @@ namespace OpenSkylines.Simulation.Traffic
                 int lane = agent.CurrentStep.Traversable;
                 float distance = CurrentDistance(agent);
                 Route route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, distance, agent.EndLane, agent.EndDistance,
-                    new[] { agent.RequestedTurn }, agent.Profile.LaneFilter, agent.Profile.ClassFor(agent.Mode));
+                    new[] { agent.RequestedTurn }, agent.Profile.LaneFilter, agent.Profile.ClassFor(agent.Mode), agent.Profile.RoadClassCost);
                 if (route == null || route.Steps.Count < 2)
                 {
                     continue;
@@ -2187,7 +2429,7 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 OnLane(agent, out int lane, out float along);
                 route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, along, agent.EndLane, agent.EndDistance, null, agent.Profile.LaneFilter,
-                    agent.Profile.ClassFor(agent.Mode));
+                    agent.Profile.ClassFor(agent.Mode), agent.Profile.RoadClassCost);
             }
 
             Gridlocks.Record(at.x, at.y, at.z, route == null, Tick);

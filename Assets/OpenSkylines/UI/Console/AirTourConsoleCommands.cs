@@ -20,7 +20,7 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "airtour",
-                Usage = "[balloon | airship <x> <z> [<heading>] | remove <number>]",
+                Usage = "[balloon | airship | helicopter <x> <z> [<heading>] | remove <number>]",
                 Help = "Lists the balloon fields and airship masts, builds one with its middle at the point given (its long side facing the heading, degrees from north), or takes one down.",
                 Run = Run,
             });
@@ -57,12 +57,13 @@ namespace OpenSkylines.UI
                     return Translations.T("Taking down launch site {0}.", number);
                 case "balloon":
                 case "airship":
+                case "helicopter":
                 {
                     if (args.Length < 3 || args.Length > 4
                         || !float.TryParse(args[1], NumberStyles.Float, CultureInfo.InvariantCulture, out float x)
                         || !float.TryParse(args[2], NumberStyles.Float, CultureInfo.InvariantCulture, out float z))
                     {
-                        return Translations.T("Use: airtour balloon|airship <x> <z> [<heading>].");
+                        return Translations.T("Use: airtour balloon|airship|helicopter <x> <z> [<heading>].");
                     }
 
                     float heading = 0f;
@@ -71,7 +72,12 @@ namespace OpenSkylines.UI
                         return Translations.T("'{0}' is not a number.", args[3]);
                     }
 
-                    AirTourType type = AirTourCatalog.Type(word == "balloon" ? AirTourCatalog.BalloonField : AirTourCatalog.AirshipMast);
+                    AirTourType type = AirTourCatalog.Type(word == "balloon" ? AirTourCatalog.BalloonField : word == "helicopter" ? AirTourCatalog.HelicopterTours : AirTourCatalog.AirshipMast);
+                    if (type == null)
+                    {
+                        return Translations.T("There is no launch site of that kind in the transport types.");
+                    }
+
                     var at = new float3(x, 0f, z);
                     float radians = math.radians(heading);
                     string check = AirTourEditor.Check(Em, type, at, radians, GameSession.IsScenarioEditor);

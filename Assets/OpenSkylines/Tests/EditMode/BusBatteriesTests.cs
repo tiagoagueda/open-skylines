@@ -110,6 +110,28 @@ namespace OpenSkylines.Tests.EditMode
             Assert.That(events[0].Kind, Is.EqualTo(FleetEventKind.Charged));
         }
 
+        /// <summary>A line closing while one of its buses charges: the bus stays on charge (not idle with a flat battery for the next line) and goes idle once charged (#542).</summary>
+        [Test]
+        public void ABusChargingWhenItsLineClosesStaysOnChargeUntilCharged()
+        {
+            TransitFleet fleet = LineOfMidis(out _);
+            long cap = BusBatteries.CapacityWh(Type(Midi));
+            fleet.StepBatteries(0, Depot, null);
+            fleet.AddMetres(1, cap * 1000 / BusBatteries.WhPerKm(Type(Midi)) * 85 / 100);
+            fleet.StepBatteries(60_000, Depot, null);
+            Assert.That(fleet.Find(1).State, Is.EqualTo(FleetVehicleState.Charging));
+
+            // The line closes, and another one of midis opens at once.
+            Dictionary<int, List<int>> service = fleet.Reconcile(new[] { new FleetDemand(2, Midi, Municipal, 3) }, 0, null);
+            Assert.That(fleet.Find(1).Line, Is.EqualTo(0), "off the closed line");
+            Assert.That(fleet.Find(1).State, Is.EqualTo(FleetVehicleState.Charging), "still on charge");
+            Assert.That(service[2], Has.No.Member(1), "not sent out with a low battery");
+
+            var events = new List<FleetEvent>();
+            fleet.StepBatteries(60_000 + 3_600_000, Depot, events);
+            Assert.That(fleet.Find(1).State, Is.EqualTo(FleetVehicleState.Idle), "charged: idle, free for a line");
+        }
+
         [Test]
         public void ADepotWithoutPowerChargesNothing()
         {

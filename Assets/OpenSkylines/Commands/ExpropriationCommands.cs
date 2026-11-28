@@ -36,14 +36,17 @@ namespace OpenSkylines.Commands
     /// approved copy names the building's persistent id, so a building put up
     /// there meanwhile is not taken instead.
     /// </summary>
-    public sealed class ExpropriateBuildingCommand : ISimCommand, IProposalPayload, IMultiGovernedCommand
+    public sealed class ExpropriateBuildingCommand : ISimCommand, IProposalPayload, IMultiGovernedCommand, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly float2 Point;
         public readonly bool Demolish;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Politics approved it (the copy carried out once enacted): no vote again.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>The building's persistent id the approval was for; 0 for whatever stands at <see cref="Point"/>.</summary>
         public readonly ulong BuildingId;
@@ -141,7 +144,7 @@ namespace OpenSkylines.Commands
                 }
 
                 var at = new MapPoint((int)math.round(b.Footprint.Centre.x), (int)math.round(b.Footprint.Centre.y));
-                ProposalRequest request = Expropriation.Request(PoliticsSession.PlayerSponsor, b.Homes, ExpropriationOps.HouseholdsIn(entityManager, building),
+                ProposalRequest request = Expropriation.Request(CommandSponsor.Of(this), b.Homes, ExpropriationOps.HouseholdsIn(entityManager, building),
                     b.Jobs, compensation, at, Demolish, AsApproved(id));
                 if (!PoliticsSession.Gate(request, out _))
                 {
@@ -326,7 +329,7 @@ namespace OpenSkylines.Commands
                 }
 
                 var at = new MapPoint((int)math.round(b.Footprint.Centre.x), (int)math.round(b.Footprint.Centre.y));
-                ProposalRequest request = HeritageDemolition.Request(PoliticsSession.PlayerSponsor, b.BuiltYear, HouseholdsIn(em, building), cost, at, command.AsApproved(id));
+                ProposalRequest request = HeritageDemolition.Request(CommandSponsor.Of(command), b.BuiltYear, HouseholdsIn(em, building), cost, at, command.AsApproved(id));
                 if (!PoliticsSession.Gate(request, out _))
                 {
                     proposed = true;

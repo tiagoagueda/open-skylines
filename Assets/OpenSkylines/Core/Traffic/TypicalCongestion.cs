@@ -33,6 +33,16 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Whether a fold is due at <paramref name="tick"/> (a live measure is due then too).</summary>
         public static bool IsDue(ulong tick) => tick % (ulong)FoldTicks == 0;
 
+        /// <summary>Folds in a day of the movement clock (24 hours at 5 minutes).</summary>
+        public const int FoldsADay = 24 * 60 / 5;
+
+        /// <summary>
+        /// Whether the day's copy of the expected congestion is due at <paramref name="tick"/>
+        /// (once a day of the movement clock, after that tick's fold; issue #550): commute times
+        /// route on the copy, so their cache lasts a day instead of emptying at every fold.
+        /// </summary>
+        public static bool IsDailyDue(ulong tick) => tick % ((ulong)FoldTicks * FoldsADay) == 0;
+
         /// <summary>
         /// Moves each lane of <paramref name="typical"/> that had vehicles in the
         /// live measure just ended towards the live share, by

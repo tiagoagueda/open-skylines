@@ -280,7 +280,7 @@ namespace OpenSkylines.Simulation.Roads
             section ??= DefaultCrossSection();
             // A railway climbs only as steeply as its kind allows (1.25 % for mixed main lines, 3.5 % high speed).
             plan.MaxGrade = RailSections.RailOf(section) is Core.Rail.RailCrossSection rail
-                ? Core.Rail.RailRules.Current.Kind(rail.Kind).MaxGrade
+                ? Core.Rail.RailRules.Current.MaxGradeOf(rail) // a rack system its own (#427: Locher 48 %)
                 : RoadEngineering.MaxGrade(section.Class);
             if (section.Validate().Count > 0)
             {
@@ -515,6 +515,18 @@ namespace OpenSkylines.Simulation.Roads
             {
                 float least = ViaductRamps.LeastLength(plan.EndHeight - plan.StartHeight, plan.MaxGrade);
                 plan.LeastLength = least > flatLength + 0.5f ? least : 0f;
+            }
+
+            // Airport cones and protected views (issue #573): what the road raises off the ground keeps under them.
+            if (plan.Valid)
+            {
+                CheckHeightLimits(map, plan, section.HalfWidth);
+            }
+
+            // Under a landmark bridge's deck (issue #571): its towers and piers, and the room under its underside.
+            if (plan.Valid)
+            {
+                CheckUnderLandmarks(em, plan, section.HalfWidth, RoadEngineering.MinClearance(section.Class));
             }
 
             return plan;
@@ -1265,6 +1277,7 @@ namespace OpenSkylines.Simulation.Roads
             SharedStructure share = carried ? em.GetComponentData<SharedStructure>(segment) : default;
             bool filtered = em.HasComponent<RoadModalFilter>(segment);
             RoadModalFilter filter = filtered ? em.GetComponentData<RoadModalFilter>(segment) : default;
+            string name = StreetNameEditor.Get(em, segment); // #566: both pieces keep the street's name
 
             Entity node = CreateNode(em, left.D);
             RemoveSegment(em, segment, touched, removeOrphanNodes: false);
@@ -1277,6 +1290,7 @@ namespace OpenSkylines.Simulation.Roads
             }
 
             CarrySharedStructure(em, segment, carried, share, leftSegment, rightSegment);   // #34
+            StreetNameEditor.Carry(em, name, leftSegment, rightSegment);
             if (filtered)
             {
                 ModalFilterEditor.CarryOverSplit(em, filter, leftSegment, rightSegment); // #168: each end's filter stays at its end

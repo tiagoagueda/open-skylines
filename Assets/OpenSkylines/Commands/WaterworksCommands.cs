@@ -67,9 +67,9 @@ namespace OpenSkylines.Commands
         public readonly WallKind Kind;
         public readonly RetainingType? Type;
         public readonly float2[] Line;
-        public readonly float Top, Foot, BandM;
+        [Net.AllowNonFinite] public readonly float Top, Foot, BandM;
         public readonly bool HighSideLeft;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public int Built { get; private set; }
         public long CostCents { get; private set; }
@@ -159,7 +159,7 @@ namespace OpenSkylines.Commands
         public readonly float WidthM;
         public readonly int Gate;
         public readonly bool? Close;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public int GateIndex { get; private set; } = -1;
         public long CostCents { get; private set; }
@@ -220,7 +220,7 @@ namespace OpenSkylines.Commands
     public sealed class RepairWallCommand : ISimCommand, IWorldGovernedCommand
     {
         public readonly int WallId;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
         public long CostCents { get; private set; }
         public string Reason { get; private set; }
 
@@ -267,7 +267,7 @@ namespace OpenSkylines.Commands
         public readonly float[] Widths, Depths;
         public readonly CanalBank Bank;
         public readonly CanalUse Use;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public int Built { get; private set; }
         public long CostCents { get; private set; }
@@ -351,8 +351,11 @@ namespace OpenSkylines.Commands
     /// <see cref="RiseM"/> and gone after <see cref="Hours"/>. A scenario's
     /// or the console's event, not a player's action.
     /// </summary>
-    public sealed class StartHighWaterCommand : ISimCommand
+    public sealed class StartHighWaterCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Range("RiseM", RiseM, 0f, 20f), CommandLimits.Range("Hours", Hours, 1f, 24f * 14f), CommandLimits.Range("RadiusM", RadiusM, 50f, 8000f));
+
         public readonly HighWaterKind Kind;
         public readonly float2 At;
         public readonly float RiseM, Hours, RadiusM;

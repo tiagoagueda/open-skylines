@@ -10,6 +10,37 @@ using Unity.Entities;
 
 namespace OpenSkylines.Commands
 {
+    /// <summary>
+    /// Who a player's command is proposed by, when it goes to politics (issue
+    /// #546): the issuer's own party (<see cref="GovernanceState.PartyOf"/>,
+    /// the one they changed to), else the player's party. The rules and the
+    /// game's AI propose as the player's party, as before; with no politics
+    /// running, <see cref="PoliticsSession.PlayerSponsor"/>.
+    /// </summary>
+    public static class CommandSponsor
+    {
+        /// <summary>The party <paramref name="issuer"/> acts for in <paramref name="w"/>.</summary>
+        public static int PartyOf(PoliticsWorld w, int issuer)
+        {
+            if (w == null)
+            {
+                return PoliticsSession.PlayerSponsor;
+            }
+
+            if (!GovernanceActors.IsHuman(issuer))
+            {
+                return w.PlayerPartyId;
+            }
+
+            int changed = GovernanceSession.Current?.PartyOf(issuer) ?? -1;
+            return changed >= 0 && changed < w.Parties.Count ? changed : w.PlayerPartyId;
+        }
+
+        /// <summary>The sponsor of a command's proposal: its issuer's party (a command that carries none: the player's party).</summary>
+        public static int Of(ISimCommand command) =>
+            command is IIssuedCommand issued ? PartyOf(PoliticsSession.Current, issued.Issuer) : PoliticsSession.PlayerSponsor;
+    }
+
     /// <summary>Puts player decisions through politics before they apply.</summary>
     public static class PoliticalGate
     {
@@ -34,7 +65,7 @@ namespace OpenSkylines.Commands
                 Kind = Decisions.TaxRate,
                 Title = raise ? "Raise {0} to {1} %" : "Cut {0} to {1} %",
                 TitleArgs = new object[] { tax.Name ?? command.TaxId, rate },
-                SponsorParty = w.PlayerPartyId,
+                SponsorParty = CommandSponsor.Of(command),
                 Stance = new Ideology(raise ? -50 : 50, 0, 0, 0),
                 CityImpactBp = city,
                 Effect = new ProposalEffect { Kind = Decisions.TaxRate, Target = command.TaxId, Value = command.RateBp },
@@ -45,25 +76,25 @@ namespace OpenSkylines.Commands
 
         /// <summary>True when the loan may be taken now; otherwise it is on its way as a proposal (kind <c>loan</c>, by the amount's tier).</summary>
         public static bool Loan(TakeLoanCommand command) =>
-            PoliticsSession.Gate(PlayerRequests.Loan(PoliticsSession.PlayerSponsor, command.AmountCents, command.Years, command.AsApproved()), out _);
+            PoliticsSession.Gate(PlayerRequests.Loan(CommandSponsor.Of(command), command.AmountCents, command.Years, command.AsApproved()), out _);
 
         /// <summary>True when the fee may be set now; otherwise it is on its way as a proposal (kind <c>fees</c>).</summary>
         public static bool Fee(SetFeeCommand command, string feeName, long nowCents) =>
-            PoliticsSession.Gate(PlayerRequests.Fee(PoliticsSession.PlayerSponsor, command.FeeId, feeName, nowCents, command.AmountCents, command.AsApproved()), out _);
+            PoliticsSession.Gate(PlayerRequests.Fee(CommandSponsor.Of(command), command.FeeId, feeName, nowCents, command.AmountCents, command.AsApproved()), out _);
 
         /// <summary>True when the budget shares may be set now; otherwise they are on their way as a proposal (kind <c>budget</c>).</summary>
         public static bool BudgetShares(SetBudgetSharesCommand command, System.Collections.Generic.IReadOnlyList<int> nowShares) =>
-            PoliticsSession.Gate(PlayerRequests.BudgetShares(PoliticsSession.PlayerSponsor, nowShares, command.SharesBp, command.AsApproved()), out _);
+            PoliticsSession.Gate(PlayerRequests.BudgetShares(CommandSponsor.Of(command), nowShares, command.SharesBp, command.AsApproved()), out _);
 
         /// <summary>True when the fares may be set now; otherwise they are on their way as a proposal (kind <c>fees</c>).</summary>
         public static bool TransitFares(SetTransitFaresCommand command, long nowSingleCents, long singleCents, long passCents) =>
-            PoliticsSession.Gate(PlayerRequests.TransitFares(PoliticsSession.PlayerSponsor, nowSingleCents, singleCents, passCents, command.AsApproved()), out _);
+            PoliticsSession.Gate(PlayerRequests.TransitFares(CommandSponsor.Of(command), nowSingleCents, singleCents, passCents, command.AsApproved()), out _);
 
         /// <summary>True when the line may open now; otherwise it is on its way as a proposal (kind <c>transit_line</c>).</summary>
         public static bool TransitLine(AddBusLineCommand command)
         {
             var depot = new Core.Economy.MapPoint((int)Math.Round(command.Depot.x), (int)Math.Round(command.Depot.z));
-            return PoliticsSession.Gate(PlayerRequests.TransitLine(PoliticsSession.PlayerSponsor, command.Stops.Length, depot, command.AsApproved()), out _);
+            return PoliticsSession.Gate(PlayerRequests.TransitLine(CommandSponsor.Of(command), command.Stops.Length, depot, command.AsApproved()), out _);
         }
 
         /// <summary>
@@ -73,7 +104,7 @@ namespace OpenSkylines.Commands
         /// null for putting cells back as they were (undo).
         /// </summary>
         public static bool LandUsePlanChange(Core.Terrain.TerrainMap map, Core.Terrain.Layers.LandUse? use,
-            System.Collections.Generic.IReadOnlyList<Core.Zoning.PlanCell> cells, object approved)
+            System.Collections.Generic.IReadOnlyList<Core.Zoning.PlanCell> cells, object approved, int? sponsor = null)
         {
             Core.Terrain.Layers.CategoryLayer plan = map.LandUsePlan;
             Unity.Mathematics.float2 lo = float.MaxValue, hi = float.MinValue;
@@ -138,14 +169,30 @@ namespace OpenSkylines.Commands
 
             var location = new Core.Economy.MapPoint((int)Math.Round(centre.x), (int)Math.Round(centre.y));
             string english = use.HasValue ? Core.Terrain.Layers.LandUsePlan.Label(use.Value) : null;
-            return PoliticsSession.Gate(PlayerRequests.LandUsePlanChange(PoliticsSession.PlayerSponsor, english, hectares, location, radius,
+            return PoliticsSession.Gate(PlayerRequests.LandUsePlanChange(sponsor ?? PoliticsSession.PlayerSponsor, english, hectares, location, radius,
                 stance, city, local, contested, approved), out _);
         }
     }
 
-    /// <summary>A player action in politics. Does nothing when no politics runs (no ruleset).</summary>
-    public abstract class PoliticsCommand : ISimCommand
+    /// <summary>
+    /// A player action in politics. Does nothing when no politics runs (no
+    /// ruleset). It acts for the issuer's party (issue #546): the player's
+    /// party, unless the issuer changed party (<see cref="GovernanceState.PartyOf"/>);
+    /// what only the player's party does (its vote, petitions, promises,
+    /// campaign, the mayor's decisions) is refused to a player who left it.
+    /// A refusal is shown on the issuer's machine only.
+    /// </summary>
+    public abstract class PoliticsCommand : ISimCommand, IIssuedCommand
     {
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
+        /// <summary>The party the issuer acts for: the one they changed to, else the player's party (the rules and the game's AI act for it too).</summary>
+        public int PartyIn(PoliticsWorld w) => CommandSponsor.PartyOf(w, Issuer);
+
+        /// <summary>Null when the issuer speaks for the player's party; otherwise why not.</summary>
+        protected string ForPlayersParty(PoliticsWorld w) =>
+            PartyIn(w) == w.PlayerPartyId ? null : Translations.Mark("You no longer speak for the party you left");
+
         public void Apply(EntityManager em, ulong tick)
         {
             PoliticsWorld w = PoliticsSession.Current;
@@ -155,7 +202,7 @@ namespace OpenSkylines.Commands
             }
 
             string refusal = Act(w);
-            if (refusal != null)
+            if (refusal != null && Issuer == GovernanceSession.LocalPlayer)
             {
                 using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
                 long now = q.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
@@ -179,7 +226,7 @@ namespace OpenSkylines.Commands
             Vote = vote;
         }
 
-        protected override string Act(PoliticsWorld w) => w.SetPlayerVote(ProposalId, Vote) ? null : Translations.Mark("That vote is over");
+        protected override string Act(PoliticsWorld w) => ForPlayersParty(w) ?? (w.SetPlayerVote(ProposalId, Vote) ? null : Translations.Mark("That vote is over"));
     }
 
     /// <summary>The mayor puts a proposal to a local referendum.</summary>
@@ -189,7 +236,7 @@ namespace OpenSkylines.Commands
 
         public CallReferendumCommand(int proposalId) => ProposalId = proposalId;
 
-        protected override string Act(PoliticsWorld w) => w.CallReferendum(ProposalId) ? null : Translations.Mark("A referendum cannot be called on this");
+        protected override string Act(PoliticsWorld w) => ForPlayersParty(w) ?? (w.CallReferendum(ProposalId) ? null : Translations.Mark("A referendum cannot be called on this"));
     }
 
     /// <summary>The player's party starts a petition against a proposal.</summary>
@@ -199,7 +246,7 @@ namespace OpenSkylines.Commands
 
         public StartPetitionCommand(int proposalId) => ProposalId = proposalId;
 
-        protected override string Act(PoliticsWorld w) => w.StartPetition(ProposalId) ? null : Translations.Mark("A petition is already running, or it is too late");
+        protected override string Act(PoliticsWorld w) => ForPlayersParty(w) ?? (w.StartPetition(ProposalId) ? null : Translations.Mark("A petition is already running, or it is too late"));
     }
 
     /// <summary>The player takes back a proposal of theirs.</summary>
@@ -209,7 +256,7 @@ namespace OpenSkylines.Commands
 
         public WithdrawProposalCommand(int proposalId) => ProposalId = proposalId;
 
-        protected override string Act(PoliticsWorld w) => w.Withdraw(ProposalId, w.PlayerPartyId) ? null : Translations.Mark("Only its sponsor can withdraw it, before it is decided");
+        protected override string Act(PoliticsWorld w) => w.Withdraw(ProposalId, PartyIn(w)) ? null : Translations.Mark("Only its sponsor can withdraw it, before it is decided");
     }
 
     /// <summary>The player, as mayor, decides a proposal that is the mayor's to decide.</summary>
@@ -224,7 +271,7 @@ namespace OpenSkylines.Commands
             Approve = approve;
         }
 
-        protected override string Act(PoliticsWorld w) => w.DecideAsMayor(ProposalId, Approve) ? null : Translations.Mark("Only the mayor decides this");
+        protected override string Act(PoliticsWorld w) => ForPlayersParty(w) ?? (w.DecideAsMayor(ProposalId, Approve) ? null : Translations.Mark("Only the mayor decides this"));
     }
 
     /// <summary>
@@ -270,7 +317,12 @@ namespace OpenSkylines.Commands
 
         public ProposeCoalitionCommand(int partyId) => PartyId = partyId;
 
-        protected override string Act(PoliticsWorld w) => w.ProposeCoalition(PartyId, out string reason) ? null : reason;
+        protected override string Act(PoliticsWorld w)
+        {
+            string notOurs = ForPlayersParty(w);
+            if (notOurs != null) return notOurs;
+            return w.ProposeCoalition(PartyId, out string reason) ? null : reason;
+        }
     }
 
     /// <summary>The player, as mayor, ends the coalition with a party.</summary>
@@ -280,7 +332,7 @@ namespace OpenSkylines.Commands
 
         public EndCoalitionCommand(int partyId) => PartyId = partyId;
 
-        protected override string Act(PoliticsWorld w) => w.EndCoalition(PartyId) ? null : Translations.Mark("That party is not in the government");
+        protected override string Act(PoliticsWorld w) => ForPlayersParty(w) ?? (w.EndCoalition(PartyId) ? null : Translations.Mark("That party is not in the government"));
     }
 
     /// <summary>The player's campaign makes a promise from the list.</summary>
@@ -299,6 +351,8 @@ namespace OpenSkylines.Commands
 
         protected override string Act(PoliticsWorld w)
         {
+            string notOurs = ForPlayersParty(w);
+            if (notOurs != null) return notOurs;
             var wanted = new PromiseSpec { Kind = Kind, Target = Target, Topic = Topic };
             PromiseSpec[] options = w.PromiseOptions().Where(o => o.Equals(wanted)).ToArray();
             if (options.Length == 0)
@@ -317,13 +371,13 @@ namespace OpenSkylines.Commands
 
         public SetCampaignSpendingCommand(long cents) => Cents = cents;
 
-        protected override string Act(PoliticsWorld w) => w.SetCampaignSpending(Cents) ? null : Translations.Mark("The party does not have that much");
+        protected override string Act(PoliticsWorld w) => ForPlayersParty(w) ?? (w.SetCampaignSpending(Cents) ? null : Translations.Mark("The party does not have that much"));
     }
 
-    /// <summary>The player's party, in opposition, tables a motion of no confidence in the mayor.</summary>
+    /// <summary>The issuer's party (the player's, or the one they changed to), in opposition, tables a motion of no confidence in the mayor.</summary>
     public sealed class NoConfidenceCommand : PoliticsCommand
     {
         protected override string Act(PoliticsWorld w) =>
-            w.TableNoConfidence(w.PlayerPartyId) != null ? null : Translations.Mark("A motion cannot be tabled now");
+            w.TableNoConfidence(PartyIn(w)) != null ? null : Translations.Mark("A motion cannot be tabled now");
     }
 }

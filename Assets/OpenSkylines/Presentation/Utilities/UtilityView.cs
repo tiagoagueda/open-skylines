@@ -120,9 +120,11 @@ namespace OpenSkylines.Presentation.Utilities
             EntityManager em = world.EntityManager;
             uint version = UtilityEditor.GetNetworks(em).Version;
             var key = (UtilityStatus.Revision, version, RoadNetworkEditor.GetVersion(em), Overlay, AssetCatalog.Generation);
-            if (key != m_Built || (m_WaitingForModels && AssetModels.Version != m_BuiltModels))
+            int downed = DownedStamp();
+            if (key != m_Built || downed != m_BuiltDowned || (m_WaitingForModels && AssetModels.Version != m_BuiltModels))
             {
                 m_Built = key;
+                m_BuiltDowned = downed;
                 m_BuiltModels = AssetModels.Version;
                 Rebuild(em);
             }
@@ -324,6 +326,14 @@ namespace OpenSkylines.Presentation.Utilities
                     float3 a = em.GetComponentData<UtilityPoint>(lines[i].A).Position;
                     float3 b = em.GetComponentData<UtilityPoint>(lines[i].B).Position;
                     UtilityStatus.Lines.TryGetValue(entities[i], out LineStatus st);
+                    // A line a storm brought down (#580): its poles lying across the line, the wire on the ground, until it is mended.
+                    if (type.Overhead && em.HasComponent<Core.Saving.PersistentId>(entities[i])
+                        && OpenSkylines.Simulation.Disasters.StormSession.IsLineDown(em.GetComponentData<Core.Saving.PersistentId>(entities[i]).Value))
+                    {
+                        AddDownedLine(a, b, i);
+                        continue;
+                    }
+
                     if (type.Overhead)
                     {
                         float h = OverheadHeight(type.Rating);
@@ -402,7 +412,66 @@ namespace OpenSkylines.Presentation.Utilities
                 }
             }
 
+            // Irrigation canals in the groundwater map mode (issue #583): wider where more seeps back into the ground, dim when dry.
+            if (Overlay == UtilityOverlay.Groundwater) AddIrrigationRecharge();
+
             m_Builder.ToMesh(m_Mesh);
+        }
+
+        /// <summary>Each irrigation canal as a ribbon over the ground, its width by the water it gives back to the table a kilometre (<see cref="OpenSkylines.Core.Farming.Irrigation.Recharge"/>).</summary>
+        void AddIrrigationRecharge()
+        {
+            if (!MapSession.HasMap) return;
+            foreach (OpenSkylines.Core.Farming.IrrigationScheme s in OpenSkylines.Simulation.Zoning.IrrigationSession.Current.Schemes)
+            {
+                if (s.Xs == null || s.Xs.Length < 2) continue;
+                double total = 0;
+                foreach ((float x, float z, double m3s) part in OpenSkylines.Core.Farming.Irrigation.Recharge(s)) total += part.m3s;
+                double km = math.max(0.001, s.LengthM / 1000.0);
+                float litresPerKm = (float)(total * 1000.0 / km);
+                float halfWidth = 1.5f + math.min(6f, litresPerKm / 20f);
+                int bucket = total > 0 ? Good : Dim;
+                for (int k = 1; k < s.Xs.Length; k++)
+                {
+                    var a = new float3(s.Xs[k - 1], MapSession.GroundHeight(s.Xs[k - 1], s.Zs[k - 1]), s.Zs[k - 1]);
+                    var b = new float3(s.Xs[k], MapSession.GroundHeight(s.Xs[k], s.Zs[k]), s.Zs[k]);
+                    m_Builder.AddRibbon(bucket, a, b, halfWidth, 0.6f);
+                }
+            }
+        }
+
+        int m_BuiltDowned;
+
+        /// <summary>A stamp of the lines storms have down now (#580), so the view is drawn again as they come down and are mended.</summary>
+        static int DownedStamp()
+        {
+            var lines = OpenSkylines.Simulation.Disasters.StormSession.Lines;
+            if (lines == null || lines.Count == 0) return 0;
+            int stamp = 17;
+            foreach (Core.Disasters.DownedLine d in lines.Down) stamp = stamp * 31 + d.Line.GetHashCode();
+            return stamp;
+        }
+
+        /// <summary>How far apart a downed line's fallen poles lie, metres.</summary>
+        const float DownedPoleSpacing = 45f;
+
+        /// <summary>A downed line: the conductor lying along the ground, and its poles fallen beside it at a slant, each a little differently.</summary>
+        void AddDownedLine(float3 a, float3 b, int index)
+        {
+            m_Builder.AddRibbon(Wire, a, b, 0.12f, 0.05f);
+            float length = math.distance(a.xz, b.xz);
+            if (length < 1f) return;
+            float yaw = math.atan2(b.x - a.x, b.z - a.z);
+            int count = math.max(1, (int)math.round(length / DownedPoleSpacing));
+            for (int k = 0; k <= count; k++)
+            {
+                float3 at = math.lerp(a, b, k / (float)count);
+                // Fallen across the line, one way or the other, at a slant.
+                float lean = (((index * 7 + k * 13) % 5) - 2) * 0.35f;
+                float fall = yaw + math.PI * 0.5f + lean;
+                float3 middle = at + new float3(math.sin(fall), 0f, math.cos(fall)) * 4f;
+                m_Builder.AddBox(Pole, middle, fall, new float3(0.3f, 0.3f, 8f));
+            }
         }
 
         static CategoryLayer s_GroundwaterNatural;

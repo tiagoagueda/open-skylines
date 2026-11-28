@@ -56,7 +56,7 @@ namespace OpenSkylines.Simulation.Roads
             BridgeUpkeepSession.Reset();
             long lastDay = r.In.ReadInt64();
             long paid = r.In.ReadInt64();
-            int count = r.In.ReadInt32();
+            int count = r.ReadCount(8 + 8 + 8 + 4 + 1 + 1, what: "the bridges");
             var cells = new Dictionary<Entity, BridgeCell>(count);
             for (int i = 0; i < count; i++)
             {

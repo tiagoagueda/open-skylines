@@ -23,7 +23,7 @@ namespace OpenSkylines.Commands
     public sealed class DeclareBankruptcyCommand : ISimCommand, IProposalPayload
     {
         /// <summary>Politics declared it (false: the player accepted it).</summary>
-        public readonly bool ByPolitics;
+        [Net.RulesOnly] public readonly bool ByPolitics;
 
         /// <summary>Why it was refused, translated, or null when done.</summary>
         public string Error { get; private set; }

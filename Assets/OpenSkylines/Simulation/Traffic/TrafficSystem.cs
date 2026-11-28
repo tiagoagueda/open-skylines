@@ -197,6 +197,8 @@ namespace OpenSkylines.Simulation.Traffic
             if (Sim != null)
             {
                 Sim.SignalPreemptionEnabled = TrafficPriorityRules.Current.EmergencyPreemption; // issue #157
+                Sim.TransitSignalPriorityEnabled = TrafficPriorityRules.Current.TransitSignalPriority; // #430
+                Sim.TramPriorityEnabled = TrafficPriorityRules.Current.TramPriority;
             }
 
             Sim?.Step(Tick);
@@ -309,23 +311,33 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>
         /// Puts the snow and ice on each road (<see cref="RoadSnowSession"/>) on its
         /// lanes, whenever it changed or the network was rebuilt: road users slow
-        /// down on snowy lanes, more than the city-wide weather factor.
+        /// down on snowy lanes, more than the city-wide weather factor. Volcanic
+        /// ash lying on a road (issue #580, <see cref="Disasters.VolcanoSession.AshSpeedLossPermilleOf"/>)
+        /// slows it the same way: the larger of the two counts.
         /// </summary>
         void ApplyRoadSnow()
         {
-            if (Sim == null || m_LaneSegment == null || (Sim == m_SnowedSim && RoadSnowSession.Revision == m_SnowRevision))
+            // After a load the ash on the roads is worked out again by the eruptions' step, which runs after
+            // this one: have it now, or the first tick after a snapshot runs ash-free (SnapshotDeterminismTests).
+            Disasters.VolcanoSession.RefreshAshRoads(EntityManager);
+            if (Sim == null || m_LaneSegment == null
+                || (Sim == m_SnowedSim && RoadSnowSession.Revision == m_SnowRevision && Disasters.VolcanoSession.AshRoadsRevision == m_AshRevision))
             {
                 return;
             }
 
             m_SnowedSim = Sim;
             m_SnowRevision = RoadSnowSession.Revision;
+            m_AshRevision = Disasters.VolcanoSession.AshRoadsRevision;
             TrafficNetwork network = Sim.Network;
             for (int lane = 0; lane < m_LaneSegment.Length && lane < network.Lanes.Count; lane++)
             {
-                network.SetSnowLoss(lane, RoadSnowSession.SpeedLossPermilleOf(m_LaneSegment[lane]));
+                Entity segment = m_LaneSegment[lane];
+                network.SetSnowLoss(lane, System.Math.Max(RoadSnowSession.SpeedLossPermilleOf(segment), Disasters.VolcanoSession.AshSpeedLossPermilleOf(segment)));
             }
         }
+
+        uint m_AshRevision;
 
         /// <summary>
         /// Puts the wear of each road (<see cref="RoadWearSession"/>) on its lanes,
@@ -492,7 +504,17 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             TrafficNetwork network = BuildNetwork(LaneNetworkSystem.Get(EntityManager), rules);
-            Sim = Sim == null ? new TrafficSim(network) : TrafficSim.Rebuild(Sim, network);
+            if (Sim == null)
+            {
+                Sim = new TrafficSim(network);
+                return;
+            }
+
+            Sim = TrafficSim.Rebuild(Sim, network);
+
+            // After a road edit the freight carrier follows its vehicles onto the new traffic now, not at the next
+            // hour: vans and lorries arriving meanwhile stand at the kerb, use their bays and keep delivery windows (#540).
+            Freight?.FollowTraffic();
         }
 
         /// <summary>The traffic network of a lane network under the ruleset's priority rules; notes each lane's road segment.</summary>

@@ -622,13 +622,13 @@ namespace OpenSkylines.Simulation.Utilities
                     BuiltCents = r.In.ReadInt64(),
                 };
 
-                var corners = new float2[r.In.ReadInt32()];
+                var corners = new float2[r.ReadCount(8, 65536, "a solar site's corners")];
                 for (int c = 0; c < corners.Length; c++)
                 {
                     corners[c] = r.ReadFloat2();
                 }
 
-                var rows = new SolarPanelRow[r.In.ReadInt32()];
+                var rows = new SolarPanelRow[r.ReadCount(16, what: "a solar site's rows")];
                 for (int k = 0; k < rows.Length; k++)
                 {
                     rows[k] = new SolarPanelRow { X0 = r.In.ReadSingle(), X1 = r.In.ReadSingle(), Z = r.In.ReadSingle(), Panels = r.In.ReadInt32() };

@@ -19,6 +19,9 @@ namespace OpenSkylines.Core.Air
 
         /// <summary>District heating plants and homes' own heating.</summary>
         Heating,
+
+        /// <summary>Wildfires' smoke (issue #580, <c>WildfireSmoke</c>).</summary>
+        Fire,
     }
 
     /// <summary>One emitter this hour: where, how much (grams of fine particles an hour) and what kind.</summary>

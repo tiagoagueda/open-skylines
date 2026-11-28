@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using NUnit.Framework;
 using OpenSkylines.Core.Farming;
 using OpenSkylines.Core.Sky;
@@ -163,6 +164,25 @@ namespace OpenSkylines.Tests
             int none = Run(0), half = Run(500), full = Run(1000);
             Assert.That(full, Is.GreaterThan(half));
             Assert.That(half, Is.GreaterThan(none));
+        }
+
+        [Test]
+        public void SeepageAndReturnFlowGoBackToTheGroundAlongTheCanal()
+        {
+            // Issue #583: of what the source gave, the canals' seepage and the fields' percolation.
+            var s = new IrrigationScheme { Xs = new[] { 0f, 300f, 300f }, Zs = new[] { 0f, 0f, 100f } };
+            Assert.That(Irrigation.Recharge(s), Is.Empty, "nothing given, nothing back");
+
+            s.SuppliedM3PerDay = 86_400;   // 1 m³/s
+            var back = Irrigation.Recharge(s);
+            Assert.That(back.Count, Is.EqualTo(2), "a share at each stretch");
+            double total = back.Sum(b => b.m3s);
+            double lost = 1 - Irrigation.EfficiencyPermille / 1000d;
+            Assert.That(total, Is.EqualTo(lost * Irrigation.SeepagePermilleOfLoss / 1000d + (1 - lost) * Irrigation.PercolationPermille / 1000d).Within(1e-9));
+            Assert.That(total, Is.LessThan(1), "most of the water is used up");
+            Assert.That(back[0].m3s, Is.EqualTo(back[1].m3s * 3).Within(1e-9), "by each stretch's length");
+            Assert.That(back[0].x, Is.EqualTo(150f));
+            Assert.That(back[1].z, Is.EqualTo(50f));
         }
 
         [Test]

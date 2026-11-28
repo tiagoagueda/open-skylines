@@ -16,8 +16,11 @@ namespace OpenSkylines.Commands
     /// were is kept in <see cref="Before"/>, for the geology tool's undo
     /// (<see cref="RestoreGeologyCommand"/>).
     /// </summary>
-    public sealed class PaintGeologyCommand : ISimCommand
+    public sealed class PaintGeologyCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 1f, MaxRadius);
+
         public const float MaxRadius = GeologyBrush.MaxRadius;
 
         public readonly float2 Centre;
@@ -25,7 +28,7 @@ namespace OpenSkylines.Commands
         public readonly GeologyUnit Unit;
 
         /// <summary>Whether it was made in the scenario editor, captured when the command was made so replays agree.</summary>
-        public readonly bool InScenarioEditor;
+        [Net.RulesOnly] public readonly bool InScenarioEditor;
 
         /// <summary>Geology cells changed; -1 when refused.</summary>
         public int CellsChanged { get; private set; }
@@ -77,7 +80,7 @@ namespace OpenSkylines.Commands
         public readonly GeologyCell[] Cells;
 
         /// <summary>Whether it was made in the scenario editor, captured when the command was made so replays agree.</summary>
-        public readonly bool InScenarioEditor;
+        [Net.RulesOnly] public readonly bool InScenarioEditor;
 
         /// <summary>Geology cells changed; -1 when refused.</summary>
         public int CellsChanged { get; private set; }
@@ -132,15 +135,18 @@ namespace OpenSkylines.Commands
     /// saved the same way, and undone through <see cref="RestoreGeologyCommand"/>
     /// with the same <see cref="Edit"/>. The groundwater follows.
     /// </summary>
-    public sealed class PaintGeologyOverrideCommand : ISimCommand
+    public sealed class PaintGeologyOverrideCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 1f, PaintGeologyCommand.MaxRadius);
+
         public readonly GeologyEdit Edit;
         public readonly float2 Centre;
         public readonly float Radius;
         public readonly byte Code;
 
         /// <summary>Whether it was made in the scenario editor, captured when the command was made so replays agree.</summary>
-        public readonly bool InScenarioEditor;
+        [Net.RulesOnly] public readonly bool InScenarioEditor;
 
         /// <summary>Geology cells changed; -1 when refused.</summary>
         public int CellsChanged { get; private set; }

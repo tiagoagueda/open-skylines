@@ -74,6 +74,14 @@ namespace OpenSkylines.Simulation.Zoning
                 return true;
             }
 
+            // Business units inside placed assets with a [commerce] role (#418), on the plain distance.
+            if (resource == null && Assets.AssetCommerceUnits.TryFindUnit(m_EntityManager, landUse, pollutionClass, minFloorAreaM2, near, out FirmSite inside, out long insideDistance) &&
+                (bestIndex < 0 || insideDistance < best || (insideDistance == best && inside.Id < slots[bestIndex].Id)))
+            {
+                site = inside;
+                return true;
+            }
+
             if (bestIndex < 0) return false;
             site = View(entities[bestIndex], buildings[bestIndex], slots[bestIndex]);
             return true;
@@ -82,7 +90,12 @@ namespace OpenSkylines.Simulation.Zoning
         public bool TryGetSite(int siteId, out FirmSite site)
         {
             site = default;
-            if (!Find(siteId, out Entity e)) return Underground.UndergroundMallEditor.TryGetUnit(m_EntityManager, siteId, out site);
+            if (!Find(siteId, out Entity e))
+            {
+                return Underground.UndergroundMallEditor.TryGetUnit(m_EntityManager, siteId, out site)
+                    || Assets.AssetCommerceUnits.TryGetUnit(m_EntityManager, siteId, out site);
+            }
+
             site = View(e, m_EntityManager.GetComponentData<Building>(e), m_EntityManager.GetComponentData<FirmSiteSlot>(e));
             return true;
         }
@@ -104,7 +117,11 @@ namespace OpenSkylines.Simulation.Zoning
         {
             if (!Find(siteId, out Entity e))
             {
-                Underground.UndergroundMallEditor.SetUnitFirm(m_EntityManager, siteId, firmId);
+                if (!Underground.UndergroundMallEditor.SetUnitFirm(m_EntityManager, siteId, firmId))
+                {
+                    Assets.AssetCommerceUnits.SetUnitFirm(m_EntityManager, siteId, firmId);
+                }
+
                 return;
             }
 

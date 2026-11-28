@@ -184,6 +184,107 @@ namespace OpenSkylines.UI
             }
         }
 
+        /// <summary>The map export's settings to start from: the map's name, as the scenario export's are.</summary>
+        public static MapExport MapDefaults()
+        {
+            ScenarioExport scenario = Defaults();
+            string name = MapSession.Name ?? scenario.Name;
+            string slug = ScenarioPackage.Slug(name);
+            return new MapExport
+            {
+                Name = name,
+                MapId = slug,
+                PackageId = "my." + (slug.Length > 0 ? slug : "map") + ".map",
+            };
+        }
+
+        /// <summary>
+        /// Exports the open map alone (issue #574): a package with the map as
+        /// it is now (<see cref="MapStorage.WriteEdited"/>: terraforming folded
+        /// into its ground, painted layers kept) and a manifest, no scenario and
+        /// no city. Read back and checked before it goes to the content folder,
+        /// then packed into the exports folder. Returns the package folder, or
+        /// null with the reasons.
+        /// </summary>
+        public static string ExportMap(MapExport export, bool replace, List<string> errors)
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated || !MapSession.HasMap)
+            {
+                errors.Add(Translations.T("There is no map to export."));
+                return null;
+            }
+
+            List<string> problems = export.Validate();
+            if (problems.Count > 0)
+            {
+                errors.AddRange(problems);
+                return null;
+            }
+
+            string target = Path.Combine(ModPaths.UserModsFolder, $"{export.PackageId.Trim()}-{export.Version.Trim()}");
+            if (Directory.Exists(target) && !replace)
+            {
+                errors.Add(Translations.T("Version {0} of {1} is already in the content folder.", export.Version.Trim(), export.PackageId.Trim()));
+                return null;
+            }
+
+            if (MapSession.Folder != null && IsInside(MapSession.Folder, target))
+            {
+                errors.Add(Translations.T("The open map belongs to version {0} of this package. Export as a new version to keep both.", export.Version.Trim()));
+                return null;
+            }
+
+            string staging = Path.Combine(ExportsFolder, "." + export.PackageId.Trim() + ".partial");
+            try
+            {
+                if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                Directory.CreateDirectory(staging);
+                string mapFolder = Path.Combine(staging, export.MapPath.Replace('/', Path.DirectorySeparatorChar));
+                MapStorage.WriteEdited(mapFolder, MapSession.Current, export.Name.Trim(), MapSession.Folder);
+                File.WriteAllText(Path.Combine(staging, ModManifest.FileName), export.ManifestToml());
+
+                // Read back as the game will: the manifest, the files, the map's header.
+                using (ModPackage package = ModPackage.Open(staging))
+                {
+                    List<string> check = export.CheckWritten(package.Manifest, package.ListFiles());
+                    if (check.Count == 0 && MapCreation.ReadListing(mapFolder, out string problem) == null)
+                    {
+                        check.Add(problem ?? ScenarioPackage.MapFileOf(export.MapPath));
+                    }
+
+                    if (check.Count > 0)
+                    {
+                        errors.Add(Translations.T("The exported map does not load: {0}", string.Join(" ", check)));
+                        return null;
+                    }
+                }
+
+                if (Directory.Exists(target)) Directory.Delete(target, recursive: true);
+                Directory.CreateDirectory(ModPaths.UserModsFolder);
+                Directory.Move(staging, target);
+                ModPackage.Pack(target, Path.Combine(ExportsFolder, $"{export.PackageId.Trim()}-{export.Version.Trim()}{ModPaths.Extension}"));
+                return target;
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                errors.Add(Translations.T("Could not export: {0}", e.Message));
+                return null;
+            }
+            finally
+            {
+                try
+                {
+                    if (Directory.Exists(staging)) Directory.Delete(staging, recursive: true);
+                }
+                catch (IOException)
+                {
+                    // Left for the next export to clear.
+                }
+            }
+        }
+
         /// <summary>
         /// Where an export goes in the content folder: one folder per package
         /// version (<c>Mods/&lt;id&gt;-&lt;version&gt;</c>), so a new version can be

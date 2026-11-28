@@ -20,6 +20,9 @@ namespace OpenSkylines.UI
         public string Source;
         public string Attribution;
         public DateTime Modified;
+
+        /// <summary>The package the map comes from (issue #574), or null for one in the maps folder.</summary>
+        public string Package;
     }
 
     /// <summary>
@@ -53,32 +56,118 @@ namespace OpenSkylines.UI
 
             foreach (string folder in Directory.GetDirectories(mapsFolder))
             {
-                string file = Path.Combine(folder, MapStorage.MapFileName);
-                if (!File.Exists(file))
-                {
-                    continue;
-                }
-
-                try
-                {
-                    MapFileHeader header = JsonUtility.FromJson<MapFileHeader>(File.ReadAllText(file));
-                    result.Add(new MapListing
-                    {
-                        Folder = folder,
-                        Name = string.IsNullOrEmpty(header.Name) ? Path.GetFileName(folder) : header.Name,
-                        Definition = header.Definition,
-                        Source = header.Source,
-                        Attribution = header.Attribution,
-                        Modified = File.GetLastWriteTime(file),
-                    });
-                }
-                catch (Exception e)
-                {
-                    Debug.LogWarning($"OpenSkylines: skipping map {folder} ({e.Message})");
-                }
+                MapListing listing = ReadListing(folder, out string problem);
+                if (listing != null) result.Add(listing);
+                else if (problem != null) Debug.LogWarning($"OpenSkylines: skipping map {folder} ({problem})");
             }
 
             result.Sort((a, b) => b.Modified.CompareTo(a.Modified));
+            return result;
+        }
+
+        /// <summary>
+        /// The map in <paramref name="folder"/>, read from its <c>map.json</c>;
+        /// null with no map there (<paramref name="problem"/> null) or one that
+        /// cannot be read (<paramref name="problem"/> says why).
+        /// </summary>
+        public static MapListing ReadListing(string folder, out string problem)
+        {
+            problem = null;
+            string file = Path.Combine(folder, MapStorage.MapFileName);
+            if (!File.Exists(file))
+            {
+                return null;
+            }
+
+            try
+            {
+                MapFileHeader header = JsonUtility.FromJson<MapFileHeader>(File.ReadAllText(file));
+                if (header == null || header.Definition.Width <= 0 || header.Definition.Length <= 0)
+                {
+                    problem = "map.json has no map definition";
+                    return null;
+                }
+
+                return new MapListing
+                {
+                    Folder = folder,
+                    Name = string.IsNullOrEmpty(header.Name) ? Path.GetFileName(folder) : header.Name,
+                    Definition = header.Definition,
+                    Source = header.Source,
+                    Attribution = header.Attribution,
+                    Modified = File.GetLastWriteTime(file),
+                };
+            }
+            catch (Exception e)
+            {
+                problem = e.Message;
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The maps of the installed packages (issue #574: a map package
+        /// exported from the scenario editor, or downloaded), each from the
+        /// package's folder, or unpacked once from a <c>.osmod</c>
+        /// (<see cref="Scripting.ScenarioContent.MapFolder"/>). The game's own
+        /// packages are left out. Newest version of a package only.
+        /// </summary>
+        public static List<MapListing> ListPackaged()
+        {
+            var result = new List<MapListing>();
+            var errors = new List<string>();
+            List<Core.Modding.ModPackage> installed;
+            try
+            {
+                installed = Scripting.GameContent.FindInstalled(errors);
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"OpenSkylines: could not list the packages' maps ({e.Message})");
+                return result;
+            }
+
+            try
+            {
+                var newest = new Dictionary<string, Core.Modding.ModPackage>();
+                foreach (Core.Modding.ModPackage p in installed)
+                {
+                    if (p.Manifest.IsCore) continue;
+                    if (!newest.TryGetValue(p.Id, out Core.Modding.ModPackage seen) || p.Version.CompareTo(seen.Version) > 0) newest[p.Id] = p;
+                }
+
+                foreach (Core.Modding.ModPackage p in newest.Values)
+                {
+                    foreach (string mapPath in Core.Modding.ScenarioPackage.MapFoldersIn(p.ListFiles()))
+                    {
+                        if (mapPath.Length == 0) continue; // a package whose root is a map: not one the game writes
+                        try
+                        {
+                            string folder = Scripting.ScenarioContent.MapFolder(p, mapPath);
+                            MapListing listing = ReadListing(folder, out string problem);
+                            if (listing != null)
+                            {
+                                listing.Package = p.Manifest.Name;
+                                result.Add(listing);
+                            }
+                            else if (problem != null)
+                            {
+                                Debug.LogWarning($"OpenSkylines: skipping map {p.Id}:{mapPath} ({problem})");
+                            }
+                        }
+                        catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is Core.Modding.ModException)
+                        {
+                            Debug.LogWarning($"OpenSkylines: skipping map {p.Id}:{mapPath} ({e.Message})");
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                foreach (Core.Modding.ModPackage p in installed) p.Dispose();
+            }
+
+            result.Sort((a, b) => string.Compare(a.Name, b.Name, StringComparison.CurrentCulture));
             return result;
         }
 
@@ -182,16 +271,19 @@ namespace OpenSkylines.UI
                 string cache = Path.Combine(Application.persistentDataPath, "Cache");
                 string output = OutputFolder;
                 CancellationToken token = m_Cancel.Token;
+                // map.json appears only when a build has finished (RealMapBuilder stages it, issue #530).
                 if (File.Exists(Path.Combine(output, MapStorage.MapFileName)))
                 {
                     m_Progress = 1f;
                     return;
                 }
 
+                // Made here, on the main thread: it loads the shipped tide table, which Resources.Load
+                // cannot do on the worker (issue #529). Its downloads use curl or HttpClient, never UnityWebRequest.
+                var builder = new RealMapBuilder(cache);
+                builder.Status += m => m_Messages.Enqueue(m);
                 m_Task = Task.Run(() =>
                 {
-                    var builder = new RealMapBuilder(cache);
-                    builder.Status += m => m_Messages.Enqueue(m);
                     builder.Build(Name, latitude, longitude, width, length, output, cellSize,
                         includeWater: water, includeLandUse: landUse, progress: p => m_Progress = p, cancel: token);
                 }, token);
@@ -212,20 +304,15 @@ namespace OpenSkylines.UI
             public TerrainMap Open(out string name) => MapStorage.Load(OutputFolder, out name);
         }
 
-        /// <summary>A folder-safe version of a place name.</summary>
+        /// <summary>
+        /// A folder-safe version of a place name (<see cref="GridSpacing.SafeFolderName"/>:
+        /// no "." or "..", no device names, no trailing dots), checked to stay a
+        /// direct child of the maps folder.
+        /// </summary>
         public static string SafeName(string name)
         {
-            if (string.IsNullOrWhiteSpace(name))
-            {
-                name = "Real place";
-            }
-
-            foreach (char c in Path.GetInvalidFileNameChars())
-            {
-                name = name.Replace(c, '_');
-            }
-
-            return name.Trim();
+            string safe = GridSpacing.SafeFolderName(name);
+            return GridSpacing.StaysInside(MapStorage.DefaultMapsFolder, safe) ? safe : GridSpacing.FallbackPlaceName;
         }
     }
 }

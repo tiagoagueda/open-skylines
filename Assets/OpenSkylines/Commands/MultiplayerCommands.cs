@@ -22,7 +22,7 @@ namespace OpenSkylines.Commands
         public readonly int Player;
 
         /// <summary>Who issued it; anything but <see cref="GovernanceActors.Rules"/> is refused.</summary>
-        public int Issuer { get; set; } = GovernanceActors.Rules;
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.Rules;
 
         /// <summary>True once it changed the government (false: refused, or nothing to change).</summary>
         public bool Changed { get; private set; }
@@ -31,7 +31,7 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager em, ulong tick)
         {
-            GovernanceState state = GovernanceSession.Current;
+            GovernanceState state = GovernanceSession.GovernmentOf(Player);   // the player's municipality's (issue #442)
             if (state == null || Issuer != GovernanceActors.Rules || !GovernanceActors.IsHuman(Player))
             {
                 return;

@@ -160,6 +160,11 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
+            if (!m_Network.ChangeOpenAt(lane, next, agent.Distance))
+            {
+                return; // into a turn pocket only over its taper (#563): it drives on until it gets there
+            }
+
             float urgency = LaneChangeRules.Urgency(left);
             if (RoomOn(agent, next) && Look(agent, next, out Beside beside) && Safe(agent, beside, urgency))
             {
@@ -198,7 +203,7 @@ namespace OpenSkylines.Simulation.Traffic
 
             // Now: behind its leader, and the follower behind it.
             List<int> queue = m_Queues[lane];
-            int index = queue.IndexOf(agent.Id);
+            int index = QueueIndexOf(agent, lane);
             TrafficAgent leader = index > 0 ? m_Agents[queue[index - 1]] : null;
             TrafficAgent follower = index + 1 < queue.Count ? m_Agents[queue[index + 1]] : null;
             float leadGap = leader != null ? CurrentDistance(leader) - leader.Profile.Length - d : float.PositiveInfinity;
@@ -226,7 +231,8 @@ namespace OpenSkylines.Simulation.Traffic
             for (int side = 0; side < 2; side++)
             {
                 int to = side == 0 ? m_Network.Lanes[lane].LeftLane : m_Network.Lanes[lane].RightLane;
-                if (!m_Network.MayChange(lane, to, agent.Mode, p.ClassFor(agent.Mode)) || p.LaneFilter != null && !p.LaneFilter(m_Network.Lanes[to]) ||
+                if (!m_Network.MayChange(lane, to, agent.Mode, p.ClassFor(agent.Mode)) || m_Network.IsPocketPair(lane, to) || // pockets only when the route needs them (#563)
+                    p.LaneFilter != null && !p.LaneFilter(m_Network.Lanes[to]) ||
                     m_Network.WetLanes > 0 && m_Network.IsFloodedFor(to, agent.Mode) || !RoomOn(agent, to))
                 {
                     continue;
@@ -406,15 +412,15 @@ namespace OpenSkylines.Simulation.Traffic
         {
             float footprint = agent.Profile.Footprint;
             List<int> queue = m_Queues[from];
-            int index = queue.IndexOf(agent.Id);
-            queue.RemoveAt(index);
+            int index = QueueIndexOf(agent, from);
+            QueueRemoveAt(from, index); // TrafficSim.Queues.cs
             m_Reserved[from] = math.max(0f, m_Reserved[from] - footprint);
             if (index == 0 && queue.Count > 0)
             {
                 WakeFront(m_Agents[queue[0]]);
             }
 
-            m_Queues[to].Insert(at, agent.Id);
+            QueueInsert(to, at, agent.Id);
             m_Reserved[to] += footprint;
             agent.Route.Steps[agent.Step] = new RouteStep(m_Network.LaneTraversable(to), true);
             agent.Distance = distance;
@@ -438,7 +444,7 @@ namespace OpenSkylines.Simulation.Traffic
             try
             {
                 route = m_Pathfinder.Find(agent.Mode, agent.Profile.MaxSpeed, lane, distance, agent.EndLane, agent.EndDistance, null,
-                    agent.Profile.LaneFilter, agent.Profile.ClassFor(agent.Mode));
+                    agent.Profile.LaneFilter, agent.Profile.ClassFor(agent.Mode), agent.Profile.RoadClassCost);
             }
             finally
             {
@@ -544,6 +550,11 @@ namespace OpenSkylines.Simulation.Traffic
 
             int from = agent.CurrentStep.Traversable;
             float myDistance = CurrentDistance(agent);
+            if (!m_Network.ChangeOpenAt(from, to, myDistance))
+            {
+                return false; // short of a turn pocket's taper (#563)
+            }
+
             float d = myDistance * m_Network.LengthOf(to) / math.max(m_Network.LengthOf(from), 0.01f);
             List<int> queue = m_Queues[to];
             for (int i = 0; i < queue.Count; i++)
@@ -564,15 +575,15 @@ namespace OpenSkylines.Simulation.Traffic
 
                 // Each must clear the vehicle behind its new place (a lorry is longer than the car it swaps with).
                 List<int> mine = m_Queues[from];
-                int myIndex = mine.IndexOf(agent.Id);
+                int myIndex = QueueIndexOf(agent, from);
                 if (!ClearsFollower(queue, i, od - agent.Profile.Length) ||
                     !ClearsFollower(mine, myIndex, myDistance - other.Profile.Length))
                 {
                     continue;
                 }
 
-                mine[myIndex] = other.Id;
-                queue[i] = agent.Id;
+                QueueSet(from, myIndex, other.Id); // TrafficSim.Queues.cs
+                QueueSet(to, i, agent.Id);
                 m_Reserved[from] = math.max(0f, m_Reserved[from] + other.Profile.Footprint - agent.Profile.Footprint);
                 m_Reserved[to] = math.max(0f, m_Reserved[to] + agent.Profile.Footprint - other.Profile.Footprint);
                 Swapped(agent, from, to, od);
@@ -611,12 +622,20 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         void ChangeLanesAtRunEnd(TrafficAgent agent, int target)
         {
+            // Queued short of a turn pocket's taper (#563): it may not change yet, and waiting there is no reason to give up.
+            int first = m_Network.ChangeToward(agent.CurrentStep.Traversable, target, agent.Mode, agent.Profile.ClassFor(agent.Mode));
+            if (first >= 0 && !m_Network.ChangeOpenAt(agent.CurrentStep.Traversable, first, CurrentDistance(agent)))
+            {
+                Schedule(agent, Tick + (ulong)SimConstants.TicksPerSecond);
+                return;
+            }
+
             bool moved = false;
             while (target >= 0)
             {
                 int lane = agent.CurrentStep.Traversable;
                 int next = m_Network.ChangeToward(lane, target, agent.Mode, agent.Profile.ClassFor(agent.Mode));
-                if (next < 0 || !RoomOn(agent, next))
+                if (next < 0 || !RoomOn(agent, next) || !m_Network.ChangeOpenAt(lane, next, CurrentDistance(agent)))
                 {
                     break;
                 }

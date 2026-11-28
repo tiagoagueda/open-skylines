@@ -17,6 +17,7 @@ Original work, MIT like the rest of the repository.
 import argparse
 import hashlib
 import os
+import re
 import shutil
 import sys
 
@@ -909,7 +910,9 @@ def pumping_station(m):
 # =============================================================================
 
 def num(v):
-    v = round(v + 0.0, 2)
+    # + 0.0 after rounding: a tiny negative must not print as -0.0, since its
+    # sign can depend on the last bit of math.cos on this machine (issue #440).
+    v = round(v, 2) + 0.0
     s = repr(float(v))
     return s
 
@@ -1015,10 +1018,22 @@ def write_metas(out):
         paths += [os.path.join(root, f) for f in sorted(files) if not f.endswith(".meta")]
     for path in paths:
         rel = os.path.relpath(path, REPO).replace(os.sep, "/")
-        guid = hashlib.md5(("openskylines:" + rel).encode("utf-8")).hexdigest()
+        meta = path + ".meta"
+        old = None
+        if os.path.exists(meta):
+            with open(meta, encoding="utf-8", newline="") as f:
+                old = f.read()
+        # Keep the GUID a .meta already has: files added by hand inside a
+        # generated package (services/*.lua) got theirs from Unity, and
+        # deriving a new one on every run only churned them (issue #440).
+        # Nothing refers to StreamingAssets files by GUID, so either is fine.
+        found = re.search(r"^guid: ([0-9a-f]{32})\s*$", old or "", re.MULTILINE)
+        guid = found.group(1) if found else hashlib.md5(("openskylines:" + rel).encode("utf-8")).hexdigest()
         folder = "folderAsset: yes\n" if os.path.isdir(path) else ""
-        with open(path + ".meta", "w", encoding="utf-8", newline="\n") as f:
-            f.write(META.format(guid=guid, folder=folder))
+        text = META.format(guid=guid, folder=folder)
+        if text != old:
+            with open(meta, "w", encoding="utf-8", newline="\n") as f:
+                f.write(text)
 
 
 def main():

@@ -28,7 +28,7 @@ namespace OpenSkylines.Commands
     public sealed class BuildRoadCommand : ISimCommand, IGovernedCommand, IIssuedCommand
     {
         public readonly Bezier3 Curve;
-        public readonly TerraformContext Context;
+        [Net.RulesOnly(TerraformContext.Game)] public readonly TerraformContext Context;
 
         /// <summary>The road's cross-section (a preset, maybe edited); null for the default preset.</summary>
         public readonly CrossSection Section;
@@ -60,7 +60,7 @@ namespace OpenSkylines.Commands
         /// <summary>Why it was not built, in English, or null.</summary>
         public string Reason { get; private set; }
 
-        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
         /// <summary>State roads need the central government's permission (state railways <c>state.rail</c>); the rest the municipality's.</summary>
         public string Permission => RoadCosts.PermissionFor(Section ?? RoadNetworkEditor.DefaultCrossSection(), Permissions.RoadsBuild);
@@ -120,7 +120,9 @@ namespace OpenSkylines.Commands
                 foreach (Entity segment in created)
                 {
                     RoadSegment built = entityManager.GetComponentData<RoadSegment>(segment);
-                    cents += OpenSkylines.Simulation.Utilities.UtilityEditor.RoadBuildCost(section, built.Curve, built.Length).Total;
+                    long paid = OpenSkylines.Simulation.Utilities.UtilityEditor.RoadBuildCost(section, built.Curve, built.Length).Total;
+                    RoadCharges.RecordPaid(entityManager, segment, paid); // refunds come from what was paid (issue #543)
+                    cents += paid;
                 }
 
                 CostCents = cents;
@@ -251,6 +253,38 @@ namespace OpenSkylines.Commands
             return reason;
         }
 
+        /// <summary>
+        /// Notes on a new segment what its owner paid for it (issue #543), so a
+        /// refund gives back that, not the price list's figure: a road built free
+        /// has nothing to give back. <paramref name="add"/>: on top of what was
+        /// paid before (a rebuild), over its current length. Only dated (new) segments.
+        /// </summary>
+        public static void RecordPaid(EntityManager em, Entity segment, long cents, bool add = false)
+        {
+            if (!em.HasComponent<RoadBuilt>(segment) || !em.HasComponent<RoadSegment>(segment))
+            {
+                return;
+            }
+
+            RoadBuilt built = em.GetComponentData<RoadBuilt>(segment);
+            float length = em.GetComponentData<RoadSegment>(segment).Length;
+            long before = add ? built.PaidFor(length) : 0;
+            if (before < 0)
+            {
+                return; // not known (an older save): it keeps being priced as built
+            }
+
+            built.PaidCents = before + math.max(0, cents);
+            built.PaidMetres = length;
+            em.SetComponentData(segment, built);
+        }
+
+        /// <summary>What a segment's owner paid for it (its share, for a piece of a split road): 0 for one built free, -1 when not known.</summary>
+        public static long PaidCents(EntityManager em, Entity segment) =>
+            em.HasComponent<RoadBuilt>(segment) && em.HasComponent<RoadSegment>(segment)
+                ? em.GetComponentData<RoadBuilt>(segment).PaidFor(em.GetComponentData<RoadSegment>(segment).Length)
+                : -1;
+
         /// <summary>How long ago a segment was built, in calendar ms; -1 when unknown (old roads, no clock).</summary>
         public static long AgeMs(EntityManager em, Entity segment)
         {
@@ -286,7 +320,7 @@ namespace OpenSkylines.Commands
     {
         public readonly float3 Point;
         public readonly CrossSection Section;
-        public readonly TerraformContext Context;
+        [Net.RulesOnly(TerraformContext.Game)] public readonly TerraformContext Context;
 
         public bool Applied { get; private set; }
 
@@ -298,7 +332,7 @@ namespace OpenSkylines.Commands
 
         public string Reason { get; private set; }
 
-        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
         public string PermissionIn(EntityManager em) =>
             RoadCharges.PermissionAt(em, Point, RoadSpec.SnapRadius, Permissions.RoadsBuild, Section);
@@ -338,6 +372,7 @@ namespace OpenSkylines.Commands
             {
                 Grading = grading;
                 CostCents = cents;
+                RoadCharges.RecordPaid(entityManager, segment, cents, add: true); // a recent road's rebuild comes back with it (issue #543)
                 RoadCharges.Pay(owner, cents, Section);
                 RoadCharges.PayGrading(owner, grading.Cost);
                 RoadCharges.PayStructures(owner, structures.Cost, Section);
@@ -357,7 +392,7 @@ namespace OpenSkylines.Commands
     {
         public readonly float3 Point;
         public readonly RoundaboutSize Size;
-        public readonly TerraformContext Context;
+        [Net.RulesOnly(TerraformContext.Game)] public readonly TerraformContext Context;
 
         public bool Built { get; private set; }
 
@@ -372,13 +407,38 @@ namespace OpenSkylines.Commands
         /// <summary>Why it was not built, in English, or null.</summary>
         public string Reason { get; private set; }
 
-        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
         public string PermissionIn(EntityManager em) =>
             RoadNetworkEditor.PlanRoundabout(em, Point, Size).StateRoad ? Permissions.StateRoads : Permissions.RoadsBuild;
 
         public BuildRoundaboutCommand(float3 point, RoundaboutSize size) : this(point, size, GameSession.TerraformContext)
         {
+        }
+
+        /// <summary>
+        /// The ring's price shared over its segments by length, the last taking
+        /// what rounding leaves, so a demolition refunds what was paid (issue #543).
+        /// </summary>
+        static void RecordRingPaid(EntityManager em, RoundaboutPlan plan, long cents)
+        {
+            double total = 0;
+            foreach (Entity s in plan.RingSegments)
+            {
+                if (em.Exists(s) && em.HasComponent<RoadSegment>(s)) total += em.GetComponentData<RoadSegment>(s).Length;
+            }
+
+            long left = cents;
+            for (int i = 0; i < plan.RingSegments.Count; i++)
+            {
+                Entity s = plan.RingSegments[i];
+                if (!em.Exists(s) || !em.HasComponent<RoadSegment>(s)) continue;
+                long share = i == plan.RingSegments.Count - 1 || total <= 0 ? left
+                    : (long)math.round(cents * (em.GetComponentData<RoadSegment>(s).Length / total));
+                share = math.min(share, left);
+                RoadCharges.RecordPaid(em, s, share);
+                left -= share;
+            }
         }
 
         public BuildRoundaboutCommand(float3 point, RoundaboutSize size, TerraformContext context)
@@ -413,6 +473,7 @@ namespace OpenSkylines.Commands
             Plan = plan;
             Grading = grading;
             CostCents = cents;
+            RecordRingPaid(entityManager, plan, cents);
             RoadCharges.Pay(owner, cents);
             RoadCharges.PayGrading(owner, grading.Cost);
         }
@@ -420,8 +481,9 @@ namespace OpenSkylines.Commands
 
     /// <summary>
     /// Removes the road segment nearest to a point. Addressed by position so
-    /// replays do not depend on entity ids. The owner gets the road's price
-    /// back if it was built within the ruleset's refund days, and otherwise
+    /// replays do not depend on entity ids. The owner gets back what it paid
+    /// for the road (issue #543: nothing for a road built free) if it was
+    /// built within the ruleset's refund days, and otherwise
     /// pays for the demolition (<see cref="RoadCostRules.DemolitionCents"/>);
     /// free in the scenario editor. State roads are the central government's.
     /// </summary>
@@ -436,7 +498,7 @@ namespace OpenSkylines.Commands
         public long RefundCents { get; private set; }
 
         /// <summary>True in the scenario editor, where removing roads is free.</summary>
-        public readonly bool Editor = GameSession.IsScenarioEditor;
+        [Net.RulesOnly] public readonly bool Editor = GameSession.IsScenarioEditor;
 
         public string PermissionIn(EntityManager em) => RoadCharges.PermissionAt(em, Point, Radius, Permissions.RoadsDemolish);
 
@@ -456,7 +518,7 @@ namespace OpenSkylines.Commands
 
             CrossSection section = SegmentCrossSection.Read(entityManager, segment);
             long price = RoadCosts.Build(section, entityManager.GetComponentData<RoadSegment>(segment).Length).Total;
-            long refund = Editor ? 0 : RoadCostRules.Current.DemolitionCents(price, RoadCharges.AgeMs(entityManager, segment));
+            long refund = Editor ? 0 : RoadCostRules.Current.DemolitionCents(price, RoadCharges.AgeMs(entityManager, segment), RoadCharges.PaidCents(entityManager, segment));
             Removed = RoadNetworkEditor.Bulldoze(entityManager, Point, Radius);
             if (Removed)
             {
@@ -467,8 +529,14 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>Builds a square grid of roads; a quick test city for traffic and benchmarks.</summary>
-    public sealed class BuildRoadGridCommand : ISimCommand
+    public sealed class BuildRoadGridCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The most blocks a side: a test city, not a map's worth of roads.</summary>
+        public const int MaxBlocks = 32;
+
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Range("Blocks", Blocks, 1, MaxBlocks), CommandLimits.Range("BlockSize", BlockSize, 10f, 1000f));
+
         public readonly float3 Centre;
         public readonly int Blocks;
         public readonly float BlockSize;

@@ -119,6 +119,26 @@ namespace OpenSkylines.Tests
             Assert.That(r.DemolitionCents(1_000_000, 30 * DayMs), Is.EqualTo(200_000));
         }
 
+        /// <summary>
+        /// Issue #543: what comes back is what was paid. A road built free (a
+        /// console demo, the scenario editor) gives nothing back however new;
+        /// a road that cost more than the list price (a trench, rock) gives that
+        /// back; removing an old free road still costs its demolition.
+        /// </summary>
+        [Test]
+        public void ARefundIsWhatWasPaidNotThePriceList()
+        {
+            RoadCostRules r = RoadCostRules.Default();
+            Assert.That(r.DemolitionCents(1_000_000, 0, 0), Is.EqualTo(0), "built free: nothing back");
+            Assert.That(r.DemolitionCents(1_000_000, 0, 1_300_000), Is.EqualTo(1_300_000), "paid with a trench: what it cost");
+            Assert.That(r.DemolitionCents(1_000_000, 0, -1), Is.EqualTo(1_000_000), "not known (an older save): the price, as before");
+            Assert.That(r.DemolitionCents(1_000_000, DayMs, 0), Is.EqualTo(-50_000), "an old free road still costs 5 % to remove");
+
+            r.LaterRefundBp = 2_000;
+            Assert.That(r.DemolitionCents(1_000_000, 30 * DayMs, 0), Is.EqualTo(-50_000), "no later refund of money never paid");
+            Assert.That(r.DemolitionCents(1_000_000, 30 * DayMs, 500_000), Is.EqualTo(100_000 - 50_000));
+        }
+
         [Test]
         public void TrunkRoadsAndMotorwaysAreTheStates()
         {

@@ -268,11 +268,13 @@ namespace OpenSkylines.Core.People
         public const string IneLicence = "INE terms of use: free reuse with attribution";
 
         /// <summary>
-        /// Portugal, Censos 2021: 10.34 million residents in 4.15 million
-        /// private households (2.5 people each); households of 1 to 5+
-        /// people; residents aged 0-14, 15-24, 25-64 and 65+; about 69 % of
-        /// conventional dwellings are usual residences (the rest second homes
-        /// or vacant).
+        /// Portugal, Censos 2021 (definitive results): 10 343 066 residents in
+        /// 4 149 096 private households (2.5 people each); households of 1 to
+        /// 5+ people; residents aged 0-14, 15-24, 25-64 and 65+; 69.4 % of
+        /// conventional dwellings are usual residences (18.5 % seasonal, 12.1 %
+        /// vacant). Checked against INE's indicators 0011609 (residents by
+        /// age), 0011529 (private households by size), 0011509 and 0011510
+        /// (dwellings) on 28 November 2026 (issue #588).
         /// </summary>
         public static CensusProfile Portugal
         {
@@ -283,39 +285,43 @@ namespace OpenSkylines.Core.People
                     Area = "Portugal", Country = "PT", Source = IneSource, Licence = IneLicence, Year = 2021,
                     Population = 10_343_000, Households = 4_149_000, OccupiedShare = 0.69,
                 };
-                double[] sizes = { 24.8, 33.3, 21.4, 15.0, 5.5 };
+                double[] sizes = { 24.8, 33.3, 21.6, 14.7, 5.6 };
                 Array.Copy(sizes, p.HouseholdSizes, sizes.Length);
                 p.Ages.Add(new CensusAgeBand { From = 0, To = 14, Share = 12.9 });
-                p.Ages.Add(new CensusAgeBand { From = 15, To = 24, Share = 10.6 });
-                p.Ages.Add(new CensusAgeBand { From = 25, To = 64, Share = 53.1 });
+                p.Ages.Add(new CensusAgeBand { From = 15, To = 24, Share = 10.5 });
+                p.Ages.Add(new CensusAgeBand { From = 25, To = 64, Share = 53.2 });
                 p.Ages.Add(new CensusAgeBand { From = 65, To = -1, Share = 23.4 });
                 return p;
             }
         }
 
-        /// <summary>Name, residents (Censos 2021, to the hundred), average household size (0: the country's).</summary>
+        /// <summary>
+        /// Name, residents (Censos 2021 definitive results, INE indicator 0011609, to the hundred; checked
+        /// 28 November 2026, issue #588), average household size (0: the country's; Lisboa and Porto from
+        /// residents over private households, indicator 0011529).
+        /// </summary>
         static readonly (string Name, long Population, double AverageSize)[] s_Municipalities =
         {
-            ("Lisboa", 545_800, 2.2),
+            ("Lisboa", 545_800, 2.25),
             ("Sintra", 385_600, 0),
-            ("Vila Nova de Gaia", 304_100, 0),
-            ("Porto", 232_000, 2.2),
+            ("Vila Nova de Gaia", 303_800, 0),
+            ("Porto", 231_800, 2.27),
             ("Cascais", 214_100, 0),
-            ("Loures", 201_300, 0),
+            ("Loures", 201_600, 0),
             ("Braga", 193_300, 0),
-            ("Almada", 177_400, 0),
-            ("Matosinhos", 172_700, 0),
-            ("Oeiras", 171_800, 0),
+            ("Almada", 177_200, 0),
+            ("Matosinhos", 172_600, 0),
+            ("Oeiras", 171_700, 0),
             ("Amadora", 171_500, 0),
-            ("Seixal", 166_700, 0),
+            ("Seixal", 166_500, 0),
             ("Gondomar", 164_300, 0),
             ("Guimarães", 156_800, 0),
-            ("Odivelas", 148_200, 0),
+            ("Odivelas", 148_000, 0),
             ("Coimbra", 140_800, 0),
-            ("Setúbal", 123_700, 0),
+            ("Setúbal", 123_500, 0),
             ("Funchal", 105_800, 0),
-            ("Aveiro", 80_900, 0),
-            ("Faro", 67_700, 0),
+            ("Aveiro", 81_000, 0),
+            ("Faro", 67_600, 0),
             ("Évora", 53_600, 0),
         };
 

@@ -12,6 +12,13 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>The roads department is resurfacing it: works under way (the road works, #152, close its lanes); new again when they end.</summary>
         public bool Repairing;
+
+        /// <summary>
+        /// The worst ground settlement class under the road its surface has been broken by, or
+        /// was laid over (#572; the groundwater works' <c>SettlementClass</c>, 0 none to 4 severe):
+        /// only sinking beyond it breaks the surface again. Saved (roads.wear version 2).
+        /// </summary>
+        public byte SettledClass;
     }
 
     /// <summary>What the wear model needs to know about one road segment.</summary>
@@ -174,6 +181,28 @@ namespace OpenSkylines.Core.Roads
             float loss = (Math.Min(1f, wear) - SlowFrom) / (1f - SlowFrom) * MaxSpeedLoss;
             return (int)Math.Round(loss * 1000f);
         }
+
+        /// <summary>
+        /// Wear a road's surface is broken to by the ground sinking under it (#572), by the
+        /// settlement class reached (<c>SettlementClass</c>: 2 slight, 3 moderate, 4 severe): cracked
+        /// paving slows traffic a little (0.45: 2.5 %), broken kerbs and a stepped surface more and
+        /// call for resurfacing (0.6), a sunken road a lot (0.85). Below slight, none.
+        /// </summary>
+        public static float SettlementWear(int settlementClass) => settlementClass switch
+        {
+            >= 4 => 0.85f,
+            3 => 0.6f,
+            2 => 0.45f,
+            _ => 0f,
+        };
+
+        /// <summary>
+        /// A road's wear after the ground under it sank from class <paramref name="before"/> (what its
+        /// surface already took, <see cref="RoadWearCell.SettledClass"/>) to <paramref name="now"/>:
+        /// at least the new class's wear; unchanged when it sank no further class.
+        /// </summary>
+        public static float AfterSettlement(float wear, int before, int now) =>
+            now > before ? Math.Max(wear, SettlementWear(now)) : wear;
 
         /// <summary>Whether a road is worn enough for resurfacing and not already being repaired.</summary>
         public static bool NeedsRepair(in RoadWearCell c) => !c.Repairing && Condition(c) < RepairBelow;

@@ -48,6 +48,13 @@ namespace OpenSkylines.Core.Roads.Osm
         public float EdgeLength, StartAlong, EndAlong;
 
         public float ChordLength => Vector2.Distance(A, D);
+
+        /// <summary>
+        /// What OSM says at its start and end (issue #566): signals at that
+        /// junction, a crossing over this street there. Only a street's first
+        /// piece has a start control and its last an end control.
+        /// </summary>
+        public OsmStreetControl StartControl, EndControl;
     }
 
     /// <summary>
@@ -112,6 +119,8 @@ namespace OpenSkylines.Core.Roads.Osm
             return "[timeout:300];(" +
                    "way[\"highway\"~\"^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|road|track|busway|" +
                    "pedestrian|footway|path|cycleway|bridleway|motorway_link|trunk_link|primary_link|secondary_link|tertiary_link)$\"]" + box + ";" +
+                   // Signals and crossings, and tram ways the streets carry (issue #566).
+                   "node[\"highway\"~\"^(traffic_signals|crossing)$\"]" + box + ";way[\"railway\"=\"tram\"]" + box + ";" +
                    ");out geom;";
         }
 
@@ -226,6 +235,10 @@ namespace OpenSkylines.Core.Roads.Osm
             var positions = new Dictionary<long, Vector2>();
             using XmlReader xml = XmlReader.Create(stream, new XmlReaderSettings { IgnoreWhitespace = true, DtdProcessing = DtdProcessing.Ignore });
             var tags = new Dictionary<string, string>();
+            var nodeTags = new Dictionary<string, string>();
+            var controls = new Dictionary<long, OsmStreetControl>();
+            var trams = new List<List<long>>();
+            long tagged = 0; // the node whose tags are being read
             Way current = null;
             while (xml.Read())
             {
@@ -237,6 +250,11 @@ namespace OpenSkylines.Core.Roads.Osm
                             if (TryLong(xml.GetAttribute("id"), out long nodeId) && TryLonLat(xml, out double lon, out double lat))
                             {
                                 positions[nodeId] = Project(centreLatitude, centreLongitude, lon, lat);
+                                if (!xml.IsEmptyElement)
+                                {
+                                    tagged = nodeId;
+                                    nodeTags.Clear();
+                                }
                             }
 
                             break;
@@ -261,19 +279,71 @@ namespace OpenSkylines.Core.Roads.Osm
                             string k = xml.GetAttribute("k");
                             if (k != null) tags[k] = xml.GetAttribute("v");
                             break;
+                        case "tag" when tagged != 0:
+                            string nk = xml.GetAttribute("k");
+                            if (nk != null && nodeTags.Count < 64) nodeTags[nk] = xml.GetAttribute("v");
+                            break;
                     }
+                }
+                else if (xml.NodeType == XmlNodeType.EndElement && xml.Name == "node" && tagged != 0)
+                {
+                    OsmStreetControl control = ControlOf(nodeTags);
+                    if (control != OsmStreetControl.None) controls[tagged] = control;
+                    tagged = 0;
                 }
                 else if (xml.NodeType == XmlNodeType.EndElement && xml.Name == "way" && current != null)
                 {
                     current.Profile = OsmStreetTags.Read(tags, leftHandTraffic, options) ?? RailProfile(tags, options);
                     if (current.Profile != null && current.Nodes.Count >= 2) ways.Add(current);
-                    else network.SkippedWays++;
+                    else
+                    {
+                        // A tram way is no street of its own: the street it runs along carries it (issue #566).
+                        if (tags.TryGetValue("railway", out string railway) && railway == "tram" && current.Nodes.Count >= 2) trams.Add(new List<long>(current.Nodes));
+                        network.SkippedWays++;
+                    }
+
                     current = null;
                 }
             }
 
-            network.Build(ways, positions, min, max);
+            network.Build(ways, positions, min, max, null, controls, trams);
             return network;
+        }
+
+        /// <summary>
+        /// The junction (a node other ways use, or the way's end) nearest the
+        /// way's node <paramref name="index"/> along it, within
+        /// <see cref="ControlReach"/>; 0 for none. <paramref name="side"/> is +1
+        /// when the node lies after the junction in the way's order, -1 before.
+        /// </summary>
+        static long NearestJunction(Way way, int index, Dictionary<long, int> uses, Dictionary<long, Vector2> positions, out int side)
+        {
+            side = 0;
+            long best = 0;
+            float bestAlong = ControlReach;
+            for (int dir = -1; dir <= 1; dir += 2)
+            {
+                float along = 0f;
+                for (int k = index + dir; k >= 0 && k < way.Nodes.Count; k += dir)
+                {
+                    along += Vector2.Distance(positions[way.Nodes[k - dir]], positions[way.Nodes[k]]);
+                    if (along > bestAlong) break;
+                    if (uses[way.Nodes[k]] >= 2)
+                    {
+                        // Ties go to the junction before it, so the choice does not depend on anything but the way.
+                        if (along < bestAlong || best == 0)
+                        {
+                            bestAlong = along;
+                            best = way.Nodes[k];
+                            side = -dir;
+                        }
+
+                        break;
+                    }
+                }
+            }
+
+            return best;
         }
 
         static bool TryLong(string text, out long value) =>
@@ -295,11 +365,12 @@ namespace OpenSkylines.Core.Roads.Osm
             public Vector2[] Line;
             public int Level;
             public bool Lifts;
+            public OsmStreetControl StartControl, EndControl;
         }
 
         /// <summary>For tests: builds the network from ways given in code (node ids and positions in map metres).</summary>
         public static OsmStreetNetwork FromWays(IEnumerable<(long id, OsmStreetProfile profile, long[] nodes)> ways, IReadOnlyDictionary<long, Vector2> positions,
-            Vector2 min, Vector2 max)
+            Vector2 min, Vector2 max, IReadOnlyDictionary<long, OsmStreetControl> controls = null, IEnumerable<long[]> trams = null)
         {
             var network = new OsmStreetNetwork();
             var list = new List<Way>();
@@ -310,12 +381,17 @@ namespace OpenSkylines.Core.Roads.Osm
                 list.Add(way);
             }
 
-            network.Build(list, new Dictionary<long, Vector2>(positions.Count), min, max, positions);
+            var tramLines = new List<List<long>>();
+            if (trams != null) foreach (long[] t in trams) tramLines.Add(new List<long>(t));
+            network.Build(list, new Dictionary<long, Vector2>(positions.Count), min, max, positions,
+                controls != null ? new Dictionary<long, OsmStreetControl>(controls) : null, tramLines);
             return network;
         }
 
-        void Build(List<Way> ways, Dictionary<long, Vector2> positions, Vector2 min, Vector2 max, IReadOnlyDictionary<long, Vector2> given = null)
+        void Build(List<Way> ways, Dictionary<long, Vector2> positions, Vector2 min, Vector2 max, IReadOnlyDictionary<long, Vector2> given = null,
+            Dictionary<long, OsmStreetControl> controls = null, List<List<long>> trams = null)
         {
+            controls ??= new Dictionary<long, OsmStreetControl>();
             if (given != null)
             {
                 foreach (KeyValuePair<long, Vector2> pair in given) positions[pair.Key] = pair.Value;
@@ -323,6 +399,10 @@ namespace OpenSkylines.Core.Roads.Osm
 
             // OSM draws each track of a railway as its own way: lay them as one line of several tracks.
             MergeParallelTracks(ways, positions);
+
+            // Dual carriageways into one divided street, and the streets trams run along (issue #566).
+            MergeDualCarriageways(ways, positions);
+            MarkTrams(ways, trams, positions);
 
             // Keep a metre inside the map: the road editor refuses anything that touches its edge.
             min += Vector2.One;
@@ -338,6 +418,38 @@ namespace OpenSkylines.Core.Roads.Osm
                     uses.TryGetValue(way.Nodes[i], out int n);
                     uses[way.Nodes[i]] = n + (i == 0 || i == way.Nodes.Count - 1 ? 2 : 1);
                 }
+            }
+
+            // Signals and crossings (issue #566): near a junction they are the junction's; elsewhere the game puts a node there.
+            var junctionSignals = new HashSet<long>();
+            var endCrossings = new Dictionary<(long way, long node, int side), OsmStreetControl>();
+            if (controls.Count > 0)
+            {
+                var forced = new List<long>();
+                foreach (Way way in ways)
+                {
+                    if (way.Profile.Rail != null) continue;
+                    for (int i = 1; i < way.Nodes.Count - 1; i++)
+                    {
+                        if (!controls.TryGetValue(way.Nodes[i], out OsmStreetControl control) || uses[way.Nodes[i]] >= 2) continue;
+                        long junction = NearestJunction(way, i, uses, positions, out int side);
+                        if (junction == 0)
+                        {
+                            forced.Add(way.Nodes[i]);
+                            continue;
+                        }
+
+                        if ((control & OsmStreetControl.Signals) != 0) junctionSignals.Add(junction);
+                        OsmStreetControl crossing = control & ~OsmStreetControl.Signals;
+                        if (crossing != OsmStreetControl.None)
+                        {
+                            endCrossings.TryGetValue((way.Id, junction, side), out OsmStreetControl had);
+                            endCrossings[(way.Id, junction, side)] = had | crossing;
+                        }
+                    }
+                }
+
+                foreach (long n in forced) uses[n] += 2;
             }
 
             // Split ways at junctions, then clip to the map (a cut at the edge is a dead end).
@@ -406,9 +518,25 @@ namespace OpenSkylines.Core.Roads.Osm
             }
 
             merged = MergedPositions(positions, parent, Root);
+
+            // Signals belong to the junction they were merged into; a crossing to the street it is on, at that end.
+            var signals = new HashSet<long>();
+            foreach (KeyValuePair<long, OsmStreetControl> c in controls)
+            {
+                if ((c.Value & OsmStreetControl.Signals) != 0 && positions.ContainsKey(c.Key)) signals.Add(Root(c.Key));
+            }
+
+            foreach (long j in junctionSignals) signals.Add(Root(j));
+
             var final = new List<Edge>();
             foreach (Edge edge in alive)
             {
+                controls.TryGetValue(edge.Nodes[0], out OsmStreetControl startControl);
+                controls.TryGetValue(edge.Nodes[edge.Nodes.Count - 1], out OsmStreetControl endControl);
+                if (endCrossings.TryGetValue((edge.Way.Id, edge.Nodes[0], 1), out OsmStreetControl nearStart)) startControl |= nearStart;
+                if (endCrossings.TryGetValue((edge.Way.Id, edge.Nodes[edge.Nodes.Count - 1], -1), out OsmStreetControl nearEnd)) endControl |= nearEnd;
+                edge.StartControl = startControl & ~OsmStreetControl.Signals;
+                edge.EndControl = endControl & ~OsmStreetControl.Signals;
                 edge.Nodes[0] = Root(edge.Nodes[0]);
                 edge.Nodes[edge.Nodes.Count - 1] = Root(edge.Nodes[edge.Nodes.Count - 1]);
                 var line = new List<Vector2>();
@@ -432,7 +560,9 @@ namespace OpenSkylines.Core.Roads.Osm
             {
                 var line = new List<Vector2>();
                 foreach (long n in edge.Nodes) line.Add(merged[n]);
-                edge.Line = Spaced(Simplify(line, Tolerance), MinPiece);
+                edge.Line = Offset(Spaced(Simplify(line, Tolerance), MinPiece), edge.Way.Profile.PlacementOffset);
+                if (signals.Contains(edge.Nodes[0])) edge.StartControl |= OsmStreetControl.Signals;
+                if (signals.Contains(edge.Nodes[edge.Nodes.Count - 1])) edge.EndControl |= OsmStreetControl.Signals;
                 edge.Level = edge.Way.Profile.Level;
             }
 
@@ -825,6 +955,8 @@ namespace OpenSkylines.Core.Roads.Osm
                     EdgeLength = along[n - 1],
                     StartAlong = along[start],
                     EndAlong = along[end],
+                    StartControl = start == 0 ? edge.StartControl : OsmStreetControl.None,
+                    EndControl = end == n - 1 ? edge.EndControl : OsmStreetControl.None,
                 });
                 start = end;
             }

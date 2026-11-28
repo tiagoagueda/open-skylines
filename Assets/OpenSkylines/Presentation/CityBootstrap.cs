@@ -47,11 +47,13 @@ namespace OpenSkylines.Presentation
             AddIfMissing<OverheadWirePresenter>(city);
             AddIfMissing<NoiseWallPresenter>(city);
             AddIfMissing<LevelCrossingPresenter>(city);
+            AddIfMissing<JunctionFurniturePresenter>(city);   // turn-on-red signs and modal filters (#563, #564)
             AddIfMissing<MovableBridgePresenter>(city);   // movable bridges' barriers, lights and moving spans (#39)
             AddIfMissing<TrafficPresenter>(city);
             AddIfMissing<ServiceFlightPresenter>(city);   // service helicopters in the air (#221)
             AddIfMissing<Disasters.MonsterPresenter>(city);   // god mode's giant monster (#356)
             AddIfMissing<Disasters.TornadoPresenter>(city);   // tornadoes' funnels (#349)
+            AddIfMissing<Disasters.DisasterMarksPresenter>(city);   // molten lava, wildfire flames, trees across blocked roads (#580)
             AddIfMissing<TrafficFlowView>(city);
             AddIfMissing<ExternalLinkMarkers>(city);
             AddIfMissing<RailSignalPresenter>(city);
@@ -61,12 +63,16 @@ namespace OpenSkylines.Presentation
             AddIfMissing<GeologyTool>(city);
             AddIfMissing<DistrictTool>(city);
             AddIfMissing<DisasterTool>(city);   // god mode's disaster trigger (#343)
+            AddIfMissing<MallTool>(city);   // underground malls (#572)
+            AddIfMissing<ProtectedViewTool>(city); // drawing protected views (#573)
+            AddIfMissing<AnnexTool>(city); // annexing a neighbour's land from the map (#576)
             AddIfMissing<ScriptedTool>(city);   // Lua plugins' tools (#366)
             AddIfMissing<UtilityView>(city);
             AddIfMissing<SolarPlantView>(city);
             AddIfMissing<RooftopSolarView>(city);
             AddIfMissing<Underground.UndergroundView>(city);
             AddIfMissing<Underground.TunnelPresenter>(city);
+            AddIfMissing<Underground.MallPresenter>(city);   // malls' stair pavilions (#572)
             AddIfMissing<UtilityTool>(city);
             AddIfMissing<DamView>(city);   // dams and the dam tool's preview (#394)
             AddIfMissing<DamTool>(city);
@@ -76,15 +82,19 @@ namespace OpenSkylines.Presentation
             AddIfMissing<CargoShipView>(city);   // the sea services' cargo ships on it (#216)
             AddIfMissing<AirportView>(city);
             AddIfMissing<AircraftView>(city);   // planes landing, taxiing, parked and taking off (#220)
+            AddIfMissing<HeliShuttleView>(city);   // passenger helicopters flying their shuttle lines (#425)
             AddIfMissing<FishingFleetView>(city);   // trawlers going out and back (#218)
             AddIfMissing<StreetLiftView>(city);
             AddIfMissing<TransportTool>(city);
             AddIfMissing<RopewayView>(city);
             AddIfMissing<RopewayTool>(city);
+            AddIfMissing<SkiRunTool>(city); // ski runs (#426)
             AddIfMissing<FerryView>(city);   // ferry lines and their vessels (#215)
             AddIfMissing<FerryTool>(city);
             AddIfMissing<AirTourView>(city);   // balloon fields, airship masts and their flights (#222)
             AddIfMissing<AirTourTool>(city);
+            AddIfMissing<Tools.PathTool>(city);   // click tools for what only the console built (#569)
+            AddIfMissing<NetworkLinesView>(city);   // oil pipelines, walls, canals and irrigation canals on the map (#569)
             AddIfMissing<MonorailView>(city);   // monorails (#199)
             AddIfMissing<ZoningTool>(city);
             AddIfMissing<Buildings.BuildingPresenter>(city);

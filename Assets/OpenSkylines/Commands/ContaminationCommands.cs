@@ -17,11 +17,14 @@ namespace OpenSkylines.Commands
     /// Refused, with <see cref="Reason"/>, off the map, where the ground is
     /// already clean, or when the city cannot afford it.
     /// </summary>
-    public sealed class CleanUpContaminationCommand : ISimCommand
+    public sealed class CleanUpContaminationCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 0f, GroundContamination.MaxCleanUpRadius);
+
         public readonly float2 Centre;
         public readonly float Radius;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Cells cleaned; 0 when refused.</summary>
         public int Cleaned { get; private set; }
@@ -88,14 +91,17 @@ namespace OpenSkylines.Commands
     /// radius (<see cref="GroundContamination.Seed"/>, <see cref="GroundContamination.OldIndustry"/>):
     /// brownfields for a scenario to start with. Scenario editor only.
     /// </summary>
-    public sealed class SeedContaminationCommand : ISimCommand
+    public sealed class SeedContaminationCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 0f, MaxRadius);
+
         /// <summary>Largest radius seeded at once, metres.</summary>
         public const float MaxRadius = 5000f;
 
         public readonly float2 Centre;
         public readonly float Radius;
-        public readonly bool InScenarioEditor;
+        [Net.RulesOnly] public readonly bool InScenarioEditor;
 
         /// <summary>Cells raised; -1 when refused.</summary>
         public int Raised { get; private set; }

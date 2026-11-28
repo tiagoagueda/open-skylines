@@ -29,6 +29,25 @@ namespace OpenSkylines.Simulation.Underground
         /// <summary>Whether the tunnelled segment was fed at the last solve; true for segments that need no power.</summary>
         public static bool IsPowered(Entity segment) => !s_Powered.TryGetValue(segment, out bool on) || on;
 
+        /// <summary>
+        /// Like <see cref="IsPowered"/>, by the segment's entity index (an
+        /// underground volume's owner): the tunnel's drainage pumps run on the
+        /// tunnel's own supply (issue #572).
+        /// </summary>
+        public static bool IsPoweredIndex(int entityIndex) => !UnpoweredIndices().Contains(entityIndex);
+
+        /// <summary>The entity indices of the tunnelled segments without power at the last solve.</summary>
+        public static HashSet<int> UnpoweredIndices()
+        {
+            var dark = new HashSet<int>();
+            foreach (KeyValuePair<Entity, bool> kv in s_Powered)
+            {
+                if (!kv.Value) dark.Add(kv.Key.Index);
+            }
+
+            return dark;
+        }
+
         /// <summary>Whether the segment was part of the last solve (it draws power).</summary>
         public static bool Draws(Entity segment) => s_Powered.ContainsKey(segment);
 

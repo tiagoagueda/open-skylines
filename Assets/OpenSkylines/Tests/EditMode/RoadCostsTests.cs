@@ -109,6 +109,84 @@ namespace OpenSkylines.Tests
             Assert.That(CommandPermissions.For(new SetCrossSectionCommand(onLocal, RoadPresets.Get(RoadPresets.Avenue)), em), Is.EqualTo(Permissions.RoadsBuild));
         }
 
+        /// <summary>
+        /// Issue #543: a road's refund is what was paid for it. A road just
+        /// built and paid for gives that back; a test grid built free (the
+        /// console's demo) gives nothing, however new, instead of its list price.
+        /// </summary>
+        [Test]
+        public void ARoadBuiltFreeGivesNothingBackAndAPaidOneWhatItCost()
+        {
+            using var world = new World("road refunds");
+            EntityManager em = world.EntityManager;
+            Entity clock = em.CreateEntity(typeof(Core.SimClock));
+            em.SetComponentData(clock, Core.SimClock.Create(1, Core.Calendar.GameCalendar.DefaultStartMs));
+            double roads = Core.GameSession.RoadSpent, state = Core.GameSession.StateRoadSpent, ground = Core.GameSession.TerraformSpent;
+            try
+            {
+                var build = new BuildRoadCommand(Bezier3.Line(new float3(0, 0, 0), new float3(200, 0, 0)), Core.Terrain.TerraformContext.Game,
+                    RoadPresets.Get(RoadPresets.LocalStreet));
+                build.Apply(em, 0);
+                Assert.That(build.SegmentsCreated, Is.GreaterThan(0));
+                Assert.That(build.CostCents, Is.GreaterThan(0), "paid for");
+
+                new BuildRoadGridCommand(new float3(0, 0, 1000), 1, 100f).Apply(em, 0);
+
+                var paid = new BulldozeRoadCommand(new float3(100, 0, 0));
+                paid.Apply(em, 0);
+                Assert.That(paid.Removed);
+                Assert.That(paid.RefundCents, Is.GreaterThan(0).And.LessThanOrEqualTo(build.CostCents), "what it cost comes back the same day");
+
+                var free = new BulldozeRoadCommand(new float3(0, 0, 950));
+                free.Apply(em, 0);
+                Assert.That(free.Removed, "a road of the grid");
+                Assert.That(free.RefundCents, Is.EqualTo(0), "built free: nothing back");
+            }
+            finally
+            {
+                Core.GameSession.RoadSpent = roads;
+                Core.GameSession.StateRoadSpent = state;
+                Core.GameSession.TerraformSpent = ground;
+            }
+        }
+
+        /// <summary>Issue #543: the console's free demo town only in the scenario editor or under the unlimited-money cheat.</summary>
+        [Test]
+        public void TheFreeDemoTownNeedsTheEditorOrTheCheat()
+        {
+            Assert.That(OpenSkylines.UI.UtilityConsole.DemoAllowed(scenarioEditor: false, unlimitedMoney: false), Is.False);
+            Assert.That(OpenSkylines.UI.UtilityConsole.DemoAllowed(scenarioEditor: true, unlimitedMoney: false), Is.True);
+            Assert.That(OpenSkylines.UI.UtilityConsole.DemoAllowed(scenarioEditor: false, unlimitedMoney: true), Is.True);
+        }
+
+        /// <summary>Issue #543: a roundabout's ring notes what was paid, shared by length over its segments.</summary>
+        [Test]
+        public void ARoundaboutsRingRefundsWhatItCost()
+        {
+            using var world = new World("roundabout refunds");
+            EntityManager em = world.EntityManager;
+            Entity clock = em.CreateEntity(typeof(Core.SimClock));
+            em.SetComponentData(clock, Core.SimClock.Create(1, Core.Calendar.GameCalendar.DefaultStartMs));
+            double roads = Core.GameSession.RoadSpent, state = Core.GameSession.StateRoadSpent, ground = Core.GameSession.TerraformSpent;
+            try
+            {
+                var build = new BuildRoundaboutCommand(new float3(500, 0, 500), RoundaboutSize.Compact, Core.Terrain.TerraformContext.Game);
+                build.Apply(em, 0);
+                Assert.That(build.Built, build.Reason);
+                Assert.That(build.Plan.RingSegments, Is.Not.Empty);
+                long paid = 0;
+                foreach (Entity s in build.Plan.RingSegments) paid += em.GetComponentData<RoadBuilt>(s).PaidCents;
+                Assert.That(paid, Is.EqualTo(build.CostCents), "the ring's price, shared over its segments");
+                Assert.That(build.CostCents, Is.GreaterThan(0));
+            }
+            finally
+            {
+                Core.GameSession.RoadSpent = roads;
+                Core.GameSession.StateRoadSpent = state;
+                Core.GameSession.TerraformSpent = ground;
+            }
+        }
+
         [Test]
         public void RebuildingWithTheSameLayoutCostsNothing()
         {

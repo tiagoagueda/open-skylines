@@ -105,6 +105,7 @@ namespace OpenSkylines.Simulation.Disasters
         const uint DamageStream = 0x57A10003u;
         const uint LightningStream = 0x57A10004u;
         const uint ChainStream = 0x57A10005u;
+        const uint TreeStream = 0x57A10006u;
 
         /// <summary>The budget line extra crews and line trimming are paid from.</summary>
         public const string BudgetLine = "repairs:storm-lines";
@@ -309,6 +310,9 @@ namespace OpenSkylines.Simulation.Disasters
                 }
             }
 
+            // Trees thrown across the roads through the woods (issue #580), before the stands thin: closed until the crews clear them.
+            int blocked = BlockRoads(em, seed, hour, gust);
+
             // Trees in the forest stands.
             double thrown = 0;
             ForestStands stands = ForestrySession.Current;
@@ -321,7 +325,46 @@ namespace OpenSkylines.Simulation.Disasters
             r.BuildingsDamaged += damaged;
             r.Fires += fires;
             r.TreesDownM3 += thrown;
+            r.RoadsBlocked += blocked;
             scheduler.Report(d, toll, hour * DisasterTime.Hour);
+        }
+
+        /// <summary>
+        /// Each road segment through woods, in persistent-id order, by a draw
+        /// of (world seed, stream, hour, its id) against
+        /// <see cref="StormRules.TreeOnRoadPerMillion"/> of the canopy at its
+        /// middle: one a tree falls across is closed for
+        /// <see cref="StormRules.TreeClearanceDays"/> (<see cref="RoadBlocks"/>).
+        /// How many were blocked.
+        /// </summary>
+        static int BlockRoads(EntityManager em, uint seed, long hour, float gust)
+        {
+            ForestStands forest = ForestrySession.Current;
+            if (forest == null || !(gust > StormRules.WindthrowOnsetMs(true))) return 0;
+            int blocked = 0;
+            var hit = new List<Entity>();
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<Core.Roads.RoadSegment>(), ComponentType.ReadOnly<PersistentId>()))
+            {
+                using NativeArray<Entity> entities = q.ToEntityArray(Allocator.Temp);
+                using NativeArray<Core.Roads.RoadSegment> segments = q.ToComponentDataArray<Core.Roads.RoadSegment>(Allocator.Temp);
+                using NativeArray<PersistentId> ids = q.ToComponentDataArray<PersistentId>(Allocator.Temp);
+                foreach (int i in ByIds(ids))
+                {
+                    Core.Roads.RoadSegment s = segments[i];
+                    float3 mid = s.Curve.Position(0.5f);
+                    float canopy = forest.CanopyAt(mid.x, mid.z);
+                    int chance = StormRules.TreeOnRoadPerMillion(gust, s.Length, canopy);
+                    if (chance <= 0 || StormLines.Roll(seed, TreeStream, hour, ids[i].Value) >= chance) continue;
+                    hit.Add(entities[i]);
+                }
+            }
+
+            foreach (Entity e in hit)
+            {
+                if (RoadBlocks.Block(em, e, StormRules.TreeClearanceDays)) blocked++;
+            }
+
+            return blocked;
         }
 
         /// <summary>What a severe thunderstorm sets off: a tornado, by a roll of its own at its first hour (the surge of a windstorm is the kind's, when it is forecast).</summary>
@@ -402,12 +445,14 @@ namespace OpenSkylines.Simulation.Disasters
                     break;
 
                 case DisasterEventKind.Aftermath:
-                    NotificationFeed.Post(e.NowMs, NotificationArea.Environment, Importance.Notable, Translations.T("The storm has passed"),
-                        Translations.T("Its toll: {0} power lines down, {1} buildings damaged, {2} fires from lightning, {3} of timber blown down in the woods. {4} lines are still waiting to be mended.",
-                            DisplayUnits.Count(r.LinesDown), DisplayUnits.Count(r.BuildingsDamaged), DisplayUnits.Count(r.Fires), DisplayUnits.Volume(r.TreesDownM3),
-                            DisplayUnits.Count(StormSession.Lines.Count)),
-                        source: DisasterIds.Storm);
+                {
+                    string body = Translations.T("Its toll: {0} power lines down, {1} buildings damaged, {2} fires from lightning, {3} of timber blown down in the woods. {4} lines are still waiting to be mended.",
+                        DisplayUnits.Count(r.LinesDown), DisplayUnits.Count(r.BuildingsDamaged), DisplayUnits.Count(r.Fires), DisplayUnits.Volume(r.TreesDownM3),
+                        DisplayUnits.Count(StormSession.Lines.Count));
+                    if (r.RoadsBlocked > 0) body += " " + Translations.T("Fallen trees blocked {0} roads; the road crews are clearing them.", DisplayUnits.Count(r.RoadsBlocked));
+                    NotificationFeed.Post(e.NowMs, NotificationArea.Environment, Importance.Notable, Translations.T("The storm has passed"), body, source: DisasterIds.Storm);
                     break;
+                }
             }
         }
     }

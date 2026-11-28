@@ -141,7 +141,7 @@ namespace OpenSkylines.Tests
 
             LuaTable profile = Run("core.rules-france", "economy/fiscal.lua")[1].Read<LuaTable>();
             Assert.That(profile["ruleset"].Read<string>(), Is.EqualTo("core.rules-france/france"));
-            Assert.That(profile["minimum_wage_month"].Read<double>(), Is.EqualTo(1823));
+            Assert.That(profile["minimum_wage_month"].Read<double>(), Is.EqualTo(1867), "SMIC from 1 June 2026");
         }
     }
 }

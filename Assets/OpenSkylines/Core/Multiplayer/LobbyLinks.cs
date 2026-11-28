@@ -148,6 +148,7 @@ namespace OpenSkylines.Core.Multiplayer
             // machine is still alone in it, since joiners get its save only once the lobby started, so
             // the lobby seats it now, and the neighbours follow as commands before the first save goes out.
             LobbyStart.ApplyToGovernance(running, Plan);
+            LobbyStart.ApplyToNeighbourGovernments(running.Definition, Plan, LobbyStart.MapNeighbours?.Invoke());   // issue #442
             TakeOverNeighbours?.Invoke(Plan);
         }
 

@@ -235,20 +235,60 @@ namespace OpenSkylines.Core.Economy
             return false;
         }
 
-        /// <summary>Goods this industry offers: its outputs, or its shelves for retail.</summary>
-        public IEnumerable<int> Offers()
-        {
-            if (Kind == IndustryKind.Retail)
-            {
-                foreach (int g in Sells) yield return g;
-            }
-            else
-            {
-                foreach (GoodRate r in Outputs) yield return r.Good;
-            }
-        }
+        /// <summary>Goods this industry offers: its outputs, or its shelves for retail. A struct, so a foreach over it allocates nothing (issue #557).</summary>
+        public OfferedGoods Offers() => Kind == IndustryKind.Retail ? new OfferedGoods(Sells, null) : new OfferedGoods(null, Outputs);
 
         public override string ToString() => Id;
+    }
+
+    /// <summary>
+    /// The goods an industry offers (<see cref="IndustryDef.Offers"/>): a view of
+    /// its shelves or its outputs as they are, enumerated without allocating.
+    /// </summary>
+    public readonly struct OfferedGoods : IEnumerable<int>
+    {
+        readonly List<int> m_Sells;
+        readonly List<GoodRate> m_Outputs;
+
+        public OfferedGoods(List<int> sells, List<GoodRate> outputs)
+        {
+            m_Sells = sells;
+            m_Outputs = outputs;
+        }
+
+        public int Count => m_Sells?.Count ?? m_Outputs?.Count ?? 0;
+
+        public int this[int i] => m_Sells != null ? m_Sells[i] : m_Outputs[i].Good;
+
+        public Enumerator GetEnumerator() => new Enumerator(this);
+
+        IEnumerator<int> IEnumerable<int>.GetEnumerator() => GetEnumerator();
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+
+        public struct Enumerator : IEnumerator<int>
+        {
+            readonly OfferedGoods m_Goods;
+            int m_Index;
+
+            public Enumerator(OfferedGoods goods)
+            {
+                m_Goods = goods;
+                m_Index = -1;
+            }
+
+            public int Current => m_Goods[m_Index];
+
+            object System.Collections.IEnumerator.Current => Current;
+
+            public bool MoveNext() => ++m_Index < m_Goods.Count;
+
+            public void Reset() => m_Index = -1;
+
+            public void Dispose()
+            {
+            }
+        }
     }
 
     /// <summary>

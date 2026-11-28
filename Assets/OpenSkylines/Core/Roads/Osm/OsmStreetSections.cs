@@ -52,7 +52,9 @@ namespace OpenSkylines.Core.Roads.Osm
                 lanes.Add(new LaneSpec(lane.Type, lane.Direction, lane.Width, lane.Surface, lane.Turns));
             }
 
-            return new CrossSection(Id, Translations.Mark("Street from OpenStreetMap"), profile.Class, profile.SpeedLimit, lanes);
+            var section = new CrossSection(Id, Translations.Mark("Street from OpenStreetMap"), profile.Class, profile.SpeedLimit, lanes);
+            // Tram tracks in the street (issue #566): the street's own tram option, as the road tool adds it.
+            return profile.Tram && profile.Class != RoadClass.Motorway && profile.Class != RoadClass.Footway ? section.WithTramTracks(true) : section;
         }
     }
 }

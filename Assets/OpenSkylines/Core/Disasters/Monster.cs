@@ -516,6 +516,9 @@ namespace OpenSkylines.Core.Disasters
 
         public override bool GodModeOnly => true;
 
+        /// <summary>The people in what it treads on, from the households (issue #580, <c>MonsterAttackSystem</c>).</summary>
+        public override bool CountsOwnCasualties => true;
+
         /// <summary>No warning: nobody sees it coming.</summary>
         public override long LeadTimeMs(double severity) => 0;
 

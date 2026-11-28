@@ -421,7 +421,7 @@ namespace OpenSkylines.Core.Services
         {
             registry ??= ServiceRegistry.Current;
             string[] current = CategoryIdsOf(registry);
-            int savedCount = r.ReadInt32();
+            int savedCount = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 1, 65536, "the service categories");
             var map = new int[savedCount];
             for (int i = 0; i < savedCount; i++) map[i] = Array.IndexOf(current, r.ReadString());
             var served = new Dictionary<long, int[]>();

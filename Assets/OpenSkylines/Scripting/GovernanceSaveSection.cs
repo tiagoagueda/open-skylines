@@ -15,7 +15,8 @@ namespace OpenSkylines.Scripting
     {
         public override string Id => "governance";
 
-        public override int Version => GovernanceState.SaveVersion;
+        // Up to 4 the governed municipality's government alone; 5 adds the neighbours' own (issue #442).
+        public override int Version => GovernanceSession.SaveVersion;
 
         public override int Order => 510;
 
@@ -27,6 +28,7 @@ namespace OpenSkylines.Scripting
             {
                 o.Write(true);
                 state.Write(o);
+                GovernanceSession.WriteMunicipalities(o);
             }
             else if (GovernanceSession.PendingLoad != null)
             {

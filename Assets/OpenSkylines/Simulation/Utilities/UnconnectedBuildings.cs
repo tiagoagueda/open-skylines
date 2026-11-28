@@ -37,6 +37,17 @@ namespace OpenSkylines.Simulation.Utilities
         uint m_Revision = uint.MaxValue;
         long? m_LastWarnMs;
 
+        /// <summary>
+        /// When the last "Buildings never connected" warning was posted (null: none yet), which keeps them a day
+        /// apart. Saved with the utility schedule (<see cref="UtilitySolveSaveSection"/>, issue #535), so a load
+        /// does not warn again at once.
+        /// </summary>
+        public long? LastWarnMs
+        {
+            get => m_LastWarnMs;
+            set => m_LastWarnMs = value;
+        }
+
         protected override void OnCreate()
         {
             m_Clock = GetEntityQuery(ComponentType.ReadOnly<SimClock>());

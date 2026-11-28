@@ -53,7 +53,7 @@ MATERIALS.update({
 
 COUNTRIES = {
     # key: (package suffix, name, description)
-    "portugal": ("Portugal", "Iberian-gauge commuter, regional and intercity trains at 25 kV and 1.5 kV DC, a standard-gauge high-speed train to come, Lisbon- and Porto-style metro and light metro, and trams."),
+    "portugal": ("Portugal", "Iberian-gauge commuter, regional and intercity trains at 25 kV and 1.5 kV DC, a standard-gauge high-speed train to come, Lisbon- and Porto-style metro and light metro, trams, and Lisbon's 900 mm trams."),
     "spain": ("Spain", "Iberian-gauge commuter and regional trains at 3 kV DC, standard-gauge high-speed and variable-gauge trains, metre-gauge units of the north, metro and trams."),
     "france": ("France", "Standard-gauge double-deck suburban, bi-mode regional, intercity and double-deck high-speed trains for 25 kV and 1.5 kV DC, rubber-tyred and steel-wheeled metros, trams, and city and articulated buses."),
     "italy": ("Italy", "Standard-gauge commuter, regional and intercity trains at 3 kV DC, high-speed trains for 25 kV lines, metro and trams."),
@@ -62,7 +62,9 @@ COUNTRIES = {
     "united-kingdom": ("United Kingdom", "Trains for Britain's smaller loading gauge: third-rail and dual-voltage commuter units, bi-mode intercity, high-speed and diesel trains, deep-level tube and trams; double-deck and single-deck buses in versions for either side of the road."),
     "united-states": ("United States", "Trains for the large North American loading gauge: diesel push-pull bilevel commuter trains, electric commuter units, diesel intercity trains, a high-speed trainset, subway, light rail and streetcars."),
     "china": ("China", "Standard-gauge high-speed trainsets at 25 kV, suburban units, locomotive-hauled intercity trains, metro and trams."),
-    "japan": ("Japan", "Narrow-gauge (1067 mm) commuter, limited express and diesel trains at 1.5 kV DC, standard-gauge Shinkansen at 25 kV, subway and trams."),
+    "japan": ("Japan", "Narrow-gauge (1067 mm) commuter, limited express and diesel trains at 1.5 kV DC, standard-gauge Shinkansen at 25 kV, a superconducting maglev to come, subway and trams."),
+    # Not a country: concept vehicles of future rail (issue #420), offered from their dates on.
+    "future": ("Future concepts", "Vacuum-tube pods for hyperloop-style lines at 1000 km/h, from 2045: future rail for future and sandbox games."),
 }
 
 VEHICLES = []
@@ -498,6 +500,31 @@ def high_speed(country, prefix, name, description, *, cars, speed, gauge, power,
                            leaf=liv["body"]), **mid_fig)
 
 
+def maglev(country, vid, name, description, *, cars, speed, liv, L=25.0, W=3.7, H=4.2, nose=6.0, seats=90, doors=2,
+           kind="maglev", power=("20kV 50Hz",), kwh_car=6.0, available, **f):
+    """A maglev or vacuum-tube car (issue #420): a streamlined body wrapped round its guideway, no pantograph or wheels
+    to see (the skirts hide the levitation frames). Every car alike, the game couples `cars` of them; the guideway drives
+    them (its power systems are the substations'), so they name no wire of their own to the route rules."""
+    hl = L / 2
+    zs = [hl * 0.4, -hl * 0.4] if doors == 2 else [0.0]
+    fig = dict(seats=seats, standing=0, wheelchair=1, doors=doors, boarding=2.5, step_free=True, max_units=cars,
+               gauge=STANDARD, power=tuple(power), kind=kind, cars=cars,
+               acc=0.8, brake=0.8, emergency=1.2, power_kw=1500 * cars, empty=50.0, gross=58.0, turn=400.0, grade=10.0,
+               primary="overhead_wire", per_km=round(kwh_car * cars, 1),
+               price=12_000_000, life_y=30, life_km=12_000_000, maint_km=2.5, maint_y=80_000, mdbf=120_000, age_share=0.4, noise=78,
+               available=available)
+    fig.update(f)
+
+    def build(m):
+        rail_car(m, L, W, H, liv, STANDARD, floor=1.2, ends=("bullet", "bullet"), nose=nose, door_zs=zs, door_w=1.1, leaf=liv["body"])
+        # The skirts down both sides round the guideway, over the levitation frames.
+        skirt = liv.get("lower", "paint_grey")
+        side_boxes(m, skirt, W, 0.15, 1.2, -hl + nose * 0.6, hl - nose * 0.6, proud=0.03)
+        m.box(skirt, -W / 2, W / 2, 0.15, 0.3, -hl + nose * 0.6, hl - nose * 0.6)
+
+    add(country, vid, name, description, "train", speed, build, **fig)
+
+
 def hauled(country, loco_id, loco_name, loco_desc, coach_id, coach_name, coach_desc, *, cars, speed, gauge, power, loco_liv,
            coach_liv, kind="intercity", L_loco=19.0, W=2.95, H=4.2, L_coach=26.4, coach_H=4.0, electric=True, loco_nose=0.0,
            coach_seats=64, coach_double=False, coach_W=None, kw=5600, loco_mass=84.0, loco_axles=4, per_km=None,
@@ -560,6 +587,8 @@ def both_sides(country, vid, name, description, **kw):
 # =============================================================================
 
 IBERIAN, STANDARD, METRE, CAPE = 1668, 1435, 1000, 1067
+# Lisbon's tramways (#568): 900 mm, narrower than metre gauge, for the steep and tight streets of the old town.
+LISBON = 900
 AC25 = "25kV 50Hz"
 AC15 = "15kV 16.7Hz"
 DC3 = "3kV DC"
@@ -598,6 +627,13 @@ metro(PT, "pt-light-metro", "Light metro unit, Porto style", "A 35 m low-floor l
 tram(PT, "pt-tram", "Articulated tram, Portugal", "A 32 m five-section low-floor tram in yellow and white for the standard-gauge networks.",
      sections=[7.2, 4.0, 9.6, 4.0, 7.2], speed=70, gauge=STANDARD, liv=dict(body="yellow_paint", lower="paint_white", front="yellow_paint"),
      available="1995")
+# Lisbon's 900 mm trams (#568): the rebuilt two-axle cars of the hill lines, and the three-section articulated cars of the riverside line.
+tram(PT, "pt-lisbon-two-axle-tram", "Two-axle tram, Lisbon", "A 9 m two-axle tram rebuilt from the 1930s cars, in yellow and white, for the 900 mm hill lines of the old town, 600 V.",
+     sections=[8.9], speed=50, gauge=LISBON, power=("600V DC",), W=2.33, H=3.3, seats=20, standing=38,
+     liv=dict(body="yellow_paint", lower="paint_white", front="yellow_paint"), turn=12.0, grade=13.5, acc=1.0, available="1995")
+tram(PT, "pt-lisbon-articulated-tram", "Articulated tram, Lisbon", "A 24 m three-section articulated tram for Lisbon's 900 mm riverside line, 600 V.",
+     sections=[9.0, 6.0, 9.0], speed=70, gauge=LISBON, power=("600V DC",), W=2.4, H=3.4, seats=40, standing=110,
+     liv=dict(body="paint_white", lower="yellow_paint", front="yellow_paint"), turn=15.0, grade=8.0, available="1995")
 
 # --- Spain ------------------------------------------------------------------
 ES = "spain"
@@ -696,7 +732,7 @@ emu(CH, "ch-metre-gauge-unit", "Metre-gauge regional unit", "A three-car metre-g
     floor=1.0, available="2010")
 emu(CH, "ch-rack-railcar", "Rack railcar", "A two-car metre-gauge railcar with a cogwheel for rack sections up to 25 %, at 1.5 kV DC.",
     cars=2, speed=40, gauge=METRE, power=[DC15], L=17.0, W=2.65, H=3.7, liv=dict(body="livery_red", band="livery_cream", front="livery_cream"),
-    doors=2, seats=48, standing=40, turn=60.0, grade=25.0, acc=0.6, kwh_car=6.0, available="1989")
+    doors=2, seats=48, standing=40, turn=60.0, grade=25.0, acc=0.6, kwh_car=6.0, kind="rack", available="1989")
 metro(CH, "ch-rubber-metro", "Automated rubber-tyred metro", "A two-car driverless rubber-tyred metro unit for steep city lines, 750 V from a third rail.",
       cars=2, speed=60, gauge=STANDARD, power=[DC750], tyres=True, L=15.3, W=2.45, H=3.4, doors=3, crew=0,
       liv=dict(body="paint_white", band="livery_red", front="livery_red"), grade=12.0, acc=1.3, available="2008")
@@ -814,6 +850,9 @@ hauled(CN, "cn-intercity-loco", "Electric locomotive, China", "A six-axle 25 kV 
 metro(CN, "cn-metro-car", "Metro car, China", "One 22 m wide-bodied car of a six-car metro train, 1.5 kV DC from overhead wires.",
       cars=6, speed=80, gauge=STANDARD, power=[DC15], third_rail=False, L=22.8, W=3.0, H=3.8, doors=4,
       liv=dict(body="livery_stainless", band="livery_red", front="paint_white"), seats=56, standing=254, empty=38.0, gross=58.0, available="1995")
+maglev(CN, "cn-maglev", "Airport maglev, China", "A car of a five-car Transrapid-style maglev, 430 km/h on its own guideway, wrapped round it on its levitation frames.",
+       cars=5, speed=430, liv=dict(body="paint_white", band="blue_paint", front="paint_white", lower="paint_grey"), L=25.0, W=3.7, H=4.2,
+       seats=88, available="2004")
 tram(CN, "cn-tram", "Low-floor tram, China", "A 35 m five-section low-floor tram, 750 V.",
      sections=[8.0, 4.5, 9.0, 4.5, 8.0], speed=70, gauge=STANDARD, liv=dict(body="paint_white", lower="livery_light_blue", front="livery_light_blue"),
      available="2010")
@@ -835,12 +874,23 @@ emu(JP, "jp-regional-dmu", "Regional diesel car, Japan", "A single 20 m diesel r
 high_speed(JP, "jp-shinkansen", "Shinkansen trainset, 16 cars", "A sixteen-car standard-gauge high-speed train at 25 kV 60 Hz, 300 km/h, with a very long nose against tunnel boom.",
            cars=16, speed=300, gauge=STANDARD, power=["25kV 60Hz"], W=3.38, H=3.65, nose=10.5, L_end=27.4, L_mid=25.0, seats_end=65, seats_mid=100,
            liv=dict(body="paint_white", band="blue_paint", nose="paint_white"), available="1964")
+maglev(JP, "jp-maglev", "Superconducting maglev, Japan", "A car of a sixteen-car superconducting maglev for 500 km/h, with a very long nose, on its own guideway; from 2034.",
+       cars=16, speed=505, liv=dict(body="paint_white", band="blue_paint", front="paint_white", lower="paint_grey"), L=24.3, W=2.9, H=3.1,
+       nose=8.0, seats=68, doors=1, available="2034")
 metro(JP, "jp-subway-car", "Subway car, Japan", "One 16 m car of a six-car subway train on standard gauge, 600 V from a third rail.",
       cars=6, speed=80, gauge=STANDARD, power=["600V DC"], L=16.0, W=2.55, H=3.5, doors=3,
       liv=dict(body="livery_stainless", band="livery_orange", front="livery_orange"), seats=30, standing=100, available="2012")
 tram(JP, "jp-tram", "Low-floor tram, Japan", "A 30 m five-section low-floor tram on standard gauge, 600 V.",
      sections=[6.5, 4.0, 9.0, 4.0, 6.5], speed=60, gauge=STANDARD, W=2.45, power=("600V DC",),
      liv=dict(body="paint_white", lower="livery_green", front="livery_green"), seats=56, standing=93, available="2005")
+
+
+# --- Future concepts (issue #420) -------------------------------------------
+FU = "future"
+maglev(FU, "fu-vacuum-tube-pod", "Vacuum-tube pod", "A 28-seat pod for a low-pressure tube, levitated and driven by the tube's linear motors at 1000 km/h; from 2045.",
+       cars=1, speed=1000, liv=dict(body="paint_white", band="livery_charcoal", front="livery_charcoal", lower="paint_grey"), L=30.0, W=2.7, H=2.8,
+       nose=8.0, seats=28, doors=1, kind="vacuum_tube", kwh_car=9.0, power_kw=4000, price=6_000_000, life_km=20_000_000, noise=60,
+       available="2045")
 
 
 # =============================================================================

@@ -208,8 +208,8 @@ namespace OpenSkylines.Core.Traffic
         public static Saved Read(BinaryReader r)
         {
             ulong tick = r.ReadUInt64();
-            int count = r.ReadInt32();
-            var lanes = new List<(int, long, float)>(Math.Max(0, count));
+            int count = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 16, what: "the congested lanes");
+            var lanes = new List<(int, long, float)>(count);
             for (int i = 0; i < count; i++)
             {
                 lanes.Add((r.ReadInt32(), r.ReadInt64(), r.ReadSingle()));

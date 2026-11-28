@@ -142,17 +142,28 @@ municipality's:
   summed flows and no background traffic (design/TRAFFIC.md, "Beyond the
   municipality"); its trade region is retired (ECONOMY.md, "Neighbouring
   municipalities").
-- **People and firms**: buildings on its land were always simulated as
-  households and firms (the people model does not look at territory), so
-  they carry on; empty homes and land there fill as anywhere in the city.
-  First step: its summed residents and jobs are not yet turned into
-  households and firms of their own, and the city's figures (budget, census)
-  are one with it, not kept apart per municipality.
+- **People and firms**: its record's residents move into the vacant homes of
+  the buildings standing on its land as households (issue #576,
+  `Simulation/People/TerritorySettlement.cs`): drawn from the place's census
+  (its name in the shipped figures, else the country's, else Portugal's) as
+  a real city's starting population is, in home number order, the draws
+  from the world seed, the territory and the home, so every machine settles
+  the same people; homes its land does not have leave the rest uncounted.
+  Buildings on its land were always simulated as households and firms, so
+  they carry on; empty homes and land there fill as anywhere in the city,
+  and its jobs are the firms its buildings hold, founded by the economy as
+  anywhere, and its record's jobs become firms on its free sites through the
+  economy's founding (`NeighbourFirms.Found`, issue #576). Where players govern it, its census, budget and electorate are
+  its own ([GOVERNANCE.md](GOVERNANCE.md#one-government-per-municipality)).
 - **Summed again** (`NeighbourSet.Release`, console `territory release
-  <number> [residents jobs]`): it takes the residents and jobs given (what
-  the full simulation counted there; the console's figures for now) or else
-  those it had when taken over, and advances monthly again; its region and
+  <number> [residents jobs]`): without figures given, the households living
+  on its land leave the full simulation and their people become its
+  residents, the jobs of the buildings on it its jobs (`TerritorySettlement.Unsettle`);
+  with figures, it takes those. It advances monthly again; its region and
   background traffic come back.
+- **Annexed and merged land** (issue #337): the residents the record loses
+  with the land move into its homes the same way, before it changes hands
+  (see [POLITICS.md](POLITICS.md), "Its residents move in").
 
 Both switches are simulation commands, so every machine makes them on the
 same tick; the systems that read the territory notice them through
@@ -198,8 +209,47 @@ someone leaving home starts with none and buys later. **Electric cars:** a new
 car is electric at the year's share of sales (5 % in 2020, 20 % in 2024, 55 %
 in 2030, all from 2035), arriving households' cars at the fleet's share
 (about 4 % in 2024), and each car is replaced with a 0.7 % chance a month
-(about twelve years), electric at that year's sales share. Running costs and
-car prices are not charged yet.
+(about twelve years), electric at that year's sales share.
+
+**What cars cost** (#575, `CarCosts` in the same file). Each month a
+household pays, per car: owning it (depreciation or the loan, 110 €; an
+electric car 40 € more in 2024, falling to the same in 2032), insurance with
+road tax and inspection (45 €), upkeep (35 €, electric 20 €); and for the
+kilometres its car trips drove that month, fuel or charging at mode choice's
+per-km cost (`car_cost_per_km_cents` in
+`core.transport/transport/mobility.toml`; an electric car at 40 % of it). The
+kilometres are counted as car trips end in traffic (`CarMileage`, kept by
+`HouseholdTraffic.Mileage` and saved in `people.car-mileage`): the straight
+line between the trip's ends times mode choice's 1.3 road detour, plus what a
+car cruised for a space, times the trips a sampled one stands for. Which car
+drove is not tracked, so the kilometres are shared by the fleet's mix. Where
+nobody counts (no household traffic) a car is taken to drive 1 000 km a
+month. A combustion car driving that costs about 340 € a month. A car bought
+costs the 2 000 € deposit; one sold fetches 1 500 €.
+
+Buying reads the cost: a household short of cars buys one only if what is
+left of its income after rent, living costs and its cars covers the new
+car's month (at the usual distance); one whose cars cost more than it has
+left sells one (as one with a car too many does: 15 % a month, at once in
+debt).
+
+**Where the money goes** (`HouseholdCarBills.Spend`, after the month's
+households, in id order): fuel to the fuel stations within shopping reach
+of the home, the car (owning, the deposit) and its repairs to car dealers,
+the cheapest counting the way first (`EconomyWorld.SellToHousehold`); what
+no seller in reach has is bought outside and shows as room for a local one.
+Charging goes to whoever sells the `electricity` good (nobody in the base
+game: it leaves the city); insurance and road tax always leave. The economy's
+daily shopping then leaves fuel and vehicles out for the city's households
+(`IGoodsBoughtElsewhere`), so they are not paid twice. No sales tax is added
+to the bill.
+
+**Mode choice** weighs a car trip at the same per-km cost over the same
+detour, with the household's electric share (`TripOptions.CarElectricPermille`):
+its electric cars' kilometres cost less there as on the bill. Owning and
+insurance are not per trip, so mode choice does not weigh them; car
+ownership does. The household inspector shows the bill so far this month,
+part by part. Newcomers still arrive with the cars they want.
 
 ## Every day: plans and trips
 
@@ -293,6 +343,11 @@ city has one, else to the household's stand-in place as before:
   with up to 400 m of spread by person so neighbours don't all use the same
   door. The trip home leaves from the same place. The trip's `To` is then
   `PlaceKind.Shops` or `Leisure` with the firm's id and premises' position.
+  The venues are filed by 1 km squares and a pick looks ring by ring
+  outwards from home, stopping once nothing further can beat the best so far
+  (a score is at least the distance), so a day's 20 000 outings no longer
+  each look at every venue (issue #556); the picks are exactly a full scan's
+  (`TripVenuesTests.PicksBySquaresAreThePicksOfAFullScan`).
 - Daytime outings, and the other evening outings: the park serving the
   home (#294).
 Where no such firm is open and in reach (no shops yet, Sunday, the middle of
@@ -770,7 +825,9 @@ own seed. See [SAVES.md](SAVES.md).
   household car trips drive door to door without parking (#172). Owned cars stand at home as
   counts (`HouseholdOps.CarsAtHomes`, by home); the owned electric cars are not
   yet the `EvFleet`'s cars (traffic still draws those by `ev_share`).
-- Buying, insuring and running cars does not cost households money yet.
+- Car bills (#575): which of a household's cars drove a trip is not
+  tracked (the fleet's mix shares the kilometres); charging has no seller in
+  the base game; insurance and road tax do not reach the municipality.
 
 - Census employment and income: a starting population's work follows age
   and education as for newcomers, not the census's employment rate; ages

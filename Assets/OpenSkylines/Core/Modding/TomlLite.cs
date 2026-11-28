@@ -27,6 +27,9 @@ namespace OpenSkylines.Core.Modding
             }
         }
 
+        /// <summary>How deep arrays may nest; deeper is a <see cref="ParseException"/>.</summary>
+        public const int MaxDepth = 64;
+
         public static Dictionary<string, object> Parse(string text)
         {
             var root = new Dictionary<string, object>(StringComparer.Ordinal);
@@ -86,6 +89,7 @@ namespace OpenSkylines.Core.Modding
             readonly string m_Text;
             int m_Pos;
             int m_Line = 1;
+            int m_Depth;
 
             public Reader(string text)
             {
@@ -255,6 +259,26 @@ namespace OpenSkylines.Core.Modding
             }
 
             List<object> ReadArray()
+            {
+                // Nested arrays recurse; a hostile manifest with thousands of
+                // '[' would overflow the stack, which cannot be caught (#507).
+                if (m_Depth >= MaxDepth)
+                {
+                    throw Error($"arrays nested deeper than {MaxDepth}");
+                }
+
+                m_Depth++;
+                try
+                {
+                    return ReadArrayItems();
+                }
+                finally
+                {
+                    m_Depth--;
+                }
+            }
+
+            List<object> ReadArrayItems()
             {
                 Expect('[');
                 var list = new List<object>();

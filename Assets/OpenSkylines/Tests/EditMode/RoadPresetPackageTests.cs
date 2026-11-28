@@ -114,7 +114,7 @@ lanes = [""driving both 3""]
                 });
 
             var errors = new List<string>();
-            Assert.That(RoadPresetLoader.Load(new[] { core, mod }, errors), Is.EqualTo(22 + 3));
+            Assert.That(RoadPresetLoader.Load(new[] { core, mod }, errors), Is.EqualTo(23 + 3)); // 23 base presets with the median-busway avenue (#421)
             Assert.That(errors.Single(), Does.StartWith("test.roads: roads.toml: test.broken: "));
             Assert.That(RoadPresets.Ids.Last(), Is.EqualTo("test.boulevard"));
             Assert.That(RoadPresets.Get("test.broken"), Is.Null);
@@ -128,7 +128,7 @@ lanes = [""driving both 3""]
             Assert.That(RoadPresets.Get("test.rail.heritage").Network, Is.EqualTo(TrackNetwork.Rail));
 
             // The next game without the mod forgets it.
-            Assert.That(RoadPresetLoader.Load(new[] { core }, errors), Is.EqualTo(22));
+            Assert.That(RoadPresetLoader.Load(new[] { core }, errors), Is.EqualTo(23));
             Assert.That(RoadPresets.Get("test.boulevard"), Is.Null);
             Assert.That(RailPresets.Get("test.rail.heritage"), Is.Null);
             Assert.That(RoadPresets.Get(RoadPresets.Footpath).TotalWidth, Is.EqualTo(2.4f).Within(1e-5f));

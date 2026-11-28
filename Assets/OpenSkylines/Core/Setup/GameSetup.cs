@@ -164,6 +164,14 @@ namespace OpenSkylines.Core.Setup
         public string[] EnabledMods = Array.Empty<string>();
 
         /// <summary>
+        /// Packages the player chose to win where enabled packages provide the
+        /// same content (#410, an overlap's winner): they load after the
+        /// others, the last named last; dependencies still load first. The
+        /// resolved order is recorded in each save, which keeps it.
+        /// </summary>
+        public string[] LoadLast = Array.Empty<string>();
+
+        /// <summary>
         /// Achievements ("package/id") whose unlocks this game has: those of
         /// the player's profile when the game started, plus those earned in
         /// it, in ordinal order. Assets and features an achievement unlocks
@@ -179,6 +187,7 @@ namespace OpenSkylines.Core.Setup
         {
             var copy = (GameSetup)MemberwiseClone();
             copy.EnabledMods = (string[])EnabledMods.Clone();
+            copy.LoadLast = (string[])(LoadLast ?? Array.Empty<string>()).Clone();
             copy.Achievements = (string[])(Achievements ?? Array.Empty<string>()).Clone();
             return copy;
         }

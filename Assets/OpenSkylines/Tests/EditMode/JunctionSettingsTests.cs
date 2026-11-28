@@ -120,6 +120,58 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ATurnOnRedSignIsSetPerApproach()
+        {
+            // Lights, and a "turning on red allowed" sign on the east road only (segment 0); the rules say never.
+            JunctionInput settings = With(RoadControl.Signal);
+            settings.Arms[0] = new ArmSettings { TurnOnRed = TurnOnRedSign.Allowed };
+            TrafficNetwork traffic = TrafficNetworkAdapter.Build(LaneNetworkBuilder.Build(Junction(4, settings: settings))).Network;
+            Intersection node = traffic.Intersections[0];
+            int signed = 0, unsigned = 0;
+            foreach (int id in node.Turns)
+            {
+                Turn turn = traffic.Turns[id];
+                if (turn.IsWalking || turn.Kind != traffic.NearSideTurn)
+                {
+                    continue;
+                }
+
+                bool allowed = traffic.MayTurnOnRed(node, turn);
+                if (traffic.Lanes[turn.FromLane].TurnOnRedSign == TurnOnRedSign.Allowed)
+                {
+                    Assert.That(allowed, Is.True, "the signed approach may turn on red");
+                    signed++;
+                }
+                else
+                {
+                    Assert.That(allowed, Is.False, "the others keep to the rules");
+                    unsigned++;
+                }
+            }
+
+            Assert.That(signed, Is.GreaterThan(0), "the east road's near-side turn carries the sign");
+            Assert.That(unsigned, Is.GreaterThan(0));
+            Assert.That(new ArmSettings { TurnOnRed = TurnOnRedSign.Forbidden }.IsAuto, Is.False, "a sign alone is kept");
+        }
+
+        [Test]
+        public void TransitPriorityIsSetPerJunctionAndReachesTheTraffic()
+        {
+            JunctionInput settings = With(RoadControl.Signal);
+            settings.Settings.TransitPriority = TransitPrioritySetting.TramsAndBuses;
+            TrafficNetwork traffic = TrafficNetworkAdapter.Build(LaneNetworkBuilder.Build(Junction(4, settings: settings))).Network;
+            Assert.That(traffic.Intersections[0].TransitPriority, Is.EqualTo(TransitPrioritySetting.TramsAndBuses));
+            Assert.That(TrafficNetworkAdapter.Build(LaneNetworkBuilder.Build(Junction(4))).Network.Intersections[0].TransitPriority,
+                Is.EqualTo(TransitPrioritySetting.Auto), "as the rules say unless set");
+
+            JunctionSettings only = JunctionSettings.Auto;
+            only.TransitPriority = TransitPrioritySetting.Off;
+            Assert.That(only.IsAuto, Is.False, "a junction with only a transit setting keeps it");
+            only.TransitPriority = (TransitPrioritySetting)200;
+            Assert.That(only.Clamped().TransitPriority, Is.EqualTo(TransitPrioritySetting.Auto), "a setting the game does not know is refused");
+        }
+
+        [Test]
         public void APriorityRoadBetweenEqualsRunsStraightThrough()
         {
             LaneNetwork network = LaneNetworkBuilder.Build(Junction(4, settings: With(RoadControl.Priority)));

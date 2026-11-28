@@ -397,13 +397,18 @@ change.
 | Population | Residents and households, workers and job seekers (every month kept, then now); births, deaths and moves (the last 24 months); residents by age, men and women | `PopulationMonth` (ten years), `PopulationStats`, `AgePyramidBand` |
 | Budget | Income and spending; surplus or deficit; balance at the end of each month | `MunicipalBudget.History` (`BudgetMonth`, three years) |
 | Economy | Firms; residents working, commuting in, jobs open, looking for work; imports | `EconomyWorld.History` (`EconomyMonth`, three years, saved; see [ECONOMY.md](ECONOMY.md)) |
-| Traffic | How trips ended (arrived, no route, gridlock, stuck, flooded, road works); moving now, waiting to leave, average trip, tolls | `TrafficSim.Stats`: **current values only**, totals since the game began |
-| Utilities | Share of demand met for power, water, sewers, treatment, gas, heat and fibre; buildings not connected, with a problem, flooded | `UtilityStatus`: **current values only**, at the last check of the networks |
+| Traffic | By month: trips by road vehicle, by bike and by public transport; the average trip; trips given up and gridlocks. Now: moving, waiting to leave, average trip, tolls; how trips ended since the game began (arrived, no route, gridlock, stuck, flooded, road works) | `NetworkHistory.Traffic` (`TrafficMonth`, ten years, saved), `TrafficSim.Stats` |
+| Utilities | Now: share of demand met for power, water, sewers, treatment, gas, heat and fibre; buildings not connected, with a problem, flooded. By month: share of demand met for each utility asked for; lines tripped, loads shed, buildings without water, buildings with a supply problem, at their worst | `UtilityStatus`, `NetworkHistory.Utilities` (`UtilityMonth`, ten years, saved) |
 | Before and after | The day after a mark, played without and with the player's changes, side by side | `BeforeAfterSession`, below |
 
-Traffic and the utilities keep no history yet, and their tabs say so. A
-history for them should be kept in the simulation, deterministic and saved,
-as the economy's is, not sampled by the window.
+Traffic and the utilities' history (issue #590) is kept by
+`NetworkHistorySystem` at the end of each tick of the game's own world: what
+the traffic totals grew by (they restart on a load: a lower total counts from
+zero), each new solve of the networks, and at the start of a month the month
+before is closed (`NetworkHistory.CloseMonth`). It is saved
+(`statistics.networks`, see [SAVES.md](SAVES.md)) but is each machine's own,
+so a multiplayer game does not hash it. Not done yet: speed against the limit
+(the traffic simulation measures no lane speeds for it yet) and walking trips.
 
 ### Before and after
 
@@ -437,6 +442,13 @@ Street's comparison: what would the same day have been without my change?
    figures. The replays' notifications raise no toasts
    (`NotificationFeed.Silent`), and their commands never touch the game's queue
    or history (`CommandQueue.Isolate`).
+
+Not in a multiplayer game (issue #545): the replays write the shared static
+sessions while the lockstep world keeps ticking (a session's city cannot
+pause for one player), so that machine's state would diverge, and reopening
+the city leaves the session. In a session the tab says so and offers neither
+Mark nor Compare; `BeforeAfterSession.Mark` and `Start` refuse too
+(`BeforeAfterSession.Unavailable`).
 
 The mark is not saved: it lasts until the game quits, another city opens or
 the player forgets it. Not done yet: trip time percentiles and per-trip
@@ -497,7 +509,12 @@ translations.
 
 ## Settings
 
-Four tabs, all saved in `settings.json` and applied at once:
+Four tabs, all saved in `settings.json`. A choice (a toggle, a segmented
+button, a list) is applied and saved at once; a slider puts only its own
+setting to work while it moves (a channel's volume, the interface size or
+the render scale, each step of 5 %) and writes `settings.json` once it has
+rested for 0.4 s or the page closes; the map server fields save on Enter or
+on leaving the field, not on every key (issue #561):
 
 - **General**: language (English plus every installed translation, see [TRANSLATING.md](TRANSLATING.md)), units, interface size, keys on buttons (accessibility, off by default: shows each button's keyboard key beside its pictogram; the key is always in the tooltip), advisors, notification filter, map data servers.
 - **Graphics**: full screen, resolution, vertical sync, frame rate limit, quality preset, render scale, shadow distance, antialiasing. Render scale, shadows and antialiasing change the URP asset, so they only apply in a player build; the editor keeps the project's asset untouched.

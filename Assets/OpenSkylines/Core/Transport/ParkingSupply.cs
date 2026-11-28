@@ -93,7 +93,14 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Cars on their way here that hold a bay.</summary>
         public int Reserved { get; internal set; }
 
-        public int Free => Math.Max(0, Capacity - Parked - Reserved);
+        public int Free => Closed ? 0 : Math.Max(0, Capacity - Parked - Reserved);
+
+        /// <summary>
+        /// Closed to parking (issue #572: an underground car park standing
+        /// flooded): no bay is free, no car arrives; the cars in it stay until
+        /// it opens again (<see cref="ParkingSupply.Park"/> refuses them).
+        /// </summary>
+        public bool Closed { get; set; }
 
         /// <summary>What a car pays an hour, in cents, and to whom: the municipality's car parks and kerbs pay into its budget.</summary>
         public long FeePerHourCents { get; set; }
@@ -489,7 +496,7 @@ namespace OpenSkylines.Core.Transport
                 Unreserve(place);
             }
 
-            if (place.Parked >= place.Capacity)
+            if (place.Closed || place.Parked >= place.Capacity)
             {
                 return false;
             }
@@ -544,7 +551,7 @@ namespace OpenSkylines.Core.Transport
         public bool Rereserve(long key)
         {
             ParkingPlace p = ByKey(key);
-            if (p == null || p.Parked + p.Reserved >= p.Capacity)
+            if (p == null || p.Closed || p.Parked + p.Reserved >= p.Capacity)
             {
                 return false;
             }

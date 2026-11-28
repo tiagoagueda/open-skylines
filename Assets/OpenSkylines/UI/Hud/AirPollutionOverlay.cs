@@ -87,12 +87,17 @@ namespace OpenSkylines.UI
                 : Translations.T("Wind {0} from the {1}.", DisplayUnits.Speed(w.WindSpeed * 3.6), Direction(w.WindFrom));
 
             float[] g = AirPollutionSession.LastGrams;
-            float total = g[0] + g[1] + g[2] + g[3];
+            float total = 0f;
+            foreach (float grams in g) total += grams;
             if (!(total > 0f)) return wind + "\n" + Translations.T("Nothing was emitted last hour.");
 
-            int Share(AirSourceKind k) => Mathf.RoundToInt(100f * g[(int)k] / total);
-            return wind + "\n" + Translations.T("Last hour: traffic {0} %, industry {1} %, power {2} %, heating {3} %.",
+            int Share(AirSourceKind k) => (int)k < g.Length ? Mathf.RoundToInt(100f * g[(int)k] / total) : 0;
+            string shares = Translations.T("Last hour: traffic {0} %, industry {1} %, power {2} %, heating {3} %.",
                 Share(AirSourceKind.Traffic), Share(AirSourceKind.Industry), Share(AirSourceKind.Power), Share(AirSourceKind.Heating));
+
+            // Wildfire smoke (issue #580), only while something burns.
+            if (Share(AirSourceKind.Fire) > 0) shares += " " + Translations.T("Wildfire smoke {0} %.", Share(AirSourceKind.Fire));
+            return wind + "\n" + shares;
         }
 
         /// <summary>The direction the wind comes from, to the nearest of eight points.</summary>

@@ -350,6 +350,12 @@ namespace OpenSkylines.Scripting
 
         /// <summary><c>emergency_signal_preemption</c>: emergency vehicles turn signals green for their approach (issue #157). Default true.</summary>
         public bool EmergencySignalPreemption { get; internal set; } = true;
+
+        /// <summary><c>transit_signal_priority</c>: trams, and buses on bus lanes, get green held or brought forward at signals (#430). Default true.</summary>
+        public bool TransitSignalPriority { get; internal set; } = true;
+
+        /// <summary><c>tram_priority</c>: trams have right of way at junctions without signals (#430). Default true.</summary>
+        public bool TramPriority { get; internal set; } = true;
         public int MinDrivingAge { get; internal set; }
         /// <summary>Blood alcohol limit in milligrams per litre of blood (0.5 g/l = 500).</summary>
         public int BloodAlcoholLimitMgPerL { get; internal set; }

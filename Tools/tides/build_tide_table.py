@@ -27,13 +27,21 @@ def main(folder, output):
         p = np.ma.filled(d["phase"][:], np.nan)
         amp[c], pha[c] = a, p
         lat, lon = d["lat"][:], d["lon"][:]
-    ocean = np.isfinite(amp["M2"])
+    # Ocean: every constituent known. A cell with M2 but a gap in another one
+    # would write NaN, which int(round()) cannot take (issue #524).
+    ocean = np.ones(amp["M2"].shape, dtype=bool)
+    for c in CONSTITUENTS:
+        ocean &= np.isfinite(amp[c]) & np.isfinite(pha[c])
     land = ~ocean
-    # An ocean cell is coastal when land is within two cells.
+    # An ocean cell is coastal when land is within two cells. Longitude wraps
+    # round the globe; latitude does not, so the grid is padded with sea there
+    # (np.roll alone would put the Antarctic rows next to the Arctic ones).
+    padded = np.pad(land, ((2, 2), (0, 0)), constant_values=False)
     near_land = np.zeros_like(land)
     for di in range(-2, 3):
+        rows = padded[2 + di:2 + di + land.shape[0], :]
         for dj in range(-2, 3):
-            near_land |= np.roll(np.roll(land, di, axis=0), dj, axis=1)
+            near_land |= np.roll(rows, dj, axis=1)
     coastal = ocean & near_land
     coastal[1::2, :] = False
     coastal[:, 1::2] = False

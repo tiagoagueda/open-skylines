@@ -9,6 +9,7 @@ using OpenSkylines.Core;
 using OpenSkylines.Core.Assets;
 using Unity.Mathematics;
 using UnityEngine;
+using Camera = UnityEngine.Camera;
 using Material = UnityEngine.Material;
 using Mesh = UnityEngine.Mesh;
 
@@ -139,7 +140,12 @@ namespace OpenSkylines.Presentation.Assets
     /// loads it from its package in the background (glTFast), and until then
     /// <see cref="Draw(string, Vector3, float)"/> returns false so the caller
     /// can draw a stand-in. Instances queued during a frame are drawn
-    /// together, GPU-instanced, by <see cref="AssetModelRenderer"/>.
+    /// together, GPU-instanced, by <see cref="AssetModelRenderer"/>, in
+    /// batches of one map chunk each (<see cref="ChunkSize"/>) so batches
+    /// out of every camera's view are skipped and the rest are culled by
+    /// tight bounds (#555). Views that draw many instances standing still
+    /// keep them in a <see cref="ModelSet"/>, which works their matrices out
+    /// once and poses only the moving parts each frame.
     /// Presentation only: nothing here touches the simulation.
     /// </summary>
     public static class AssetModels
@@ -161,7 +167,8 @@ namespace OpenSkylines.Presentation.Assets
         const int Batch = 1023;
 
         static readonly Dictionary<uint, Slot> s_Slots = new Dictionary<uint, Slot>();
-        static readonly Dictionary<(Mesh, int, Material), List<Matrix4x4>> s_Queue = new Dictionary<(Mesh, int, Material), List<Matrix4x4>>();
+        /// <summary>This frame's instances, by what they draw and by the chunk of the map they stand in (<see cref="ChunkOf"/>, #555).</summary>
+        static readonly Dictionary<(Mesh, int, Material, long), List<Matrix4x4>> s_Queue = new Dictionary<(Mesh, int, Material, long), List<Matrix4x4>>();
         static readonly Matrix4x4[] s_Buffer = new Matrix4x4[Batch];
         static int s_Generation = -1;
         static Transform s_Root;
@@ -241,34 +248,72 @@ namespace OpenSkylines.Presentation.Assets
             // A tree with seasonal looks shows the one for the time of year (#387).
             key = SeasonalModels.Pick(key, world);
             if (!TryGet(key, out AssetModel model)) return false;
+            QueueParts(model, world, pose, wear, fire, posedOnly: false);
+            QueueLights(model, world, wear, s_Lamps, s_Beacons);
+            QueueLiving(model, world, pose);
+            AssetModelRenderer.EnsureExists();
+            return true;
+        }
+
+        /// <summary>
+        /// Whether a part moves with the pose (wheels, doors, limbs, declared
+        /// parts, swaying trees), so it is posed each frame; every other part
+        /// stands still in its model and a <see cref="ModelSet"/> keeps its
+        /// matrix (#555).
+        /// </summary>
+        internal static bool IsPosed(in AssetModel.Part part) => part.Driver != AnimationDriver.Unknown || part.Motion != PartMotion.None;
+
+        /// <summary>Whether a model has living effects (smoke, steam, fountains) that are queued each frame.</summary>
+        internal static bool IsLiving(AssetModel model) => model.Asset.Definition.Animation != null && model.Asset.Definition.Animation.Living.Count > 0;
+
+        /// <summary>
+        /// The material a part is drawn with for this wear and fire, or null
+        /// when it is not drawn at all: window glow in an empty building or a
+        /// burnt-out shell. Snow (#387) is never weathered; whether it lies
+        /// is decided where it is drawn.
+        /// </summary>
+        internal static Material MaterialFor(Material material, WearLook wear, FireMark fire)
+        {
+            if (SeasonalModels.IsSnow(material) || (wear.IsNone && fire == FireMark.None)) return material;
+            // Window glow: none in an empty building or a burnt-out shell; any other material weathered and scorched.
+            if (s_NightOnly.Contains(material)) return wear.Dark || fire == FireMark.Shell ? null : material;
+            return WeatheredMaterials.ForModel(material, wear, fire) ?? material;
+        }
+
+        /// <summary>Queues a model's parts for this frame, posed; only the posed ones when <paramref name="posedOnly"/> (a <see cref="ModelSet"/> keeps the others).</summary>
+        static void QueueParts(AssetModel model, in Matrix4x4 world, in ModelPose pose, WearLook wear, FireMark fire, bool posedOnly)
+        {
+            bool snowShows = SeasonalModels.SnowShows;
             foreach (AssetModel.Part part in model.Parts)
             {
-                Material material = part.Material;
-                // Snow on roofs (#387): only while it lies, and never weathered.
-                bool snow = SeasonalModels.IsSnow(material);
-                if (snow && !SeasonalModels.SnowShows) continue;
-                if (!snow && (!wear.IsNone || fire != FireMark.None))
-                {
-                    // Window glow: none in an empty building or a burnt-out shell; any other material weathered and scorched.
-                    if (s_NightOnly.Contains(material)) { if (wear.Dark || fire == FireMark.Shell) continue; }
-                    else material = WeatheredMaterials.ForModel(material, wear, fire) ?? material;
-                }
-
-                var k = (part.Mesh, part.SubMesh, material);
-                if (!s_Queue.TryGetValue(k, out List<Matrix4x4> list)) s_Queue[k] = list = new List<Matrix4x4>();
-                Matrix4x4 m = world * part.Local;
-                // Trees (and other wind parts WindParts does not move) bend from the model's base (WindSway, #386).
-                // Port cranes' boom, trolley, slew and jib while ships are worked (CraneParts, #390).
-                if (part.Driver != AnimationDriver.Unknown && CraneParts.TryPose(part, pose, world, out Matrix4x4 crane)) m = world * crane;
-                else if (WindSway.Sways(part)) m = WindSway.Bend(world, pose) * m;
-                // A movable bridge's leaves, swing or lift span follow that bridge, found by where the model stands (MovableBridgeParts, #39).
-                else if (part.Driver == AnimationDriver.Bridge) m *= MovableBridgeParts.Move(part, world);
-                // Wind parts (flags, vanes, turbines) need the wind's direction in the model, so they get the world matrix (WindParts).
-                else if (part.Driver != AnimationDriver.Unknown) m *= WindParts.TryMove(part, pose, world, out Matrix4x4 windMove) ? windMove : AnimatedParts.Move(part, pose);
-                else if (part.Motion != PartMotion.None) m *= Moved(part, pose);
-                list.Add(m);
+                if (posedOnly && !IsPosed(part)) continue;
+                // Snow on roofs (#387): only while it lies.
+                if (!snowShows && SeasonalModels.IsSnow(part.Material)) continue;
+                Material material = MaterialFor(part.Material, wear, fire);
+                if (material == null) continue;
+                Enqueue(part.Mesh, part.SubMesh, material, Pose(part, world, pose));
             }
+        }
 
+        /// <summary>A part's matrix in the world for this pose.</summary>
+        static Matrix4x4 Pose(in AssetModel.Part part, in Matrix4x4 world, in ModelPose pose)
+        {
+            Matrix4x4 m = world * part.Local;
+            // Trees (and other wind parts WindParts does not move) bend from the model's base (WindSway, #386).
+            // Port cranes' boom, trolley, slew and jib while ships are worked (CraneParts, #390).
+            if (part.Driver != AnimationDriver.Unknown && CraneParts.TryPose(part, pose, world, out Matrix4x4 crane)) m = world * crane;
+            else if (WindSway.Sways(part)) m = WindSway.Bend(world, pose) * m;
+            // A movable bridge's leaves, swing or lift span follow that bridge, found by where the model stands (MovableBridgeParts, #39).
+            else if (part.Driver == AnimationDriver.Bridge) m *= MovableBridgeParts.Move(part, world);
+            // Wind parts (flags, vanes, turbines) need the wind's direction in the model, so they get the world matrix (WindParts).
+            else if (part.Driver != AnimationDriver.Unknown) m *= WindParts.TryMove(part, pose, world, out Matrix4x4 windMove) ? windMove : AnimatedParts.Move(part, pose);
+            else if (part.Motion != PartMotion.None) m *= Moved(part, pose);
+            return m;
+        }
+
+        /// <summary>The halos of a model's lamps and beacons at <paramref name="world"/>.</summary>
+        internal static void QueueLights(AssetModel model, in Matrix4x4 world, WearLook wear, List<Matrix4x4> lamps, List<Matrix4x4> beacons)
+        {
             List<AssetLight> lights = model.Asset.Definition.Lights;
             for (int i = 0; i < lights.Count; i++)
             {
@@ -277,18 +322,142 @@ namespace OpenSkylines.Presentation.Assets
                 if (wear.Dark && l.Kind != AssetLightKind.Beacon) continue;
                 // glTF is right-handed and the importer turns it into Unity's left-handed space by negating X; so do the light points.
                 Vector3 at = world.MultiplyPoint3x4(new Vector3(-l.X, l.Y, l.Z));
-                (l.Kind == AssetLightKind.Beacon ? s_Beacons : s_Lamps).Add(Matrix4x4.TRS(at, Quaternion.identity,
+                (l.Kind == AssetLightKind.Beacon ? beacons : lamps).Add(Matrix4x4.TRS(at, Quaternion.identity,
                     Vector3.one * (l.Kind == AssetLightKind.Beacon ? BeaconHalo : LampHalo)));
             }
+        }
 
-            // Chimney smoke and steam from the asset's living effects (#382).
-            if (model.Asset.Definition.Animation != null && model.Asset.Definition.Animation.Living.Count > 0) PlumeView.Queue(model.Asset.Definition, world, pose);
+        /// <summary>Chimney smoke and steam (#382) and fountains' water (#386) from the asset's living effects.</summary>
+        static void QueueLiving(AssetModel model, in Matrix4x4 world, in ModelPose pose)
+        {
+            if (!IsLiving(model)) return;
+            PlumeView.Queue(model.Asset.Definition, world, pose);
+            FountainView.Queue(model.Asset.Definition, world, pose);
+        }
 
-            // Fountains' water from the asset's living effects (#386).
-            if (model.Asset.Definition.Animation != null && model.Asset.Definition.Animation.Living.Count > 0) FountainView.Queue(model.Asset.Definition, world, pose);
+        /// <summary>
+        /// Queues only what changes from frame to frame for an instance a
+        /// <see cref="ModelSet"/> holds: its posed parts and living effects.
+        /// Its still parts and lamps are in the set's cache.
+        /// </summary>
+        internal static void DrawPosed(uint key, in Matrix4x4 world, in ModelPose pose, WearLook wear, FireMark fire)
+        {
+            if (!TryGet(key, out AssetModel model)) return;
+            QueueParts(model, world, pose, wear, fire, posedOnly: true);
+            QueueLiving(model, world, pose);
+        }
 
-            AssetModelRenderer.EnsureExists();
+        // ------------------------------------------------------------ chunks and culling (#555)
+
+        /// <summary>
+        /// Side of the square chunks of the map instances are batched by,
+        /// metres: each instanced batch holds instances of one chunk only, so
+        /// its bounds are small and Unity's culling (shadows included) can
+        /// drop the batches out of view.
+        /// </summary>
+        public const float ChunkSize = 256f;
+
+        /// <summary>How far past its own height a chunk may cast a shadow into view, as a multiple of that height, and at most, metres (a sun above about 18 degrees).</summary>
+        const float ShadowReach = 3f, ShadowReachMax = 600f;
+
+        /// <summary>The chunk a point of the map is in.</summary>
+        public static long ChunkOf(float x, float z)
+        {
+            long cx = (long)Mathf.Floor(x / ChunkSize), cz = (long)Mathf.Floor(z / ChunkSize);
+            return (cx << 32) ^ (uint)cz;
+        }
+
+        static void Enqueue(Mesh mesh, int subMesh, Material material, in Matrix4x4 m)
+        {
+            var k = (mesh, subMesh, material, ChunkOf(m.m03, m.m23));
+            if (!s_Queue.TryGetValue(k, out List<Matrix4x4> list))
+            {
+                int n = s_Pool.Count;
+                if (n > 0)
+                {
+                    list = s_Pool[n - 1];
+                    s_Pool.RemoveAt(n - 1);
+                }
+                else list = new List<Matrix4x4>();
+
+                s_Queue[k] = list;
+            }
+
+            list.Add(m);
+        }
+
+        static readonly List<List<Matrix4x4>> s_Pool = new List<List<Matrix4x4>>();
+        static readonly List<(Mesh, int, Material, long)> s_Idle = new List<(Mesh, int, Material, long)>();
+        static readonly List<Plane[]> s_Frustums = new List<Plane[]>();
+        static int s_FrustumCount;
+        static Camera[] s_Cameras = new Camera[4];
+
+        /// <summary>The view frustums of every camera drawing this frame (the city's, photo mode's, the asset editor's preview), once a frame.</summary>
+        static void GatherFrustums()
+        {
+            s_FrustumCount = 0;
+            int n = Camera.allCamerasCount;
+            if (s_Cameras.Length < n) s_Cameras = new Camera[n];
+            n = Camera.GetAllCameras(s_Cameras);
+            for (int i = 0; i < n; i++)
+            {
+                Camera camera = s_Cameras[i];
+                s_Cameras[i] = null;
+                if (camera == null || !camera.isActiveAndEnabled) continue;
+                if (s_Frustums.Count <= s_FrustumCount) s_Frustums.Add(new Plane[6]);
+                GeometryUtility.CalculateFrustumPlanes(camera, s_Frustums[s_FrustumCount++]);
+            }
+        }
+
+        /// <summary>
+        /// Whether a batch with these bounds may show this frame: inside a
+        /// camera's view, or near enough to it to cast a shadow into it. A
+        /// cheap test that skips whole batches; Unity still culls what is
+        /// drawn by its bounds. True when no camera is known.
+        /// </summary>
+        internal static bool Visible(Bounds bounds)
+        {
+            if (s_FrustumCount == 0) return true;
+            float reach = Mathf.Min(bounds.size.y * ShadowReach, ShadowReachMax);
+            bounds.Expand(new Vector3(reach * 2f, 0f, reach * 2f));
+            for (int i = 0; i < s_FrustumCount; i++)
+            {
+                if (GeometryUtility.TestPlanesAABB(s_Frustums[i], bounds)) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>How a material is drawn: window glow and snow cast no shadow; false when it is not drawn now (glow by day, snow that does not lie).</summary>
+        internal static bool ParamsFor(Mesh mesh, Material material, out RenderParams parameters)
+        {
+            parameters = default;
+            if (mesh == null || material == null) return false;
+            bool glow = s_NightOnly.Contains(material);
+            bool snow = SeasonalModels.IsSnow(material);
+            // Window glow costs nothing by day: not drawn at all.
+            if (glow && s_WindowGlowNow <= 0.001f) return false;
+            if (snow && !SeasonalModels.SnowShows) return false;
+            // Snow on roofs (SeasonalModels) is an overlay too: it casts no shadow but lies in the shade.
+            parameters = glow || snow
+                ? new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = !glow }
+                : new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
             return true;
+        }
+
+        static readonly List<ModelSet> s_Sets = new List<ModelSet>();
+
+        /// <summary>A set's cached instances are drawn with this frame's queue.</summary>
+        internal static void Submit(ModelSet set)
+        {
+            if (!s_Sets.Contains(set)) s_Sets.Add(set);
+            AssetModelRenderer.EnsureExists();
+        }
+
+        internal static void AddLights(List<Matrix4x4> lamps, List<Matrix4x4> beacons)
+        {
+            s_Lamps.AddRange(lamps);
+            s_Beacons.AddRange(beacons);
         }
 
         // ------------------------------------------------------------ night lights
@@ -552,35 +721,49 @@ namespace OpenSkylines.Presentation.Assets
         internal static void Flush()
         {
             UpdateGlow();
+            GatherFrustums();
+            // The sets' still parts: their batches were made when they changed, one chunk each (#555).
+            foreach (ModelSet set in s_Sets) set.FlushStatic();
+            s_Sets.Clear();
             FlushHalos(s_Lamps, s_LampHalo);
             FlushHalos(s_Beacons, s_BeaconHalo);
             foreach (var pair in s_Queue)
             {
                 List<Matrix4x4> matrices = pair.Value;
-                if (matrices.Count == 0) continue;
-                (Mesh mesh, int subMesh, Material material) = pair.Key;
-                bool glow = s_NightOnly.Contains(material);
-                // Window glow costs nothing by day: not drawn at all.
-                if (mesh == null || material == null || (glow && s_WindowGlowNow <= 0.001f))
+                if (matrices.Count == 0)
+                {
+                    // Nothing of this kind stood in this chunk for a whole frame: give its list back.
+                    s_Idle.Add(pair.Key);
+                    continue;
+                }
+
+                (Mesh mesh, int subMesh, Material material, long _) = pair.Key;
+                if (!ParamsFor(mesh, material, out RenderParams parameters))
                 {
                     matrices.Clear();
                     continue;
                 }
 
-                // Snow on roofs (SeasonalModels) is an overlay too: it casts no shadow but lies in the shade.
-                var parameters = glow || SeasonalModels.IsSnow(material)
-                    ? new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = !glow }
-                    : new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
                 for (int start = 0; start < matrices.Count; start += Batch)
                 {
                     int count = Mathf.Min(Batch, matrices.Count - start);
+                    Bounds bounds = Rendering.InstanceBounds.Of(mesh, matrices, start, count);
+                    if (!Visible(bounds)) continue;
                     matrices.CopyTo(start, s_Buffer, 0, count);
-                    parameters.worldBounds = Rendering.InstanceBounds.Of(mesh, s_Buffer, 0, count);
+                    parameters.worldBounds = bounds;
                     GraphicsGuard.RenderMeshInstanced(parameters, mesh, subMesh, s_Buffer, count);
                 }
 
                 matrices.Clear();
             }
+
+            foreach (var key in s_Idle)
+            {
+                s_Pool.Add(s_Queue[key]);
+                s_Queue.Remove(key);
+            }
+
+            s_Idle.Clear();
         }
 
         /// <summary>A new game brings a new catalog: forget the old models.</summary>
@@ -751,6 +934,9 @@ namespace OpenSkylines.Presentation.Assets
         {
             s_Slots.Clear();
             s_Queue.Clear();
+            s_Pool.Clear();
+            s_Idle.Clear();
+            s_Sets.Clear();
             s_Generation = -1;
             s_Root = null;
             LoadedCount = 0;
@@ -819,6 +1005,179 @@ namespace OpenSkylines.Presentation.Assets
                 }
 
                 return m;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Model instances that stand still for many frames (grown buildings,
+    /// masts, signals, buffer stops), drawn with less work than queuing each
+    /// one every frame (#555): their still parts' matrices are worked out
+    /// once, when the set changes or a model loads, and kept in instanced
+    /// batches of one map chunk each (<see cref="AssetModels.ChunkSize"/>),
+    /// so each batch's bounds are small and batches out of view (with room
+    /// for their shadows) are skipped. Each frame only the moving parts
+    /// (doors, shutters, cranes, swaying crowns, see <see cref="AssetModels.IsPosed"/>)
+    /// and living effects are posed, and instances of assets with seasonal
+    /// looks (#387) are drawn whole. An instance whose model has not loaded
+    /// yet is left out until it has. Presentation only.
+    /// </summary>
+    public sealed class ModelSet
+    {
+        struct Instance
+        {
+            public uint Key;
+            public Matrix4x4 World;
+            public WearLook Wear;
+            public FireMark Fire;
+            public int Tag;
+        }
+
+        sealed class StaticBatch
+        {
+            public Mesh Mesh;
+            public int SubMesh;
+            public Material Material;
+            public Matrix4x4[] Matrices;
+            public int Count;
+            public Bounds Bounds;
+        }
+
+        const int Batch = 1023;
+
+        readonly List<Instance> m_Instances = new List<Instance>();
+        readonly List<(int index, bool whole)> m_Live = new List<(int, bool)>();
+        readonly List<StaticBatch> m_Batches = new List<StaticBatch>();
+        readonly List<Matrix4x4> m_Lamps = new List<Matrix4x4>(), m_Beacons = new List<Matrix4x4>();
+        bool m_Dirty = true;
+        int m_BuiltVersion = int.MinValue;
+
+        static readonly Dictionary<(Mesh, int, Material, long), List<Matrix4x4>> s_Groups = new Dictionary<(Mesh, int, Material, long), List<Matrix4x4>>();
+
+        /// <summary>How many instances the set holds.</summary>
+        public int Count => m_Instances.Count;
+
+        /// <summary>How many instanced batches its still parts make, after the last frame drawn (for the debug overlay and tests).</summary>
+        public int BatchCount => m_Batches.Count;
+
+        /// <summary>Empties the set.</summary>
+        public void Clear()
+        {
+            m_Instances.Clear();
+            m_Dirty = true;
+        }
+
+        /// <summary>
+        /// Adds an instance: <paramref name="key"/>'s model at <paramref name="world"/>,
+        /// worn and marked as given (<see cref="AssetModels.Draw(uint, in Matrix4x4, in ModelPose, WearLook, FireMark)"/>).
+        /// <paramref name="tag"/> is handed back to <see cref="Draw"/>'s pose callback
+        /// for its moving parts (a building's premises, for its shutters); -1 for the shared pose.
+        /// </summary>
+        public void Add(uint key, in Matrix4x4 world, WearLook wear = default, FireMark fire = FireMark.None, int tag = -1)
+        {
+            if (key == 0) return;
+            m_Instances.Add(new Instance { Key = key, World = world, Wear = wear, Fire = fire, Tag = tag });
+            m_Dirty = true;
+        }
+
+        /// <summary>Adds an instance standing at <paramref name="position"/>, its front turned <paramref name="yawDegrees"/> clockwise from north.</summary>
+        public void Add(uint key, Vector3 position, float yawDegrees) =>
+            Add(key, Matrix4x4.TRS(position, Quaternion.Euler(0f, yawDegrees, 0f), Vector3.one));
+
+        /// <summary>
+        /// Draws the set this frame: the cached still parts, and the moving
+        /// parts posed by <paramref name="pose"/>, or by <paramref name="poseOf"/>
+        /// for an instance added with a tag.
+        /// </summary>
+        public void Draw(in ModelPose pose, Func<int, ModelPose> poseOf = null)
+        {
+            if (m_Dirty || m_BuiltVersion != AssetModels.Version) Build();
+            if (m_Instances.Count == 0) return;
+            foreach ((int index, bool whole) in m_Live)
+            {
+                Instance i = m_Instances[index];
+                ModelPose p = i.Tag >= 0 && poseOf != null ? poseOf(i.Tag) : pose;
+                if (whole) AssetModels.Draw(i.Key, i.World, p, i.Wear, i.Fire);
+                else AssetModels.DrawPosed(i.Key, i.World, p, i.Wear, i.Fire);
+            }
+
+            AssetModels.Submit(this);
+        }
+
+        /// <summary>Draws the set standing still (<see cref="ModelPose"/>'s default: doors shut, nothing turned).</summary>
+        public void Draw() => Draw(default);
+
+        /// <summary>Works out the still parts' batches again, chunk by chunk.</summary>
+        void Build()
+        {
+            m_Dirty = false;
+            m_BuiltVersion = AssetModels.Version;
+            m_Live.Clear();
+            m_Batches.Clear();
+            m_Lamps.Clear();
+            m_Beacons.Clear();
+            foreach (List<Matrix4x4> list in s_Groups.Values) list.Clear();
+            SeasonalVariants seasons = AssetCatalog.Current?.Seasons;
+            for (int index = 0; index < m_Instances.Count; index++)
+            {
+                Instance i = m_Instances[index];
+                // Seasonal looks change with the day of the year and the place: drawn whole each frame.
+                if (seasons != null && seasons.HasLooks(i.Key))
+                {
+                    m_Live.Add((index, true));
+                    continue;
+                }
+
+                if (!AssetModels.TryGet(i.Key, out AssetModel model)) continue;
+                bool posed = false;
+                foreach (AssetModel.Part part in model.Parts)
+                {
+                    if (AssetModels.IsPosed(part))
+                    {
+                        posed = true;
+                        continue;
+                    }
+
+                    Material material = AssetModels.MaterialFor(part.Material, i.Wear, i.Fire);
+                    if (material == null || part.Mesh == null) continue;
+                    Matrix4x4 m = i.World * part.Local;
+                    var k = (part.Mesh, part.SubMesh, material, AssetModels.ChunkOf(m.m03, m.m23));
+                    if (!s_Groups.TryGetValue(k, out List<Matrix4x4> list)) s_Groups[k] = list = new List<Matrix4x4>();
+                    list.Add(m);
+                }
+
+                AssetModels.QueueLights(model, i.World, i.Wear, m_Lamps, m_Beacons);
+                if (posed || AssetModels.IsLiving(model)) m_Live.Add((index, false));
+            }
+
+            foreach (var pair in s_Groups)
+            {
+                List<Matrix4x4> list = pair.Value;
+                (Mesh mesh, int subMesh, Material material, long _) = pair.Key;
+                for (int start = 0; start < list.Count; start += Batch)
+                {
+                    int count = Math.Min(Batch, list.Count - start);
+                    var batch = new StaticBatch { Mesh = mesh, SubMesh = subMesh, Material = material, Matrices = new Matrix4x4[count], Count = count };
+                    list.CopyTo(start, batch.Matrices, 0, count);
+                    batch.Bounds = Rendering.InstanceBounds.Of(mesh, batch.Matrices, 0, count);
+                    m_Batches.Add(batch);
+                }
+            }
+
+            // The groups are shared scratch: drop the ones left empty so they do not pile up across sets.
+            if (s_Groups.Count > 4096) s_Groups.Clear();
+        }
+
+        /// <summary>Draws the cached batches in view. Called by <see cref="AssetModels.Flush"/> in a frame the set was drawn.</summary>
+        internal void FlushStatic()
+        {
+            AssetModels.AddLights(m_Lamps, m_Beacons);
+            foreach (StaticBatch b in m_Batches)
+            {
+                // A model unloaded with the old catalog leaves its batches behind until the set is built again.
+                if (b.Mesh == null || !AssetModels.Visible(b.Bounds) || !AssetModels.ParamsFor(b.Mesh, b.Material, out RenderParams parameters)) continue;
+                parameters.worldBounds = b.Bounds;
+                GraphicsGuard.RenderMeshInstanced(parameters, b.Mesh, b.SubMesh, b.Matrices, b.Count);
             }
         }
     }

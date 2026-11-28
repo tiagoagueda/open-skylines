@@ -16,8 +16,11 @@ namespace OpenSkylines.Commands
     /// placed this way (props and trees, and landmarks, services, transport
     /// and utilities until they get their own tools).
     /// </summary>
-    public sealed class PlaceAssetsCommand : ISimCommand, IPlacedCommand
+    public sealed class PlaceAssetsCommand : ISimCommand, IPlacedCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Given("AssetId", AssetId), CommandLimits.Given("Positions", Positions), CommandLimits.Given("Yaws", Yaws), CommandLimits.Count("Positions", Positions, MaxCopies), Positions != null && Yaws != null && Yaws.Length != Positions.Length ? "Positions and Yaws differ in length" : null);
+
         /// <summary>Most copies one command places (a long avenue of trees).</summary>
         public const int MaxCopies = 2000;
 
@@ -190,8 +193,11 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>Removes the hand-placed assets standing within a radius of a map point.</summary>
-    public sealed class RemovePlacedAssetsCommand : ISimCommand, IPlacedCommand
+    public sealed class RemovePlacedAssetsCommand : ISimCommand, IPlacedCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 0.1f, MaxRadius);
+
         public const float MaxRadius = 200f;
 
         public readonly float2 Centre;
@@ -205,7 +211,23 @@ namespace OpenSkylines.Commands
             Radius = math.clamp(radius, 0.1f, MaxRadius);
         }
 
-        public System.Collections.Generic.IEnumerable<float2> PlacesIn(EntityManager em) => CommandPermissions.Circle(Centre, Radius);
+        /// <summary>
+        /// The centre and every asset it would remove (issue #549): a district's
+        /// office may remove props only in its district, and a brush's centre
+        /// and rim can miss a sliver of another district inside the circle.
+        /// </summary>
+        public System.Collections.Generic.IEnumerable<float2> PlacesIn(EntityManager em)
+        {
+            var places = new System.Collections.Generic.List<float2> { Centre };
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<PlacedAsset>());
+            using Unity.Collections.NativeArray<PlacedAsset> all = q.ToComponentDataArray<PlacedAsset>(Unity.Collections.Allocator.Temp);
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (math.distancesq(all[i].Position, Centre) <= Radius * Radius) places.Add(all[i].Position);
+            }
+
+            return places;
+        }
 
         public void Apply(EntityManager entityManager, ulong tick) =>
             Removed = PlacedAssets.RemoveNear(entityManager, Centre, Radius);

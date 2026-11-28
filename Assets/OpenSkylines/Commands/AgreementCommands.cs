@@ -63,8 +63,11 @@ namespace OpenSkylines.Commands
     /// <see cref="SignAgreementCommand"/> signs once enacted. Every answer is
     /// posted to the timeline.
     /// </summary>
-    public sealed class NegotiateAgreementCommand : ISimCommand
+    public sealed class NegotiateAgreementCommand : ISimCommand, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly AgreementTerms Terms;
 
         public NegotiationReply Reply { get; private set; }
@@ -110,7 +113,7 @@ namespace OpenSkylines.Commands
 
             var sign = new SignAgreementCommand(Reply.Terms);
             if (!GameSession.IsScenarioEditor && PoliticsSession.Current != null &&
-                !PoliticsSession.Gate(Agreements.Request(PoliticsSession.PlayerSponsor, Reply.Terms, partner.IsRegion ? null : partner.Name, sign), out _))
+                !PoliticsSession.Gate(Agreements.Request(CommandSponsor.Of(this), Reply.Terms, partner.IsRegion ? null : partner.Name, sign), out _))
             {
                 Proposed = true;
                 AgreementContext.Post(nowMs, Importance.Info, Translations.T("{0} accepts", name),

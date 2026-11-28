@@ -698,6 +698,9 @@ namespace OpenSkylines.Core.Disasters
 
         public override bool PostsOwnNotices => true;
 
+        /// <summary>The dead and hurt are drawn per person at home (issue #580, <c>MeteorSystem</c>).</summary>
+        public override bool CountsOwnCasualties => true;
+
         /// <summary>The energy of a severity, kilotonnes: ten to the power of nine times the severity, from one kilotonne.</summary>
         public static double KilotonsOf(double severity) =>
             MeteorOdds.MinKilotons * Math.Pow(MeteorOdds.MaxKilotons / MeteorOdds.MinKilotons, Clamp01(severity));

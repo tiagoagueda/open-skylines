@@ -21,15 +21,18 @@ namespace OpenSkylines.Commands
     /// quarry or clay pit still works there, when a lake would not hold, or
     /// when the city cannot afford it. Needs <c>terrain.shape</c>.
     /// </summary>
-    public sealed class RestorePitCommand : ISimCommand
+    public sealed class RestorePitCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 0f, MaxRadius);
+
         /// <summary>Largest disc restored at once, metres.</summary>
         public const float MaxRadius = 1_000f;
 
         public readonly PitRestoration Method;
         public readonly float2 Centre;
         public readonly float Radius;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public long CostCents { get; private set; }
 

@@ -253,6 +253,23 @@ namespace OpenSkylines.Simulation.Zoning
             }
         }
 
+        /// <summary>
+        /// The schemes' seepage and return flow into the ground water until the next solve (issue #583,
+        /// <see cref="Irrigation.Recharge"/>), as negative pumping (mL/s) in scheme order; from the utility solve.
+        /// </summary>
+        public static void AddSeepage(List<GroundwaterFlux> pumping)
+        {
+            if (pumping == null || s_Works == null || s_Map != MapSession.Current) return;
+            foreach (IrrigationScheme s in s_Works.Schemes)
+            {
+                foreach ((float x, float z, double m3s) in Irrigation.Recharge(s))
+                {
+                    long ml = (long)System.Math.Round(m3s * 1_000_000d);
+                    if (ml > 0) pumping.Add(new GroundwaterFlux(x, z, -ml));
+                }
+            }
+        }
+
         static void BookUpkeep(IrrigationWorks works)
         {
             MunicipalBudget budget = EconomySession.Current?.Budget;

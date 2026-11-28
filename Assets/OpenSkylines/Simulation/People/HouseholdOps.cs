@@ -87,7 +87,9 @@ namespace OpenSkylines.Simulation.People
             }
 
             int shopsMetres = household.Shops.IsSet ? (int)math.distance(household.HomePosition.xz, household.Shops.Position.xz) : -1;
-            return CarOwnership.Target(household.MonthlyIncomeCents, adults, members.Length - adults, CarOwnership.DensityFrom(shopsMetres), CarOwnership.HouseholdSeed(household.Id));
+            int target = CarOwnership.Target(household.MonthlyIncomeCents, adults, members.Length - adults, CarOwnership.DensityFrom(shopsMetres), CarOwnership.HouseholdSeed(household.Id));
+            // Shared cars near home (#424): some households keep one car fewer.
+            return Core.Transit.CarShareOwnership.TargetAt(target, household.HomePosition.x, household.HomePosition.z, CarOwnership.HouseholdSeed(household.Id));
         }
 
         public static void SetCars(ref Household household, CarOwnership.Fleet fleet)

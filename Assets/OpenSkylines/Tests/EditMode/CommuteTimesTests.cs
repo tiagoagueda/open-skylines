@@ -167,5 +167,51 @@ namespace OpenSkylines.Tests
             Assert.That(TransitCommuteTable.CellOf(-1f), Is.EqualTo(-1));
             Assert.That(TransitCommuteTable.CentreOf(0), Is.EqualTo(TransitCommuteTable.CellMetres / 2f));
         }
+
+        /// <summary>
+        /// Issue #551: an owner asking many times in one tick refreshes the
+        /// network once (a walk over every line's headway) and then only looks up:
+        /// the same times as asking afresh each time, and a change counts from the
+        /// next refresh. A rebuilt graph is never answered from the old one's times.
+        /// </summary>
+        [Test]
+        public void TheTransitTableRefreshesOnceAndThenOnlyLooksUp()
+        {
+            var routes = new RouteNetwork();
+            var table = new TransitCommuteTable();
+            int headway = 600;
+            var costs = CommuteRouteCosts.From(new ModeChoiceParams(), line => headway);
+            routes.Update(null, null, null, Line(0));
+            int t = table.Seconds(routes, costs, 10f, 20f, 2950f, 30f);
+
+            var once = new TransitCommuteTable();
+            once.Refresh(routes, costs);
+            for (int k = 0; k < 50; k++)
+            {
+                Assert.That(once.Lookup(10f + k, 20f, 2950f, 30f), Is.EqualTo(t), "the same time as asking afresh");
+            }
+
+            Assert.That(once.Refreshes, Is.EqualTo(1), "one check of the lines for fifty questions");
+            Assert.That(once.Searches, Is.EqualTo(1));
+
+            // A peak headway change: seen at the next refresh, not before.
+            headway = 120;
+            Assert.That(once.Lookup(10f, 20f, 2950f, 30f), Is.EqualTo(t), "within the tick nothing is checked again");
+            once.Refresh(routes, costs);
+            Assert.That(once.Lookup(10f, 20f, 2950f, 30f), Is.EqualTo(t - 240).Within(1), "the next tick's refresh sees it");
+
+            // A rebuilt graph (the line's stops moved) is a new object: a lookup refreshes itself rather than answer from the old graph.
+            var moved = new TransitGraph();
+            for (int s = 0; s <= 6; s++)
+            {
+                moved.AddStop(s + 1, s * 500f, 300f);
+            }
+
+            moved.AddLine(TwoWay(7, 0, 1, 2, 3, 4, 5, 6, 7));
+            Assert.That(routes.Update(null, null, null, moved), "rebuilt");
+            int rebuilt = new TransitCommuteTable().Seconds(routes, costs, 10f, 20f, 2950f, 30f);
+            Assert.That(rebuilt, Is.Not.EqualTo(t - 240), "the moved line takes longer to reach");
+            Assert.That(once.Lookup(10f, 20f, 2950f, 30f), Is.EqualTo(rebuilt));
+        }
     }
 }

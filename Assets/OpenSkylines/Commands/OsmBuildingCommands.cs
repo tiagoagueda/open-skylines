@@ -27,8 +27,11 @@ namespace OpenSkylines.Commands
     /// heritage (<see cref="OsmBuilding.Heritage"/>) stand listed (issue #277). A saved game keeps its
     /// buildings as any others (zoning.buildings).
     /// </summary>
-    public sealed class ImportOsmBuildingsCommand : ISimCommand
+    public sealed class ImportOsmBuildingsCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("buildings", m_Buildings);
+
         readonly IReadOnlyList<OsmBuilding> m_Buildings;
 
         /// <summary>Buildings stood on the map.</summary>

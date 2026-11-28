@@ -47,7 +47,7 @@ namespace OpenSkylines.Simulation.Traffic
 
             int trav = agent.CurrentStep.Traversable;
             List<int> queue = m_Queues[trav];
-            int index = queue.IndexOf(agent.Id);
+            int index = QueueIndexOf(agent, trav);
             float distance = CurrentDistance(agent);
             if (index > 0)
             {
@@ -155,7 +155,7 @@ namespace OpenSkylines.Simulation.Traffic
         float LeaderSpeedAhead(TrafficAgent agent)
         {
             List<int> queue = m_Queues[agent.CurrentStep.Traversable];
-            int index = queue.IndexOf(agent.Id);
+            int index = QueueIndexOf(agent, agent.CurrentStep.Traversable);
             if (index > 0)
             {
                 return LeaderSpeed(m_Agents[queue[index - 1]]);

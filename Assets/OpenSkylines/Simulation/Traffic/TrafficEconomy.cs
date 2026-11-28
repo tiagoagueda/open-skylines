@@ -308,18 +308,25 @@ namespace OpenSkylines.Simulation.Traffic
             return arrive + wait;
         }
 
-        /// <summary>When a loaded vehicle sets off: once ready, or later so as to reach a district with a delivery window when it opens (by the door-to-door estimate; counted).</summary>
-        ulong DepartFor(DeliveryVehicle vehicle, MapPoint from, MapPoint to, ulong ready)
+        /// <summary>
+        /// When a loaded vehicle sets off: once ready, or later so as to reach a district with a
+        /// delivery window when it opens (by the door-to-door estimate); <paramref name="wait"/> is
+        /// that wait, counted by <see cref="CountDepartWait"/> once the vehicle does set off (#541).
+        /// </summary>
+        ulong DepartFor(DeliveryVehicle vehicle, MapPoint from, MapPoint to, ulong ready, out ulong wait)
         {
             ulong drive = (ulong)math.ceil(EstimateSeconds(from, to, TransportMode.Road) * SimConstants.TicksPerSecond);
-            ulong wait = WindowWaitTicks(vehicle, to, ready + drive);
+            wait = WindowWaitTicks(vehicle, to, ready + drive);
+            return ready + wait;
+        }
+
+        void CountDepartWait(ulong wait)
+        {
             if (wait > 0)
             {
                 Stats.WindowWaits++;
                 Stats.WindowWaitSeconds += wait / (double)SimConstants.TicksPerSecond;
             }
-
-            return ready + wait;
         }
 
         public void Dispatch(in Shipment shipment)
@@ -330,6 +337,19 @@ namespace OpenSkylines.Simulation.Traffic
             if (shipment.Mode == TransportMode.Rail && Rail.TryRoute(shipment.FromFirm < 0 ? shipment.From : shipment.To, out FreightRoute route))
             {
                 DispatchByRail(shipment, route, cargo, now);
+                return;
+            }
+
+            // Liquids and gases by sea go by tanker to a jetty that handles them (issue #428): voyage and pumping, no container ship.
+            // The tank farm holds the cargo between the ship and the land: the firm's end goes by tank lorry to or from the jetty's gate.
+            if (shipment.Mode == TransportMode.Sea && (cargo == CargoClass.Liquid || cargo == CargoClass.Gas)
+                && OpenSkylines.Simulation.Transport.TankerSession.TryShip(cargo, shipment.MassKg, out double _, out MapPoint jettyGate))
+            {
+                Shipment landLeg = shipment;
+                landLeg.Mode = TransportMode.Road;
+                if (shipment.FromFirm < 0) landLeg.From = jettyGate;
+                else landLeg.To = jettyGate;
+                Dispatch(landLeg);
                 return;
             }
 
@@ -366,13 +386,17 @@ namespace OpenSkylines.Simulation.Traffic
                     var agents = new List<int>();
                     foreach (DeliveryLoad load in loads)
                     {
-                        ulong loaded = Handle(SiteOf(shipment.FromFirm, shipment.LinkId, shipment.From), shipment.From, load, cargo, InWindow(load.Vehicle, shipment.From, now), out _);
-                        int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, shipment.From, shipment.To, loaded),
+                        ulong loaded = Handle(SiteOf(shipment.FromFirm, shipment.LinkId, shipment.From), shipment.From, load, cargo, InWindow(load.Vehicle, shipment.From, now), out _,
+                            out Booked booked);
+                        int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, shipment.From, shipment.To, loaded, out ulong windowWait),
                             ProfileOf(load.Vehicle, AdrOf(shipment.Good), cargo));
                         if (agent < 0)
                         {
+                            Unbook(booked); // it does not set off: its bay is free for the next one (#541)
                             break;
                         }
+
+                        CountDepartWait(windowWait);
 
                         agents.Add(agent);
                         m_InTransit[agent] = new Vehicle { Shipment = shipment.Id, Load = load, Cargo = cargo, ToFirm = shipment.ToFirm, LinkId = shipment.LinkId, To = shipment.To };
@@ -486,12 +510,16 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 foreach (DeliveryLoad load in loads)
                 {
-                    ulong loaded = Handle(SiteOf(fromFirm, fromLink, from), from, load, cargo, InWindow(load.Vehicle, from, start), out _);
-                    int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, from, to, loaded), ProfileOf(load.Vehicle, adr, cargo));
+                    ulong loaded = Handle(SiteOf(fromFirm, fromLink, from), from, load, cargo, InWindow(load.Vehicle, from, start), out _, out Booked booked);
+                    int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, from, to, loaded, out ulong windowWait),
+                        ProfileOf(load.Vehicle, adr, cargo));
                     if (agent < 0)
                     {
+                        Unbook(booked); // it does not set off: its bay is free for the next one (#541)
                         break;
                     }
+
+                    CountDepartWait(windowWait);
 
                     m_InTransit[agent] = new Vehicle { Shipment = id, Load = load, Cargo = cargo, ToFirm = toFirm, LinkId = toLink, To = to };
                     if (thenByRail.HasValue)
@@ -711,7 +739,44 @@ namespace OpenSkylines.Simulation.Traffic
         /// loaded or unloaded. <paramref name="inLane"/>: it does so standing in the traffic lane, at
         /// the kerb with no loading bay near or double-parked by a full one (issue #182).
         /// </summary>
-        ulong Handle(long site, MapPoint at, DeliveryLoad load, CargoClass cargo, ulong arrive, out bool inLane)
+        ulong Handle(long site, MapPoint at, DeliveryLoad load, CargoClass cargo, ulong arrive, out bool inLane) =>
+            Handle(site, at, load, cargo, arrive, out inLane, out _);
+
+        /// <summary>A bay booked by <see cref="Handle(long, MapPoint, DeliveryLoad, CargoClass, ulong, out bool, out Booked)"/>, with what it counted, to give back.</summary>
+        readonly struct Booked
+        {
+            public readonly BaySchedule Bays;
+            public readonly BayBooking Booking;
+            public readonly ulong Waited;
+            public readonly bool DoubleParked;
+
+            public Booked(BaySchedule bays, BayBooking booking, ulong waited, bool doubleParked)
+            {
+                Bays = bays;
+                Booking = booking;
+                Waited = waited;
+                DoubleParked = doubleParked;
+            }
+        }
+
+        /// <summary>A loading booked for a vehicle that could not set off after all (no route for it: bans, access-only roads, tunnels): the bay given back and the loading not counted (#541).</summary>
+        void Unbook(in Booked booked)
+        {
+            if (booked.Bays == null)
+            {
+                return;
+            }
+
+            booked.Bays.Cancel(booked.Booking);
+            Stats.Handled[(int)booked.Bays.Kind]--;
+            Stats.BayWaitSeconds -= booked.Waited / (double)SimConstants.TicksPerSecond;
+            if (booked.DoubleParked)
+            {
+                Stats.DoubleParked--;
+            }
+        }
+
+        ulong Handle(long site, MapPoint at, DeliveryLoad load, CargoClass cargo, ulong arrive, out bool inLane, out Booked booked)
         {
             BaySchedule bays = YardGatesAt(site, at) ?? BaysAt(site);
             bool atZone = false;
@@ -723,7 +788,8 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             ulong ticks = (ulong)math.ceil(Deliveries.HandlingSeconds(load, cargo, bays.Kind) * SimConstants.TicksPerSecond);
-            ulong done = bays.Book(arrive, ticks, out ulong waited, out bool doubleParked);
+            ulong done = bays.Book(arrive, ticks, out ulong waited, out bool doubleParked, out BayBooking booking);
+            booked = new Booked(bays, booking, waited, doubleParked);
             Stats.Handled[(int)bays.Kind]++;
             Stats.BayWaitSeconds += waited / (double)SimConstants.TicksPerSecond;
             if (doubleParked)
@@ -849,6 +915,14 @@ namespace OpenSkylines.Simulation.Traffic
             };
             return math.max(60f, from.DistanceTo(to) * 1.3f / (kmh / 3.6f));
         }
+
+        /// <summary>
+        /// Follows the traffic now (#540): called by the traffic right after a road edit replaced it
+        /// (<see cref="TrafficSim.Rebuild"/>), so the vans and lorries on their way keep their kerb
+        /// stands, bays and delivery windows on the new traffic from its first step, instead of
+        /// only from the next hourly dispatch. As every other binding: the vehicles keep their ids.
+        /// </summary>
+        public void FollowTraffic() => Bind();
 
         void Bind()
         {
@@ -1187,9 +1261,12 @@ namespace OpenSkylines.Simulation.Traffic
     /// stretches' middles, so a cached time depends only on where the ends are and
     /// on the saved state (the expected congestion, the water, snow and junction
     /// controls), never on which query came first: a loaded game gets the same
-    /// times. The cache empties when any of those changes or grows too big.
+    /// times. The cache empties when any of those changes or grows too big; the
+    /// commutes route at the traffic's daily copy of the expected congestion (issue #550), so the five-minute folds
+    /// that move it no longer empty it: it lasts a day of the movement clock.
+    /// Drives between roads not joined at all are answered without a search.
     /// </summary>
-    public sealed class TrafficTravelTimes : ITravelTimes
+    public sealed class TrafficTravelTimes : ITravelTimes, ICommutesTo
     {
         const float WalkSpeed = 1.4f;
         const float AccessMetres = 1000f;
@@ -1235,15 +1312,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         public int DriveSeconds(MapPoint from, MapPoint to)
         {
-            TrafficSim sim = m_Sim();
-            if (sim != m_Bound)
-            {
-                m_Bound = sim;
-                m_Locator = sim == null ? null : new LaneLocator(sim.Network);
-                m_Commute = sim == null ? null : new Pathfinder(sim.Network) { Congestion = sim.CommuteCongestion };
-                m_Cache.Clear();
-            }
-
+            TrafficSim sim = Bind();
             if (sim == null)
             {
                 return (int)math.ceil(TrafficFreightCarrier.EstimateSeconds(from, to, TransportMode.Road));
@@ -1257,21 +1326,17 @@ namespace OpenSkylines.Simulation.Traffic
                 return -1;
             }
 
-            // The expected congestion's object is the sim's (a loaded or rebuilt traffic is a new sim).
-            m_Commute.Congestion = sim.CommuteCongestion;
-            TrafficNetwork network = sim.Network;
-            var stamp = (sim.CommuteCongestion.Revision, network.WaterRevision, network.SnowRevision, network.ControlRevision);
-            if (stamp != m_Stamp || m_Cache.Count >= MaxCached)
-            {
-                m_Stamp = stamp;
-                m_Cache.Clear();
-            }
-
+            TrafficNetwork network = Refresh(sim);
             float drive;
             if (fromLane == toLane)
             {
                 // On the same lane the exact places decide between a few metres and a drive round the block.
                 drive = Drive(fromLane, fromAlong, toLane, toAlong);
+            }
+            else if (!MayConnect(network, fromLane, toLane))
+            {
+                // Roads not joined to each other at all: no search (one would settle the whole of the start's roads, issue #441).
+                drive = -1f;
             }
             else
             {
@@ -1287,6 +1352,91 @@ namespace OpenSkylines.Simulation.Traffic
             return drive < 0f ? -1 : (int)math.ceil(drive + (fromAway + toAway) / WalkSpeed);
         }
 
+        /// <summary>The sim now, with the locator and pathfinder bound to it (a loaded or rebuilt traffic is a new sim).</summary>
+        TrafficSim Bind()
+        {
+            TrafficSim sim = m_Sim();
+            if (sim != m_Bound)
+            {
+                m_Bound = sim;
+                m_Locator = sim == null ? null : new LaneLocator(sim.Network);
+                m_Commute = sim == null ? null : new Pathfinder(sim.Network) { Congestion = sim.CommuteCongestion };
+                m_Cache.Clear();
+            }
+
+            return sim;
+        }
+
+        /// <summary>The day's expected congestion (issue #550) for the pathfinder; empties the cache when it or the network's state changed.</summary>
+        TrafficNetwork Refresh(TrafficSim sim)
+        {
+            TrafficNetwork network = sim.Network;
+            TakeSnapshot(sim.DailyCommuteCongestion);
+            m_Commute.Congestion = m_Snapshot;
+            var stamp = (m_SnapshotVersion, network.WaterRevision, network.SnowRevision, network.ControlRevision);
+            if (stamp != m_Stamp || m_Cache.Count >= MaxCached)
+            {
+                m_Stamp = stamp;
+                m_Cache.Clear();
+            }
+
+            return network;
+        }
+
+        /// <summary>Searches backwards from a place for many commutes at once (<see cref="CommuteSecondsTo"/>; for tests and profiling).</summary>
+        public int ReachSearches { get; private set; }
+
+        /// <summary>
+        /// Many commutes to one place (issue #550, <see cref="ICommutesTo"/>): the
+        /// drives from every home in one search backwards from the place's lane
+        /// (<see cref="Pathfinder.ReachTo"/>, cut off at <paramref name="maxSeconds"/>),
+        /// between the same 25 m stretches' middles as <see cref="DriveSeconds"/>, with
+        /// the same walks at both ends; public transport as <see cref="CommuteSeconds"/>,
+        /// one home at a time (cached by 200 m squares). The drives are the plain
+        /// search's, so they may differ a little from <see cref="DriveSeconds"/>'s on a
+        /// large network (whose long drives cross the route hierarchy's cells); they are
+        /// not cached, so nothing depends on which question came first.
+        /// </summary>
+        public void CommuteSecondsTo(MapPoint to, IReadOnlyList<MapPoint> froms, int maxSeconds, int[] seconds)
+        {
+            TrafficSim sim = Bind();
+            if (sim == null)
+            {
+                for (int i = 0; i < froms.Count; i++) seconds[i] = CommuteSeconds(froms[i], to);
+                return;
+            }
+
+            LaneReach reach = null;
+            int toLane = -1;
+            float toAlong = 0f, toAway = 0f;
+            bool located = m_Locator.TryNearest(new float2(to.X, to.Z), TravelMode.Car, AccessMetres, out toLane, out toAlong, out toAway);
+            TrafficNetwork network = Refresh(sim);
+            if (located)
+            {
+                ReachSearches++;
+                reach = m_Commute.ReachTo(TravelMode.Car, AgentProfile.Car.MaxSpeed, toLane, Middle(network, toLane, (int)(toAlong / StretchMetres)), maxSeconds);
+            }
+
+            for (int i = 0; i < froms.Count; i++)
+            {
+                int drive = -1;
+                if (reach != null && m_Locator.TryNearest(new float2(froms[i].X, froms[i].Z), TravelMode.Car, AccessMetres, out int fromLane, out float fromAlong, out float fromAway))
+                {
+                    if (fromLane == toLane)
+                    {
+                        drive = DriveSeconds(froms[i], to); // the exact places decide, as one by one
+                    }
+                    else if (MayConnect(network, fromLane, toLane))
+                    {
+                        float s = reach.SecondsFrom(fromLane, Middle(network, fromLane, (int)(fromAlong / StretchMetres)));
+                        drive = float.IsPositiveInfinity(s) ? -1 : (int)math.ceil(s + (fromAway + toAway) / WalkSpeed);
+                    }
+                }
+
+                seconds[i] = Best(drive, TransitSeconds?.Invoke(froms[i], to) ?? -1);
+            }
+        }
+
         float Drive(int fromLane, float fromAlong, int toLane, float toAlong)
         {
             Searches++;
@@ -1296,6 +1446,136 @@ namespace OpenSkylines.Simulation.Traffic
 
         static float Middle(TrafficNetwork network, int lane, int stretch) =>
             math.min(network.Lanes[lane].Length, (stretch + 0.5f) * StretchMetres);
+
+        // ---- The day's expected congestion (issue #550) ----
+
+        /// <summary>
+        /// The congestion commutes are routed at: the traffic's daily copy of the
+        /// expected congestion (<see cref="TrafficSim.DailyCommuteCongestion"/>, taken
+        /// once a day of the movement clock and saved), so the cached drives last a
+        /// day; before the first copy, the expected congestion itself. The expected
+        /// congestion moves at every fold, every five minutes; rounding it to steps
+        /// was tried first and still changed some lane's step at about 200 of a
+        /// day's 288 folds in a large city (CoreBenchmarks.ExpectedCongestionInStepsOverDaysOfTraffic).
+        /// </summary>
+        LaneCongestion m_Snapshot;
+        uint m_SnapshotOf;
+        uint m_SnapshotVersion;
+
+        /// <summary>Times the congestion commutes route at changed (for tests and profiling).</summary>
+        public uint SnapshotVersion => m_SnapshotVersion;
+
+        void TakeSnapshot(LaneCongestion daily)
+        {
+            if (daily == m_Snapshot && daily.Revision == m_SnapshotOf)
+            {
+                return;
+            }
+
+            m_Snapshot = daily;
+            m_SnapshotOf = daily.Revision;
+            m_SnapshotVersion++;
+        }
+
+        // ---- Roads joined to each other (issue #441) ----
+
+        /// <summary>
+        /// Each lane's group of lanes joined by turns, lane changes or a road in
+        /// common: a drive between two groups has no route, so it is not
+        /// searched. Generous on purpose (a road's lanes are one group whatever
+        /// its markings, closed or flooded lanes still join), so two lanes in one
+        /// group may still have no route; then the search finds that out.
+        /// Worked out again when the network gains lanes or turns or a junction
+        /// control changes.
+        /// </summary>
+        int[] m_Group;
+        TrafficNetwork m_GroupNetwork;
+        (int lanes, int turns, uint control) m_GroupOf;
+
+        /// <summary>Drives answered without a search because their ends are not joined (for tests and profiling).</summary>
+        public int Unjoined { get; private set; }
+
+        bool MayConnect(TrafficNetwork network, int fromLane, int toLane)
+        {
+            var of = (network.Lanes.Count, network.Turns.Count, network.ControlRevision);
+            if (m_Group == null || network != m_GroupNetwork || of != m_GroupOf)
+            {
+                m_GroupNetwork = network;
+                m_GroupOf = of;
+                m_Group = Groups(network);
+            }
+
+            if ((uint)fromLane >= (uint)m_Group.Length || (uint)toLane >= (uint)m_Group.Length || m_Group[fromLane] == m_Group[toLane])
+            {
+                return true;
+            }
+
+            Unjoined++;
+            return false;
+        }
+
+        static int[] Groups(TrafficNetwork network)
+        {
+            int n = network.Lanes.Count;
+            var parent = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                parent[i] = i;
+            }
+
+            int Find(int x)
+            {
+                while (parent[x] != x)
+                {
+                    parent[x] = parent[parent[x]];
+                    x = parent[x];
+                }
+
+                return x;
+            }
+
+            void Join(int a, int b)
+            {
+                if ((uint)a >= (uint)n || (uint)b >= (uint)n)
+                {
+                    return;
+                }
+
+                a = Find(a);
+                b = Find(b);
+                if (a != b)
+                {
+                    parent[math.max(a, b)] = math.min(a, b);
+                }
+            }
+
+            var firstOfRoad = new Dictionary<long, int>();
+            for (int i = 0; i < n; i++)
+            {
+                var lane = network.Lanes[i];
+                Join(i, lane.LeftLane);
+                Join(i, lane.RightLane);
+                Join(i, lane.PocketOf);
+                if (lane.RoadId >= 0)
+                {
+                    if (firstOfRoad.TryGetValue(lane.RoadId, out int first)) Join(i, first);
+                    else firstOfRoad[lane.RoadId] = i;
+                }
+            }
+
+            foreach (var turn in network.Turns)
+            {
+                Join(turn.FromLane, turn.ToLane);
+            }
+
+            var group = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                group[i] = Find(i);
+            }
+
+            return group;
+        }
     }
 
     /// <summary>A road leaving the map as the economy sees it, with the road it is (for the map).</summary>

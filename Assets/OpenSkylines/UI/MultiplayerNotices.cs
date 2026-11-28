@@ -158,7 +158,8 @@ namespace OpenSkylines.UI
                 case SessionEndReason.Refused:
                     return Translations.T("The game refused to let you in: {0}", text);
                 case SessionEndReason.ConnectionFailed:
-                    return Translations.T("Could not connect: {0}", text);
+                    return Translations.T("Could not connect: {0}", text) + "\n" +
+                           Translations.T("Check the address. From another network the game's port must be forwarded on its router, or every player on one VPN (NetBird, Tailscale, ZeroTier); in a game with a server, only the server must be reachable.");
                 case SessionEndReason.ServerLost:
                     return Translations.T("The server is gone. The city stays here, paused: you can save it and play on alone.");
                 case SessionEndReason.Dropped:

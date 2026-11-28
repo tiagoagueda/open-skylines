@@ -1,19 +1,28 @@
-# Edit-mode tests on every push and pull request; the Windows player on main
-# and on demand. Runs on pegasus, the Windows machine registered as the runner
+# Edit-mode tests on every push; the Windows player on main and on demand.
+# Runs on pegasus, the Windows machine registered as the runner
 # "pegasus-unity" with the label "unity" (host mode), which has Unity
 # 6000.3.29f1 installed and activated. No Unity secret is stored in Forgejo.
+#
+# Not on pull_request: host mode runs a job's code as the user holding the
+# Unity licence, in a clone later main builds reuse, so only code pushed to
+# this repository (by people with write access) runs here. A pull request from
+# a fork gets the Unity tests once a maintainer has read it and pushed its
+# branch here, or started this workflow on that branch (docs/CI.md, issue #521).
 #
 # The jobs check out with git into a clone that stays on pegasus, so its
 # Library folder survives between runs and only the first run imports the
 # whole project. Test results and players are uploaded as the run's artifacts
 # and also kept in %USERPROFILE%\forgejo-ci. The log of each run prints the
 # test summary and any failures. docs/CI.md, "The runners".
+#
+# Values from the event (ref, sha, run number, server) reach the scripts only
+# through env:, never pasted into them: a branch name may hold $(...) or
+# quotes (issue #523). Actions are pinned by commit, with the tag alongside.
 name: Unity
 
 on:
   push:
     branches: ["**"]
-  pull_request:
   workflow_dispatch:
 
 concurrency:
@@ -26,24 +35,64 @@ jobs:
     runs-on: unity
     timeout-minutes: 90
     steps:
+      - name: Stop Unity and players a cancelled run left
+        # Cancelling a run kills the step's shell, not Unity.exe or the smoke
+        # test's player, which keep the project locked; the next job would then
+        # check out under a live editor (issue #522). The runner takes one job
+        # at a time, so whatever still runs from this clone is left over.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines'
+          $names = @($dir, $dir.Replace('\', '/'))
+          $left = @(Get-CimInstance Win32_Process | Where-Object {
+            $p = $_
+            $fromClone = $p.ExecutablePath -and $p.ExecutablePath.StartsWith($dir + '\', [StringComparison]::OrdinalIgnoreCase)
+            $namesClone = ($p.Name -like 'Unity*' -or $p.Name -like 'bee_backend*') -and $p.CommandLine -and
+              @($names | Where-Object { $p.CommandLine.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
+            $p.ProcessId -ne $PID -and ($fromClone -or $namesClone)
+          })
+          foreach ($p in $left) {
+            "Stopping $($p.Name) ($($p.ProcessId)), left by an earlier run: $($p.CommandLine)"
+            # /T: Unity's own helpers (shader compiler, ILPP runner) go with it.
+            taskkill /PID $p.ProcessId /T /F | Out-Host
+          }
+          if ($left.Count) {
+            Wait-Process -Id $left.ProcessId -Timeout 60 -ErrorAction SilentlyContinue
+          }
+          exit 0
       - name: Check out
         shell: pwsh
+        env:
+          REPO_URL: ${{ github.server_url }}/${{ github.repository }}.git
+          REF: ${{ github.ref }}
+          SHA: ${{ github.sha }}
         run: |
           $ErrorActionPreference = 'Stop'
           $ci = Join-Path $env:USERPROFILE 'forgejo-ci'
           $dir = Join-Path $ci 'open-skylines'
           $env:GIT_LFS_SKIP_SMUDGE = '1'
+          if ($env:SHA -notmatch '^[0-9a-f]{40}$') { "Not a commit id: $env:SHA"; exit 1 }
+          # No hooks and no fsmonitor command from the clone's own .git, whatever
+          # an earlier run left there (issue #521). An empty folder outside the clone.
+          $hooks = Join-Path $ci 'no-hooks'
+          New-Item -ItemType Directory -Force -Path $hooks | Out-Null
+          $safe = @('-c', "core.hooksPath=$hooks", '-c', 'core.fsmonitor=false')
           if (-not (Test-Path (Join-Path $dir '.git'))) {
-            git clone --no-checkout "${{ github.server_url }}/${{ github.repository }}.git" $dir
+            git @safe clone --no-checkout $env:REPO_URL $dir
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
-          git -C $dir fetch --force --prune origin "+${{ github.ref }}:refs/remotes/ci/head"
+          git @safe -C $dir config core.hooksPath $hooks
+          $refspec = '+' + $env:REF + ':refs/remotes/ci/head'
+          git @safe -C $dir fetch --force --prune origin $refspec
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          git -C $dir checkout --force --detach "${{ github.sha }}"
+          git @safe -C $dir checkout --force --detach $env:SHA
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          # Without -x: ignored folders (Library, Logs, Build) stay.
-          git -C $dir clean -fd
-          git -C $dir lfs pull
+          # -x: ignored files go too (baked EntityScenes, Assets/AssetStoreTools*,
+          # Build, Temp, generated project files), so nothing an earlier branch
+          # left is compiled or shipped. Only Unity's import cache and the logs stay.
+          git @safe -C $dir clean -ffdx -e /Library/ -e /Logs/
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          git @safe -C $dir lfs pull
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # First run: start from the Library of pegasus's own Unity clone, if there is one,
           # instead of importing every asset from nothing.
@@ -53,15 +102,17 @@ jobs:
             robocopy $seed $library /E /MT:8 /NFL /NDL /NJH /NJS /NP | Out-Null
             if ($LASTEXITCODE -ge 8) { Write-Host "Copying the Library failed ($LASTEXITCODE); Unity will import from nothing." }
           }
-          "Checked out ${{ github.sha }} in $dir"
+          "Checked out $env:SHA in $dir"
           # robocopy exits 1-7 on SUCCESS (1 = files copied). Its code would otherwise be the
           # step's exit status, so the first run with a seed Library failed after checking out.
           exit 0
       - name: Run edit-mode tests
         shell: pwsh
+        env:
+          RUN: ${{ github.run_number }}
         run: |
           $dir = Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines'
-          $out = Join-Path $env:USERPROFILE 'forgejo-ci\results\${{ github.run_number }}'
+          $out = Join-Path $env:USERPROFILE ('forgejo-ci\results\' + $env:RUN)
           New-Item -ItemType Directory -Force -Path $out | Out-Null
           $xml = Join-Path $out 'editmode-results.xml'
           pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'Tools\ci\unity.ps1') test-editmode $xml
@@ -85,7 +136,8 @@ jobs:
           exit $code
       - name: Upload test results and log
         if: always()
-        uses: actions/upload-artifact@v3
+        # upload-artifact runs Node on pegasus itself: pinned by commit, not by a tag that can move.
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
         with:
           name: editmode-results
           path: results
@@ -97,13 +149,39 @@ jobs:
     runs-on: unity
     timeout-minutes: 120
     steps:
+      - name: Stop players a cancelled run left
+        # As in the test job (issue #522): a cancelled build can leave Unity or
+        # the smoke test's player running. The test job just ran in this clone
+        # and its Unity has exited, so only leftovers match.
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines'
+          $names = @($dir, $dir.Replace('\', '/'))
+          $left = @(Get-CimInstance Win32_Process | Where-Object {
+            $p = $_
+            $fromClone = $p.ExecutablePath -and $p.ExecutablePath.StartsWith($dir + '\', [StringComparison]::OrdinalIgnoreCase)
+            $namesClone = ($p.Name -like 'Unity*' -or $p.Name -like 'bee_backend*') -and $p.CommandLine -and
+              @($names | Where-Object { $p.CommandLine.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
+            $p.ProcessId -ne $PID -and ($fromClone -or $namesClone)
+          })
+          foreach ($p in $left) {
+            "Stopping $($p.Name) ($($p.ProcessId)), left by an earlier run: $($p.CommandLine)"
+            taskkill /PID $p.ProcessId /T /F | Out-Host
+          }
+          if ($left.Count) {
+            Wait-Process -Id $left.ProcessId -Timeout 60 -ErrorAction SilentlyContinue
+          }
+          exit 0
       - name: Build
         shell: pwsh
+        env:
+          SHA: ${{ github.sha }}
+          RUN: ${{ github.run_number }}
         run: |
           $dir = Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines'
           # The test job checked out this commit in the same clone just before.
           $head = (git -C $dir rev-parse HEAD).Trim()
-          if ($head -ne '${{ github.sha }}') { "The clone is at $head, not ${{ github.sha }}."; exit 1 }
+          if ($head -ne $env:SHA) { "The clone is at $head, not $env:SHA."; exit 1 }
           pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'Tools\ci\unity.ps1') build windows
           $code = $LASTEXITCODE
           if ($code -ne 0) {
@@ -115,6 +193,7 @@ jobs:
           # (batchmode, no shortcut) cannot see. WindowsPlayerExecutable only
           # warns when it cannot compile the fix (no Visual Studio C++ x64 tools).
           $buildLog = Join-Path $dir 'Logs\ci-build-windows.log'
+          if (-not (Test-Path $buildLog)) { "Unity wrote no build log at $buildLog."; exit 1 }
           if (-not (Select-String -Path $buildLog -Pattern 'replaced with the shortcut-launch fix' -SimpleMatch -Quiet)) {
             'The player executable was not replaced with the shortcut-launch fix (issue #1); it would hang when started from a shortcut.'
             Select-String -Path $buildLog -Pattern 'shortcut' -SimpleMatch | Select-Object -First 5 | ForEach-Object { $_.Line }
@@ -124,13 +203,20 @@ jobs:
           # player's Mono cannot load crashes it before any scene, which the
           # edit-mode tests (run in the editor) do not see.
           $exe = Join-Path $dir 'Build\StandaloneWindows64\OpenSkylines.exe'
+          if (-not (Test-Path $exe)) { "The build made no player at $exe."; exit 1 }
           $smoke = Join-Path $dir 'Logs\ci-player-smoke.log'
           Remove-Item $smoke -ErrorAction SilentlyContinue
-          $p = Start-Process $exe -ArgumentList '-batchmode', '-nographics', '-logFile', $smoke -PassThru
+          # Start-Process joins the arguments with spaces: quote the log's path,
+          # which has a space when the user profile's folder does (issue #524).
+          $p = Start-Process $exe -ArgumentList '-batchmode', '-nographics', '-logFile', ('"' + $smoke + '"') -PassThru
           Start-Sleep -Seconds 40
           $alive = -not $p.HasExited
           if ($alive) { Stop-Process -Id $p.Id -Force }
-          if (-not $alive -or (Select-String -Path $smoke -Pattern 'Crash!!!' -Quiet)) {
+          if (-not (Test-Path $smoke)) {
+            "The player wrote no log at $smoke (it $(if ($alive) { 'was running' } else { "exited with $($p.ExitCode)" }))."
+            exit 1
+          }
+          if (-not $alive -or (Select-String -Path $smoke -Pattern 'Crash!!!' -SimpleMatch -Quiet)) {
             'The built player crashed at start-up. Last lines of its log:'
             Get-Content $smoke -Tail 60 -ErrorAction SilentlyContinue
             exit 1
@@ -138,8 +224,8 @@ jobs:
           'The built player starts.'
           $builds = Join-Path $env:USERPROFILE 'forgejo-ci\builds'
           New-Item -ItemType Directory -Force -Path $builds | Out-Null
-          $short = '${{ github.sha }}'.Substring(0, 8)
-          $zip = Join-Path $builds "OpenSkylines-windows-${{ github.run_number }}-$short.zip"
+          $short = $env:SHA.Substring(0, 8)
+          $zip = Join-Path $builds ('OpenSkylines-windows-' + $env:RUN + '-' + $short + '.zip')
           Compress-Archive -Path (Join-Path $dir 'Build\StandaloneWindows64\*') -DestinationPath $zip -Force
           # Keep the ten newest players.
           Get-ChildItem $builds -Filter 'OpenSkylines-windows-*.zip' | Sort-Object LastWriteTime -Descending |
@@ -148,7 +234,7 @@ jobs:
           New-Item -ItemType Directory -Force -Path player | Out-Null
           Copy-Item $zip player
       - name: Upload the player
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
         with:
           name: OpenSkylines-windows
           path: player
@@ -161,7 +247,7 @@ jobs:
           Copy-Item (Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines\Logs\ci-build-windows.log') buildlog -ErrorAction SilentlyContinue
       - name: Upload the build log (artifact)
         if: failure()
-        uses: actions/upload-artifact@v3
+        uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
         with:
           name: build-log-windows
           path: buildlog

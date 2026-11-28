@@ -317,6 +317,75 @@ namespace OpenSkylines.Simulation.Utilities
             public FacilityType Type;
         }
 
+        /// <summary>
+        /// Puts a query's entities (and their data, kept alongside) in persistent-id order; any without an
+        /// id come first, by entity (issue #538). The ECS lists them in chunk order, which a load
+        /// changes, as it changes entity indices, so anything built in that order differed after a load.
+        /// </summary>
+        static void InIdOrder<T>(EntityManager em, NativeArray<Entity> entities, NativeArray<T> data) where T : struct
+        {
+            int[] order = IdOrder(em, entities);
+            if (order == null)
+            {
+                return;
+            }
+
+            var e0 = new Entity[order.Length];
+            var d0 = new T[order.Length];
+            for (int i = 0; i < order.Length; i++)
+            {
+                e0[i] = entities[order[i]];
+                d0[i] = data[order[i]];
+            }
+
+            for (int i = 0; i < order.Length; i++)
+            {
+                entities[i] = e0[i];
+                data[i] = d0[i];
+            }
+        }
+
+        /// <summary>Puts entities in persistent-id order (<see cref="InIdOrder{T}"/>).</summary>
+        static void InIdOrder(EntityManager em, NativeArray<Entity> entities)
+        {
+            int[] order = IdOrder(em, entities);
+            if (order == null)
+            {
+                return;
+            }
+
+            var e0 = new Entity[order.Length];
+            for (int i = 0; i < order.Length; i++) e0[i] = entities[order[i]];
+            for (int i = 0; i < order.Length; i++) entities[i] = e0[i];
+        }
+
+        /// <summary>Where each entity comes from in persistent-id order, or null when they already are in it.</summary>
+        static int[] IdOrder(EntityManager em, NativeArray<Entity> entities)
+        {
+            int n = entities.Length;
+            var keys = new (ulong id, int index, int version, int at)[n];
+            bool sorted = true;
+            for (int i = 0; i < n; i++)
+            {
+                Entity e = entities[i];
+                keys[i] = (OpenSkylines.Core.Saving.PersistentIds.Of(em, e), e.Index, e.Version, i);
+                if (i > 0 && CompareIdKeys(keys[i - 1], keys[i]) > 0) sorted = false;
+            }
+
+            if (sorted)
+            {
+                return null;
+            }
+
+            Array.Sort(keys, CompareIdKeys);
+            var order = new int[n];
+            for (int i = 0; i < n; i++) order[i] = keys[i].at;
+            return order;
+        }
+
+        static int CompareIdKeys((ulong id, int index, int version, int at) a, (ulong id, int index, int version, int at) b) =>
+            a.id != b.id ? a.id.CompareTo(b.id) : a.index != b.index ? a.index.CompareTo(b.index) : a.version.CompareTo(b.version);
+
         void Solve(SimClock clock, Entity networksEntity)
         {
             EntityManager em = EntityManager;
@@ -360,11 +429,18 @@ namespace OpenSkylines.Simulation.Utilities
             using NativeArray<UtilityFacility> facilityData = m_Facilities.ToComponentDataArray<UtilityFacility>(Allocator.Temp);
             using NativeArray<Entity> consumerEntities = m_Consumers.ToEntityArray(Allocator.Temp);
             using NativeArray<UtilityConsumer> consumers = m_Consumers.ToComponentDataArray<UtilityConsumer>(Allocator.Temp);
+            // The graphs are built in persistent-id order, not the ECS's chunk order, which a load changes (issue #538):
+            // the solvers' routing and the rolling blackout's rota (by consumer index) then come out the same after a load.
+            InIdOrder(em, pointEntities, points);
+            InIdOrder(em, lineEntities, lines);
+            InIdOrder(em, facilityEntities, facilityData);
+            InIdOrder(em, consumerEntities, consumers);
             WeatherSample[] felt = FeltWeather(em, weather, consumers);
             // Rooftop solar (issue #36): homes with panels heat on a heat pump, burn no gas, and draw less by day.
             RooftopSolarOps.Snapshot rooftop = RooftopSolarOps.Now(em, consumerEntities, now, weather.CloudPermille);
             using NativeArray<Entity> segmentEntities = m_Segments.ToEntityArray(Allocator.Temp);
             using NativeArray<RoadSegment> segments = m_Segments.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+            InIdOrder(em, segmentEntities, segments);
 
             var facilities = new List<FacilityRef>();
             for (int i = 0; i < facilityEntities.Length; i++)
@@ -704,7 +780,7 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             // Traction substations of tram and trolleybus depots, on medium or low voltage.
-            List<(Entity depot, float3 at, long watts)> traction = TractionPower.Loads();
+            List<(Entity depot, float3 at, long watts)> traction = TractionPower.Loads(em);
             var tractionConsumer = new int[traction.Count];
             for (int i = 0; i < traction.Count; i++)
             {
@@ -712,10 +788,18 @@ namespace OpenSkylines.Simulation.Utilities
                 tractionConsumer[i] = node < 0 ? -1 : power.Graph.AddConsumer(node, traction[i].watts, TractionPower.Priority, tag: traction[i].depot.Index);
             }
 
+            // Car sharing stations' chargers (#424): the shared electric cars charging in their bays, on the street's low voltage.
+            foreach ((float3 at, long watts, int tag) in OpenSkylines.Simulation.Transport.OnDemandSystem.ChargingLoads(World))
+            {
+                int shareNode = power.Attach(at, ChargerReach, e => e.Rating == ServiceRating);
+                if (shareNode >= 0) power.Graph.AddConsumer(shareNode, math.max(1, watts), priority: 0, tag: tag);
+            }
+
             // Road tunnels: lighting, fans, pumps and safety systems, fed at either end or by the lines they carry.
             var tunnels = new List<(Entity segment, int consumer)>();
             using (NativeArray<Entity> tunnelEntities = m_Tunnels.ToEntityArray(Allocator.Temp))
             {
+                InIdOrder(em, tunnelEntities);
                 foreach (Entity segment in tunnelEntities)
                 {
                     RoadTunnel how = em.GetComponentData<RoadTunnel>(segment);
@@ -873,6 +957,18 @@ namespace OpenSkylines.Simulation.Utilities
                             }
                         }
 
+                        // Volcanic ash lying round a surface intake (issue #580): turbid, acid water, screens clogged; wells draw from below.
+                        if (f.Type.WellDepthM <= 0)
+                        {
+                            int ashClean = Disasters.VolcanoSession.IntakeOutputPermilleAt(f.Data.Position.x, f.Data.Position.z);
+                            if (ashClean < 1000)
+                            {
+                                cap = cap * ashClean / 1000;
+                                intakesPolluted++;
+                                intakeAt ??= f.Data.Position;
+                            }
+                        }
+
                         if (f.Type.WhPerM3 > 0 && !Powered(f.Entity))
                         {
                             cap = 0;
@@ -981,6 +1077,8 @@ namespace OpenSkylines.Simulation.Utilities
             // The works below the water table keep what they saw at their last pumping (the sites' building time
             // left, as of then), so a repeat of the last solve (results only) leaves them as the saved game had them.
             if (!m_ResultsOnly) GroundwaterWorksSession.Pump(em, now, elapsedMs, unpoweredBuildings, pumping);
+            // Irrigation's canal seepage and return flow raise the table (issue #583): negative pumping.
+            if (!m_ResultsOnly) OpenSkylines.Simulation.Zoning.IrrigationSession.AddSeepage(pumping);
             StepGroundwater(groundwater, elapsedMs, weather, pumping, drainage);
             if (!m_ResultsOnly) GroundwaterWorksSession.Settle(now, elapsedMs);
 
@@ -1021,7 +1119,10 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             // Sewage into rivers, lakes and the sea, carried downstream (issue #114); dirty water spoils the shore.
-            WaterPollutionSession.Step(elapsedMs / 1000, WaterSpills(drainage, facilities));
+            List<WaterSpill> waterSpills = WaterSpills(drainage, facilities);
+            // Oil spilled at tanker jetties (#428), spread over this step.
+            Core.Transport.TankerSpills.AppendTo(waterSpills, elapsedMs / 1000);
+            WaterPollutionSession.Step(elapsedMs / 1000, waterSpills);
             SanitationSources sanitation = SanitationNow(drainage, consumers, onMains, streetDepths, facilities, groundwater, powerCut, waterCut, heatCut,
                 noBroadband, noTelevision);
             WaterPollutionSession.AddShores(sanitation);
@@ -1315,8 +1416,9 @@ namespace OpenSkylines.Simulation.Utilities
         /// network now, watts (issue #250, <see cref="WasteHeat"/>): the
         /// thermal plants around it by what they generate at this solve, and
         /// the industry around it by the electricity it draws, if it has any.
-        /// Exchangers and sources go in entity order, so the sharing is the
-        /// same on every machine whatever order the queries give.
+        /// Exchangers and sources go in persistent-id order, so the sharing is
+        /// the same on every machine and after a load, whatever order the
+        /// queries give (issue #538).
         /// </summary>
         static Dictionary<Entity, long> WasteHeatAvailable(List<FacilityRef> facilities, Dictionary<Entity, int> powerSource, PowerResult pr, UtilityGraph powerGraph,
             NativeArray<UtilityConsumer> consumers, NativeArray<Entity> consumerEntities, int[] powerConsumer)
@@ -1333,14 +1435,15 @@ namespace OpenSkylines.Simulation.Utilities
                 return result;
             }
 
-            exchangerRefs.Sort((a, b) => a.Entity.Index != b.Entity.Index ? a.Entity.Index.CompareTo(b.Entity.Index) : a.Entity.Version.CompareTo(b.Entity.Version));
-            var keyed = new List<(int group, int index, int version, WasteHeatSource source)>();
+            // The facilities and consumers are already in persistent-id order (InIdOrder, issue #538), which a load keeps;
+            // entity indices are not, so the exchangers and the sources keep that order: the plants, then industry.
+            var sources = new List<WasteHeatSource>();
             foreach (FacilityRef f in facilities)
             {
                 if (f.Type.WasteHeatPermille > 0 && powerSource.TryGetValue(f.Entity, out int ps))
                 {
                     long heat = WasteHeat.FromPlant(f.Type, pr.SourceOutput[ps]);
-                    if (heat > 0) keyed.Add((0, f.Entity.Index, f.Entity.Version, new WasteHeatSource(f.Data.Position.x, f.Data.Position.z, f.Type.Size * 0.5f, heat)));
+                    if (heat > 0) sources.Add(new WasteHeatSource(f.Data.Position.x, f.Data.Position.z, f.Type.Size * 0.5f, heat));
                 }
             }
 
@@ -1353,13 +1456,10 @@ namespace OpenSkylines.Simulation.Utilities
                 }
 
                 long heat = WasteHeat.FromIndustry(powerGraph.Consumers[pc].Demand);
-                // Industry comes after the plants (a big plant's heat is taken first), by entity among itself.
-                if (heat > 0) keyed.Add((1, consumerEntities[i].Index, consumerEntities[i].Version, new WasteHeatSource(consumers[i].Position.x, consumers[i].Position.z, 0f, heat)));
+                // Industry comes after the plants (a big plant's heat is taken first), by persistent id among itself.
+                if (heat > 0) sources.Add(new WasteHeatSource(consumers[i].Position.x, consumers[i].Position.z, 0f, heat));
             }
 
-            keyed.Sort((a, b) => a.group != b.group ? a.group.CompareTo(b.group) : a.index != b.index ? a.index.CompareTo(b.index) : a.version.CompareTo(b.version));
-            var sources = new List<WasteHeatSource>(keyed.Count);
-            foreach (var k in keyed) sources.Add(k.source);
             var exchangers = new List<WasteHeatExchanger>(exchangerRefs.Count);
             foreach (FacilityRef f in exchangerRefs)
             {

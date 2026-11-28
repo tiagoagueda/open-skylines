@@ -321,8 +321,20 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             AddWindTurbines(lines, map);
+            // Surface depots' yards and sheds (#433): shunting, the wash, compressors; underground ones make none at the street.
+            foreach ((Entity _, OpenSkylines.Simulation.Transport.TransportFacility f) in OpenSkylines.Simulation.Transport.TransportEditor.Facilities(EntityManager))
+            {
+                Core.Transport.TransportFacilityType type = Core.Transport.TransportCatalog.Type(f.Type.ToString());
+                if (type != null && type.NoiseDb > 0f && !type.BelowGround)
+                {
+                    lines.Add(Core.Transit.DepotYards.NoiseOf(type, f.Position.x, f.Position.y, f.Position.z, f.Yaw));
+                }
+            }
+
             // The flight paths (issue #220): take-off runs, climbs, final approaches and landing runs, from saved state.
             OpenSkylines.Simulation.Transport.AirTrafficSession.Traffic.NoiseLines(lines);
+            // Helicopter shuttles' take-offs and landings at their pads (#425).
+            OpenSkylines.Simulation.Transport.HeliShuttleSystem.NoiseLines(World, lines);
             CollectWalls(segments, map);
             m_Screening.SetWalls(m_Walls);
             INoiseAttenuation attenuation = CombinedNoiseAttenuation.Of(m_Screening, NoiseSession.Attenuation);

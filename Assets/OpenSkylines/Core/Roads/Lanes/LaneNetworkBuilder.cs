@@ -116,6 +116,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                         HeavySpeedLimit = spec.Type.IsTrack() ? 0f : heavyLimit,
                         CurveSpeed = spec.Type.IsTrack() ? float.PositiveInfinity : curveSpeed,
                         Tunnel = seg.Tunnel,
+                        Class = seg.Section.Class, // issue #431
                         DangerousGoods = seg.DangerousGoods, // issue #235
                         FromJunction = backward ? seg.End : seg.Start,
                         ToJunction = backward ? seg.Start : seg.End,
@@ -189,6 +190,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                         AtStart = a.AtStart,
                         Direction = a.Direction,
                         Class = a.Section.Class,
+                        TurnOnRed = settings != null ? settings.Arm(a.Segment).TurnOnRed : default, // #563
                     });
                 }
 
@@ -246,6 +248,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                         : (int)(math.hash(new int2(n, 0x5161)) % 30_000u);
                 }
 
+                junction.TransitPriority = settings != null ? settings.Settings.TransitPriority : default; // #430
                 junctions.Add(junction);
             }
 

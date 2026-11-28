@@ -57,11 +57,15 @@ namespace OpenSkylines.Simulation.Economy
                 }
             }
 
-            foreach (AgreementPayment p in book.Settle(month, closed.Expenses))
+            foreach (AgreementPayment p in book.Settle(month, closed.Expenses, partner => ServedPermille(map, partner)))
             {
                 if (p.Cents > 0) budget.Receive(p.Line, p.Cents);
                 else budget.Pay(p.Line, -p.Cents);
             }
+
+            TakePartnersWaste(book.WasteTonnes(AgreementSide.CityProvides, month));
+            // Waste the city sends a partner never fills its own landfills (issue #579).
+            OpenSkylines.Simulation.Services.WasteFacilitySystem.Of(World)?.SendAway(book.WasteTonnes(AgreementSide.PartnerProvides, month) * 1_000_000L);
 
             int people = EconomySession.Current.Services.Households.Population;
             foreach (Agreement a in book.Expire(month + 1))
@@ -78,6 +82,70 @@ namespace OpenSkylines.Simulation.Economy
                     Translations.T("{0} proposes an agreement", PartnerName(neighbours, t.Partner)),
                     Translations.T("It offers {0}. The offer stands for {1} months; see 'agreements'.", Agreements.Describe(t), AgreementBook.OfferMonths), null, "agreements");
             }
+        }
+
+        /// <summary>
+        /// The waste the city agreed to take (issue #579) goes into its own
+        /// facilities, as its trucks' loads do: its landfills fill with what
+        /// is not recycled, composted or burnt (the partner's lorries bring it
+        /// to the first landfill, so no haul is the city's). What finds no room
+        /// is exported in bulk, at the city's cost, as its own waste would be.
+        /// </summary>
+        void TakePartnersWaste(long tonnes)
+        {
+            OpenSkylines.Core.Services.WasteFacilities facilities = OpenSkylines.Simulation.Services.WasteFacilitySystem.Of(World);
+            if (tonnes <= 0 || facilities == null) return;
+            float x = 0f, z = 0f;
+            foreach (OpenSkylines.Core.Services.WasteFacilitySite site in facilities.Sites)
+            {
+                if (site.Kind == OpenSkylines.Core.Services.WasteFacilityKind.Landfill)
+                {
+                    x = site.X;
+                    z = site.Z;
+                    break;
+                }
+            }
+
+            facilities.Accept(new OpenSkylines.Core.Services.WasteLoad { Depot = -1, X = x, Z = z, Grams = tonnes * 1_000_000L });
+        }
+
+        /// <summary>A line serves a neighbour when one of its stops is within this of its land, metres.</summary>
+        public const float ServesWithinMetres = 500f;
+
+        /// <summary>
+        /// The share of the city's transit lines that serve <paramref name="partner"/>
+        /// (issue #579), thousandths: those with a stop on its land or within
+        /// <see cref="ServesWithinMetres"/> of it. A partner the territory draws
+        /// no shape for, or a city with no lines, counts every line (1000).
+        /// </summary>
+        int ServedPermille(TerrainMap map, byte partner)
+        {
+            Municipality land = map?.Territory?.Find(partner);
+            if (land == null || !land.HasShape) return 1000;
+            EntityManager em = EntityManager;
+            int lines = 0, serving = 0;
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<Transport.BusLine>(), ComponentType.ReadOnly<Transport.BusLineStop>()))
+            using (Unity.Collections.NativeArray<Entity> all = q.ToEntityArray(Unity.Collections.Allocator.Temp))
+            {
+                foreach (Entity line in all)
+                {
+                    lines++;
+                    DynamicBuffer<Transport.BusLineStop> stops = em.GetBuffer<Transport.BusLineStop>(line, true);
+                    for (int k = 0; k < stops.Length; k++)
+                    {
+                        Entity stop = stops[k].Stop;
+                        if (!em.HasComponent<Transport.TransportFacility>(stop)) continue;
+                        Unity.Mathematics.float3 p = em.GetComponentData<Transport.TransportFacility>(stop).Position;
+                        if (land.Contains(p.x, p.z) || land.DistanceTo(p.x, p.z) <= ServesWithinMetres)
+                        {
+                            serving++;
+                            break;
+                        }
+                    }
+                }
+            }
+
+            return lines == 0 ? 1000 : serving * 1000 / lines;
         }
 
         static string PartnerName(NeighbourSet neighbours, byte number)

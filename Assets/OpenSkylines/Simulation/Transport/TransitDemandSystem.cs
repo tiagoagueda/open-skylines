@@ -103,6 +103,8 @@ namespace OpenSkylines.Simulation.Transport
             BikeShareFleet sharing = BikeShareSystem.Of(World)?.Fleet;
             // Car ferries (issue #215): a way over the water for drivers.
             FerrySystem ferries = FerrySystem.Of(World);
+            // Ride-hailing, robotaxis and shared cars (issues #422 to #424).
+            OnDemandSystem onDemand = OnDemandSystem.Of(World);
 
             DynamicBuffer<TripRequest> outbox = EntityManager.GetBuffer<TripRequest>(singleton);
             if (outbox.Length == 0)
@@ -132,6 +134,8 @@ namespace OpenSkylines.Simulation.Transport
             routeCosts.TravelComfort = ComfortFor(buses, rules.ModeChoice, walkWeather, bikeWeather);
             TrafficTravelTimes driving = World.GetExistingSystemManaged<TrafficSystem>()?.TravelTimes;
             BufferLookup<Person> members = GetBufferLookup<Person>(true);
+            // Whose cars are electric: their kilometres cost less (issue #575).
+            ComponentLookup<Household> carOwners = GetComponentLookup<Household>(true);
             long day = GameCalendar.DayNumber(clock.CalendarMs);
             HouseholdTraffic inTraffic = HouseholdTrafficSystem.Of(World);
             // Tolls and parking charges for the car (issue #176).
@@ -173,7 +177,7 @@ namespace OpenSkylines.Simulation.Transport
                 bool taxi = taxis != null && taxis.Fleet.Quote(from.x, from.z, out taxiWait);
 
                 float carSeconds = 0f;
-                if ((t.CarAvailable != 0 || taxi) && driving != null)
+                if ((t.CarAvailable != 0 || taxi || onDemand != null) && driving != null)
                 {
                     int s = driving.DriveSeconds(new MapPoint((int)math.round(from.x), (int)math.round(from.z)), new MapPoint((int)math.round(to.x), (int)math.round(to.z)));
                     carSeconds = s > 0 ? s : 0f;
@@ -194,6 +198,8 @@ namespace OpenSkylines.Simulation.Transport
                 {
                     Metres = metres,
                     CarAvailable = t.CarAvailable != 0,
+                    CarElectricPermille = t.CarAvailable != 0 && carOwners.TryGetComponent(t.Household, out Household carOwner)
+                        ? OpenSkylines.Core.Transport.CarCosts.ElectricPermille(new OpenSkylines.Core.Transport.CarOwnership.Fleet(carOwner.Cars, carOwner.ElectricCars)) : 0,
                     CarSeconds = ferryCar.Ok ? ferryCar.Seconds : carSeconds,
                     CarChargesCents = CarChargesFor(t, from, to) + (ferryCar.Ok ? ferryCar.FareCents : 0),
                     Transit = journey,
@@ -220,6 +226,10 @@ namespace OpenSkylines.Simulation.Transport
                     options.SharedFareCents = shared.FareCents;
                 }
 
+                // A ride booked by app or a shared car, under the rules where the trip starts (#422 to #424).
+                AddOnDemandOptions(ref options, onDemand, from, to, age, clock.CalendarMs, rules.ModeChoice.ValueOfTimeCentsPerHour,
+                    out RideQuote rideQuote, out CarShareQuote carShareQuote, out OnDemandPolicy onDemandAt);
+
                 double draw = SimRandom.ForKey(clock.WorldSeed, StreamId, (long)day, t.TripId ^ (t.PersonId * 0x9E3779B97F4A7C15UL)).NextDouble();
                 ModeChoiceResult choice = ModeChoice.Choose(options, rules.ModeChoice, draw);
                 int weight = math.max(1, (int)t.Weight);
@@ -231,10 +241,37 @@ namespace OpenSkylines.Simulation.Transport
 
                 if (choice.Mode == TripMode.SharedBike)
                 {
-                    // Not ridden as a traffic agent yet: the vehicles move between stations, the trip takes its planned time.
-                    sharing.Take(shared, weight, clock.Tick);
-                    int seconds = (int)math.ceil(JourneyPlanner.WalkSeconds(shared.WalkMetres) + shared.RideSeconds);
-                    inbox.Add(Outcome(t, TravelMode.Bike, seconds, true));
+                    // As many ride as there are vehicles and docks for them (#541).
+                    int taken = sharing.Take(shared, weight, clock.Tick);
+                    if (taken > 0)
+                    {
+                        if (taken < weight)
+                        {
+                            // The rest choose again, as a trip of their own after these, with the stations' stock as it is now.
+                            buses?.Book.Modes.Add(TripMode.SharedBike, taken - weight);
+                            // Tagged as split off, so the person's commute counts once (the statistics still count both by weight).
+                            TripRequest rest = t;
+                            rest.TripId = TripSampling.SplitOff(t.TripId);
+                            rest.Weight = (ushort)(weight - taken);
+                            outbox.Add(rest);
+                            t.Weight = (ushort)taken;
+                        }
+
+                        // Not ridden as a traffic agent yet: the vehicles move between stations, the trip takes its planned time.
+                        int seconds = (int)math.ceil(JourneyPlanner.WalkSeconds(shared.WalkMetres) + shared.RideSeconds);
+                        inbox.Add(Outcome(t, TravelMode.Bike, seconds, true));
+                        continue;
+                    }
+
+                    // None left after all (those before took them): they choose again without one, and go as that says.
+                    buses?.Book.Modes.Add(TripMode.SharedBike, -weight);
+                    options.SharedAvailable = false;
+                    choice = ModeChoice.Choose(options, rules.ModeChoice, draw);
+                    buses?.Book.Modes.Add(choice.Mode, weight);
+                }
+
+                if (GoOnDemand(t, choice.Mode, onDemand, options, rideQuote, carShareQuote, onDemandAt, weight, clock.CalendarMs, inbox))
+                {
                     continue;
                 }
 
@@ -469,7 +506,26 @@ namespace OpenSkylines.Simulation.Transport
         /// </summary>
         public int CommuteTransitSeconds(MapPoint from, MapPoint to)
         {
+            // The lines, headways and streets cannot change within a tick, and the economy asks
+            // for every hiring candidate in one: refresh them once a tick, then only look up (issue #551).
             BusService buses = TransportSystem.Of(World)?.Buses;
+            if (!m_HasCommuteClock)
+            {
+                m_CommuteClock = GetEntityQuery(typeof(SimClock));
+                m_HasCommuteClock = true;
+            }
+
+            ulong tick = m_CommuteClock.IsEmptyIgnoreFilter ? ulong.MaxValue : m_CommuteClock.GetSingleton<SimClock>().Tick;
+            Core.Traffic.TrafficNetwork streets = World.GetExistingSystemManaged<TrafficSystem>()?.Sim?.Network;
+            if (tick != ulong.MaxValue && tick == m_CommuteRefreshTick && buses == m_CommuteBuses && streets == m_CommuteStreets)
+            {
+                return m_CommuteRoutes == null ? -1 : m_CommuteTable.Lookup(from.X, from.Z, to.X, to.Z);
+            }
+
+            m_CommuteRefreshTick = tick;
+            m_CommuteBuses = buses;
+            m_CommuteStreets = streets;
+            m_CommuteRoutes = null;
             RouteNetwork routes = RoutesFor(GraphWithMovers(buses, PeopleMoversOf()));
             if (routes == null)
             {
@@ -494,8 +550,17 @@ namespace OpenSkylines.Simulation.Transport
                 m_CommuteCosts = CommuteRouteCosts.From(p, CommuteHeadway);
             }
 
-            return m_CommuteTable.Seconds(routes, m_CommuteCosts, from.X, from.Z, to.X, to.Z);
+            m_CommuteTable.Refresh(routes, m_CommuteCosts);
+            m_CommuteRoutes = routes;
+            return m_CommuteTable.Lookup(from.X, from.Z, to.X, to.Z);
         }
+
+        EntityQuery m_CommuteClock;
+        bool m_HasCommuteClock;
+        ulong m_CommuteRefreshTick = ulong.MaxValue;
+        BusService m_CommuteBuses;
+        Core.Traffic.TrafficNetwork m_CommuteStreets;
+        RouteNetwork m_CommuteRoutes;
 
         /// <summary>A bus, tram or train line's headway at <see cref="CommuteMinute"/> on a weekday; 0 for the people movers (they wait as now).</summary>
         int CommuteHeadway(RouteLine line) =>

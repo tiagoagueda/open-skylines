@@ -9,7 +9,9 @@ namespace OpenSkylines.UI
     /// <summary>
     /// The pause menu's "Export scenario" page in the scenario editor: the
     /// package id, name and description, whether the city is the starting
-    /// state, and Export (<see cref="ScenarioExporter"/>).
+    /// state, and Export (<see cref="ScenarioExporter"/>). With "The map
+    /// alone" it writes a map package with no scenario instead
+    /// (<see cref="ScenarioExporter.ExportMap"/>, issue #574).
     /// </summary>
     static class ScenarioExportPage
     {
@@ -26,11 +28,23 @@ namespace OpenSkylines.UI
             var version = new TextField { value = export.Version };
             var description = new TextField { value = export.Description, multiline = true };
             var city = new Toggle { value = true, text = Translations.T("Start from this city") };
+            var mapOnly = new Toggle { value = false, text = Translations.T("The map alone, with no scenario") };
             panel.Add(Ui.Field("Name", name));
             panel.Add(Ui.Field("Package id", id));
             panel.Add(Ui.Field("Version", version));
             panel.Add(Ui.Field("Description", description));
             panel.Add(city);
+            panel.Add(mapOnly);
+            panel.Add(Ui.Text("A map package is listed with your maps on the new-game screen, for sandbox games and new scenarios on it.", "os-note"));
+            MapExport mapDefaults = ScenarioExporter.MapDefaults();
+            string scenarioId = export.PackageId;
+            mapOnly.RegisterValueChangedCallback(e =>
+            {
+                city.SetEnabled(!e.newValue);
+                // A map package's id of its own, so it does not replace the scenario's.
+                if (e.newValue && id.value == scenarioId) id.value = mapDefaults.PackageId;
+                else if (!e.newValue && id.value == mapDefaults.PackageId) id.value = scenarioId;
+            });
 
             var result = Ui.Raw(string.Empty, "os-note");
             var error = Ui.Raw(string.Empty, "os-error");
@@ -42,6 +56,11 @@ namespace OpenSkylines.UI
                 export.PackageId = id.value.Trim();
                 export.Description = description.value;
                 export.Version = version.value.Trim();
+                var map = new MapExport
+                {
+                    PackageId = export.PackageId, Name = export.Name, Description = export.Description, Version = export.Version,
+                    MapId = Core.Modding.ScenarioPackage.Slug(export.Name),
+                };
                 string target = ScenarioExporter.TargetFolder(export);
                 bool replace = go.ClassListContains("os-danger");
                 if (!replace && System.IO.Directory.Exists(target))
@@ -53,7 +72,9 @@ namespace OpenSkylines.UI
                 }
 
                 var errors = new List<string>();
-                string folder = ScenarioExporter.Export(export, city.value, replace, errors);
+                string folder = mapOnly.value
+                    ? ScenarioExporter.ExportMap(map, replace, errors)
+                    : ScenarioExporter.Export(export, city.value, replace, errors);
                 go.RemoveFromClassList("os-danger");
                 Ui.Localise(go, "Export");
                 if (folder == null)
@@ -62,7 +83,9 @@ namespace OpenSkylines.UI
                     return;
                 }
 
-                result.text = Translations.T("Exported to {0}. It is listed with the scenarios of the new-game screen.", folder);
+                result.text = mapOnly.value
+                    ? Translations.T("Exported to {0}. It is listed with the maps of the new-game screen.", folder)
+                    : Translations.T("Exported to {0}. It is listed with the scenarios of the new-game screen.", folder);
             }, "os-primary");
             void Rearm(ChangeEvent<string> _)
             {

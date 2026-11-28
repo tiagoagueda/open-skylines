@@ -35,7 +35,7 @@ namespace OpenSkylines.Simulation.Utilities
             RiverFlowSession.AddWeather(em, now, elapsedMs, water, weather.TemperatureC);
 
             // Dams (issues #394, #395): building stages, the reservoirs' water account, what each chain lets out below.
-            DamSession.Step(now, elapsedMs, new DamWeather(rainOnWater, weather.TemperatureC, humidity, wind));
+            DamSession.Step(now, elapsedMs, new DamWeather(rainOnWater, weather.TemperatureC, humidity, wind), em);
 
             // River floods (issue #344): rivers over their banks once they have moved on, before the walls are checked against the water.
             RiverFloodSession.Step(now);

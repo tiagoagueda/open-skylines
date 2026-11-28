@@ -17,6 +17,16 @@ namespace OpenSkylines.Tests
     /// </summary>
     public class TransportContentTests
     {
+        /// <summary>The base game's facility types, in catalogue order; the counts below follow it.</summary>
+        static readonly string[] BaseFacilities =
+        {
+            "parking.surface", "parking.garage", "parking.underground", "bus.depot", "bus.stop", "bus.shelter", "bus.layby", "bus.interchange",
+            "bus.charger", "bus.brt", "tram.depot", "rail.station", "rail.station.main", "rail.station.highspeed", "rail.station.underground",
+            "coach.terminal", "rail.depot", "metro.depot.small", "metro.depot", "metro.depot.large", "metro.depot.underground", "lightrail.depot",
+            "metro.lightrail.depot", "metro.tram.depot",
+            "maglev.depot", "tube.depot", "tube.station", "rail.freight.sidings", "rail.goods.shed",
+        };
+
         static TransportContent Base()
         {
             var errors = new List<string>();
@@ -37,11 +47,11 @@ namespace OpenSkylines.Tests
         public void TheBaseGameHasEveryCatalogue()
         {
             TransportContent c = Base();
-            Assert.That(c.Facilities.Count, Is.EqualTo(18));
+            Assert.That(c.Facilities.Count, Is.EqualTo(BaseFacilities.Length));
             Assert.That(c.Ferries.Count, Is.EqualTo(2));
             Assert.That(c.Monorails.Count, Is.EqualTo(2));
-            Assert.That(c.CableCars.Count, Is.EqualTo(2));
-            Assert.That(c.AirTours.Count, Is.EqualTo(2));
+            Assert.That(c.CableCars.Count, Is.EqualTo(6), "two gondolas and four ski lifts (#426)");
+            Assert.That(c.AirTours.Count, Is.EqualTo(3), "balloons, airships and sightseeing helicopters (#425)");
             Assert.That(c.StreetLifts.Count, Is.EqualTo(2));
             Assert.That(c.Funiculars.Count, Is.EqualTo(2));
             Assert.That(c.Airports.Count, Is.EqualTo(2));
@@ -54,12 +64,7 @@ namespace OpenSkylines.Tests
         public void TheBaseTypesAreAsTheyWereInTheCode()
         {
             TransportContent c = Base();
-            Assert.That(c.Facilities.All.Select(t => t.Id), Is.EqualTo(new[]
-            {
-                "parking.surface", "parking.garage", "parking.underground", "bus.depot", "bus.stop", "bus.shelter", "bus.layby", "bus.interchange",
-                "bus.charger", "tram.depot", "rail.station", "rail.station.main", "rail.station.highspeed", "rail.station.underground",
-                "coach.terminal", "rail.depot", "rail.freight.sidings", "rail.goods.shed",
-            }), "in catalogue order");
+            Assert.That(c.Facilities.All.Select(t => t.Id), Is.EqualTo(BaseFacilities), "in catalogue order");
 
             TransportFacilityType surface = c.Facilities.Find("parking.surface");
             Assert.That(surface.Kind, Is.EqualTo(TransportFacilityKind.SurfaceParking));
@@ -173,7 +178,7 @@ stop_bays = 2
 off_street = true
 ", out List<string> errors);
             Assert.That(errors, Is.Empty);
-            Assert.That(c.Facilities.Count, Is.EqualTo(19));
+            Assert.That(c.Facilities.Count, Is.EqualTo(BaseFacilities.Length + 1));
             Assert.That(c.Facilities.All.Last().Id, Is.EqualTo("someone.bus.stop.double"), "a new id goes at the end");
             Assert.That(c.Facilities.Find("someone.bus.stop.double").IsStop, Is.True);
 
@@ -256,7 +261,7 @@ depth = 10.0
             Assert.That(errors[4], Does.Contain("levels"));
             Assert.That(c.Facilities.Find("good"), Is.Not.Null, "the rest of the file is read");
             Assert.That(c.Facilities.Find("bad.key"), Is.Null);
-            Assert.That(c.Facilities.Count, Is.EqualTo(19));
+            Assert.That(c.Facilities.Count, Is.EqualTo(BaseFacilities.Length + 1));
 
             var more = new List<string>();
             c.AddFile("x.toml", "[\"a\"]\nname = \"A\"\n", more);
@@ -302,7 +307,7 @@ length_metres = 60.0
 
                 Assert.That(errors, Has.Count.EqualTo(1));
                 Assert.That(errors[0], Does.StartWith("someone.ferries: transport/missing.toml"));
-                Assert.That(c.Facilities.Count, Is.EqualTo(18), "the base game's, though the set leaves core.transport out");
+                Assert.That(c.Facilities.Count, Is.EqualTo(BaseFacilities.Length), "the base game's, though the set leaves core.transport out");
                 Assert.That(c.Ferries.Find(FerryCatalog.RoPax).Cars, Is.EqualTo(30));
                 Assert.That(c.Ferries.All.Select(f => f.Id), Is.EqualTo(new[] { FerryCatalog.Passenger, FerryCatalog.RoPax }));
                 Assert.That(c.Tunnels.Missing(), Is.Empty);

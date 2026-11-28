@@ -106,4 +106,32 @@ namespace OpenSkylines.UI
             }
         }
     }
+
+    /// <summary>
+    /// A package's Lua plugins on the Content page (#587): each one's name
+    /// and the permissions it declares, read before the package is switched
+    /// on (<see cref="Plugin.Declarations"/>), so the player sees what it may
+    /// ask to do. Nothing for packages without Lua plugins.
+    /// </summary>
+    public static class LuaPluginPermissionsPanel
+    {
+        public static void Decorate(PackageListItem item)
+        {
+            ModPackage package = item.Newest;
+            if (package.Manifest.Plugins.Count == 0)
+            {
+                return;
+            }
+
+            foreach (Plugin.Declaration d in Plugin.Declarations(package))
+            {
+                string line = d.Error != null
+                    ? Translations.T("Lua plugin {0} could not be read: {1}", d.Name, d.Error)
+                    : d.Permissions.Count == 0
+                        ? Translations.T("Lua plugin {0} asks for no permissions: it can only read the city and post notifications.", d.Name)
+                        : Translations.T("Lua plugin {0} may ask to: {1}", d.Name, string.Join(", ", d.Permissions));
+                item.Details.Add(Ui.Raw(line, "os-tiny", d.Error != null ? "os-package-reason" : "os-faint"));
+            }
+        }
+    }
 }

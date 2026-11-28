@@ -13,6 +13,10 @@ namespace OpenSkylines.Core.People
         Service,
         Landmark,
         AirTour,
+        /// <summary>A ski lift and the runs it serves, by the lift's number (issue #426).</summary>
+        SkiLift,
+        /// <summary>A rack railway's mountain line, by the line's number (issue #427).</summary>
+        MountainRailway,
     }
 
     /// <summary>One attraction in town today (issue #308).</summary>
@@ -32,7 +36,17 @@ namespace OpenSkylines.Core.People
         /// A key unique over every source: the building's id, minus one minus
         /// the placed asset's, or <see cref="AirTourKeyBase"/> plus the launch site's number.
         /// </summary>
-        public long Key => Source == AttractionSource.Service ? Id : Source == AttractionSource.AirTour ? AirTourKey(Id) : -(long)Id - 1;
+        public long Key => Source switch
+        {
+            AttractionSource.Service => Id,
+            AttractionSource.AirTour => AirTourKey(Id),
+            AttractionSource.SkiLift => SkiLiftKeyBase + Id,
+            AttractionSource.MountainRailway => MountainRailwayKeyBase + Id,
+            _ => -(long)Id - 1,
+        };
+
+        /// <summary>Keys of ski lifts and of mountain lines start here (#426, #427), clear of the launch sites'.</summary>
+        public const long SkiLiftKeyBase = 2L << 40, MountainRailwayKeyBase = 3L << 40;
 
         /// <summary>The tourism log's key of launch site <paramref name="number"/>.</summary>
         public static long AirTourKey(int number) => AirTourKeyBase + number;

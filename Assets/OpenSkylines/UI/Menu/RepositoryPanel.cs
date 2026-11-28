@@ -57,7 +57,8 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            if (!registry.CheckOnStart || registry.Repositories.Count == 0 || registry.Installed.Count == 0) return;
+            // With nothing installed from them, the indexes are still read: the content pre-flight (#410) gets missing packages from them.
+            if (!registry.CheckOnStart || registry.Repositories.Count == 0) return;
             List<ModPackage> installed = Installed();
             Run(() =>
             {
@@ -207,6 +208,7 @@ namespace OpenSkylines.UI
                     {
                         Report(Translations.T("Updating {0}...", id), false);
                         RepositoryInstallResult r = Client.Update(id, installed);
+                        QueueCheck(r);
                         if (!r.Success) messages.Add(r.Error);
                     }
 
@@ -356,6 +358,7 @@ namespace OpenSkylines.UI
             Run(() =>
             {
                 RepositoryInstallResult r = Client.Install(id, installed);
+                QueueCheck(r);
                 Report(r.Success
                     ? Translations.T("Installed {0}. Switch it on in the list to use it.", string.Join(", ", r.Installed.Select(i => i.Id + " " + i.Version)))
                     : r.Error, !r.Success);
@@ -371,6 +374,7 @@ namespace OpenSkylines.UI
             Run(() =>
             {
                 RepositoryInstallResult r = Client.Update(id, installed);
+                QueueCheck(r);
                 Report(r.Success
                     ? Translations.T("Updated {0}.", string.Join(", ", r.Installed.Select(i => i.Id + " " + i.Version)))
                     : r.Error, !r.Success);
@@ -394,6 +398,54 @@ namespace OpenSkylines.UI
 
         /// <summary>The keys signatures are checked against, read on the main thread before a job.</summary>
         static void CaptureTrust() => s_Trust = ModTrust.Current;
+
+        /// <summary>What an install or update brought is verified on this game version when the Content page next fills (#409).</summary>
+        static void QueueCheck(RepositoryInstallResult r)
+        {
+            if (r == null || !r.Success) return;
+            foreach (RepositoryInstall i in r.Installed) ModsPage.VerifyWhenShown(i.Id);
+        }
+
+        // ---------- For the content pre-flight (#410) ----------
+
+        /// <summary>The newest version of <paramref name="id"/> the repositories list in <paramref name="range"/> that works on this game; null when none.</summary>
+        static RepositoryVersion Best(string id, VersionRange range)
+        {
+            try
+            {
+                return Client.Catalog().Where(c => c.Id == id).SelectMany(c => c.Versions)
+                    .Where(v => (range ?? VersionRange.Any).Matches(v.Version) && v.Manifest.Game.Matches(GameVersion.Current))
+                    .OrderByDescending(v => v.Version).FirstOrDefault();
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>True when a repository read this run lists a version of the package in range that works on this game.</summary>
+        public static bool CanGet(string id, VersionRange range) => !Busy && Best(id, range) != null;
+
+        /// <summary>
+        /// Installs the best version of the package in range (and what it
+        /// needs) in the background; the task's result is null when it worked,
+        /// else why not. Call from the main thread.
+        /// </summary>
+        public static Task<string> GetForPreflight(string id, VersionRange range)
+        {
+            RepositoryVersion best = Best(id, range);
+            if (best == null || Busy) return Task.FromResult(Translations.T("No repository lists a version of {0} that fits.", id));
+            List<ModPackage> installed = Installed();
+            CaptureTrust();
+            var job = Task.Run(() =>
+            {
+                RepositoryInstallResult r = Client.Install(id, installed, best.Version);
+                QueueCheck(r);
+                return r.Success ? null : r.Error;
+            });
+            s_Job = job;
+            return job;
+        }
 
         static bool SafeCheckOnStart()
         {

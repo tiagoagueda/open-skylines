@@ -1,0 +1,56 @@
+using System.Collections.Generic;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Commands
+{
+    /// <summary>
+    /// Where the commands that build on the land act, for the municipal check
+    /// once neighbours have governments of their own (issue #442): roads
+    /// (their curve, a point and the brush around it), zoning, buildings and
+    /// district painting. Only <see cref="CommandPermissions.MunicipalPlacesOf"/>
+    /// reads it, so a territorial office's district check (<see cref="IPlacedCommand"/>)
+    /// and single player are unchanged: these commands stay city-wide there.
+    /// A command not listed here has no land of its own (null).
+    /// </summary>
+    public static class LandPlaces
+    {
+        /// <summary>The map positions (x, z) <paramref name="command"/> builds on, or null when it is not a land command.</summary>
+        public static IEnumerable<float2> Of(ISimCommand command)
+        {
+            switch (command)
+            {
+                case BuildRoadCommand road:
+                    return Curve(road.Curve.A, road.Curve.B, road.Curve.C, road.Curve.D);
+                case BulldozeRoadCommand bulldoze:
+                    return CommandPermissions.Circle(bulldoze.Point.xz, bulldoze.Radius);
+                case SetCrossSectionCommand section:
+                    return new[] { section.Point.xz };
+                case BuildRoundaboutCommand roundabout:
+                    return CommandPermissions.Circle(roundabout.Point.xz, 40f);
+                case BuildRoadGridCommand grid:
+                    return CommandPermissions.Circle(grid.Centre.xz, grid.Blocks * grid.BlockSize * 0.5f * math.SQRT2);
+                case PaintZoneCommand zone:
+                    return CommandPermissions.Circle(zone.Centre, zone.Radius);
+                case PlaceBuildingCommand building:
+                    return new[] { building.Point };
+                case DemolishBuildingCommand demolish:
+                    return new[] { demolish.Point };
+                case PaintDistrictCommand district:
+                    return CommandPermissions.Circle(district.Centre, district.Radius);
+                default:
+                    return null;
+            }
+        }
+
+        // The ends and seven points between them, on the curve.
+        static IEnumerable<float2> Curve(float3 a, float3 b, float3 c, float3 d)
+        {
+            for (int k = 0; k <= 8; k++)
+            {
+                float t = k / 8f, u = 1f - t;
+                float3 p = u * u * u * a + 3f * u * u * t * b + 3f * u * t * t * c + t * t * t * d;
+                yield return p.xz;
+            }
+        }
+    }
+}

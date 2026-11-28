@@ -59,6 +59,9 @@ namespace OpenSkylines.Simulation.People
         /// <summary>Who provides homes or jobs: someone else (who saves them), the stand-in, or the economy's firms.</summary>
         const byte NotStub = 0, Stub = 1, Firms = 2;
 
+        /// <summary>Fewest bytes a person, a trip and a trip outcome take in any version: what bounds their counts (#444).</summary>
+        const int PersonMinBytes = 64, TripMinBytes = 64, OutcomeMinBytes = 32;
+
         public override void Write(SaveWriter w)
         {
             EntityManager em = w.EntityManager;
@@ -163,10 +166,10 @@ namespace OpenSkylines.Simulation.People
             em.SetComponentData(singleton, new PeopleIds { NextHouseholdId = i.ReadUInt32() });
 
             em.SetComponentData(singleton, r.Version >= 3 ? r.ReadRaw<PopulationStats>() : ReadStatsV2(i));
-            int bands = i.ReadInt32();
+            int bands = r.ReadRawCount<AgePyramidBand>(1024, "the age pyramid");
             var pyramid = new AgePyramidBand[bands];
             for (int n = 0; n < bands; n++) pyramid[n] = r.ReadRaw<AgePyramidBand>();
-            int months = i.ReadInt32();
+            int months = r.ReadRawCount<PopulationMonth>(what: "the population history");
             var history = new PopulationMonth[months];
             for (int n = 0; n < months; n++) history[n] = r.ReadRaw<PopulationMonth>();
 
@@ -195,7 +198,7 @@ namespace OpenSkylines.Simulation.People
                     h.MortgageCents = i.ReadInt64();
                     h.MortgagePaymentCents = i.ReadInt32();
                 }
-                int people = i.ReadInt32();
+                int people = r.ReadCount(PersonMinBytes, 4096, "a household");
                 var members = new Person[people];
                 for (int p = 0; p < people; p++) members[p] = ReadPerson(i, r.Version);
                 if (e == Entity.Null)
@@ -225,11 +228,11 @@ namespace OpenSkylines.Simulation.People
             };
             em.SetComponentData(singleton, exchange);
 
-            var schedule = new TripRequest[i.ReadInt32()];
+            var schedule = new TripRequest[r.ReadCount(TripMinBytes, what: "the trip schedule")];
             for (int n = 0; n < schedule.Length; n++) schedule[n] = ReadTrip(r);
-            var requests = new TripRequest[i.ReadInt32()];
+            var requests = new TripRequest[r.ReadCount(TripMinBytes, what: "the trip requests")];
             for (int n = 0; n < requests.Length; n++) requests[n] = ReadTrip(r);
-            var outcomes = new TripOutcome[i.ReadInt32()];
+            var outcomes = new TripOutcome[r.ReadCount(OutcomeMinBytes, what: "the trip outcomes")];
             for (int n = 0; n < outcomes.Length; n++)
             {
                 outcomes[n] = new TripOutcome

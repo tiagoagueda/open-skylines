@@ -9,6 +9,8 @@
 # above its floor, a tower with its rope tower_height up at rope_gauge (its mast
 # carried on down to the ground), a cabin hanging from its grip, its line_livery
 # material in the line's colour.
+# wind_hold_ms: above this gust (m/s, from the weather) the line stops and the city is
+# told (#426): a gondola holds at 20 m/s, a tricable, steadier on its track ropes, at 25.
 
 catalog = "cable-cars"
 
@@ -35,6 +37,7 @@ min_station_spacing = 150.0
 max_stations = 8
 open_minute = 420
 close_minute = 1380
+wind_hold_ms = 20.0
 cost_per_metre_cents = 900_000
 tower_cents = 35_000_000
 station_cents = 400_000_000
@@ -65,9 +68,164 @@ min_station_spacing = 300.0
 max_stations = 6
 open_minute = 420
 close_minute = 1380
+wind_hold_ms = 25.0
 cost_per_metre_cents = 2_000_000
 tower_cents = 250_000_000
 station_cents = 800_000_000
 upkeep_per_metre_year_cents = 50_000
 station_upkeep_year_cents = 60_000_000
 jobs_per_station = 10
+
+# Ski lifts (issue #426): built like a cable car, valley station to top station. `kind` is
+# chairlift, drag-lift or magic-carpet (gondola when left out); `wind_hold_ms` stops a lift
+# in gusts above it; one that carries skiers on the snow (`snow_water_mm` lying, mm of
+# water) is shut without it unless it has `summer_service` for hikers and bikers;
+# `travellers = false` keeps it out of the journey planner (skiers ride it, not commuters);
+# `lift_pass_cents` is the day pass tourists buy (the resort as an attraction, half in summer).
+# Models: core.europe-transit's chairlift-chair, chairlift-chair-bubble, tbar-hanger,
+# ski-lift-tower (rope 10 m up at a 5 m gauge), chairlift-station (24 x 12 m, rope 3.6 m
+# up) and tbar-station (10 x 7 m, rope 4.5 m up); the magic carpet is drawn as boxes.
+
+["ski.chairlift"]
+name = "Chairlift, fixed-grip 4-seat chairs"
+kind = "chairlift"
+detachable = false
+open_seats = true
+station_asset = "core.europe-transit/chairlift-station"
+tower_asset = "core.europe-transit/ski-lift-tower"
+cabin_asset = "core.europe-transit/chairlift-chair"
+cabin_seats = 4
+line_speed = 2.3
+cabin_interval_seconds = 8
+station_seconds = 10.0
+station_length = 24.0
+station_width = 12.0
+station_rope_height = 3.6
+tower_height = 10.0
+max_tower_height = 25.0
+max_span_metres = 250.0
+min_clearance = 5.5
+max_gradient = 1.0
+sag_ratio = 0.02
+rope_gauge = 5.0
+min_station_spacing = 150.0
+max_stations = 2
+open_minute = 510
+close_minute = 990
+wind_hold_ms = 18.0
+snow_water_mm = 30.0
+summer_service = true
+cost_per_metre_cents = 250_000
+tower_cents = 6_000_000
+station_cents = 150_000_000
+upkeep_per_metre_year_cents = 8_000
+station_upkeep_year_cents = 15_000_000
+jobs_per_station = 3
+lift_pass_cents = 4500
+
+["ski.chairlift.detachable"]
+name = "Chairlift, detachable 6-seat chairs with bubbles"
+kind = "chairlift"
+detachable = true
+open_seats = true
+bubble = true
+station_asset = "core.europe-transit/chairlift-station"
+tower_asset = "core.europe-transit/ski-lift-tower"
+cabin_asset = "core.europe-transit/chairlift-chair-bubble"
+cabin_seats = 6
+line_speed = 5.0
+cabin_interval_seconds = 8
+station_seconds = 30.0
+station_length = 24.0
+station_width = 12.0
+station_rope_height = 3.6
+tower_height = 10.0
+max_tower_height = 30.0
+max_span_metres = 350.0
+min_clearance = 6.0
+max_gradient = 1.0
+sag_ratio = 0.02
+rope_gauge = 5.0
+min_station_spacing = 200.0
+max_stations = 2
+open_minute = 510
+close_minute = 990
+wind_hold_ms = 20.0
+snow_water_mm = 30.0
+summer_service = true
+cost_per_metre_cents = 400_000
+tower_cents = 12_000_000
+station_cents = 400_000_000
+upkeep_per_metre_year_cents = 12_000
+station_upkeep_year_cents = 30_000_000
+jobs_per_station = 4
+lift_pass_cents = 5500
+
+["ski.tbar"]
+name = "T-bar drag lift"
+kind = "drag-lift"
+detachable = false
+station_asset = "core.europe-transit/tbar-station"
+tower_asset = "core.europe-transit/ski-lift-tower"
+cabin_asset = "core.europe-transit/tbar-hanger"
+cabin_seats = 2
+line_speed = 3.0
+cabin_interval_seconds = 8
+station_seconds = 5.0
+station_length = 10.0
+station_width = 7.0
+station_rope_height = 4.5
+tower_height = 10.0
+max_tower_height = 15.0
+max_span_metres = 120.0
+min_clearance = 4.5
+max_gradient = 0.7
+sag_ratio = 0.01
+rope_gauge = 5.0
+min_station_spacing = 100.0
+max_stations = 2
+open_minute = 540
+close_minute = 990
+wind_hold_ms = 22.0
+snow_water_mm = 25.0
+travellers = false
+cost_per_metre_cents = 60_000
+tower_cents = 2_500_000
+station_cents = 25_000_000
+upkeep_per_metre_year_cents = 3_000
+station_upkeep_year_cents = 5_000_000
+jobs_per_station = 1
+lift_pass_cents = 3000
+
+["ski.carpet"]
+name = "Magic carpet"
+kind = "magic-carpet"
+detachable = false
+cabin_seats = 1
+line_speed = 0.8
+cabin_interval_seconds = 3
+station_seconds = 2.0
+station_length = 3.0
+station_width = 2.5
+station_rope_height = 0.4
+tower_height = 0.4
+max_tower_height = 1.5
+max_span_metres = 25.0
+min_clearance = 0.1
+max_gradient = 0.25
+sag_ratio = 0.0
+rope_gauge = 1.2
+min_station_spacing = 20.0
+max_length_metres = 200.0
+max_stations = 2
+open_minute = 540
+close_minute = 990
+snow_water_mm = 20.0
+travellers = false
+cost_per_metre_cents = 150_000
+tower_cents = 0
+station_cents = 2_000_000
+upkeep_per_metre_year_cents = 5_000
+station_upkeep_year_cents = 1_000_000
+jobs_per_station = 1
+lift_pass_cents = 1000

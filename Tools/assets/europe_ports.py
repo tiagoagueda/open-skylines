@@ -486,8 +486,56 @@ def marina_pontoon(m):
 
 # ---------------------------------------------------------------- aids
 
+# ---------------------------------------------------------------- tankers (#428)
+
+@asset("tanker-jetty", "Tanker jetty", "A tanker berth in deep water: a 60 m trestle carrying the pipes out from the shore to a jetty head with four loading arms, breasting and mooring dolphins and a fire monitor tower.",
+       "prop", depth_m=80.0, icon="droplet",
+       port=dict(kind="jetty", handles=["liquid"], berths=1, berth_length_m=250.0, min_depth_m=12.0,
+                 max_draught_m=16.0, keel_clearance_m=1.5, berth_offset_m=3.0, tonnes_per_hour=2000.0,
+                 storage_tonnes=0.0, exclusion_m=200.0))
+def tanker_jetty(m):
+    W, D = 40.0, 80.0
+    front = D / 2
+    head0 = front - 16.0
+    m.box("concrete", -3.0, 3.0, 2.0, 2.6, -D / 2, head0)                    # trestle deck
+    for z in range(int(-D / 2) + 4, int(head0), 8):
+        for x in (-2.4, 2.4):
+            m.box("concrete_dark", x - 0.4, x + 0.4, -14.0, 2.0, z - 0.4, z + 0.4)  # piles
+    for x in (-1.6, -0.6, 0.6, 1.6):
+        m.box("steel", x - 0.25, x + 0.25, 2.6, 3.1, -D / 2, head0)            # pipe rack
+    m.box("concrete", -W / 2 + 6.0, W / 2 - 6.0, 2.0, 3.0, head0, front - 1.0)  # jetty head
+    m.box("concrete_dark", -W / 2 + 6.0, W / 2 - 6.0, -14.0, 2.0, head0 + 1.0, front - 2.0)
+    for i in range(4):
+        x = -9.0 + i * 6.0
+        m.box("steel", x - 0.4, x + 0.4, 3.0, 12.0, front - 6.0, front - 5.2)  # loading arm risers
+        m.beam("steel", (x, 12.0, front - 5.6), (x, 9.0, front - 1.0), 0.25)
+    for x in (-W / 2 + 2.0, W / 2 - 2.0):
+        m.box("concrete", x - 2.0, x + 2.0, -14.0, 3.0, front - 4.0, front)     # breasting dolphins
+        bollard(m, x, front - 2.0)
+    m.box("steel", 12.0, 13.0, 3.0, 20.0, head0 + 2.0, head0 + 3.0)           # fire monitor tower
+    m.box("red_paint", 11.5, 13.5, 20.0, 21.0, head0 + 1.5, head0 + 3.5)
+
+
+@asset("tank-farm", "Tank farm", "Six floating-roof storage tanks of 30 m inside a bunded yard, for crude oil or oil products, with the pipe manifold to the jetty and a pump house.",
+       "prop", depth_m=70.0, icon="cylinder",
+       port=dict(kind="tank-farm", handles=["liquid"], berths=0, storage_tonnes=120000.0, exclusion_m=300.0))
+def tank_farm(m):
+    W, D = 110.0, 70.0
+    m.box("concrete_light", -W / 2, W / 2, 0.0, 0.05, -D / 2, D / 2)           # yard
+    for (x0, x1, z0, z1) in ((-W / 2, W / 2, -D / 2, -D / 2 + 1.0), (-W / 2, W / 2, D / 2 - 1.0, D / 2),
+                             (-W / 2, -W / 2 + 1.0, -D / 2, D / 2), (W / 2 - 1.0, W / 2, -D / 2, D / 2)):
+        m.box("concrete", x0, x1, 0.0, 1.8, z0, z1)                             # bund wall
+    for i in range(3):
+        for j in range(2):
+            x, z = -36.0 + i * 36.0, -16.0 + j * 32.0
+            m.frustum("paint_white", x, z, 15.0, 15.0, 0.0, 16.0, seg=20)       # tank
+            m.frustum("steel", x, z, 14.6, 14.6, 16.0, 16.3, seg=20)            # floating roof rim
+    m.box("steel", -W / 2 + 2.0, W / 2 - 2.0, 0.3, 1.0, -1.0, 1.0)             # manifold
+    m.box("paint_grey", W / 2 - 12.0, W / 2 - 3.0, 0.0, 5.0, D / 2 - 12.0, D / 2 - 3.0)  # pump house
+
+
 @asset("lighthouse", "Lighthouse", "A 25 m harbour lighthouse: a white tapered tower with a red band, a gallery and lantern, and the old keeper's cottage at its foot.",
-       "utility", depth_m=1.5, icon="lamp")
+       "landmark", depth_m=1.5, icon="lamp")   # placed by hand at a harbour from the landmarks menu (#436)
 def lighthouse(m):
     m.frustum("crane_white", 0.0, 0.0, 3.0, 2.0, 0.0, 19.0, seg=16)
     m.frustum("red_paint", 0.0, 0.0, 2.42, 2.27, 12.0, 15.0, seg=16)

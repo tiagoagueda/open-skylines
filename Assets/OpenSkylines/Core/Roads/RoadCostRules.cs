@@ -342,14 +342,26 @@ namespace OpenSkylines.Core.Roads
         /// the owner's money: positive is a refund, negative a cost.
         /// <paramref name="ageMs"/> is how long ago it was built; negative when unknown (old roads).
         /// </summary>
-        public long DemolitionCents(long builtPrice, long ageMs)
+        public long DemolitionCents(long builtPrice, long ageMs) => DemolitionCents(builtPrice, ageMs, -1);
+
+        /// <summary>
+        /// As <see cref="DemolitionCents(long, long)"/>, but what comes back is a
+        /// share of <paramref name="paidCents"/>, what the owner actually paid
+        /// for the road (issue #543): a road built free (the scenario editor, a
+        /// console demo) gives nothing back, a road paid with a trench or on
+        /// rock gives back what it cost. The demolition itself is priced from
+        /// <paramref name="builtPrice"/>. Negative <paramref name="paidCents"/>:
+        /// not known (roads saved before it was kept), refunded from the price.
+        /// </summary>
+        public long DemolitionCents(long builtPrice, long ageMs, long paidCents)
         {
+            long basis = paidCents < 0 ? builtPrice : paidCents;
             if (ageMs >= 0 && ageMs < RefundDays * DayMs)
             {
-                return builtPrice * RecentRefundBp / BasisPoints;
+                return basis * RecentRefundBp / BasisPoints;
             }
 
-            return builtPrice * LaterRefundBp / BasisPoints - builtPrice * DemolitionBp / BasisPoints;
+            return basis * LaterRefundBp / BasisPoints - builtPrice * DemolitionBp / BasisPoints;
         }
 
         static bool CarriesVehicles(LaneType type) =>

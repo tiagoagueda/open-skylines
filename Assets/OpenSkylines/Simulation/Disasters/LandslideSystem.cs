@@ -284,6 +284,15 @@ namespace OpenSkylines.Simulation.Disasters
             losses.Lines = summary.Lines;
             losses.OutOfUse = summary.NowUnusable;
 
+            // Earth into a reservoir sends a wave at its dam, which may go over the crest and break it (issue #584).
+            var debris = new List<(float x, float z, float thicknessM)>(plan.Deposit.Count);
+            foreach (LandslideCell c in plan.Deposit)
+            {
+                if (c.ChangeM > 0f) debris.Add((hazard.CellX(hazard.IOf(c.Key)), hazard.CellZ(hazard.JOf(c.Key)), c.ChangeM));
+            }
+
+            Utilities.DamSafetySession.SlideInto(debris, cell * cell, nowMs);
+
             // The ground: the scar lowered, the debris laid, blended between cells.
             Terraformer.Deposit(map, area, p => Blend(hazard, change, p.x, p.y));
 

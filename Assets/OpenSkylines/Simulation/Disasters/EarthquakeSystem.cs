@@ -47,6 +47,9 @@ namespace OpenSkylines.Simulation.Disasters
         /// <summary>Random stream id for the damage draws. Never reuse it for something else.</summary>
         public const uint Stream = 0xEA27_0346u;
 
+        /// <summary>Random stream id for who in a damaged building is killed or hurt (issue #580). Never reuse it.</summary>
+        public const uint CasualtyStream = 0xEA27_0580u;
+
         /// <summary>Weaker shaking than this is not looked at (it damages nothing), g.</summary>
         public const double IgnoreBelowG = 0.03;
 
@@ -98,7 +101,7 @@ namespace OpenSkylines.Simulation.Disasters
                 EarthquakeRules rules = EarthquakeRules.InForce;
                 int year = GameCalendar.YearOf(clock.CalendarMs);
                 var fires = new List<Entity>();
-                Buildings(em, q, rules, year, clock.WorldSeed, strike.Warned, disasterId, losses, fires);
+                Buildings(em, q, rules, year, clock, strike.Warned, disasterId, losses, fires);
                 Services(em, q, rules, clock.WorldSeed, disasterId, losses);
                 Roads(em, q, rules, clock.WorldSeed, disasterId, losses);
                 Lines(em, q, clock.WorldSeed, disasterId, losses);
@@ -121,9 +124,11 @@ namespace OpenSkylines.Simulation.Disasters
 
         static DisasterRandom Draw(uint seed, Earthquake q, ulong id, uint salt) => DisasterRandom.For(seed, Stream ^ salt, q.Id, id);
 
-        static void Buildings(EntityManager em, Earthquake q, EarthquakeRules rules, int year, uint seed, bool gasShutOff, int disasterId,
+        static void Buildings(EntityManager em, Earthquake q, EarthquakeRules rules, int year, in SimClock clock, bool gasShutOff, int disasterId,
             EarthquakeLosses losses, List<Entity> fires)
         {
+            uint seed = clock.WorldSeed;
+            var hits = new BuildingHits();
             using EntityQuery query = em.CreateEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PersistentId>() },
@@ -156,13 +161,24 @@ namespace OpenSkylines.Simulation.Disasters
                 DisasterRandom random = Draw(seed, q, ids[i].Value, 1);
                 QuakeDamage damage = SeismicFragility.Building(rules.CodeFor(built), b.Floors, condition, s, random.NextDouble());
                 if (damage == QuakeDamage.None) continue;
+                int before = DisasterDamage.RecordOf(em, e)?.SeverityPermille ?? 0;
                 DamageOutcome o = DisasterDamage.Hit(em, e, SeismicFragility.SeverityPermille(damage), DisasterHazard.Shaking, disasterId);
                 if (!o.Worse) continue;
                 losses.Buildings[(int)damage]++;
                 losses.Toll.Add(o.Toll);
+
+                // The people inside, by how much more of it the shaking ruined (issue #580); taking cover after an early warning spares some.
+                CasualtyChance inside = BuildingCasualties.Between(before, o.Record?.SeverityPermille ?? before)
+                    .Scaled(1d, gasShutOff ? BuildingCasualties.ShelteredInjuryShare : 1d);
+                hits.Add(e, b.Footprint.Centre.x, b.Footprint.Centre.y, math.cmax(b.Footprint.HalfSize), inside);
                 if (damage >= QuakeDamage.Extensive) losses.HomesLost += b.Homes;
                 if (random.NextDouble() < SeismicFragility.FireChance(damage, gasShutOff)) fires.Add(e);
             }
+
+            // Everyone in those buildings now: at home, or at work or school there (issue #580).
+            CasualtyCount people = DisasterCasualties.InBuildings(em, hits, disasterId, CasualtyStream, (ulong)q.Id, clock);
+            losses.Toll.Deaths += people.Deaths;
+            losses.Toll.Injured += people.Injured;
         }
 
         /// <summary>Schools, clinics, stations: public buildings are built to a code of their day (an unknown day: a first code).</summary>
@@ -298,6 +314,11 @@ namespace OpenSkylines.Simulation.Disasters
             {
                 body += " " + Translations.T("{0} buildings damaged, {1} of them collapsed or unsafe ({2} homes lost).",
                     DisplayUnits.Count(damaged), DisplayUnits.Count(unsafeOrDown), DisplayUnits.Count(l.HomesLost));
+            }
+
+            if (l.Toll.Deaths + l.Toll.Injured > 0)
+            {
+                body += " " + Translations.T("{0} people were killed and {1} hurt in the buildings.", DisplayUnits.Count(l.Toll.Deaths), DisplayUnits.Count(l.Toll.Injured));
             }
 
             int bridgesClosed = l.Bridges[(int)QuakeDamage.Extensive] + l.Bridges[(int)QuakeDamage.Complete];

@@ -40,7 +40,7 @@ namespace OpenSkylines.Tests
         public void BusLinesCanRunEveryBusOfThePackIncludingTheSmallElectricOnes()
         {
             List<string> buses = TransitVehicleCatalog.ChoicesFor(TransitMode.Bus).Select(t => t.Id).ToList();
-            Assert.That(buses, Is.EqualTo(new[] { "bus.city", "bus.midi", "bus.mini", "bus.articulated" }));
+            Assert.That(buses, Is.EqualTo(new[] { "bus.city", "bus.midi", "bus.mini", "bus.articulated", "bus.biarticulated", "bus.autonomous" }));
 
             using ModPackage package = ModPackage.Open(PackageFolder(TransitVehicleCatalog.VehiclesPack));
             var errors = new List<string>();
@@ -83,7 +83,7 @@ namespace OpenSkylines.Tests
             }
 
             Assert.That(TransitVehicleCatalog.ChoicesFor(TransitMode.Tram)[0].Id, Is.EqualTo("tram.lowfloor"));
-            Assert.That(TransitVehicleCatalog.ChoicesFor(TransitMode.Bus).Count, Is.EqualTo(4), "no bus twice");
+            Assert.That(TransitVehicleCatalog.ChoicesFor(TransitMode.Bus).Count, Is.EqualTo(6), "no bus twice");
             var single = TransitVehicleCatalog.Types.Where(t => t.Cars == 1).ToList();
             Assert.That(single.Select(t => t.AssetId).Distinct().Count(), Is.EqualTo(single.Count), "one type per vehicle model (trains reuse their cars)");
             Assert.That(TransitVehicleCatalog.Types.Select(t => t.Id).Distinct().Count(), Is.EqualTo(TransitVehicleCatalog.Types.Count));
@@ -103,7 +103,7 @@ namespace OpenSkylines.Tests
         {
             Timetable t = Timetable.UrbanDefault();
             List<FleetEstimate> all = FleetEstimate.Compare(TenKmLine(), t);
-            Assert.That(all.Count, Is.EqualTo(4));
+            Assert.That(all.Count, Is.EqualTo(6), "the bi-articulated bus (#421) and the autonomous shuttle (#423) too");
             FleetEstimate city = all.First(e => e.Type.Id == "bus.city");
             FleetEstimate artic = all.First(e => e.Type.Id == "bus.articulated");
             FleetEstimate mini = all.First(e => e.Type.Id == "bus.mini");

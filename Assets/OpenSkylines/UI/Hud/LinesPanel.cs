@@ -180,7 +180,8 @@ namespace OpenSkylines.UI
             uint version = TransportEditor.Version(em);
             int serviceLines = service?.Lines.Count ?? 0;
             bool faresChanged = FaresChanged(em);
-            if (version != m_ShownVersion || m_Selected != m_ShownSelected || m_Day != m_ShownDay || serviceLines != m_ShownServiceLines || faresChanged)
+            bool monorailsChanged = MonorailsChanged(em); // monorails in the panel (issue #569)
+            if (version != m_ShownVersion || m_Selected != m_ShownSelected || m_Day != m_ShownDay || serviceLines != m_ShownServiceLines || faresChanged || monorailsChanged)
             {
                 if (version != m_ShownVersion)
                 {
@@ -288,9 +289,15 @@ namespace OpenSkylines.UI
 
             List<(Entity e, BusLine line)> lines = TransportEditor.Lines(em);
             lines.Sort((a, b) => a.line.Number.CompareTo(b.line.Number));
+            int monorails = AddMonorailChips(em);
             if (lines.Count == 0)
             {
-                m_Detail.Add(Ui.Text("No lines yet. Build a depot and stops, then draw a line with the plus button.", "os-note"));
+                if (monorails > 0 && m_SelectedMonorail == 0) m_SelectedMonorail = MonorailEditor.Lines(em).Min(l => l.line.Number);
+                if (monorails == 0 || !BuildMonorailDetail(em))
+                {
+                    m_Detail.Add(Ui.Text("No lines yet. Build a depot and stops, then draw a line with the plus button.", "os-note"));
+                }
+
                 return;
             }
 
@@ -311,6 +318,11 @@ namespace OpenSkylines.UI
                 }
             }
 
+            if (m_SelectedMonorail != 0 && BuildMonorailDetail(em))
+            {
+                return;
+            }
+
             if (selected != null)
             {
                 BuildDetail(selected, service);
@@ -320,9 +332,13 @@ namespace OpenSkylines.UI
         VisualElement LineChip(LineInfo info)
         {
             int number = info.Line.Number;
-            var chip = new Button(() => m_Selected = number);
+            var chip = new Button(() =>
+            {
+                m_Selected = number;
+                m_SelectedMonorail = 0;
+            });
             chip.AddToClassList("os-line-chip");
-            chip.SetSelected(number == m_Selected);
+            chip.SetSelected(number == m_Selected && m_SelectedMonorail == 0);
             chip.style.backgroundColor = ColourOf(info.Line);
             chip.Add(new Icon(ModeIcon(info.Type)).Classes("os-icon-sm", "os-lead-sm"));
             chip.Add(Ui.Raw(number.ToString(Translations.Culture), "os-line-chip-number"));
@@ -920,6 +936,8 @@ namespace OpenSkylines.UI
                 foreach (float3 s in line.Stops) key = key * 31 + (int)math.round(s.x) * 7 + (int)math.round(s.z);
             }
 
+            foreach ((float3 at, int zone) in LineMapView.ZoneLabels) key = key * 31 + zone * 7 + (int)math.round(at.x) * 3 + (int)math.round(at.z);
+
             if (key != m_MapStopsBuiltFor)
             {
                 m_MapStopsBuiltFor = key;
@@ -952,6 +970,27 @@ namespace OpenSkylines.UI
                         m_MapLayer.Add(pictogram);
                         m_MapStops.Add((pictogram, s));
                     }
+                }
+
+                // The fare zones' numbers (#567), in the zone they name.
+                foreach ((float3 at, int zone) in LineMapView.ZoneLabels)
+                {
+                    var number = Ui.Box("os-lines-map-zone");
+                    number.pickingMode = PickingMode.Ignore;
+                    number.style.position = Position.Absolute;
+                    number.style.width = number.style.height = 20;
+                    number.style.alignItems = Align.Center;
+                    number.style.justifyContent = Justify.Center;
+                    number.style.backgroundColor = new Color(0.2f, 0.2f, 0.25f, 0.85f);
+                    number.style.borderTopLeftRadius = number.style.borderTopRightRadius =
+                        number.style.borderBottomLeftRadius = number.style.borderBottomRightRadius = 4;
+                    Label text = Ui.Raw(zone.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    text.pickingMode = PickingMode.Ignore;
+                    text.style.color = Color.white;
+                    text.style.unityFontStyleAndWeight = FontStyle.Bold;
+                    number.Add(text);
+                    m_MapLayer.Add(number);
+                    m_MapStops.Add((number, at));
                 }
             }
 

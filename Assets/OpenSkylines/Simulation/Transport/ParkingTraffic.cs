@@ -247,7 +247,9 @@ namespace OpenSkylines.Simulation.Transport
             m_Sim = sim;
             ParkingSupply old = Supply;
             Supply = Build(sim?.Network, m_Locator, carParks, rules, buildings);
+            m_CarParks = carParks;
             RefreshZones();
+            RefreshClosures();
             if (m_SavedParked != null && sim != null)
             {
                 // A loaded game: the parked cars go back to the places they were saved in.
@@ -687,12 +689,43 @@ namespace OpenSkylines.Simulation.Transport
         }
 
         /// <summary>After the traffic step: parks the cars that arrived, sends their drivers on foot, and lets cars whose stay is over leave.</summary>
+        /// <summary>The car parks the supply was last built with, for their closures.</summary>
+        IReadOnlyList<(long key, TransportFacility facility)> m_CarParks;
+
+        /// <summary>How long a car stuck in a closed car park waits before it tries to leave again (an hour of movement).</summary>
+        public static readonly ulong StuckTicks = 3600UL * (ulong)SimConstants.TicksPerSecond;
+
+        /// <summary>
+        /// Closes the underground car parks standing flooded and opens those
+        /// pumped dry (issue #572, <see cref="Underground.UndergroundMitigation.CarParkFlooded"/>):
+        /// a closed one takes no cars, and those in it stay until it opens.
+        /// </summary>
+        public void RefreshClosures()
+        {
+            if (m_CarParks == null)
+            {
+                return;
+            }
+
+            foreach ((long key, TransportFacility f) in m_CarParks)
+            {
+                ParkingPlace place = Supply.ByKey(key);
+                if (place != null && place.Kind == ParkingPlaceKind.CarPark)
+                {
+                    place.Closed = Underground.UndergroundMitigation.CarParkFlooded(f);
+                }
+            }
+        }
+
         public void Update(ulong tick)
         {
             if (m_Sim == null)
             {
                 return;
             }
+
+            // Every tick, so a machine that has just loaded the game agrees with the others at once.
+            RefreshClosures();
 
             foreach ((int agent, bool arrived) in m_Ended)
             {
@@ -795,6 +828,13 @@ namespace OpenSkylines.Simulation.Transport
                 (ulong _, long seq, long key, ulong stay) = m_Stays.Min;
                 m_Stays.Remove(m_Stays.Min);
                 ParkingPlace place = key == NoPlace ? null : Supply.ByKey(key);
+                if (place != null && place.Closed)
+                {
+                    // Under water (issue #572): the car cannot be driven out until the car park is pumped dry.
+                    m_Stays.Add((tick + StuckTicks, seq, key, stay));
+                    continue;
+                }
+
                 bool left = Supply.Leave(place);
                 if (m_EvStays.TryGetValue(seq, out EvStay ev))
                 {
@@ -1142,7 +1182,7 @@ namespace OpenSkylines.Simulation.Transport
                 m_Recoveries.Add((r.ReadUInt64(), r.ReadInt64(), r.ReadInt32()));
             }
 
-            int places = r.ReadInt32();
+            int places = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 12, what: "the parked cars");
             m_SavedParked = new List<(long key, int parked)>(places);
             for (int i = 0; i < places; i++)
             {

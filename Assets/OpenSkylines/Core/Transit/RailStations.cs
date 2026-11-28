@@ -29,13 +29,23 @@ namespace OpenSkylines.Core.Transit
         public static bool Fits(TransportFacilityType station, TransitVehicleType train) =>
             train == null || TrainRoutes.KindOf(train.Mode) == null || Fits(station, train.LengthMetres);
 
+        /// <summary>
+        /// Whether a line of this kind may call at the station (issue #420): a
+        /// vacuum tube's pods only where there are airlocks between the tube and
+        /// the platform (<see cref="Rail.RailKindRules.Airlocks"/>,
+        /// <see cref="TransportFacilityType.Airlocks"/>); every other train anywhere.
+        /// </summary>
+        public static bool CallsAt(TransportFacilityType station, TransitMode mode) =>
+            station == null || station.Kind != TransportFacilityKind.RailStation || !(TrainRoutes.KindOf(mode) is Rail.RailKind kind) ||
+            !Rail.RailRules.Current.NeedsAirlocks(kind) || station.Airlocks > 0;
+
         /// <summary>The surface rail stations of the catalog, shortest platform first (ties in catalog order).</summary>
         public static List<TransportFacilityType> Surface()
         {
             var list = new List<TransportFacilityType>();
             foreach (TransportFacilityType t in TransportCatalog.Types)
             {
-                if (t.Kind == TransportFacilityKind.RailStation && !t.BelowGround && t.PlatformMetres > 0f) list.Add(t);
+                if (t.Kind == TransportFacilityKind.RailStation && !t.BelowGround && t.PlatformMetres > 0f && t.Airlocks == 0) list.Add(t);
             }
 
             // A stable insertion sort: the catalog's order among equal platforms.

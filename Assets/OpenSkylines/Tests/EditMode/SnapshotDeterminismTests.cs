@@ -62,7 +62,21 @@ namespace OpenSkylines.Tests
             /// with 600 trips beside it. Needs the game's content.
             /// </summary>
             DemoTown,
+
+            /// <summary>
+            /// <see cref="CityWithUtilities"/> fed by a feeder too small for it (issue #538): a rolling blackout,
+            /// whose shed buildings must be the same after a load (they followed the ECS's chunk order).
+            /// </summary>
+            CityWithShortage,
+
+            /// <summary>
+            /// <see cref="City"/> with a VEI 3 eruption under way across the load (issues #536, #537): the clock is
+            /// moved on to the eruption before the snapshot, and a calendar hour (the volcano's step) turns after it.
+            /// </summary>
+            Eruption,
         }
+
+        static bool HasUtilities(Scene scene) => scene == Scene.CityWithUtilities || scene == Scene.CityWithShortage;
 
         // The run's shape, set by each case: the snapshot's tick, the last tick, and every how many ticks the sections are compared.
         ulong SnapshotTick = 290;
@@ -139,6 +153,7 @@ namespace OpenSkylines.Tests
             Core.People.CityMarkets.Reset();
             Core.Territory.NeighbourSession.Clear();
             Core.Politics.NationalAssets.Reset();
+            UtilityStatus.Clear(); // as GameFlow: the last solve was another world's (#445)
             PoliticsSession.Reset();
             GovernanceSession.EndGame();
             PlotService.Clear();
@@ -253,7 +268,7 @@ namespace OpenSkylines.Tests
                 case 5:
                     FromTurn(new SettleHouseholdsCommand(20));
                     break;
-                case 6 when scene == Scene.CityWithUtilities:
+                case 6 when HasUtilities(scene):
                     // Cables and mains under the streets, fed from a grid connection and a bulk water connection in the west.
                     foreach (float3 p in new[]
                              {
@@ -267,17 +282,37 @@ namespace OpenSkylines.Tests
                     }
 
                     break;
-                case 7 when scene == Scene.CityWithUtilities:
-                    FromTurn(new PlaceUtilityFacilityCommand("power.transformer", new float3(-410, 0, -10), 0f, editor: true));
-                    FromTurn(new PlaceUtilityFacilityCommand("power.grid_mv", new float3(-600, 0, -100), 0f, editor: true));
-                    FromTurn(new PlaceUtilityFacilityCommand("water.bulk_connection", new float3(-600, 0, 200), 0f, editor: true));
+                case 7 when HasUtilities(scene):
+                    Send(new PlaceUtilityFacilityCommand("power.transformer", new float3(-410, 0, -10), 0f, editor: true));
+                    // The shortage: a feeder of 20 kW for a few hundred homes, so some are shed in turn.
+                    Send(new PlaceUtilityFacilityCommand("power.grid_mv", new float3(-600, 0, -100), 0f, editor: true,
+                        capacityOverride: scene == Scene.CityWithShortage ? 20_000 : 0));
+                    Send(new PlaceUtilityFacilityCommand("water.bulk_connection", new float3(-600, 0, 200), 0f, editor: true));
                     break;
-                case 8 when scene == Scene.CityWithUtilities:
-                    FromTurn(new BuildUtilityLineCommand("power.mv_overhead", new float3(-600, 0, -100), new float3(-411.2f, 0, -10), editor: true));
-                    FromTurn(new BuildUtilityLineCommand("water.pipe_300", new float3(-600, 0, 200), new float3(-400, 0, 200), editor: true));
-                    FromTurn(new PlaceUtilityFacilityCommand("demand.homes", new float3(0, 0, 100), 0f, editor: true));
-                    FromTurn(new PlaceUtilityFacilityCommand("demand.homes", new float3(-300, 0, 100), 0f, editor: true));
+                case 8 when HasUtilities(scene):
+                    Send(new BuildUtilityLineCommand("power.mv_overhead", new float3(-600, 0, -100), new float3(-411.2f, 0, -10), editor: true));
+                    Send(new BuildUtilityLineCommand("water.pipe_300", new float3(-600, 0, 200), new float3(-400, 0, 200), editor: true));
+                    Send(new PlaceUtilityFacilityCommand("demand.homes", new float3(0, 0, 100), 0f, editor: true));
+                    Send(new PlaceUtilityFacilityCommand("demand.homes", new float3(-300, 0, 100), 0f, editor: true));
+                    if (scene == Scene.CityWithShortage)
+                    {
+                        // The two blocks above stand 100 m from the streets' cables, out of a building's 80 m reach, so they are
+                        // never on the grid: these four stand beside the cabled streets and are what the feeder is short for.
+                        foreach (float3 p in new[] { new float3(-100, 0, 40), new float3(100, 0, 40), new float3(-100, 0, 160), new float3(100, 0, 160) })
+                        {
+                            Send(new PlaceUtilityFacilityCommand("demand.homes", p, 0f, editor: true));
+                        }
+                    }
+
                     break;
+            }
+
+            // The shortage scene's utilities go straight in, as the scenario editor would place them: through the wire the
+            // rules-only fields (the editor flag and the feeder's capacity override, issue #499) would be dropped.
+            void Send(ISimCommand command)
+            {
+                if (scene == Scene.CityWithShortage) CommandQueue.Enqueue(command, Player);
+                else FromTurn(command);
             }
 
             if (tick >= 9 && tick % 40 == 9)
@@ -289,8 +324,42 @@ namespace OpenSkylines.Tests
         static void Step(Sim sim, Scene scene)
         {
             if (scene == Scene.DemoTown) DemoTurns(sim);
+            else if (scene == Scene.Eruption) EruptionTurns(sim);
             else Turns(sim.CurrentTick, scene);
             sim.Tick();
+            if (scene == Scene.CityWithShortage) NoteShortage();
+        }
+
+        /// <summary>The calendar hour the eruption scene's clock is moved on to turn at this tick, after the snapshot.</summary>
+        const ulong EruptionHourTick = 390;
+
+        /// <summary>
+        /// The eruption scene (<see cref="Scene.Eruption"/>): the small city, a VEI 3 eruption set off at tick 10 away
+        /// from it, and at tick 12 the clock moved on (in A only: before the snapshot) past the days of unrest to two
+        /// hours into the eruption, so that a calendar hour turns at <see cref="EruptionHourTick"/>.
+        /// </summary>
+        static void EruptionTurns(Sim sim)
+        {
+            ulong tick = sim.CurrentTick;
+            Turns(tick, Scene.City);
+            if (tick == 10)
+            {
+                CommandQueue.Enqueue(new TriggerDisasterCommand(Core.Disasters.DisasterIds.Volcano, Core.Disasters.VolcanoScale.SeverityOf(3),
+                    new float2(650f, -650f)) { Scripted = true }, Player);
+            }
+            else if (tick == 12)
+            {
+                Core.Disasters.Disaster eruption = Simulation.Disasters.VolcanoSession.Active().FirstOrDefault();
+                Assert.That(eruption, Is.Not.Null, "The eruption was not set off.");
+                using EntityQuery q = sim.Em.CreateEntityQuery(typeof(SimClock));
+                Entity e = q.GetSingletonEntity();
+                SimClock clock = sim.Em.GetComponentData<SimClock>(e);
+                long hour = Core.Calendar.GameCalendar.MsPerHour;
+                long turn = (eruption.ImpactMs / hour + 3) * hour;
+                clock.PreviousCalendarMs = clock.CalendarMs;
+                clock.CalendarMs = turn - (long)(EruptionHourTick - 12) * clock.CalendarMsPerTick;
+                sim.Em.SetComponentData(e, clock);
+            }
         }
 
         /// <summary>
@@ -358,6 +427,45 @@ namespace OpenSkylines.Tests
         public void EverySectionGoesOnAlikeAfterASnapshot(Scene scene, bool everySystem) => Run(scene, everySystem);
 
         /// <summary>
+        /// A rolling blackout across a load (issue #538): which buildings are shed followed the ECS's chunk order and
+        /// entity indices, which a load changes. Long enough for the scheduled solve after the load's repeat of the last.
+        /// </summary>
+        [TestCase(true, TestName = "EverySection_CityWithShortage_EverySystem")]
+        [TestCase(false, TestName = "EverySection_CityWithShortage_SmallSet")]
+        public void AShortageGoesOnAlikeAfterASnapshot(bool everySystem)
+        {
+            End = SnapshotTick + 900;
+            Stride = 10;
+            UtilityStatus.Shed = 0;
+            s_ShedSeen = 0;
+            s_PowerSeen = default;
+            Run(Scene.CityWithShortage, everySystem);
+            // Some buildings were shed at some solve of the run (A's or B's), or the case tests nothing. Not only at the end:
+            // with every system on, the last solve need not be in a shortage. The power totals say why, when none was.
+            UtilityTotals p = s_PowerSeen;
+            Assert.That(s_ShedSeen, Is.GreaterThan(0),
+                $"No rolling blackout in the shortage scene: at the busiest solve {p.Consumers} consumers, {p.NotConnected} not connected, " +
+                $"{p.Ok} powered, {p.Demand} W asked of {p.Capacity} W available, {p.Served} W served; {UtilityStatus.Tripped} tripped.");
+        }
+
+        // The shortage scene's rolling blackout as seen over the run: the most buildings shed at a solve, and the power totals of the solve that asked most.
+        static int s_ShedSeen;
+        static UtilityTotals s_PowerSeen;
+
+        static void NoteShortage()
+        {
+            s_ShedSeen = Math.Max(s_ShedSeen, UtilityStatus.Shed);
+            if (UtilityStatus.Power.Demand >= s_PowerSeen.Demand) s_PowerSeen = UtilityStatus.Power;
+        }
+
+        /// <summary>
+        /// An eruption across a load (issues #536, #537): the airports shut by ash and the disaster site are saved, and
+        /// the volcano's hourly step after the load goes on as the original's.
+        /// </summary>
+        [Test]
+        public void AnEruptionGoesOnAlikeAfterASnapshot() => Run(Scene.Eruption, everySystem: true);
+
+        /// <summary>
         /// The smoke test's shape: the game's own packages and ruleset loaded (the economy's goods and rules
         /// as in a real game), a join at tick 837 and 4200 ticks after it, past the first calendar hour (the
         /// economy's first hourly step; 4500 ticks an hour at a day an hour). Compared every 30 ticks, as
@@ -381,6 +489,31 @@ namespace OpenSkylines.Tests
                 Scripting.Rules.Clear();
                 Core.Economy.EconomySession.Prepare(null, null);
             }
+        }
+
+        /// <summary>
+        /// Two runs of the same city from scratch in one process make the same snapshot, byte for byte (#445):
+        /// nothing static carries over from one world to the next (the last utility solve did: billing, costs,
+        /// firms and growth read the previous world's until the new one solved). A load runs between the two,
+        /// as when the determinism check runs its second pass. On a difference, the sections that differ are named.
+        /// </summary>
+        [TestCase(Scene.City, TestName = "TwoFreshRuns_City")]
+        [TestCase(Scene.CityWithUtilities, TestName = "TwoFreshRuns_CityWithUtilities")]
+        public void TwoFreshRunsMakeTheSameSnapshot(Scene scene)
+        {
+            LogAssert.ignoreFailingMessages = true;
+            byte[] first = RunOriginal(scene, true, out Dictionary<ulong, Dictionary<string, byte[]>> ranOn, null, null);
+            RunLoaded(scene, true, first, ranOn, new StringBuilder(), null, null);
+            byte[] second = RunOriginal(scene, true, out _, null, null);
+            if (first.SequenceEqual(second)) return;
+
+            var errors = new List<string>();
+            Assert.That(MultiplayerSnapshots.TryRead(first, out SaveFile a, errors), Is.True, string.Join(" ", errors));
+            Assert.That(MultiplayerSnapshots.TryRead(second, out SaveFile b, errors), Is.True, string.Join(" ", errors));
+            List<string> differ = a.Chunks.Select(c => c.Id).Union(b.Chunks.Select(c => c.Id))
+                .Where(id => !(a.Find(id)?.Data is byte[] x && b.Find(id)?.Data is byte[] y && x.SequenceEqual(y)))
+                .ToList();
+            Assert.Fail("The second run from scratch made another snapshot; sections that differ: " + string.Join(", ", differ));
         }
 
         /// <summary>Whether the sections are compared at a tick: every <see cref="Stride"/>th, and every tick around the calendar hours.</summary>

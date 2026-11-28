@@ -111,6 +111,45 @@ namespace OpenSkylines.Core.Politics.Policies
             return h;
         }
 
+        /// <summary>The ride-hailing cap in force there, cars per 10 000 residents (the lowest); null for none (issue #422).</summary>
+        public static int? RideHailCapPer10k(PolicyBook book, PolicyCatalog catalog, byte district) =>
+            Value(book, catalog, district, PolicyMechanism.RideHailCap, Math.Min);
+
+        /// <summary>Whether a free-floating car sharing zone is in force in the district (issue #424).</summary>
+        public static bool CarShareZone(PolicyBook book, PolicyCatalog catalog, byte district) =>
+            district != 0 && Value(book, catalog, district, PolicyMechanism.CarShareZone, Math.Max).HasValue;
+
+        /// <summary>Whether any district is a free-floating car sharing zone.</summary>
+        public static bool AnyCarShareZone(PolicyBook book, PolicyCatalog catalog)
+        {
+            foreach (PolicyInForce p in book.All)
+            {
+                if (p.District != 0 && catalog.Find(p.Id)?.Mechanism == PolicyMechanism.CarShareZone) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// The rules on-demand mobility keeps to there (issues #422 to #424): the
+        /// ruleset's, with the policies in force over them (the lowest cap, the
+        /// highest levy and licence, the strictest rule on self-driving vehicles).
+        /// </summary>
+        public static Transit.OnDemandPolicy OnDemandAt(PolicyBook book, PolicyCatalog catalog, byte district, Transit.OnDemandRules rules)
+        {
+            Transit.OnDemandPolicy p = Transit.OnDemandPolicy.Of(rules ?? new Transit.OnDemandRules());
+            if (book == null || catalog == null || book.Count == 0) return p;
+            int? cap = RideHailCapPer10k(book, catalog, district);
+            if (cap.HasValue) p.RideHailCapPer10k = Math.Max(0, cap.Value);
+            int? levy = Value(book, catalog, district, PolicyMechanism.RideHailLevy, Math.Max);
+            if (levy.HasValue) p.LevyCents = Math.Max(0, levy.Value);
+            int? av = Value(book, catalog, district, PolicyMechanism.AutonomousVehicles, Math.Min);
+            if (av.HasValue) p.Autonomous = (Transit.AutonomousPermit)Math.Max(0, Math.Min(2, av.Value));
+            int? licence = Value(book, catalog, district, PolicyMechanism.CarShareLicence, Math.Max);
+            if (licence.HasValue) p.CarShareLicenceCentsPerYear = Math.Max(0, licence.Value);
+            return p;
+        }
+
         /// <summary>The change to property tax rates there, per cent of the rate (the sum of those in force); 0 for none.</summary>
         public static int PropertyTaxChangePercent(PolicyBook book, PolicyCatalog catalog, byte district) =>
             Value(book, catalog, district, PolicyMechanism.PropertyTax, (a, b) => a + b) ?? 0;

@@ -538,5 +538,78 @@ namespace OpenSkylines.Tests
             AdvisorGather.Gridlocks(r, new GridlockLog());
             Assert.That(r.WorstJam.HasValue, Is.False);
         }
+
+        static byte[] Saved(AdvisorBoard board)
+        {
+            using var stream = new System.IO.MemoryStream();
+            using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                board.Write(w);
+            }
+
+            return stream.ToArray();
+        }
+
+        static AdvisorBoard Loaded(byte[] bytes, FakeCheck check)
+        {
+            var board = new AdvisorBoard();
+            board.Checks.Add(check);
+            board.Read(new System.IO.BinaryReader(new System.IO.MemoryStream(bytes)));
+            return board;
+        }
+
+        /// <summary>#447: a loaded game posts nothing it posted before (until worse or cooled down), and the same day runs no checks again.</summary>
+        [Test]
+        public void ALoadedBoardDoesNotRepeatItself()
+        {
+            (AdvisorBoard board, FakeCheck check) = Board();
+            check.Severity = 2;
+            Assert.That(RunAt(board, Start), Has.Count.EqualTo(1));
+
+            byte[] saved = Saved(board);
+            AdvisorBoard loaded = Loaded(saved, check);
+            Assert.That(loaded.IsDue(Start + 1000), Is.False, "the day it was saved on has run");
+            Assert.That(RunAt(loaded, Start + Day), Is.Empty, "the same advice, within its cool-down");
+            Assert.That(loaded.Remembered(check.Id), Is.EqualTo(2));
+
+            // Without the memory (as before #447) it would have said it again.
+            var fresh = new AdvisorBoard();
+            fresh.Checks.Add(check);
+            Assert.That(RunAt(fresh, Start + Day), Has.Count.EqualTo(1));
+
+            // Worse is still news after a load, and so is the end of the cool-down.
+            check.Severity = 3;
+            Assert.That(RunAt(Loaded(saved, check), Start + Day), Has.Count.EqualTo(1));
+            check.Severity = 2;
+            Assert.That(RunAt(Loaded(saved, check), Start + 11 * Day), Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void TheSameMemorySavesTheSameBytes()
+        {
+            var a = new AdvisorBoard();
+            var b = new AdvisorBoard();
+            var one = new FakeCheck { Severity = 1 };
+            a.Checks.Add(one);
+            b.Checks.Add(one);
+            RunAt(a, Start);
+            RunAt(b, Start);
+            CollectionAssert.AreEqual(Saved(a), Saved(b));
+            CollectionAssert.AreEqual(Saved(a), Saved(Loaded(Saved(a), one)));
+        }
+
+        [Test]
+        public void AHostileMemoryIsRefused()
+        {
+            using var stream = new System.IO.MemoryStream();
+            using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                w.Write(0L);
+                w.Write(0L);
+                w.Write(int.MaxValue);
+            }
+
+            Assert.Throws<System.IO.InvalidDataException>(() => new AdvisorBoard().Read(new System.IO.BinaryReader(new System.IO.MemoryStream(stream.ToArray()))));
+        }
     }
 }

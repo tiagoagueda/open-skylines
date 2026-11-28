@@ -1,10 +1,21 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Unity.Mathematics;
 
 namespace OpenSkylines.Core.Terrain.Import
 {
+    /// <summary>
+    /// Elevation that knows where the sea is (issue #528), for ground below
+    /// sea level that is not the sea: a polder, an inland depression. Without
+    /// it, everything below sea level is taken for the sea.
+    /// </summary>
+    public interface ISeaMask
+    {
+        bool IsSea(in MapDefinition map, float2 xz);
+    }
+
     /// <summary>
     /// Layer 0 from real elevation data: a mosaic of GeoTIFF tiles in longitude
     /// and latitude, read through a local projection centred on the map.
@@ -14,7 +25,7 @@ namespace OpenSkylines.Core.Terrain.Import
     /// metres north. Over 200 km that keeps distances within a fraction of a
     /// percent, which is plenty for a game.
     /// </summary>
-    public sealed class GeoElevationSource : IHeightSource, IElevation
+    public sealed class GeoElevationSource : IHeightSource, IElevation, ISeaMask
     {
         /// <summary>Metres per degree of latitude (WGS 84 mean).</summary>
         public const double MetresPerDegree = 111_320.0;
@@ -23,22 +34,32 @@ namespace OpenSkylines.Core.Terrain.Import
         GeoTiff m_LastHit;
 
         /// <summary>
-        /// Elevation data marks the sea as 0 m. Anything at or below this is
-        /// treated as water and lowered to <see cref="SeaFloor"/> so it sits under the sea surface.
+        /// Elevation data marks the sea as 0 m. Ground at or below this that
+        /// is the sea (<see cref="IsSea"/>: joined to the open sea, not an
+        /// inland hollow) is lowered to <see cref="SeaFloor"/> so it sits under the sea surface.
         /// </summary>
         public float WaterAtOrBelow = 0.3f;
         public float SeaFloor = -4f;
 
         public GeoElevationSource(IEnumerable<string> files)
         {
-            foreach (string file in files)
+            try
             {
-                m_Tiles.Add(new GeoTiff(file));
-            }
+                foreach (string file in files)
+                {
+                    m_Tiles.Add(new GeoTiff(file));
+                }
 
-            if (m_Tiles.Count == 0)
+                if (m_Tiles.Count == 0)
+                {
+                    throw new ArgumentException("No elevation files given.");
+                }
+            }
+            catch
             {
-                throw new ArgumentException("No elevation files given.");
+                // A bad file must not leave the ones opened before it locked.
+                Dispose();
+                throw;
             }
         }
 
@@ -64,7 +85,8 @@ namespace OpenSkylines.Core.Terrain.Import
                 {
                     float2 p = map.Min + (map.Max - map.Min) * new float2(i / 8f, j / 8f);
                     double2 geo = ToGeographic(map, p);
-                    if (Find(geo.x, geo.y) == null)
+                    double lon = geo.x;
+                    if (FindWrapped(ref lon, geo.y) == null)
                     {
                         return false;
                     }
@@ -76,20 +98,81 @@ namespace OpenSkylines.Core.Terrain.Import
 
         public float HeightAt(in MapDefinition map, float2 xz)
         {
+            float raw = Raw(map, xz);
+            return SeaAt(map, xz, raw) ? map.SeaLevel + SeaFloor : map.SeaLevel + raw;
+        }
+
+        /// <summary>
+        /// Whether this point is the sea (issue #528): no data, or ground at
+        /// or below <see cref="WaterAtOrBelow"/> beside flat 0 m ground that
+        /// joins the open sea or the map's edge (<see cref="SeaRule"/>). Land
+        /// lower than that elsewhere (a polder, the Dead Sea shore, Death
+        /// Valley) is land below sea level, not sea.
+        /// </summary>
+        public bool IsSea(in MapDefinition map, float2 xz) => SeaAt(map, xz, Raw(map, xz));
+
+        /// <summary>The sample in metres, NaN where no file has data (longitudes wrapped, so a map across 180 degrees finds its tiles).</summary>
+        float Raw(in MapDefinition map, float2 xz)
+        {
             double2 geo = ToGeographic(map, xz);
-            GeoTiff tile = Find(geo.x, geo.y);
-            if (tile == null)
+            double lon = geo.x;
+            GeoTiff tile = FindWrapped(ref lon, geo.y);
+            return tile == null ? float.NaN : tile.Sample(lon, geo.y);
+        }
+
+        bool SeaAt(in MapDefinition map, float2 xz, float raw)
+        {
+            if (float.IsNaN(raw)) return true;
+            if (raw > WaterAtOrBelow) return false;
+            PrepareSea(map);
+            float2 g = (xz - m_SeaMin) / SeaSpacing;
+            return SeaRule.Reaches(m_Sea, m_SeaWidth, m_SeaHeight, g.x, g.y);
+        }
+
+        /// <summary>Grid spacing of the sea's flood fill, in metres (as <see cref="TidalMask"/>'s).</summary>
+        const float SeaSpacing = 32f;
+        bool[] m_Sea;
+        int m_SeaWidth, m_SeaHeight;
+        float2 m_SeaMin;
+        double4 m_SeaFor;
+
+        /// <summary>
+        /// Works out once per map which flat 0 m ground is the open sea (on
+        /// a 32 m grid); <see cref="HeightAt"/> does it on first need.
+        /// </summary>
+        public void PrepareSea(in MapDefinition map)
+        {
+            var key = new double4(map.CentreLatitude, map.CentreLongitude, map.Width, map.Length);
+            if (m_Sea != null && m_SeaFor.Equals(key)) return;
+            int w = (int)math.ceil(map.Width / SeaSpacing) + 1, h = (int)math.ceil(map.Length / SeaSpacing) + 1;
+            var ground = new float[w * h];
+            for (int j = 0; j < h; j++)
+                for (int i = 0; i < w; i++)
+                    ground[j * w + i] = Raw(map, map.Clamp(map.Min + new float2(i, j) * SeaSpacing));
+
+            m_Sea = SeaRule.Flood(ground, w, h, WaterAtOrBelow);
+            m_SeaWidth = w;
+            m_SeaHeight = h;
+            m_SeaMin = map.Min;
+            m_SeaFor = key;
+        }
+
+        /// <summary>The tile with data at a point, trying the longitude a turn east and west too; the longitude becomes the tile's.</summary>
+        GeoTiff FindWrapped(ref double lon, double lat)
+        {
+            GeoTiff tile = Find(lon, lat);
+            if (tile != null) return tile;
+            for (int turn = -1; turn <= 1; turn += 2)
             {
-                return map.SeaLevel + SeaFloor;
+                tile = Find(lon + 360.0 * turn, lat);
+                if (tile != null)
+                {
+                    lon += 360.0 * turn;
+                    return tile;
+                }
             }
 
-            float h = tile.Sample(geo.x, geo.y);
-            if (float.IsNaN(h) || h <= WaterAtOrBelow)
-            {
-                return map.SeaLevel + SeaFloor;
-            }
-
-            return map.SeaLevel + h;
+            return null;
         }
 
         public void FillTile(in MapDefinition map, TileKey key, float[] heights)
@@ -150,11 +233,13 @@ namespace OpenSkylines.Core.Terrain.Import
         readonly float[] m_LastWater = new float[HeightTile.Size * HeightTile.Size];
 
         TidalMask m_Tidal;
+        readonly ISeaMask m_Sea;
 
         public ImportedTerrain(IElevation elevation, WaterFeatures water)
         {
             m_Elevation = elevation;
             m_Water = water;
+            m_Sea = elevation as ISeaMask;
         }
 
         /// <summary>
@@ -213,9 +298,10 @@ namespace OpenSkylines.Core.Terrain.Import
                         continue; // a river or lake above the reach of the sea
                     }
 
-                    // Below mean sea level, or low land the sea floods at high water:
-                    // this is the sea, at a level that follows the tide.
-                    if (heights[k] < map.SeaLevel ||
+                    // Below mean sea level and the sea (not a polder or an inland
+                    // depression, issue #528), or low land the sea floods at high
+                    // water: this is the sea, at a level that follows the tide.
+                    if ((heights[k] < map.SeaLevel && (m_Sea == null || m_Sea.IsSea(map, Position(i, j)))) ||
                         (m_Tidal != null && heights[k] < high && m_Tidal.Reaches(Position(i, j))))
                     {
                         m_LastWater[k] = map.SeaLevel;
@@ -265,22 +351,57 @@ namespace OpenSkylines.Core.Terrain.Import
         /// <summary>A coast this close to the map centre gives the map its tide; further inland there is none.</summary>
         public const double TideSearchKilometres = 150.0;
 
-        /// <summary>The same, from a list of elevation files.</summary>
+        /// <summary>
+        /// The shipped tide table, or null. Call it on the main thread
+        /// (Resources.Load); on a worker it logs and gives null rather than
+        /// throwing (issue #529).
+        /// </summary>
+        public static TideTable ShippedTides()
+        {
+            try
+            {
+                return TideTable.Shipped;
+            }
+            catch (UnityEngine.UnityException e)
+            {
+                UnityEngine.Debug.LogWarning($"OpenSkylines: the tide table can only be loaded on the main thread ({e.Message}); no tide");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The same, from a list of elevation files. <paramref name="tides"/>
+        /// is the tide table to read (null: the shipped one, which only the
+        /// main thread can load; a worker is given it, see <see cref="RealMapBuilder.Tides"/>).
+        /// Cancelling stops it between tiles (issue #526).
+        /// </summary>
         public static string Import(IEnumerable<string> elevationFiles, string outputFolder, string name,
             double latitude, double longitude, float width, float length, float cellSize = 8f,
             Action<float> progress = null, string osmWaterFile = null, string osmLandUseFile = null, float? tideRange = null,
-            string osmBoundaryFile = null, SurveyedGeology lithology = null)
+            string osmBoundaryFile = null, SurveyedGeology lithology = null, TideTable tides = null, CancellationToken cancel = default)
         {
+            cancel.ThrowIfCancellationRequested();
+            if (progress != null || cancel.CanBeCanceled)
+            {
+                Action<float> report = progress;
+                progress = p =>
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    report?.Invoke(p);
+                };
+            }
+
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
             definition.CentreLatitude = latitude;
             definition.CentreLongitude = longitude;
             string tideCredit = null;
+            TideTable table = tideRange.HasValue ? null : tides ?? ShippedTides();
             if (tideRange.HasValue)
             {
                 definition.Tide = Tide.WithRange(tideRange.Value);
             }
-            else if (TideTable.Shipped != null &&
-                     TideTable.Shipped.TryGet(latitude, longitude, TideSearchKilometres, out Tide tide, out double km))
+            else if (table != null &&
+                     table.TryGet(latitude, longitude, TideSearchKilometres, out Tide tide, out double km))
             {
                 definition.Tide = tide;
                 tideCredit = TideTable.Attribution;
@@ -306,12 +427,14 @@ namespace OpenSkylines.Core.Terrain.Import
             using var terrain = new ImportedTerrain(elevation, water);
             terrain.PrepareTide(definition);
             MapStorage.WriteTiles(outputFolder, name, definition, terrain, attribution, progress, terrain);
+            cancel.ThrowIfCancellationRequested();
             if (water != null)
             {
                 MapStorage.WriteWaterLines(outputFolder, water.Lines);
                 WriteDams(osmWaterFile, outputFolder, definition, elevation);
             }
 
+            cancel.ThrowIfCancellationRequested();
             LandUseFeatures hints = null;
             if (osmLandUseFile != null)
             {
@@ -405,7 +528,9 @@ namespace OpenSkylines.Core.Terrain.Import
     /// <summary>
     /// Which low land is connected to the sea, on a coarse grid over the whole
     /// map: a flood fill from every point below sea level through ground lower
-    /// than high water. Hollows behind dykes and inland depressions stay dry.
+    /// than high water. Hollows behind dykes and inland depressions stay dry
+    /// (with an <see cref="ISeaMask"/>, only the sea starts the flood, not
+    /// all ground below sea level).
     /// </summary>
     public sealed class TidalMask
     {
@@ -426,16 +551,26 @@ namespace OpenSkylines.Core.Terrain.Import
         {
             int w = (int)math.ceil(map.Width / Spacing) + 1, h = (int)math.ceil(map.Length / Spacing) + 1;
             var ground = new float[w * h];
+            var seed = new bool[w * h];
+            var sea = elevation as ISeaMask;
             for (int j = 0; j < h; j++)
+            {
                 for (int i = 0; i < w; i++)
-                    ground[j * w + i] = elevation.HeightAt(map, map.Clamp(map.Min + new float2(i, j) * Spacing));
+                {
+                    float2 p = map.Clamp(map.Min + new float2(i, j) * Spacing);
+                    float g = elevation.HeightAt(map, p);
+                    ground[j * w + i] = g;
+                    // Only the sea starts the flood: a polder or an inland depression below sea level does not (issue #528).
+                    seed[j * w + i] = g < map.SeaLevel && (sea == null || sea.IsSea(map, p));
+                }
+            }
 
             float high = map.SeaLevel + map.Tide.MaxRise;
             var reached = new bool[w * h];
             var queue = new Queue<int>();
             for (int k = 0; k < ground.Length; k++)
             {
-                if (ground[k] < map.SeaLevel) { reached[k] = true; queue.Enqueue(k); }
+                if (seed[k]) { reached[k] = true; queue.Enqueue(k); }
             }
 
             while (queue.Count > 0)

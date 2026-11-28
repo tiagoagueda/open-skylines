@@ -70,6 +70,14 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Metres a vehicle runs beyond the map on one trip out and back.</summary>
         public static float OutsideMetres(TransitMode mode, int distanceKm) => 2f * ClampKm(mode, distanceKm) * 1000f;
 
+        /// <summary>
+        /// Metres one leg of a line stands for: its run on the map and, on the leg that
+        /// leaves the map, the run beyond it. The accounts (vehicle-km) and the fleet's
+        /// odometer (wear, breakdowns, battery, retirement) both count this (#539).
+        /// </summary>
+        public static float LegMetres(float onMapMetres, bool leavesMap, float outsideMetres) =>
+            onMapMetres + (leavesMap ? outsideMetres : 0f);
+
         /// <summary>Seconds a vehicle is away beyond the map: out, the rest at the far town, and back.</summary>
         public static int OutsideSeconds(TransitMode mode, int distanceKm)
         {

@@ -115,6 +115,12 @@ namespace OpenSkylines.Core.Saving
     /// <summary>
     /// Handed to <see cref="SaveSection.Read"/>. <see cref="Version"/> is the
     /// layout the bytes were written in (after any registered migrations).
+    ///
+    /// <para>The bytes may be hostile (a joiner loads the save another player
+    /// sent): <see cref="In"/> bounds every string and byte block, and every
+    /// count that sizes an allocation or a loop must be read with
+    /// <see cref="ReadCount"/> (or checked with <see cref="CheckCount"/>).
+    /// See docs/SAVES.md "Reading untrusted saves".</para>
     /// </summary>
     public sealed class SaveReader
     {
@@ -130,7 +136,7 @@ namespace OpenSkylines.Core.Saving
         internal SaveReader(EntityManager em, Stream stream, int version, IReadOnlyDictionary<ulong, Entity> entities, List<string> warnings)
         {
             EntityManager = em;
-            In = new BinaryReader(stream ?? new MemoryStream(Array.Empty<byte>()), Encoding.UTF8, leaveOpen: true);
+            In = new BoundedBinaryReader(stream ?? new MemoryStream(Array.Empty<byte>()));
             Version = version;
             m_Entities = entities;
             Warnings = warnings;
@@ -138,6 +144,32 @@ namespace OpenSkylines.Core.Saving
 
         /// <summary>True when every byte of the section has been read.</summary>
         public bool AtEnd => In.BaseStream.Position >= In.BaseStream.Length;
+
+        /// <summary>Bytes of the section not read yet.</summary>
+        public long Remaining => BoundedRead.Remaining(In);
+
+        /// <summary>
+        /// Reads an int32 count of items that each take at least
+        /// <paramref name="minBytesEach"/> bytes in what follows; throws
+        /// <see cref="InvalidDataException"/> for a negative count, one above
+        /// <paramref name="max"/>, or one the bytes left cannot hold.
+        /// </summary>
+        public int ReadCount(int minBytesEach, int max = BoundedRead.MaxItems, string what = "a list") =>
+            BoundedRead.Count(In, minBytesEach, max, what);
+
+        /// <summary>A <see cref="ReadCount"/> for a list of values read with <see cref="ReadRaw{T}"/>.</summary>
+        public int ReadRawCount<T>(int max = BoundedRead.MaxItems, string what = "a list") where T : unmanaged =>
+            BoundedRead.Count(In, SizeOf<T>(), max, what);
+
+        static int SizeOf<T>() where T : unmanaged
+        {
+            T value = default;
+            return MemoryMarshal.AsBytes(MemoryMarshal.CreateSpan(ref value, 1)).Length;
+        }
+
+        /// <summary>Checks a count read some other way, as <see cref="ReadCount"/> does.</summary>
+        public void CheckCount(long count, int minBytesEach, int max = BoundedRead.MaxItems, string what = "a list") =>
+            BoundedRead.Check(In, count, minBytesEach, max, what);
 
         /// <summary>
         /// Reads an entity written with <see cref="SaveWriter.WriteEntity"/> or

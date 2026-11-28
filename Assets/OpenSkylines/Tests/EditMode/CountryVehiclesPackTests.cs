@@ -167,8 +167,36 @@ namespace OpenSkylines.Tests
             Assert.That(all["united-kingdom"]["uk-dual-voltage-emu"].Spec.Secondary, Is.EqualTo(EnergySource.ThirdRail));
 
             // Japan: narrow gauge on most lines, standard-gauge Shinkansen.
-            Assert.That(all["japan"]["jp-commuter-emu"].Spec.GaugeMm, Is.EqualTo(1067));
+            Assert.That(all["japan"]["jp-commuter-emu"].Spec.GaugeMm, Is.EqualTo(RailRules.CapeGaugeMm));
             Assert.That(all["japan"]["jp-shinkansen-end"].Spec.GaugeMm, Is.EqualTo(RailRules.StandardGaugeMm));
+
+            // Lisbon's 900 mm trams (#568), beside the standard-gauge one.
+            foreach (string id in new[] { "pt-lisbon-two-axle-tram", "pt-lisbon-articulated-tram" })
+            {
+                Assert.That(all["portugal"][id].Spec.GaugeMm, Is.EqualTo(RailRules.LisbonGaugeMm), id);
+                Assert.That(all["portugal"][id].Role, Is.EqualTo("tram"), id);
+            }
+
+            Assert.That(all["portugal"]["pt-tram"].Spec.GaugeMm, Is.EqualTo(RailRules.StandardGaugeMm));
+        }
+
+        /// <summary>The rail rules offer track for the narrow-gauge stock (#568): cape gauge for Japan's main lines, 900 mm for Lisbon's trams.</summary>
+        [Test]
+        public void TheRailRulesHaveTrackForTheNarrowGauges()
+        {
+            RailRules rules = RailRules.Default();
+            foreach (RailKind kind in new[] { RailKind.Commuter, RailKind.Heavy, RailKind.LightRail })
+            {
+                Assert.That(rules.GaugesOf(kind), Has.Member(RailRules.CapeGaugeMm), kind.ToString());
+            }
+
+            Assert.That(rules.GaugesOf(RailKind.LightRail), Has.Member(RailRules.LisbonGaugeMm));
+            Assert.That(rules.GaugesOf(RailKind.Commuter), Has.No.Member(RailRules.LisbonGaugeMm), "no main line is built to 900 mm");
+            Assert.That(rules.GaugesOf(RailKind.HighSpeed), Has.No.Member(RailRules.CapeGaugeMm));
+            Assert.That(rules.GaugeName(RailRules.CapeGaugeMm), Is.EqualTo("cape"));
+            Assert.That(Traction.GaugeFits(RailRules.LisbonGaugeMm, RailRules.LisbonGaugeMm), Is.True);
+            Assert.That(Traction.GaugeFits(RailRules.LisbonGaugeMm, 0), Is.False, "not on standard-gauge tram track");
+            Assert.That(Traction.GaugeFits(RailRules.LisbonGaugeMm, RailRules.MetreGaugeMm), Is.False);
         }
 
         [Test]
@@ -285,6 +313,9 @@ namespace OpenSkylines.Tests
                 TransitVehicleType dual = byAsset["core.vehicles-united-kingdom/uk-dual-voltage-emu"];
                 Assert.That(TrainRoutes.CanRun(dual, dual.GaugeMm, Lane(RailKind.Commuter), RailRules.StandardGaugeMm, false, true, false), Is.True, "and on the third rail");
                 Assert.That(TrainRoutes.CanRun(byAsset["core.vehicles-japan/jp-commuter-emu"], 1067, Lane(RailKind.Commuter), RailRules.StandardGaugeMm, true, false, false), Is.False, "narrow gauge");
+                Assert.That(TrainRoutes.CanRun(byAsset["core.vehicles-japan/jp-commuter-emu"], 1067, Lane(RailKind.Commuter), RailRules.CapeGaugeMm, true, false, false), Is.True, "on cape-gauge track (#568)");
+                Assert.That(TrainRoutes.CanRun(byAsset["core.vehicles-japan/jp-limited-express"], 1067, Lane(RailKind.Heavy), RailRules.CapeGaugeMm, true, false, false), Is.True);
+                Assert.That(TrainRoutes.CanRun(byAsset["core.vehicles-japan/jp-commuter-emu"], 1067, Lane(RailKind.Commuter), RailRules.MetreGaugeMm, true, false, false), Is.False, "not on metre gauge");
 
                 Assert.That(TransitVehicleCatalog.Types.Select(t => t.Id).Distinct().Count(), Is.EqualTo(TransitVehicleCatalog.Types.Count));
                 Assert.That(TransitVehicleCatalog.Types.All(t => System.Text.Encoding.UTF8.GetByteCount(t.Id) <= TransitVehicleCatalog.MaxIdBytes), Is.True);

@@ -44,6 +44,8 @@ namespace OpenSkylines.UI
         readonly IReadOnlyList<string> m_InstallErrors;
         readonly Func<IReadOnlyCollection<string>> m_Enabled;
         readonly Action<IEnumerable<string>> m_SetEnabled;
+        readonly Func<IReadOnlyList<string>> m_LoadLast;
+        readonly Action<string> m_KeepWinner;
         readonly List<(PackageListItem Item, VisualElement Badge, VisualElement Tree)> m_Items = new List<(PackageListItem, VisualElement, VisualElement)>();
 
         public ModDiagnosis Diagnosis { get; private set; }
@@ -52,9 +54,14 @@ namespace OpenSkylines.UI
         /// <param name="installErrors">Packages that could not be opened.</param>
         /// <param name="enabled">The enabled package ids now.</param>
         /// <param name="setEnabled">Replaces the enabled set, saves it and redraws the page.</param>
+        /// <param name="loadLast">The player's overlap winners (#410, <c>GameSetup.LoadLast</c>).</param>
+        /// <param name="keepWinner">Makes a package an overlap's winner, saves it and redraws the page; null: "Keep" turns the others off.</param>
         public ContentHealthView(IReadOnlyCollection<ModPackage> installed, IReadOnlyList<string> installErrors,
-            Func<IReadOnlyCollection<string>> enabled, Action<IEnumerable<string>> setEnabled)
+            Func<IReadOnlyCollection<string>> enabled, Action<IEnumerable<string>> setEnabled,
+            Func<IReadOnlyList<string>> loadLast = null, Action<string> keepWinner = null)
         {
+            m_LoadLast = loadLast;
+            m_KeepWinner = keepWinner;
             m_Installed = installed;
             m_InstallErrors = installErrors;
             m_Enabled = enabled;
@@ -66,7 +73,7 @@ namespace OpenSkylines.UI
         /// <summary>Diagnoses the enabled set again and redraws the panel and the attached items.</summary>
         public void Refresh()
         {
-            Diagnosis = ModDiagnostics.Diagnose(m_Installed, m_Enabled(), m_InstallErrors, ModRuntimeErrors.All);
+            Diagnosis = ModDiagnostics.Diagnose(m_Installed, m_Enabled(), m_InstallErrors, ModRuntimeErrors.All, loadLast: m_LoadLast?.Invoke());
             Clear();
             Add(Header());
             if (s_Bisect != null) Add(BisectBox());
@@ -221,6 +228,12 @@ namespace OpenSkylines.UI
                     Application.OpenURL("file:///" + ModPaths.UserModsFolder.Replace('\\', '/'));
                 }
 
+                return;
+            }
+
+            if (fix.Kind == ModFixKind.ChooseWinner && m_KeepWinner != null)
+            {
+                m_KeepWinner(fix.PackageId); // kept in the load order, nothing turned off (#410)
                 return;
             }
 

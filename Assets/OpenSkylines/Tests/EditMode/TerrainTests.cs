@@ -145,6 +145,56 @@ namespace OpenSkylines.Tests
             Assert.That(map.HeightAt(float2.zero), Is.EqualTo(8f).Within(1e-3f));
         }
 
+        /// <summary>
+        /// Issue #547: the terraform command checks the city can afford the
+        /// stroke, as every other build does: with no money nothing moves; with
+        /// money it is applied (and charged through the construction spending).
+        /// It acts at its brush's places, so territorial offices are checked there.
+        /// </summary>
+        [Test]
+        public void ATerraformStrokeTheCityCannotAffordMovesNothing()
+        {
+            MapSession.Open(Flat(), "Flat");
+            OpenSkylines.Core.Economy.EconomySession.Prepare(new OpenSkylines.Core.Economy.GoodsCatalog(), new OpenSkylines.Core.Economy.FixedFiscalRules());
+            double spent = OpenSkylines.Core.GameSession.TerraformSpent;
+            using var world = new Unity.Entities.World("terraform budget");
+            try
+            {
+                var budget = OpenSkylines.Core.Economy.EconomySession.Start(42, OpenSkylines.Core.Calendar.GameCalendar.DefaultStartMs, false).Budget;
+                var brush = new TerraformBrush { Centre = float2.zero, Radius = 30f, Strength = 2f, Operation = TerraformOperation.Lower };
+                long cents = (long)math.round(Terraformer.Estimate(MapSession.Current, brush, TerraformContext.Game).Cost * 100.0);
+                Assert.That(cents, Is.GreaterThan(0));
+                budget.Pay("construction:ground", budget.BalanceCents + budget.MinimumDebtLimitCents + 1_000_000_00); // overdrawn past any allowance
+
+                var broke = new OpenSkylines.Commands.TerraformCommand(brush, TerraformContext.Game);
+                broke.Apply(world.EntityManager, 1);
+                Assert.That(broke.Result.Applied, Is.False);
+                Assert.That(broke.Reason, Is.Not.Null);
+                Assert.That(MapSession.Current.HeightAt(float2.zero), Is.EqualTo(10f), "nothing moved");
+                Assert.That(OpenSkylines.Core.GameSession.TerraformSpent, Is.EqualTo(spent), "nothing charged");
+
+                budget.UnlimitedMoney = true;
+                var paid = new OpenSkylines.Commands.TerraformCommand(brush, TerraformContext.Game);
+                paid.Apply(world.EntityManager, 2);
+                Assert.That(paid.Result.Applied, Is.True);
+                Assert.That(MapSession.Current.HeightAt(float2.zero), Is.EqualTo(8f).Within(1e-3f));
+
+                // The scenario editor is free, whatever the budget.
+                budget.UnlimitedMoney = false;
+                var editor = new OpenSkylines.Commands.TerraformCommand(brush, TerraformContext.ScenarioEditor);
+                editor.Apply(world.EntityManager, 3);
+                Assert.That(editor.Result.Applied, Is.True);
+
+                Assert.That(paid, Is.InstanceOf<OpenSkylines.Commands.IPlacedCommand>(), "checked where the brush acts");
+            }
+            finally
+            {
+                OpenSkylines.Core.GameSession.TerraformSpent = spent;
+                OpenSkylines.Core.Economy.EconomySession.Reset();
+                MapSession.Close();
+            }
+        }
+
         [Test]
         public void Layer1SurvivesASaveRoundTrip()
         {

@@ -13,15 +13,23 @@ namespace OpenSkylines.Commands.Net
     ///
     /// Every command class in the game's assemblies (OpenSkylines.*, not tests
     /// or editor code) travels with no work: its instance fields are sent,
-    /// except Entity values, [NonSerialized] or [NotSent] fields and backing
-    /// fields of auto-properties with a non-public setter (results, and
-    /// flags such as Approved that only the rules may set). A trusted C#
+    /// except Entity values, [NonSerialized] or [NotSent] fields, backing
+    /// fields of auto-properties with a non-public setter (results), and
+    /// [RulesOnly] fields: flags only the rules, a script or the scenario
+    /// editor may set (Approved, Editor, InScenarioEditor, Scripted, Context,
+    /// Authority, CapacityOverride; issue #499), which a decoded command has
+    /// at their peer value whatever the sender put there. Decoding refuses
+    /// NaN and infinities in a command's own numbers (unless
+    /// [AllowNonFinite]) and a command whose
+    /// <see cref="IValidatedCommand.Validate"/> finds it out of bounds, since
+    /// no constructor runs (issue #500). A trusted C#
     /// plugin's commands are added with <see cref="Register"/>; Lua plugins
     /// issue the game's own commands and need nothing.
     ///
-    /// The issuer travels inside an <see cref="IIssuedCommand"/> too, but the
-    /// frame's issuer is what counts: <see cref="ApplyCommandsSystem"/>
-    /// overwrites it for every issuer but the rules.
+    /// An <see cref="IIssuedCommand"/>'s Issuer is [NotSent]: the frame's
+    /// issuer is what counts, and <see cref="ApplyCommandsSystem"/> sets it
+    /// for every issuer but the rules, so the bytes of a sent command and of
+    /// its applied copy stay the same.
     /// </summary>
     public static class CommandCodec
     {
@@ -52,7 +60,7 @@ namespace OpenSkylines.Commands.Net
                             schema.Register(t);
                         }
 
-                        s_Codec = new WireCodec(schema);
+                        s_Codec = new WireCodec(schema, new WireLimits { FiniteNumbersOnly = true });
                     }
 
                     return s_Codec;
@@ -65,6 +73,12 @@ namespace OpenSkylines.Commands.Net
         {
             WireCodec codec = Codec;
             ThrowIfStripped();
+            string problem = command == null ? null : CommandLimits.Problem(command);
+            if (problem != null)
+            {
+                throw new CommandCodecException($"{command.GetType().Name} is out of bounds: {problem}.");
+            }
+
             return codec.Encode(command);
         }
 
@@ -73,8 +87,17 @@ namespace OpenSkylines.Commands.Net
         {
             WireCodec codec = Codec;
             ThrowIfStripped();
-            object command = codec.Decode(data);
-            return command as ISimCommand ?? throw new CommandCodecException("The bytes are not a command.");
+            object decoded = codec.Decode(data);
+            ISimCommand command = decoded as ISimCommand ?? throw new CommandCodecException("The bytes are not a command.");
+
+            // No constructor ran: the command's own limits are checked here instead (issue #500).
+            string problem = CommandLimits.Problem(command);
+            if (problem != null)
+            {
+                throw new CommandCodecException($"{command.GetType().Name} is out of bounds: {problem}.");
+            }
+
+            return command;
         }
 
         /// <summary>

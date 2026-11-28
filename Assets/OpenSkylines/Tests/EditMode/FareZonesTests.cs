@@ -137,5 +137,33 @@ namespace OpenSkylines.Tests
             Assert.That(raise.CityImpactBp[(int)Topic.Commute], Is.LessThan(0), "dearer fares are unpopular with commuters");
             Assert.That(PlayerRequests.TransitFares(2, 180, 150, 4_000, payload).CityImpactBp[(int)Topic.Commute], Is.GreaterThan(0));
         }
+
+        /// <summary>The lines map draws each ring as a closed circle and writes each zone's number inside it (#567).</summary>
+        [Test]
+        public void TheMapDrawsTheRingsAndNumbersEachZone()
+        {
+            FareZones z = Rings(1000, 2000, 3000);
+            z.CentreX = 500;
+            z.CentreZ = -200;
+            var outline = z.Outline(1, 64);
+            Assert.That(outline.Count, Is.EqualTo(65));
+            Assert.That(outline[0], Is.EqualTo(outline[outline.Count - 1]), "closed");
+            foreach ((float x, float zz) in outline)
+            {
+                Assert.That(System.Math.Sqrt((x - 500) * (x - 500) + (zz + 200) * (zz + 200)), Is.EqualTo(2000).Within(0.5));
+            }
+
+            Assert.That(z.Outline(3), Is.Empty, "no such ring");
+            Assert.That(z.Outline(-1), Is.Empty);
+
+            var labels = z.LabelPoints();
+            Assert.That(labels.Select(l => l.zone), Is.EqualTo(new[] { 1, 2, 3, 4 }));
+            foreach ((float x, float lz, int zone) in labels)
+            {
+                Assert.That(z.ZoneOf(x, lz), Is.EqualTo(zone), $"zone {zone}'s number stands in zone {zone}");
+            }
+
+            Assert.That(Rings(1500).LabelPoints().Select(l => Rings(1500).ZoneOf(l.x, l.z)), Is.EqualTo(new[] { 1, 2 }), "one ring");
+        }
     }
 }

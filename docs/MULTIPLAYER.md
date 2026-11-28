@@ -37,7 +37,120 @@ with a forwarded port, or over a VPN that gives every machine an address
 (NetBird, Tailscale, ZeroTier). There is no NAT hole punching: it needs a
 rendezvous server, which a serverless game does not have. In a mesh every
 peer must be reachable by every other; in a server game only the server.
-LAN discovery (UDP broadcast) is not built yet.
+Games on the same network find each other by themselves (below).
+
+## Finding games on the local network
+
+The Multiplayer page lists the games hosted on the same network, so nobody
+types an address (#449). Code: `Core/Net/LanDiscovery.cs`; tests in
+`LanDiscoveryTests`.
+
+- **Announcing.** The machine that hosts a game sends a small UDP datagram
+  (`LanAnnouncement`) every 2 seconds (`LanAnnouncer`, never more than once a
+  second) to port **47626** (`LanAnnouncement.DefaultPort`, the game's port
+  plus one) at the broadcast address 255.255.255.255 and at each IPv4
+  interface's own broadcast address (8 at most). It is **on by default for a
+  host** (the Host card's "Show the game to players on this network";
+  `-osnoannounce` turns it off) and **off for a dedicated server** unless it
+  is given `-osannounce`. Only the machine that hosted announces, while it
+  hosts (a mesh game whose creator left is no longer announced; its players
+  can still be joined by address). A network error never stops the game: it
+  just announces nothing.
+- **What it says** (at most 256 bytes): `OSLA`, format 1, the kind
+  (serverless, with a server, a dedicated server), the game's TCP port, the
+  players now and at most, whether the game is in progress, the game version
+  (64 bytes at most) and the host's name (96 bytes at most; strict UTF-8, no
+  control characters). The address is never in the bytes: a listener takes
+  it from where the datagram came from.
+- **Listening.** While the page is shown, `LanBrowser` listens on port 47626
+  (shared with other games on the same machine) and lists what it heard:
+  name, address, kind, players, in progress, and the version when it is not
+  this machine's. Join is disabled for another version or a full game.
+  Everything is bounded and untrusted: a datagram that is not exactly an
+  announcement is ignored, it reads 64 datagrams per poll at most, keeps 32
+  games at most, takes one update per game every 250 ms, forgets a game not
+  heard for 7 seconds, and shows names as plain text (no markup). Joining
+  from the list is the same as joining by address.
+- **Limits.** Broadcasts stay on one network segment: a game on another
+  subnet, behind a router, or across a VPN does not show up (most VPNs do
+  not carry broadcasts); join those by address. A firewall must let UDP
+  47626 in for the list to fill.
+
+## Content before joining
+
+A joiner sees which of the game's packages it lacks before it joins, and can
+get them (#587). Code: `Core/Net/SessionPackages.cs`; tests in
+`SessionPackagesTests`.
+
+- **What the game tells** (`SessionPackages`, at most 4 096 bytes): `OSPK`,
+  format 1, the SHA-256 of the coordinator's whole mod-set digest (the
+  handshake's bytes, #377: a joiner whose own digest hashes the same matches
+  exactly), how many community packages it runs, and as many of them as fit,
+  each its id and the versions that join (`=2.1.0`, a range so a later
+  format can loosen it). The game's own `core.*` packages come with the game
+  and are not listed. Untrusted: every length and count is bounded, ids and
+  ranges are checked, a core id or an id listed twice is refused, a later
+  format is not read, and reading never throws.
+- **On the local network** the host sends a second datagram beside each
+  announcement (`LanPackages`, at most 1 200 bytes): `OSLP`, format 1, the
+  game's TCP port, then the list (cut to fit; it says how many more). The
+  announcement's own format is unchanged, so an older game ignores the new
+  datagram (another magic) and an older host just never sends it. The
+  browser keeps it on the game heard from that address and port (`LanGame.Packages`)
+  and ignores one for a game it has not heard.
+- **At an address**, the join card's "Check its content" opens a connection
+  and sends `Probe` (message 25) instead of Hello (`SessionProbe`); any
+  machine of the game answers `SessionInfo` (26: a format byte, the game
+  version, kind, players now and at most, and the list) and closes the
+  connection: the probe joins nothing. An older game does not know the
+  message and closes the connection, so the probe ends with no answer after
+  at most 4 seconds and joining goes on as before. The protocol version is
+  unchanged: Hello and everything after it are as they were.
+- **The join screen** compares the list with what is installed and switched
+  on (`SessionPackages.Check`): each package not installed, installed at
+  another version, or installed but switched off; packages switched on here
+  that the game does not run (when its list is whole); and how many it did
+  not list. Where a repository or git source this machine knows has a
+  version that joins (`GameFlow.CanGetPackage`), it offers "Get", which
+  installs it the way the content pre-flight does (`GameFlow.GetPackage`).
+  The join's own handshake still compares every file, as before.
+
+## Playing across routers
+
+Decision (#450): **no relay or rendezvous server**. A serverless game stays
+serverless, and a server game already needs only the server to be
+reachable, so the ways to play from behind a router are these. The
+Multiplayer page and the "Could not connect" notice say so in short.
+
+- **Forward a port.** On the router of the machine others connect to, forward
+  TCP **47625** (or the port chosen when hosting) to that machine's address on
+  the local network, and let the game through the machine's firewall. Others
+  then join at the router's public address (`203.0.113.7:47625`). In a
+  serverless game every player must be reachable by every other, so each
+  needs a forwarded port: a joiner listens on any port by default; give it a
+  fixed one to forward with `-oslisten port`. Carrier-grade NAT (some mobile
+  and fibre providers) cannot be forwarded: use one of the next two.
+- **A VPN that gives every machine an address**, then join at the VPN
+  address. Nothing to forward, and a serverless game works as on a LAN:
+  - [NetBird](https://netbird.io) (open source, self-hostable): install it on
+    every machine, join the same network (`netbird up`), and use the
+    `100.x.y.z` address `netbird status` shows.
+  - [Tailscale](https://tailscale.com): every player in one tailnet (or the
+    host shares their machine), then the machine's `100.x.y.z` address or its
+    MagicDNS name.
+  - [ZeroTier](https://www.zerotier.com): every player joins the same network
+    id; the network's admin authorises them; use the managed address shown
+    for the host.
+  LAN discovery does not cross these VPNs (they do not carry broadcasts):
+  type the address.
+- **A dedicated server on a rented machine** (a VPS with a public address):
+  a server game, so only the server must be reachable and players only
+  connect out, from behind any router. On the VPS: open TCP 47625 in its
+  firewall, then run the game headless, for example
+  `OpenSkylines -batchmode -nographics -osserver 47625 -osnewmap 4000,4000 -osroles roles.txt`
+  (or `-osload city.ossave`). Players join at the VPS's address. The game
+  needs the same content on the server as on the players' machines ("Same
+  content for everyone").
 
 ## Transport
 
@@ -54,7 +167,16 @@ LAN discovery (UDP broadcast) is not built yet.
   Nagle is off. Port 0 lets the system choose (`Port` says which). The
   writer thread sends a keepalive after a second with nothing to send
   (`KeepaliveMs`); the reader thread counts everything that arrives
-  (`Activity`).
+  (`Activity`). The inbox holds at most 64 MiB the game has not read
+  (`DefaultMaxInboxBytes`, each frame counted at least 64 bytes): past it
+  the reader stops reading the socket until the game catches up, and TCP
+  makes the sender wait. A listener keeps at most 32 accepted connections
+  the game has not taken (`MaxQueuedConnections`) and closes more at once
+  (#502).
+- **Strangers.** A session takes at most 8 accepted connections that have
+  not said who they are (`MaxUnidentifiedLinks`; the rest wait in the
+  listener), and closes one that sends no Hello or PeerHello within 5 s
+  (`HelloWaitMs`), however alive its keepalives keep it (#502).
 - **Loopback** (`LoopbackNetwork`): in-memory hosts by name, for tests. A
   link is alive until closed, cut (`Cut(a, b)`, a network split) or its host
   killed (`Kill(host)`, a dead process); a host whose game merely stops
@@ -121,6 +243,7 @@ paths: commands, lobby data, mod digests and saves are opaque bytes here.
 | Ping, Pong | anyone | sequence, time |
 | Leave | anyone | reason (`NetLeaveReason`), text |
 | DropQuery, DropReport, Drop | mesh coordinator and peers | player, round; player and cut turn |
+| Probe, SessionInfo | someone deciding whether to join, any machine of the game | (none); format, game version, kind, players, packages ("Content before joining") |
 
 ## Turns and delay
 
@@ -210,7 +333,26 @@ machine pauses and changes speed at the same tick (see "Pace").
   `HashEveryTurns`-th turn (`IsHashTurn`, `ReportHash`) to all; every machine
   compares each one with its own (`DesyncDetected`: player, turn, theirs,
   ours). What is hashed, and what happens when they differ: "Desync
-  detection" below.
+  detection" below. Hashes and section hashes count only for turns from
+  2000 behind this machine's next turn to 2048 ahead
+  (`HashLedger.InWindow`); others are dropped, and a server does not pass
+  them on, so a hash for a far turn cannot push the real ones out (#497).
+- **Who may say what** (#493, #495, #496, #503). A peer's input counts only
+  from that peer's own link; the exceptions are the coordinator's save
+  stream to a joiner (every player's input, until the joiner is active), and
+  a drop round's replies to the coordinator (the gone player's input, from
+  the members it asked). The coordinator's relay of a gone player's input
+  before its Drop is held apart, per link and bounded, and taken only when
+  that link's Drop is applied. At most 8 MiB of input is held per player
+  (more closes the link). Joins (`Joined` controls) count only in the input
+  of the lowest-numbered member of that turn, the same on every machine, so
+  the coordinator keeps a join until it is that member. Admitted counts only
+  from this machine's coordinator, and never for an active player or one
+  with a live link. Leave(Dropped) ends a peer only from its coordinator (on
+  any other link it is that peer leaving; on a link that never said who it
+  is, the link is closed), and so does a Drop of itself. Waiting drop
+  queries and drops keep one per link and player, and an arriving one is
+  checked alone (the rest at the next poll).
 - **Limits.** Every peer must accept connections from every other; links are
   not remade once lost (a peer that loses one is dropped by one side); the
   join fails if the joiner cannot reach every peer; a joiner caught by a
@@ -224,8 +366,13 @@ machine pauses and changes speed at the same tick (see "Pace").
   the clients end (`ServerLost`), and players can continue from the last save.
 - A client sends its commands to the server (ClientCommands). Entering turn T,
   the server closes every turn up to T + delay: each takes the waiting
-  commands in a canonical order (by issuer, then as they came), at most what fits a message (the rest waits for the next turn), and
-  goes to every client. The issuer of a client's command is always that
+  commands round-robin, one from each issuer in turn, starting from a
+  different issuer each turn, at most what fits a message (an issuer whose
+  next command does not fit waits for the next turn), so a client that keeps
+  its queue full delays only itself (#504); the turn lists them by issuer,
+  then as they came, and goes to every client. A client may have at most
+  4096 commands and 8 MiB of them waiting (`MaxPendingBytesPerClient`);
+  more closes its connection. The issuer of a client's command is always that
   client.
 - Clients acknowledge each turn they run. The server waits (and every client
   with it) for a member more than `MaxLagTurns` (30) behind, and drops one
@@ -237,6 +384,12 @@ machine pauses and changes speed at the same tick (see "Pace").
   player (`LocalPlayer` is `NoPlayer`), numbers clients from 0, still runs
   the simulation (it sends saves and reports hashes), and may queue commands
   of its own actor (the shared pace, at the start). Hashes go to the server, which passes them on to every client.
+- A client serves nobody (#494). The game's Join opens a listener before it
+  knows the kind; once welcomed into a server game the session closes it
+  (`IsListening` false, and the runtime's `ListenPort` reads 0) and refuses
+  any connection it had accepted. A client takes lobby data, hashes and
+  section hashes only from the server's link, and its Welcome carries no
+  other player's address or rejoin token.
 
 ## The game loop
 
@@ -266,6 +419,17 @@ session.
   in play (an import) would apply on one machine only: it is dropped, with a
   warning. A command that cannot be encoded, or is over 512 KiB, is dropped
   with a notification.
+- **Results.** Since the copy applies, not the tool's object, a tool or panel
+  that reads what its command did (a refusal, a cost, a new district, a
+  finished roundabout) sends it with `SentCommands.Send` and reads
+  `SentCommands.Result(sent)`: the decoded copy once it has applied, else the
+  command itself (alone, the one that applies). `ApplyCommandsSystem.Applied`
+  (command, issuer, applied or refused) is raised after each command;
+  `SentCommandMatcher` (Core, tested in .NET) pairs this player's applied
+  copies with what was sent by type and wire bytes (results are not sent, so a
+  copy has its original's bytes), drops older ones of the type that never
+  reached a turn, and keeps at most 64 waiting (issue #544).
+  `SentCommands.Refused(sent)` says when the issuer's office refused it.
 - **Membership.** `PlayerDropped(P)` / `PlayerReturned(P)` queue
   `PlayerDroppedCommand(P)` / `PlayerReturnedCommand(P)` from the rules at
   that tick; every membership entry is also raised as
@@ -322,7 +486,9 @@ session's number from Host or Welcome, and goes back to 0 at the end.
 ### Running a game
 
 - **Menu:** Multiplayer page: a name; host a game (serverless or with a
-  server, a port) or join one by address. The dialogs fill the identity with
+  server, a port, shown to the local network or not), join one from the
+  games found on this network, or join one by address; a line on reaching a
+  game across routers ("Playing across routers"). The dialogs fill the identity with
   this machine's mod set (`MultiplayerContent.Fill`) and set
   `GameFlow.MultiplayerMods` to exactly that list. Once connected the lobby
   opens.
@@ -333,10 +499,13 @@ session's number from Host or Welcome, and goes back to 0 at the end.
   `-batchmode -nographics -osserver -osload city.ossave`), `-osjoin host:port`,
   `-oslisten port` (a joiner's port for the other peers; default any),
   `-osmaxplayers N`, `-osload path` (after hosting, open a saved game; or
-  start one with `-osnewmap`/`-osmap`, or from the menu). When the game
-  comes from these switches, the host starts its lobby itself
-  (`LobbyController.StartGame`); a dedicated server retries each second
-  until its lobby may start.
+  start one with `-osnewmap`/`-osmap`, or from the menu), `-osroles
+  plan|file` (a dedicated server's seating plan, "Lobby"), `-osannounce` (a
+  dedicated server shows itself on the local network) and `-osnoannounce` (a
+  host does not). When the game comes from these switches, the host starts
+  its lobby itself (`LobbyController.StartGame`); a dedicated server retries
+  each second until its lobby may start (with a plan that names a mayor,
+  once that mayor is seated).
 - **Smoke test on one machine:** `OpenSkylines.exe -oshost -osnewmap
   4000,4000 -osplayername A` and `OpenSkylines.exe -osjoin 127.0.0.1:47625
   -osplayername B`. Each log (Player.log) shows `OpenSkylines multiplayer:
@@ -345,13 +514,13 @@ session's number from Host or Welcome, and goes back to 0 at the end.
 - **Notices** (`UI/MultiplayerNotices.cs`): connecting, receiving and
   opening the city, catching up, "Waiting for NAME…" after a second of
   waiting, a lost quorum, and how a session ended (refused, could not
-  connect, the server gone, dropped, diverged); a refusal for content opens
-  the content refusal screen.
+  connect, with a hint on forwarding, VPNs and server games; the server
+  gone, dropped, diverged); a refusal for content opens the content refusal
+  screen.
 
 ### Still to do
 
-LAN discovery; a joiner's own listen port shown for port forwarding; a
-headless dedicated server's console (it is driven by switches only);
+A joiner's own listen port shown for port forwarding; a headless dedicated server's console (it is driven by switches only);
 rejoining from the menu with the saved number and token.
 
 ## Join in progress
@@ -446,6 +615,9 @@ alike.**
 - Plugins and Lua: loaded again by the load flow, `on_load` included; they
   must keep no state of their own (MODDING.md, "Plugins"). One that keeps
   state in a global behaves differently on the joiner; the hash shows it.
+  Panels and tools run in a Lua state of their own, so what one player's
+  UI leaves in a global never reaches the hooks (#513); which plugins'
+  handlers were turned off for their budget is saved (`plugins`, #512).
 - Caches built at start (lanes, derived layers, plots, the economy session,
   markets, the neighbours): rebuilt from the save, as on every load. The
   same holds for every system's own fields: what the round trip tests
@@ -518,15 +690,16 @@ behave exactly as the one that ran on:
 
 **Known gaps** (outside this issue):
 
-- **Scenario scripts.** A scenario game opened from a save runs without its
-  scenario script (`GameFlow.OpenSave` starts no scenario; single player
-  too), while the coordinator who started it runs it. A joiner of a scenario
-  whose script acts diverges. Needed: resume a loaded scenario's script
-  without its start commands.
-- **Section readers trust their bytes**: the container is bounded, but a
-  section reads its counts as written, so a hostile coordinator can make a
-  joiner run out of memory (peers trust each other anyway, see "Limits" in
-  the mesh section).
+- **Scenario scripts** (fixed by #443): the save names the scenario
+  (`scripting.scenario`) and every load starts its script again
+  (`Scenarios.Resume`), read with the same clock as a new start, so the
+  coordinator and its joiners run the same script. What a script keeps in
+  its own Lua variables between hooks is not saved (docs/RULESETS.md), nor
+  are plugins' (they are loaded again by every load, as by a new game).
+- **Section readers** (#444): each reads its bytes as hostile, counts
+  checked against the bytes left before anything is allocated (docs/SAVES.md
+  "Reading untrusted saves"); `SaveSectionFuzzTests` feeds every section
+  hostile bytes.
 
 **Costs.** Measured for the container with .NET 8 on a desktop; Unity was
 not run, so the rest is estimated. A synthetic mid-size city of about 50,000
@@ -938,15 +1111,14 @@ is no player and holds no municipality or role.
   at least someone is seated); every seated player is connected; every
   connected player but the coordinator is ready; and with the ruleset's
   hierarchy, every role exists, is playable, is not held ex officio, has a
-  free place, and a territorial one names its district. For now people are
-  seated only in the governed municipality: neighbours can have an AI mayor,
-  but a government of their own for a player is not built yet (one
-  `GovernanceState` per game).
+  free place, and a territorial one names its district. People may be
+  seated in a neighbour the lobby lists: it gets a government of its own
+  when the game starts ("Neighbours governed by players" below, issue #442).
 
 **Changes are broadcast, not private.** Every peer keeps a copy of the
 lobby and changes it only by applying `LobbyChange`s (`Join`, `Leave`,
-`Remove`, `Rename`, `Ready`, `Seat`, `Unseat`, `SetFallback`) in the same
-order:
+`Remove`, `Rename`, `Ready`, `Seat`, `Unseat`, `SetFallback`,
+`ListMunicipality`) in the same order:
 
 1. A player sends their request to the coordinator. The network layer sets
    its `Issuer` from the connection it came from, never from the bytes.
@@ -972,7 +1144,30 @@ so it lists only the governed municipality; one choice covers every
 neighbour it does not list (`NeighbourFallback`, set with
 `LobbyChange.SetFallback(by, 0, runner)`): simulated as a whole (the
 default, as in single player) or an AI mayor each. Neighbours it does list
-keep their own choice.
+keep their own choice. The coordinator lists the map's neighbours one by
+one (`LobbyChange.ListMunicipality(by, number, name)`, 2 to 254, a name of
+at most 100 characters; listing one again renames it; it starts with the
+default runner, so listing alone changes nothing): the screen's "List a
+neighbour" takes the loaded map's next neighbour, or with no map yet the
+next number. A listed neighbour then has its own runner, or players seated
+in it.
+
+**Neighbours governed by players** (issue #442). Each neighbour with seats
+gets a `GovernanceState` of its own when the game starts, under the same
+hierarchy as the governed municipality: its head (a player, or the AI when
+only roles are seated) and its roles, the AI running offices nobody holds
+when it is shared (`LobbyStartPlan.NeighbourSeats`,
+`LobbyStart.ApplyToNeighbourGovernments`, after `ApplyToGovernance`, on the
+coordinator's machine as the rest of the seating; a neighbour the map does
+not have is skipped and reported as `player:@number`). Its land becomes
+fully simulated like an AI mayor's (`GovernNeighbourCommand`). Each player
+seated there belongs to it (`GovernanceSession.MunicipalityOf`): their
+commands are checked against its government and paid from its own budget,
+its politics holds its own votes and elections, and the team panel, the
+toolbar's greying, the budget and politics panels, the advisors and the top
+bar follow it (`GovernanceSession.Local`, `LocalMunicipality`). The governments and who
+sits in them come with the save ([GOVERNANCE.md](GOVERNANCE.md), "One
+government per municipality"), so joiners get them like the rest.
 
 **Bytes.** The lobby (format 2, little-endian): `OSLB`, the format byte, the
 session kind, the server's number, the revision, the neighbours' default;
@@ -998,7 +1193,15 @@ each machine:
   on it, with the sender as issuer whatever the bytes say, and sends the
   applied change to everyone. Peers take `Applied`, `Full`, `Start` and
   `Reopen` from the session's coordinator only; one whose copy cannot apply
-  a change asks for the whole lobby (`NeedFull`).
+  a change asks for the whole lobby (`NeedFull`). A request to mark someone
+  else as gone is dropped: a player says only that they themselves left,
+  and others' leaves come from the coordinator's own roster (`Poll`), or
+  player 1 could mark player 0 gone and take the lobby over (#498).
+  `NeedFull` is answered at most once a second
+  (`LobbyController.FullAnswerEveryMs`; asks meanwhile wait for the next),
+  and a star server passes on each client's lobby bytes only up to 64 KiB
+  at once, refilled 16 KiB a second, each message counting at least 64
+  bytes (`NetRateBudget`; a client's requests are tens of bytes).
 - `Poll()` (once a frame) on the coordinator follows the session's roster:
   it admits each player the session knows and the lobby does not (their
   Hello name, or "Player N"), marks the ones it no longer hears as gone
@@ -1022,8 +1225,9 @@ rule and player names back to their defaults).
 **The screen.** The players, each with their badges (coordinator, away,
 ready) and role: watching, the mayor, or one of the ruleset's playable
 offices of the municipality's level (the coordinator picks from a list;
-territorial offices are given in the game), with Remove; the neighbours'
-choice; your name; Ready (the others) or "Choose the game and start" (the
+territorial offices are given in the game) or the head or a role of a
+listed neighbour, with Remove; the neighbours' default, then each listed neighbour
+with its own runner (or "players"), and "List a neighbour"; your name; Ready (the others) or "Choose the game and start" (the
 coordinator, enabled once `StartProblems` is empty, which it lists). Offices
 come from the default hierarchy (`core.rules/generic`, else the built-in
 minimal one): the ruleset is chosen with the game, after the lobby.
@@ -1077,6 +1281,46 @@ the runtime's retry each second starts it then. The pace and weather
 (`GovernanceState.Host`) go to that mayor, since the server plays no one.
 The same rule on every run: the order of player numbers decides.
 
+**A seating plan for a dedicated server** (#448): `-osroles` says at start
+who gets which office (`DedicatedSeating`, set as `LobbyController.Seating`).
+Its value is the plan itself when it has an `=`, else a file of it (16 384
+characters at most). Entries are `who=what`, separated by commas,
+semicolons or lines; a line starting with `#` and a space is a comment:
+
+```text
+# roles.txt
+Ana=mayor
+Rui=treasurer
+#3=transport
+Eva=watch
+```
+
+- `who` is a player's name as they give it (matched ignoring case) or a
+  slot: `#1` is the first player number, as the lobby shows it ("Player 1").
+  A slot's entry wins over a name's.
+- `what` is `mayor` (or `head`: the head of the governed municipality,
+  whatever the ruleset calls it), `watch` (never seated by the lobby), or an
+  office id of the ruleset (`treasurer`; lower-case, as in the ruleset's
+  `offices`).
+- Each player who comes and matches an entry is seated there; a seated
+  player who leaves before the start is unseated, and seated again on coming
+  back. When the plan names a mayor, nobody becomes mayor by coming first,
+  and the server's lobby does not start until that mayor is seated (logged
+  as "the lobby cannot start yet"); other planned players are seated as they
+  come before then. When it names none, the first connected player with no
+  entry is mayor, as without a plan.
+- A plan with a wrong entry (no `=`, a slot outside 1 to 16, a name over 32
+  characters, two mayors, someone named twice, an office id that is not
+  well formed, more than 64 entries) stops the server at start with the
+  reasons. An office id the ruleset does not have, or that cannot be played,
+  is skipped when the game seats the government (`LobbyStart.ApplyToGovernance`):
+  that player watches. Territorial offices are not planned (they need a
+  district); they are given in the game.
+- Only the lobby before the start: players who join a game already started
+  watch, and the mayor appoints them in the game, as before. Names are not
+  checked: anyone may join under any name, so use a plan on servers whose
+  players you know. Tests in `DedicatedSeatingTests`.
+
 **Elections and god mode in multiplayer.** `GovernanceSystem` gave the
 head office to each machine's local player at the first tick and after each
 election, which would differ per machine. With a lobby plan it uses the
@@ -1091,12 +1335,10 @@ plan, both are the local player as before.
 Single player calls none of this; a one-player lobby
 (`LobbyState.SinglePlayer`) plans exactly the single-player defaults.
 
-**Still to do.** Listing the map's neighbours one by one (the lobby knows
-the map only after the game starts), a government per neighbouring
-municipality for players who run one (seating a player in a neighbour is
-refused at start), territorial roles in the lobby, a seating option for a
-dedicated server (co-op roles chosen on its command line), and a players
-panel in the city.
+**Still to do.** Territorial roles in the lobby (and in a dedicated server's
+seating plan), and a players panel in the city. What a neighbour shares with
+the main municipality on purpose (one economy of households and firms, one
+map) is in [GOVERNANCE.md](GOVERNANCE.md#one-government-per-municipality).
 
 Code: `Core/Multiplayer/LobbyState.cs`, `LobbyChange.cs`, `LobbyWire.cs`,
 `LobbyStart.cs`, `LobbyController.cs` (`ILobbyLink`, `LobbyEnvelope`),

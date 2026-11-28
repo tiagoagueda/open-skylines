@@ -292,6 +292,154 @@ namespace OpenSkylines.Tests
             Assert.AreEqual(a.Capacity.PassengersPerDay, sites[0].TerminalPassengersPerDay);
         }
 
+        /// <summary>Issue #570: an airport ordered today opens after its construction time; before, it has no flights, routes, staff or upkeep.</summary>
+        [Test]
+        public void AnAirportOpensAfterItsConstructionTime()
+        {
+            var book = new AirportBook();
+            Assert.That(Regional.ConstructionDays, Is.GreaterThan(0));
+            Airport built = book.Add(new Airport { TypeId = Regional.Id, Runway = RunwayOf(Regional, 33f, 1_800), Side = 1 });
+            Airport building = book.Add(new Airport { TypeId = International.Id, Runway = RunwayOf(International, 90f, 3_000, 20_000f, 20_000f), Side = 1, OpensDay = 1_000 + International.ConstructionDays });
+            Assert.That(book.Advance(1_000), Is.False, "nothing opens or closes on the first day");
+            var fields = new List<Airfield>();
+            book.GetAirfields(fields);
+            Assert.That(fields.ConvertAll(f => f.Id), Is.EqualTo(new long[] { built.Number }), "no flights to a building site");
+            var sites = new List<Core.Economy.AirportSite>();
+            book.GetSites(sites);
+            Assert.That(sites.Count, Is.EqualTo(1));
+            var posts = new List<Core.Economy.PublicPost>();
+            AirportCharges.AddPosts(book, posts);
+            Assert.That(posts.ConvertAll(p => p.Id), Is.EqualTo(new[] { AirportCharges.PostId(built.Number) }));
+            long early = AirportCharges.MonthlyCents(book, null);
+
+            uint revision = book.Revision;
+            Assert.That(book.Advance(1_000 + International.ConstructionDays - 1), Is.False);
+            Assert.That(book.Advance(1_000 + International.ConstructionDays), Is.True, "it opens");
+            Assert.That(book.Revision, Is.Not.EqualTo(revision), "so the flights and the routes look again");
+            fields.Clear();
+            book.GetAirfields(fields);
+            Assert.That(fields.Count, Is.EqualTo(2));
+            Assert.That(AirportCharges.MonthlyCents(book, null), Is.GreaterThan(early), "its upkeep starts");
+            Assert.That(building.IsOpenOn(book.Day), Is.True);
+        }
+
+        /// <summary>Issue #570: a save before construction times reads every airport as open; the opening day survives a save.</summary>
+        [Test]
+        public void OpeningDaysAreSavedAndOldSavesOpenAtOnce()
+        {
+            var book = new AirportBook();
+            book.Add(new Airport { TypeId = Regional.Id, Runway = RunwayOf(Regional, 33f, 1_800), Side = 1, CostCents = 5, OpenedTick = 9, OpensDay = 20_500 });
+            var stream = new MemoryStream();
+            book.Write(new BinaryWriter(stream));
+            stream.Position = 0;
+            var read = new AirportBook();
+            read.Read(new BinaryReader(stream), AirportBook.SaveVersion);
+            Assert.AreEqual(20_500L, read.All[0].OpensDay);
+
+            // Version 1: the same without the opening day.
+            var old = new MemoryStream();
+            var w = new BinaryWriter(old);
+            byte[] all = stream.ToArray();
+            w.Write(all, 0, all.Length - sizeof(long));
+            old.Position = 0;
+            var fromOld = new AirportBook();
+            fromOld.Read(new BinaryReader(old), 1);
+            Assert.AreEqual(long.MinValue, fromOld.All[0].OpensDay);
+            Assert.IsTrue(fromOld.All[0].IsOpenOn(long.MinValue), "open before anything says what day it is");
+            Assert.AreEqual(9UL, fromOld.All[0].OpenedTick);
+        }
+
+        /// <summary>Issue #570: each landing pays the landing fee for its seats and the passenger charge for those leaving on it.</summary>
+        [Test]
+        public void LandingsPayTheAirportsCharges()
+        {
+            AircraftCategory narrow = Airports.Aircraft[Airports.Aircraft.Count - 1];
+            Assert.AreSame(narrow, Airports.AircraftOfLength(narrow.LengthM + 0.5));
+            (long landing, long passengers) = Airports.LandingCharges(Regional, narrow.Seats);
+            Assert.AreEqual(narrow.Seats * Regional.LandingFeeCentsPerSeat, landing);
+            Assert.AreEqual((long)narrow.Seats * Airports.LoadFactorPct / 100 * Regional.PassengerChargeCents, passengers);
+            Assert.That(passengers, Is.GreaterThan(landing), "passenger charges are most of an airport's income");
+
+            var book = new AirportBook();
+            Airport a = book.Add(new Airport { TypeId = Regional.Id, Runway = RunwayOf(Regional, 33f, 1_800), Side = 1 });
+            var budget = new Core.Economy.MunicipalBudget(new Core.Economy.FixedFiscalRules(), Core.Calendar.GameCalendar.DefaultStartMs);
+            long before = budget.BalanceCents;
+            var plane = new Aircraft { AirfieldId = a.Number, Type = new AircraftType { Length = narrow.LengthM } };
+            AirportCharges.Book(book, budget, plane);
+            AirportCharges.Book(book, budget, new Aircraft { AirfieldId = 99, Type = plane.Type }); // another source's airfield: none of ours
+            Assert.AreEqual(before + landing + passengers, budget.BalanceCents);
+            Assert.AreEqual(landing, budget.Current.Income[AirportCharges.LandingLine]);
+            Assert.AreEqual(passengers, budget.Current.Income[AirportCharges.PassengerLine]);
+        }
+
+        /// <summary>Issue #570: an airport's jobs become posts by skill that add up, and their wages join its upkeep.</summary>
+        [Test]
+        public void AirportStaffArePostsAndTheirWagesAreItsCost()
+        {
+            int[] posts = AirportCharges.Split(Regional.Jobs, Airports.StaffSkillsMilli);
+            Assert.That(posts.Length, Is.EqualTo(Core.Economy.GoodDef.SkillCount));
+            Assert.That(posts[0] + posts[1] + posts[2] + posts[3], Is.EqualTo(Regional.Jobs));
+            Assert.That(AirportCharges.Split(7, new[] { 1, 1, 1, 0 }), Is.EqualTo(new[] { 3, 2, 2, 0 }), "the remainders go to the lower skills first");
+
+            var book = new AirportBook();
+            Airport a = book.Add(new Airport { TypeId = Regional.Id, Runway = RunwayOf(Regional, 33f, 1_800), Side = 1, CostCents = 60_000_000_00 });
+            long upkeep = AirportCharges.MonthlyCents(book, null);
+            Assert.AreEqual(Airports.UpkeepCentsPerYear(Regional, 60_000_000_00) / 12, upkeep);
+            Assert.AreEqual(upkeep + 500_000_00, AirportCharges.MonthlyCents(book, id => id == AirportCharges.PostId(a.Number) ? 500_000_00 : 0));
+        }
+
+        /// <summary>Issue #570: the economy hires an open airport's staff from its labour market and pays them; their wages are the airport's cost.</summary>
+        [Test]
+        public void TheEconomyHiresAnAirportsStaff()
+        {
+            var catalog = new Core.Economy.GoodsCatalog();
+            catalog.Add(new Core.Economy.GoodDef { Id = "grain", Sector = Core.Economy.GoodSector.Primary, Cargo = Core.Economy.CargoClass.Bulk, WorldPriceCents = 230_00 });
+            var farm = new Core.Economy.IndustryDef { Id = "farm", LandUse = "agricultural", SkillMixMilli = new[] { 1000, 0, 0, 0 }, StartWorkers = 2 };
+            farm.Outputs.Add(new Core.Economy.GoodRate(0, 1000));
+            catalog.Add(farm);
+            long start = Core.Calendar.GameCalendar.ToMilliseconds(2026, 1, 1);
+            var services = new Core.Economy.EconomyServices
+            {
+                Households = new Core.Economy.SyntheticHouseholds(3000, new Core.Economy.MapPoint(0, 0), 1500, 7),
+                Sites = new Core.Economy.VirtualSites(),
+            };
+            var world = new Core.Economy.EconomyWorld(catalog, new Core.Economy.FixedFiscalRules(), services, 7, start);
+
+            var book = new AirportBook();
+            Airport open = book.Add(new Airport { TypeId = Regional.Id, Runway = RunwayOf(Regional, 33f, 1_800, 0f, 0f), Side = 1, CostCents = 60_000_000_00 });
+            book.Add(new Airport { TypeId = Regional.Id, Runway = RunwayOf(Regional, 33f, 1_800, 30_000f, 0f), Side = 1, OpensDay = long.MaxValue }); // still being built
+            book.Advance(Core.Calendar.GameCalendar.DayNumber(start));
+            var posts = new List<Core.Economy.PublicPost>();
+            AirportCharges.AddPosts(book, posts);
+            Assert.That(posts.Count, Is.EqualTo(1), "only the open airport employs anyone");
+            world.SetPublicPosts(posts);
+
+            long now = world.NowMs;
+            for (int h = 0; h < 24 * 3; h++) world.Step(now += Core.Economy.EconomyMath.MsPerHour);
+
+            int id = AirportCharges.PostId(open.Number);
+            int workers = world.PublicStaff.Workers(id);
+            Assert.That(workers, Is.GreaterThan(Regional.Jobs / 2), "most posts are filled within days");
+            Assert.That(workers, Is.LessThanOrEqualTo(Regional.Jobs));
+            Core.Economy.PublicEmployer employer = world.PublicStaff.Find(id);
+            for (int s = 0; s < Core.Economy.GoodDef.SkillCount; s++)
+            {
+                Assert.That(employer.WorkersAt((Core.Economy.SkillLevel)s), Is.LessThanOrEqualTo(employer.Posts[s]), "no more of a skill than its posts");
+            }
+
+            long wages = world.PublicStaff.MonthlyWagesCents(id);
+            Assert.That(wages, Is.GreaterThan(0));
+            long upkeep = Airports.UpkeepCentsPerYear(Regional, 60_000_000_00) / 12;
+            Assert.That(AirportCharges.MonthlyCents(book, world.PublicStaff.MonthlyWagesCents), Is.EqualTo(upkeep + wages), "the airport costs its upkeep and its staff");
+
+            // Closed (removed): its staff are let go.
+            book.Remove(open.Number);
+            posts.Clear();
+            AirportCharges.AddPosts(book, posts);
+            world.SetPublicPosts(posts);
+            Assert.That(world.PublicStaff.Workers(id), Is.Zero);
+        }
+
         [Test]
         public void EveryModelTheLayoutUsesIsInThePacks()
         {

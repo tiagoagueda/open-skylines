@@ -143,13 +143,39 @@ namespace OpenSkylines.Simulation.Disasters
 
         // ------------------------------------------------------------------ saving
 
-        public static void Write(System.IO.BinaryWriter w) => (Scheduler ?? new DisasterScheduler(DisasterRegistry.Default)).Write(w);
+        /// <summary>The save layout (<see cref="DisasterSaveSection"/>): 2 adds the day's site (issue #537).</summary>
+        public const int SaveVersion = 2;
 
-        public static void Read(System.IO.BinaryReader r)
+        /// <summary>
+        /// The scheduler, then (version 2) the game day the site was built (long.MinValue: not yet) and the site
+        /// itself (<see cref="DisasterSite.Write"/>), so a game loaded mid-day draws from the site the day began
+        /// with rather than one built from the dams, rivers and buildings of the moment it was loaded.
+        /// </summary>
+        public static void Write(System.IO.BinaryWriter w)
+        {
+            DisasterScheduler s = Scheduler;
+            (s ?? new DisasterScheduler(DisasterRegistry.Default)).Write(w);
+            DisasterSite site = s?.Site;
+            w.Write(site == null ? long.MinValue : s_SiteDay);
+            w.Write(site != null);
+            site?.Write(w);
+        }
+
+        public static void Read(System.IO.BinaryReader r, int version = SaveVersion)
         {
             Reset();
-            DisasterScheduler s = Scheduler ?? new DisasterScheduler(DisasterRegistry.Default);
+            DisasterScheduler live = Scheduler;
+            DisasterScheduler s = live ?? new DisasterScheduler(DisasterRegistry.Default);
             s.Read(r);
+            if (version < 2) return;   // Version 1: the site is built again at the first step, as before.
+
+            long day = r.ReadInt64();
+            DisasterSite site = r.ReadBoolean() ? DisasterSite.Read(r) : null;
+            if (live != null && site != null)
+            {
+                live.Site = site;
+                s_SiteDay = day;
+            }
         }
 
         /// <summary>Forget the disasters (a new game, a load without them, tests).</summary>
@@ -200,21 +226,22 @@ namespace OpenSkylines.Simulation.Disasters
     /// <summary>
     /// The disasters (<c>disasters</c>, issue #342): the scheduler's next id,
     /// last drawn hour, the active disasters with their kinds' data, and the
-    /// history. After the city's systems they act on. A save without it
-    /// starts with no disasters.
+    /// history; from version 2 (issue #537) the day the site was built and the
+    /// site. After the city's systems they act on. A save without it
+    /// starts with no disasters; a version 1 save builds the site again at its first step.
     /// </summary>
     [SaveSection]
     public sealed class DisasterSaveSection : SaveSection
     {
         public override string Id => "disasters";
-        public override int Version => 1;
+        public override int Version => DisasterSession.SaveVersion;
 
         /// <summary>After the dams, fires and buildings disasters act on.</summary>
         public override int Order => 600;
 
         public override void Write(SaveWriter w) => DisasterSession.Write(w.Out);
 
-        public override void Read(SaveReader r) => DisasterSession.Read(r.In);
+        public override void Read(SaveReader r) => DisasterSession.Read(r.In, r.Version);
 
         public override void ReadMissing(SaveReader r) => DisasterSession.Reset();
     }

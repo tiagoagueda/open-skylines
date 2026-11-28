@@ -18,7 +18,8 @@ namespace OpenSkylines.Presentation.Utilities
     /// The dam tool (issue #394). Click the wall's line from bank to bank
     /// (two points for a straight wall, more for a curved one), Enter to fix
     /// it; then Page Up and Page Down set the crest (Shift: 5 m at a time),
-    /// T picks the type (or the cheapest that fits), and the preview shows
+    /// T picks the type (or the cheapest that fits), P the spillway's design
+    /// flood and Y its gates (issue #584), and the preview shows
     /// the reservoir at full level with the wall, what it would drown, the
     /// cost and the times to build and to fill. Enter again builds it
     /// (<see cref="BuildDamCommand"/>). Remove: click a dam's wall.
@@ -42,6 +43,9 @@ namespace OpenSkylines.Presentation.Utilities
         bool m_Fixed;
         float m_Crest;
         DamType? m_Type;
+        int m_ReturnYears;              // the spillway's design flood (#584): 0 the type's default
+        bool m_Gated;
+        DamGateMode m_GateMode;
         DamPlan m_Plan;
         DamLosses m_Drowned = new DamLosses();
         bool m_Dirty;
@@ -148,6 +152,14 @@ namespace OpenSkylines.Presentation.Utilities
                 return;
             }
 
+            // Y on a dam with a gated spillway: how its gates are worked (#584). Not F (the camera follows) nor G (the height key of the road tools).
+            if (m_HoverDam != null && m_HoverDam.Built && m_HoverDam.Safety != null && m_HoverDam.Safety.Gated && keyboard.yKey.wasPressedThisFrame && ToolCoordinator.PlainKeys(keyboard))
+            {
+                DamGateMode next = m_HoverDam.Safety.GateMode == DamGateMode.AheadOfFlood ? DamGateMode.RuleCurve : DamGateMode.AheadOfFlood;
+                Send(new SetDamRulesCommand(m_Hover.xz, 40f) { GateMode = next });
+                return;
+            }
+
             if (CurrentMode == Mode.Remove)
             {
                 if (m_HasHover && mouse.leftButton.wasPressedThisFrame)
@@ -169,6 +181,9 @@ namespace OpenSkylines.Presentation.Utilities
                 {
                     m_Fixed = true;
                     m_Type = null;
+                    m_ReturnYears = 0;
+                    m_Gated = false;
+                    m_GateMode = DamGateMode.RuleCurve;
                     m_Crest = DefaultCrest();
                     m_Dirty = true;
                 }
@@ -185,18 +200,32 @@ namespace OpenSkylines.Presentation.Utilities
                 m_Dirty = true;
             }
 
+            // The spillway (#584): P its design flood (peak), Y its gates and how they are worked.
+            if (keyboard.pKey.wasPressedThisFrame && ToolCoordinator.PlainKeys(keyboard))
+            {
+                m_ReturnYears = NextYears(m_ReturnYears);
+                m_Dirty = true;
+            }
+
+            if (keyboard.yKey.wasPressedThisFrame && ToolCoordinator.PlainKeys(keyboard))
+            {
+                (m_Gated, m_GateMode) = !m_Gated ? (true, DamGateMode.RuleCurve)
+                    : m_GateMode == DamGateMode.RuleCurve ? (true, DamGateMode.AheadOfFlood) : (false, DamGateMode.RuleCurve);
+                m_Dirty = true;
+            }
+
             if (m_Dirty)
             {
                 m_Dirty = false;
                 bool editor = GameSession.IsScenarioEditor;
-                m_Plan = DamSession.Plan(em, Wall(), m_Crest, m_Type, editor);
+                m_Plan = DamSession.Plan(em, Wall(), m_Crest, m_Type, editor, m_ReturnYears, m_Gated, m_GateMode);
                 m_Drowned = DamClearing.Losses(em, m_Plan);
                 DamView.Preview = m_Plan;
             }
 
             if (keyboard.enterKey.wasPressedThisFrame && m_Plan != null && m_Plan.Reason == null)
             {
-                Send(new BuildDamCommand(Wall(), m_Crest, m_Type));
+                Send(new BuildDamCommand(Wall(), m_Crest, m_Type, GameSession.IsScenarioEditor, false, m_ReturnYears, m_Gated, m_GateMode));
                 Restart();
             }
         }
@@ -208,6 +237,14 @@ namespace OpenSkylines.Presentation.Utilities
             DamMode.FloodSpace => DamMode.Manual,
             _ => DamMode.Automatic,
         };
+
+        /// <summary>The design floods offered in turn: the type's default, then 100, 1 000 and 10 000 years.</summary>
+        static int NextYears(int years)
+        {
+            int[] periods = DamFloodDesign.ReturnPeriods;
+            int at = System.Array.IndexOf(periods, years);
+            return at + 1 < periods.Length ? periods[at + 1] : 0;
+        }
 
         static DamType? NextType(DamType? type) => type switch
         {
@@ -245,13 +282,13 @@ namespace OpenSkylines.Presentation.Utilities
 
         void Send(ISimCommand command)
         {
-            CommandQueue.Enqueue(command);
+            SentCommands.Send(command); // in a session the copy that applies carries the result (issue #544)
             m_Pending = command;
         }
 
         void CollectResult()
         {
-            switch (m_Pending)
+            switch (SentCommands.Result(m_Pending))
             {
                 case BuildDamCommand build when build.Done:
                     LastMessage = build.Reason != null ? Translations.T(build.Reason)
@@ -323,6 +360,7 @@ namespace OpenSkylines.Presentation.Utilities
             if (m_HoverDam == null || hint == null) return hint;
             string dam = DamSession.Describe(m_HoverDam);
             if (m_HoverDam.Built) dam += "\n" + Translations.T("M changes how it is operated.");
+            if (m_HoverDam.Built && m_HoverDam.Safety != null && m_HoverDam.Safety.Gated) dam += " " + Translations.T("Y changes how its gates are worked.");
             return hint + "\n" + dam;
         }
 
@@ -347,7 +385,7 @@ namespace OpenSkylines.Presentation.Utilities
 
         string Describe()
         {
-            string keys = Translations.T("Page Up and Page Down set the crest (Shift: 5 m), T the type; Enter builds, Esc redraws the line.");
+            string keys = Translations.T("Page Up and Page Down set the crest (Shift: 5 m), T the type, P the spillway's design flood, Y its gates; Enter builds, Esc redraws the line.");
             DamPlan p = m_Plan;
             if (p == null) return keys;
             string crest = Translations.T("Crest {0}.", DisplayUnits.Height(m_Crest));
@@ -362,6 +400,7 @@ namespace OpenSkylines.Presentation.Utilities
             string cost = Translations.T("Cost {0}; {1} days to build; about {2} days to fill at the river's mean flow of {3} m³/s.",
                 DisplayUnits.Money(p.CostCents / 100.0), DisplayUnits.Count(p.BuildDays),
                 double.IsNaN(p.FillDays) ? "-" : DisplayUnits.Count((long)System.Math.Ceiling(p.FillDays)), DisplayUnits.Number(p.MeanInflowM3s, "0.##"));
+            cost += "\n" + DamFloodDesign.Describe(p);   // the spillway as chosen against its design flood (#584)
             DamLosses d = m_Drowned;
             string drowned = Translations.T("It would drown {0} buildings ({1} households, {2} people; {3} businesses, {4} jobs), {5} roads, {6} railways, {7} utility facilities.",
                 DisplayUnits.Count(d.Buildings), DisplayUnits.Count(d.Households), DisplayUnits.Count(d.People), DisplayUnits.Count(d.Businesses),

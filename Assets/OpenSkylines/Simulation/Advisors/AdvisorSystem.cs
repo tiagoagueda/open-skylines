@@ -73,19 +73,51 @@ namespace OpenSkylines.Simulation.Advisors
             Array.Clear(m_OverNow, 0, m_OverNow.Length);
             Array.Clear(m_OverBefore, 0, m_OverBefore.Length);
             m_OverMonth = long.MinValue;
+            m_MemoryOwner = AnyOwner;
         }
+
+        /// <summary>
+        /// The memory is of what one player heard (co-op routes advice by role). A loaded memory that is
+        /// another player's (a joiner took the coordinator's snapshot) is forgotten: this player's board
+        /// starts from what this player has heard, nothing (#447). Checked on the first run after a load,
+        /// not on reading, because a joiner learns its player number only after the snapshot is read.
+        /// </summary>
+        public void CheckMemoryOwner()
+        {
+            if (m_MemoryOwner == AnyOwner)
+            {
+                return;
+            }
+
+            if (m_MemoryOwner != GovernanceSession.LocalPlayer) m_Board.Reset();
+            m_MemoryOwner = AnyOwner;
+        }
+
+        /// <summary>No player's memory to check: a new game, or a save from before the memory had an owner.</summary>
+        public const int AnyOwner = int.MinValue;
+
+        // The player whose advice the loaded memory is (who saved it). A joiner's player differs: its board starts afresh.
+        int m_MemoryOwner = AnyOwner;
 
         protected override void OnUpdate()
         {
             long now = m_Clock.GetSingleton<SimClock>().CalendarMs;
+
+            CheckMemoryOwner();
+
             if (!m_Board.IsDue(now))
             {
                 return;
             }
 
-            Gather(now);
+            // A neighbour's player hears about their own budget and politics (issue #442); what the advisors read
+            // of the map is the full simulation's. Output only: the scope ends before anything else runs.
+            using (GovernanceSession.EnterMunicipality(GovernanceSession.LocalMunicipality))
+            {
+                Gather(now);
+            }
             // Co-op roles (issue #375): each advisor speaks to the role that can fix what it found (CoopRoles.Hears). Output only.
-            GovernanceState government = GovernanceSession.Current;
+            GovernanceState government = GovernanceSession.Local;   // the local player's municipality's (issue #442)
             int local = GovernanceSession.LocalPlayer;
             List<PostedAdvice> advice = m_Board.Run(m_Readings, IsMuted,
                 (check, area, severity) => CoopRoles.Hears(government, local, check, area, severity));
@@ -194,6 +226,51 @@ namespace OpenSkylines.Simulation.Advisors
             }
         }
 
+        /// <summary>The board's memory and the baselines the daily run compares with (<see cref="AdvisorSaveSection"/>, #447).</summary>
+        internal void WriteState(System.IO.BinaryWriter w)
+        {
+            // Version 2: whose memory it is; an owner still unchecked since a load stays that owner.
+            w.Write(m_MemoryOwner != AnyOwner ? m_MemoryOwner : GovernanceSession.LocalPlayer);
+            m_Board.Write(w);
+            w.Write(m_LastEnded);
+            w.Write(m_LastJammed);
+            w.Write(m_OverMonth);
+            w.Write(m_OverNow.Length);
+            for (int d = 0; d < m_OverNow.Length; d++)
+            {
+                w.Write(m_OverNow[d]);
+                w.Write(m_OverBefore[d]);
+            }
+        }
+
+        /// <summary>Reads what <see cref="WriteState"/> wrote. Departments the save has and this game has not are skipped.</summary>
+        internal void ReadState(System.IO.BinaryReader r, int version)
+        {
+            m_MemoryOwner = version >= 2 ? r.ReadInt32() : AnyOwner;
+            m_Board.Read(r);
+            m_LastEnded = r.ReadInt64();
+            m_LastJammed = r.ReadInt64();
+            m_OverMonth = r.ReadInt64();
+            int n = Core.Saving.BoundedRead.Count(r, 2, 1024, "the advisors' departments");
+            Array.Clear(m_OverNow, 0, m_OverNow.Length);
+            Array.Clear(m_OverBefore, 0, m_OverBefore.Length);
+            for (int d = 0; d < n; d++)
+            {
+                bool now = r.ReadBoolean(), before = r.ReadBoolean();
+                if (d < m_OverNow.Length)
+                {
+                    m_OverNow[d] = now;
+                    m_OverBefore[d] = before;
+                }
+            }
+        }
+
+        /// <summary>Starts the advisors afresh, as for a new game (a save from before their memory was saved).</summary>
+        internal void ForgetState() => OnFeedCleared();
+
+        /// <summary>Whose advice the board remembers after a load, until its first run checks it (tests).</summary>
+        public int MemoryOwner => m_MemoryOwner;
+
         static UtilityReading Reading(in UtilityTotals t) => new UtilityReading
         {
             Demand = t.Demand,
@@ -204,5 +281,61 @@ namespace OpenSkylines.Simulation.Advisors
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => IsMuted = null;
+    }
+
+    /// <summary>
+    /// What the advisors remember (#447): what each check last posted and
+    /// when, the day and month they last ran, and the traffic and budget
+    /// baselines of their daily run, so a loaded game does not repeat advice
+    /// it already gave. Read after the timeline (900), whose restore starts
+    /// the advisors afresh. One machine's own (co-op routes advice by role),
+    /// so the multiplayer hash leaves it out (<c>DesyncHashPlan.LocalOnly</c>).
+    /// A save without it starts the advisors afresh, as before.
+    /// </summary>
+    [Core.Saving.SaveSection]
+    public sealed class AdvisorSaveSection : Core.Saving.SaveSection
+    {
+        public const string SectionId = "advisors.board";
+
+        public override string Id => SectionId;
+        // 2: whose memory it is (the player who saved it), before the board.
+        public override int Version => 2;
+        public override int Order => 910;
+
+        public override void Write(Core.Saving.SaveWriter w)
+        {
+            AdvisorSystem system = w.EntityManager.World.GetExistingSystemManaged<AdvisorSystem>();
+            w.Out.Write(system != null);
+            system?.WriteState(w.Out);
+        }
+
+        public override void Read(Core.Saving.SaveReader r)
+        {
+            AdvisorSystem system = r.EntityManager.World.GetExistingSystemManaged<AdvisorSystem>();
+            if (!r.In.ReadBoolean())
+            {
+                system?.ForgetState();
+                return;
+            }
+
+            if (system != null)
+            {
+                system.ReadState(r.In, r.Version);
+            }
+            else
+            {
+                // No advisors in this world (a test's): read past their memory.
+                if (r.Version >= 2) r.In.ReadInt32();
+                new AdvisorBoard().Read(r.In);
+                r.In.ReadInt64();
+                r.In.ReadInt64();
+                r.In.ReadInt64();
+                int n = r.ReadCount(2, 1024, "the advisors' departments");
+                for (int d = 0; d < 2 * n; d++) r.In.ReadBoolean();
+            }
+        }
+
+        public override void ReadMissing(Core.Saving.SaveReader r) =>
+            r.EntityManager.World.GetExistingSystemManaged<AdvisorSystem>()?.ForgetState();
     }
 }

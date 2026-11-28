@@ -69,6 +69,22 @@ namespace OpenSkylines.Core.Disasters
     }
 
     /// <summary>
+    /// A tsunami world whose people are real households (issue #580): the
+    /// game's <c>TsunamiSession</c>. Where it is, the people where station
+    /// <paramref name="s"/>'s largest wave stands are taken from the
+    /// population: each by their own draw, out of the way with the station's
+    /// <see cref="TsunamiStation.EvacuatedShare"/>, else dead or hurt by the
+    /// depth at their home (<see cref="TsunamiResponse.FatalShare"/>,
+    /// <see cref="TsunamiResponse.InjuredShare"/>); the dead leave their
+    /// households. Without it (tests) the toll is the expected counts of
+    /// <see cref="TsunamiResponse.Toll"/>.
+    /// </summary>
+    public interface ITsunamiCasualties
+    {
+        DisasterToll TakeCasualties(Disaster d, TsunamiStation s, float level, long nowMs);
+    }
+
+    /// <summary>
     /// A tsunami (issue #352, the <c>tsunami</c> disaster): a train of waves
     /// from the sea floods the coast (<see cref="Tsunami"/>,
     /// <see cref="TsunamiPlanner"/>). By itself it comes from a great
@@ -107,6 +123,9 @@ namespace OpenSkylines.Core.Disasters
         public override IReadOnlyList<string> Needs => s_Needs;
 
         public override bool PostsOwnNotices => true;
+
+        /// <summary>The people where the water comes, from the households when the world can (<see cref="ITsunamiCasualties"/>, issue #580).</summary>
+        public override bool CountsOwnCasualties => true;
 
         /// <summary>The earthquake's moment magnitude for a severity: 6.8 at 0, 9.2 at 1.</summary>
         public static double MagnitudeOf(double severity) => 6.8 + 2.4 * Clamp01(severity);
@@ -306,10 +325,20 @@ namespace OpenSkylines.Core.Disasters
 
             // The largest wave on the tide now.
             float level = t.SeaLevel + world.TideAtM(nowMs) + s.HeightM;
-            s_People.Clear();
-            world.PeopleUnder(s.BodyId, level, s_People);
-            DisasterToll toll = TsunamiResponse.Toll(s_People, s.EvacuatedShare);
-            s_People.Clear();
+            DisasterToll toll;
+            if (world is ITsunamiCasualties people)
+            {
+                // The households themselves (issue #580), before the water breaks their homes.
+                toll = people.TakeCasualties(d, s, level, nowMs);
+            }
+            else
+            {
+                s_People.Clear();
+                world.PeopleUnder(s.BodyId, level, s_People);
+                toll = TsunamiResponse.Toll(s_People, s.EvacuatedShare);
+                s_People.Clear();
+            }
+
             toll.Add(world.Damage(d, s, level));
             return toll;
         }

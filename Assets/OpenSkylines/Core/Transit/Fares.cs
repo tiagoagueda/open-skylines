@@ -227,7 +227,7 @@ namespace OpenSkylines.Core.Transit
     {
         /// <summary>What running a line cost its operator over a month, cents.</summary>
         public static long OperatorCost(TransitVehicleType type, in LineMonth m) =>
-            (long)Math.Round(type.CostPerKmCents * m.VehicleKm + type.CostPerHourCents * m.VehicleHours)
+            (long)Math.Round(type.CostPerKmCents * m.VehicleKm + type.HourCostCents * m.VehicleHours)
             + type.CostPerYearCents * m.Fleet / 12;
 
         /// <summary>Who pays and earns what, by the operator's terms.</summary>

@@ -22,12 +22,13 @@ namespace OpenSkylines.Core.Modding
         public const string Version = "1";
 
         /// <summary>How far version 1 has grown. Raise it, and add to <see cref="Levels"/>, with every addition.</summary>
-        public const int Level = 1;
+        public const int Level = 2;
 
         /// <summary>What each level added, oldest first, for docs and the console.</summary>
         public static readonly IReadOnlyList<(int level, string added)> Levels = new[]
         {
             (1, "game.api, game.query and game.can; plugin permissions; commands set_fee, take_loan, repay_loan, apply_for_grant, enact_policy, repeal_policy and set_weather; queries api, commands, queries, stats, ruleset, taxes, fees, loans, policies, actor, permissions, declared and may; plugin events (on = { name = fn }, on_event) for every name in PluginEvents.Names (#364)"),
+            (2, "queries about places and lists: at, building, buildings, districts, district, households and lines, charged to the plugin's budget; commands build_road, zone, place_service_building and demolish_building; panel inputs (toggle, slider, input) with on_change and an inputs table for draw and on_click; event fields message and arg1... (#513, #587)"),
         };
     }
 

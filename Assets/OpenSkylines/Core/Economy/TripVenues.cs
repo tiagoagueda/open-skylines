@@ -81,6 +81,35 @@ namespace OpenSkylines.Core.Economy
         {
             if (venue.CapacityPerDay < MinCapacity) venue.CapacityPerDay = MinCapacity;
             m_ByKind[(int)venue.Kind].Add(venue);
+            m_Grids[(int)venue.Kind] = null;
+        }
+
+        /// <summary>Side of the squares venues are filed in for <see cref="TryPick"/>, metres (issue #556).</summary>
+        public const int GridMetres = 1000;
+
+        /// <summary>Below this many venues of a kind, <see cref="TryPick"/> looks at each in turn rather than square by square.</summary>
+        public const int ScanBelow = 32;
+
+        /// <summary>Each kind's venues by square (their indexes, in order); null until a pick needs them, again after an <see cref="Add"/>.</summary>
+        readonly Dictionary<long, List<int>>[] m_Grids = new Dictionary<long, List<int>>[3];
+
+        static long SquareKey(long x, long z) => (x << 32) ^ (uint)z;
+
+        Dictionary<long, List<int>> GridOf(VenueKind kind)
+        {
+            Dictionary<long, List<int>> grid = m_Grids[(int)kind];
+            if (grid != null) return grid;
+            grid = new Dictionary<long, List<int>>();
+            List<Venue> list = m_ByKind[(int)kind];
+            for (int i = 0; i < list.Count; i++)
+            {
+                long key = SquareKey(EconomyMath.FloorDiv(list[i].Position.X, GridMetres), EconomyMath.FloorDiv(list[i].Position.Z, GridMetres));
+                if (!grid.TryGetValue(key, out List<int> square)) grid[key] = square = new List<int>();
+                square.Add(i);
+            }
+
+            m_Grids[(int)kind] = grid;
+            return grid;
         }
 
         /// <summary>
@@ -178,27 +207,47 @@ namespace OpenSkylines.Core.Economy
         /// <paramref name="personKey"/>. Counts the visit (by
         /// <paramref name="weight"/>). False when none qualifies.
         /// </summary>
-        public bool TryPick(VenueKind kind, MapPoint home, long departCalendarMs, bool car, ulong personKey, uint seed, int weight, out Venue venue)
+        public bool TryPick(VenueKind kind, MapPoint home, long departCalendarMs, bool car, ulong personKey, uint seed, int weight, out Venue venue) =>
+            TryPick(kind, home, departCalendarMs, car, personKey, seed, weight, m_ByKind[(int)kind].Count < ScanBelow, out venue);
+
+        /// <summary>
+        /// <see cref="TryPick(VenueKind, MapPoint, long, bool, ulong, uint, int, out Venue)"/>
+        /// looking at every venue in turn (<paramref name="scan"/>) or square by
+        /// square outwards from home (issue #556): the same pick either way.
+        /// </summary>
+        internal bool TryPick(VenueKind kind, MapPoint home, long departCalendarMs, bool car, ulong personKey, uint seed, int weight, bool scan, out Venue venue)
         {
             venue = default;
             List<Venue> list = m_ByKind[(int)kind];
             long reach = kind == VenueKind.Shop ? MaxShopMetres : MaxOutingMetres;
             long bestScore = long.MaxValue;
             int best = -1;
-            for (int i = 0; i < list.Count; i++)
+            if (scan)
             {
-                Venue v = list[i];
-                long d = v.Position.DistanceTo(home);
-                if (d > reach) continue;
-                long arrive = departCalendarMs + TravelSeconds(d, car) * GameCalendar.MsPerSecond;
-                if (!v.Hours.IsOpenAt(arrive) || !v.Hours.IsOpenAt(arrive + StayMinutes * GameCalendar.MsPerMinute)) continue;
-                long load = VisitsTo(v.FirmId);
-                if (load >= 2L * v.CapacityPerDay) continue;
-                long score = d + BusyPenaltyMetres * load / v.CapacityPerDay + Spread(seed, personKey, v.FirmId);
-                if (score < bestScore)
+                for (int i = 0; i < list.Count; i++) Consider(list, i, home, reach, departCalendarMs, car, personKey, seed, ref best, ref bestScore);
+            }
+            else
+            {
+                // A score is at least the distance, so once the best so far beats the nearest
+                // a further ring of squares can hold, nothing further can win. Ties go to the
+                // lower index, as in firm order.
+                Dictionary<long, List<int>> grid = GridOf(kind);
+                long cx = EconomyMath.FloorDiv(home.X, GridMetres), cz = EconomyMath.FloorDiv(home.Z, GridMetres);
+                long rings = System.Math.Max(0, reach) / GridMetres + 1;
+                for (long ring = 0; ring <= rings; ring++)
                 {
-                    bestScore = score;
-                    best = i;
+                    for (long dx = -ring; dx <= ring; dx++)
+                    {
+                        for (long dz = -ring; dz <= ring; dz++)
+                        {
+                            if (System.Math.Abs(dx) != ring && System.Math.Abs(dz) != ring) continue;
+                            if (!grid.TryGetValue(SquareKey(cx + dx, cz + dz), out List<int> square)) continue;
+                            foreach (int i in square) Consider(list, i, home, reach, departCalendarMs, car, personKey, seed, ref best, ref bestScore);
+                        }
+                    }
+
+                    // Venues in a further ring are at least ring * GridMetres away.
+                    if (best >= 0 && bestScore < ring * GridMetres) break;
                 }
             }
 
@@ -206,6 +255,23 @@ namespace OpenSkylines.Core.Economy
             venue = list[best];
             m_Visits[venue.FirmId] = VisitsTo(venue.FirmId) + System.Math.Max(1, weight);
             return true;
+        }
+
+        void Consider(List<Venue> list, int i, MapPoint home, long reach, long departCalendarMs, bool car, ulong personKey, uint seed, ref int best, ref long bestScore)
+        {
+            Venue v = list[i];
+            long d = v.Position.DistanceTo(home);
+            if (d > reach) return;
+            long arrive = departCalendarMs + TravelSeconds(d, car) * GameCalendar.MsPerSecond;
+            if (!v.Hours.IsOpenAt(arrive) || !v.Hours.IsOpenAt(arrive + StayMinutes * GameCalendar.MsPerMinute)) return;
+            long load = VisitsTo(v.FirmId);
+            if (load >= 2L * v.CapacityPerDay) return;
+            long score = d + BusyPenaltyMetres * load / v.CapacityPerDay + Spread(seed, personKey, v.FirmId);
+            if (score < bestScore || score == bestScore && i < best)
+            {
+                bestScore = score;
+                best = i;
+            }
         }
 
         static long Spread(uint seed, ulong personKey, int firmId)

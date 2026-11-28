@@ -93,6 +93,37 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void AnEmergencyRunStaysAnAgentOnANeighboursLand()
+        {
+            // #579: blue lights keep their priority beyond the municipality; the car behind them is summed as before.
+            TrafficSim sim = Sim();
+            TrafficNetwork network = sim.Network;
+            int start = GridNetwork.DrivingLane(network, West, Centre);
+            int outside = GridNetwork.DrivingLane(network, Centre, East);
+            int end = GridNetwork.DrivingLane(network, East, NorthEast);
+            int ambulance = sim.AddTrip(TravelMode.Car, start, 0f, end, 60f, 0);
+            int car = sim.AddTrip(TravelMode.Car, start, 0f, end, 60f, 3 * SimConstants.TicksPerSecond);
+            sim.IsEmergency = id => id == ambulance;
+
+            bool ambulanceOutside = false;
+            ulong tick = 0;
+            for (int i = 0; i < 300 * SimConstants.TicksPerSecond && !(sim.Agents[ambulance].Finished && sim.Agents[car].Finished); i++)
+            {
+                sim.Step(++tick);
+                TrafficAgent a = sim.Agents[ambulance];
+                Assert.That(a.Beyond, Is.False, $"the ambulance is never handed over (tick {tick})");
+                ambulanceOutside |= !a.Finished && a.Spawned && a.CurrentStep.Traversable == outside;
+            }
+
+            Assert.That(ambulanceOutside, Is.True, "it drove the neighbour's lane as an agent");
+            Assert.That(sim.Agents[ambulance].Arrived, Is.True);
+            Assert.That(sim.Agents[ambulance].HandOvers, Is.Zero);
+            Assert.That(sim.Agents[car].Arrived, Is.True);
+            Assert.That(sim.Agents[car].HandOvers, Is.EqualTo(1), "an ordinary car is summed out there");
+            Assert.That(sim.Stats.HandedOut, Is.EqualTo(1));
+        }
+
+        [Test]
         public void ATripEndingOutsideArrivesThere()
         {
             TrafficSim sim = Sim();

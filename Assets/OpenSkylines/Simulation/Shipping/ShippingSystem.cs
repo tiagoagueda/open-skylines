@@ -61,7 +61,7 @@ namespace OpenSkylines.Simulation.Shipping
                     s_Network = Build(MapSession.Current);
                     if (s_PendingAdded != null)
                     {
-                        using var reader = new BinaryReader(new MemoryStream(s_PendingAdded));
+                        using var reader = new Core.Saving.BoundedBinaryReader(new MemoryStream(s_PendingAdded));
                         s_Network.ReadAdded(reader);
                         s_PendingAdded = null;
                     }

@@ -140,6 +140,9 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>The lane's road runs in a tunnel (<see cref="NetworkInput.Segment.Tunnel"/>).</summary>
         public bool Tunnel;
 
+        /// <summary>The class of the lane's road (a turn pocket's is its road's), for route preferences by class (#431).</summary>
+        public RoadClass Class;
+
         /// <summary>The dangerous-goods category of the lane's tunnel (<see cref="NetworkInput.Segment.DangerousGoods"/>, issue #235).</summary>
         public Underground.TunnelAdr DangerousGoods;
 
@@ -230,6 +233,9 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         public RoadClass Class;
         public ApproachRule Rule;
+
+        /// <summary>The player's turn-on-red sign at this approach (#563; <see cref="ArmSettings.TurnOnRed"/>).</summary>
+        public OpenSkylines.Core.Traffic.TurnOnRedSign TurnOnRed;
     }
 
     /// <summary>One stage of a signal cycle: the movements that have green, and for how long.</summary>
@@ -274,6 +280,9 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         /// <summary>Fixed-time, actuated or adaptive signals (issue #162).</summary>
         public OpenSkylines.Core.Traffic.SignalMode SignalMode;
+
+        /// <summary>The player's transit priority here (#430; <see cref="JunctionSettings.TransitPriority"/>).</summary>
+        public OpenSkylines.Core.Traffic.TransitPrioritySetting TransitPriority;
 
         /// <summary>True when the stages are the player's (<see cref="JunctionInput.Stages"/>), not the game's.</summary>
         public bool PlayerStages;

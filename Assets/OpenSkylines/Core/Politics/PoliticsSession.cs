@@ -18,8 +18,16 @@ namespace OpenSkylines.Core.Politics
         /// <summary>Choices for the next game (the new-game screen may set them).</summary>
         public static PoliticsSetup Setup { get; set; } = new PoliticsSetup();
 
-        /// <summary>The running politics, or null before the game's first day (and in games without a ruleset).</summary>
-        public static PoliticsWorld Current { get; private set; }
+        static PoliticsWorld s_Home;
+
+        /// <summary>The running politics, or null before the game's first day (and in games without a ruleset). While a neighbour's command applies: the neighbour's own (<see cref="Scoped"/>, issue #442).</summary>
+        public static PoliticsWorld Current { get => Scoped ?? s_Home; private set => s_Home = value; }
+
+        /// <summary>The governed municipality's politics, whatever <see cref="Scoped"/> says.</summary>
+        public static PoliticsWorld Home => s_Home;
+
+        /// <summary>A neighbour's own politics while one of its commands applies (<see cref="GovernanceSession.EnterMunicipality"/>), else null.</summary>
+        public static PoliticsWorld Scoped { get; internal set; }
 
         public static event Action<PoliticsWorld> Started;
 

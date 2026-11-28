@@ -25,16 +25,19 @@ namespace OpenSkylines.Commands
     /// goes to politics first and is built from its approved copy once
     /// enacted; the scenario editor, the state's work and god mode skip it.
     /// </summary>
-    public sealed class PlaceUtilityFacilityCommand : ISimCommand, IWorldGovernedCommand, IProposalPayload
+    public sealed class PlaceUtilityFacilityCommand : ISimCommand, IWorldGovernedCommand, IProposalPayload, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly string Type;
         public readonly float3 Position;
         public readonly float Yaw;
-        public readonly bool Editor;
-        public readonly long CapacityOverride;
+        [Net.RulesOnly] public readonly bool Editor;
+        [Net.RulesOnly] public readonly long CapacityOverride;
 
         /// <summary>Politics approved it (the copy carried out once enacted): no consent asked again.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>Politics took it as a contested project: nothing is built until it is approved.</summary>
         public bool Proposed { get; private set; }
@@ -107,7 +110,7 @@ namespace OpenSkylines.Commands
                     }
 
                     int radius = (int)math.max(1_000f, type.Size * 10f);
-                    if (!ContestedProjects.Consent(project, () => ContestedProjects.Request(PoliticsSession.PlayerSponsor, project, type.Name,
+                    if (!ContestedProjects.Consent(project, () => ContestedProjects.Request(CommandSponsor.Of(this), project, type.Name,
                             type.CostCents, Position.x, Position.z, radius, AsApproved()), out _))
                     {
                         Proposed = true;
@@ -116,7 +119,7 @@ namespace OpenSkylines.Commands
                     }
                 }
                 else if (type.CostCents > 0 && UtilityEditor.OperatorOf(entityManager, type.Layer) != UtilityOperator.Concession &&
-                         !PublicWorks.MayorsOwn(type.CostCents))
+                         !PublicWorks.MayorsOwn(type.CostCents, CommandSponsor.Of(this)))
                 {
                     // Public works over the mayor's own tier (issue #323): the ruleset's `works` approvals, by what the city pays.
                     if ((Reason = UtilityEditor.CheckFacility(entityManager, type, Position, free)) != null)
@@ -124,7 +127,7 @@ namespace OpenSkylines.Commands
                         return;
                     }
 
-                    if (!PublicWorks.Consent(type.CostCents, () => PublicWorks.Request(PoliticsSession.PlayerSponsor, type.Name, type.CostCents,
+                    if (!PublicWorks.Consent(type.CostCents, CommandSponsor.Of(this), () => PublicWorks.Request(CommandSponsor.Of(this), type.Name, type.CostCents,
                             Position.x, Position.z, (int)math.max(300f, type.Size * 3f), AsApproved()), out _))
                     {
                         Proposed = true;
@@ -220,7 +223,7 @@ namespace OpenSkylines.Commands
         public readonly string Type;
         public readonly float3 From;
         public readonly float3 To;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public Entity Built { get; private set; }
         public string Reason { get; private set; }
@@ -294,7 +297,7 @@ namespace OpenSkylines.Commands
         public readonly UtilityKind Kind;
         public readonly ushort Rating;
         public readonly bool Add;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public bool Changed { get; private set; }
         public long CostCents { get; private set; }
@@ -334,7 +337,7 @@ namespace OpenSkylines.Commands
     {
         public readonly UtilityLayer Layer;
         public readonly UtilityOperator Operator;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public string Reason { get; private set; }
 

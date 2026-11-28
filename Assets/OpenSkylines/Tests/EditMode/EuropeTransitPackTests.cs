@@ -78,7 +78,7 @@ namespace OpenSkylines.Tests
         public void TheStopsSayHowManyVehiclesStopAtOnce()
         {
             Dictionary<string, AssetDefinition> a = Assets();
-            foreach (string id in new[] { "tram-stop", "metro-entrance", "rail-station", "rail-platform", "platform-canopy", "bus-interchange", "taxi-rank", "bike-share-dock" })
+            foreach (string id in new[] { "tram-stop", "metro-entrance", "mall-entrance", "rail-station", "rail-platform", "platform-canopy", "bus-interchange", "taxi-rank", "bike-share-dock" })
             {
                 Assert.That(a.ContainsKey(id), Is.True, id);
             }
@@ -97,6 +97,10 @@ namespace OpenSkylines.Tests
             Assert.That(a["platform-canopy"].HeightMetres - 0.55, Is.InRange(3.0, 4.2), "clear height above a 0.55 m platform, roof included");
             Assert.That(a["metro-entrance"].BasementLevels, Is.GreaterThanOrEqualTo(1), "its stairs go down");
             Assert.That(a["metro-entrance"].UndergroundDepthMetres, Is.GreaterThanOrEqualTo(4.5), "deep enough for its stairs");
+            // The underground mall's stair pavilion (#572) stands on the game's entrance footprint, its roof overhanging a little.
+            Assert.That(a["mall-entrance"].WidthMetres, Is.InRange(OpenSkylines.Core.Underground.UndergroundMalls.EntranceWidth, OpenSkylines.Core.Underground.UndergroundMalls.EntranceWidth + 1.0));
+            Assert.That(a["mall-entrance"].DepthMetres, Is.InRange(OpenSkylines.Core.Underground.UndergroundMalls.EntranceDepth, OpenSkylines.Core.Underground.UndergroundMalls.EntranceDepth + 1.0));
+            Assert.That(a["mall-entrance"].HeightMetres, Is.EqualTo(OpenSkylines.Core.Underground.UndergroundMalls.EntranceHeight).Within(0.05));
             Assert.That(a["bike-share-dock"].HeightMetres, Is.LessThan(2.5));
         }
 
@@ -135,13 +139,30 @@ namespace OpenSkylines.Tests
             var liveried = new List<string>();
             foreach (OpenSkylines.Core.Transit.RopewayType t in OpenSkylines.Core.Transit.RopewayCatalog.Types)
             {
+                // The magic carpet (#426) has no models: a belt on the snow, drawn as boxes.
+                if (t.Kind == OpenSkylines.Core.Transit.RopewayKind.MagicCarpet)
+                {
+                    Assert.That(t.CabinAsset ?? t.StationAsset ?? t.TowerAsset, Is.Null, t.Id);
+                    continue;
+                }
+
                 // Cabins hang from the grip at their origin, rollers and grip just above it.
                 AssetDefinition cabin = Of(t.CabinAsset);
                 liveried.Add(cabin.Id);
                 Assert.That(cabin.Type, Is.EqualTo(BuildingType.Prop), $"{t.Id}: drawn by the line, not bought");
                 Assert.That(cabin.HeightMetres, Is.InRange(0.1, 1.0), $"{t.Id}: only the grip above the rope");
-                Assert.That(cabin.UndergroundDepthMetres, Is.InRange(4.0, 5.0), $"{t.Id}: the cabin hangs about 4.5 m under the rope");
-                Assert.That(cabin.WidthMetres * cabin.DepthMetres / t.CabinSeats, Is.InRange(0.3, 0.6), $"{t.Id}: a cabin of {t.CabinSeats} seats");
+                if (t.Kind == OpenSkylines.Core.Transit.RopewayKind.Gondola)
+                {
+                    Assert.That(cabin.UndergroundDepthMetres, Is.InRange(4.0, 5.0), $"{t.Id}: the cabin hangs about 4.5 m under the rope");
+                    Assert.That(cabin.WidthMetres * cabin.DepthMetres / t.CabinSeats, Is.InRange(0.3, 0.6), $"{t.Id}: a cabin of {t.CabinSeats} seats");
+                }
+                else
+                {
+                    // A chair's seat, or a T-bar's bar, is at knee height over the station floor (#426).
+                    Assert.That(cabin.UndergroundDepthMetres, Is.InRange(t.StationRopeHeight - 0.5, t.StationRopeHeight + 0.2), $"{t.Id}: hangs to just above the floor");
+                    Assert.That(cabin.WidthMetres / t.CabinSeats, Is.InRange(0.4, 0.8), $"{t.Id}: {t.CabinSeats} riders side by side");
+                }
+
                 Assert.That(cabin.WidthMetres, Is.LessThan(t.RopeGauge - 0.5), $"{t.Id}: cabins pass each other between the ropes");
                 // Stations and towers are built for their type: RopewayView stands them by its rope height.
                 AssetDefinition station = Of(t.StationAsset);

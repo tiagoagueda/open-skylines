@@ -30,7 +30,11 @@ none of the city's bootstraps install themselves in its scene. It reuses the
 game's UI pieces (Lucide pictograms, `Common.uss`, tooltips, translations)
 and adds `AssetEditor/Resources/OpenSkylinesAssetEditor/AssetEditor.uss` for
 its layout. The build runs under the product name "OpenSkylines Asset
-Editor", so its settings stay apart from the game's.
+Editor", so its settings stay apart from the game's. It puts the game's
+name back and takes its glTF shaders out of Always Included Shaders when it
+ends; a build killed before then leaves a note in
+`Library/OpenSkylines/AssetEditorBuildRestore.json`, and the next build
+undoes it first (`AssetEditorBuild.RestoreProjectSettings`, issue #524).
 
 To try it in the Unity editor, use **OpenSkylines > Asset Editor > Open
 Scene** and press Play.
@@ -254,7 +258,7 @@ gauge_mm = 1435        # rail only: track gauge it runs on (1435 standard, 1000 
 cabs = 2               # rail only: driving cabs, 1 single-ended (a tram turns on a loop) or 2 double-ended; default 2
 # second_gauge_mm = 1668          # rail only: a variable-gauge train's other gauge
 # power_systems = ["25kV 50Hz", "3kV DC"]  # rail only: the electrification systems it takes
-# line_kind = "high_speed"        # rail only: tram, light_rail, metro, commuter, intercity or high_speed
+# line_kind = "high_speed"        # rail only: tram, light_rail, metro, commuter, intercity, high_speed, rack, maglev or vacuum_tube
 # train_cars = 8                  # rail only: cars in its usual train (a whole unit or trainset)
 # end_cars = 2                    # rail only: cars of this model at the ends, 2 (a cab each end) or 1 (a locomotive)
 # middle_car = "my-trainset-car"  # rail only: the asset (same package) of the cars between, when they differ
@@ -422,20 +426,79 @@ defaults (`PortSpec.Defaults`).
 
 ```toml
 [port]
-kind = "quay"                       # quay, ferry-terminal, linkspan, marina, crane
-handles = ["general", "bulk"]       # containers, general, bulk, passengers, vehicles, fish, leisure, cruise
-berths = 1                          # berths along the front edge, 1 to 64 (a crane has none)
+kind = "quay"                       # quay, ferry-terminal, linkspan, marina, crane, jetty, tank-farm
+handles = ["general", "bulk"]       # containers, general, bulk, passengers, vehicles, fish, leisure, cruise, liquid, gas
+berths = 1                          # berths along the front edge, 1 to 64 (a crane or tank farm has none)
 berth_length_m = 50.0               # a berth's length; alone (or stern-to), the longest ship it takes
 min_depth_m = 4.0                   # the shallowest water at low tide it works in: less refuses the placing
 max_draught_m = 11.0                # the deepest draught it is built for
 keel_clearance_m = 1.0              # water kept under the keel
 berth_offset_m = 3.0                # where the water is sounded: metres out from the front edge (negative: inside, a pontoon's walkway)
 tonnes_per_hour = 100.0             # also teu_per_hour, passengers_per_hour, vehicles_per_hour
+storage_tonnes = 0.0                # jetties and tank farms (#428): what the tanks hold
+exclusion_m = 0.0                   # jetties and tank farms: the safety distance kept clear of homes
+upkeep_cents_per_year = 4000000     # the city's yearly upkeep besides the staff (issue #570; each kind has a default)
 ```
 
 Quays join end to end into one quay; a linkspan's and a marina's ships lie
 stern-to, the rest alongside; a crane stands on a quay and adds what it
-handles. How the game places and uses them is in [TRANSIT.md](TRANSIT.md)
+handles. A jetty (#428) is a tanker berth in deep water; a tank farm stands
+wholly on dry land and adds its storage to the nearest jetty within 2 km
+handling what it holds (`PortSiting.JettyFor`).
+
+### Helipads
+
+Any building may carry a helipad (issue #425), an office tower's roof for
+passenger helicopter shuttles:
+
+```toml
+[helipad]
+height_m = 120.0        # the pad above the ground (the roof); 0 at ground level
+size_m = 20.0           # across, 10 to 60
+approach_heading = 0.0  # the way helicopters come in and leave, degrees from the model's +Z
+passengers = true       # false: emergency services only
+```
+
+Its approach and departure surface rises one in eight from the pad's edge
+for 1 km, widening to 100 m either side; buildings that pierce it are
+obstructions (`HelipadSpec.Obstructions`). core.europe-airports has a ground-level
+`heliport` (a prop) for passenger shuttles; its pads, and any building's
+passenger helipad, are where `heli line` may fly (see TRANSIT.md "Passenger helicopters").
+
+A structure placed by hand (a landmark bridge, a viaduct, an aqueduct) may
+say what of it is solid and where its deck is (issue #571,
+`ClearanceSpec`), so things are built under it and new bridges pass over
+it. Without the table its whole footprint is in the way, as before.
+Coordinates are the model's axes (as `[lights]`: glTF's, the game mirrors
+x), heights above the asset's base (the ground, or the sea with
+`[structure] datum = "sea"`):
+
+```toml
+[clearance]
+# boxes [x, z, half_x, half_z, top_m]: towers, piers, anchorages; nothing stands in them
+solids = [[0.0, -39.65, 21.0, 10.15, 68.3], [0.0, 39.65, 21.0, 10.15, 68.3]]
+# the deck's underside along the model's z axis, [z, underside_m], z in order
+deck = [[-122.0, 11.9], [122.0, 11.9]]
+deck_half_width_m = 9.0   # each side of deck_x
+deck_x = 0.0
+deck_depth_m = 37.9       # underside to the top of what stands on the deck
+```
+
+The overhead check (`OverheadStructures`, docs/ROADS.md "Under bridges")
+reads the solids as supports and the deck, cut into 8 m pieces, as decks:
+services, utility works, transport facilities, placed assets and growing
+buildings fit under it with `building_clearance`. A new elevated road keeps
+clear of the solids and, where it passes over the deck, over its top plus
+`building_clearance`. At most 256 solids and 512 deck points, numbers within
+100 km; a wrong key or value refuses the asset.
+
+### Self-driving vehicles
+
+A road vehicle whose `[vehicle]` has `crew = 0` drives itself (issue #423):
+as a line vehicle it costs a share of a remote supervisor an hour, not a
+driver, and is offered only where the `autonomous_vehicles` policy (or the
+ruleset) does not ban self-driving vehicles. core.europe-vehicles has the
+`autonomous-shuttle` and the `robotaxi`. How the game places and uses them is in [TRANSIT.md](TRANSIT.md)
 "Ports and piers". A wrong key or value refuses the asset with the reason.
 
 ### Landmarks, real-world location and broadcasting
@@ -492,6 +555,73 @@ stands on the map's sea level instead of on the ground under its origin
 (`StructureSpec.BaseHeight`): a bridge's origin is over a river bed and a
 viaduct's over a slope, and two assets that meet, such as the 25 de Abril
 bridge and its north viaduct, must stand at one level.
+
+**Roles** (#418). A landmark often does several jobs at once, and each is
+its own section, any combination of them, on any asset type: `[structure]`
+for the networks it carries (a bridge's road and railway), `[broadcast]`
+for the telecom network (a transmitter), and `[attraction]` for tourism
+(`AssetAttraction` in `Core/Assets/AssetRoles.cs`):
+
+```toml
+[attraction]
+kind = "landmark"        # landmark, museum, park, beach, venue, other
+points = "auto"          # how much it draws, 1 to 1000; "auto": a landmark's size-based points
+capacity = 3000          # visitors a day
+open = 9.5               # hours of the day, decimals for minutes; optional with close and days
+close = 18
+days = "daily"           # "weekdays", "mon-sat", "tue-sun", "fri,sat"...
+ticket = 16              # euros; left out: free
+stay = 90                # minutes
+outdoor = false          # bad weather keeps some visitors away
+
+[attraction]             # or: not open to visitors (a tower closed to the public)
+none = true
+```
+
+Without the section a landmark keeps the guess from its size (docs/ECONOMY.md,
+"Tourists and attractions") and any other asset is no attraction, so
+existing packages do not change. More keys: `owner = "municipal"`
+(the default; its tickets come in on the city's budget), `"state"` or
+`"private"` (their tickets are not the city's), and `storm_closes = true`
+(closed on a day of storms, #348, as an observation deck is; the asset's
+other roles go on).
+
+A fourth role, `[commerce]`, puts business units inside an asset:
+
+```toml
+[commerce]
+kinds = ["restaurant", "shop"]   # restaurant, cafe, bar, shop: one unit each (at most 32)
+floor_area_m2 = [400, 150]       # each unit's floor, whole square metres
+owner = "private"                # who lets them: "municipal" (the rents are the city's), "state" or "private" (the default)
+```
+
+A placed asset gets its units the first tick it stands
+(`AssetCommerceSystem`; site ids from the buildings' registry, given in
+placed-asset id order so every machine agrees), saved in the
+`assets.commerce` section. The economy lets them to firms like a mall's
+shop units (`FirmSites` offers them with the buildings' premises:
+commercial, no pollution), so their customers are the tourists and
+residents nearby; a municipal asset's rents come in on the budget line
+`assets:rents`. The kind is what the unit is built for; which commercial
+firm takes it is the economy's choice, as for any shop premises.
+
+The roles are simulated each on its own and meet where they should: the
+transmitter covers its area whether visitors come or not; works that
+close a road across a structure asset close its visits too (whole-closure
+road works on its footprint; phased works leave it open); a storm closes
+an attraction with `storm_closes`. A click on a placed asset with roles
+opens its inspector (`UI/Inspect/PlacedAssetInspector.cs`) with a section
+per role: the networks it carries and their speeds, the transmitter's
+services and ranges, the visitors' terms, who runs it, its visitors and
+tickets so far, and each business unit with the firm in it. The asset
+editor's *Roles* fields set the attraction (unsaid, open on these terms,
+or not open) and the business units ("restaurant 400, shop 150").
+
+Tower Bridge (`core.landmarks-uk`) declares the Tower Bridge Exhibition (a
+16 euro ticket, 09:30 to 18:00 every day) and its shop (municipal: the City
+of London's Bridge House Estates). The Portuguese landmarks (the Monsanto
+and Monte da Virgem towers, Ponte 25 de Abril) are not given roles yet:
+their package has its own owner.
 
 **Unique.** A real building exists once. `PlaceAssetsCommand` refuses a
 unique asset that already stands on the map (`Placed = -3`) and places only
@@ -701,7 +831,17 @@ and the UI do not list overrides yet.
 or key, position, yaw)` draws any asset's model for the frame and returns
 false until it has loaded; `AssetModels.YawOf(forward)` turns a ground
 direction into the yaw that faces the model's front along it;
-`AssetCatalog.Current.Find(fullId)` gives its definition.
+`AssetCatalog.Current.Find(fullId)` gives its definition. A view with many
+instances that stand still (grown buildings, masts, signals) keeps them in a
+`ModelSet` instead (#555): `Add` them when they change, `Draw(pose)` each
+frame; the set works out its still parts' matrices once, in batches of one
+map chunk (`AssetModels.ChunkSize`, 256 m), rebuilt by itself when a model
+loads, and poses only moving parts and living effects each frame (an
+instance's tag picks its own pose, a building's shutters by its firm's
+hours). Assets with seasonal looks are drawn whole each frame. Everything
+drawn, queued or cached, is batched by chunk and a batch out of every
+camera's view, widened by three times its height (at most 600 m) for the
+shadows it casts, is skipped; Unity culls the rest by their tight bounds.
 
 ## Checks
 
@@ -790,8 +930,14 @@ python3 Tools/assets/europe_starter.py --list   # also prints each size and tria
 `Tools/assets/lowpoly.py` holds the building blocks (boxes, roofs, cylinders,
 beams, rows of windows) and a dependency-free `.glb` writer; Python 3.8 or
 later is all it needs. Sizes in each `asset.toml` are measured from the
-generated model, and the output is the same byte for byte on every run.
-`EuropeStarterPackTests` (plain .NET and Unity) reads the package with
+generated model, and the output is the same byte for byte on every run and
+on every machine: the writer rounds every stored position (4 decimals) and
+normal (6), and never writes -0.0, so the last-bit differences of `math.cos`
+between C runtimes don't reach the file; `.meta` files keep the GUID they
+already have; text is written with LF, which `.gitattributes` pins
+(issue #440). `python3 Tools/assets/check_generated.py` runs every generator in a
+temporary copy and lists any package file that comes out different, without
+touching the repository; CI runs it on Linux. `EuropeStarterPackTests` (plain .NET and Unity) reads the package with
 `AssetDefinition.ReadAll`, runs `AssetChecks` on every asset and fails on any
 error or warning, checks sizes against real ones, and packs it into an
 `.osmod` that must read back. Every building has at least one basement level
@@ -806,9 +952,10 @@ template, so they are translated like the rest of the game.
 
 `core.europe-vehicles` holds 52 generic European vehicles, none copying a
 real make: hatchback, saloon, estate, taxi, police car, panel van, rigid and
-articulated lorries, city, articulated and trolley buses, a battery-electric
+articulated lorries, city, articulated and trolley buses, an 18 m
+articulated trolleybus (#429), a battery-electric
 midibus (8.5 m) and minibus (7 m) for low-demand lines and outlying
-neighbourhoods, coach, fire engine, ambulance, refuse lorry, a long estate
+neighbourhoods, coach and a 14 m double-deck coach (80 seats, #431), fire engine, ambulance, refuse lorry, a long estate
 hearse with a raised rear compartment, a three-axle tank lorry for liquids
 (`cargo_kind = "liquid"`), bicycle and motorcycle; the long modern tram and three single-car heritage-style trams
 (a two-axle heritage tram, a compact metre-gauge hill tram for steep, tight
@@ -855,7 +1002,7 @@ liveries. Ids start with the country's code (`pt-`, `es-`, `fr-`, `it-`,
 
 | Pack | Trains | Metro, trams, buses |
 | --- | --- | --- |
-| `core.vehicles-portugal` | Iberian-gauge 25 kV suburban unit, a 1.5 kV DC riverside unit, diesel railcar, tilting intercity unit, locomotive and coaches; a standard-gauge high-speed train available from 2031 | Lisbon-style metro (third rail), Porto-style light metro, articulated tram |
+| `core.vehicles-portugal` | Iberian-gauge 25 kV suburban unit, a 1.5 kV DC riverside unit, diesel railcar, tilting intercity unit, locomotive and coaches; a standard-gauge high-speed train available from 2031 | Lisbon-style metro (third rail), Porto-style light metro, articulated tram; Lisbon's 900 mm two-axle and articulated trams (#568) |
 | `core.vehicles-spain` | Iberian-gauge 3 kV commuter unit and diesel unit, metre-gauge units of the north (1977-2008 and current), standard-gauge high-speed train, a variable-gauge high-speed train (1435 and 1668 mm, 25 kV and 3 kV) | Metro (overhead), tram |
 | `core.vehicles-france` | Double-deck suburban unit and regional bi-mode unit (25 kV and 1.5 kV DC), double-deck high-speed trainset with power cars, dual-voltage locomotive and coaches | Rubber-tyred and steel-wheeled metros, 43 m tram, city bus and battery articulated bus |
 | `core.vehicles-italy` | 3 kV double-deck and single-deck regional units, high-speed train (25 kV and 3 kV), locomotive and coaches | Metro (overhead), 600 V tram |
@@ -887,10 +1034,13 @@ python3 Tools/assets/country_vehicles.py [--country portugal] [--list]
 warnings), checks each country's kinds, gauges, power systems and loading
 gauges, and builds the line types from all ten packs to check that lines
 run them as whole trains and that the route rules let them through where
-they should. Not yet: Japan's narrow-gauge stock (1067 mm) waits for a
-1067 mm track preset in the rail rules, Lisbon's 900 mm trams are left out
-for the same reason, there are no wagons or freight locomotives by country,
-and the route rules check only whether a line is wired, not its voltage.
+they should. Narrow gauges (#568): the rail rules offer cape-gauge
+(1067 mm, `RailRules.CapeGaugeMm`, "cape" in a ruleset's `gauges`) track for
+light rail, commuter and main lines, which Japan's narrow-gauge units run
+on, and 900 mm (`LisbonGaugeMm`) for light rail only, which Lisbon's trams
+run on; a street's tram track takes 900 mm with `road gauge 900`. Not yet:
+there are no wagons or freight locomotives by country, and the route rules
+check only whether a line is wired, not its voltage.
 
 ## The base game's city assets
 
@@ -956,7 +1106,7 @@ real sizes are spot-checked, and each package packs and reads back.
 
 ## The base game's road signs
 
-`core.europe-signs` holds 36 vertical traffic signs after the 1968 Vienna
+`core.europe-signs` holds 43 vertical traffic signs after the 1968 Vienna
 Convention, as most of Europe uses them, each on its own galvanised post:
 warnings (red-bordered triangles: other danger, traffic signals, pedestrian
 crossing, roundabout, bend), priority (give way, stop, priority road and its
@@ -968,6 +1118,13 @@ crossing, one-way street, parking, no through road). Sizes are the usual
 ones for town streets: 600 mm discs, octagons, squares and diamonds, 900 mm
 triangles, the bottom edge 2.2 m above the pavement. Each faces +Z, towards
 the traffic it speaks to.
+
+Four more stand where the player's junction settings put them
+(`JunctionFurniturePresenter`, #563, #564): turning on red allowed (a green
+arrow on a small black plate, `turn-on-red`, and `turn-on-red-lh` pointing
+left where traffic keeps left), no turn on red (`no-turn-on-red`, a red light
+over a turning arrow struck through in a red ring) and the bus gate of a
+modal filter (`bus-gate`, a white bus on a blue disc).
 
 The faces are flat coloured plates stacked a few millimetres apart (border,
 fill, symbol), so they need no textures; digits and letters are drawn from
@@ -983,7 +1140,11 @@ sizes, the `.osmod` reads back).
 - **`core.europe-utilities`** (`Tools/assets/europe_utilities.py`): a model
   for every utility facility the game builds (`UtilityCatalog`), each
   filling its facility's square site, the asset id being the facility id
-  with dashes (`power.grid_hv` is `power-grid-hv`). `UtilityView` draws them
+  with dashes (`power.grid_hv` is `power-grid-hv`); three smaller facilities
+  are drawn as `core.europe-starter`'s models instead, named by their
+  `model` (#436): `power.substation_compact` (60/15 kV, 1 × 20 MVA) as
+  `substation`, `power.transformer_compact` (250 kVA) as
+  `compact-substation`, `water.pump_small` (50 L/s) as `pumping-station`. `UtilityView` draws them
   in place of the facility boxes; the utility map modes keep the coloured
   boxes, and a facility without a model stays a box. A drawn solar plant's
   service building is `power-solar-plant` (its panels and fence are drawn by
@@ -1018,7 +1179,9 @@ sizes, the `.osmod` reads back).
   brick terraces' ends, all homes, do not fit a town centre.
 - **`core.europe-transit`** (`Tools/assets/europe_transit.py`): tram stop,
   metro entrance, small rail station, rail platform and canopy (20 m
-  sections to repeat), bus interchange, taxi rank and bike-share dock. +Z
+  sections to repeat), bus interchange, taxi rank, bike-share dock and an
+  underground mall's glazed stair pavilion (`mall-entrance`, 5 x 8 m, open at
+  both ends, drawn by `MallPresenter` at each mall entrance, #572). +Z
   faces where the vehicles stop. The transit tools place stops from
   `TransportCatalog`, which does not list these yet; the props menu shows
   the `prop` ones. `Tools/assets/transit_lifts.py` adds the street lifts
@@ -1067,7 +1230,18 @@ sizes, the `.osmod` reads back).
   the arms are stretched or shortened along their length to reach the
   track (centre 0.75 to 1.5 times, side 0.6 to 1.6 times), and where they
   cannot reach, the span-wire poles and a span wire hold the tram wire.
-  Railways stand the cantilever mast beside each track.
+  A street with trolleybus wires one way only (one wire pair) hangs them
+  from bracket poles at the nearer kerb, the arm stretched 0.6 to 1.6
+  times to reach the pair (#436). Railways (#436): a single track has the
+  cantilever mast beside it; on the ground two tracks share a twin
+  cantilever mast between them (stretched 0.8 to 1.5 times its 4.5 m, else
+  the 2-track portal), three tracks the 2-track portal stretched over the
+  outer two and four or more the 4-track portal (0.6 to 2.2 times); on a
+  bridge each track keeps its mast on the parapet. Tension masts stand
+  beside each track where a wire section ends: at the line's ends and
+  junctions (nodes where other than two wired railway segments meet) and
+  every 1 400 m along the line (`OverheadWirePresenter.TensionLength`,
+  measured along the chain of segments).
 - **`core.europe-underground`** (`Tools/assets/europe_underground.py`):
   chambers and fittings (sewer manhole, storm inspection chamber, road
   gully, water valve chamber and cover, gas valve pit, fire hydrant pillar
@@ -1181,7 +1355,10 @@ other packs (checks without warnings, sizes, the `.osmod` reads back).
   a lifting gantry on two dolphins with the fenders the ship's stern lies
   against, and a 14 m shore apron with marshalling lanes, a ticket booth
   and a shelter; the car ferry lines draw it at their own piers), marina
-  pontoons, lighthouse and bollards (quay edge along X, water on +Z); two terminals,
+  pontoons, lighthouse and bollards (quay edge along X, water on +Z; every
+  asset with a `[port]` table, cranes and the ferry terminal included, is
+  offered in the props menu, where port facilities are placed, and the
+  harbour lighthouse is a landmark, placed from the landmarks menu, #436); two terminals,
   a hangar, a control tower, an airport fire station, a jet bridge, a
   windsock, an airship mooring mast (`airship-mast`: a lattice tower on a
   wheeled truck, its nose cup 12 m up facing +Z, inside a rail circle) and
@@ -1825,11 +2002,12 @@ achievement that allows asset packages.
 | `Core/Zoning/PackBuildings.cs` | Which models fit a plot, and the building they make |
 | `Simulation/Assets/PlacedAssets.cs` | Hand-placed props: component, add and remove, save section |
 | `Commands/AssetCommands.cs` | `PlaceAssetsCommand`, `RemovePlacedAssetsCommand`, `ClearPlacedAssetsCommand` |
-| `Presentation/Assets/AssetModels.cs` | Loading models from packages and drawing them, instanced |
+| `Presentation/Assets/AssetModels.cs` | Loading models from packages and drawing them, instanced, in batches of one 256 m map chunk each, skipping batches out of every camera's view (with room for their shadows); `ModelSet` keeps the still parts of instances that stand for many frames in cached batches and poses only the moving parts each frame (#555) |
+| `Tests/EditMode/CoreAssetUseTests.cs` | Every core asset is used (grown, chosen by its tables, named by code or content) or listed as props-menu-only or not placed yet (#436) |
 | `Presentation/Assets/PlacedAssetPresenter.cs` | Draws the placed props |
 | `Presentation/Tools/PropTool.cs`, `UI/Hud/PropsHud.cs` | The props tool, its menu and console commands |
 | `Tests/EditMode/AssetCatalogTests.cs`, `PackAssetsInGameTests.cs` | The catalog, fitting models to plots, placing and saving props |
-| `Core/Assets/GltfInfo.cs` | Size, triangles, files and extensions of a `.glb`/`.gltf` without loading it |
+| `Core/Assets/GltfInfo.cs` | Size, triangles, files and extensions of a `.glb`/`.gltf` without loading it; throws only `FormatException`, and walks the nodes with an explicit stack and a budget of `MaxVisits` (200,000) nodes and parts, so repeated children or a 100,000-node chain neither hang nor overflow (`Tests/EditMode/ParserFuzzTests.cs`) |
 | `Core/Assets/JsonLite.cs` | The JSON reader `GltfInfo` uses |
 | `Core/Assets/AssetChecks.cs` | The checks above |
 | `Core/Assets/AssetAnimation.cs` | `[animation]` and `[animation-points]`: effects, driven parts, points, damage states; the drivers' values (`AnimationInputs`) |

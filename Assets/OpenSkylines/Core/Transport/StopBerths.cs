@@ -20,10 +20,18 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Whether the bays are off the carriageway: a bus there leaves the traffic lane free, and waits for a gap to pull out again.</summary>
         public readonly bool OffStreet;
 
-        public StopBerths(int bays, bool offStreet)
+        /// <summary>How people board there (a bus rapid transit station's level platform and ticket gates, #421).</summary>
+        public readonly Transit.StopBoarding Boarding;
+
+        public StopBerths(int bays, bool offStreet) : this(bays, offStreet, default)
+        {
+        }
+
+        public StopBerths(int bays, bool offStreet, Transit.StopBoarding boarding)
         {
             Bays = Math.Max(0, bays);
             OffStreet = offStreet;
+            Boarding = boarding;
         }
 
         /// <summary>No limit: any number of buses stand at once.</summary>
@@ -49,7 +57,7 @@ namespace OpenSkylines.Core.Transport
                 return Unlimited;
             }
 
-            return new StopBerths(Math.Max(1, type.StopBays), type.OffStreet);
+            return new StopBerths(Math.Max(1, type.StopBays), type.OffStreet, new Transit.StopBoarding(type.LevelBoarding, type.OffBoardFares));
         }
 
         /// <summary>The lowest-numbered bay not in <paramref name="taken"/>, or -1 when all <paramref name="bays"/> are.</summary>

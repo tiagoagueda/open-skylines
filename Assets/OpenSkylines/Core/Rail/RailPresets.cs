@@ -35,7 +35,8 @@ namespace OpenSkylines.Core.Rail
 
         /// <summary>The id of a kind's preset in the gauge the rules build that kind to.</summary>
         public static string DefaultId(RailKind kind, int tracks, Electrification e, RailRules rules) =>
-            IdOf(kind, tracks, e, rules.PowerOf(kind, e), rules.GaugeName(rules.Kind(kind).GaugeMm));
+            IdOf(kind, tracks, e, rules.PowerOf(kind, e), rules.GaugeName(rules.Kind(kind).GaugeMm),
+                kind == RailKind.Rack && rules.RackSystems.Count > 0 ? rules.RackSystems[0].Key : null);
 
         /// <summary>Preset ids, built-in first (by kind, tracks, electrification, gauge), then packages in load order.</summary>
         public static IReadOnlyList<string> Ids
@@ -157,8 +158,9 @@ namespace OpenSkylines.Core.Rail
         }
 
         /// <summary>A preset id; <paramref name="gauge"/> is a gauge name, or "dual-iberian-standard" (see <see cref="GaugeWord"/>).</summary>
-        public static string IdOf(RailKind kind, int tracks, Electrification e, PowerSystem power, string gauge) =>
-            Prefix + kind.IdPart() + "-" + TracksWord(tracks) + "-" + e.IdPart() + (e == Electrification.None ? string.Empty : "-" + power.IdPart) + "-" + gauge;
+        public static string IdOf(RailKind kind, int tracks, Electrification e, PowerSystem power, string gauge, string rack = null) =>
+            Prefix + kind.IdPart() + "-" + TracksWord(tracks) + "-" + e.IdPart() + (e == Electrification.None ? string.Empty : "-" + power.IdPart) + "-" + gauge +
+            (string.IsNullOrEmpty(rack) ? string.Empty : "-" + rack);
 
         /// <summary>The gauge part of an id: "iberian", or "dual-iberian-standard" for dual gauge.</summary>
         public static string GaugeWord(int gaugeMm, int secondGaugeMm, RailRules rules) =>
@@ -187,14 +189,15 @@ namespace OpenSkylines.Core.Rail
 
         /// <summary>Whether the rules allow this combination as a preset.</summary>
         public static bool Allowed(RailKind kind, Electrification e, RailRules rules) =>
-            e != Electrification.ThirdRail || rules.Kind(kind).DesignSpeed <= rules.ThirdRailMaxSpeed + 0.01f;
+            rules.Kind(kind).Offers(e) && (e != Electrification.ThirdRail || rules.Kind(kind).DesignSpeed <= rules.ThirdRailMaxSpeed + 0.01f);
 
         /// <summary>Every built-in preset for the rules given.</summary>
         public static IEnumerable<RailCrossSection> BuiltIn(RailRules rules)
         {
             foreach (RailKind kind in (RailKind[])Enum.GetValues(typeof(RailKind)))
             {
-                for (int tracks = 1; tracks <= 4; tracks++)
+                int maxTracks = Math.Max(1, Math.Min(4, rules.Kind(kind).MaxTracks));
+                for (int tracks = 1; tracks <= maxTracks; tracks++)
                 {
                     foreach (Electrification e in (Electrification[])Enum.GetValues(typeof(Electrification)))
                     {
@@ -207,6 +210,17 @@ namespace OpenSkylines.Core.Rail
                         {
                             foreach ((int gauge, int second) in GaugeOptions(kind, rules))
                             {
+                                if (kind == RailKind.Rack && rules.RackSystems.Count > 0)
+                                {
+                                    // One preset per rack system (#427): Abt, Strub, Riggenbach, Locher.
+                                    foreach (RackSystemRules rack in rules.RackSystems)
+                                    {
+                                        yield return Compose(kind, tracks, e, rules, gauge, second, power, rack);
+                                    }
+
+                                    continue;
+                                }
+
                                 yield return Compose(kind, tracks, e, rules, gauge, second, power);
                             }
                         }
@@ -219,6 +233,7 @@ namespace OpenSkylines.Core.Rail
         {
             Translations.Mark("Light rail"), Translations.Mark("Metro"), Translations.Mark("Commuter rail"),
             Translations.Mark("Main line"), Translations.Mark("High-speed line"),
+            Translations.Mark("Rack railway"), Translations.Mark("Maglev guideway"), Translations.Mark("Vacuum tube"),
         };
 
         static readonly string[] s_TrackNames =
@@ -243,8 +258,14 @@ namespace OpenSkylines.Core.Rail
         /// interspace for masts between the pairs when wired. Overhead wire
         /// widens the cess for masts.
         /// </summary>
-        public static RailCrossSection Compose(RailKind kind, int tracks, Electrification e, RailRules rules, int gaugeMm = 0, int secondGaugeMm = 0, PowerSystem power = default)
+        public static RailCrossSection Compose(RailKind kind, int tracks, Electrification e, RailRules rules, int gaugeMm = 0, int secondGaugeMm = 0, PowerSystem power = default,
+            RackSystemRules rack = null)
         {
+            if (kind == RailKind.Rack && rack == null && rules.RackSystems.Count > 0)
+            {
+                rack = rules.RackSystems[0];
+            }
+
             if (e == Electrification.None)
             {
                 power = default;
@@ -309,9 +330,17 @@ namespace OpenSkylines.Core.Rail
                 speed = Math.Min(speed, rules.NarrowGaugeMaxSpeed);
             }
 
+            if (rack != null)
+            {
+                speed = Math.Min(speed, rack.RackSpeed);   // trains climb slowly on the rack (#427)
+            }
+
             float clearance = e == Electrification.Overhead ? k.OverheadClearance : k.Clearance;
             (string kindName, _, _) = NameParts(kind, tracks, e);
-            return new RailCrossSection(IdOf(kind, tracks, e, power, GaugeWord(gauge, secondGaugeMm, rules)), kindName, kind, e, power, speed, clearance, strips);
+            return new RailCrossSection(IdOf(kind, tracks, e, power, GaugeWord(gauge, secondGaugeMm, rules), rack?.Key), rack?.Name ?? kindName, kind, e, power, speed, clearance, strips)
+            {
+                RackSystem = rack?.Key,
+            };
         }
     }
 }

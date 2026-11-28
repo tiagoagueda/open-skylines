@@ -11,6 +11,9 @@ namespace OpenSkylines.Core.Saving
     /// saved as it reads (title, body) with its time, area, importance, place
     /// and advisor. Output only: nothing in the simulation reads it back.
     /// A save made before this section opens with an empty timeline.
+    /// Version 2 (issue #513) adds each entry's language-free message: its
+    /// English id and values (<see cref="Notification.MessageId"/>); a
+    /// version 1 entry has none.
     /// </summary>
     [SaveSection]
     public sealed class NotificationSaveSection : SaveSection
@@ -19,7 +22,7 @@ namespace OpenSkylines.Core.Saving
         public const int Kept = 200;
 
         public override string Id => "core.notifications";
-        public override int Version => 1;
+        public override int Version => 2;
         public override int Order => 900;
 
         public override void Write(SaveWriter w)
@@ -42,7 +45,57 @@ namespace OpenSkylines.Core.Saving
                 o.Write(n.Location.y);
                 o.Write(n.Location.z);
                 o.Write(n.Source);
+                o.Write(n.MessageId);
+                WriteArgs(o, n.MessageArgs);
             }
+        }
+
+        static void WriteArgs(BinaryWriter o, object[] args)
+        {
+            int count = math.min(args.Length, NotificationMessage.MaxArgs);
+            o.Write((byte)count);
+            for (int k = 0; k < count; k++)
+            {
+                switch (args[k])
+                {
+                    case bool b:
+                        o.Write((byte)2);
+                        o.Write(b);
+                        break;
+                    case double d:
+                        o.Write((byte)1);
+                        o.Write(d);
+                        break;
+                    default:
+                        o.Write((byte)0);
+                        o.Write(args[k] as string ?? string.Empty);
+                        break;
+                }
+            }
+        }
+
+        static object[] ReadArgs(BinaryReader i)
+        {
+            int count = i.ReadByte();
+            if (count > NotificationMessage.MaxArgs)
+            {
+                throw new InvalidDataException($"A timeline entry has {count} message values (at most {NotificationMessage.MaxArgs}).");
+            }
+
+            var args = new object[count];
+            for (int k = 0; k < count; k++)
+            {
+                byte kind = i.ReadByte();
+                switch (kind)
+                {
+                    case 0: args[k] = i.ReadString(); break;
+                    case 1: args[k] = i.ReadDouble(); break;
+                    case 2: args[k] = i.ReadBoolean(); break;
+                    default: throw new InvalidDataException($"A timeline entry has a message value of unknown kind {kind}.");
+                }
+            }
+
+            return args;
         }
 
         public override void Read(SaveReader r)
@@ -66,7 +119,9 @@ namespace OpenSkylines.Core.Saving
                 string body = i.ReadString();
                 var location = new float3(i.ReadSingle(), i.ReadSingle(), i.ReadSingle());
                 string source = i.ReadString();
-                items.Add(new Notification(id, calendarMs, area, importance, title, body, location, source));
+                string messageId = r.Version >= 2 ? i.ReadString() : null;
+                object[] messageArgs = r.Version >= 2 ? ReadArgs(i) : null;
+                items.Add(new Notification(id, calendarMs, area, importance, title, body, location, source, messageId, messageArgs));
             }
 
             NotificationFeed.Restore(items, nextId);

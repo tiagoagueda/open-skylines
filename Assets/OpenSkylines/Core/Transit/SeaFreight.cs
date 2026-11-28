@@ -352,6 +352,14 @@ namespace OpenSkylines.Core.Transit
 
         public SeaFreightStats Stats { get; } = new SeaFreightStats();
 
+        /// <summary>
+        /// Called as a ship comes alongside, with its service and the
+        /// kilograms it lifts off and on there, or null: the port's harbour
+        /// dues are booked then (issue #570, <c>PortBudget.CargoCallDues</c>).
+        /// Not saved: whoever sets it does so before each advance.
+        /// </summary>
+        public Action<SeaService, long, long> Called;
+
         public IReadOnlyList<SeaService> Services => m_Services;
 
         /// <summary>Every ship, by line then index.</summary>
@@ -543,6 +551,7 @@ namespace OpenSkylines.Core.Transit
             Stats.PortCalls++;
             Stats.KgOff += off;
             Stats.KgOn += on;
+            Called?.Invoke(s, off, on);
             Set(i, ShipPhase.Berthed, t, t + Ticks(SeaFreight.BerthSeconds(off, on, s.Port)));
         }
 

@@ -47,6 +47,8 @@ namespace OpenSkylines.Tests
         [TestCase("https://example.org/someone/props.git")]
         [TestCase("https://codeberg.org/someone/props")]
         [TestCase("ssh://git@example.org/someone/props.git")]
+        [TestCase("ssh://example.org:2222/someone/props.git")]
+        [TestCase("ssh://first.last_1@example.org/someone/props.git")]
         [TestCase("git@example.org:someone/props.git")]
         public void AcceptsHttpsAndSshAddresses(string url)
         {
@@ -66,6 +68,12 @@ namespace OpenSkylines.Tests
         [TestCase("https://example.org/a b")]
         [TestCase("https://example.org/a;rm")]
         [TestCase("git://example.org/props.git")]
+        [TestCase("ssh://-oProxyCommand=calc@example.org/someone/props.git")] // #520: the user name is an ssh argument
+        [TestCase("ssh://-oProxyCommand@example.org/someone/props.git")]
+        [TestCase("ssh://user=x@example.org/someone/props.git")]
+        [TestCase("ssh://%2DoProxyCommand@example.org/someone/props.git")] // git decodes it back into "-o..."
+        [TestCase("ssh://git:secret@example.org/someone/props.git")]
+        [TestCase("ssh://%2Dhost/someone/props.git")]
         public void RefusesEverythingElse(string url)
         {
             Assert.That(GitAddress.IsValidUrl(url, out string error), Is.False);
@@ -383,6 +391,136 @@ namespace OpenSkylines.Tests
         /// commit a set of files. A clone is a folder with those files and a
         /// ".git" folder recording the origin, branch and commit.
         /// </summary>
+        /// <summary>A git whose clone leaves a file open in the staging folder, as a helper still running would.</summary>
+        sealed class HoldingGit : IGitRunner
+        {
+            readonly FakeGit m_Inner;
+            public readonly List<FileStream> Held = new List<FileStream>();
+            public bool BusyDuringClone;
+            public bool Fail;
+
+            public HoldingGit(FakeGit inner) => m_Inner = inner;
+
+            public bool IsAvailable(out string detail) => m_Inner.IsAvailable(out detail);
+
+            public GitResult Clone(string url, string reference, string destination, GitAuth auth)
+            {
+                BusyDuringClone = GitInstaller.AnyJobRunning;
+                if (!Fail) return m_Inner.Clone(url, reference, destination, auth);
+                Directory.CreateDirectory(destination);
+                Held.Add(new FileStream(Path.Combine(destination, "held.tmp"), FileMode.Create, FileAccess.ReadWrite, FileShare.None));
+                return GitResult.Failure("helper hung");
+            }
+
+            public GitResult Pull(string folder, string reference, GitAuth auth) => m_Inner.Pull(folder, reference, auth);
+            public GitResult Head(string folder) => m_Inner.Head(folder);
+            public GitResult ResetHard(string folder, string commit) => m_Inner.ResetHard(folder, commit);
+        }
+
+        [Test]
+        public void AStagingFolderThatCannotBeDeletedIsNotFatal()
+        {
+            // #518: after a time-out a helper may still hold files in the staging folder; deleting it
+            // threw from a finally block and the install crashed instead of saying what went wrong.
+            var git = new HoldingGit(m_Git) { Fail = true };
+            var installer = new GitInstaller(m_Mods, git);
+            try
+            {
+                Assert.That(GitInstaller.AnyJobRunning, Is.False);
+                GitInstallResult failed = null;
+                Assert.DoesNotThrow(() => failed = installer.Install(Url, ""));
+                Assert.That(failed.Success, Is.False);
+                Assert.That(failed.Error, Does.Contain("helper hung"));
+                Assert.That(git.BusyDuringClone, Is.True, "a game does not start while git runs (#517)");
+                Assert.That(GitInstaller.AnyJobRunning, Is.False);
+
+                // The next install works around what is still there.
+                git.Fail = false;
+                m_Git.Push(Url, "", Manifest("1.0.0"));
+                GitInstallResult ok = null;
+                Assert.DoesNotThrow(() => ok = installer.Install(Url, ""));
+                Assert.That(ok.Success, Is.True, ok.Error);
+                Assert.That(Directory.Exists(Path.Combine(m_Mods, ok.Source.Folder)), Is.True);
+            }
+            finally
+            {
+                git.Held.ForEach(s => s.Dispose());
+            }
+        }
+
+        static System.Diagnostics.ProcessStartInfo Hanging(int seconds)
+        {
+            // A shell that starts a child which keeps the output pipe open: what secret-tool waiting for a
+            // keyring unlock, or git's https helper, looks like to the game.
+            bool windows = Environment.OSVersion.Platform == PlatformID.Win32NT;
+            var info = new System.Diagnostics.ProcessStartInfo(
+                windows ? "cmd.exe" : "/bin/sh",
+                windows ? $"/c ping -n {seconds} 127.0.0.1" : $"-c \"sleep {seconds}; true\"")
+            {
+                UseShellExecute = false,
+                RedirectStandardInput = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                CreateNoWindow = true,
+            };
+            return info;
+        }
+
+        [Test]
+        public void AHelperThatHangsIsStoppedWithEverythingItStarted()
+        {
+            // #518: secret-tool's output was read to the end before the time limit was checked (a locked
+            // keyring hung the game), and a git time-out killed git only, leaving its helpers running.
+            var watch = System.Diagnostics.Stopwatch.StartNew();
+            ChildProcess.Outcome run = ChildProcess.Run(Hanging(120), TimeSpan.FromSeconds(1), "input nobody reads\n");
+            Assert.That(run.Started, Is.True);
+            Assert.That(run.TimedOut, Is.True);
+            Assert.That(watch.Elapsed.TotalSeconds, Is.LessThan(30), "the limit holds while it waits");
+
+            using (var shell = System.Diagnostics.Process.Start(Hanging(120)))
+            {
+                List<int> children = new List<int>();
+                for (int i = 0; i < 100 && children.Count == 0; i++)
+                {
+                    System.Threading.Thread.Sleep(50);
+                    children = ChildProcess.Descendants(shell.Id);
+                }
+
+                Assert.That(children, Is.Not.Empty, "the shell started its child");
+                ChildProcess.KillTree(shell);
+                Assert.That(shell.WaitForExit(10000), Is.True);
+                foreach (int pid in children)
+                {
+                    bool gone = false;
+                    for (int i = 0; i < 100 && !gone; i++)
+                    {
+                        try
+                        {
+                            using (var p = System.Diagnostics.Process.GetProcessById(pid)) gone = p.HasExited;
+                        }
+                        catch (ArgumentException)
+                        {
+                            gone = true;
+                        }
+
+                        if (!gone) System.Threading.Thread.Sleep(50);
+                    }
+
+                    Assert.That(gone, Is.True, $"child {pid} was stopped too");
+                }
+            }
+
+            ChildProcess.Outcome quick = ChildProcess.Run(new System.Diagnostics.ProcessStartInfo(
+                Environment.OSVersion.Platform == PlatformID.Win32NT ? "cmd.exe" : "/bin/sh",
+                Environment.OSVersion.Platform == PlatformID.Win32NT ? "/c echo hello" : "-c \"echo hello\"")
+            {
+                UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true,
+            }, TimeSpan.FromSeconds(30));
+            Assert.That(quick.TimedOut, Is.False);
+            Assert.That(quick.ExitCode, Is.EqualTo(0));
+            Assert.That(quick.Output.Trim(), Is.EqualTo("hello"));
+        }
+
         sealed class FakeGit : IGitRunner
         {
             readonly Dictionary<string, List<(string Hash, Dictionary<string, string> Files)>> m_Branches =

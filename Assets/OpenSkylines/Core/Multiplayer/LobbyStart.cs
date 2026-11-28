@@ -30,6 +30,9 @@ namespace OpenSkylines.Core.Multiplayer
         /// <summary>The co-op roles in the governed municipality (not the head), by player.</summary>
         public IReadOnlyList<LobbySeat> Roles { get; internal set; } = Array.Empty<LobbySeat>();
 
+        /// <summary>The seats in neighbours (issue #442): heads and roles, by municipality then player. Each such neighbour gets a government of its own.</summary>
+        public IReadOnlyList<LobbySeat> NeighbourSeats { get; internal set; } = Array.Empty<LobbySeat>();
+
         /// <summary>Neighbours the lobby lists that become fully simulated (an AI mayor or players run them), by number.</summary>
         public IReadOnlyList<byte> GovernedNeighbours { get; internal set; } = Array.Empty<byte>();
 
@@ -102,6 +105,8 @@ namespace OpenSkylines.Core.Multiplayer
                 Kind = lobby.Kind,
                 Head = head >= 0 ? head : GovernanceActors.Ai,
                 Roles = roles,
+                NeighbourSeats = lobby.Seats.Where(x => x.Municipality != LobbyState.GovernedMunicipality)
+                    .OrderBy(x => x.Municipality).ThenBy(x => x.Player).Select(x => x.Copy()).ToList(),
                 Vacancies = home.Count > 1 || roles.Count > 0 ? VacancyPolicy.Ai : VacancyPolicy.AppointerActs,
                 GovernedNeighbours = lobby.Municipalities
                     .Where(m => !m.IsGovernedOne && lobby.RunnerOf(m.Number) != MunicipalityRunner.Static)
@@ -145,7 +150,15 @@ namespace OpenSkylines.Core.Multiplayer
                 state.SetElected(d.HeadOffice, plan.Head);
             }
 
-            foreach (LobbySeat s in plan.Roles)
+            SeatRoles(state, plan.Roles, skipped);
+            return skipped;
+        }
+
+        // Each co-op role by player; the seats the hierarchy does not allow go to `skipped` as "player:office".
+        static void SeatRoles(GovernanceState state, IEnumerable<LobbySeat> roles, List<string> skipped)
+        {
+            GovernanceDefinition d = state.Definition;
+            foreach (LobbySeat s in roles)
             {
                 OfficeDefinition o = d.Office(s.Office);
                 bool full = o != null && state.HoldersIn(o.Id, o.Territorial ? s.Territory : (byte)0).Count >= o.MaxHolders;
@@ -157,6 +170,53 @@ namespace OpenSkylines.Core.Multiplayer
                 }
 
                 state.TakeOffice(s.Player, o.Id, o.Territorial ? s.Territory : (byte)0);
+            }
+        }
+
+        /// <summary>
+        /// Gives each neighbour the lobby seated players in a government of its
+        /// own (issue #442, <see cref="GovernanceSession.StartNeighbour"/>)
+        /// under <paramref name="definition"/>, seats its head (a player, or the
+        /// AI) and roles as <see cref="ApplyToGovernance"/> does for the
+        /// governed municipality (the AI runs offices nobody holds when it is
+        /// shared), and makes its players belong to it
+        /// (<see cref="GovernanceSession.SeatIn"/>). With
+        /// <paramref name="mapNeighbours"/>, a neighbour the map does not have
+        /// is skipped, its seats returned as "player:@number"; seats the
+        /// hierarchy refuses come back as "player:office". The same on every
+        /// machine; call after the governed municipality's government started.
+        /// </summary>
+        public static List<string> ApplyToNeighbourGovernments(GovernanceDefinition definition, LobbyStartPlan plan, IEnumerable<byte> mapNeighbours = null)
+        {
+            if (definition == null) throw new ArgumentNullException(nameof(definition));
+            if (plan == null) throw new ArgumentNullException(nameof(plan));
+            var skipped = new List<string>();
+            HashSet<byte> onMap = mapNeighbours == null ? null : new HashSet<byte>(mapNeighbours);
+            foreach (IGrouping<byte, LobbySeat> seats in plan.NeighbourSeats.GroupBy(x => x.Municipality).OrderBy(g => g.Key))
+            {
+                byte n = seats.Key;
+                if (!GovernanceSession.IsNeighbour(n) || (onMap != null && !onMap.Contains(n)))
+                {
+                    skipped.AddRange(seats.Select(x => x.Player + ":@" + n));
+                    continue;
+                }
+
+                List<LobbySeat> roles = seats.Where(x => !x.IsHead).OrderBy(x => x.Player).ToList();
+                int head = seats.Where(x => x.IsHead).Select(x => x.Player).DefaultIfEmpty(GovernanceActors.Ai).First();
+                VacancyPolicy vacancies = seats.Count() > 1 || roles.Count > 0 ? VacancyPolicy.Ai : VacancyPolicy.AppointerActs;
+                GovernanceState state = GovernanceSession.StartNeighbour(n, definition, vacancies);
+                state.Vacancies = vacancies;
+                if (definition.HeadOffice != null && definition.Office(definition.HeadOffice) != null)
+                {
+                    state.SetElected(definition.HeadOffice, head);
+                }
+
+                GovernanceSession.SetElectionPlayer(n, head);   // its own elections are about its head
+                SeatRoles(state, roles, skipped);
+                foreach (LobbySeat s in seats.OrderBy(x => x.Player))
+                {
+                    GovernanceSession.SeatIn(s.Player, n);
+                }
             }
 
             return skipped;
@@ -203,9 +263,17 @@ namespace OpenSkylines.Core.Multiplayer
             {
                 Disarm();
                 ApplyToGovernance(state, plan);
+                ApplyToNeighbourGovernments(state.Definition, plan, MapNeighbours?.Invoke());
             };
             GovernanceSession.Started += s_Armed;
         }
+
+        /// <summary>
+        /// The loaded map's neighbours by number, or null (no map loaded: nothing
+        /// to check seats against). Set by the government system, which can
+        /// reach the map; null in pure tests.
+        /// </summary>
+        public static Func<IEnumerable<byte>> MapNeighbours;
 
         /// <summary>Forgets a plan armed and not yet applied.</summary>
         public static void Disarm()

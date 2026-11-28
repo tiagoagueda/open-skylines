@@ -33,7 +33,9 @@ return {
     -- France Locale and the banks; short-term cash lines (lignes de
     -- trésorerie) cost little more than the market rate.
     bank = { base_interest = 0.035, risk_premium = 0.02, max_years = 30, overdraft_interest = 0.05 },
-    minimum_wage_month = 1823,   -- SMIC brut, 35 hours, 1 January 2026
+    -- SMIC brut, 35 hours: 1 867.02 € since 1 June 2026 (2.41 % up from
+    -- 1 823.03 € on 1 January; info.gouv.fr, checked 28 November 2026, issue #588).
+    minimum_wage_month = 1867,
     starting_cash = 3000000,
     -- No ruleset tax has the base "income_tax_collected": communes get no share of the income tax.
     state_income_tax = 0,

@@ -541,14 +541,14 @@ namespace OpenSkylines.Presentation.Utilities
 
         void Send(ISimCommand command)
         {
-            CommandQueue.Enqueue(command);
+            SentCommands.Send(command); // in a session the copy that applies carries the result (issue #544)
             m_Pending = command;
         }
 
         /// <summary>Picks up what the last command said once the simulation applied it.</summary>
         void CollectResult()
         {
-            switch (m_Pending)
+            switch (SentCommands.Result(m_Pending))
             {
                 case BuildUtilityLineCommand line when line.Built != Entity.Null || line.Reason != null:
                     LastMessage = (line.Reason != null ? Translations.T(line.Reason) : null) ?? (line.CostCents > 0 ? DisplayUnits.Money(line.CostCents / 100.0) : null);

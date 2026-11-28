@@ -202,9 +202,9 @@ namespace OpenSkylines.UI
             else if (p.Ready) row.Add(Ui.Text("ready", "os-badge", "os-badge--compatible"));
             else if (p.Number != s.Coordinator) row.Add(Ui.Text("not ready", "os-badge", "os-badge--untested"));
 
-            List<(string office, string label)> roles = Roles(s);
+            List<(byte municipality, string office, string label)> roles = Roles(s);
             LobbySeat seat = s.SeatOf(p.Number);
-            int current = seat == null ? 0 : roles.FindIndex(r => seat.Municipality == LobbyState.GovernedMunicipality && r.office == seat.Office);
+            int current = seat == null ? 0 : roles.FindIndex(r => r.office != null && seat.Municipality == r.municipality && r.office == seat.Office);
             if (c.IsCoordinator)
             {
                 var choices = roles.Select(r => r.label).ToList();
@@ -217,7 +217,7 @@ namespace OpenSkylines.UI
                     string office = roles[index].office;
                     Report(office == null
                         ? c.Request(LobbyChange.Unseat(c.LocalPlayer, p.Number))
-                        : c.Request(LobbyChange.Seat(c.LocalPlayer, p.Number, LobbyState.GovernedMunicipality, office)));
+                        : c.Request(LobbyChange.Seat(c.LocalPlayer, p.Number, roles[index].municipality, office)));
                 });
                 row.Add(dropdown);
                 if (p.Number != c.LocalPlayer)
@@ -233,22 +233,63 @@ namespace OpenSkylines.UI
             return row;
         }
 
-        /// <summary>The roles a player can be given: watching, the head, then the hierarchy's playable offices (territorial ones are chosen in the game).</summary>
-        List<(string office, string label)> Roles(LobbyState s)
+        /// <summary>
+        /// The roles a player can be given: watching, the head, then the
+        /// hierarchy's playable offices (territorial ones are chosen in the
+        /// game), then the head and roles of each neighbour the lobby lists (issue #442).
+        /// </summary>
+        List<(byte municipality, string office, string label)> Roles(LobbyState s)
         {
             GovernanceDefinition d = Definition;
-            var list = new List<(string, string)> { (null, Translations.T("Watching")), (string.Empty, d.Office(d.HeadOffice)?.Name ?? Translations.T("Mayor")) };
-            foreach (OfficeDefinition o in d.Offices)
+            const byte home = LobbyState.GovernedMunicipality;
+            string head = d.Office(d.HeadOffice)?.Name ?? Translations.T("Mayor");
+            var list = new List<(byte, string, string)> { (home, null, Translations.T("Watching")), (home, string.Empty, head) };
+            List<OfficeDefinition> roles = d.Offices
+                .Where(o => o.Id != d.HeadOffice && o.Level == d.PlayerLevel && o.Playable == Playability.Yes && o.Filling != OfficeFilling.ExOfficio && !o.Territorial)
+                .ToList();
+            foreach (OfficeDefinition o in roles)
             {
-                if (o.Id == d.HeadOffice || o.Level != d.PlayerLevel || o.Playable != Playability.Yes || o.Filling == OfficeFilling.ExOfficio || o.Territorial)
-                {
-                    continue;
-                }
+                list.Add((home, o.Id, o.Name));
+            }
 
-                list.Add((o.Id, o.Name));
+            // Each listed neighbour: its head and its co-op roles (issue #442).
+            foreach (LobbyMunicipality m in s.Municipalities)
+            {
+                if (m.IsGovernedOne) continue;
+                string where = NeighbourName(m);
+                list.Add((m.Number, string.Empty, Translations.T("{0}, {1}", head, where)));
+                foreach (OfficeDefinition o in roles)
+                {
+                    list.Add((m.Number, o.Id, Translations.T("{0}, {1}", o.Name, where)));
+                }
             }
 
             return list;
+        }
+
+        static string NeighbourName(LobbyMunicipality m) =>
+            string.IsNullOrEmpty(m.Name) ? Translations.T("Neighbour {0}", m.Number - 1) : m.Name;
+
+        /// <summary>The next neighbour to list: the loaded map's first one the lobby does not list yet, else the next number; 0 when none is left.</summary>
+        static (byte number, string name) NextNeighbour(LobbyState s)
+        {
+            Core.Territory.TerritorySet territory = Core.Terrain.MapSession.Current?.Territory;
+            if (territory != null)
+            {
+                foreach (Core.Territory.Municipality m in territory.All.OrderBy(x => x.Number))
+                {
+                    if (Core.Territory.TerritorySet.IsNeighbour(m.Number) && s.Municipality(m.Number) == null) return (m.Number, m.Name ?? string.Empty);
+                }
+
+                return (0, string.Empty);
+            }
+
+            for (int n = LobbyState.GovernedMunicipality + 1; n <= LobbyState.LastNeighbour; n++)
+            {
+                if (s.Municipality((byte)n) == null) return ((byte)n, string.Empty);
+            }
+
+            return (0, string.Empty);
         }
 
         VisualElement NeighbourChoice(LobbyController c, LobbyState s)
@@ -260,11 +301,45 @@ namespace OpenSkylines.UI
                     : "The neighbours are simulated as a whole, as in single player.", "os-note");
             }
 
-            return Ui.Segmented(new List<(MunicipalityRunner, string)>
+            var col = Ui.Box("os-col");
+            col.Add(Ui.Segmented(new List<(MunicipalityRunner, string)>
             {
                 (MunicipalityRunner.Static, "Simulated as a whole"),
                 (MunicipalityRunner.AiMayor, "AI mayors, in full detail"),
-            }, () => s.NeighbourFallback, v => Report(c.Request(LobbyChange.SetFallback(c.LocalPlayer, 0, v))));
+            }, () => s.NeighbourFallback, v => Report(c.Request(LobbyChange.SetFallback(c.LocalPlayer, 0, v)))));
+
+            // The neighbours one by one (issue #442): each listed one can have its own runner, or players seated in it above.
+            foreach (LobbyMunicipality m in s.Municipalities)
+            {
+                if (m.IsGovernedOne) continue;
+                var row = Ui.Box("os-row", "os-list-item");
+                row.Add(Ui.Raw(NeighbourName(m), "os-grow"));
+                if (s.RunnerOf(m.Number) == MunicipalityRunner.Humans)
+                {
+                    row.Add(Ui.Text("players", "os-badge", "os-badge--compatible"));
+                }
+                else
+                {
+                    byte number = m.Number;
+                    row.Add(Ui.Segmented(new List<(MunicipalityRunner, string)>
+                    {
+                        (MunicipalityRunner.Static, "As a whole"),
+                        (MunicipalityRunner.AiMayor, "AI mayor"),
+                    }, () => m.Fallback, v => Report(c.Request(LobbyChange.SetFallback(c.LocalPlayer, number, v)))));
+                }
+
+                col.Add(row);
+            }
+
+            (byte next, string name) = NextNeighbour(s);
+            if (next != 0)
+            {
+                Button add = Ui.Button("List a neighbour", () => Report(c.Request(LobbyChange.ListMunicipality(c.LocalPlayer, next, name))), "os-quiet");
+                add.tooltip = Translations.T("List one of the map's neighbours on its own, to seat players in it or give it an AI mayor.");
+                col.Add(add);
+            }
+
+            return col;
         }
 
         VisualElement OwnRow(LobbyController c, LobbyState s)

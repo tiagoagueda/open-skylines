@@ -63,9 +63,18 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         static bool HandsOver(TravelMode mode) => mode is TravelMode.Car or TravelMode.Bus or TravelMode.Bike or TravelMode.Walk;
 
-        /// <summary>Whether an agent entering <paramref name="traversable"/> leaves the agents for the summed flows: a lane outside the governed municipality.</summary>
+        /// <summary>
+        /// Whether an agent entering <paramref name="traversable"/> leaves the agents for the summed flows: a lane
+        /// outside the governed municipality. Not an emergency vehicle on an emergency run (#579,
+        /// <see cref="IsEmergency"/>): it stays an agent on a neighbour's land, so it keeps its signal
+        /// pre-emption and others give way to it there too.
+        /// </summary>
         bool GoesBeyond(TrafficAgent agent, int traversable) =>
-            m_OutsideFlows.AnyOutside && HandsOver(agent.Mode) && !m_Network.IsTurnTraversable(traversable) && m_OutsideFlows.IsOutside(traversable);
+            m_OutsideFlows.AnyOutside && HandsOver(agent.Mode) && !m_Network.IsTurnTraversable(traversable) && m_OutsideFlows.IsOutside(traversable) &&
+            !OnEmergencyRun(agent);
+
+        /// <summary>Whether the services say an agent is on an emergency run now (saved state alone, so every machine agrees).</summary>
+        bool OnEmergencyRun(TrafficAgent agent) => IsEmergency != null && agent.IsVehicle && IsEmergency(agent.Id);
 
         int LaneOfStep(List<RouteStep> steps, int step)
         {

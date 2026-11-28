@@ -35,6 +35,17 @@ namespace OpenSkylines.Core.Modding
         /// <summary>Dependencies that are not installed at all (ids), for actions such as "install" (#405, #406).</summary>
         public List<string> MissingIds { get; } = new List<string>();
 
+        /// <summary>
+        /// The last check of this package version on this game version with
+        /// the same files (<see cref="ModVerificationStore.Find"/>), or null
+        /// when it was never checked: then the badge only repeats what the
+        /// manifest declares (#409).
+        /// </summary>
+        public ModVerificationResult Verification { get; set; }
+
+        /// <summary>Where the badge's claim comes from: verified, failed check, or only declared.</summary>
+        public ModCompatibilityEvidence Evidence => ModVerification.EvidenceFor(this, Verification);
+
         public ModCompatibilityReport(ModPackage package)
         {
             Package = package;

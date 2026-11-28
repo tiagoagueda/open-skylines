@@ -142,13 +142,16 @@ namespace OpenSkylines.Core.Terrain.Import
             new CadastreSource
             {
                 Id = "pt-dgt",
-                Name = "Portugal, cadastro predial (DGT, INSPIRE cadastral parcels)",
-                Attribution = "Plots: cadastre (c) Direção-Geral do Território, CC BY 4.0.",
-                West = -9.6, South = 36.9, East = -6.1, North = 42.2,
-                UrlTemplate = "https://snic.dgterritorio.gov.pt/geoserver/inspire/ows?service=WFS&version=2.0.0&request=GetFeature" +
-                              "&typeNames=cp:CadastralParcel&outputFormat=application/json&srsName=CRS:84" +
+                Name = "Portugal, Carta Cadastral Digital (DGT, SNIC, INSPIRE cadastral parcels)",
+                // The wording the service's own description asks for (WFS capabilities, checked 28 November 2026, issue #588).
+                Attribution = "Plots: Carta Cadastral Digital – Sistema Nacional de Informação Cadastral – Direção-Geral do Território, CC BY 4.0.",
+                West = -9.7, South = 36.9, East = -6.0, North = 42.2,
+                // The WFS is on snicws (snic answers 403); the layer is inspire:cadastralparcel, its
+                // properties lower case (nationalcadastralreference, inspireid). Tried on 28 November 2026.
+                UrlTemplate = "https://snicws.dgterritorio.gov.pt/geoserver/inspire/ows?service=WFS&version=2.0.0&request=GetFeature" +
+                              "&typeNames=inspire:cadastralparcel&outputFormat=application/json&srsName=CRS:84" +
                               "&bbox={west},{south},{east},{north},CRS:84&startIndex={start}&count={limit}",
-                IdProperties = new[] { "nationalCadastralReference", "inspireId", "localId", "id" },
+                IdProperties = new[] { "nationalcadastralreference", "inspireid", "nationalCadastralReference", "inspireId", "localId", "id" },
             },
         };
 

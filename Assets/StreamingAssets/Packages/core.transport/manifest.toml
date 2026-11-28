@@ -23,4 +23,7 @@ transport = [
   "transport/airports.toml",
   "transport/aircraft.toml",
   "transport/tunnel-profiles.toml",
+  "transport/mobility.toml",
+  "transport/tankers.toml",
+  "transport/helicopters.toml",
 ]

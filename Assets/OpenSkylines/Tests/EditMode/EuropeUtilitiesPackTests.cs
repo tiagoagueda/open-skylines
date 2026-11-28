@@ -57,6 +57,8 @@ namespace OpenSkylines.Tests
             Dictionary<string, AssetDefinition> models = Assets();
             foreach (FacilityType type in UtilityCatalog.Facilities.Where(f => f.Role != FacilityRole.Consumer))
             {
+                // Drawn as another package's model (the starter pack's substations and pump house, #436): checked in UtilityContentTests.
+                if (type.Model != null) continue;
                 string id = type.Id.Replace('.', '-').Replace('_', '-');
                 Assert.That(models.TryGetValue(id, out AssetDefinition model), Is.True, $"{type.Id} has no model {Works}/{id}");
                 Assert.That(model.WidthMetres, Is.EqualTo(type.Size).Within(0.05), $"{id}: as wide as its site");

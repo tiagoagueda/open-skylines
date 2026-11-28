@@ -27,8 +27,11 @@ namespace OpenSkylines.Commands
     /// All or nothing: if any strand cannot be built, nothing is.
     /// Rail strands wait for the rail network: they are counted, not built.
     /// </summary>
-    public sealed class BuildParallelCommand : ISimCommand, IIssuedCommand, IMultiGovernedCommand
+    public sealed class BuildParallelCommand : ISimCommand, IIssuedCommand, IMultiGovernedCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("Guide", Guide);
+
         /// <summary>
         /// Every kind of strand needs its own permission: roads, utility lines
         /// and props. Rail strands are not built yet, so they need none.
@@ -50,13 +53,13 @@ namespace OpenSkylines.Commands
         }
 
         /// <summary>Who asked: road strands of the state's roads are only built for the state's office.</summary>
-        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
         public readonly PlanarCubic[] Guide;
         public readonly ParallelTemplate Template;
         public readonly RoadVerticalMode Vertical;
-        public readonly TerraformContext Context;
-        public readonly bool Editor;
+        [Net.RulesOnly(TerraformContext.Game)] public readonly TerraformContext Context;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Tunnelling method, bore layout and bridge type and end heights for road strands, as the road tool's.</summary>
         public readonly DigMethod? Dig;
@@ -245,7 +248,9 @@ namespace OpenSkylines.Commands
                     foreach (Entity segment in created)
                     {
                         RoadSegment built = em.GetComponentData<RoadSegment>(segment);
-                        cents += UtilityEditor.RoadBuildCost(section, built.Curve, built.Length).Total;
+                        long paid = UtilityEditor.RoadBuildCost(section, built.Curve, built.Length).Total;
+                        RoadCharges.RecordPaid(em, segment, paid); // refunded from what was paid (issue #543)
+                        cents += paid;
                     }
 
                     RoadCharges.Pay(owner, cents, section);

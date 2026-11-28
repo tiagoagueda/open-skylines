@@ -132,6 +132,23 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Energy per kilometre from the wire, watt-hours; 0 when it does not use wires.</summary>
         public long WireWhPerKm;
 
+        /// <summary>
+        /// Whether it drives itself (issue #423): a road vehicle whose model has no crew
+        /// (<c>crew = 0</c>), as an autonomous shuttle or bus. It costs remote supervision
+        /// an hour instead of a driver (<see cref="TransitVehicleCatalog.RemoteSupervisionCentsPerHour"/>),
+        /// and is offered only where the rules let self-driving vehicles run (<see cref="AutonomousPolicy"/>).
+        /// </summary>
+        public bool Autonomous;
+
+        /// <summary>
+        /// What an hour in service costs now (issue #423): <see cref="CostPerHourCents"/>,
+        /// but a self-driving vehicle pays a safety operator's wage (a driver's) while the
+        /// rules require one aboard (<see cref="AutonomousPolicy.CityPermit"/>).
+        /// </summary>
+        public long HourCostCents => Autonomous && AutonomousPolicy.CityPermit == AutonomousPermit.SafetyOperator
+            ? TransitVehicleCatalog.CrewCentsPerHour
+            : CostPerHourCents;
+
         /// <summary>Channels people get on through: all of them with all-door boarding, else the front door's.</summary>
         public int BoardingChannels => AllDoorBoarding ? Math.Max(1, DoorChannels) : Math.Min(2, Math.Max(1, DoorChannels));
 
@@ -185,6 +202,9 @@ namespace OpenSkylines.Core.Transit
         public const long CrewCentsPerHour = 2_800;
         public const long InsuranceCentsPerYear = 300_000;
 
+        /// <summary>A self-driving vehicle's share of a remote supervisor an hour (one watches about five), cents (issue #423).</summary>
+        public const long RemoteSupervisionCentsPerHour = CrewCentsPerHour / 5;
+
         /// <summary>The longest id a line can store (a 32-byte fixed string).</summary>
         public const int MaxIdBytes = 29;
 
@@ -195,8 +215,16 @@ namespace OpenSkylines.Core.Transit
             Base("bus.midi", Translations.Mark("Electric midibus, 8 m"), TransitMode.Bus, "electric-midibus", 8.55, 70, Grade(Spec(20, 35, 2, 2.5, 1.3, 380_000, 12, 0.18, 2_500, EnergySource.Battery, 0.9, 250, 0), 16)),
             Base("bus.mini", Translations.Mark("Electric minibus"), TransitMode.Bus, "electric-minibus", 7.02, 90, Grade(Spec(14, 8, 1, 4.0, 1.5, 150_000, 8, 0.1, 1_500, EnergySource.Battery, 0.35, 200, 0), 18)),
             Base("bus.articulated", Translations.Mark("Articulated bus, 18 m"), TransitMode.Bus, "articulated-bus", 18.05, 80, Grade(Spec(45, 95, 4, 2.0, 1.2, 480_000, 15, 0.45, 4_000, EnergySource.Diesel, 0.48, 550, 1_270), 14)),
+            // The articulated trolleybus first: the high-capacity trolleybus new lines get (#429).
+            Base("trolleybus.articulated", Translations.Mark("Articulated trolleybus, 18 m"), TransitMode.Trolleybus, "articulated-trolleybus", 18.05, 70, Battery(Grade(Spec(45, 100, 4, 2.0, 1.4, 1_100_000, 20, 0.4, 4_000, EnergySource.OverheadWire, 2.4, 0, 0), 15), 2.6, 20)),
+            // High capacity (#421): a 24 m double-articulated bus for bus rapid transit.
+            Base("bus.biarticulated", Translations.Mark("Bi-articulated bus, 24 m"), TransitMode.Bus, "biarticulated-bus", 24.05, 70, Grade(Spec(50, 140, 5, 2.0, 1.1, 750_000, 15, 0.6, 6_000, EnergySource.Diesel, 0.6, 550, 1_600), 12)),
+            // Self-driving (#423): no driver, so remote supervision instead of a wage.
+            Base("bus.autonomous", Translations.Mark("Autonomous shuttle"), TransitMode.Bus, "autonomous-shuttle", 6.04, 40, Driverless(Grade(Spec(8, 7, 1, 3.0, 1.0, 350_000, 8, 0.25, 8_000, EnergySource.Battery, 0.25, 120, 0), 12))),
             Base("trolleybus.standard", Translations.Mark("Trolleybus, 12 m"), TransitMode.Trolleybus, "trolleybus", 12.05, 70, Battery(Grade(Spec(30, 60, 3, 2.0, 1.5, 750_000, 20, 0.3, 3_000, EnergySource.OverheadWire, 1.8, 0, 0), 16), 2.0, 20)),
             Base("coach.standard", Translations.Mark("Coach, 13 m"), TransitMode.Coach, "coach", 13.01, 100, Grade(Spec(53, 0, 1, 4.0, 1.0, 350_000, 15, 0.2, 4_000, EnergySource.Diesel, 0.3, 1_500, 790), 18)),
+            // Coaches are seated only: 80 seats on two decks is their ceiling, below a high-capacity bus (#431).
+            Base("coach.doubledeck", Translations.Mark("Double-deck coach, 14 m"), TransitMode.Coach, "double-deck-coach", 13.81, 100, Grade(Spec(80, 0, 2, 4.0, 0.9, 480_000, 15, 0.26, 5_000, EnergySource.Diesel, 0.34, 1_400, 900), 16)),
             Base("tram.lowfloor", Translations.Mark("Low-floor tram, 30 m"), TransitMode.Tram, "tram", 30.0, 70, Rail(Spec(60, 140, 5, 1.5, 1.3, 3_200_000, 30, 1.2, 25_000, EnergySource.OverheadWire, 3.5, 0, 0), 1435, 8)),
             Base("tram.heritage", Translations.Mark("Heritage tram, 9 m"), TransitMode.Tram, "heritage-tram", 9.3, 40, Rail(Spec(22, 28, 2, 3.5, 1.0, 900_000, 60, 2.0, 30_000, EnergySource.OverheadWire, 1.5, 0, 0), 1435, 9)),
             Base("tram.hill", Translations.Mark("Hill tram, metre gauge, 9 m"), TransitMode.Tram, "hill-tram", 8.7, 35, Rail(Spec(20, 38, 2, 3.5, 1.0, 950_000, 60, 2.2, 32_000, EnergySource.OverheadWire, 1.6, 0, 0), 1000, 13.5)),
@@ -245,6 +273,8 @@ namespace OpenSkylines.Core.Transit
         public static bool Offered(TransitVehicleType type, long calendarMs, AssetCatalog catalog = null)
         {
             if (type == null) return false;
+            // Self-driving vehicles (#423) only where the rules let them run.
+            if (type.Autonomous && AutonomousPolicy.CityPermit == AutonomousPermit.Banned) return false;
             catalog ??= AssetCatalog.Current;
             if (catalog == null) return true;
             return AssetAvailability.IsAvailable(catalog.Find(type.AssetId), calendarMs) &&
@@ -516,6 +546,13 @@ namespace OpenSkylines.Core.Transit
             return t;
         }
 
+        /// <summary>A vehicle with nobody at the wheel (#423).</summary>
+        static VehicleSpec Driverless(VehicleSpec spec)
+        {
+            spec.Crew = 0;
+            return spec;
+        }
+
         static VehicleSpec Grade(VehicleSpec spec, double gradientPercent)
         {
             spec.MaxGradientPercent = gradientPercent;
@@ -545,6 +582,7 @@ namespace OpenSkylines.Core.Transit
             long energyPerKm = (long)Math.Round(spec.PrimaryPerKm * EnergyPrices.CentsPerUnit(spec.Primary));
             long depreciation = spec.LifeYears > 0 ? (long)Math.Round(spec.PriceCents / spec.LifeYears) : 0;
             bool rail = TransitModes.GuidewayOf(mode) == Guideway.Rail;
+            bool autonomous = TransitModes.GuidewayOf(mode) == Guideway.Road && spec.Crew == 0;
             bool wire = spec.Primary == EnergySource.OverheadWire;
             bool battery = wire && spec.Powertrain == PowertrainKind.DualMode && spec.Secondary == EnergySource.Battery && spec.SecondaryRangeKm > 0;
             return new TransitVehicleType
@@ -563,7 +601,8 @@ namespace OpenSkylines.Core.Transit
                 DoorSeconds = doors == 1 ? 10f : rail ? 8f : 6f,
                 PurchaseCents = spec.PriceCents,
                 CostPerKmCents = spec.MaintenanceCentsPerKm + energyPerKm,
-                CostPerHourCents = CrewCentsPerHour * Math.Max(1, spec.Crew),
+                CostPerHourCents = autonomous ? RemoteSupervisionCentsPerHour : CrewCentsPerHour * Math.Max(1, spec.Crew),
+                Autonomous = autonomous,
                 CostPerYearCents = depreciation + spec.MaintenanceCentsPerYear + InsuranceCentsPerYear,
                 AccelerationMs2 = spec.AccelerationMs2 > 0 ? (float)spec.AccelerationMs2 : 1f,
                 Energy = spec.Primary,

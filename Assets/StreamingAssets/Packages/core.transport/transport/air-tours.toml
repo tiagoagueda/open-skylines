@@ -59,3 +59,32 @@ available_year = 1997
 vehicle_asset = "core.europe-vehicles/airship"
 mast_asset = "core.europe-airports/airship-mast"
 hangar_asset = "core.europe-airports/airship-hangar"
+
+# Sightseeing helicopter flights (issue #425): a 20-minute round over the
+# town from a helipad, five passengers and the pilot, every 40 minutes by
+# day, for about EUR 150 a seat (Lisbon's and Porto's city flights).
+["air.helicopter-tours"]
+name = "Sightseeing helicopter pad"
+kind = "helicopter"
+craft = 1
+seats = 5
+crew = 1
+flight_minutes = 20
+launch_minutes = [600, 640, 680, 720, 760, 800, 840, 880, 920, 960, 1000, 1040]
+cruise_altitude = 350.0
+airspeed = 55.0
+circuit_radius = 3000.0
+max_wind = 15.0
+max_gust = 20.0
+min_visibility = 5000.0
+max_precipitation = 2.0
+ticket_cents = 15_000
+width = 40.0
+length = 50.0
+build_cents = 120_000_000
+upkeep_year_cents = 90_000_000
+jobs = 6
+attraction_points = 40
+residents_per_flyer = 8_000
+available_year = 1965
+vehicle_asset = "core.europe-vehicles/helicopter"

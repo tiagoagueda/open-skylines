@@ -36,8 +36,11 @@ namespace OpenSkylines.Commands
     /// may issue it, as it builds state roads too; a new game queues it from the
     /// rules (<see cref="EnqueueFromMap"/>).
     /// </summary>
-    public sealed class ImportStreetsCommand : ISimCommand, IGovernedCommand
+    public sealed class ImportStreetsCommand : ISimCommand, IGovernedCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("Pieces", Pieces);
+
         /// <summary>The pieces to build, in order.</summary>
         public readonly IReadOnlyList<OsmStreetPiece> Pieces;
 
@@ -101,8 +104,58 @@ namespace OpenSkylines.Commands
                     else Refused++;
                 }
 
+                // Signals and crossings where OSM has them (issue #566), once the batch's streets stand.
+                foreach (OsmStreetPiece piece in Pieces)
+                {
+                    if (piece.Points == null || piece.Points.Length < 2) continue;
+                    if (piece.StartControl != OsmStreetControl.None) ApplyControl(entityManager, piece.A, piece.Points[1], piece.StartControl);
+                    if (piece.EndControl != OsmStreetControl.None) ApplyControl(entityManager, piece.D, piece.Points[piece.Points.Length - 2], piece.EndControl);
+                }
+
                 return 0;
             });
+        }
+
+        /// <summary>Signals and crossings applied (issue #566).</summary>
+        public int Controls { get; private set; }
+
+        /// <summary>
+        /// OSM's control at a street's end (issue #566), mapped to the junction
+        /// settings the player has: signals at the node (when it is still the
+        /// game's choice), and a marked or unmarked crossing over the street's
+        /// arm there (only one arm of a node of two, a crossing in mid-street).
+        /// </summary>
+        void ApplyControl(EntityManager em, NVector2 end, NVector2 inward, OsmStreetControl control)
+        {
+            Entity node = RoadNetworkEditor.FindNode(em, At(end), 1f);
+            if (node == Entity.Null) return;
+            if ((control & OsmStreetControl.Signals) != 0 && JunctionEditor.Get(em, node).IsAuto &&
+                JunctionSettings.Allowed(IntersectionControl.Signal, JunctionArms.VehicleArms(em, node)))
+            {
+                if (JunctionEditor.Set(em, node, JunctionSettings.Of(IntersectionControl.Signal))) Controls++;
+            }
+
+            CrossingRule rule = (control & OsmStreetControl.MarkedCrossing) != 0 ? CrossingRule.Marked
+                : (control & OsmStreetControl.UnmarkedCrossing) != 0 ? CrossingRule.Unmarked : CrossingRule.Auto;
+            if (rule == CrossingRule.Auto) return;
+            Entity segment = JunctionEditor.ArmTowards(em, node, At(inward));
+            if (segment == Entity.Null) return;
+            if (JunctionArms.VehicleArms(em, node) <= 2 && AnyCrossingSet(em, node)) return;
+            ArmSettings arm = JunctionEditor.GetArm(em, node, segment);
+            if (arm.Crossing != CrossingRule.Auto) return;
+            arm.Crossing = rule;
+            if (JunctionEditor.SetArm(em, node, segment, arm)) Controls++;
+        }
+
+        static bool AnyCrossingSet(EntityManager em, Entity node)
+        {
+            if (!em.HasBuffer<NodeSegment>(node)) return false;
+            foreach (NodeSegment s in em.GetBuffer<NodeSegment>(node, isReadOnly: true))
+            {
+                if (JunctionEditor.GetArm(em, node, s.Segment).Crossing != CrossingRule.Auto) return true;
+            }
+
+            return false;
         }
 
         static RoadVerticalMode ModeOf(OsmStreetPiece piece)
@@ -150,6 +203,26 @@ namespace OpenSkylines.Commands
         }
 
         static int BuildPiece(EntityManager em, OsmStreetPiece piece, CrossSection section, Dictionary<int, float2> edgeHeights)
+        {
+            s_Created.Clear();
+            int built = BuildPieceSegments(em, piece, section, edgeHeights);
+            // Its street's name (issue #566) on every segment it made.
+            if (built > 0 && !string.IsNullOrEmpty(piece.Profile?.Name))
+            {
+                foreach (Entity segment in s_Created)
+                {
+                    if (em.Exists(segment)) StreetNameEditor.Set(em, segment, piece.Profile.Name);
+                }
+            }
+
+            s_Created.Clear();
+            return built;
+        }
+
+        /// <summary>The segments the piece being built made (the road editor adds them).</summary>
+        static readonly List<Entity> s_Created = new List<Entity>();
+
+        static int BuildPieceSegments(EntityManager em, OsmStreetPiece piece, CrossSection section, Dictionary<int, float2> edgeHeights)
         {
             RoadVerticalMode mode = ModeOf(piece);
             float2 heights = default;
@@ -208,7 +281,7 @@ namespace OpenSkylines.Commands
                 shape = new RoadShape(StyleOf(piece), Elevation(piece, heights, a, alongA, mode), Elevation(piece, heights, d, alongD, mode));
             }
 
-            return RoadNetworkEditor.BuildRoad(em, curve, section, mode, TerraformContext.ScenarioEditor, out _, out _, null, TunnelLayout.Auto, shape);
+            return RoadNetworkEditor.BuildRoad(em, curve, section, mode, TerraformContext.ScenarioEditor, out _, out _, null, TunnelLayout.Auto, shape, s_Created);
         }
 
         /// <summary>A street OpenStreetMap tags as a movable bridge (#39) is built as one: its span over the channel opens for boats.</summary>

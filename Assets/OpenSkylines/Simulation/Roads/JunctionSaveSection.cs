@@ -14,14 +14,15 @@ namespace OpenSkylines.Simulation.Roads
     /// and reserved bays of its kerb parking (version 3) and its noise walls
     /// (version 4, issue #111); per node (version 5, issue #162) the signals' mode
     /// (fixed time, actuated, adaptive) and the player's own signal stages; per node
-    /// (version 6, issue #160) the player's lane rules (lane connections, turn bans). Kept apart from core.roads so each can change on its own;
+    /// (version 6, issue #160) the player's lane rules (lane connections, turn bans); per node (version 7,
+    /// #430) its transit priority setting, and per arm its turn-on-red sign (#563). Kept apart from core.roads so each can change on its own;
     /// read after it, since it refers to its nodes and segments.
     /// </summary>
     [SaveSection]
     public sealed class JunctionSaveSection : SaveSection
     {
         public override string Id => "core.junctions";
-        public override int Version => 6;
+        public override int Version => 7;
         public override int Order => 101;
 
         public override void Write(SaveWriter w)
@@ -52,6 +53,7 @@ namespace OpenSkylines.Simulation.Roads
                 w.Out.Write(s.TollCents);
                 w.Out.Write(s.TollServiceMs);
                 w.Out.Write((byte)s.Mode); // version 5
+                w.Out.Write((byte)s.TransitPriority); // version 7 (#430)
 
                 var arms = new List<JunctionArmSetting>();
                 if (em.HasBuffer<JunctionArmSetting>(node))
@@ -72,6 +74,7 @@ namespace OpenSkylines.Simulation.Roads
                     w.Out.Write(a.Arm.OverrideRule);
                     w.Out.Write((byte)a.Arm.Rule);
                     w.Out.Write((byte)a.Arm.Crossing);
+                    w.Out.Write((byte)a.Arm.TurnOnRed); // version 7 (#563)
                 }
 
                 // Version 5: the player's signal stages and their movements.
@@ -162,6 +165,12 @@ namespace OpenSkylines.Simulation.Roads
                     s.Mode = (Core.Traffic.SignalMode)r.In.ReadByte();
                 }
 
+                if (r.Version >= 7)
+                {
+                    var transit = (Core.Traffic.TransitPrioritySetting)r.In.ReadByte(); // #430; older saves: as the ruleset says
+                    s.TransitPriority = transit <= Core.Traffic.TransitPrioritySetting.TramsAndBuses ? transit : Core.Traffic.TransitPrioritySetting.Auto;
+                }
+
                 if (!s.IsAuto)
                 {
                     em.AddComponentData(node, new RoadJunctionSettings { Settings = s });
@@ -181,6 +190,12 @@ namespace OpenSkylines.Simulation.Roads
                             Crossing = (CrossingRule)r.In.ReadByte(),
                         },
                     };
+                    if (r.Version >= 7)
+                    {
+                        var sign = (Core.Traffic.TurnOnRedSign)r.In.ReadByte(); // #563; older saves: no signs
+                        a.Arm.TurnOnRed = sign <= Core.Traffic.TurnOnRedSign.Forbidden ? sign : Core.Traffic.TurnOnRedSign.None;
+                    }
+
                     buffer.Add(a);
                 }
 

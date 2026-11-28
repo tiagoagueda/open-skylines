@@ -127,7 +127,8 @@ namespace OpenSkylines.Scripting
                 _ => Core.Traffic.TurnOnRedRule.Never,
             };
             return new Core.Traffic.TrafficPriorityRules(junction, traffic.RoundaboutPriority == RoundaboutPriority.Circulating,
-                traffic.PedestrianPriorityAtCrossings, turnOnRed, traffic.EmergencySignalPreemption);
+                traffic.PedestrianPriorityAtCrossings, turnOnRed, traffic.EmergencySignalPreemption,
+                traffic.TransitSignalPriority, traffic.TramPriority); // #430
         }
 
         /// <summary>
@@ -226,6 +227,7 @@ namespace OpenSkylines.Scripting
             });
             if (ruleset.Concessions != null) rules.Concessions = ruleset.Concessions.Clone();
             if (ruleset.Rivers != null) rules.Rivers = ruleset.Rivers.Clone();
+            rules.RegionalCostShareBp = ruleset.RegionalCostShareBp;
             return rules;
         }
 

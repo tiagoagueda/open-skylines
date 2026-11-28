@@ -230,6 +230,42 @@ namespace OpenSkylines.Core.Economy
         /// the minimum wage). Deterministic: the seekers, regions and links are in
         /// a fixed order.
         /// </summary>
+        /// <summary>
+        /// Issue #550: before the residents still looking are matched to the
+        /// regions' jobs, the trips from all their homes to each road or railway
+        /// they would leave by are asked in one search a link
+        /// (<see cref="ICommutesTo"/>), instead of one search a home and region.
+        /// Links in their fixed order, homes in person-id order; a link with
+        /// only a few homes is left to the one-by-one questions.
+        /// </summary>
+        void AskOutCommutesByLink(SeekerGrid[] grids, int[] open, int maxSeconds)
+        {
+            if (!(Services.Travel is ICommutesTo)) return;
+            var homes = new Dictionary<ExternalLink, (List<MapPoint> list, HashSet<MapPoint> seen)>();
+            for (int i = 0; i < m_Seekers.Count; i++)
+            {
+                JobSeeker seeker = m_Seekers[i];
+                if (seeker.HouseholdId < 0 || grids[(int)seeker.Skill].IsTaken(i)) continue;
+                int own = (int)seeker.Skill, below = Math.Max(0, own - 1);
+                for (int r = 0; r < m_Regions.Count; r++)
+                {
+                    if (open[r * GoodDef.SkillCount + own] <= 0 && open[r * GoodDef.SkillCount + below] <= 0) continue;
+                    ExternalLink l = OutCommuterLink(r, seeker.Home);
+                    if (l == null) continue;
+                    if (!homes.TryGetValue(l, out var set)) homes[l] = set = (new List<MapPoint>(), new HashSet<MapPoint>());
+                    if (set.seen.Add(seeker.Home)) set.list.Add(seeker.Home);
+                }
+            }
+
+            foreach (ExternalLink l in m_Links)
+            {
+                if (!homes.TryGetValue(l, out var set) || set.list.Count < BatchMinHomes) continue;
+                m_BatchFroms.Clear();
+                m_BatchFroms.AddRange(set.list);
+                BatchTo(l.View.Position, maxSeconds);
+            }
+        }
+
         void HireOutCommuters(SeekerGrid[] grids)
         {
             if (m_Links.Count == 0 || m_Seekers.Count == 0) return;
@@ -252,6 +288,7 @@ namespace OpenSkylines.Core.Economy
             var links = new ExternalLink[regions];
             var seconds = new int[regions];
             bool hired = false;
+            AskOutCommutesByLink(grids, open, Math.Max(0, Tuning.MaxOutCommuteSeconds - beyond));
             for (int i = 0; i < m_Seekers.Count && total > 0; i++)
             {
                 JobSeeker seeker = m_Seekers[i];
@@ -265,7 +302,7 @@ namespace OpenSkylines.Core.Economy
                     if (open[r * GoodDef.SkillCount + own] <= 0 && open[r * GoodDef.SkillCount + below] <= 0) continue;
                     ExternalLink l = OutCommuterLink(r, seeker.Home);
                     if (l == null) continue;
-                    int t = Services.Travel.CommuteSeconds(seeker.Home, l.View.Position);
+                    int t = CommuteSecondsToday(seeker.Home, l.View.Position); // asked once per home and link (issue #550)
                     if (t < 0 || (long)t + beyond > Tuning.MaxOutCommuteSeconds) continue;
                     links[r] = l;
                     seconds[r] = t + beyond;

@@ -25,7 +25,7 @@ Tests: `Tests/EditMode/DisasterSchedulerTests.cs`.
 | `DisasterRegistry` | The kinds by id. `DisasterRegistry.Default` finds every concrete `DisasterKind` with a parameterless constructor in the game's assemblies by itself. |
 | `Disaster` | One disaster: kind, severity, place, origin, phase and its times, warned, toll, the kind's `Data`. |
 | `DisasterScheduler` | The game's disasters: the seeded hourly draws, `Start`, the phases, `Warn`, `Report`, the history, events, saving. Pure. |
-| `DisasterSite` | What the map offers: bounds and spots of each feature (coast, river, dam, fault...). Rebuilt once a game day by registered builders. |
+| `DisasterSite` | What the map offers: bounds and spots of each feature (coast, river, dam, fault...). Rebuilt once a game day by registered builders, at the day's first step; saved with the disasters, so a game loaded mid-day keeps the day's site (issue #537). |
 | `DisasterEvents` | Static event every scheduler raises: subscribe from any system. |
 | `DisasterSession` (Simulation) | The open game's scheduler (`DisasterSession.Scheduler`), its site, its settings from the setup and ruleset, generic notices. |
 | `DisasterSystem` (Simulation) | Steps the session each simulation step on the calendar clock. |
@@ -362,6 +362,105 @@ save without it has no damage.
 - The player cannot yet reorder or speed up repairs, nor see the events
   in a panel: notices and the budget lines tell them.
 
+## Casualties (issue #580)
+
+The dead and hurt of a disaster are people taken from the households, not
+expected numbers. Code: `Core/Disasters/Casualties.cs` (pure:
+`CasualtyChance`, `Casualties`, `BuildingCasualties`),
+`Simulation/Disasters/DisasterCasualties.cs` (`DisasterCasualties.Take`,
+`TakePeople`, `InBuildings`, `BuildingHits`, `SpotOf`). Tests:
+`Tests/EditMode/DisasterEffectsTests.cs`.
+
+- **Where people are** (`PeopleWhereabouts`, `DisasterCasualties.SpotOf`).
+  Each person is first placed by the time of day, by their own draw for
+  each ten minutes (world seed, `WhereaboutsStream`, the ten minutes, the
+  person: the same for every disaster then). On working days (Monday to
+  Friday) a worker is at their job's place (`Person.Work`) through the eight
+  hours from their shift's start (85 %; 10 % out, 5 % at home), half of
+  them on the way in the hour either side; a pupil or student at school
+  (`Person.School`) from 8:30 to 16:00 (90 %); otherwise people are at home,
+  97 % at night (22:00 to 7:00) and 70 % by day, the rest out. Those out
+  are not found by a blow on a building or a point. Rounded shares, not
+  the trips the traffic runs: the agents' positions are not read.
+- **The chances.** A kind gives each spot its chances (`CasualtyChance`:
+  the share who die, and of those who live the share hurt), from its own
+  physics. Buildings a blow damages use `BuildingCasualties.At(severity)`,
+  HAZUS's indoor rates by damage state simplified: a few in a thousand hurt
+  in a damaged building, about one in a hundred in one out of use, and in a
+  collapse 1.5 % killed and 15 % hurt. A blow on what is already damaged
+  draws only for what it adds (`CasualtyChance.Beyond`, `Between`), so
+  aftershocks and a tornado's stronger gusts come to the whole. The
+  buildings a blow damaged (`BuildingHits`) are found by the building for
+  people at home and by the footprint for people at work or school there.
+- **The draws.** Each person not evacuated
+  (`EvacuationLedger.IsAway`), where they are, by their own draw, keyed by (world seed, the
+  kind's stream, the disaster, the person and a salt telling one disaster's
+  blows apart), households in id order: the same game takes the same people
+  on every machine and after a load. A share who got out of the way first
+  (a tsunami's warning) is drawn the same way.
+- **The dead** leave their households and jobs, count in the population's
+  deaths and wait for the hearses (`DeathcareLedger.Died`); households left
+  empty go. **The hurt** are emergencies of the health service
+  (`EmergencyCause.Disaster`, the first 200 of a blow with an ambulance of
+  their own) and are marked hurt at the response's scene when it has one.
+- **Who uses it** (`DisasterKind.CountsOwnCasualties`; the disaster response
+  then draws no hurt of its own for them): the earthquake (each building it
+  damages, by the severity it added; an early warning spares a quarter of
+  the injuries), the tornado (by the share of each building it destroyed
+  and the share warned, `TornadoDamage.ChanceBetween`), the tsunami (where
+  each station's largest wave stands, by the depth at home,
+  `ITsunamiCasualties`), the meteor (its own tables) and the monster (what
+  each pass treads on), and the river floods, coastal floods and dam breaks
+  ("Flood water and people" below). Landslides, storms and the rest still
+  have the response's hurt (#359), and no dead.
+- **Not yet:** people out are not counted (where they are is not known);
+  patients in hospital and visitors from outside the city are not counted;
+  people at work in a building are found by its footprint, so a job's place
+  just outside the footprint misses it.
+
+## Flood water and people (issue #580)
+
+Code: `Core/Disasters/FloodHazard.cs` (pure: `FloodHazard`, `FloodPlain`,
+`FloodExposure`), `Simulation/Disasters/FloodPeopleSystem.cs`
+(`FloodPeopleSystem`, `FloodPeopleSession`, `FloodPeopleSaveSection`).
+Tests: `Tests/EditMode/DisasterEffectsTests.cs`. Once a calendar hour:
+
+- **The water's speed and danger.** At a point, the flood depth raster's
+  water (`FloodDepthSession`: river floods, high waters and storm surges,
+  dam breaks; a street's rain is too shallow to count) runs down the ground's
+  slope (read 8 m either side) at Manning's velocity over a built-up plain,
+  v = d^⅔ √S / 0.06 (the slope taken between 0.0002 and 0.05, at most
+  5 m/s). The hazard rating is FD2320's (Defra and the Environment Agency):
+  HR = d × (v + 0.5) + DF, the debris factor 0.5 from 0.25 m and 1 from
+  0.75 m; classes low (below 0.75), danger for some, for most (from 1.25),
+  for all (from 2).
+- **People.** From "danger for some" up, each person where they are
+  ("Casualties" above) is drawn (FD2321's Risk to People, simplified):
+  2 × HR in a hundred hurt, times the vulnerability (half for the warned:
+  a river flood warning out, or the city's warnings reaching the place), and
+  of those 2 × HR in a hundred drowned. A person is drawn again in the same
+  flood only for what deeper or faster water adds (`FloodExposure`: the
+  worst rating each was drawn for, the event open while dangerous water
+  stands and three days after). The toll goes to the oldest river flood,
+  coastal flood or dam break disaster striking or in its aftermath (they
+  count their own casualties, `CountsOwnCasualties`); a notice "Caught in
+  the flood" six hours apart at most. While a tsunami's water stands, the
+  tsunami counts its own and this does nothing.
+- **The plain cleared on a river-flood warning.** Each stretch the river
+  flood model warns of or floods gets its own evacuation zone (#358,
+  `EvacuationSource.Warning`, id −(1000 + the stretch)): circles every
+  400 m along it, each as wide as the ground on the wider side stays below
+  the river's surface plus the rise twice the bankfull flow would bring plus
+  half a metre (`FloodPlain`, at least 50 m, at most the stretch's flood
+  radius). Door to door (everyone hears it) with two hours of warning or
+  more, else by the alerts' 40 %. Once per flood: a zone the player lifts
+  is not ordered again. Lifted when the flood is over.
+- **Saving**: `disasters.flood-people` (see SAVES.md); the zones are the
+  evacuation's.
+- **Not yet:** the velocity from the water's own flow (the flood bodies
+  stand level; the ground's slope stands in); people in cars on flooded
+  roads; the coastal flood's own evacuation is its kind's (#345).
+
 ## Drought (issue #351)
 
 Water sources dry up and fires become more likely. Code:
@@ -551,9 +650,9 @@ then are issued at once. The warning system (#357, `WarningSystem`)
 announces it like any disaster; once the forecast warns
 (`Scheduler.Warn`) the sirens in reach sound at once.
 
-**Still to do:** casualties among people left in deep water (the
-evacuation's #358 and the response's #359 would read `IntensityAt`);
-temporary barriers (sandbags, demountable walls); sea level rise under
+People left in deep water: "Flood water and people" (issue #580).
+
+**Still to do:** temporary barriers (sandbags, demountable walls); sea level rise under
 climate change raising the climate's location; a panel for the forecast
 (the `surge` console command and the notices show it).
 
@@ -626,9 +725,10 @@ the flood damage charged meanwhile. It posts its own notices. God mode:
 **Saving:** `utilities.river-floods` (SAVES.md); the disaster's data block
 holds the stretch and the flood damage counted so far.
 
-**Still to do:** the flood's flow (velocity, a hazard rating, people swept
-away for #359); evacuation of the plain on the warning (#358 reads the
-warning and `IntensityAt`); temporary defences (sandbags, demountable
+The water's speed and hazard rating, the people caught in it, and the
+evacuation of the plain on the warning: "Flood water and people" (issue #580).
+
+**Still to do:** temporary defences (sandbags, demountable
 walls); the river lines drawn wider in flood; rain on land with no river
 line ponding; the rivers' own channels and banks from the terrain rather
 than the drawn surface.
@@ -707,11 +807,46 @@ erupts, along with the whole airspace (`AirTraffic.Shut`): no arrivals,
 parked planes stay, waiting ones hold; planes on the approach land.
 Notices when they shut and open again.
 
+**Ash on the ground** (issue #580), worked out from the `volcanic-ash`
+layer each hour stepped (and after a load at the first step):
+
+- **Roads**: traffic slows as on snow (`VolcanicAsh.RoadSpeedLossPermille`,
+  the larger of snow's and ash's counting, `VolcanoSession.AshSpeedLossPermilleOf`):
+  a tenth from 0.5 mm, half at 10 mm (skidding, the markings hidden), seven
+  tenths from 50 mm.
+- **Fields**: a crop in the ground loses condition for each hour ash lies
+  on it (`VolcanicAsh.CropLossPermillePerHour`, `FarmFields.Spoil`): nothing
+  under 1 mm, 1.5 ‰ an hour a millimetre more, lost at once under 100 mm.
+- **Water supply**: a surface intake (river, lake, reservoir; not a well)
+  treats less with ash lying round it (`VolcanicAsh.IntakeOutputPermille`:
+  all under 0.5 mm, none from 20 mm, shut to be cleaned), counted with the
+  polluted intakes.
+
+**Fertile soil later** (issue #580): the ash washed and ploughed in each
+hour (what the ash layer loses) weathers into the soil:
+`SoilFertility.WeatherAsh` adds 0.002 of fertility a millimetre to the
+saved `soil-volcanic-ash` layer (at most 0.25), which the fertility now adds
+(`SoilFertility.Combine`), so the crops of the following seasons grow
+better; it falls by half in 30 years, a day at a time.
+
+**Lava on roads** (issue #580): a road the lava buries is destroyed through
+the damage model and closed as road works of kind `DebrisClearance`
+(`RoadBlocks`) for `LavaRoadClosedDays` (60) from the burial, until the
+flow has set and cooled enough to be built over, whatever its repair says.
+
+**Drawn** (#580, `DisasterMarksPresenter`): every lava cell still holding
+molten lava glows, bright orange over a metre thick, deep red as it thins;
+every cell a wildfire burns has flickering tongues of flame, tallest on a
+fresh fire; a road blocked as `DebrisClearance` has trees lying across it
+every 35 m (none where lava set on it); a line a storm brought down
+(`StormSession.IsLineDown`) is drawn by the utility view with its conductor
+on the ground and its poles fallen across the line, until it is mended.
+
 **Still to do:** pyroclastic flows and lahars (the deadly part of big
-eruptions); ash on roads (slower traffic, skidding), on fields (crops
-lost, later fertile soil) and in the water supply; lava visibly molten
-(the presentation shows only the risen ground); lava blocking roads until
-they are rebuilt over it (the damage model rebuilds them where they were);
+eruptions); skidding on ash as road accidents (traffic has no accident
+hook yet); lava
+visibly molten (the presentation shows only the risen ground); the road
+rebuilt at the level of the new ground (it keeps its own);
 a volcano monitoring station as a warning facility of its own (the
 `volcano` hazard's sensed lead in `WarningRules` is days already); a
 disaster over before the next hour stepped and saved meanwhile keeps no
@@ -859,11 +994,12 @@ Overhead power lines whose span passes through a gust of 38 m/s (poles) or
 55 m/s (pylons, 60 kV and up) come down for the storm crews to mend
 (`StormSession.Lines`, #348).
 
-**Casualties.** Of the people inside a building (2.5 a home, a quarter of
-its jobs) 2 % of those in what is lost die, as the cube of the share lost;
-ten are hurt for each death; sheltering after a warning leaves 40 % of
-that. Counted as expected numbers and reported to the toll (`Deaths`,
-`Injured`) when it lifts.
+**Casualties** (issue #580, "Casualties" above). Each person at home in a
+building it damages further is drawn (`TornadoDamage.ChanceBetween`): 2 %
+of those in what is lost die, as the cube of the share lost; ten are hurt
+for each death; sheltering after a warning leaves 40 % of that. The dead
+leave their households, the hurt are health emergencies; counted on the
+tornado (`CountCasualties`) and reported to the toll when it lifts.
 
 **Warning and response.** The tornado runs on the movement clock, as
 fires do, so it is watched crossing the town whatever the calendar's pace.
@@ -897,11 +1033,9 @@ casualties, whether the toll was reported) is the disaster's data block,
 its own format byte (version 1). The movement clock is saved with the
 calendar (`core.clock`), so a loaded tornado goes on where it was.
 
-**Still to do:** casualties are expected numbers, not people taken from
-the households (the meteor draws per person); trees thrown down in the
-forest stands, debris closing roads, and fires from broken gas lines;
-people at work or on the move are counted as in their buildings at a
-fixed share; a tornado's own sound and the darkened sky (presentation);
+**Still to do:** trees thrown down in the forest stands, debris closing
+roads, and fires from broken gas lines; people at work or on the move are
+not counted (only those at home); a tornado's own sound and the darkened sky (presentation);
 waterspouts over the sea.
 
 ## Giant-monster attack (issue #356)
@@ -970,8 +1104,11 @@ goal, distance walked, roaming left and radius, footfalls, age, and where
 the last damage pass left it. A block it cannot read starts the walk
 afresh from the place.
 
-**Still to do:** people fleeing it and casualties under its feet (the
-response's, #359), dust and tremors at its footfalls, its roar, and
+**Casualties** (issue #580, "Casualties" above): before each pass, each
+person at home where it treads is drawn by how much more of their building
+the pass ruins (`BuildingCasualties.Between`); the toll counts them.
+
+**Still to do:** people fleeing it, dust and tremors at its footfalls, its roar, and
 panic in the citizens' feed; it does not swim deep water or climb, and
 walks straight through bridges and over hills.
 
@@ -1065,9 +1202,18 @@ mended and extra crew-hours, each downed line (persistent id, voltage,
 the hour it came down, crew-hours left), and the last hour done. A save
 without it has no lines down.
 
-**Still to do:** fallen trees blocking streets (there are no road
-closures for a storm yet) and street trees; downed lines drawn on the
-map; telephone and cable lines on poles; hail; a toolbar for the
+**Fallen trees on the roads** (issue #580): each hour, before the stands
+thin, each road segment on the ground through woods (the forest stands'
+canopy at its middle) by a draw of (world seed, stream, hour, its id)
+against `StormRules.TreeOnRoadPerMillion` (0.05 trees a km an hour through
+full canopy at 10 m/s over the conifers' onset, as the cube of the gust
+over it): one a tree falls across is closed for a day
+(`StormRules.TreeClearanceDays`) as road works of kind `DebrisClearance`
+(`RoadBlocks`); counted on the storm's record (`RoadsBlocked`, format 2) and
+in its toll's notice.
+
+**Still to do:** street trees (roads have none of their own yet: only
+woods count); the fallen trees and downed lines drawn on the map; telephone and cable lines on poles; hail; a toolbar for the
 readiness (the console has it).
 
 ## Wildfire (issue #347)
@@ -1098,6 +1244,10 @@ in [SERVICES.md](SERVICES.md) "Wildfire"; in short, for the scheduler:
   building fires' (#288), not `DisasterDamage`'s.
 - **Notices**: its own (`PostsOwnNotices`): broken out, threatens the city
   (within 300 m; it also calls `Warn`), in the city, out.
+- **Smoke** (issue #580): every burning cell is a source of the air
+  pollution field (`WildfireSmoke`, `AirSourceKind.Fire`), carried
+  downwind; see "Air pollution" in [ENVIRONMENT.md](ENVIRONMENT.md). Flames
+  drawn on the ground are still to do.
 
 ## Tsunami (issue #352)
 
@@ -1159,7 +1309,9 @@ run-up and reach at each stretch of coast come from published rules.
   twice as far a magnitude more) is a warning of its own for those who
   know it: 30 % leave, 60 % under the sirens (drills).
 - **People and damage.** When the largest wave stands at its top at a
-  station, once: the people at home where the water comes are counted.
+  station, once: the people at home where the water comes are taken from
+  the households (issue #580, `ITsunamiCasualties`; a test world without it
+  counts expected numbers).
   The share out of the way grows with the lead (half an hour gets everyone
   who heeds out): `TsunamiResponse.EvacuatedShare` (90 % heed sirens, 70 %
   alerts). Of those left, dead and hurt by the depth at their homes
@@ -1181,8 +1333,7 @@ run-up and reach at each stretch of coast come from published rules.
 
 **Still to do:** a real wave over the terrain (the stations stand in for
 it, as the dam break's do); the sea drawing back before the first wave;
-boats and ships in harbour; deaths taken from the population (the toll
-counts them; people do not yet leave their households); debris.
+boats and ships in harbour; debris.
 
 ## Earthquake (issue #346)
 
@@ -1278,8 +1429,10 @@ building codes come from the ruleset's `earthquakes` table (see
 - **Saving**: all in the disaster's data block (`EarthquakeData.Version`
   1): the main shock, the warning, the aftershocks to come and done, and
   the losses. No save section of its own.
-- **Still to do**: deaths and injuries in collapsed buildings (the
-  people model and #359's casualties); real active faults from the
+- **Casualties** (issue #580, "Casualties" above): the people at home in
+  each building it damages, by the severity the strike added; the notice
+  says how many were killed and hurt.
+- **Still to do**: real active faults from the
   geological survey for the `fault` feature (quakes now come anywhere in
   the region); seismic retrofitting as a policy or a building upgrade;
   the shaking as a map layer; foreshocks; damage to contents; the long

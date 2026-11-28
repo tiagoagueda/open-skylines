@@ -92,12 +92,137 @@ namespace OpenSkylines.Core.Transit
         public string TowerAsset;
         public string CabinAsset;
 
+        /// <summary>What sort of lift it is (issue #426): a gondola (the default), a chairlift, a drag lift or a magic carpet.</summary>
+        public RopewayKind Kind;
+
+        /// <summary>Whether the cabins or chairs unclip from the rope in the stations (detachable) or stay clipped on (fixed grip, slower to board).</summary>
+        public bool Detachable = true;
+
+        /// <summary>Open chairs (a chairlift); false for closed cabins. A chairlift with a bubble is open with a hood.</summary>
+        public bool OpenSeats;
+
+        /// <summary>A hood (bubble) that closes over the chairs against wind and snow.</summary>
+        public bool Bubble;
+
+        /// <summary>Wind hold: above this gust, metres a second, the lift stops (0: it never does).</summary>
+        public float WindHoldMs;
+
+        /// <summary>
+        /// Snow lying on the ground it needs to run, mm of water (about ten times
+        /// that of fresh snow): drag lifts and magic carpets carry skiers on
+        /// their skis. 0: it runs without snow. A lift that needs snow and has
+        /// no <see cref="SummerService"/> is shut while there is too little.
+        /// </summary>
+        public float SnowWaterMm;
+
+        /// <summary>Whether it keeps running without snow, for hikers and mountain bikers (a chairlift in summer).</summary>
+        public bool SummerService;
+
+        /// <summary>Whether travellers ride it as part of a journey (it is a line of the journey planner); false for a lift that only skiers ride (a drag lift, a magic carpet).</summary>
+        public bool Travellers = true;
+
+        /// <summary>Longest a line may be, metres along the ground from end to end (0: <see cref="RopewayLayout.MaxSectionMetres"/> a section): a magic carpet is a few hundred metres at most.</summary>
+        public float MaxLengthMetres;
+
+        /// <summary>A ski lift's day pass, cents: the ticket of the resort as a tourist attraction (#426); half in summer.</summary>
+        public long LiftPassCents;
+
         /// <summary>People an hour each way.</summary>
         public int CapacityPerHour => CabinIntervalSeconds <= 0 ? 0 : CabinSeats * 3600 / CabinIntervalSeconds;
+
+        /// <summary>A ski lift (a chairlift, drag lift or magic carpet; issue #426).</summary>
+        public bool IsSkiLift => Kind != RopewayKind.Gondola;
 
         /// <summary>Seconds between cabins at a minute of the day; 0 when closed.</summary>
         public int HeadwayAt(int minuteOfDay) =>
             minuteOfDay >= OpenMinute && minuteOfDay < CloseMinute ? CabinIntervalSeconds : 0;
+
+        /// <summary>Whether it runs at a minute of the day in this weather (<see cref="RopewayOperation.StatusOf"/>).</summary>
+        public int HeadwayAt(int minuteOfDay, in Sky.WeatherState weather) =>
+            RopewayOperation.StatusOf(this, minuteOfDay, weather) == RopewayStatus.Open ? CabinIntervalSeconds : 0;
+    }
+
+    /// <summary>What sort of aerial or surface lift a cable car type is (issue #426). Package data.</summary>
+    public enum RopewayKind : byte
+    {
+        /// <summary>Closed cabins (urban and ski gondolas, the tricable).</summary>
+        Gondola,
+        /// <summary>Open chairs for 2 to 8, fixed grip or detachable, optionally with a bubble.</summary>
+        Chairlift,
+        /// <summary>A T-bar or button lift: skiers pulled up on their skis.</summary>
+        DragLift,
+        /// <summary>A conveyor belt on the snow for beginners.</summary>
+        MagicCarpet,
+    }
+
+    /// <summary>Why a lift is or is not running.</summary>
+    public enum RopewayStatus : byte
+    {
+        Open,
+        /// <summary>Outside its opening hours.</summary>
+        Closed,
+        /// <summary>Stopped for the wind (a wind hold).</summary>
+        WindHold,
+        /// <summary>Not enough snow on the ground for a lift that needs it.</summary>
+        NoSnow,
+    }
+
+    /// <summary>
+    /// When a lift runs (issue #426): its opening hours, then the weather:
+    /// it stops in gusts above its wind hold, and one that carries skiers on
+    /// the snow (a drag lift, a magic carpet, or a chairlift without summer
+    /// service) is shut without enough snow lying. Deterministic: it follows
+    /// the saved weather and the clock.
+    /// </summary>
+    public static class RopewayOperation
+    {
+        /// <summary>
+        /// <paramref name="snowmaking"/>: a run with snowmaking near the lift
+        /// (#426), whose made snow lasts while it is no warmer than
+        /// <see cref="MadeSnowMaxTemperature"/>, so the lift runs without natural snow.
+        /// </summary>
+        public static RopewayStatus StatusOf(RopewayType type, int minuteOfDay, in Sky.WeatherState weather, bool snowmaking = false)
+        {
+            if (type == null || type.HeadwayAt(minuteOfDay) == 0)
+            {
+                return RopewayStatus.Closed;
+            }
+
+            if (type.WindHoldMs > 0f && Math.Max(weather.WindSpeed, weather.WindGust) > type.WindHoldMs)
+            {
+                return RopewayStatus.WindHold;
+            }
+
+            if (type.SnowWaterMm > 0f && !type.SummerService && !HasSnow(type, weather, snowmaking))
+            {
+                return RopewayStatus.NoSnow;
+            }
+
+            return RopewayStatus.Open;
+        }
+
+        /// <summary>
+        /// How a line's wind hold changed since the last minute: 1 when it has
+        /// just stopped for the wind (a notice), -1 when it runs again, 0 when
+        /// nothing changed.
+        /// </summary>
+        public static int WindHoldChange(bool wasHeld, bool heldNow) => heldNow == wasHeld ? 0 : heldNow ? 1 : -1;
+
+        /// <summary>Made snow on a run lasts while it is no warmer than this, °C.</summary>
+        public const float MadeSnowMaxTemperature = 5f;
+
+        /// <summary>Whether there is snow for a ski lift: enough lying, or made on a run near it while it is cold.</summary>
+        public static bool HasSnow(RopewayType type, in Sky.WeatherState weather, bool snowmaking) =>
+            weather.SnowWater >= System.Math.Max(1f, type?.SnowWaterMm ?? 0f) || (snowmaking && weather.Temperature <= MadeSnowMaxTemperature);
+
+        /// <summary>Its status in words, untranslated.</summary>
+        public static string Describe(RopewayStatus status) => status switch
+        {
+            RopewayStatus.Open => Translations.Mark("running"),
+            RopewayStatus.WindHold => Translations.Mark("stopped for the wind"),
+            RopewayStatus.NoSnow => Translations.Mark("shut: not enough snow"),
+            _ => Translations.Mark("closed"),
+        };
     }
 
     /// <summary>The cable cars of the base game. Package data (issue #79): see <see cref="Types"/>.</summary>
@@ -105,6 +230,12 @@ namespace OpenSkylines.Core.Transit
     {
         public const string Gondola = "cable.gondola";
         public const string Tricable = "cable.tricable";
+
+        /// <summary>Ski lifts (issue #426), package data like the gondolas.</summary>
+        public const string Chairlift = "ski.chairlift";
+        public const string DetachableChairlift = "ski.chairlift.detachable";
+        public const string TBar = "ski.tbar";
+        public const string MagicCarpet = "ski.carpet";
 
         /// <summary>The types in play, in catalogue order: package data (issue #79, <see cref="OpenSkylines.Core.Transport.TransportContent"/>), the base game's in <c>core.transport/transport/cable-cars.toml</c>.</summary>
         public static IReadOnlyList<RopewayType> Types => OpenSkylines.Core.Transport.TransportContent.Current.CableCars.All;
@@ -260,7 +391,6 @@ namespace OpenSkylines.Core.Transit
                 layout.Problem = Translations.Mark("Unknown cable car type.");
                 return layout;
             }
-
             if (stations == null || stations.Count < 2)
             {
                 layout.Problem = Translations.Mark("A cable car needs at least two stations.");
@@ -295,6 +425,22 @@ namespace OpenSkylines.Core.Transit
                 {
                     // A station turns the rope round a wheel; a hairpin back the way it came is not on.
                     layout.Fail(Translations.Mark("The line turns back on itself at a station."), i);
+                    return layout;
+                }
+            }
+
+            if (type.MaxLengthMetres > 0f)
+            {
+                float total = 0f;
+                for (int i = 0; i + 1 < stations.Count; i++)
+                {
+                    float dx = stations[i + 1].x - stations[i].x, dz = stations[i + 1].z - stations[i].z;
+                    total += (float)Math.Sqrt(dx * dx + dz * dz);
+                }
+
+                if (total > type.MaxLengthMetres)
+                {
+                    layout.Fail(Translations.Mark("The line is too long for this lift."), 0);
                     return layout;
                 }
             }

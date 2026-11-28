@@ -313,6 +313,9 @@ namespace OpenSkylines.Presentation.Tools
             {
                 AssetDefinition d = catalog.Find(placed.AssetKey)?.Definition;
                 if (d == null || d.Type == BuildingType.Prop || d.WidthMetres <= 0 || d.DepthMetres <= 0) continue;
+                // A structure that declares its parts (issue #571, a landmark bridge): only its towers and piers are in the way;
+                // under its deck the overhead check decides.
+                if (d.Clearance != null) continue;
                 Rect2 r = Footprint(new float3((float)d.WidthMetres, 0f, (float)d.DepthMetres), placed.Position, placed.Yaw);
                 if (Rect2.Overlap(footprint, r)) return true;
             }
@@ -405,14 +408,14 @@ namespace OpenSkylines.Presentation.Tools
 
         void Send(ISimCommand command)
         {
-            CommandQueue.Enqueue(command);
+            SentCommands.Send(command); // in a session the copy that applies carries the result (issue #544)
             m_Pending = command;
         }
 
         /// <summary>Picks up what the last command said once the simulation applied it.</summary>
         void CollectResult()
         {
-            switch (m_Pending)
+            switch (SentCommands.Result(m_Pending))
             {
                 case PlaceServiceBuildingCommand place when place.Placed != 0 || place.Reason != null:
                     LastMessage = place.Reason != null

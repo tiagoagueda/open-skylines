@@ -18,8 +18,11 @@ namespace OpenSkylines.Commands
     /// come from the player's roads; trips are drawn from the world seed so the
     /// demo replays the same.
     /// </summary>
-    public sealed class StartTrafficDemoCommand : ISimCommand
+    public sealed class StartTrafficDemoCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Range("Size", Size, 2, 12), CommandLimits.Range("Trips", Trips, 0, 20000));
+
         public readonly float3 Origin;
         public readonly int Size;
         public readonly int Trips;
@@ -72,8 +75,11 @@ namespace OpenSkylines.Commands
     /// their own trips; drawn from the world seed and the tick, so it replays
     /// the same.
     /// </summary>
-    public sealed class AddRandomTripsCommand : ISimCommand
+    public sealed class AddRandomTripsCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Trips", Trips, 0, 20000);
+
         public readonly int Trips;
 
         public AddRandomTripsCommand(int trips)
@@ -223,11 +229,14 @@ namespace OpenSkylines.Commands
     /// inside the simulation, so every machine and every replay details the same lanes.
     /// The issuer is the viewer, so each player only moves their own views.
     /// </summary>
-    public sealed class SetTrafficViewCommand : ISimCommand, IIssuedCommand
+    public sealed class SetTrafficViewCommand : ISimCommand, IIssuedCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Given("Rects", Rects), CommandLimits.Count("Rects", Rects, 256));
+
         public readonly DetailRect[] Rects;
 
-        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
         public SetTrafficViewCommand(DetailRect[] rects)
         {

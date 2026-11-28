@@ -62,7 +62,7 @@ namespace OpenSkylines.Commands
         protected override ProposalRequest Request(PolicyDefinition policy, PolicyBook book, PolicyPlace place)
         {
             int? now = book.TryGet(PolicyId, District, out PolicyInForce e) ? e.Value : (int?)null;
-            return PolicyRequests.Enact(policy, place, Value ?? policy.DefaultValue, now, PoliticsSession.PlayerSponsor, AsApproved());
+            return PolicyRequests.Enact(policy, place, Value ?? policy.DefaultValue, now, CommandSponsor.Of(this), AsApproved());
         }
 
         protected override string CarryOut(EntityManager em, ulong tick, PolicyDefinition policy, PolicyBook book, long day) =>
@@ -112,7 +112,7 @@ namespace OpenSkylines.Commands
         protected override ProposalRequest Request(PolicyDefinition policy, PolicyBook book, PolicyPlace place)
         {
             book.TryGet(PolicyId, District, out PolicyInForce e);
-            return PolicyRequests.Repeal(policy, place, e.Value, PoliticsSession.PlayerSponsor, AsApproved());
+            return PolicyRequests.Repeal(policy, place, e.Value, CommandSponsor.Of(this), AsApproved());
         }
 
         protected override string CarryOut(EntityManager em, ulong tick, PolicyDefinition policy, PolicyBook book, long day) =>
@@ -125,15 +125,18 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>What enacting and repealing a policy have in common: the checks, the way through politics, the timeline.</summary>
-    public abstract class PolicyCommand : ISimCommand, IProposalPayload
+    public abstract class PolicyCommand : ISimCommand, IProposalPayload, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly string PolicyId;
 
         /// <summary>The district; 0 for the whole municipality.</summary>
         public readonly byte District;
 
         /// <summary>Already approved (by politics), or made in the scenario editor: carry it out without asking.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>Why it was refused (English, marked for translation), or null.</summary>
         public string Refusal { get; private set; }

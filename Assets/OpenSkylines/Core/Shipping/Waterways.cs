@@ -934,7 +934,7 @@ namespace OpenSkylines.Core.Shipping
                 throw new InvalidDataException($"Water network format {version} is newer than this game ({FormatVersion}).");
             }
 
-            int nodeCount = r.ReadInt32();
+            int nodeCount = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 21, what: "the water network's nodes");
             var ids = new int[nodeCount];
             for (int i = 0; i < nodeCount; i++)
             {
@@ -955,7 +955,7 @@ namespace OpenSkylines.Core.Shipping
                 float width = r.ReadSingle();
                 float depth = r.ReadSingle();
                 float limit = r.ReadSingle();
-                int via = r.ReadInt32();
+                int via = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 8, what: "a water lane");
                 var points = new Vector2[via];
                 for (int k = 0; k < via; k++) points[k] = new Vector2(r.ReadSingle(), r.ReadSingle());
                 AddLane(a, b, kind, width, depth, limit, points, key);

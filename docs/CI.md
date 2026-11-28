@@ -1,10 +1,13 @@
 # Continuous integration
 
 **Status: running** (issue #379, 28 November 2026). Every push and pull
-request runs the plain .NET tests on the shared Linux runner and the Unity
-edit-mode tests on pegasus; pushes to `main` (and manual runs) also build the
-Windows player there. See [The runners](#the-runners). Results are on the
-repository's **Actions** tab.
+request runs the plain .NET tests on the shared Linux runner, twice (the
+second time under the pt-PT culture). Every push to this repository runs the
+Unity edit-mode tests on pegasus; pushes to `main` (and manual runs) also
+build the Windows player there. Pull requests don't run on pegasus (see
+[Pull requests and the Unity runner](#pull-requests-and-the-unity-runner)).
+See [The runners](#the-runners). Results are on the repository's **Actions**
+tab.
 
 ## What is here
 
@@ -14,9 +17,11 @@ repository's **Actions** tab.
 | `Tools/ci/unity.sh`, `Tools/ci/unity.ps1` | Run Unity in batch mode: edit-mode tests, or a Linux, Windows or macOS player of the game (`build`) or of the asset editor (`asset-editor`). Same commands on every OS. |
 | `Tests/EditMode/*Benchmarks.cs` | Benchmark tests (category `Benchmark`) of the hot paths. They run with the rest and fail only 25 times over budget; `OPENSKYLINES_BENCH_STRICT=1` makes the budget the limit on the reference machine. See [PERFORMANCE.md](PERFORMANCE.md). |
 | `Tools/ci/check-pure-sources.sh` | Lists Unity-free files that the .NET build does not cover yet. |
+| `Tools/assets/check_generated.py` | Runs every asset generator in a temporary copy and lists the package files that come out different from the repository's (issue #440; [ASSETS.md](ASSETS.md)). |
+| `DotNet/OpenSkylines.Pure.Tests/TestCulture.cs` | Runs the .NET tests under the culture `OPENSKYLINES_TEST_CULTURE` names (`pt-PT` in CI). |
 | `Assets/OpenSkylines/Editor/PlayerBuild.cs`, `AssetEditorBuild.cs` | The build entry points the scripts and workflows call (game, asset editor). |
-| `.forgejo/workflows/dotnet-tests.yml` | Active: the plain .NET tests on the Linux runner (`ubuntu-latest`). |
-| `.forgejo/workflows/unity.yml` | Active: edit-mode tests on pegasus (label `unity`), and the Windows player on `main` and on demand. |
+| `.forgejo/workflows/dotnet-tests.yml` | Active: the plain .NET tests on the Linux runner (`ubuntu-latest`), in the invariant and the pt-PT culture, and the asset generators' check. |
+| `.forgejo/workflows/unity.yml` | Active: edit-mode tests on pegasus (label `unity`) on every push, and the Windows player on `main` and on demand. |
 | `.forgejo/workflow-templates/unity-gameci.yml` | Not active: the same in GameCI's Docker images, with the license in Forgejo secrets, for a Linux box with Docker (option B below); also builds the asset editor for all three systems. |
 | `.forgejo/workflow-templates/asset-editor-native.yml` | Not active: the asset editor's Linux and macOS players, each on its own system (see [Asset editor players](#asset-editor-players)). |
 
@@ -102,6 +107,28 @@ out of date with the code, or a broken language file. See "Text" in
 (`OpenSkylines.Sign`), the package signing tool for authors ("Signing" in
 [MODDING.md](MODDING.md)).
 
+**Culture.** The CI container has no `LANG`, so the first run is in the
+invariant culture, but players run the game in their own: pt-PT writes `1,5`
+for 1.5 and compares text by its own rules. CI therefore runs the suite a
+second time with `OPENSKYLINES_TEST_CULTURE=pt-PT`; the `[SetUpFixture]` in
+`DotNet/OpenSkylines.Pure.Tests/TestCulture.cs` (also linked into the string
+tool tests) sets that culture on every test thread, and fails the run if the
+runtime has no such culture. Locally:
+
+```
+OPENSKYLINES_TEST_CULTURE=pt-PT dotnet test DotNet/OpenSkylines.Pure.sln
+```
+
+Code that parses or formats numbers for files, saves or the network names
+`CultureInfo.InvariantCulture`; a test that fails only in the second run is
+such a bug (issue #525).
+
+**Determinism.** The .NET run proves determinism on CoreCLR only. The game
+runs on Unity's Mono (and IL2CPP, which may fuse multiply-adds), where float
+code can round differently, so the Unity edit-mode run is the authority for
+the determinism tests: a determinism test that passes in .NET and fails in
+Unity is a real failure.
+
 Rules for keeping it working:
 
 - A file can join `OpenSkylines.Pure.csproj` when it uses no `UnityEngine`,
@@ -122,8 +149,16 @@ Rules for keeping it working:
 **.NET tests: `ouranos`**, the server-wide Linux runner (labels
 `ubuntu-latest`, `ubuntu-24.04`, `ubuntu-22.04`). The job runs in a
 `node:22-bookworm` container, as Postulo's CI does, installs Git LFS, checks
-out with the LFS files, sets up .NET 8 and runs `DotNet/OpenSkylines.Pure.sln`.
-The test results (`.trx`) are an artifact of the run.
+out with the LFS files, sets up .NET 8 and runs `DotNet/OpenSkylines.Pure.sln`,
+then again under pt-PT. The test results (`.trx`, one per run) are an
+artifact of the run. Last, it runs `Tools/assets/check_generated.py`, which
+fails when an asset generator writes a package file other than the
+committed one (a generator that is not byte-stable across machines, or a
+generator change committed without its output), for every generator but
+`landmarks_portugal` (`--skip landmarks_portugal`). That one is checked in
+a step of its own. Neither step fails the job yet (`continue-on-error`): the
+packs still hold models written before the rounding writer, and become
+blocking once they are regenerated and committed (issue #440).
 
 **Unity: `pegasus-unity`**, registered for this repository only, with the
 label `unity`, kept for Unity tests and Windows builds. It runs
@@ -139,10 +174,35 @@ How the Unity jobs work, and why:
   `forgejo-runner-unity`; restart it after changing the machine's PATH.
 - **A clone that stays:** the checkout is done with git, not
   `actions/checkout`, into `%USERPROFILE%\forgejo-ci\open-skylines`. Each run
-  fetches the pushed ref, checks out its commit, cleans tracked changes
-  (without `-x`, so `Library`, `Logs` and `Build` stay) and pulls the LFS
-  files. Unity's `Library` therefore survives between runs; on the very first
-  run it is copied from pegasus's own `unity-ci` clone when there is one.
+  fetches the pushed ref, checks out its commit, removes every untracked and
+  ignored file except `Library` and `Logs` (`git clean -ffdx -e /Library/ -e
+  /Logs/`: baked EntityScenes, `Build`, `Temp`, `Assets/AssetStoreTools*` and
+  the like go, so nothing one branch left is compiled into or shipped with
+  the next) and pulls the LFS files. Git runs with `core.hooksPath` set to an
+  empty folder outside the clone and `core.fsmonitor=false`, so no hook or
+  command an earlier run wrote into `.git` runs. Unity's `Library` survives
+  between runs; on the very first run it is copied from pegasus's own
+  `unity-ci` clone when there is one.
+- **Leftover processes:** cancelling a run (a newer push to the same branch
+  does) kills the step's shell but not `Unity.exe` or the smoke test's player,
+  which keep the project locked. Each job therefore starts by stopping, with
+  their process trees, every process whose executable is inside the clone and
+  every `Unity*` or `bee_backend` process whose command line names it. That is
+  safe because the runner takes one job at a time; a second runner on pegasus
+  would need its own clone first (issue #522).
+- **Event values through `env:`:** the ref, commit, run number and server URL
+  reach the scripts as environment variables (`$env:REF`), never pasted into
+  the script text, where a branch name holding `$(...)` or quotes would run as
+  code (issue #523).
+- **Pinned actions and image:** every `uses:` names a commit, with its tag in
+  a comment, and the .NET job's container image a digest, so a moved tag
+  cannot change what runs (`upload-artifact` runs Node on pegasus itself).
+  To update one, look up the tag's commit with
+  `git ls-remote https://data.forgejo.org/actions/<name> refs/tags/<tag>`
+  (the same commits as on GitHub) and the image's index digest with
+  `docker buildx imagetools inspect node:22-bookworm`. Pinned on
+  28 November 2026: checkout v4.4.0, setup-dotnet v4.3.1, upload-artifact
+  v3.2.1 (v4 needs GitHub's artifact service).
 - **Results:** the artifact `editmode-results` (the NUnit XML and Unity's
   log), also kept on pegasus in `%USERPROFILE%\forgejo-ci\results\<run>\`.
   The run's log prints the totals and every failed test with its message.
@@ -154,13 +214,38 @@ How the Unity jobs work, and why:
   hangs when started from a shortcut), which needs the **Visual Studio 2022
   Build Tools with the C++ x64 workload** (installed with winget on
   28 November 2026). Then the player is started in batch mode and must stay
-  up for 40 s, which catches types the player's Mono cannot load.
+  up for 40 s, which catches types the player's Mono cannot load; the run
+  fails with its own message when the player or its log is missing.
 - **One job at a time:** the runner takes one job at a time, and a newer push
   to the same branch cancels the older run. The workflow's Unity and a manual
   Unity run on pegasus (`unity-ci`) can overlap; they use separate clones.
 - **Linux and macOS players** are not built: the runner is for Windows builds,
   and pegasus has no Mac build support. `Tools/ci/unity.ps1 build linux` still
   works there by hand. Nor is the asset editor (see below).
+
+## Pull requests and the Unity runner
+
+pegasus runs jobs in host mode, as the user who holds the Unity licence, in
+the clone that later `main` builds and the shipped player come from. A pull
+request's code (its own `Tools/ci/unity.ps1`, its editor scripts, anything
+it writes into the clone) would run there too, so `unity.yml` has no
+`pull_request` trigger (issue #521). It runs on pushes to this repository,
+which only people with write access can make, and on manual runs.
+
+- **A branch in this repository** gets the Unity tests on every push, before
+  and after its pull request is opened.
+- **A pull request from a fork** gets the .NET tests (in a container on the
+  shared runner) at once. For the Unity tests, a maintainer reads the change,
+  then pushes it to a branch here (`git fetch <fork> <branch>` and
+  `git push origin FETCH_HEAD:refs/heads/pr/<n>`), or starts **Unity** from
+  the Actions tab on such a branch.
+- The GameCI template (`unity-gameci.yml`) has no `pull_request` trigger
+  either: its runner is in host mode and its jobs hold the licence secrets.
+
+What still carries over between runs is Unity's `Library` (its import cache,
+compiled assemblies included) and `Logs`. Only trusted pushes write to them;
+if anything there is in doubt, delete the clone's `Library` and the next run
+imports from the seed again.
 
 ## Asset editor players
 

@@ -63,7 +63,7 @@ namespace OpenSkylines.Simulation.Traffic
             RoadSnowSession.Reset();
             byte level = r.In.ReadByte();
             long lastHour = r.In.ReadInt64();
-            int count = r.In.ReadInt32();
+            int count = r.ReadCount(8 + 4 + 4 + 1 + 2, what: "the snowy roads");
             var cells = new Dictionary<Entity, RoadSnowCell>(count);
             var loss = new Dictionary<Entity, short>(count);
             for (int i = 0; i < count; i++)

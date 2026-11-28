@@ -93,6 +93,8 @@ width = 42.0
 depth = 4.5
 stop_bays = 3
 off_street = true
+# Its bays take coaches too (#431): coach lines may call here.
+coach_stop = true
 
 ["bus.charger"]
 name = "Bus terminus with a fast charger"
@@ -104,6 +106,21 @@ depth = 1.65
 stop_bays = 1
 off_street = true
 charger_kw = 450
+
+# A bus rapid transit station (issue #421): the interchange's long platform at
+# the bus floor's height, with ticket gates, so people board at every door
+# without steps (level_boarding, off_board_fares shorten the dwell).
+["bus.brt"]
+name = "Bus rapid transit station, 3 bays"
+kind = "bus-stop"
+asset_id = "core.europe-transit/bus-interchange"
+cost_key = "brt_station"
+width = 42.0
+depth = 4.5
+stop_bays = 3
+off_street = true
+level_boarding = true
+off_board_fares = true
 
 ["tram.depot"]
 name = "Tram depot, 12 trams"
@@ -167,6 +184,13 @@ stop_bays = 3
 off_street = true
 coach_bays = 12
 
+# Depots per system (issue #433), each with its model's jobs (TransportModelTests): `yards` names the kinds of line a rail depot's yards
+# serve, one yard each (metro, light_rail, commuter, intercity, high_speed, rack, maglev,
+# vacuum_tube); `yard_bays` the trains each holds (left out, they share train_bays).
+# Systems never share a yard: a combined site lists a yard per system, kept apart.
+# A rail depot without `yards` (a mod's from before) runs every train.
+# The main-line depot: commuter, intercity and high-speed trains, and the rack
+# railcars of mountain lines (#427), which run on main-line track between rack sections.
 ["rail.depot"]
 name = "Train depot, 6 trains"
 kind = "rail-depot"
@@ -175,7 +199,155 @@ cost_key = "rail_depot"
 width = 136.0
 depth = 18.0
 train_bays = 6
+yards = ["commuter", "intercity", "high_speed", "rack"]
 jobs = 40
+
+# A metro's surface yard (#433) in three sizes: stabling roads, a maintenance shed, a wash,
+# a test track and offices, at the end of a line, reached from the tunnel by a portal; its
+# models (core.europe-transit, Tools/assets/transit_depots.py) are the whole yard. power_kw is
+# what the workshops, wash and stabling draw from the city's grid; noise_db the yard's
+# sound power (shunting on tight curves, the wash, compressors).
+["metro.depot.small"]
+name = "Metro depot, small, 12 trains"
+kind = "rail-depot"
+asset_id = "core.europe-transit/metro-depot-small"
+cost_key = "metro_depot"
+width = 260.0
+depth = 50.0
+train_bays = 12
+yards = ["metro"]
+jobs = 60
+power_kw = 400
+noise_db = 100.0
+
+["metro.depot"]
+name = "Metro depot, 24 trains"
+kind = "rail-depot"
+asset_id = "core.europe-transit/metro-depot"
+cost_key = "metro_depot"
+width = 260.0
+depth = 80.0
+train_bays = 24
+yards = ["metro"]
+jobs = 120
+power_kw = 800
+noise_db = 103.0
+
+["metro.depot.large"]
+name = "Metro depot, large, 48 trains"
+kind = "rail-depot"
+asset_id = "core.europe-transit/metro-depot-large"
+cost_key = "metro_depot"
+width = 380.0
+depth = 100.0
+train_bays = 48
+yards = ["metro"]
+jobs = 240
+power_kw = 1500
+noise_db = 106.0
+
+# An underground metro depot: stabling and light maintenance in a box dug round tunnelled
+# track (placed like an underground station, priced by the ground it is dug in), its
+# stabling roads platform_metres long; at the street only the access buildings and
+# ventilation shafts (the stair heads, drawn as metro-depot-access). Quiet at the street;
+# its ventilation draws more power.
+["metro.depot.underground"]
+name = "Underground metro depot, 12 trains"
+kind = "rail-depot"
+asset_id = "core.europe-transit/metro-depot-access"
+cost_key = "metro_depot_underground"
+width = 4.17
+depth = 9.0
+platform_metres = 240.0
+below_ground = true
+train_bays = 12
+yards = ["metro"]
+jobs = 2
+power_kw = 900
+
+["lightrail.depot"]
+name = "Light rail depot, 10 trains"
+kind = "rail-depot"
+asset_id = "core.europe-transit/light-rail-depot"
+cost_key = "rail_depot"
+width = 160.0
+depth = 45.0
+train_bays = 10
+yards = ["light_rail"]
+jobs = 50
+power_kw = 300
+noise_db = 98.0
+
+# Combined sites: two segregated yards side by side, not connected; each counts as a
+# depot of its own system. A tram yard's trams run on street track from its gate.
+["metro.lightrail.depot"]
+name = "Combined metro and light rail depot, 16 + 8 trains"
+kind = "rail-depot"
+asset_id = "core.europe-transit/metro-depot"
+cost_key = "metro_depot"
+width = 260.0
+depth = 80.0
+train_bays = 24
+yards = ["metro", "light_rail"]
+yard_bays = [16, 8]
+jobs = 120
+power_kw = 800
+noise_db = 103.0
+
+["metro.tram.depot"]
+name = "Combined metro and tram depot, 16 trains + 10 trams"
+kind = "rail-depot"
+asset_id = "core.europe-transit/metro-tram-depot"
+cost_key = "metro_depot"
+width = 260.0
+depth = 70.0
+train_bays = 16
+tram_bays = 10
+yards = ["metro", "tram"]
+yard_bays = [16, 10]
+jobs = 150
+power_kw = 900
+noise_db = 103.0
+
+# Future rail (issue #420): maglev and vacuum-tube trains share nothing with other trains.
+["maglev.depot"]
+name = "Maglev depot, 6 trains"
+kind = "rail-depot"
+asset_id = "core.europe-transit/maglev-depot"
+cost_key = "maglev_depot"
+width = 220.0
+depth = 50.0
+train_bays = 6
+yards = ["maglev"]
+jobs = 60
+power_kw = 1200
+noise_db = 92.0
+
+["tube.depot"]
+name = "Vacuum tube depot, 12 pods"
+kind = "rail-depot"
+asset_id = "core.europe-transit/tube-depot"
+cost_key = "vacuum_tube_depot"
+width = 140.0
+depth = 40.0
+train_bays = 12
+yards = ["vacuum_tube"]
+jobs = 40
+power_kw = 2500
+noise_db = 95.0
+
+# A vacuum tube's station (#420): the pods dock at airlocks; tube lines call only where there are some.
+["tube.station"]
+name = "Vacuum tube station, 4 airlocks"
+kind = "rail-station"
+asset_id = "core.europe-transit/tube-station"
+cost_key = "tube_station"
+width = 60.0
+depth = 22.0
+platform_metres = 60.0
+airlocks = 4
+jobs = 20
+power_kw = 600
 
 # Freight yards (issue #208): the sidings hold a whole freight train off the running line, worked by reach stackers.
 ["rail.freight.sidings"]

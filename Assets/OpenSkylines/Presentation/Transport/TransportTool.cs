@@ -43,6 +43,9 @@ namespace OpenSkylines.Presentation.Transport
         /// <summary>Basement levels for the next underground car park.</summary>
         public int Levels { get; private set; } = 2;
 
+        /// <summary>How the next underground car park or station is kept dry below the water table (issue #572); M changes it, the panel can set it.</summary>
+        public Core.Underground.GroundMitigation Mitigation { get; set; } = Core.Underground.GroundMitigation.Auto;
+
         /// <summary>Buses for the next line.</summary>
         public int Buses { get; private set; } = 3;
 
@@ -65,6 +68,33 @@ namespace OpenSkylines.Presentation.Transport
         Vector2 m_RightPress;
         ISimCommand m_Pending;
         float3? m_Depot;
+
+        /// <summary>What the depot under the cursor runs, or which depots can run the chosen kind (#433); and the chosen depot's.</summary>
+        string m_DepotNote, m_ChosenDepotNote;
+
+        /// <summary>
+        /// The line tool's word on a depot before it is clicked (#433): the kinds
+        /// it runs; with a kind chosen that it cannot run, why not
+        /// (<paramref name="cannot"/>, untranslated) and which depots can. Translated.
+        /// </summary>
+        static string DepotNote(TransportFacilityType depot, Core.Transit.TransitMode? kind, out string cannot)
+        {
+            cannot = null;
+            if (kind.HasValue && (depot == null || !Core.Transit.LineKinds.RunsFrom(kind.Value, depot)))
+            {
+                cannot = depot == null ? null : Core.Transit.LineKinds.DepotReason(kind.Value, depot);
+                var names = new List<string>();
+                foreach (TransportFacilityType t in Core.Transit.DepotYards.DepotsFor(kind.Value, TransportCatalog.Types)) names.Add(Translations.T(t.Name));
+                return names.Count == 0
+                    ? Translations.T("No depot runs this kind of line yet.")
+                    : Translations.T("Depots for this kind of line: {0}.", string.Join(", ", names));
+            }
+
+            if (depot == null) return null;
+            var kinds = new List<string>();
+            foreach (Core.Transit.TransitMode m in Core.Transit.DepotYards.KindsOf(depot)) kinds.Add(Translations.T(Core.Transit.LineKinds.Name(m)));
+            return kinds.Count == 0 ? null : Translations.T("This depot runs: {0}.", string.Join(", ", kinds));
+        }
         readonly List<float3> m_Stops = new List<float3>();
 
         Mesh m_Mesh;
@@ -161,6 +191,12 @@ namespace OpenSkylines.Presentation.Transport
                 m_ManualYaw = true;
             }
 
+            if (keyboard.mKey.wasPressedThisFrame && CurrentMode == Mode.Place)
+            {
+                // The next way of keeping an underground dig dry (issue #572).
+                Mitigation = Mitigation >= Core.Underground.GroundMitigations.Last ? Core.Underground.GroundMitigation.Auto : Mitigation + 1;
+            }
+
             int step = keyboard.rightBracketKey.wasPressedThisFrame ? 1 : keyboard.leftBracketKey.wasPressedThisFrame ? -1 : 0;
             if (step != 0)
             {
@@ -213,10 +249,20 @@ namespace OpenSkylines.Presentation.Transport
                     {
                         // On the tunnel under the cursor; the box, its stair heads and price come with the check.
                         m_Reason = !editor && !TransportEditor.Unlocked(em, type) ? Translations.Mark("Not unlocked yet in this scenario.")
-                            : !editor && TransportEditor.OwnerReason(TransportRules.Current.OwnerOf(type.Kind)) is string stationOwner ? stationOwner
+                            : !editor && TransportEditor.OwnerReason(TransportRules.Current.OwnerOf(type)) is string stationOwner ? stationOwner
                             : Simulation.Underground.UndergroundStationEditor.Check(em, type, ground, out m_Station);
                         m_HasStation = m_Reason == null || Simulation.Underground.UndergroundStationEditor.Snap(em, type, ground, out m_Station);
                         m_StationCents = m_Reason == null ? m_Station.BuildCents + m_Station.RelocateCents : 0;
+                        if (m_Reason == null && !editor)
+                        {
+                            // With how its box is kept dry below the water table, as Place charges it (issue #572).
+                            var box = Simulation.Underground.UndergroundStationEditor.Volumes(-1, m_Station);
+                            if (box.Count > 0)
+                            {
+                                m_StationCents = Simulation.Underground.UndergroundMitigation.WithPremium(m_StationCents, Mitigation,
+                                    m_Station.Position.x, m_Station.Position.z, box[0].Bottom);
+                            }
+                        }
                         if (m_HasStation)
                         {
                             m_Hover = m_Station.Position;
@@ -236,7 +282,8 @@ namespace OpenSkylines.Presentation.Transport
                     m_Valid = m_Reason == null;
                     if (mouse.leftButton.wasPressedThisFrame && m_Valid)
                     {
-                        Send(new PlaceTransportFacilityCommand(TypeId, ground, m_Yaw, type.IsUnderground ? Levels : 0));
+                        bool dug = type.IsUnderground || type.IsUndergroundStation;
+                        Send(new PlaceTransportFacilityCommand(TypeId, ground, m_Yaw, type.IsUnderground ? Levels : 0, dug ? Mitigation : Core.Underground.GroundMitigation.Auto));
                     }
 
                     break;
@@ -251,11 +298,30 @@ namespace OpenSkylines.Presentation.Transport
                     if (m_Valid)
                     {
                         m_Hover = em.GetComponentData<TransportFacility>(found).Position;
+                        if (depot)
+                        {
+                            // Say before the click which kinds the depot runs, or why it cannot run this one and which can (#433).
+                            TransportFacilityType depotType = TransportCatalog.Type(em.GetComponentData<TransportFacility>(found).Type.ToString());
+                            m_DepotNote = DepotNote(depotType, LineKind, out string cannot);
+                            if (cannot != null)
+                            {
+                                m_Valid = false;
+                                m_Reason = cannot;
+                            }
+                        }
+                    }
+                    else if (depot)
+                    {
+                        m_DepotNote = LineKind.HasValue ? DepotNote(null, LineKind, out _) : null;
                     }
 
                     if (mouse.leftButton.wasPressedThisFrame && m_Valid)
                     {
-                        if (depot) m_Depot = m_Hover;
+                        if (depot)
+                        {
+                            m_Depot = m_Hover;
+                            m_ChosenDepotNote = m_DepotNote;
+                        }
                         else m_Stops.Add(m_Hover);
                     }
 
@@ -277,13 +343,13 @@ namespace OpenSkylines.Presentation.Transport
 
         void Send(ISimCommand command)
         {
-            CommandQueue.Enqueue(command);
+            SentCommands.Send(command); // in a session the copy that applies carries the result (issue #544)
             m_Pending = command;
         }
 
         void CollectResult()
         {
-            switch (m_Pending)
+            switch (SentCommands.Result(m_Pending))
             {
                 case PlaceTransportFacilityCommand place when place.Placed != Entity.Null || place.Reason != null:
                     LastMessage = (place.Reason != null ? Translations.T(place.Reason) : null) ?? (place.CostCents > 0 ? DisplayUnits.Money(place.CostCents / 100.0) : null);
@@ -439,6 +505,11 @@ namespace OpenSkylines.Presentation.Transport
                             ? Translations.T("Click over a railway tunnel to dig a station round it; its entrances go by the streets on the side you point at.")
                             : Translations.T("Click to place; it faces the nearest road. R turns it.");
                     what += " " + Translations.T(type.Name);
+                    if (type.IsUnderground || type.IsUndergroundStation)
+                    {
+                        what += " " + Translations.T("Below the water table: {0} (M changes it).", Translations.T(Core.Underground.GroundMitigations.Name(Mitigation)));
+                    }
+
                     if (type.IsUndergroundStation && m_HasHover && m_HasStation)
                     {
                         float depth = m_Station.RailDepth;
@@ -460,7 +531,11 @@ namespace OpenSkylines.Presentation.Transport
 
                     if (m_HasHover)
                     {
-                        what += " " + DisplayUnits.Money(TransportEditor.CostCents(type, m_Hover, type.IsUnderground ? Levels : 0) / 100.0);
+                        World costWorld = World.DefaultGameObjectInjectionWorld;
+                        long cents = type.IsUnderground && costWorld != null && costWorld.IsCreated
+                            ? TransportEditor.CostCents(costWorld.EntityManager, type, m_Hover, m_Yaw, Levels, Mitigation) // with the premium (issue #572)
+                            : TransportEditor.CostCents(type, m_Hover, type.IsUnderground ? Levels : 0);
+                        what += " " + DisplayUnits.Money(cents / 100.0);
                     }
 
                     break;
@@ -473,6 +548,8 @@ namespace OpenSkylines.Presentation.Transport
                             "Click the stops in order ({0} so far); Enter opens the line. Right click takes a stop back.", m_Stops.Count);
                     what += " " + Translations.N(Buses, "{0} bus ([ and ] change it).", "{0} buses ([ and ] change it).", Buses);
                     what += " " + (LineKind.HasValue ? Translations.T(Core.Transit.LineKinds.Name(LineKind.Value)) : Translations.T("Kind of line: automatic, from the depot and the track."));
+                    string note = m_Depot.HasValue ? m_ChosenDepotNote : m_DepotNote;
+                    if (!string.IsNullOrEmpty(note)) what += "\n" + note;
                     break;
                 case Mode.Remove:
                     what = Translations.T("Click a car park, depot or stop to remove it.");

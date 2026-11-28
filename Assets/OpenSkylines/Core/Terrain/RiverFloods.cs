@@ -900,7 +900,7 @@ namespace OpenSkylines.Core.Terrain
             m_ClosedGates.Clear();
             CloseGates = r.ReadBoolean();
             m_LoadedSignature = r.ReadUInt32();
-            int n = r.ReadInt32();
+            int n = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 41, what: "the river reaches");
             m_Loaded = new RiverFloodReach[n];
             for (int k = 0; k < n; k++)
             {

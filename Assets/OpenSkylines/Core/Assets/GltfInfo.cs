@@ -90,6 +90,7 @@ namespace OpenSkylines.Core.Assets
         readonly List<string> m_NodeNames = new List<string>();
 
         readonly List<string> m_External = new List<string>();
+        readonly HashSet<string> m_ExternalSet = new HashSet<string>(StringComparer.Ordinal);
         readonly List<string> m_Required = new List<string>();
         readonly List<string> m_Problems = new List<string>();
 
@@ -105,7 +106,11 @@ namespace OpenSkylines.Core.Assets
 
         public static GltfInfo ReadFile(string path) => Read(File.ReadAllBytes(path));
 
-        /// <summary>Reads a .glb or .gltf file. Throws <see cref="FormatException"/> when it is not glTF 2.0.</summary>
+        /// <summary>
+        /// Reads a .glb or .gltf file. Throws <see cref="FormatException"/> when it is not
+        /// glTF 2.0 or is malformed, and nothing else for any bytes; the walk through the
+        /// node tree is bounded by <see cref="MaxVisits"/>.
+        /// </summary>
         public static GltfInfo Read(byte[] bytes)
         {
             var info = new GltfInfo();
@@ -124,14 +129,14 @@ namespace OpenSkylines.Core.Assets
                     throw new FormatException("the .glb file is cut short");
                 }
 
-                int chunkLength = (int)BitConverter.ToUInt32(bytes, 12);
+                uint chunkLength = BitConverter.ToUInt32(bytes, 12);
                 uint chunkType = BitConverter.ToUInt32(bytes, 16);
-                if (chunkType != 0x4E4F534A || 20 + chunkLength > bytes.Length || chunkLength < 0)
+                if (chunkType != 0x4E4F534A || chunkLength > (uint)(bytes.Length - 20))
                 {
                     throw new FormatException("the .glb file has no JSON chunk");
                 }
 
-                json = Encoding.UTF8.GetString(bytes, 20, chunkLength);
+                json = Encoding.UTF8.GetString(bytes, 20, (int)chunkLength);
             }
             else
             {
@@ -156,8 +161,36 @@ namespace OpenSkylines.Core.Assets
             }
 
             info.Generator = JsonLite.Str(JsonLite.Obj(root, "asset"), "generator") ?? string.Empty;
-            info.Measure(root);
+            try
+            {
+                info.Measure(root);
+            }
+            catch (Exception e) when (e is IndexOutOfRangeException || e is ArgumentException || e is InvalidCastException ||
+                                      e is OverflowException || e is NullReferenceException)
+            {
+                // Measure checks what it reads; this keeps the promise that a broken file only ever throws FormatException.
+                throw new FormatException("the glTF file is malformed: " + e.Message, e);
+            }
+
             return info;
+        }
+
+        /// <summary>
+        /// Most nodes and mesh primitives one model is measured through. A
+        /// correct file reaches each node once; a file that repeats children
+        /// (k children over d levels reach k^d paths) stops here instead of hanging.
+        /// </summary>
+        public const int MaxVisits = 200_000;
+
+        /// <summary>Most different problems one model reports (a broken file can repeat one per node).</summary>
+        const int MaxProblems = 50;
+
+        void AddProblem(string problem)
+        {
+            if (m_Problems.Count < MaxProblems)
+            {
+                if (!m_Problems.Contains(problem)) m_Problems.Add(problem);
+            }
         }
 
         void Measure(object root)
@@ -205,26 +238,44 @@ namespace OpenSkylines.Core.Assets
             var usedMeshes = new HashSet<int>();
             var visiting = new HashSet<int>();
             Bounds3 bounds = Bounds3.Empty;
-            foreach (int r in roots)
+            int visits = 0;
+            bool overBudget = false;
+
+            // An explicit stack (a 100,000-node chain would overflow recursion), in the
+            // order recursion would reach the nodes. An entry with Leave set takes its
+            // node off the current path, so a node that is its own ancestor is caught.
+            var stack = new Stack<(int Index, double[] Parent, bool Leave)>();
+            // Every entry pushed spends one visit, so the stack never outgrows the budget.
+            for (int i = Math.Min(roots.Count, MaxVisits) - 1; i >= 0; i--)
             {
-                Walk(r, Matrix.Identity);
+                visits++;
+                stack.Push((roots[i], Matrix.Identity, false));
             }
 
-            Bounds = bounds;
-            MeshCount = usedMeshes.Count;
-
-            void Walk(int index, double[] parent)
+            if (roots.Count > MaxVisits)
             {
+                Spend();
+            }
+
+            while (stack.Count > 0 && !overBudget)
+            {
+                (int index, double[] parent, bool leave) = stack.Pop();
+                if (leave)
+                {
+                    visiting.Remove(index);
+                    continue;
+                }
+
                 if (index < 0 || index >= nodes.Count)
                 {
-                    m_Problems.Add(Translations.T("Node {0} does not exist.", index));
-                    return;
+                    AddProblem(Translations.T("Node {0} does not exist.", index));
+                    continue;
                 }
 
                 if (!visiting.Add(index))
                 {
-                    m_Problems.Add(Translations.T("Node {0} is its own ancestor.", index));
-                    return;
+                    AddProblem(Translations.T("Node {0} is its own ancestor.", index));
+                    continue;
                 }
 
                 object node = nodes[index];
@@ -237,16 +288,44 @@ namespace OpenSkylines.Core.Assets
                     usedMeshes.Add(mesh);
                     foreach (object primitive in JsonLite.Arr(meshes[mesh], "primitives") ?? new List<object>())
                     {
+                        if (!Spend()) break;
                         AddPrimitive(primitive, world);
                     }
                 }
 
-                foreach (int child in Indices(JsonLite.Arr(node, "children")))
+                stack.Push((index, null, true));
+                List<int> children = Indices(JsonLite.Arr(node, "children"));
+                if (visits + children.Count > MaxVisits)
                 {
-                    Walk(child, world);
+                    Spend(children.Count);
+                    break;
                 }
 
-                visiting.Remove(index);
+                visits += children.Count;
+                for (int c = children.Count - 1; c >= 0; c--)
+                {
+                    stack.Push((children[c], world, false));
+                }
+            }
+
+            Bounds = bounds;
+            MeshCount = usedMeshes.Count;
+
+            bool Spend(int amount = 1)
+            {
+                visits += amount;
+                if (visits <= MaxVisits)
+                {
+                    return true;
+                }
+
+                if (!overBudget)
+                {
+                    overBudget = true;
+                    m_Problems.Add(Translations.T("The model reaches more than {0} nodes and parts, repeating some; only those were measured.", MaxVisits));
+                }
+
+                return false;
             }
 
             void AddPrimitive(object primitive, double[] world)
@@ -262,13 +341,13 @@ namespace OpenSkylines.Core.Assets
                 double[] max = JsonLite.Numbers(accessor, "max");
                 if (min == null || max == null || min.Length < 3 || max.Length < 3)
                 {
-                    m_Problems.Add(Translations.T("A mesh has no position bounds (min and max); export it again."));
+                    AddProblem(Translations.T("A mesh has no position bounds (min and max); export it again."));
                     return;
                 }
 
                 if (JsonLite.Obj(accessor, "sparse") != null)
                 {
-                    m_Problems.Add(Translations.T("A mesh uses sparse positions; its size may be measured wrong."));
+                    AddProblem(Translations.T("A mesh uses sparse positions; its size may be measured wrong."));
                 }
 
                 double scale = 1;
@@ -313,11 +392,11 @@ namespace OpenSkylines.Core.Assets
             string path = Uri.UnescapeDataString(uri).Replace('\\', '/');
             if (path.Contains(":") || path.StartsWith("/", StringComparison.Ordinal) || path.Split('/').Any(s => s == ".."))
             {
-                m_Problems.Add(Translations.T("'{0}' points outside the model's folder; export as .glb or keep its files next to it.", uri));
+                AddProblem(Translations.T("'{0}' points outside the model's folder; export as .glb or keep its files next to it.", uri));
                 return;
             }
 
-            if (!m_External.Contains(path))
+            if (m_ExternalSet.Add(path))
             {
                 m_External.Add(path);
             }
@@ -339,9 +418,13 @@ namespace OpenSkylines.Core.Assets
                     return m;
                 }
 
-                double[] t = JsonLite.Numbers(node, "translation") ?? new double[] { 0, 0, 0 };
-                double[] r = JsonLite.Numbers(node, "rotation") ?? new double[] { 0, 0, 0, 1 };
-                double[] s = JsonLite.Numbers(node, "scale") ?? new double[] { 1, 1, 1 };
+                // A property of the wrong length is ignored, as if it were missing.
+                double[] t = JsonLite.Numbers(node, "translation");
+                double[] r = JsonLite.Numbers(node, "rotation");
+                double[] s = JsonLite.Numbers(node, "scale");
+                if (t == null || t.Length != 3) t = new double[] { 0, 0, 0 };
+                if (r == null || r.Length != 4) r = new double[] { 0, 0, 0, 1 };
+                if (s == null || s.Length != 3) s = new double[] { 1, 1, 1 };
                 double x = r[0], y = r[1], z = r[2], w = r[3];
                 // Rotation matrix from the unit quaternion, then scale columns, then translate.
                 double[] result =

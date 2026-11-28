@@ -214,7 +214,8 @@ their own, usually under a street.
 
 ### Underground malls (issue #230, 28 November 2026)
 
-A first version: placed works with firms inside, no model or tool yet.
+Placed works with firms inside, a placing tool and their stair pavilions
+(issue #572).
 
 - **Types** (`Core/Underground/UndergroundMalls.cs`): an arcade, 24 x 72 m,
   8 shops of 150 m² a level, 1 or 2 levels; a shopping centre, 48 x 96 m,
@@ -244,11 +245,51 @@ A first version: placed works with firms inside, no model or tool yet.
   `RemoveUndergroundMallCommand` (permissions `buildings.place` and
   `buildings.demolish`), the `mall` console command, the `underground.malls`
   save section.
-- **Still to do.** A placing tool with a preview and a model (the underground
-  view already draws its envelope); entrances and the station passage drawn
-  and walked by pedestrians; shoppers' footfall from real trips instead of a
-  flat factor; metro stations once metro exists; jobs and utilities of the
-  common parts (power, ventilation, upkeep).
+- **The tool** (issue #572, `Presentation/Tools/MallTool.cs`, panel
+  `UI/Hud/MallHud.cs`, toolbar id `zoning.build.mall`, so `buildings.place`).
+  The player picks the type, the levels and how the dig is kept dry below
+  the water table. The footprint follows the pointer: its outline and its
+  stair pavilions, green where it can go, red where it cannot. The panel
+  gives the reason, or the shops, the price and how far the floor goes below
+  the table. R (Shift+R back) or Ctrl+wheel turns it by 15°. A click sends
+  `PlaceUndergroundMallCommand`.
+- **Entrances** (`UndergroundMalls.Entrances`). Glazed stair pavilions, 5 by
+  8 m and 3.5 m high, stand at the front middle (the main entrance) and the
+  back, just inside the footprint. A shopping centre has two more, one on
+  each side. `Presentation/Underground/MallPresenter.cs` draws them, in a
+  warning colour while the mall stands flooded.
+- **Kept dry** (`GroundMitigation`, the command's `Mitigation`, saved with
+  the mall). See "Below the water table" in [GEOLOGY.md](../GEOLOGY.md):
+  - *As the ground needs*: pumped open, walled deep in sand.
+  - *Pumped open*: the cheapest, but it lowers the table far around.
+  - *Diaphragm wall*: +15 %.
+  - *Recharge wells*: +8 %; 80 % of the water goes back into the ground.
+  - *Tanked basement*: +10 %; watertight, it never seeps or floods.
+
+  The premium is on the mall's price, and only when its raft goes below the
+  water table.
+- **Flooded** (issue #572). A mall standing flooded is closed until it is
+  pumped dry: it lets no units, its tenants pay no rent, and its shops make
+  no sales (the economy's flood-repair outage at its worst). Then the city
+  pays the clean-up (€60/m²).
+- **The station passage** (issue #572,
+  `UndergroundMallEditor.AddPassageAccess`). A mall linked to a rail station
+  is a way into the station for the journey planner. Each stair pavilion
+  becomes one of the station's entrances (`TransitGraph.StopEntrance`). Its
+  time is the stairs down and up (2 × 6 m at 3 s a metre) plus the walk from
+  the pavilion to the station's footprint at 1.2 m/s
+  (`UndergroundMalls.PassageSeconds`). A surface station keeps its own
+  place as a way in. A flooded mall's passage is shut. Pedestrian agents do
+  not walk it yet: the traffic network has no lanes below ground, so the
+  passage counts in route choice and walking times but not as people drawn
+  on the map.
+- **Still to do.**
+  - The station passage walked by pedestrian agents (lanes below ground in
+    the traffic network); it already counts in the journey planner.
+  - Shoppers' footfall from real trips instead of a flat factor.
+  - Metro stations once metro exists.
+  - Jobs and utilities of the common parts (power, ventilation, upkeep).
+  - A real model for the pavilions instead of boxes.
 
 ## Extraction (decided 19 November 2026)
 

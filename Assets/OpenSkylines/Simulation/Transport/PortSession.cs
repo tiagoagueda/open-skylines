@@ -97,7 +97,9 @@ namespace OpenSkylines.Simulation.Transport
         public static PortFacility Measure(TerrainMap map, int id, CatalogAsset asset, float2 position, float yaw)
         {
             AssetDefinition d = asset.Definition;
-            return PortSiting.Measure(id, asset.FullId, d.Port, d.WidthMetres, d.DepthMetres, position.x, position.y, yaw, (x, z) => LowWaterDepth(map, x, z));
+            PortFacility f = PortSiting.Measure(id, asset.FullId, d.Port, d.WidthMetres, d.DepthMetres, position.x, position.y, yaw, (x, z) => LowWaterDepth(map, x, z));
+            if (f != null) f.Jobs = math.max(0, d.Jobs); // its staff, in the budget (#570)
+            return f;
         }
 
         /// <summary>The water's depth over the ground at a point at low tide, metres; 0 where dry.</summary>
@@ -205,7 +207,8 @@ namespace OpenSkylines.Simulation.Transport
         {
             PortFacilities ports = s_Ports;
             if (ports == null) return;
-            const PortCargo cargo = PortCargo.Containers | PortCargo.General | PortCargo.Bulk;
+            // Tanker jetties (#428) are cargo berths of the sea lanes too: liquids and gases come in by them.
+            const PortCargo cargo = PortCargo.Containers | PortCargo.General | PortCargo.Bulk | PortCargo.Liquid | PortCargo.Gas;
             const PortCargo passengers = PortCargo.Passengers | PortCargo.Vehicles | PortCargo.Cruise;
             foreach (PortLine l in ports.Lines)
             {
@@ -367,12 +370,20 @@ namespace OpenSkylines.Simulation.Transport
     public sealed partial class PortSystem : SystemBase
     {
         static readonly PortSession.FishingHarbours s_Harbours = new PortSession.FishingHarbours();
+
+        static readonly System.Action<Core.Transit.SeaService, long, long> s_Dues =
+            (service, kgOff, kgOn) => EconomySession.Current?.Budget?.Receive(PortBudget.DuesLine, PortBudget.CargoCallDues(kgOff, kgOn));
         Traffic.TrafficFreightCarrier m_Freight;
+        MunicipalBudget m_Budget;
+        PortFacilities m_CostedPorts;
+        uint m_CostedRevision = uint.MaxValue;
+        int m_CostedStaff = -1;
 
         protected override void OnUpdate()
         {
             if (SystemAPI.TryGetSingleton(out SimClock clock)) PortSession.NowMs = clock.CalendarMs;
-            PortSession.Refresh(EntityManager);
+            PortFacilities ports = PortSession.Refresh(EntityManager);
+            BookCosts(ports);
             if (Zoning.FishingSession.Harbours == null) Zoning.FishingSession.Harbours = s_Harbours;
             Traffic.TrafficSystem traffic = World.GetExistingSystemManaged<Traffic.TrafficSystem>();
             Traffic.RoadExternalConnections links = traffic?.ExternalConnections;
@@ -392,7 +403,26 @@ namespace OpenSkylines.Simulation.Transport
                     m_Freight = freight;
                     PortSession.CargoShipsBerthed = freight.Sea.Berthed;
                 }
+
+                // Each cargo ship's call pays the harbour dues (#570).
+                freight.Sea.Called = s_Dues;
             }
+        }
+
+        /// <summary>The ports' upkeep and staff on the budget (#570, <see cref="PortBudget"/>), again when the facilities or the staff change.</summary>
+        void BookCosts(PortFacilities ports)
+        {
+            EconomyWorld economy = EconomySession.Current;
+            MunicipalBudget budget = economy?.Budget;
+            if (budget == null) return;
+            uint revision = ports?.FacilitiesRevision ?? 0;
+            int staff = economy.PublicStaff.Version;
+            if (budget == m_Budget && ReferenceEquals(ports, m_CostedPorts) && revision == m_CostedRevision && staff == m_CostedStaff) return;
+            m_Budget = budget;
+            m_CostedPorts = ports;
+            m_CostedRevision = revision;
+            m_CostedStaff = staff;
+            budget.SetRecurring(PortBudget.UpkeepId, Translations.Mark("Ports: upkeep and staff"), PortBudget.MonthlyCents(ports, economy.PublicStaff.MonthlyWagesCents));
         }
     }
 

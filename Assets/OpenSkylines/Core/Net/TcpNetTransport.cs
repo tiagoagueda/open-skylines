@@ -21,8 +21,20 @@ namespace OpenSkylines.Core.Net
         /// <summary>After this long with nothing to send, the writer sends a keepalive.</summary>
         public const int KeepaliveMs = 1_000;
 
+        /// <summary>
+        /// What may wait in the inbox for the game to read, in bytes (each
+        /// frame counted at least <see cref="FrameOverheadBytes"/>), before the
+        /// reader stops reading the socket until the game catches up (#502):
+        /// the sender then waits, as TCP makes it.
+        /// </summary>
+        public const int DefaultMaxInboxBytes = 64 * 1024 * 1024;
+        const int FrameOverheadBytes = 64;
+
         readonly int m_MaxFrameBytes;
+        readonly long m_MaxInboxBytes;
         readonly ConcurrentQueue<byte[]> m_Inbox = new ConcurrentQueue<byte[]>();
+        readonly ManualResetEventSlim m_InboxRoom = new ManualResetEventSlim(true);
+        long m_InboxBytes;
         readonly BlockingCollection<byte[]> m_Outbox = new BlockingCollection<byte[]>(new ConcurrentQueue<byte[]>());
         readonly ManualResetEventSlim m_ReaderDone = new ManualResetEventSlim(false);
         readonly object m_Lock = new object();
@@ -33,19 +45,25 @@ namespace OpenSkylines.Core.Net
         string m_RemoteHost;
         long m_Activity;
 
-        TcpNetConnection(int maxFrameBytes)
+        TcpNetConnection(int maxFrameBytes, long maxInboxBytes = DefaultMaxInboxBytes)
         {
             m_MaxFrameBytes = maxFrameBytes;
+            m_MaxInboxBytes = Math.Max(1, maxInboxBytes);
         }
+
+        /// <summary>Bytes waiting in the inbox (frame overheads included).</summary>
+        public long InboxBytes => Interlocked.Read(ref m_InboxBytes);
+
+        static long Cost(byte[] frame) => frame.Length + FrameOverheadBytes;
 
         public NetConnectionState State => m_State;
         public string RemoteHost => m_RemoteHost;
         public string CloseReason => m_CloseReason;
         public long Activity => Interlocked.Read(ref m_Activity);
 
-        internal static TcpNetConnection Accepted(Socket socket, int maxFrameBytes)
+        internal static TcpNetConnection Accepted(Socket socket, int maxFrameBytes, long maxInboxBytes = DefaultMaxInboxBytes)
         {
-            var c = new TcpNetConnection(maxFrameBytes) { m_Socket = socket, m_State = NetConnectionState.Open };
+            var c = new TcpNetConnection(maxFrameBytes, maxInboxBytes) { m_Socket = socket, m_State = NetConnectionState.Open };
             c.m_RemoteHost = (socket.RemoteEndPoint as IPEndPoint)?.Address.ToString() ?? "?";
             Configure(socket);
             c.StartThreads();
@@ -128,7 +146,31 @@ namespace OpenSkylines.Core.Net
             {
                 while (true)
                 {
-                    int n = m_Socket.Receive(buffer);
+                    // The game is behind (stalled, or a peer streams big frames): stop
+                    // reading until it catches up, so the inbox stays bounded (#502).
+                    while (Interlocked.Read(ref m_InboxBytes) >= m_MaxInboxBytes)
+                    {
+                        if (m_State == NetConnectionState.Closed)
+                        {
+                            return;
+                        }
+
+                        m_InboxRoom.Reset();
+                        if (Interlocked.Read(ref m_InboxBytes) < m_MaxInboxBytes)
+                        {
+                            break;
+                        }
+
+                        m_InboxRoom.Wait(250);
+                    }
+
+                    Socket socket = m_Socket;
+                    if (socket == null)
+                    {
+                        return;
+                    }
+
+                    int n = socket.Receive(buffer);
                     if (n == 0)
                     {
                         Fail("closed by the other side");
@@ -137,7 +179,11 @@ namespace OpenSkylines.Core.Net
 
                     Interlocked.Increment(ref m_Activity);
 
-                    if (!framer.Push(buffer, 0, n, f => m_Inbox.Enqueue(f)))
+                    if (!framer.Push(buffer, 0, n, f =>
+                    {
+                        Interlocked.Add(ref m_InboxBytes, Cost(f));
+                        m_Inbox.Enqueue(f);
+                    }))
                     {
                         Fail(framer.Error);
                         return;
@@ -248,7 +294,17 @@ namespace OpenSkylines.Core.Net
             }
         }
 
-        public bool TryReceive(out byte[] payload) => m_Inbox.TryDequeue(out payload);
+        public bool TryReceive(out byte[] payload)
+        {
+            if (!m_Inbox.TryDequeue(out payload))
+            {
+                return false;
+            }
+
+            Interlocked.Add(ref m_InboxBytes, -Cost(payload));
+            m_InboxRoom.Set();
+            return true;
+        }
 
         public void Close()
         {
@@ -287,12 +343,17 @@ namespace OpenSkylines.Core.Net
         readonly TcpListener m_Listener;
         readonly ConcurrentQueue<INetConnection> m_Accepted = new ConcurrentQueue<INetConnection>();
         readonly int m_MaxFrameBytes;
+        readonly long m_MaxInboxBytes;
         volatile bool m_Stopped;
 
+        /// <summary>Accepted connections the game has not taken yet, at most; more are closed at once (#502: each holds two threads).</summary>
+        public const int MaxQueuedConnections = 32;
+
         /// <summary>Starts listening; throws a SocketException when the port is taken. Port 0 lets the system choose (see <see cref="Port"/>).</summary>
-        public TcpNetListener(int port = NetAddress.DefaultPort, IPAddress address = null, int maxFrameBytes = NetFrames.DefaultMaxFrameBytes)
+        public TcpNetListener(int port = NetAddress.DefaultPort, IPAddress address = null, int maxFrameBytes = NetFrames.DefaultMaxFrameBytes, long maxInboxBytes = TcpNetConnection.DefaultMaxInboxBytes)
         {
             m_MaxFrameBytes = maxFrameBytes;
+            m_MaxInboxBytes = maxInboxBytes;
             m_Listener = new TcpListener(address ?? IPAddress.Any, port);
             m_Listener.Start();
             Port = ((IPEndPoint)m_Listener.LocalEndpoint).Port;
@@ -314,7 +375,13 @@ namespace OpenSkylines.Core.Net
                         return;
                     }
 
-                    m_Accepted.Enqueue(TcpNetConnection.Accepted(s, m_MaxFrameBytes));
+                    if (m_Accepted.Count >= MaxQueuedConnections)
+                    {
+                        s.Dispose(); // the game is not taking them: no threads for more
+                        continue;
+                    }
+
+                    m_Accepted.Enqueue(TcpNetConnection.Accepted(s, m_MaxFrameBytes, m_MaxInboxBytes));
                 }
             }
             catch (Exception)

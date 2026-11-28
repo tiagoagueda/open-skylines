@@ -79,6 +79,9 @@ namespace OpenSkylines.Core.Rail
 
         public readonly List<RailStrip> Strips = new List<RailStrip>();
 
+        /// <summary>Rack track (issue #427): the rack system's key (<see cref="RackSystemRules.Key"/>); null for anything else.</summary>
+        public string RackSystem;
+
         public RailCrossSection()
         {
         }
@@ -95,7 +98,7 @@ namespace OpenSkylines.Core.Rail
             Strips.AddRange(strips);
         }
 
-        public RailCrossSection Clone() => new RailCrossSection(Id, Name, Kind, Electrification, Power, SpeedLimit, Clearance, Strips);
+        public RailCrossSection Clone() => new RailCrossSection(Id, Name, Kind, Electrification, Power, SpeedLimit, Clearance, Strips) { RackSystem = RackSystem };
 
         /// <summary>Width of the formation, cess to cess, in metres.</summary>
         public float TotalWidth
@@ -168,7 +171,8 @@ namespace OpenSkylines.Core.Rail
         /// <summary>Third rail formations are fenced along their whole length and cannot cross roads on the level.</summary>
         public bool Fenced => Electrification == Electrification.ThirdRail;
 
-        public bool AllowsLevelCrossings => Electrification != Electrification.ThirdRail && Kind != RailKind.HighSpeed && Kind != RailKind.Metro;
+        /// <summary>Never with third rail, nor where the kind's rules forbid it (<see cref="RailKindRules.LevelCrossings"/>: metro, high speed, maglev, vacuum tube).</summary>
+        public bool AllowsLevelCrossings => Electrification != Electrification.ThirdRail && RailRules.Current.LevelCrossings(Kind);
 
         /// <summary>Offset of each track centre from the formation's centre line, left to right (negative is left).</summary>
         public List<float> TrackOffsets()

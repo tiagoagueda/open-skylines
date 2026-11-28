@@ -75,6 +75,9 @@ namespace OpenSkylines.Scripting
         /// <summary>The minimum flow below dams and its fines, from the <c>rivers</c> table (issue #395, see docs/RULESETS.md).</summary>
         public Core.Utilities.RiverRules Rivers { get; private set; }
 
+        /// <summary>The municipality's share of regional bodies' utility networks' costs, basis points, from <c>regional_networks.cost_share</c> (issue #578; 0 when left out).</summary>
+        public int RegionalCostShareBp { get; private set; }
+
         /// <summary>Road building, upkeep and demolition prices from the <c>road_costs</c> table; owners are added by Rules.RoadCostRulesOf.</summary>
         public Core.Roads.RoadCostRules RoadCosts { get; private set; }
         /// <summary>What bridges can span and cost, from the <c>bridges</c> table (the game's European defaults where it says nothing).</summary>
@@ -206,11 +209,13 @@ namespace OpenSkylines.Scripting
 
         public static Ruleset FromSource(string packageId, string source, string chunkName, in SimClock clock)
         {
-            var sandbox = new LuaSandbox(packageId);
+            // Every package's rulesets are read, at every start and load, chosen or not: game.command
+            // stays closed, but in the chosen ruleset's calendar hooks (CalendarHooks.Run, #509).
+            var sandbox = new LuaSandbox(packageId) { CommandsOpen = false };
             try
             {
                 sandbox.Enter(clock);
-                LuaValue[] returned = sandbox.Run(source, chunkName);
+                LuaValue[] returned = sandbox.RunWithoutCommands(source, chunkName);
                 if (returned.Length == 0 || !returned[0].TryRead(out LuaTable table))
                 {
                     throw new ScriptException($"{packageId}: {chunkName} must return a table");
@@ -246,6 +251,7 @@ namespace OpenSkylines.Scripting
                 r.ReadNetworks(reader);
                 r.Concessions = ReadConcessions(reader);
                 r.Rivers = ReadRivers(reader);
+                r.RegionalCostShareBp = (int)(reader.Table("regional_networks")?.Fixed("cost_share", 10_000, 0, 0, 10_000) ?? 0);
                 r.Traffic = ReadTraffic(reader);
                 r.Debt = ReadDebt(reader);
                 r.TransportFacilities = ReadTransportFacilities(reader);
@@ -628,6 +634,8 @@ namespace OpenSkylines.Scripting
                 TurnOnRed = t.Enum("turn_on_red", TurnOnRed.Never),
                 PedestrianPriorityAtCrossings = t.Bool("pedestrian_priority_at_crossings", true),
                 EmergencySignalPreemption = t.Bool("emergency_signal_preemption", true),
+                TransitSignalPriority = t.Bool("transit_signal_priority", true), // #430
+                TramPriority = t.Bool("tram_priority", true),
                 MinDrivingAge = (int)t.Integer("min_driving_age", 18, 14, 25),
                 BloodAlcoholLimitMgPerL = (int)t.Fixed("blood_alcohol_limit", 1000, 500, 0, 5000),
             };
@@ -1054,6 +1062,8 @@ namespace OpenSkylines.Scripting
                     TransitBias = Minutes("transit_bias", d.TransitBias),
                     TaxiBias = Minutes("taxi_bias", d.TaxiBias),
                     SharedBias = Minutes("shared_bias", d.SharedBias),
+                    RideHailBias = Minutes("ride_hail_bias", d.RideHailBias),
+                    CarShareBias = Minutes("car_share_bias", d.CarShareBias),
                     OwnBikeShare = m.Fixed("own_bike_share", 100, (long)Math.Round(d.OwnBikeShare * 100), 0, 100) / 100f,
                 };
             }
@@ -1098,6 +1108,28 @@ namespace OpenSkylines.Scripting
                     StationsPerVan = (int)share.Integer("stations_per_van", d.StationsPerVan, 1, 10_000),
                     RebalanceCentsPerVehicle = share.Fixed("rebalance_per_vehicle", 100, d.RebalanceCentsPerVehicle, 0, MaxCents),
                     VehicleCentsPerDay = share.Fixed("vehicle_per_day", 100, d.VehicleCentsPerDay, 0, MaxCents),
+                };
+            }
+
+            // On-demand mobility and self-driving vehicles (issues #422 to #424).
+            LuaTableReader od = t.Table("on_demand");
+            if (od != null)
+            {
+                Core.Transit.OnDemandRules d = rules.OnDemand;
+                rules.OnDemand = new Core.Transit.OnDemandRules
+                {
+                    Autonomous = od.Enum("autonomous", d.Autonomous),
+                    RideHailCapPer10k = (int)od.Fixed("ride_hail_cap_per_1000", 10, d.RideHailCapPer10k, -10, 100_000),
+                    LevyCents = od.Fixed("levy", 100, d.LevyCents, 0, MaxCents),
+                    CarShareLicenceCentsPerYear = od.Fixed("car_share_licence", 100, d.CarShareLicenceCentsPerYear, 0, MaxCents),
+                    ResidentsPerKm2 = (int)od.Integer("residents_per_km2", d.ResidentsPerKm2, 100, 100_000),
+                    SafetyOperatorCentsPerHour = od.Fixed("safety_operator_per_hour", 100, d.SafetyOperatorCentsPerHour, 0, MaxCents),
+                    CarShareForgoPermille = (int)od.Fixed("car_share_forgo", 1000, d.CarShareForgoPermille, 0, 1000),
+                    PrivateAutonomousFromYear = (int)od.Integer("private_autonomous_from", d.PrivateAutonomousFromYear, 1900, 3000),
+                    PrivateAutonomousBpPerYear = (int)od.Fixed("private_autonomous_per_year", 10_000, d.PrivateAutonomousBpPerYear, 0, 10_000),
+                    PrivateAutonomousMaxBp = (int)od.Fixed("private_autonomous_max", 10_000, d.PrivateAutonomousMaxBp, 0, 10_000),
+                    AutonomousParkFactor = od.Fixed("autonomous_park_factor", 100, (long)Math.Round(d.AutonomousParkFactor * 100), 0, 100) / 100f,
+                    MinDriverHourCents = od.Fixed("min_driver_hour", 100, d.MinDriverHourCents, 0, MaxCents),
                 };
             }
 
@@ -1613,13 +1645,38 @@ namespace OpenSkylines.Scripting
                 rules.SetDualGauges(pairs);
             }
 
+            // Rack systems (#427): rack_systems = { abt = { max_grade = 0.25, speed = 30, cost_premium = 0 }, locher = {...} }, retuning or adding.
+            LuaTableReader racks = t.Table("rack_systems");
+            if (racks != null)
+            {
+                var systems = new List<Core.Rail.RackSystemRules>();
+                foreach (Core.Rail.RackSystemRules known in rules.RackSystems) systems.Add(known.Clone());
+                foreach ((string key, LuaValue value) in racks.Entries())
+                {
+                    LuaTableReader rt = racks.Child(value, key);
+                    Core.Rail.RackSystemRules rs = systems.Find(x => x.Key == key);
+                    if (rs == null)
+                    {
+                        rs = new Core.Rail.RackSystemRules { Key = key, Name = rt.Has("name") ? rt.String("name") : key, MaxGrade = 0.25f, RackSpeed = 30f / 3.6f };
+                        systems.Add(rs);
+                    }
+
+                    rs.MaxGrade = rt.Fixed("max_grade", 10_000, (long)Math.Round(rs.MaxGrade * 10_000), 1, 5_000) / 10_000f;
+                    rs.RackSpeed = rt.Integer("speed", (long)Math.Round(rs.RackSpeed * 3.6f), 5, 120) / 3.6f;
+                    rs.CostPremiumBp = (int)rt.Fixed("cost_premium", 10_000, rs.CostPremiumBp, -5_000, 100_000);
+                    rs.AvailableYear = (int)rt.Integer("available_from", rs.AvailableYear, 0, 3000);
+                }
+
+                rules.SetRackSystems(systems);
+            }
+
             rules.DualGaugePremiumBp = (int)t.Fixed("dual_gauge_premium", 10_000, rules.DualGaugePremiumBp, 0, 100_000);
             rules.DualGaugeMaxSpeed = t.Integer("dual_gauge_max_speed", (long)Math.Round(rules.DualGaugeMaxSpeed * 3.6f), 20, 400) / 3.6f;
             rules.NarrowGaugeMaxSpeed = t.Integer("narrow_gauge_max_speed", (long)Math.Round(rules.NarrowGaugeMaxSpeed * 3.6f), 20, 400) / 3.6f;
             rules.NarrowGaugeMinRadius = t.Integer("narrow_gauge_min_radius", (long)Math.Round(rules.NarrowGaugeMinRadius), 10, 2000);
 
             const long MaxCents = 100_000_000_000;
-            var general = new HashSet<string>(StringComparer.Ordinal) { "third_rail_max_speed", "gauges", "dual_gauge", "dual_gauge_premium", "dual_gauge_max_speed", "narrow_gauge_max_speed", "narrow_gauge_min_radius" };
+            var general = new HashSet<string>(StringComparer.Ordinal) { "third_rail_max_speed", "gauges", "dual_gauge", "dual_gauge_premium", "dual_gauge_max_speed", "narrow_gauge_max_speed", "narrow_gauge_min_radius", "rack_systems" };
             foreach ((string key, LuaValue value) in t.Entries())
             {
                 if (general.Contains(key))
@@ -1679,12 +1736,12 @@ namespace OpenSkylines.Scripting
                 {
                     GaugeMm = Gauge(c, "gauge", d.GaugeMm),
                     OtherGauges = ReadOtherGauges(c, d.OtherGauges),
-                    DesignSpeed = c.Integer("design_speed", (long)Math.Round(d.DesignSpeed * 3.6f), 5, 600) / 3.6f,
+                    DesignSpeed = c.Integer("design_speed", (long)Math.Round(d.DesignSpeed * 3.6f), 5, 1200) / 3.6f,
                     TrackSpacing = Metres("track_spacing", d.TrackSpacing, 10),
                     CessWidth = Metres("cess", d.CessWidth, 10),
                     MastWidth = Metres("mast_width", d.MastWidth, 5),
                     Interspace = Metres("interspace", d.Interspace, 10),
-                    MaxGrade = c.Fixed("max_grade", 10_000, (long)Math.Round(d.MaxGrade * 10_000), 1, 2_000) / 10_000f,
+                    MaxGrade = c.Fixed("max_grade", 10_000, (long)Math.Round(d.MaxGrade * 10_000), 1, 5_000) / 10_000f,
                     AbsoluteMinRadius = Metres("min_radius", d.AbsoluteMinRadius, 20_000),
                     MaxCantMm = (int)c.Integer("max_cant", d.MaxCantMm, 0, 250),
                     MaxCantDeficiencyMm = (int)c.Integer("max_cant_deficiency", d.MaxCantDeficiencyMm, 0, 300),
@@ -1698,7 +1755,50 @@ namespace OpenSkylines.Scripting
                     ThirdRailPerTrackMetreCents = c.Fixed("third_rail_per_track_metre", 100, d.ThirdRailPerTrackMetreCents, 0, MaxCents),
                     UpkeepPerTrackKmCents = c.Fixed("upkeep_per_track_km", 100, d.UpkeepPerTrackKmCents, 0, MaxCents),
                     ElectrifiedUpkeepPremiumBp = (int)c.Fixed("electrified_upkeep_premium", 10_000, d.ElectrifiedUpkeepPremiumBp, 0, 100_000),
+                    // What the kind is (issues #420, #427): kept from the defaults unless the ruleset says otherwise.
+                    Electrifications = ReadElectrifications(c, d.Electrifications),
+                    PoweredGuideway = c.Bool("powered_guideway", d.PoweredGuideway),
+                    LevelCrossings = c.Bool("level_crossings", d.LevelCrossings),
+                    MaxTracks = (int)c.Integer("max_tracks", d.MaxTracks, 1, 4),
+                    AlsoRunsOn = ReadKinds(c, "also_runs_on", d.AlsoRunsOn),
+                    Look = d.Look,
+                    Airlocks = c.Bool("airlocks", d.Airlocks),
+                    AvailableYear = (int)c.Integer("available_from", d.AvailableYear, 0, 3000),
                 });
+
+                Core.Rail.Electrification[] ReadElectrifications(LuaTableReader table, Core.Rail.Electrification[] fallback)
+                {
+                    if (!table.Has("electrification"))
+                    {
+                        return fallback;
+                    }
+
+                    var list = new List<Core.Rail.Electrification>();
+                    foreach (string word in table.Strings("electrification"))
+                    {
+                        list.Add(Core.Rail.ElectrificationExtensions.TryParse(word, out Core.Rail.Electrification e)
+                            ? e
+                            : throw table.Error($"'electrification' must name none, overhead or third-rail, not \"{word}\""));
+                    }
+
+                    return list.Count == 0 ? throw table.Error("'electrification' must name at least one") : list.Distinct().ToArray();
+                }
+
+                Core.Rail.RailKind[] ReadKinds(LuaTableReader table, string field, Core.Rail.RailKind[] fallback)
+                {
+                    if (!table.Has(field))
+                    {
+                        return fallback;
+                    }
+
+                    var list = new List<Core.Rail.RailKind>();
+                    foreach (string word in table.Strings(field))
+                    {
+                        list.Add(kinds.TryGetValue(word, out Core.Rail.RailKind k) ? k : throw table.Error($"'{field}' must name kinds of line ({string.Join(", ", kinds.Keys)}), not \"{word}\""));
+                    }
+
+                    return list.ToArray();
+                }
             }
 
             rules.ThirdRailMaxSpeed = t.Integer("third_rail_max_speed", (long)Math.Round(rules.ThirdRailMaxSpeed * 3.6f), 20, 400) / 3.6f;
@@ -1849,6 +1949,8 @@ namespace OpenSkylines.Scripting
             date["year"] = (double)d.Year;
             date["month"] = (double)d.Month;
             date["day"] = (double)d.Day;
+            // The one place a ruleset or scenario may act (#509); only the chosen ones' hooks run.
+            using IDisposable open = sandbox.OpenCommands();
             if (Has(m_Day))
             {
                 sandbox.Call(m_Day, "on_new_day", date);

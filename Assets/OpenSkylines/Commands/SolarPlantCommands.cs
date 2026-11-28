@@ -26,7 +26,7 @@ namespace OpenSkylines.Commands
         /// <summary>A point inside the site of the plant to redraw, or null for a new plant.</summary>
         public readonly float2? Existing;
 
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public Entity Built { get; private set; }
         public string Reason { get; private set; }

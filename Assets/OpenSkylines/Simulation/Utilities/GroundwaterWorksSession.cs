@@ -47,6 +47,13 @@ namespace OpenSkylines.Simulation.Utilities
             }
         }
 
+        /// <summary>
+        /// The works and their field when they exist already, else nulls (#572: the roads read the
+        /// settlement under them without making either).
+        /// </summary>
+        public static (GroundwaterWorks works, GroundwaterField field) Existing =>
+            s_Works != null && s_Field != null && s_Field == GroundwaterSession.Field ? (s_Works, s_Field) : (null, null);
+
         /// <summary>What the ground says about settlement and inflow: an override (tests), the map's geology, or the stand-in.</summary>
         public static ISettlementGeology Geology
         {
@@ -84,6 +91,7 @@ namespace OpenSkylines.Simulation.Utilities
             s_Settlement = null;
             s_GeologyKey = null;
             s_LastNotice.Clear();
+            s_BuildingsByKey.Clear();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -106,7 +114,51 @@ namespace OpenSkylines.Simulation.Utilities
         {
             List<WorksSite> sites = Collect(em, now, unpowered);
             Works.Pump(elapsedMs / 1000, GroundwaterSession.Field, Geology, sites, pumping);
+            Damage(em, Works.Events);
             Notify(now, Works.Events);
+        }
+
+        /// <summary>How much of its condition a building loses when settlement damages it to a class, thousandths (issue #572): slight 50, moderate 150, severe 350.</summary>
+        public static int ConditionLossPermille(SettlementClass reached) => reached switch
+        {
+            SettlementClass.Slight => 50,
+            SettlementClass.Moderate => 150,
+            SettlementClass.Severe => 350,
+            _ => 0,
+        };
+
+        /// <summary>What a basement flooding costs its building, thousandths of its condition.</summary>
+        public const int FloodConditionLossPermille = 30;
+
+        /// <summary>
+        /// What damage does (issue #572): the city pays the repairs to its own
+        /// works (the bill in <see cref="GroundwaterWorks.RepairCents"/>); a
+        /// building damaged by settlement or a flooded basement loses condition
+        /// (<see cref="BuildingCondition"/>), which its owner must renovate.
+        /// </summary>
+        static void Damage(EntityManager em, IReadOnlyList<WorksEvent> events)
+        {
+            long bill = Works.RepairCents;
+            if (bill > 0)
+            {
+                OpenSkylines.Core.Economy.EconomySession.Current?.Budget?.Pay("repairs:ground", bill);
+            }
+
+            foreach (WorksEvent e in events)
+            {
+                int loss = e.Kind == WorksEventKind.WorksDamaged
+                    ? ConditionLossPermille(e.Class) - ConditionLossPermille(e.Before)
+                    : e.Kind == WorksEventKind.Flooded ? FloodConditionLossPermille : 0;
+                if (loss <= 0 || !s_BuildingsByKey.TryGetValue(e.Key, out Entity building) || !em.Exists(building)
+                    || !em.HasComponent<BuildingCondition>(building))
+                {
+                    continue;
+                }
+
+                BuildingCondition c = em.GetComponentData<BuildingCondition>(building);
+                c.ConditionPermille = (short)math.max(0, c.ConditionPermille - loss);
+                em.SetComponentData(building, c);
+            }
         }
 
         /// <summary>Settles the ground after the groundwater has stepped, and tells the player where it is damaging things.</summary>
@@ -120,6 +172,7 @@ namespace OpenSkylines.Simulation.Utilities
         public static List<WorksSite> Collect(EntityManager em, long now, HashSet<Entity> unpowered)
         {
             var sites = new List<WorksSite>();
+            s_BuildingsByKey.Clear();
             using (EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<Building>()))
             using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
             {
@@ -135,19 +188,47 @@ namespace OpenSkylines.Simulation.Utilities
                     bool powered = (unpowered == null || !unpowered.Contains(e)) && !em.HasComponent<UnderDemolition>(e);
                     WorksSite site = Site(UndergroundIndex.Foundation(e.Index, b), KeyOf(b), left, powered);
                     sites.Add(site);
+                    // Two buildings on one plot key: the lower entity index, as every machine sorts them alike.
+                    if (!s_BuildingsByKey.TryGetValue(site.Key, out Entity had) || e.Index < had.Index) s_BuildingsByKey[site.Key] = e;
                 }
             }
 
+            // The city's own works (issue #572): a mall as its builder chose to keep it dry; a tunnel's pumps on the tunnel's own supply.
+            var mitigations = new Dictionary<int, GroundMitigation>();
+            foreach ((Entity e, UndergroundMall m) in UndergroundMallEditor.Malls(em))
+            {
+                mitigations[e.Index] = m.Mitigation;
+            }
+
+            Dictionary<int, GroundMitigation> chosen = UndergroundMitigation.ByIndex(em);
+            HashSet<int> darkTunnels = TunnelPower.UnpoweredIndices();
             uint kinds = ClashCheck.Mask(UndergroundKind.CarPark) | ClashCheck.Mask(UndergroundKind.Tunnel)
                 | ClashCheck.Mask(UndergroundKind.Station) | ClashCheck.Mask(UndergroundKind.Gallery);
             foreach (UndergroundVolume v in UndergroundIndex.Collect(em, null, kinds))
             {
                 float x = (v.A.X + v.B.X) * 0.5f, z = (v.A.Z + v.B.Z) * 0.5f;
-                sites.Add(Site(v, GroundwaterWorks.KeyOf(v.Kind, x, z, v.Bottom), 0, true));
+                bool powered = v.Kind != UndergroundKind.Tunnel || !darkTunnels.Contains(v.Owner.Index);
+                WorksSite site = Site(v, GroundwaterWorks.KeyOf(v.Kind, x, z, v.Bottom), 0, powered);
+                site.CityPays = true;
+                if (v.Kind == UndergroundKind.Station && v.Owner.Detail == UndergroundMalls.OwnerDetail)
+                {
+                    if (mitigations.TryGetValue(v.Owner.Index, out GroundMitigation mitigation)) site.Mitigation = mitigation;
+                }
+                else if ((v.Kind == UndergroundKind.CarPark || v.Kind == UndergroundKind.Station)
+                    && chosen.TryGetValue(v.Owner.Index, out GroundMitigation choice))
+                {
+                    // An underground car park or station, as its builder chose (issue #572).
+                    site.Mitigation = choice;
+                }
+
+                sites.Add(site);
             }
 
             return sites;
         }
+
+        /// <summary>The buildings by their key in the works, from the last <see cref="Collect"/>: who bears the damage an event reports.</summary>
+        static readonly Dictionary<ulong, Entity> s_BuildingsByKey = new Dictionary<ulong, Entity>();
 
         static WorksSite Site(in UndergroundVolume v, ulong key, long buildSecondsLeft, bool powered)
         {
@@ -168,8 +249,9 @@ namespace OpenSkylines.Simulation.Utilities
 
         static void Notify(long now, IReadOnlyList<WorksEvent> events, WorksEventKind? only = null)
         {
-            int dewatering = 0, flooded = 0, dried = 0, settled = 0;
-            float3? dewateringAt = null, floodedAt = null, driedAt = null, settledAt = null;
+            int dewatering = 0, flooded = 0, dried = 0, settled = 0, damaged = 0;
+            long repairs = 0;
+            float3? dewateringAt = null, floodedAt = null, driedAt = null, settledAt = null, damagedAt = null;
             foreach (WorksEvent e in events)
             {
                 if (only.HasValue && e.Kind != only.Value) continue;
@@ -180,7 +262,19 @@ namespace OpenSkylines.Simulation.Utilities
                     case WorksEventKind.Flooded: flooded++; floodedAt ??= at; break;
                     case WorksEventKind.Dried: dried++; driedAt ??= at; break;
                     case WorksEventKind.SettlementDamage: settled++; settledAt ??= at; break;
+                    case WorksEventKind.WorksDamaged: damaged++; damagedAt ??= at; repairs += e.RepairCents; break;
+                    case WorksEventKind.FloodRepaired: repairs += e.RepairCents; damagedAt ??= at; break;
                 }
+            }
+
+            // Every repair bill is told of, whatever the gap: it is money spent.
+            if (damaged > 0 || repairs > 0)
+            {
+                string body = repairs > 0
+                    ? Translations.T("Settlement or flooding damaged {0} buildings and works; repairing the city's own costs {1}. Owners of damaged buildings bear their own repairs.",
+                        damaged, OpenSkylines.Core.Economy.MunicipalBudget.Money(repairs))
+                    : Translations.T("Settlement damaged {0} buildings: their walls crack and they lose condition until their owners renovate.", damaged);
+                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Ground damage"), body, damagedAt);
             }
 
             if (flooded > 0 && Due(WorksEventKind.Flooded, now, NoticeGapMs))

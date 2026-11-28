@@ -258,7 +258,9 @@ namespace OpenSkylines.Presentation.Transport
             foreach (LineView line in m_Lines)
             {
                 // The rope runs on the movement clock while the line is open, so cabins go at their true speed beside the traffic.
-                if (line.Type.HeadwayAt(minute) > 0)
+                // A lift stopped for the wind, or a ski lift shut without snow (#426), stands still.
+                if (line.Type.HeadwayAt(minute) > 0 && (!line.Type.IsSkiLift && line.Type.WindHoldMs <= 0f
+                        || RopewaySystem.StatusNow(em, line.Type) == RopewayStatus.Open))
                 {
                     line.Seconds = now;
                 }

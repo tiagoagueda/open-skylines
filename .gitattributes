@@ -16,6 +16,13 @@
 *.compute   text eol=lf
 *.inputactions text eol=lf
 *.sh        text eol=lf
+# Written with LF by Tools/assets and the string tools: pinned, so a
+# Windows checkout (core.autocrlf=true) matches what they write (issue #440).
+*.toml      text eol=lf
+*.lua       text eol=lf
+*.py        text eol=lf
+*.po        text eol=lf
+*.pot       text eol=lf
 *.ps1       text eol=crlf
 *.csproj    text eol=lf
 *.props     text eol=lf

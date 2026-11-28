@@ -102,7 +102,10 @@ More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Code that uses no Unity API also builds and tests as plain .NET in seconds:
   `dotnet test DotNet/OpenSkylines.Pure.sln`. Link new Unity-free files there
   (see [docs/CI.md](docs/CI.md)).
-- CI is prepared but not switched on yet; see [docs/CI.md](docs/CI.md).
+- CI runs the .NET tests on every push and pull request, and the Unity tests on
+  every push to this repository. A pull request from a fork gets the Unity
+  tests once a maintainer has read it and pushed its branch here; see
+  [docs/CI.md](docs/CI.md).
 
 ## Commits and pull requests
 
@@ -115,10 +118,34 @@ More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 - Binary files go through Git LFS automatically via `.gitattributes`. If you add
   a new binary type, add it there too.
 
-## Reporting bugs
+## Reporting bugs and writing issues
 
 Open an issue with: what you did, what you expected, what happened, your OS and
-GPU, and the `Player.log` (or `Editor.log`) if there was an error.
+GPU, and the `Player.log` (or `Editor.log`) if there was an error. The issue
+templates ask for exactly that.
+
+Every issue here has the same four parts, and the templates in
+`.forgejo/issue_template/` lay them out:
+
+- **What**: the problem or the change, in a few sentences.
+- **Where it stands** (filed *date*; check before starting): what the code does
+  today, with paths, and for a bug the version, save and log.
+- **To do**: a checklist of what finishes the issue.
+- **Links**: Related, Depends on, Follows, and Tracking (the area's tracking
+  issue).
+
+Labels: one `type/*` (bug, feature, enhancement, docs, chore), the `area/*`
+labels it touches (listed in `.forgejo/issue_template/config.yml`), and
+optionally a `priority/*` and `security`. Milestones say which release; the
+area tracking issues (label `tracking`) say which area. An area tracking
+issue stays open for as long as its area has open issues, and lists them in
+its body; it is closed only when the last one is, and reopened when new work
+is filed against it. A new issue names its area's tracker under Links
+("Tracking: #50"). Closing a milestone does not close trackers.
+
+Close an issue only when every To do item is done, or moved to a follow-up
+issue linked from it (and back). Work left to "the docs" is not done: give it
+an issue.
 
 ## Other ways to help
 

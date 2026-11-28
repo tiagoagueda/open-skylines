@@ -32,6 +32,9 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Tram track on its own right of way, on ballast, for faster suburban stretches.</summary>
         public const string TramTrackBallast = "core.tram-track-ballast";
         public const string TrolleybusAvenue = "core.trolleybus-avenue";
+
+        /// <summary>An avenue with a busway down the middle, kerbed off from the traffic (bus rapid transit, #421).</summary>
+        public const string BusRapidTransitAvenue = "core.brt-avenue";
         public const string TrunkRoad = "core.trunk-road";
         public const string Expressway = "core.expressway";
         public const string GravelRoad = "core.gravel-road";
@@ -247,6 +250,14 @@ namespace OpenSkylines.Core.Roads.Lanes
                 L(LaneType.Driving, F, 3.25f), L(LaneType.Bus, F, 3.5f), L(LaneType.Planting, Both, 1.5f), L(LaneType.Sidewalk, Both, 3.5f),
             }).WithOverhead(OverheadWires.Trolleybus, true);
             yield return trolleybus;
+
+            // Bus rapid transit (#421): a busway in the middle, kerbed off from the traffic either side, on concrete.
+            yield return new CrossSection(BusRapidTransitAvenue, Translations.Mark("Avenue with a median busway"), RoadClass.Arterial, 50f * Kmh, new[]
+            {
+                L(LaneType.Sidewalk, Both, 3f), L(LaneType.Driving, B, 3.25f), L(LaneType.Driving, B, 3.25f), L(LaneType.Buffer, Both, 0.6f),
+                L(LaneType.Bus, B, 3.5f, Surface.Concrete), L(LaneType.Median, Both, 2f), L(LaneType.Bus, F, 3.5f, Surface.Concrete),
+                L(LaneType.Buffer, Both, 0.6f), L(LaneType.Driving, F, 3.25f), L(LaneType.Driving, F, 3.25f), L(LaneType.Sidewalk, Both, 3f),
+            });
 
             // Tram track away from the streets: a reserved right of way, on grass in town, on ballast beyond.
             yield return new CrossSection(TramTrack, Translations.Mark("Tram track on grass"), RoadClass.Local, 50f * Kmh, new[]

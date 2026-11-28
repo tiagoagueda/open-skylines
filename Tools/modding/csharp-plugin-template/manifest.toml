@@ -1,0 +1,13 @@
+# A trusted C# plugin for OpenSkylines (docs/MODDING.md, "Trusted C# plugins").
+# Rename the id (your own prefix), build the project and sign the package:
+#   dotnet build -c Release
+#   (copies bin/Example.Plugin.dll here; then sign with Tools' ossign, docs/MODDING.md "Signing")
+id = "someone.example-plugin"
+name = "Example C# plugin"
+description = "Adds a Lua query and a system; a starting point for your own."
+author = "Someone"
+version = "1.0.0"
+game = ">=0.1"
+api = "1"
+category = "plugins"
+assemblies = ["bin/Example.Plugin.dll"]

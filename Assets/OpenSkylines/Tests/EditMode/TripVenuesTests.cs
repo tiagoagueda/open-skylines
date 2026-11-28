@@ -156,6 +156,49 @@ namespace OpenSkylines.Tests
             Assert.That(TripVenues.From(null).Count(VenueKind.Shop), Is.EqualTo(0));
         }
 
+        /// <summary>
+        /// Issue #556: picks look square by square outwards from home rather than
+        /// at every venue, and pick exactly what looking at every venue picks,
+        /// busy venues, opening hours, reach and ties included.
+        /// </summary>
+        [Test]
+        public void PicksBySquaresAreThePicksOfAFullScan()
+        {
+            var bySquares = new TripVenues();
+            var byScan = new TripVenues();
+            var rng = new EconomyRandom(556, 1, 0);
+            OpeningHours[] hours = { ShopHours, BarHours, new OpeningHours(10 * 60, 23 * 60, OpeningHours.EveryDay), new OpeningHours(17 * 60, 2 * 60, OpeningHours.EveryDay) };
+            for (int firm = 0; firm < 600; firm++)
+            {
+                var kind = (VenueKind)(firm % 3);
+                // A few share a spot exactly, so equal scores come up.
+                var at = firm % 50 == 7 ? new MapPoint(1000, 1000) : new MapPoint(rng.Range(16_000) - 8_000, rng.Range(16_000) - 8_000);
+                var v = new Venue { Kind = kind, FirmId = firm, SiteId = firm, Position = at, Hours = hours[rng.Range(hours.Length)], CapacityPerDay = 10 + rng.Range(40) };
+                bySquares.Add(v);
+                byScan.Add(v);
+            }
+
+            Assert.That(bySquares.Count(VenueKind.Shop), Is.GreaterThanOrEqualTo(TripVenues.ScanBelow), "enough venues for the squares");
+            int picked = 0, none = 0;
+            for (int trip = 0; trip < 3000; trip++)
+            {
+                var kind = (VenueKind)(trip % 3);
+                var home = trip % 40 == 3 ? new MapPoint(1000, 1000) : new MapPoint(rng.Range(20_000) - 10_000, rng.Range(20_000) - 10_000);
+                long depart = At(2 + trip % 3, rng.Range(24), rng.Range(60));
+                bool car = trip % 2 == 0;
+                ulong person = (ulong)(trip * 7919 % 500);
+                bool a = bySquares.TryPick(kind, home, depart, car, person, 9, 1 + trip % 3, scan: false, out Venue va);
+                bool b = byScan.TryPick(kind, home, depart, car, person, 9, 1 + trip % 3, scan: true, out Venue vb);
+                Assert.That(a, Is.EqualTo(b), $"trip {trip}: found or not");
+                Assert.That(va.FirmId, Is.EqualTo(vb.FirmId), $"trip {trip}: the same venue");
+                if (a) picked++;
+                else none++;
+            }
+
+            Assert.That(picked, Is.GreaterThan(1000), "most trips find somewhere");
+            Assert.That(none, Is.GreaterThan(50), "and some find nothing open in reach");
+        }
+
         /// <summary>Households at the origin with money, whose shopping trips go where the test says (issue #303).</summary>
         sealed class Shoppers : IHouseholdDirectory, IShoppingTrips
         {

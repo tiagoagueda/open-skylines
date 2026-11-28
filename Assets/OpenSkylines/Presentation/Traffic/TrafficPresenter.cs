@@ -109,6 +109,7 @@ namespace OpenSkylines.Presentation.Traffic
             m_EventCars.Clear();
             m_People.Clear();
             int hidden = AgentSeenFromWithin();
+            bool cull = BeginCulling(sim.Network);
             foreach (int id in sim.Active)
             {
                 TrafficAgent agent = sim.Agents[id];
@@ -117,7 +118,14 @@ namespace OpenSkylines.Presentation.Traffic
                     continue;
                 }
 
-                sim.GetPose(agent, out float3 position, out float3 direction);
+                // Off screen: not posed or drawn (#554). A train's cars reach far behind its front, so trains are always drawn.
+                if (cull && agent.Profile.Cars <= 1 && agent.Spawned && !OnScreen(agent.CurrentStep.Traversable))
+                {
+                    if (m_Odometers.TryGetValue(id, out (double travelled, float3 last) kept)) m_OdometersNext[id] = kept;
+                    continue;
+                }
+
+                sim.GetDrawPose(agent, out float3 position, out float3 direction); // a queue's distances worked out once a frame (#554)
                 // On the ground, follow it; up on a viaduct or down in a tunnel, the lane's own height.
                 position = OnGround(position);
                 var heading = Quaternion.LookRotation(new Vector3(direction.x, 0f, direction.z).normalized + new Vector3(0f, 0f, 1e-4f));
@@ -130,7 +138,7 @@ namespace OpenSkylines.Presentation.Traffic
                         TrafficAgent train = agent;
                         if (DrawConsist(agent.Profile, agent.Id, back =>
                         {
-                            sim.GetPoseBehind(train, back, out float3 p, out float3 dir);
+                            sim.GetDrawPoseBehind(train, back, out float3 p, out float3 dir);
                             return (OnGround(p), dir);
                         }, pose)) continue;
                     }
@@ -162,6 +170,76 @@ namespace OpenSkylines.Presentation.Traffic
             Draw(m_EventCars, CityMaterials.Lit(CarEventColor));
             Draw(m_People, CityMaterials.Lit(PedestrianColor));
             DrawSignals(sim);
+        }
+
+        /// <summary>How far beyond a lane's own outline a vehicle on it may still show (its length, its shadow), metres.</summary>
+        const float CullMargin = 30f;
+
+        readonly Plane[] m_Frustum = new Plane[6];
+        Bounds[] m_TraversableBounds;
+        TrafficNetwork m_BoundsFor;
+
+        /// <summary>Per traversable: the frame it was last tested in, and whether it was on screen then.</summary>
+        int[] m_SeenFrame;
+        bool[] m_Seen;
+
+        /// <summary>
+        /// Readies the camera's view for <see cref="OnScreen"/> (#554): every lane's and turn's outline,
+        /// worked out once per network. False when there is no camera to cull by (everything is drawn).
+        /// </summary>
+        bool BeginCulling(TrafficNetwork network)
+        {
+            Camera camera = Camera.main;
+            if (camera == null || network == null)
+            {
+                return false;
+            }
+
+            GeometryUtility.CalculateFrustumPlanes(camera, m_Frustum);
+            if (m_BoundsFor != network)
+            {
+                int count = network.TraversableCount;
+                m_TraversableBounds = new Bounds[count];
+                m_SeenFrame = new int[count];
+                m_Seen = new bool[count];
+                for (int t = 0; t < count; t++)
+                {
+                    Polyline path = network.PathOf(t);
+                    float3 min = path[0], max = path[0];
+                    for (int i = 1; i < path.PointCount; i++)
+                    {
+                        min = math.min(min, path[i]);
+                        max = math.max(max, path[i]);
+                    }
+
+                    var bounds = new Bounds();
+                    bounds.SetMinMax((Vector3)(min - CullMargin), (Vector3)(max + CullMargin));
+                    m_TraversableBounds[t] = bounds;
+                    m_SeenFrame[t] = -1;
+                }
+
+                m_BoundsFor = network;
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether anything on a lane or turn can be in the camera's view this frame (tested once a frame each).</summary>
+        bool OnScreen(int traversable)
+        {
+            if (m_TraversableBounds == null || (uint)traversable >= (uint)m_TraversableBounds.Length)
+            {
+                return true;
+            }
+
+            int frame = Time.frameCount;
+            if (m_SeenFrame[traversable] != frame)
+            {
+                m_SeenFrame[traversable] = frame;
+                m_Seen[traversable] = GeometryUtility.TestPlanesAABB(m_Frustum, m_TraversableBounds[traversable]);
+            }
+
+            return m_Seen[traversable];
         }
 
         /// <summary>

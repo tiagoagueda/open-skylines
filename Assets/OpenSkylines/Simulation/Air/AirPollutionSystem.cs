@@ -36,7 +36,7 @@ namespace OpenSkylines.Simulation.Air
         public static long LastHour { get; set; } = long.MinValue;
 
         /// <summary>Grams emitted in the last hour stepped, by <see cref="AirSourceKind"/> (for the legend and the console; not saved).</summary>
-        public static readonly float[] LastGrams = new float[4];
+        public static readonly float[] LastGrams = new float[5];
 
         /// <summary>The weather of the last hour stepped (the default before the first).</summary>
         public static AirWeather LastWeather { get; set; } = AirWeather.Default;
@@ -155,6 +155,20 @@ namespace OpenSkylines.Simulation.Air
             AddIndustry();
             AddFacilities(weather.Temperature);
             AddHomes(weather.Temperature);
+            AddWildfires();
+        }
+
+        /// <summary>Each cell a wildfire is burning now, in row order: its smoke (issue #580, <see cref="Core.Disasters.WildfireSmoke"/>).</summary>
+        void AddWildfires()
+        {
+            Core.Services.Wildfires fires = Core.Disasters.WildfireSession.Current;
+            if (fires == null || fires.BurningCount == 0) return;
+            foreach (Core.Services.WildfireCell c in fires.Cells)
+            {
+                if (c.Out) continue;
+                float grams = Core.Disasters.WildfireSmoke.GramsPerHour(c.Fuel, c.BurnSeconds, FireRisk.CellMetres);
+                if (grams > 0f) m_Sources.Add(new AirSource(c.X, c.Z, grams, AirSourceKind.Fire));
+            }
         }
 
         /// <summary>Each road's cars and lorries counted now, spread along it a point per layer cell.</summary>

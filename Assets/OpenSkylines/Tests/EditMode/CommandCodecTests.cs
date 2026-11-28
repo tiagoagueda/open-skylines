@@ -125,6 +125,9 @@ namespace OpenSkylines.Tests
         {
             var failures = new List<string>();
             int checkedCount = 0;
+            // The wire alone: the game's layout and limits (finite numbers), not the commands' own bounds
+            // (IValidatedCommand, issue #500), which arbitrary sample values need not keep; CommandTrustTests checks those.
+            var wire = new WireCodec(CommandCodec.Schema, CommandCodec.Limits);
             foreach (Type t in CommandCodec.Schema.CommandTypes)
             {
                 for (int seed = 0; seed < 2; seed++)
@@ -132,10 +135,10 @@ namespace OpenSkylines.Tests
                     try
                     {
                         object command = WireSamples.Make(CommandCodec.Schema, t, seed);
-                        byte[] bytes = CommandCodec.Encode((ISimCommand)command);
-                        ISimCommand back = CommandCodec.Decode(bytes);
+                        byte[] bytes = wire.Encode(command);
+                        var back = (ISimCommand)wire.Decode(bytes);
                         Assert.That(back.GetType(), Is.EqualTo(t));
-                        byte[] again = CommandCodec.Encode(back);
+                        byte[] again = wire.Encode(back);
                         if (!again.SequenceEqual(bytes))
                         {
                             failures.Add($"{t.FullName} seed {seed}: re-encoded bytes differ");
@@ -166,7 +169,7 @@ namespace OpenSkylines.Tests
             var shape = new RoadShape(default, 1.5f, 4f);
             var command = new BuildRoadCommand(curve, TerraformContext.Game, section, RoadVerticalMode.ConstantSlopeGraded, DigMethod.CutAndCover, TunnelLayout.Auto, shape)
             {
-                Issuer = 5, // travels, though ApplyCommandsSystem sets it from the frame for every issuer but the rules
+                Issuer = 5, // not sent: ApplyCommandsSystem sets it from the frame for every issuer but the rules
             };
             byte[] bytes = CommandCodec.Encode(command);
             Assert.That(bytes[0], Is.EqualTo(CommandCodec.Format));
@@ -183,7 +186,7 @@ namespace OpenSkylines.Tests
             Assert.That(back.Dig, Is.EqualTo(DigMethod.CutAndCover));
             Assert.That(back.Context, Is.EqualTo(TerraformContext.Game));
             Assert.That(back.Reason, Is.Null);
-            Assert.That(back.Issuer, Is.EqualTo(5));
+            Assert.That(back.Issuer, Is.EqualTo(OpenSkylines.Core.Politics.GovernanceActors.LocalPlayer), "the issuer is the frame's, never the bytes' (issue #546)");
             Assert.That(CommandCodec.Encode(back), Is.EqualTo(bytes));
         }
 

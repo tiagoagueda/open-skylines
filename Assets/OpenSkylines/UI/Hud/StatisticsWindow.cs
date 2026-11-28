@@ -5,6 +5,7 @@ using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.People;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Utilities;
 using OpenSkylines.Presentation.Cameras;
 using OpenSkylines.Simulation.People;
 using OpenSkylines.Simulation.Traffic;
@@ -21,9 +22,9 @@ namespace OpenSkylines.UI
     /// area with history charts. Population and budget draw the histories the
     /// simulation keeps (<see cref="PopulationMonth"/>, ten years;
     /// <see cref="BudgetMonth"/>, three years), the economy its own
-    /// (<see cref="EconomyWorld.History"/>, three years); traffic and the
-    /// utilities keep no history yet, so their tabs chart the current figures
-    /// and say so. Read-only, like every panel.
+    /// (<see cref="EconomyWorld.History"/>, three years), traffic and the
+    /// utilities theirs (<see cref="NetworkHistorySession"/>, ten years, issue
+    /// #590), each beside the figures now. Read-only, like every panel.
     /// </summary>
     public sealed partial class StatisticsWindow : MonoBehaviour
     {
@@ -214,14 +215,14 @@ namespace OpenSkylines.UI
                 case Area.Traffic:
                 {
                     TrafficSim sim = TrafficSystem.Of(World.DefaultGameObjectInjectionWorld);
-                    return sim == null ? "-" : sim.Stats.TripsAdded + "/" + sim.Stats.Arrived + "/" + sim.ActiveCount;
+                    return sim == null ? "-" : sim.Stats.TripsAdded + "/" + sim.Stats.Arrived + "/" + sim.ActiveCount + "/" + NetworkHistorySession.Current.Traffic.Count;
                 }
 
                 case Area.Compare:
                     return CompareSignature();
 
                 default:
-                    return UtilityStatus.Revision.ToString();
+                    return UtilityStatus.Revision + "/" + NetworkHistorySession.Current.Utilities.Count;
             }
         }
 
@@ -535,7 +536,6 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            Note(body, "Traffic keeps no history yet: these are the figures now, and totals since the game began.");
             TrafficStats st = sim.Stats;
             VisualElement top = Stats(body);
             StatTile(top, IconKind.Traffic, DisplayUnits.Count(sim.ActiveCount), "Moving now");
@@ -543,10 +543,61 @@ namespace OpenSkylines.UI
             StatTile(top, IconKind.Clock, st.Arrived > 0 ? Translations.T("{0} min", DisplayUnits.Number(st.TripSeconds / st.Arrived / 60.0, "0.#")) : "-", "Average trip");
             if (st.TollsPaid > 0) StatTile(top, IconKind.Money, Money(st.TollCents), "Tolls collected");
 
-            Heading(body, IconKind.Traffic, "How trips ended");
+            FillTrafficHistory(body);
+
+            Heading(body, IconKind.Traffic, "How trips ended, since the game began");
             string[] names = s_TripOutcomes.Select(s => Translations.TC("trips", s)).ToArray();
             AddChart(body, ChartKind.Bar, names, null, v => DisplayUnits.Count((long)v), Short,
                 new ChartSeries("Trips", new double[] { st.Arrived, st.NoRoute, st.GridlockRemovals, st.StuckRemovals, st.FloodRemovals, st.EditRemovals }));
+        }
+
+        /// <summary>The months kept (<see cref="NetworkHistory.Traffic"/>): trips by mode, trips given up and gridlocks, the average trip.</summary>
+        static void FillTrafficHistory(VisualElement body)
+        {
+            IReadOnlyList<TrafficMonth> history = NetworkHistorySession.Current.Traffic;
+            if (history.Count == 0)
+            {
+                Note(body, "No month has ended yet: the charts fill in as months go by.");
+                return;
+            }
+
+            int n = history.Count;
+            var labels = new string[n];
+            var titles = new string[n];
+            double[] driven = new double[n], bikes = new double[n], riders = new double[n], givenUp = new double[n], gridlocks = new double[n], minutes = new double[n],
+                speed = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                TrafficMonth m = history[i];
+                labels[i] = MonthLabel(m.Month);
+                titles[i] = MonthTitle(m.Month);
+                driven[i] = m.Driven;
+                bikes[i] = m.Bikes;
+                riders[i] = m.Riders;
+                givenUp[i] = m.GivenUp;
+                gridlocks[i] = m.Gridlocks;
+                minutes[i] = m.AverageTripSeconds / 60.0;
+                speed[i] = double.IsNaN(m.AverageSpeedShare) ? double.NaN : m.AverageSpeedShare * 100.0;
+            }
+
+            Heading(body, IconKind.Traffic, "Trips by mode, by month");
+            AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
+                new ChartSeries("By road vehicle", driven), new ChartSeries("By bike", bikes), new ChartSeries("By public transport", riders));
+
+            Heading(body, IconKind.Clock, "Average trip, by month");
+            AddChart(body, ChartKind.Line, labels, titles, v => Translations.T("{0} min", DisplayUnits.Number(v, "0.#")), v => DisplayUnits.Number(v, "0.#"),
+                new ChartSeries("Average trip", minutes));
+
+            // #590: how fast road vehicles go against their lanes' limits; months from before it was kept are gaps.
+            if (speed.Any(v => !double.IsNaN(v)))
+            {
+                Heading(body, IconKind.Traffic, "Speed against the limit, by month");
+                AddChart(body, ChartKind.Line, labels, titles, Percent, Percent, new ChartSeries("Average speed against the limit", speed));
+            }
+
+            Heading(body, IconKind.Warning, "Trips given up and gridlocks, by month");
+            AddChart(body, ChartKind.Bar, labels, titles, v => DisplayUnits.Count((long)v), Short,
+                new ChartSeries("Trips given up", givenUp), new ChartSeries("Gridlocks", gridlocks));
         }
 
         // ---------- Utilities ----------
@@ -568,7 +619,6 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            Note(body, "The utilities keep no history yet: these are the figures at the last check of the networks.");
             double[] shares =
             {
                 Share(UtilityStatus.Power.Served, UtilityStatus.Power.Demand),
@@ -594,6 +644,59 @@ namespace OpenSkylines.UI
             StatTile(problems, IconKind.Utilities, DisplayUnits.Count(UtilityStatus.Power.NotConnected + UtilityStatus.Water.NotConnected), "Buildings not connected to power or water");
             StatTile(problems, IconKind.Warning, DisplayUnits.Count(UtilityStatus.Power.Problems + UtilityStatus.Water.Problems + UtilityStatus.Sewage.Problems), "Buildings with a supply problem");
             StatTile(problems, IconKind.Water, DisplayUnits.Count(UtilityStatus.FloodedBuildings), "Buildings flooded by rain");
+
+            FillUtilityHistory(body);
+        }
+
+        /// <summary>The months kept (<see cref="NetworkHistory.Utilities"/>): each utility's share of demand met, and the outages.</summary>
+        static void FillUtilityHistory(VisualElement body)
+        {
+            IReadOnlyList<UtilityMonth> history = NetworkHistorySession.Current.Utilities;
+            if (history.Count == 0)
+            {
+                Note(body, "No month has ended yet: the charts fill in as months go by.");
+                return;
+            }
+
+            int n = history.Count;
+            var labels = new string[n];
+            var titles = new string[n];
+            var met = new double[UtilitySample.Kinds][];
+            for (int k = 0; k < UtilitySample.Kinds; k++) met[k] = new double[n];
+            double[] tripped = new double[n], shed = new double[n], dry = new double[n], problems = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                UtilityMonth m = history[i];
+                labels[i] = MonthLabel(m.Month);
+                titles[i] = MonthTitle(m.Month);
+                for (int k = 0; k < UtilitySample.Kinds; k++) met[k][i] = m.Met(k) * 100.0;
+                tripped[i] = m.Tripped;
+                shed[i] = m.Shed;
+                dry[i] = m.Dry;
+                problems[i] = m.Problems;
+            }
+
+            // Only the utilities something asked for at some point.
+            var series = new List<ChartSeries>();
+            foreach (ChartSeries each in new[]
+            {
+                new ChartSeries("Power", met[0]), new ChartSeries("Water", met[1]), new ChartSeries("Sewers", met[2]),
+                new ChartSeries("Gas", met[3]), new ChartSeries("Heat", met[4]), new ChartSeries("Fibre", met[5]),
+            })
+            {
+                if (!each.Values.All(double.IsNaN)) series.Add(each);
+            }
+
+            if (series.Count > 0)
+            {
+                Heading(body, IconKind.Utilities, "Share of demand met, by month");
+                AddChart(body, ChartKind.Line, labels, titles, Percent, Percent, series.ToArray());
+            }
+
+            Heading(body, IconKind.Warning, "Outages at their worst, by month");
+            AddChart(body, ChartKind.Bar, labels, titles, v => DisplayUnits.Count((long)v), Short,
+                new ChartSeries("Lines tripped", tripped), new ChartSeries("Loads shed", shed),
+                new ChartSeries("Buildings without water", dry), new ChartSeries("Buildings with a supply problem", problems));
         }
     }
 }

@@ -16,8 +16,11 @@ namespace OpenSkylines.Commands
     /// <see cref="TargetHalfWidth"/> at the landmark. What stands already
     /// stays. Refused off the map, or with the two points under 50 m apart.
     /// </summary>
-    public sealed class ProtectViewCommand : ISimCommand
+    public sealed class ProtectViewCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Given("Name", Name), CommandLimits.Range("TargetHeight", TargetHeight, 0f, float.MaxValue), CommandLimits.Range("TargetHalfWidth", TargetHalfWidth, HeightLimits.DefaultEyeHalfWidth, MaxHalfWidth));
+
         /// <summary>The shortest view worth protecting, metres.</summary>
         public const float MinLength = 50f;
 

@@ -16,6 +16,9 @@ namespace OpenSkylines.Core.Transit
 
         /// <summary>A sightseeing airship: it flies a round from its mooring mast and back.</summary>
         Airship,
+
+        /// <summary>A sightseeing helicopter (issue #425): a round from its helipad and back, as an airship's but faster and lower.</summary>
+        Helicopter,
     }
 
     /// <summary>Why a flight went ahead or not (<see cref="AirTourWeather.Verdict"/>).</summary>
@@ -152,6 +155,9 @@ namespace OpenSkylines.Core.Transit
     {
         public const string BalloonField = "air.balloon-field";
         public const string AirshipMast = "air.airship-mast";
+
+        /// <summary>Sightseeing helicopter flights from a helipad (issue #425).</summary>
+        public const string HelicopterTours = "air.helicopter-tours";
 
         /// <summary>The types in play, in catalogue order: package data (issue #79, <see cref="OpenSkylines.Core.Transport.TransportContent"/>), the base game's in <c>core.transport/transport/air-tours.toml</c>.</summary>
         public static IReadOnlyList<AirTourType> Types => OpenSkylines.Core.Transport.TransportContent.Current.AirTours.All;

@@ -102,6 +102,9 @@ namespace OpenSkylines.Simulation.Traffic
             readonly Pathfinder m_Finder;
             public readonly TravelMode Mode;
             public readonly float Speed;
+
+            /// <summary>For lorries, buses and coaches: lanes at their heavy-vehicle limits (#563).</summary>
+            public readonly bool Heavy;
             public readonly RouteOverlay Overlay;
             public long LastUse;
 
@@ -114,11 +117,12 @@ namespace OpenSkylines.Simulation.Traffic
             public uint CongestionRevision;
             public float[] Shares;
 
-            public LaneOverlay(Pathfinder finder, TravelMode mode, float speed, float cellMetres, int levels)
+            public LaneOverlay(Pathfinder finder, TravelMode mode, float speed, bool heavy, float cellMetres, int levels)
             {
                 m_Finder = finder;
                 Mode = mode;
                 Speed = speed;
+                Heavy = heavy;
                 Overlay = new RouteOverlay(this, cellMetres, levels);
             }
 
@@ -132,7 +136,7 @@ namespace OpenSkylines.Simulation.Traffic
                 z = middle.z;
             }
 
-            public void ArcsOf(int node, List<RouteArc> arcs) => m_Finder.LaneArcs(Mode, Speed, node, arcs);
+            public void ArcsOf(int node, List<RouteArc> arcs) => m_Finder.LaneArcs(Mode, Speed, Heavy, node, arcs);
         }
 
         /// <summary>
@@ -141,7 +145,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// change's penalty, except that congestion counts in steps (<see cref="SteppedShare"/>).
         /// Closed ways (water) stay in the list at an infinite cost.
         /// </summary>
-        void LaneArcs(TravelMode mode, float speed, int laneId, List<RouteArc> arcs)
+        void LaneArcs(TravelMode mode, float speed, bool heavy, int laneId, List<RouteArc> arcs)
         {
             Lane lane = m_Network.Lanes[laneId];
             if (!TrafficNetwork.Allows(lane, mode))
@@ -150,7 +154,7 @@ namespace OpenSkylines.Simulation.Traffic
             }
 
             bool wet = m_Network.IsWet;
-            float v = LaneSpeed(lane, speed, mode);
+            float v = LaneSpeed(lane, speed, mode, heavy); // the overlay's own, never the search's (#563)
             if (Congestion != null && FeelsCongestion(mode))
             {
                 float share = Congestion.CostShareOf(laneId);
@@ -226,7 +230,7 @@ namespace OpenSkylines.Simulation.Traffic
         {
             m_Overlay = null;
             LastUsedHierarchy = false;
-            if (!UseHierarchy || mode == TravelMode.Walk || laneOk != null || bannedTurns != null || (m_Network.ClosedClasses & m_Class) != 0
+            if (!UseHierarchy || mode == TravelMode.Walk || laneOk != null || bannedTurns != null || m_ClassCost != null || (m_Network.ClosedClasses & m_Class) != 0
                 || m_Network.Lanes.Count < HierarchyMinLanes || math.distance(from.xz, goal.xz) < HierarchyMinMetres)
             {
                 return;
@@ -235,7 +239,7 @@ namespace OpenSkylines.Simulation.Traffic
             LaneOverlay lanes = null;
             foreach (LaneOverlay o in m_Overlays)
             {
-                if (o.Mode == mode && o.Speed == speed)
+                if (o.Mode == mode && o.Speed == speed && o.Heavy == m_Heavy)
                 {
                     lanes = o;
                     break;
@@ -258,7 +262,7 @@ namespace OpenSkylines.Simulation.Traffic
                     m_Overlays.RemoveAt(oldest);
                 }
 
-                lanes = new LaneOverlay(this, mode, speed, m_CellMetres, m_Levels);
+                lanes = new LaneOverlay(this, mode, speed, m_Heavy, m_CellMetres, m_Levels);
                 Remember(lanes);
                 m_Overlays.Add(lanes);
             }

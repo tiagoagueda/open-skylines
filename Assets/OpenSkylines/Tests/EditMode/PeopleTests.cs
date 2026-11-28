@@ -697,5 +697,54 @@ namespace OpenSkylines.Tests
             directory.TakeLeavers(leavers);
             Assert.That(leavers, Is.Empty, "each leaver is reported once");
         }
+
+        /// <summary>
+        /// Issue #552: a household that moved away keeps being looked up for the
+        /// rest of the day (its shopping, its wages); the index is rebuilt once
+        /// for it, not at every lookup, until households come or go again.
+        /// </summary>
+        [Test]
+        public void LookingUpAHouseholdThatLeftRebuildsTheIndexOnce()
+        {
+            Settle(300, 0, 80);
+            HouseholdDirectory directory = PeopleEconomy.Connect(m_World);
+            var households = new List<HouseholdView>();
+            directory.GetHouseholds(households);
+            int gone = households[0].Id, stays = households[1].Id, leavesLater = households[2].Id;
+            Assert.That(directory.TryDebit(stays, 0, MoneyReason.Purchase), "found");
+
+            using (EntityQuery q = Em.CreateEntityQuery(typeof(Household), typeof(Person)))
+            {
+                foreach (Entity e in q.ToEntityArray(Allocator.Temp))
+                {
+                    if (Em.GetComponentData<Household>(e).Id == (uint)gone) HouseholdOps.Remove(Em, e);
+                }
+            }
+
+            int before = directory.Reindexes;
+            for (int k = 0; k < 10; k++)
+            {
+                Assert.That(directory.TryDebit(gone, 1, MoneyReason.Purchase), Is.False, "gone");
+                directory.Credit(gone, 1, MoneyReason.Wage);
+            }
+
+            Assert.That(directory.Reindexes, Is.EqualTo(before + 1), "one rebuild for twenty lookups of a household that left");
+            Assert.That(directory.TryDebit(stays, 0, MoneyReason.Purchase), "the others are still found");
+
+            // Households change again: a miss is looked for afresh, once.
+            using (EntityQuery q = Em.CreateEntityQuery(typeof(Household), typeof(Person)))
+            {
+                foreach (Entity e in q.ToEntityArray(Allocator.Temp))
+                {
+                    if (Em.GetComponentData<Household>(e).Id == (uint)leavesLater) HouseholdOps.Remove(Em, e);
+                }
+            }
+
+            before = directory.Reindexes;
+            Assert.That(directory.TryDebit(gone, 1, MoneyReason.Purchase), Is.False);
+            Assert.That(directory.TryDebit(leavesLater, 1, MoneyReason.Purchase), Is.False);
+            Assert.That(directory.TryDebit(gone, 1, MoneyReason.Purchase), Is.False);
+            Assert.That(directory.Reindexes, Is.EqualTo(before + 1), "one rebuild after the change");
+        }
     }
 }

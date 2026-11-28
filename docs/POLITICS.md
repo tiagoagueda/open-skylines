@@ -126,7 +126,7 @@ ruleset's tier for what the city pays (`Core/Politics/PublicWorks.cs`,
 tested in .NET by `PublicWorksTests`): default rules, the mayor alone up to
 5 M€ and then the assembly; Portugal, the presidente up to 149 639,37 €
 (Decreto-Lei 197/99, art. 18.º) and then the câmara; France, the maire up
-to 221 000 € and then the conseil municipal. `PublicWorks.MayorsOwn` checks
+to 216 000 € (the EU threshold for 2026-2027) and then the conseil municipal. `PublicWorks.MayorsOwn` checks
 the tier first, so work within the mayor's own leaves no proposal behind;
 above it `PublicWorks.Consent` submits the proposal (the town's services
 gain, the taxes feel the bill, neighbours within a few hundred metres
@@ -235,10 +235,47 @@ utility contracts or background traffic. The pure part
 (`Core/Territory/BoundaryChanges.cs`: the cells, whether they border the
 municipality) is tested in .NET by `BoundaryChangeTests`.
 
-Not built yet: a map tool to pick the land (the console does it for now),
-AI mayors and neighbours proposing annexations or mergers of their own,
-the neighbour's own say (its assembly or residents voting), and turning the
-summed residents of annexed land into households of the city.
+**Its residents move in** (issue #576). Before the land changes hands, the
+residents the neighbour's record counted on it (its share of them for an
+annexation, all of them for a merger) move into the vacant homes of the
+buildings standing there, drawn from the place's census or the country's
+(`Simulation/People/TerritorySettlement.cs`, as a real city's starting
+population is; the same draws on every machine). A governed neighbour's
+people already live there as households, so none are added. Homes the land
+does not have leave the rest uncounted: the city's population is what its
+homes hold.
+
+**From the map** (issue #576): the Planning group's "Annex land" tool
+(`Presentation/Tools/AnnexTool.cs`, permission `politics.territory`) is a
+round brush over a neighbour's land (`[` and `]` resize it): its hint gives
+the terms, the hectares under it and the residents and jobs of the
+neighbour's record that go with them, and a click sends the annexation.
+
+**The neighbour's own say** (issue #576, `Core/Politics/BoundaryVotes.cs`).
+Before the city's politics sees an annexation or a merger, a summed
+neighbour's assembly votes on it (`BoundaryVotes.AgreesToCede`): its
+relations with the city (0 to 100, 50 neutral, from the agreements'
+book), less the share of its land and the residents it would lose (a
+merger weighs as a quarter of its land and people: a union, not a loss),
+leaning with a draw of its own (the world seed, the neighbour, the day), so
+every machine decides the same. A governed neighbour's players decide in
+politics instead.
+
+**Neighbours propose too** (issue #576, `Commands/BoundaryCommands.cs`).
+Once a month (`GovernanceSystem`) `BoundaryVotes.Plan` may have one summed
+neighbour, each about once in five years, come with an offer: a small
+(5 000 residents or fewer) or shrinking town offers land of its own
+bordering the city (an annexation proposal of 200 m around a border cell,
+its assembly having agreed), a large growing one (1.5 % a year or more)
+asks for land of the city's bordering it (`BoundaryVotes.Cession`, decision
+kind `annexation`, the city giving up the land). The city's politics
+decides either under the ruleset's `annexation` approvals. Ceding
+(`CedeTerritoryCommand`, the rules' only, payload `territory.cede`) redraws
+the city's cells within the circle that border the neighbour as its, and
+the households living there leave the full simulation for its record with
+the jobs of its buildings (`NeighbourSet.Gain`).
+
+Not built yet: drawing an area of any shape (the brush is round).
 
 **Elections.** On the ruleset's election day each household turns out
 (more often when it feels strongly, is older or better educated) and votes
@@ -291,8 +328,18 @@ builds them when enacted. A building that goes up is posted to the timeline
 and reported to promises like the player's. The system keeps no state:
 everything it reads (the agenda, coverage, buildings and their build days,
 proposals, the budget) is saved, so loads and replays decide the same.
-Not built yet: the AI does not lay roads or open transit lines, so
-`build:road` and `build:transit` promises wait for the player's next term.
+**Roads, lines and the state** (issue #579, `Scripting/AiMayorWorks.cs`). A
+promised `build:road` carries a dead end of the municipality's roads on,
+straight ahead for 120 m, where the land is governed, dry, on the map and
+clear of other roads (the first such end by position; `BuildRoadCommand`
+with the default road). A promised `build:transit` opens a bus line from
+the municipality's first bus depot through its nearest bus stops, each to
+the next nearest, six at most, with two buses (`AddBusLineCommand`, through
+politics as the mayor's works). Either takes the month's one action, before
+services. A month with nothing of its own to build, it asks the state for a
+service the state runs (a hospital, a police station) where homes go
+unserved by it, one request a month and one waiting per category
+(`LobbyForServiceCommand` as `GovernanceActors.Ai`).
 
 **The national government** has its own position and elections every four
 years. It gives the state's opinion, decides `by = "state"` matters, and
@@ -344,15 +391,43 @@ of office the player cannot lobby) and the national government decides.
   within 24 months, like the rules' grants ([ECONOMY.md](ECONOMY.md)).
 - *God mode*: the player is the state, and a request is granted at once,
   outside the budget's limit.
+- *A service the state runs* (issue #579, `LobbyKind.Service`,
+  `LobbyForServiceCommand`): a hospital, a police station, a court, at a
+  place the mayor names, priced at its building cost. Granted, the state
+  builds it (`StateServiceCommand`, from the rules, payload `state.service`
+  while the request waits), runs it and pays for it; the city pays the share
+  it offered.
+- *The AI mayor's office* lobbies too (`RequestFromState(spec, aiMayor:
+  true, ...)`, only while the AI holds the mayor's office): see "Roads,
+  lines and the state" above.
 - Commands: `LobbyForWorksCommand`, `LobbyForFundingCommand`,
-  `LobbyMeetingCommand`, `WithdrawLobbyCommand`; the politics panel's state
-  tab shows the budget, the offers and the requests.
+  `LobbyForServiceCommand`, `LobbyMeetingCommand`, `WithdrawLobbyCommand`;
+  the politics panel's state tab shows the budget, the offers and the requests.
 
-Not built yet: asking the state for its services (a hospital, a police
-station) or for the grid; objecting to the state's own projects (the state
-builds nothing on its own initiative yet); an AI mayor's lobbying; works
-are priced at the plan's estimate and the state's real spending is not
-taken from its budget; neighbouring towns do not compete for the same money.
+- *A line of the state's grid* (issue #579, `LobbyKind.Grid`,
+  `LobbyForGridCommand`): a line of a layer the ruleset gives the state (the
+  transmission grid) between two points, priced at its line cost. Granted,
+  the state builds it as its own (`StateGridCommand`, payload `state.grid`).
+- *What the works really cost* (issue #579): once a granted request's
+  works are built (`StateWorksCommand`, `StateServiceCommand`,
+  `StateGridCommand`, told their request by `PoliticsSystem`), the
+  difference from the estimate is shared as the cost was
+  (`PoliticsWorld.SettleStateCost`): the state's part comes off (or back
+  onto) this year's money, the city pays (or gets back) its share on
+  `cofunding:state_works`. Once per request.
+- *The state's own projects* (issue #579, `Scripting/StateProjectSystem.cs`):
+  about once in two years, on the third of a month, the state announces a
+  service it runs where homes go unserved by it (`AnnounceStateProject`,
+  stage `Announced`, news "The state plans ... here"). After 90 days
+  (`StateProjectNoticeDays`) it goes ahead at the state's cost, unless the
+  city objected (`ObjectToStateProjectCommand`, the mayor's office,
+  `politics.lobby`) and the state's weighing (`StateProjectScore`: its own
+  line on the project, less the objection's weight, which the mayor's
+  meetings and approval add to, with a draw of its own) falls below 0: it
+  drops the project, and the mayor's party gains trust. Not in god mode.
+  Saved from politics version 7.
+
+Not built yet: neighbouring towns do not compete for the same money.
 
 **Cheats.** `TakeMunicipalityWithoutElection` keeps the player in office
 whatever the result; god mode (`GodModeGovernment`) lets the player decide
@@ -469,11 +544,26 @@ neighbours' own proposals. Saved in `politics.agreements`
 accepts and ends them ([COMMANDS.md](COMMANDS.md)); the permission is
 `politics.agreements` (the mayor's `politics.*`).
 
-Not built yet: the agreements act on money and relations only. The waste
-the partners take or send does not change what the city's own landfills
-fill, emergency vehicles do not cross the boundary, and transit lines are
-not tied to the neighbour they serve; other systems can read
-`AgreementBook.WasteTonnes` and `AgreementBook.Any` when they come to it.
+**Waste taken acts** (issue #579). Each month the waste the city agreed to
+take (`AgreementBook.WasteTonnes(CityProvides)`) goes into the city's own
+waste facilities as its trucks' loads do (`WasteFacilities.Accept`):
+recycling, composting and burning take their share and the landfills fill
+with the rest; the partner's lorries bring it, so no haul is the city's,
+and what finds no room is exported in bulk at the city's cost.
+
+**Waste sent acts too** (issue #579): what the city agreed to send a
+partner's landfill is taken off its own landfills each month, the fullest
+first (`WasteFacilities.SendAway`).
+
+**Shared transit by the lines that serve the partner** (issue #579): a
+partner pays its share of the running costs of the city's lines that reach
+it (a stop on its land or within 500 m of it, `AgreementSystem.ServedPermille`),
+not of every line; a partner the territory draws no shape for counts all of
+them.
+
+Emergency vehicles do cross the
+boundary: dispatch never filtered by municipality, and on an emergency run they
+stay agents on a neighbour's land, keeping their priority there (traffic, #579).
 Neighbours do not end agreements themselves, and their own elections do not
 change their stance. No panel yet (the console does it for now).
 
@@ -510,6 +600,11 @@ any by id.
 | `district_property_tax` | Property tax by district | district | -50 % to +50 % of the rate (+10 %) | `tax_rate` | Property taxes on homes and premises in the district (`EconomyServices.TaxZones`), kept within the tax's legal range; the state's taxes are left alone |
 | `lorry_ban` | Heavy-traffic ban | district | no through lorries, or no lorries | `policy` | Lane permissions (issue #167, `LorryBans.DistrictBan`); the state's roads stay open |
 | `low_traffic` | Low-traffic neighbourhood | district | bollards or bus gates | `policy` | Modal filters on the district's local streets (issue #168), placed by `LowTrafficPlan` |
+| `ride_hailing_cap` | Ride-hailing cap | town or district | 0 to 50 cars per 10 000 residents (10); 0 bans | `policy` | Mechanism `ride_hail_cap` (issue #422): the drivers online never pass it; a district's own cap or ban holds for trips starting there (`PolicyEffects.OnDemandAt`) |
+| `ride_hailing_levy` | Ride-hailing levy | town | €0.25 to €5 a trip (€1) | `fees` | Mechanism `ride_hail_levy`: paid by every ride-hailing and robotaxi trip, in the fare, to `fee:on_demand_mobility` |
+| `autonomous_vehicles` | Self-driving vehicles | town or district | banned, with a safety operator, driverless (driverless) | `policy` | Mechanism `autonomous_vehicles` (issue #423): robotaxis, self-driving line vehicles (offered only when not banned city-wide) and private self-driving cars parking themselves (driverless only) |
+| `car_share_licence` | Car sharing licence | town | €0 to €2 000 a car a year (€300) | `fees` | Mechanism `car_share_licence` (issue #424): paid daily by the schemes for their cars |
+| `car_share_zone` | Free-floating car sharing zone | district | on or off | `policy` | Mechanism `car_share_zone`: free-floating shared cars may be taken and left in the district |
 
 Speed limits, parking rules, property taxes and lorry bans read the book
 where they apply, so they follow it at once (and after a load); the lanes
@@ -629,6 +724,7 @@ and tax rates do that).
 | Report a build promises may be about | `PoliticsSession.Current?.ReportBuilt(PromiseTags.Park)` (also `Transit`, `SocialHousing`, `School`, `Road`; `PromiseTags.ForService(category)` and `ForRoad` map what was built) |
 | Report an outage | `PoliticsSession.Current?.ReportOutage(OutageKind.Power, buildingsWithout, buildings)` after each solve (the utility system does) |
 | Who governs | `PoliticsSession.Current.PlayerIsMayor`, `MayorParty`, `MayorAgenda` |
+| Proposals | `Proposals`: the open ones and those settled in the last 365 days (`SettledWindowDays`), by id; `OpenProposals`: the open ones, indexed by id (one settled since the last day may still be there: check `IsOpen`); `SettledHistory`: the latest 200 settled before that (`MaxSettledHistory`, issue #560); `Proposal(id)` finds any of them. Saved from politics version 6 |
 | Show a panel in the HUD | `HudRegistry.Register(new HudPanel { Id, Root })` (see [UI.md](UI.md)) |
 
 **The electorate is the city's households** (issue #314). On the first tick
@@ -684,7 +780,7 @@ proposals:
 | `SetBudgetSharesCommand` (budget shares per department, [ECONOMY.md](ECONOMY.md); stopping the shares is not put to a vote) | `budget` | assembly | assembleia | conseil municipal |
 | `TakeLoanCommand` | `loan` (by the amount borrowed) | mayor up to 1 000 000, then the assembly | assembleia | conseil municipal |
 | `AddBusLineCommand` (bus, tram and train lines) | `transit_line` | mayor | câmara | maire |
-| `PlaceServiceBuildingCommand`, `PlaceUtilityFacilityCommand` (what the city pays; not contested projects, issue #323, `PublicWorks`) | `works` (by the cost) | mayor up to 5 000 000, then the assembly | presidente up to 149 639,37, then the câmara | maire up to 221 000, then the conseil municipal |
+| `PlaceServiceBuildingCommand`, `PlaceUtilityFacilityCommand` (what the city pays; not contested projects, issue #323, `PublicWorks`) | `works` (by the cost) | mayor up to 5 000 000, then the assembly | presidente up to 149 639,37, then the câmara | maire up to 216 000, then the conseil municipal |
 | `AppointCommand`, `DismissCommand` (offices that need a vote, [GOVERNANCE.md](GOVERNANCE.md)) | `office_appointment`, `office_dismissal` | mayor | mayor | conseil municipal |
 | `NegotiateAgreementCommand` (an agreement the partner accepted, issue #336, "Agreements with the neighbours and the region" above) | `agreement` (by what it is worth over its term) | mayor up to 1 000 000, then the assembly | assembleia | conseil municipal |
 | `RequestExtractionPermitCommand` (an environmental permit for a quarry, clay pit, mine, oil and gas field or geothermal wells, issue #136, `ExtractionPermits.Request`; always contested, so a challenge window follows approval; see [GEOLOGY.md](GEOLOGY.md#environmental-permits)) | `environmental_permit` | assembly, 30 days' consultation | câmara, 30 days' consultation, the state's opinion | state, 30 days' consultation |
@@ -707,8 +803,16 @@ also carries its `Effect` (`loan`: the amount, and the years as the target;
 `roads=2500,transport=2500,...` and their sum), as a tax change does, which is what is
 carried out when its payload could not be read back.
 
-Not gated yet, for want of a command: `sell_land` (the game cannot sell
-municipal land yet).
+**Selling municipal property** (`sell_land`, issue #579,
+`SellPropertyCommand`, `Core/Zoning/LandSale.cs`): a building the
+municipality owns outside its social housing stock (one it expropriated),
+with its plot, goes to a private landlord at its value (its floor and plot
+as expropriation pays for them, less the procedure's cost). Its price picks
+the ruleset's `sell_land` tier (the default rules: the mayor up to 500 000,
+then the assembly); the approved copy (payload `buildings.sell`) sells it
+once enacted. The price goes to the budget's `sale:property` line; the
+tenants stay, paying their new landlord. Planning's permission
+(`planning.land_use_plan`).
 
 **Saved games.** The `politics` section (`Scripting/PoliticsSaveSection.cs`)
 writes the whole state with `PoliticsWorld.Write`: parties, seats, the

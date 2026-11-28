@@ -300,6 +300,9 @@ namespace OpenSkylines.Core.Modding
 
         public void Delete(string key) => Run(null, "clear", "service", Service, "account", key);
 
+        /// <summary>How long secret-tool may take before it is stopped.</summary>
+        static readonly TimeSpan Timeout = TimeSpan.FromSeconds(15);
+
         /// <summary>Runs secret-tool; its output, or null when it failed or is missing.</summary>
         static string Run(string input, params string[] args)
         {
@@ -315,16 +318,11 @@ namespace OpenSkylines.Core.Modding
             };
             try
             {
-                using (var p = Process.Start(info))
-                {
-                    if (p == null) return null;
-                    if (input != null) p.StandardInput.Write(input);
-                    p.StandardInput.Close();
-                    string output = p.StandardOutput.ReadToEnd();
-                    p.StandardError.ReadToEnd();
-                    if (!p.WaitForExit(15000)) return null;
-                    return p.ExitCode == 0 ? output : null;
-                }
+                // A locked keyring makes secret-tool wait for an unlock prompt:
+                // the limit must hold while it waits, not only after its output
+                // ends, or the installer's lock is held for ever (#518).
+                ChildProcess.Outcome run = ChildProcess.Run(info, Timeout, input);
+                return run.Started && !run.TimedOut && run.ExitCode == 0 ? run.Output : null;
             }
             catch (Exception e) when (e is Win32Exception || e is InvalidOperationException || e is System.IO.IOException)
             {

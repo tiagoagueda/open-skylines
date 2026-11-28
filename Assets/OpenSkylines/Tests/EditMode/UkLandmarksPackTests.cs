@@ -85,6 +85,18 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TowerBridgeDeclaresItsTowersAndDeck()
+        {
+            // Issue #571: its four towers are solid, and under its deck a quay building may stand.
+            ClearanceSpec c = Tower().Clearance;
+            Assert.That(c, Is.Not.Null);
+            Assert.That(c.Solids.Count, Is.EqualTo(4));
+            Assert.That(c.Solids.Max(s => s.Top), Is.EqualTo(68.3).Within(0.1), "the pinnacles");
+            Assert.That(c.HasDeck, Is.True);
+            Assert.That(c.Deck.Min(p => p.Underside), Is.EqualTo(11.9).Within(0.1), "the bascules' headroom above high water");
+        }
+
+        [Test]
         public void TowerBridgesBasculesOpenForBoats()
         {
             AssetDefinition a = Tower();

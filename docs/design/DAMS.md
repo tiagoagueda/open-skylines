@@ -290,8 +290,26 @@ humidity, wind from `WeatherNow`); saved in `utilities.dams` version 2
 | #351 droughts | `Dam.Drought`, `ShortDays`, `History(daysAgo)` |
 | the ruleset | `rivers = { minimum_flow = 0.1, minimum_flow_fine = 0.05 }` ([RULESETS.md](../RULESETS.md)), `UtilityRules.Current.Rivers` |
 
-Not yet: the chart is a line of monthly figures, not a drawn chart; no
-notification for the drought warning; natural lakes with the same account;
+A reservoir falling into its drought warning posts "Reservoir drought warning"
+(how full it is and the days of supply at this use), and "Reservoir
+recovering" once it is back (issue #581, `DamSession.NotifyDrought`), with
+hysteresis (`DamDesign.DroughtNotice`, `Dam.DroughtNoticeAfter`): the notice
+starts when the reservoir falls 300 ‰ below its target and ends only once it
+is back 50 ‰ above that threshold (`DroughtRecoverPermille`), or out of use,
+so a reservoir hovering at the threshold posts once. The dams whose notice
+stands are saved with the dams (`utilities.dams` version 3; older saves take
+them from the reservoirs' state, posting nothing).
+
+The dam's info panel (the dam tool's hover, `DamSession.Describe`) shows its
+stage, level and volume against the target, the operating mode, the order
+the purposes are served in when short (`DamReadout.Order`), inflows and
+outflows, the days of supply, the drought warning (and while its notice
+still stands), what a real map's dam is mapped with, the past year, its
+safety (with the last landslide wave over the crest and an inspection
+waiting) and the land it drowns.
+
+Not yet: the chart is a line of monthly figures, not a drawn chart;
+natural lakes with the same account;
 southern-hemisphere rule curves.
 
 ## Purposes
@@ -465,7 +483,13 @@ under gravity.
 `IrrigationTests`), `Simulation/Zoning/IrrigationSession.cs` (run by
 `FarmingSystem` around the fields' day; saved in `farming.irrigation`),
 `BuildIrrigationCommand` / `RemoveIrrigationCommand` and the `irrigation`
-console command ([COMMANDS.md](../COMMANDS.md)).
+console command ([COMMANDS.md](../COMMANDS.md)). The player draws one with
+the "Irrigation canal" tool in the water menu (issue #569, `PathToolsHud`):
+the first click at a dam (within 150 m of it) gives an outlet at that dam,
+anywhere else an intake on a river; then the canal's course, Enter builds,
+and the length and price show as it is drawn (`IrrigationSession.Plan`).
+Schemes are drawn on the map as light blue bands (`NetworkLinesView`), and
+"Remove an irrigation canal" removes the scheme clicked.
 
 - **A scheme** is an outlet at the foot of a dam's wall (taking from
   partway up it: `OutletLevel` = bed + half the height) or an intake on a
@@ -489,7 +513,15 @@ console command ([COMMANDS.md](../COMMANDS.md)).
   the draw got (`SuppliedM3s`). A river intake takes up to half of what the
   river carries above its minimum flow (`RiverTakePermille`), as a
   `RiverExchange` from the utility solve (`IrrigationSession.AddRiverTakes`).
-  Irrigation water is used up: no return flow to the river yet.
+  Irrigation water is used up as far as the river goes: no return flow to
+  the river yet. **The ground water** gets some back (issue #583,
+  `Irrigation.Recharge`, added to the utility solve's pumping as negative
+  flows by `IrrigationSession.AddSeepage`): 80 % of the canals' losses seep
+  in, and 10 % of what reaches the fields percolates below the roots, spread
+  along the canal by the length of each stretch, from what the source gave
+  on the last day (saved), so the table rises along a working scheme. The
+  groundwater map mode draws each scheme's canal over the table, wider where
+  more seeps back a kilometre, dim when it gave nothing (`UtilityView`).
 - **Shortage:** every field of a scheme gets the share of the demand it
   was given (`SharePermille`); see "Irrigation" in [FARMING.md](FARMING.md)
   for what it does to the crops.
@@ -502,14 +534,15 @@ console command ([COMMANDS.md](../COMMANDS.md)).
 - **Deterministic and saved:** schemes and fields in id order; the
   scheme's last day is saved, its draw with the dam.
 
-Not yet: a drawing tool and the canals drawn on the map (they are lines in
-the save, made with the console; canals as a network are #38), branches
+Not yet: a drawing tool and the canals drawn on the map outside the
+groundwater map mode (they are lines in the save, made with the console;
+canals as a network are #38), branches
 and gates, the irrigation district drawn as a polygon, pumping stations
 as buildings with power from the grid, who runs it by the ruleset (state,
 municipality or an irrigators' association: the municipality now), the
 fee taken from the farms' accounts (it is the municipality's income only),
 an info panel (the console shows the area served and the water), return
-flow and seepage raising the groundwater (`GroundwaterField`, #122), small
+flow to the river, small
 farm ponds, rice and orchards.
 
 ### Flood control (#401)
@@ -519,7 +552,7 @@ farm ponds, rice and orchards.
   10 000 years); gates allow releases ahead of a forecast flood, with a
   warning of what the release would flood below.
 - Built with dam safety (#401): design floods, spillways and flood routing
-  through the reservoir are in "Safety (#401)" below; gates are not yet.
+  through the reservoir are in "Safety (#401)" below, gates and the choice of design flood (#584) too.
 
 ### Others
 
@@ -628,7 +661,29 @@ see [SAVES.md](../SAVES.md)).
   1.5 km; drinking water from `reservoir_type` (or `usage`)
   `water_storage`/`drinking_water`/`water_supply` or `drinking_water=yes`;
   irrigation from `irrigation`; flood control from
-  `flood_control`/`retention`. A dam with none only holds water. A dam with
+  `flood_control`/`retention`. A dam with none only holds water. The
+  purposes set its operating rules when it is placed (issue #582,
+  `OsmDams.ApplyPurposes`, saved with the dam's rules): flood control only
+  keeps its flood space all year (`FloodSpace`); a water store without
+  turbines or flood duty saves its water (`Conserve`); the rest follow the
+  rule curve; turbines without drinking water put power before irrigation
+  when short. The parts its tags give it (a powerhouse, a drinking water
+  intake tower, an irrigation outlet, flood control; `MapDamReadout`) are
+  kept with what it was in OpenStreetMap (`utilities.map-dams`) and shown in
+  its info panel. When the map's dams are placed, a mapped powerhouse
+  becomes a hydro power station 60 m below the wall, of the hydro type
+  nearest its mapped output (`plant:output:electricity` on the dam, else the
+  largest `plant:`/`generator:output:electricity` of the hydro plants mapped
+  near it, kept in `dams.bin` from its version 2; `MapDamReadout.PowerhouseFor`,
+  on a ratio scale; `power.large_hydro`, 40 MW, when untagged or when the
+  smaller type cannot stand there),
+  which the hydro model links to the dam and runs on its water (#396), and a
+  drinking water reservoir an intake tower (`water.reservoir_intake`) 60 m
+  into the lake, drawing through the dam's account (#397)
+  (`MapDamReadout.PartSites`, `MapDamSession.PlaceParts`): placed as the
+  map's own, free, drawn with their models where the package has them; like
+  any plant they work once lines or mains reach them. One that cannot stand
+  there is logged and the readout keeps what the dam was mapped with. A dam with
   no water behind it (most weirs and dykes) is logged and left as it is.
 - **Planned** (`OsmDams.Plan`, at the first utility solve of the game, with
   the river's mean flow at the wall when river lines give one): the full
@@ -657,8 +712,7 @@ see [SAVES.md](../SAVES.md)).
   keeps its lakes (importing it again adds the dams); a game saved before
   (no `utilities.map-dams`) keeps its lakes too.
 
-Not yet: the parts themselves from the purposes (#396, #397, #398 read
-`MapDamSession.Info`); landmark dams placed as assets (Grande Dixence) are
+Not yet: an irrigation outlet from the purposes (#398 reads `MapDamSession.Info`); landmark dams placed as assets (Grande Dixence) are
 not joined to their dam; `start_date` is not read, so a scenario set before
 a dam was built still has it; reservoirs larger than the 8 km a plan reaches
 are cut at its edge, and the stored volume is only what lies above the 2 m
@@ -757,13 +811,55 @@ everything above full at once.
   (`DamSafetySession.BreakArea`, the wave planned from the reservoir now:
   its depth at the foot and how far down the valley).
 
-Not yet: gated spillways and releases ahead of a forecast flood, with the
-warning of what a release would flood below; drawing the break's map on the
-terrain (the stations are there, `BreakArea`); landslides into the reservoir
-(`DamFailureCause.Landslide` is reserved); counting the people warned and
-moving them (#357, #358); a real flood
-simulation for the wave (#344 may replace the stations); choosing the design
-flood in the dam tool before building (the console re-sizes after).
+**Landslides into the reservoir** (issue #584): earth a landslide (#350,
+`LandslideSession.Apply`) lays inside a dam's reservoir sends an impulse
+wave at the wall (`DamSafetySession.SlideInto`, `DamSafetyWorks.Slide`):
+twice the depth the earth would make spread over the lake, 250 m at most
+(`SlideWaveM`; Vajont, 270 million m³ into about 2.5 km², gives some 220 m).
+What it exceeds the freeboard goes over the crest for about ten minutes: an
+embankment washes away when its breach time at that depth is shorter (else
+it wears by the share), concrete fails by its overtopping chance over the
+surge (Vajont's arch held); a weir lets it over. A break is
+`DamFailureCause.Landslide`, with the usual notice, wave and disaster; a
+dam that held posts "Landslide into a reservoir" and is inspected; its
+safety keeps the last such wave (`DamSafety.SlideWaveM`, `SlideDay`, format
+2 of `utilities.dam-safety`; older saves have none), shown in its info
+panel. **The earth takes room from the reservoir:** the debris is laid in
+the terrain (`Terraformer.Deposit`), the reservoir's body is worked out
+again from the new ground (`PlayWater.GroundChanged`) and the water account
+reads its full volume and area from that table at every step, so the lake
+holds less and what no longer fits spills. Nothing more is saved: the
+ground is in layer 1.
+
+**The spillway as chosen** (issue #584). Before building, the dam tool's P
+picks the design flood (the type's default, or 1 in 100, 1 000 or 10 000
+years) and Y the gates (not F, which makes the camera follow, nor G, the
+road tools' height key) (none; gated, holding the full level; gated, opened
+ahead of a flood). They travel on `BuildDamCommand` as appended, validated
+fields (`ReturnYears`, 0 the default; `Gated`; `GateMode`), kept in a
+proposal's payload (older payloads read as the defaults), and priced by
+`DamFloodDesign.Price`: the spillway beyond the 100-year one as before, and
+gates at 15 000 a m³/s of its capacity (never on a weir). The preview says
+the design flood and the spillway's capacity for it, what the rarest flood
+offered would bring, the gates and what they add (`DamFloodDesign.Describe`).
+The dam's safety is sized as chosen when it is started
+(`DamSafetyWorks.Configure`, saved in format 3 of `utilities.dam-safety`;
+older saves are ungated, as built).
+
+- **Gates** pass the spillway's whole capacity as soon as the water is at the
+  full level (a free crest needs its design head over it), so floods stand
+  lower and overtop later.
+- **Ahead of a flood** (`DamGateMode.AheadOfFlood`): while the river comes in
+  at three times its mean or more, the gates let the reservoir down towards
+  10 % below full, up to the spillway's capacity, and the city hears "Dam
+  gates opened" (what the river below carries) once a flood. `RuleCurve`
+  leaves the level to the rule curve. Changed on a built dam with
+  `SetDamRulesCommand.GateMode` (the dam tool's Y over a gated dam).
+
+Not yet: a map of what a release would flood below; drawing the break's map
+on the terrain (the stations are there, `BreakArea`); counting the people
+warned and moving them (#357, #358); a real flood simulation for the wave
+(#344 may replace the stations).
 
 ## Open
 

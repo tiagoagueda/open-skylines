@@ -628,7 +628,7 @@ namespace OpenSkylines.Core.Transit
             {
                 int line = r.ReadInt32();
                 int run = r.ReadInt32();
-                int count = r.ReadInt32();
+                int count = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 1, what: "a train's goods");
                 var list = new List<Consignment>(count);
                 for (int k = 0; k < count; k++) list.Add(ReadGoods(r));
                 if (count > 0) m_Aboard[(line, run)] = list;

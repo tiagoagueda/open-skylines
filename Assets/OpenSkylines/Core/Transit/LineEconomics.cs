@@ -117,7 +117,7 @@ namespace OpenSkylines.Core.Transit
                 int departures = timetable.DepartureMinutes((ServiceDay)d).Count;
                 double km = departures * line.RoundKm;
                 double hours = departures * plan.CycleSeconds / 3600.0;
-                long running = (long)Math.Round(type.CostPerKmCents * km + type.CostPerHourCents * hours);
+                long running = (long)Math.Round(type.CostPerKmCents * km + type.HourCostCents * hours);
                 if (d == 0)
                 {
                     e.WeekdayDepartures = departures;
@@ -198,7 +198,7 @@ namespace OpenSkylines.Core.Transit
             r.FaresCents = day.FaresCents;
             if (type != null)
             {
-                r.CostCents = (long)Math.Round(type.CostPerKmCents * day.VehicleKm + type.CostPerHourCents * day.VehicleHours)
+                r.CostCents = (long)Math.Round(type.CostPerKmCents * day.VehicleKm + type.HourCostCents * day.VehicleHours)
                     + type.CostPerYearCents * fleet / 365;
             }
 

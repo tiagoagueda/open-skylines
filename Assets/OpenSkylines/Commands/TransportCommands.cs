@@ -18,32 +18,43 @@ namespace OpenSkylines.Commands
     /// nearest road). The municipality pays the ruleset's price; refused, with
     /// <see cref="Reason"/>, where another level owns it, the city cannot
     /// afford it, or the ground is taken. <see cref="Levels"/> is the number of
-    /// basement levels of an underground car park (0: the default).
+    /// basement levels of an underground car park (0: the default);
+    /// <see cref="Mitigation"/> how an underground car park or station is kept
+    /// dry below the water table, the player's choice (issue #572), with its
+    /// premium on the price.
     /// </summary>
-    public sealed class PlaceTransportFacilityCommand : ISimCommand
+    public sealed class PlaceTransportFacilityCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Range("Levels", Levels, 0, TransportCatalog.MaxUndergroundLevels),
+            Core.Underground.GroundMitigations.IsKnown(Mitigation) ? null : "Mitigation is not one the game knows");
+
         public readonly string Type;
         public readonly float3 Position;
         public readonly float Yaw;
         public readonly int Levels;
-        public readonly bool Editor;
+        public readonly Core.Underground.GroundMitigation Mitigation;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public Entity Placed { get; private set; }
         public string Reason { get; private set; }
         public long CostCents { get; private set; }
 
-        public PlaceTransportFacilityCommand(string type, float3 position, float yaw = 0f, int levels = 0)
-            : this(type, position, yaw, levels, GameSession.IsScenarioEditor)
+        public PlaceTransportFacilityCommand(string type, float3 position, float yaw = 0f, int levels = 0,
+            Core.Underground.GroundMitigation mitigation = Core.Underground.GroundMitigation.Auto)
+            : this(type, position, yaw, levels, GameSession.IsScenarioEditor, mitigation)
         {
         }
 
-        public PlaceTransportFacilityCommand(string type, float3 position, float yaw, int levels, bool editor)
+        public PlaceTransportFacilityCommand(string type, float3 position, float yaw, int levels, bool editor,
+            Core.Underground.GroundMitigation mitigation = Core.Underground.GroundMitigation.Auto)
         {
             Type = type;
             Position = position;
             Yaw = yaw;
-            Levels = levels;
+            Levels = math.clamp(levels, 0, TransportCatalog.MaxUndergroundLevels);
             Editor = editor;
+            Mitigation = Core.Underground.GroundMitigations.IsKnown(mitigation) ? mitigation : Core.Underground.GroundMitigation.Auto;
         }
 
         public void Apply(EntityManager entityManager, ulong tick)
@@ -59,7 +70,7 @@ namespace OpenSkylines.Commands
 
             if (type != null && !Editor)
             {
-                long estimate = TransportEditor.CostCents(entityManager, type, Position, Yaw, Levels);
+                long estimate = TransportEditor.CostCents(entityManager, type, Position, Yaw, Levels, Mitigation);
                 MunicipalBudget budget = EconomySession.Current?.Budget;
                 if (budget != null && !budget.CanAfford(estimate))
                 {
@@ -68,7 +79,7 @@ namespace OpenSkylines.Commands
                 }
             }
 
-            Placed = TransportEditor.Place(entityManager, type, Position, Yaw, Levels, Editor, out string reason, out long cost);
+            Placed = TransportEditor.Place(entityManager, type, Position, Yaw, Levels, Editor, out string reason, out long cost, Mitigation);
             Reason = reason;
             if (Placed != Entity.Null && cost > 0)
             {
@@ -114,16 +125,19 @@ namespace OpenSkylines.Commands
     /// copy opens the line once enacted. The scenario editor and approved
     /// copies open it at once.
     /// </summary>
-    public sealed class AddBusLineCommand : ISimCommand, IProposalPayload
+    public sealed class AddBusLineCommand : ISimCommand, IProposalPayload, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly float3 Depot;
         public readonly float3[] Stops;
         public readonly int Buses;
         public readonly float Radius;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Already approved by politics: open without asking.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>The kind of line chosen, or null for automatic (the depot's usual kind, or what the track takes).</summary>
         public readonly TransitMode? Kind;
@@ -200,7 +214,7 @@ namespace OpenSkylines.Commands
         static AddBusLineCommand ReadPayload(BinaryReader i)
         {
             float3 depot = ReadPoint(i);
-            var stops = new float3[i.ReadInt32()];
+            var stops = new float3[global::OpenSkylines.Core.Saving.BoundedRead.Count(i, 12, what: "a line's stops")];
             for (int k = 0; k < stops.Length; k++) stops[k] = ReadPoint(i);
             int buses = i.ReadInt32();
             float radius = i.ReadSingle();

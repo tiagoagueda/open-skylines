@@ -22,7 +22,7 @@ namespace OpenSkylines.Commands
         public readonly string Type;
         public readonly float3 From;
         public readonly float3 To;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public Entity Built { get; private set; }
         public string Reason { get; private set; }

@@ -273,6 +273,26 @@ namespace OpenSkylines.Core.Territory
             return residents;
         }
 
+        /// <summary>
+        /// The governed municipality cedes land to a neighbour (issue #576):
+        /// the residents and jobs that lived and worked on it join its record
+        /// (its months' populations too, so it does not read as a boom).
+        /// False for an unknown neighbour or nothing gained.
+        /// </summary>
+        public bool Gain(byte number, int residents, int jobs)
+        {
+            NeighbourMunicipality n = Find(number);
+            if (n == null || (residents <= 0 && jobs <= 0)) return false;
+            int people = Math.Max(0, residents);
+            n.Population += people;
+            n.Jobs += Math.Max(0, jobs);
+            for (int k = 0; k < n.History.Count; k++) n.History[k] += people;
+            n.Remainder = 0;
+            n.UnemploymentPermille = TargetUnemployment(n);
+            GovernanceRevision++;
+            return true;
+        }
+
         /// <summary>The part of <paramref name="value"/> that goes with <paramref name="part"/> of <paramref name="whole"/> (all of it when the whole is unknown or smaller).</summary>
         public static int ShareOf(int value, long part, long whole)
         {

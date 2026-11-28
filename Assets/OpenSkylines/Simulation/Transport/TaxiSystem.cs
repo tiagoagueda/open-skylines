@@ -288,7 +288,7 @@ namespace OpenSkylines.Simulation.Transport
             bool onTraffic = r.In.ReadBoolean();
             TaxiFleet fleet = system?.Fleet ?? new TaxiFleet();
             fleet.Read(r.In, r.Version);
-            int count = r.In.ReadInt32();
+            int count = r.ReadCount(64, what: "the taxi trips");
             var trips = new List<(long, TripRequest)>(count);
             for (int i = 0; i < count; i++)
             {

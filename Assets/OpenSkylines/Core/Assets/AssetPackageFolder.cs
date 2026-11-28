@@ -73,7 +73,7 @@ namespace OpenSkylines.Core.Assets
             {
                 info = GltfInfo.ReadFile(sourceModel);
             }
-            catch (FormatException e)
+            catch (Exception e) when (e is FormatException || e is IOException || e is UnauthorizedAccessException)
             {
                 throw new ModException($"{Path.GetFileName(sourceModel)}: {e.Message}", e);
             }
@@ -135,8 +135,9 @@ namespace OpenSkylines.Core.Assets
             {
                 info = GltfInfo.ReadFile(path);
             }
-            catch (FormatException)
+            catch (Exception e) when (e is FormatException || e is IOException || e is UnauthorizedAccessException)
             {
+                // AssetChecks reports a model it cannot read.
                 return null;
             }
 

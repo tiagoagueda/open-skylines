@@ -29,6 +29,19 @@ namespace OpenSkylines.Presentation.Transport
         static readonly Color FallbackColor = new(0.6f, 0.6f, 0.62f);
 
         readonly List<(Vector3 position, float yaw, string type, float platformEdge)> m_Facilities = new();
+
+        /// <summary>Which of <see cref="m_Facilities"/> are stops beside tram track, drawn as <see cref="TramStopModel"/>.</summary>
+        readonly HashSet<int> m_TramStops = new();
+
+        /// <summary>
+        /// The tram stop's platform with its shelter (#436), drawn for a stop
+        /// beside tram track; the taxi rank's shelter and sign, on the pavement
+        /// at each taxi rank's kerb (#436, <see cref="Core.Transit.TaxiRank"/>).
+        /// </summary>
+        public const string TramStopModel = "core.europe-transit/tram-stop", TaxiRankModel = "core.europe-transit/taxi-rank";
+
+        /// <summary>How far along the rank's kerb from its first bay the shelter stands, and how far from the kerb lane's middle when no pavement is known, metres.</summary>
+        const float RankAlong = 2f, RankAside = 2.6f;
         readonly List<Matrix4x4> m_Parked = new();
         readonly Matrix4x4[] m_Buffer = new Matrix4x4[Batch];
         Mesh m_Cube;
@@ -58,6 +71,7 @@ namespace OpenSkylines.Presentation.Transport
             {
                 m_Version = version;
                 m_Facilities.Clear();
+                m_TramStops.Clear();
                 foreach ((Entity e, TransportFacility f) in TransportEditor.Facilities(em))
                 {
                     // A station's platforms stand either side of the railway it faces: how far each edge is from its middle.
@@ -84,11 +98,18 @@ namespace OpenSkylines.Presentation.Transport
                     }
 
                     m_Facilities.Add((f.Position, math.degrees(f.Yaw), f.Type.ToString(), edge));
+                    // A stop beside tram track is a tram stop: drawn as one (#436).
+                    if (type != null && type.Kind == TransportFacilityKind.BusStop && !type.OffStreet && TransportEditor.BesideTramTrack(em, e))
+                    {
+                        m_TramStops.Add(m_Facilities.Count - 1);
+                    }
                 }
             }
 
-            foreach ((Vector3 position, float yaw, string typeId, float edge) in m_Facilities)
+            for (int i = 0; i < m_Facilities.Count; i++)
             {
+                (Vector3 position, float yaw, string typeId, float edge) = m_Facilities[i];
+                if (m_TramStops.Contains(i) && AssetModels.Draw(TramStopModel, position, yaw)) continue;
                 TransportFacilityType type = TransportCatalog.Type(typeId);
                 if (type != null && type.PlatformMetres > 0f && !type.IsUndergroundStation)
                 {
@@ -173,6 +194,37 @@ namespace OpenSkylines.Presentation.Transport
             m_CarsSide = side;
         }
 
+        /// <summary>
+        /// A taxi rank's shelter and sign on the pavement by its first bay,
+        /// facing the kerb: on the walkway the rank is reached by, else beside
+        /// the kerb lane on the kerb's side of the traffic.
+        /// </summary>
+        static void DrawTaxiRank(ParkingPlace place, TrafficNetwork network)
+        {
+            if (place.KerbLane < 0 || place.KerbLane >= network.Lanes.Count) return;
+            Polyline kerb = network.Lanes[place.KerbLane].Path;
+            float d = math.clamp(place.KerbStart + RankAlong, 0f, kerb.Length);
+            float3 bay = kerb.PointAt(d);
+            float3 ahead = kerb.DirectionAt(d);
+            float3 at;
+            if (place.WalkLane >= 0 && place.WalkLane < network.Lanes.Count && network.Lanes[place.WalkLane].IsWalkway)
+            {
+                Polyline walk = network.Lanes[place.WalkLane].Path;
+                at = walk.PointAt(math.clamp(place.WalkDistance, 0f, walk.Length));
+            }
+            else
+            {
+                bool leftHand = Core.Setup.GameSetup.Current?.TrafficSides.Road == Core.Setup.TrafficSide.Left;
+                float3 right = math.normalizesafe(new float3(ahead.z, 0f, -ahead.x));
+                at = bay + right * (leftHand ? -RankAside : RankAside);
+            }
+
+            float3 toKerb = bay - at;
+            if (math.lengthsq(toKerb.xz) < 1e-4f) return;
+            at.y = MapSession.GroundHeight(at.x, at.z);
+            AssetModels.Draw(TaxiRankModel, at, AssetModels.YawOf(math.normalize(toKerb.xz)));
+        }
+
         void DrawParked(TransportSystem system, EntityManager em)
         {
             ParkingTraffic parking = system?.Parking;
@@ -187,6 +239,11 @@ namespace OpenSkylines.Presentation.Transport
             var size = new Vector3(1.8f, 1.5f, 4.5f);
             foreach (ParkingPlace place in parking.Supply.Places)
             {
+                if (place.Use == BayUse.Taxi && place.Kind == ParkingPlaceKind.Kerb && place.Capacity > 0)
+                {
+                    DrawTaxiRank(place, network);
+                }
+
                 if (place.Parked == 0)
                 {
                     continue;

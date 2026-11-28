@@ -26,6 +26,16 @@ namespace OpenSkylines.Simulation.Economy
     {
         readonly RoadEdgeConnections m_RoadLinks = new RoadEdgeConnections();
         double m_ChargedConstruction;
+
+        /// <summary>
+        /// Terraforming and road grading done but not charged to the budget yet,
+        /// in cents (this system charges it at its next update): what an
+        /// affordability check adds to the next cost (issue #547). 0 before the
+        /// economy is connected, which counts construction only from then.
+        /// </summary>
+        public long UnchargedConstructionCents =>
+            m_World == null || m_World != EconomySession.Current ? 0 : (long)math.round(math.max(0.0, GameSession.TerraformSpent - m_ChargedConstruction) * 100.0);
+
         uint m_RoadVersion = uint.MaxValue;
         long m_SyncedHour = long.MinValue;
         EconomyWorld m_World;

@@ -450,6 +450,173 @@ namespace OpenSkylines.Tests
             Assert.That(office.Employees.Any(e => e.PersonId == 7), Is.False, "the job is free again the day after they left");
         }
 
+        /// <summary>Professionals looking for work at given homes, hired by the economy.</summary>
+        sealed class Seekers : IHouseholdDirectory
+        {
+            public readonly List<JobSeeker> All = new List<JobSeeker>();
+            public readonly HashSet<long> Hired = new HashSet<long>();
+            public int Population => All.Count;
+            public void GetHouseholds(List<HouseholdView> into) { }
+            public void GetJobSeekers(List<JobSeeker> into) => into.AddRange(All.Where(j => !Hired.Contains(j.PersonId)));
+            public void Credit(int householdId, long cents, MoneyReason reason) { }
+            public bool TryDebit(int householdId, long cents, MoneyReason reason) => true;
+            public void SetEmployment(long personId, int firmId, MapPoint workplace, long monthlyWageCents)
+            {
+                if (firmId >= 0) Hired.Add(personId);
+                else Hired.Remove(personId);
+            }
+
+            public void TakeLeavers(List<JobLeaver> into) { }
+        }
+
+        /// <summary>Commutes as the stand-in's, but nobody gets out of the block at (0, 0): a quarter cut off from the roads. Counts the questions.</summary>
+        sealed class CutOffBlock : ITravelTimes
+        {
+            public int Calls;
+            public int CommuteSeconds(MapPoint from, MapPoint to)
+            {
+                Calls++;
+                return from.Equals(new MapPoint(0, 0)) ? -1 : new StraightLineTravel().CommuteSeconds(from, to);
+            }
+        }
+
+        /// <summary>
+        /// Issue #441: a vacancy tries the nearest seekers first and stops at the
+        /// first who can get there, and asks the travel times once per home and
+        /// workplace a day. Thirty people next door live in a block cut off from
+        /// the roads; five further away can come. The two hired are the nearest
+        /// who can come (lowest person ids at equal distance), as before, but the
+        /// day asks two questions rather than one per seeker tried per hire.
+        /// </summary>
+        [Test]
+        public void HiringAsksAboutEachHomeOnceAndStopsAtTheFirstWhoCanCome()
+        {
+            GoodsCatalog c = SmallCatalog();
+            var people = new Seekers();
+            for (int k = 0; k < 30; k++) people.All.Add(new JobSeeker { PersonId = 100 + k, HouseholdId = k, Skill = SkillLevel.Professional, Home = new MapPoint(0, 0) });
+            for (int k = 0; k < 5; k++) people.All.Add(new JobSeeker { PersonId = 200 + k, HouseholdId = 30 + k, Skill = SkillLevel.Professional, Home = new MapPoint(3000, 0) });
+            var travel = new CutOffBlock();
+            var w = new EconomyWorld(c, new FixedFiscalRules(), new EconomyServices { Households = people, Sites = new VirtualSites(), Travel = travel }, 3, Start);
+            ((VirtualSites)w.Services.Sites).TryFindSite("commercial", 0, 100, null, new MapPoint(100, 0), out FirmSite site);
+            Firm office = w.Found(c.Industry("office"), site);
+            RunHours(w, 1);
+            Assert.That(office.Employees.Select(e => e.PersonId), Is.EquivalentTo(new long[] { 200, 201 }), "the nearest two who can get there");
+            Assert.That(travel.Calls, Is.EqualTo(2), "one question for the cut-off block, one for the block that can come");
+            Assert.That(w.CommuteQueries, Is.EqualTo(2));
+        }
+
+        /// <summary>The cut-off quarter is now everything west of x = 500, home by home; answers one at a time or many at once.</summary>
+        sealed class CutOffQuarter : ITravelTimes, ICommutesTo
+        {
+            public bool Many = true;
+            public int Calls, Batches;
+            static int Time(MapPoint from, MapPoint to) => from.X <= 500 ? -1 : new StraightLineTravel().CommuteSeconds(from, to);
+
+            public int CommuteSeconds(MapPoint from, MapPoint to)
+            {
+                Calls++;
+                return Time(from, to);
+            }
+
+            public void CommuteSecondsTo(MapPoint to, IReadOnlyList<MapPoint> froms, int maxSeconds, int[] seconds)
+            {
+                Batches++;
+                for (int i = 0; i < froms.Count; i++) seconds[i] = Time(froms[i], to);
+            }
+        }
+
+        /// <summary>
+        /// Issue #550: a workplace refused by its nearest candidates asks about
+        /// everyone in reach in one search backwards from it (after
+        /// <see cref="EconomyWorld.BatchAfterRefusals"/> refusals), and hires
+        /// exactly whom asking one by one hires.
+        /// </summary>
+        [Test]
+        public void AWorkplaceRefusedByItsNeighboursAsksAboutEveryoneInOneSearch()
+        {
+            Firm Hire(CutOffQuarter travel, out EconomyWorld w)
+            {
+                GoodsCatalog c = SmallCatalog();
+                var people = new Seekers();
+                for (int k = 0; k < 20; k++) people.All.Add(new JobSeeker { PersonId = 100 + k, HouseholdId = k, Skill = SkillLevel.Professional, Home = new MapPoint(k * 20, 0) });
+                for (int k = 0; k < 5; k++) people.All.Add(new JobSeeker { PersonId = 200 + k, HouseholdId = 30 + k, Skill = SkillLevel.Professional, Home = new MapPoint(3000 + k * 10, 0) });
+                ITravelTimes asked = travel.Many ? travel : new OneByOne(travel);
+                w = new EconomyWorld(c, new FixedFiscalRules(), new EconomyServices { Households = people, Sites = new VirtualSites(), Travel = asked }, 3, Start);
+                ((VirtualSites)w.Services.Sites).TryFindSite("commercial", 0, 100, null, new MapPoint(100, 0), out FirmSite site);
+                Firm office = w.Found(c.Industry("office"), site);
+                RunHours(w, 1);
+                return office;
+            }
+
+            var batched = new CutOffQuarter();
+            Firm a = Hire(batched, out EconomyWorld wa);
+            var single = new CutOffQuarter { Many = false };
+            Firm b = Hire(single, out _);
+            Assert.That(a.Employees.Select(e => e.PersonId), Is.EqualTo(b.Employees.Select(e => e.PersonId)), "the same people");
+            Assert.That(a.Employees.Select(e => e.PersonId), Is.EquivalentTo(new long[] { 200, 201 }));
+            Assert.That(batched.Batches, Is.EqualTo(1), "one search for the rest");
+            Assert.That(batched.Calls, Is.EqualTo(EconomyWorld.BatchAfterRefusals), "the first refusals one by one");
+            Assert.That(single.Calls, Is.EqualTo(22), "one by one: each home once, the twenty cut off and the two hired");
+            Assert.That(wa.CommuteBatches, Is.EqualTo(1));
+        }
+
+        /// <summary>Hides <see cref="ICommutesTo"/>: one question at a time.</summary>
+        sealed class OneByOne : ITravelTimes
+        {
+            readonly ITravelTimes m_Inner;
+            public OneByOne(ITravelTimes inner) => m_Inner = inner;
+            public int CommuteSeconds(MapPoint from, MapPoint to) => m_Inner.CommuteSeconds(from, to);
+        }
+
+        /// <summary>Issue #557: several people leaving one firm on one day all leave it, and nobody else does.</summary>
+        [Test]
+        public void SeveralLeaversOfOneFirmAllLeave()
+        {
+            GoodsCatalog c = SmallCatalog();
+            var people = new Seekers();
+            for (int k = 0; k < 6; k++) people.All.Add(new JobSeeker { PersonId = 300 + k, HouseholdId = k, Skill = SkillLevel.Professional, Home = new MapPoint(500, 0) });
+            var leavers = new Leaving(people);
+            var w = new EconomyWorld(c, new FixedFiscalRules(), new EconomyServices { Households = leavers, Sites = new VirtualSites() }, 3, Start);
+            var sites = (VirtualSites)w.Services.Sites;
+            sites.TryFindSite("commercial", 0, 100, null, new MapPoint(100, 0), out FirmSite first);
+            Firm a = w.Found(c.Industry("office"), first);
+            sites.TryFindSite("commercial", 0, 100, null, new MapPoint(200, 0), out FirmSite second);
+            Firm b = w.Found(c.Industry("office"), second);
+            RunHours(w, 1);
+            Assert.That(a.Employees.Count + b.Employees.Count, Is.EqualTo(4), "two each");
+            long[] left = a.Employees.Select(e => e.PersonId).ToArray();
+            long stays = b.Employees[0].PersonId;
+            foreach (long id in left) leavers.Leave(id, a.Id);
+            leavers.Leave(stays, a.Id); // a stale report: they work at the other firm
+            RunHours(w, 24);
+            Assert.That(a.Employees.Select(e => e.PersonId), Has.No.Member(left[0]).And.No.Member(left[1]), "both left the first firm");
+            Assert.That(b.Employees.Select(e => e.PersonId), Has.Member(stays), "a report for another firm moves nobody");
+        }
+
+        /// <summary><see cref="Seekers"/> that also report leavers.</summary>
+        sealed class Leaving : IHouseholdDirectory
+        {
+            readonly Seekers m_People;
+            readonly List<JobLeaver> m_Left = new List<JobLeaver>();
+            public Leaving(Seekers people) => m_People = people;
+
+            /// <summary>Reports the person left their job at <paramref name="firmId"/> (they leave town, so they look for no other).</summary>
+            public void Leave(long personId, int firmId) => m_Left.Add(new JobLeaver { PersonId = personId, FirmId = firmId });
+
+            public int Population => m_People.Population;
+            public void GetHouseholds(List<HouseholdView> into) => m_People.GetHouseholds(into);
+            public void GetJobSeekers(List<JobSeeker> into) => m_People.GetJobSeekers(into);
+
+            public void Credit(int householdId, long cents, MoneyReason reason) { }
+            public bool TryDebit(int householdId, long cents, MoneyReason reason) => true;
+            public void SetEmployment(long personId, int firmId, MapPoint workplace, long monthlyWageCents) => m_People.SetEmployment(personId, firmId, workplace, monthlyWageCents);
+            public void TakeLeavers(List<JobLeaver> into)
+            {
+                into.AddRange(m_Left); // they stay counted as hired here, so they look for no other job
+                m_Left.Clear();
+            }
+        }
+
         [Test]
         public void UnlimitedMoneyNeverRunsOut()
         {

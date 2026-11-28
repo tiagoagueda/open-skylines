@@ -736,6 +736,8 @@ namespace OpenSkylines.Simulation.Zoning
                 chance = chance * GroundContaminationSystem.DevelopmentPermille(map, zone, plots[i].Area.Centre) / 1000f;
                 // Farmers want fertile soil (issue #120).
                 chance = chance * SoilFertilitySystem.DevelopmentPermille(map, zone, plots[i].Area.Centre) / 1000f;
+                // No homes or shops inside a tanker terminal's safety distance (#428).
+                chance = chance * OpenSkylines.Simulation.Transport.TankerSession.DevelopmentPermille(zone, plots[i].Area.Centre) / 1000f;
 
                 if (random.NextFloat() < chance) drawn.Add((i, chance));
             }

@@ -128,7 +128,7 @@ namespace OpenSkylines.Tests
                 ModPackage.Pack(PackageFolder(), output);
                 using ModPackage packed = ModPackage.Open(output);
                 Assert.That(packed.Id, Is.EqualTo(Ports));
-                Assert.That(ReadAssets(packed).Count, Is.EqualTo(12));
+                Assert.That(ReadAssets(packed).Count, Is.EqualTo(14), "the tanker jetty and tank farm (#428) among them");
             }
             finally
             {

@@ -45,9 +45,9 @@ namespace OpenSkylines.Tests
             Assert.That(lisboa.Population, Is.EqualTo(545_800));
             Assert.That(lisboa.Name, Is.EqualTo("Lisboa"));
             Assert.That(lisboa.OsmId, Is.EqualTo(5400890));
-            Assert.That(set.Find(3).Population, Is.EqualTo(148_200));
+            Assert.That(set.Find(3).Population, Is.EqualTo(148_000), "Odivelas, INE Censos 2021: 148 034");
             Assert.That(set.Find(4).Seed, Is.EqualTo(NeighbourSeed.Estimated));
-            Assert.That(set.TotalPopulation, Is.EqualTo(545_800 + 148_200 + set.Find(4).Population));
+            Assert.That(set.TotalPopulation, Is.EqualTo(545_800 + 148_000 + set.Find(4).Population));
         }
 
         [Test]

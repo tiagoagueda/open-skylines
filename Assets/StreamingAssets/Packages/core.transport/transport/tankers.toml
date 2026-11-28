@@ -1,0 +1,75 @@
+# Tankers and gas carriers (issue #428; docs/TRANSIT.md "Tankers and their
+# terminals"): what each class carries (cargo = liquid or gas), how much, the
+# water it needs, how fast its pumps discharge, and its spill and fire risk
+# per million port calls (ITOPF's statistics since 2010). Keys are the type's
+# fields in snake_case (docs/MODDING.md "Transport types").
+
+catalog = "tankers"
+
+["tanker.crude"]
+name = "Crude oil tanker (Aframax)"
+cargo = "liquid"
+asset_id = "core.europe-vehicles/oil-tanker"
+cargo_tonnes = 100000.0
+draught_m = 14.5
+length_m = 245.0
+pump_tonnes_per_hour = 8000.0
+spills_per_million_calls = 4.0
+spill_tonnes = 8.0
+
+["tanker.product"]
+name = "Product tanker (MR)"
+cargo = "liquid"
+asset_id = "core.europe-vehicles/oil-tanker"
+cargo_tonnes = 45000.0
+draught_m = 11.0
+length_m = 183.0
+pump_tonnes_per_hour = 3000.0
+
+["tanker.chemical"]
+name = "Chemical tanker"
+cargo = "liquid"
+asset_id = "core.europe-vehicles/oil-tanker"
+cargo_tonnes = 20000.0
+draught_m = 9.5
+length_m = 150.0
+pump_tonnes_per_hour = 1500.0
+spills_per_million_calls = 2.0
+spill_tonnes = 3.0
+fires_per_million_calls = 0.5
+
+["tanker.lng"]
+name = "LNG carrier"
+cargo = "gas"
+asset_id = "core.europe-vehicles/lng-carrier"
+cargo_tonnes = 75000.0
+draught_m = 11.5
+length_m = 290.0
+pump_tonnes_per_hour = 6000.0
+spills_per_million_calls = 0.0
+fires_per_million_calls = 0.1
+available_year = 1964
+
+["tanker.lpg"]
+name = "LPG carrier"
+cargo = "gas"
+asset_id = "core.europe-vehicles/lng-carrier"
+cargo_tonnes = 20000.0
+draught_m = 9.0
+length_m = 160.0
+pump_tonnes_per_hour = 1500.0
+spills_per_million_calls = 0.0
+fires_per_million_calls = 0.3
+
+["tanker.river"]
+name = "River tank barge"
+cargo = "liquid"
+asset_id = "core.europe-vehicles/river-tank-barge"
+cargo_tonnes = 2000.0
+draught_m = 3.0
+length_m = 86.0
+pump_tonnes_per_hour = 400.0
+inland = true
+spills_per_million_calls = 10.0
+spill_tonnes = 2.0
+available_year = 1955

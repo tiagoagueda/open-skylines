@@ -91,6 +91,92 @@ namespace OpenSkylines.Simulation.Roads
                     }
                 }
             }
+
+            CollectLandmarks(em, bounds, decks, supports);
+        }
+
+        /// <summary>
+        /// Placed structures that declare their solid parts and deck ([clearance],
+        /// issue #571: a landmark bridge): within <paramref name="bounds"/>, their
+        /// deck pieces with the height of their underside, and their solids as supports.
+        /// </summary>
+        public static void CollectLandmarks(EntityManager em, float4 bounds, List<OverheadDeck> decks, List<PlanBox> supports)
+        {
+            var solids = new List<Core.Assets.ClearanceSolid>();
+            var pieces = new List<Core.Assets.ClearanceDeckPiece>();
+            foreach ((Core.Assets.ClearanceSolid solid, Core.Assets.ClearanceDeckPiece piece, bool isSolid) in LandmarkParts(em, bounds, solids, pieces))
+            {
+                if (isSolid)
+                {
+                    supports?.Add(new PlanBox(new Vector2(solid.X, solid.Z), new Vector2(solid.AxisX, solid.AxisZ), solid.HalfAlong, solid.HalfAcross));
+                }
+                else
+                {
+                    decks?.Add(new OverheadDeck(PlanBox.Between(new Vector2(piece.X0, piece.Z0), new Vector2(piece.X1, piece.Z1), piece.HalfWidth), piece.Underside));
+                }
+            }
+        }
+
+        static readonly List<(Assets.PlacedAsset, Core.Assets.AssetDefinition)> s_WithClearance = new List<(Assets.PlacedAsset, Core.Assets.AssetDefinition)>();
+        static (ulong world, uint version, Core.Assets.AssetCatalog catalog) s_WithClearanceKey;
+
+        /// <summary>The placed assets that declare a [clearance], found again only when placed assets or the catalog change (props are many).</summary>
+        static List<(Assets.PlacedAsset, Core.Assets.AssetDefinition)> WithClearance(EntityManager em)
+        {
+            Core.Assets.AssetCatalog catalog = Core.Assets.AssetCatalog.Current;
+            var key = (em.World != null ? em.World.SequenceNumber : 0ul, Assets.PlacedAssets.Version(em), catalog);
+            if (s_WithClearanceKey.world == key.Item1 && s_WithClearanceKey.version == key.Item2 && s_WithClearanceKey.catalog == catalog && s_WithClearanceKey.catalog != null)
+            {
+                return s_WithClearance;
+            }
+
+            s_WithClearance.Clear();
+            s_WithClearanceKey = key;
+            if (catalog == null) return s_WithClearance;
+            foreach (Assets.PlacedAsset placed in Assets.PlacedAssets.All(em))
+            {
+                Core.Assets.AssetDefinition d = catalog.Find(placed.AssetKey)?.Definition;
+                if (d?.Clearance != null) s_WithClearance.Add((placed, d));
+            }
+
+            return s_WithClearance;
+        }
+
+        /// <summary>
+        /// The solids and deck pieces of every placed asset with a
+        /// <see cref="Core.Assets.ClearanceSpec"/> whose own footprint comes within
+        /// <paramref name="bounds"/> (min x, min z, max x, max z), standing on its
+        /// base (<see cref="Core.Assets.StructureSpec.BaseHeight"/>). The lists are scratch.
+        /// </summary>
+        public static IEnumerable<(Core.Assets.ClearanceSolid solid, Core.Assets.ClearanceDeckPiece piece, bool isSolid)> LandmarkParts(
+            EntityManager em, float4 bounds, List<Core.Assets.ClearanceSolid> solids, List<Core.Assets.ClearanceDeckPiece> pieces)
+        {
+            foreach ((Assets.PlacedAsset placed, Core.Assets.AssetDefinition d) in WithClearance(em))
+            {
+                float reach = (float)math.max(d.WidthMetres, d.DepthMetres) * 0.75f + 50f;
+                if (placed.Position.x + reach < bounds.x || placed.Position.x - reach > bounds.z ||
+                    placed.Position.y + reach < bounds.y || placed.Position.y - reach > bounds.w)
+                {
+                    continue;
+                }
+
+                float ground = Core.Terrain.MapSession.HasMap ? Core.Terrain.MapSession.GroundHeight(placed.Position.x, placed.Position.y) : 0f;
+                float sea = Core.Terrain.MapSession.HasMap ? Core.Terrain.MapSession.Current.Definition.SeaLevel : 0f;
+                solids.Clear();
+                pieces.Clear();
+                d.Clearance.Place(placed.Position.x, placed.Position.y, placed.Yaw, Core.Assets.StructureSpec.BaseHeight(d, ground, sea), solids, pieces);
+                foreach (Core.Assets.ClearanceSolid s in solids) yield return (s, default, true);
+                foreach (Core.Assets.ClearanceDeckPiece p in pieces)
+                {
+                    if (math.max(p.X0, p.X1) + p.HalfWidth < bounds.x || math.min(p.X0, p.X1) - p.HalfWidth > bounds.z ||
+                        math.max(p.Z0, p.Z1) + p.HalfWidth < bounds.y || math.min(p.Z0, p.Z1) - p.HalfWidth > bounds.w)
+                    {
+                        continue;
+                    }
+
+                    yield return (default, p, false);
+                }
+            }
         }
 
         static PlanBox Support(in Bezier3 curve, float t, float half)

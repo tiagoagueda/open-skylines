@@ -39,6 +39,7 @@ namespace OpenSkylines.Simulation.Services
         uint m_PostsVersion = uint.MaxValue;
         int m_PostsRegistry = -1;
         int m_PostsLevelBp = -1;
+        long m_PostsTransport = long.MinValue;
         readonly HashSet<string> m_Booked = new HashSet<string>();
 
         protected override void OnCreate() => RequireForUpdate<SimClock>();
@@ -77,13 +78,15 @@ namespace OpenSkylines.Simulation.Services
             {
                 // The posts follow the buildings, the registry and the services department's level (issue #299).
                 int levelBp = budget.ServiceLevelBp(Departments.Services);
-                if (economy != m_PostsEconomy || version != m_PostsVersion || registry != m_PostsRegistry || levelBp != m_PostsLevelBp)
+                long transport = TransportPostsStamp(EntityManager); // airports and ports employ people too (#570)
+                if (economy != m_PostsEconomy || version != m_PostsVersion || registry != m_PostsRegistry || levelBp != m_PostsLevelBp || transport != m_PostsTransport)
                 {
                     PostStaff(EntityManager, economy);
                     m_PostsEconomy = economy;
                     m_PostsVersion = version;
                     m_PostsRegistry = registry;
                     m_PostsLevelBp = levelBp;
+                    m_PostsTransport = transport;
                 }
             }
 
@@ -116,7 +119,18 @@ namespace OpenSkylines.Simulation.Services
                 posts.Add(ServiceStaffing.Post(b.Id, b.Position.x, b.Position.y, type, b.Open, levels.StaffingBp(type?.CategoryId, levelBp)));
             }
 
+            // The open airports' and the ports' staff (#570): public employers too, their wages on the transport budget.
+            Core.Air.AirportCharges.AddPosts(Transport.AirportSystem.Of(em.World)?.Book, posts);
+            Core.Transport.PortBudget.AddPosts(Transport.PortSession.Current, posts);
             economy.SetPublicPosts(posts);
+        }
+
+        /// <summary>Changes when the open airports or the port facilities change, so their posts are set again.</summary>
+        static long TransportPostsStamp(EntityManager em)
+        {
+            uint airports = Transport.AirportSystem.Of(em.World)?.Book.Revision ?? 0;
+            uint ports = Transport.PortSession.Current?.FacilitiesRevision ?? 0;
+            return ((long)airports << 32) | ports;
         }
 
         /// <summary>

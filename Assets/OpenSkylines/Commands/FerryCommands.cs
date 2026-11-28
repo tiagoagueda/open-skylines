@@ -21,7 +21,7 @@ namespace OpenSkylines.Commands
     {
         public readonly string Type;
         public readonly float3[] Piers;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public Entity Line { get; private set; }
         public int Number { get; private set; }

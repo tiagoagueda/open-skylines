@@ -335,6 +335,47 @@ EXTRA["tower-bridge"] = "\n".join([
     'parts = ["bascule+z:bridge", "bascule-z:bridge"]',
     'degradation = ["ageing"]',
     "",
+    # Its tourism role (#418), beside the road it carries ([structure]): the
+    # Tower Bridge Exhibition (the towers, the glass-floored high-level
+    # walkways, the Victorian engine rooms), open every day 09:30 to 18:00,
+    # about 800,000 visitors a year; a ticket of about 16 euros (GBP 13.40).
+    # Its draw is the landmark guess from its size ("auto").
+    "[attraction]",
+    'kind = "landmark"',
+    'points = "auto"',
+    "capacity = 3000",
+    "open = 9.5",
+    "close = 18",
+    'days = "daily"',
+    "ticket = 16",
+    "stay = 90",
+    "outdoor = false",
+    "",
+    # The exhibition's gift shop, in the south tower (#418: a business inside,
+    # let by the City of London's Bridge House Estates, a municipal owner).
+    "[commerce]",
+    'kinds = ["shop"]',
+    "floor_area_m2 = [120]",
+    'owner = "municipal"',
+    "",
+])
+
+# What keeps clear of it (#571, [clearance]): the two river towers on their
+# piers and the two shore towers are solid; under the deck (its underside at
+# the bascules' closed headroom above high water) a quay building may stand
+# with the building clearance, and a bridge over it keeps clear of the
+# high-level walkways (the deck's depth reaches over them).
+UNDERSIDE = HW + CLOSED
+EXTRA["tower-bridge"] += "\n".join([
+    "[clearance]",
+    "solids = [" + ", ".join(
+        f"[0.0, {num(s * TOWER_C)}, 21.0, {num(TOWER / 2 + 1.0)}, {num(TOWER_TOP)}]" for s in (-1, 1)) + ", " + ", ".join(
+        f"[0.0, {num(s * (SHORE + HALF) / 2)}, {num(DECK_HALF + 4.0)}, {num((HALF - SHORE) / 2)}, {num(ROAD + 14.0)}]" for s in (-1, 1)) + "]",
+    f"deck = [[{num(-HALF)}, {num(UNDERSIDE)}], [{num(HALF)}, {num(UNDERSIDE)}]]",
+    f"deck_half_width_m = {num(DECK_HALF)}",
+    "deck_x = 0.0",
+    f"deck_depth_m = {num(HW + OPEN + 4.0 - UNDERSIDE)}",
+    "",
 ])
 
 

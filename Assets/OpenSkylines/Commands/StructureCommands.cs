@@ -30,14 +30,14 @@ namespace OpenSkylines.Commands
         /// <summary>Beside: on the left of the structure's own deck (looking along it), rather than the right.</summary>
         public readonly bool Left;
 
-        public readonly TerraformContext Context;
+        [Net.RulesOnly(TerraformContext.Game)] public readonly TerraformContext Context;
 
         /// <summary>What was built, or why not.</summary>
         public RoadNetworkEditor.ShareOutcome Outcome { get; private set; }
 
         public string Reason { get; private set; }
 
-        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
         public string PermissionIn(EntityManager em) =>
             RoadCharges.PermissionAt(em, Point, RoadSpec.SnapRadius, Permissions.RoadsBuild, Section);

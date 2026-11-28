@@ -674,6 +674,68 @@ namespace OpenSkylines.Core.Disasters
         /// <summary>How hard ash of a depth hits a roof, thousandths: 0, <see cref="RoofDamagePermille"/>, or 1000 (it falls in).</summary>
         public static int RoofDamage(float depositMm) =>
             depositMm >= RoofCollapseMm ? 1000 : depositMm >= RoofDamageMm ? RoofDamagePermille : 0;
+
+        // ------------------------------------------------------------------ what ash on the ground does (issue #580)
+
+        /// <summary>Ash this deep on a road slows its traffic (it lies like dust, visibility falls, wheels slip), mm.</summary>
+        public const float RoadSlowsFromMm = 0.5f;
+
+        /// <summary>
+        /// The speed ash of this depth on a road takes from its users,
+        /// thousandths (as snow does, the larger of the two counting): a tenth
+        /// from half a millimetre, half at 10 mm (skidding, the road marks
+        /// hidden: Blake et al. 2017), seven tenths from 50 mm (wading through
+        /// it, four-wheel drive only).
+        /// </summary>
+        public static int RoadSpeedLossPermille(float depositMm)
+        {
+            if (!(depositMm >= RoadSlowsFromMm)) return 0;
+            if (depositMm >= 50f) return 700;
+            if (depositMm >= 10f) return 500 + (int)Math.Round((depositMm - 10f) * 5f);
+            return 100 + (int)Math.Round((depositMm - RoadSlowsFromMm) * 400f / (10f - RoadSlowsFromMm));
+        }
+
+        /// <summary>Ash this deep on a field starts to harm its crop (it coats the leaves), mm.</summary>
+        public const float CropHarmFromMm = 1f;
+
+        /// <summary>
+        /// The crop's condition ash of this depth lying on a field takes in an
+        /// hour, thousandths: nothing under a millimetre, then 1.5 an hour a
+        /// millimetre more (a few millimetres for two weeks spoil a quarter of
+        /// a crop; 10 mm ruin it in three days), a field buried under 100 mm
+        /// lost at once (after Wilson et al. 2011).
+        /// </summary>
+        public static int CropLossPermillePerHour(float depositMm)
+        {
+            if (!(depositMm > CropHarmFromMm)) return 0;
+            if (depositMm >= 100f) return 1000;
+            return Math.Min(1000, (int)Math.Round((depositMm - CropHarmFromMm) * 1.5f));
+        }
+
+        /// <summary>Ash this deep round a surface water intake clogs its screens and turns the water, mm.</summary>
+        public const float IntakeHarmFromMm = 0.5f;
+
+        /// <summary>
+        /// The share of its water a surface intake (a river, a lake, a
+        /// reservoir) can still make drinkable with ash of this depth lying
+        /// round it, thousandths: all under half a millimetre, then less as
+        /// the turbidity and acidity rise, none from 20 mm (the plant is shut
+        /// to be cleaned). Wells draw from below and are not touched.
+        /// </summary>
+        public static int IntakeOutputPermille(float depositMm)
+        {
+            if (!(depositMm > IntakeHarmFromMm)) return 1000;
+            if (depositMm >= 20f) return 0;
+            return Math.Max(0, 1000 - (int)Math.Round((depositMm - IntakeHarmFromMm) * 1000f / (20f - IntakeHarmFromMm)));
+        }
+
+        /// <summary>
+        /// Days a road buried under lava stays closed (<c>RoadBlocks</c>), from
+        /// when it is buried: until the flow has set and cooled enough to be
+        /// built over (Hawaii's roads over the 2018 flows: weeks to months).
+        /// The damage model's rebuilding of the road comes within it.
+        /// </summary>
+        public const int LavaRoadClosedDays = 60;
     }
 
     /// <summary>

@@ -10,7 +10,7 @@ namespace OpenSkylines.Core.Politics
     /// applies each command, and the HUD asks <see cref="LocalMay"/> to
     /// grey out tools that are not the local player's to use.
     /// </summary>
-    public static class GovernanceSession
+    public static partial class GovernanceSession
     {
         /// <summary>The running government, or null (no ruleset yet: everything is allowed).</summary>
         public static GovernanceState Current { get; private set; }
@@ -33,11 +33,14 @@ namespace OpenSkylines.Core.Politics
         /// <summary>Starts the government (a saved one when <see cref="PendingLoad"/> holds one).</summary>
         public static GovernanceState Start(GovernanceDefinition definition, VacancyPolicy vacancies)
         {
+            ClearNeighbours();
             if (PendingLoad != null)
             {
-                using (var reader = new BinaryReader(new MemoryStream(PendingLoad)))
+                using (var reader = new Saving.BoundedBinaryReader(new MemoryStream(PendingLoad)))
                 {
                     Current = GovernanceState.Read(reader, definition);
+                    // Layout 5 (issue #442): the neighbours' own governments follow the governed municipality's.
+                    ReadMunicipalities(reader, definition);
                 }
 
                 PendingLoad = null;
@@ -51,17 +54,26 @@ namespace OpenSkylines.Core.Politics
             return Current;
         }
 
-        /// <summary>True when <paramref name="actor"/> may act on <paramref name="permission"/> (always, with no government running).</summary>
-        public static bool Allows(int actor, string permission) => Current == null || Current.Allows(actor, permission);
+        /// <summary>True when <paramref name="actor"/> may act on <paramref name="permission"/> in their own municipality's government (<see cref="GovernmentOf"/>; always, with no government running).</summary>
+        public static bool Allows(int actor, string permission)
+        {
+            GovernanceState g = GovernmentOf(actor);
+            return g == null || g.Allows(actor, permission);
+        }
 
-        /// <summary>True when <paramref name="actor"/> may act on <paramref name="permission"/> at <paramref name="place"/>: a district's number or a <see cref="GovernedPlace"/> value (always, with no government running).</summary>
-        public static bool AllowsAt(int actor, string permission, int place) => Current == null || Current.AllowsAt(actor, permission, place);
+        /// <summary>True when <paramref name="actor"/> may act on <paramref name="permission"/> at <paramref name="place"/>: a district's number or a <see cref="GovernedPlace"/> value, in their own municipality's government (always, with no government running).</summary>
+        public static bool AllowsAt(int actor, string permission, int place)
+        {
+            GovernanceState g = GovernmentOf(actor);
+            return g == null || g.AllowsAt(actor, permission, place);
+        }
 
         /// <summary>True when the local player may act on <paramref name="permission"/> somewhere (a territorial office: in its territory).</summary>
         public static bool LocalMay(string permission) => Allows(LocalPlayer, permission);
 
         public static void EndGame()
         {
+            ClearNeighbours();
             Current = null;
             PendingLoad = null;
             LocalPlayer = GovernanceActors.LocalPlayer;

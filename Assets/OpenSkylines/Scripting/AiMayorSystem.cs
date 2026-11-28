@@ -107,7 +107,14 @@ namespace OpenSkylines.Scripting
             bool unlimited = budget == null || budget.UnlimitedMoney;
             List<ServiceSite> sites = ServiceMonthSystem.Sites(em);
 
-            if (MayorPlanner.PromisedBuilds(agenda).Contains(MayorPlanner.SocialHousing) && TrySocialHousing(em, sites, stance, money, unlimited))
+            List<string> promised = MayorPlanner.PromisedBuilds(agenda);
+            if (promised.Contains(MayorPlanner.SocialHousing) && TrySocialHousing(em, sites, stance, money, unlimited))
+            {
+                return;
+            }
+
+            // Promised roads and lines (issue #579): one thing a month, as for the rest.
+            if ((promised.Contains(PromiseTags.Road) && TryRoad(em)) || (promised.Contains(PromiseTags.Transit) && TryTransit(em, politics)))
             {
                 return;
             }
@@ -139,6 +146,9 @@ namespace OpenSkylines.Scripting
                     return;
                 }
             }
+
+            // Nothing of its own to build: it asks the state for what the state runs and homes lack (issue #579).
+            TryLobbyForStateService(politics, registry, coverage, sites);
         }
 
         bool TryBuild(EntityManager em, PoliticsWorld politics, ServiceRegistry registry, ServiceCoverageMap coverage, List<ServiceBuilding> buildings, List<ServiceSite> sites,
@@ -248,7 +258,7 @@ namespace OpenSkylines.Scripting
         static bool InHistory(ISimCommand command)
         {
             IReadOnlyList<CommandQueue.Entry> history = CommandQueue.History;
-            for (int i = history.Count - 1; i >= 0 && i >= history.Count - 64; i--)
+            for (int i = history.Count - 1; i >= CommandQueue.HistoryStart && i >= history.Count - 64; i--)
             {
                 if (ReferenceEquals(history[i].Command, command)) return true;
             }

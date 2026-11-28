@@ -223,6 +223,144 @@ namespace OpenSkylines.Tests
             Assert.That(DamSafetyWorks.EarthquakeChance(dam, 0.3, 300), Is.GreaterThan(DamSafetyWorks.EarthquakeChance(dam, 0.3, 1000)));
         }
 
+        [Test]
+        public void ALandslideIntoTheReservoirOvertopsAndCanBreakTheDam()
+        {
+            // Issue #584: a slide's wave at the wall, by the earth's volume over the lake.
+            Assert.That(DamSafetyWorks.SlideWaveM(2.7e8, 2.5e6), Is.EqualTo(216).Within(1), "Vajont-sized");
+            Assert.That(DamSafetyWorks.SlideWaveM(1e12, 1e4), Is.EqualTo(DamSafetyWorks.MaxSlideWaveM));
+            Assert.That(DamSafetyWorks.SlideWaveM(-5, 1e6), Is.Zero);
+
+            // A small slide stays under the freeboard: nothing happens.
+            (DamWorks works, DamSafetyWorks safety, PlayWater water, Dam dam) = FullDam();
+            WaterBody body = water.Get(dam.BodyId);
+            Assert.That(body, Is.Not.Null);
+            double freeboard = dam.CrestLevel - body.Level;
+            Assert.That(freeboard, Is.GreaterThan(0));
+            double small = freeboard * 0.25 * body.Area;   // a wave of half the freeboard
+            Assert.That(safety.Slide(works, dam, small, dam.DoneMs, water, Valley), Is.Null);
+            Assert.That(works.Dams.Count, Is.EqualTo(1));
+            Assert.That(safety.TakeEvents(), Is.Empty);
+
+            // A large one washes the embankment away.
+            double large = (freeboard + 3) * 0.5 * body.Area;   // 3 m over the crest
+            DamBreakWave wave = safety.Slide(works, dam, large, dam.DoneMs + 1, water, Valley);
+            Assert.That(wave, Is.Not.Null);
+            Assert.That(wave.Cause, Is.EqualTo(DamFailureCause.Landslide));
+            Assert.That(works.Dams.Count, Is.Zero);
+
+            // Concrete overtopped by a few metres for minutes holds (Vajont's arch did), and says so.
+            (DamWorks cw, DamSafetyWorks cs, PlayWater cwater, Dam arch) = FullDam(DamType.Gravity);
+            WaterBody cb = cwater.Get(arch.BodyId);
+            double over = (arch.CrestLevel - cb.Level + 1) * 0.5 * cb.Area;
+            Assert.That(cs.Slide(cw, arch, over, arch.DoneMs, cwater, Valley), Is.Null);
+            Assert.That(cw.Dams.Count, Is.EqualTo(1));
+            List<DamSafetyEvent> events = cs.TakeEvents();
+            Assert.That(events.Count, Is.EqualTo(1));
+            Assert.That(events[0].Kind, Is.EqualTo(DamSafetyEventKind.SlideWave));
+            Assert.That(events[0].WaveM, Is.EqualTo(1f).Within(0.01f));
+        }
+
+        [Test]
+        public void TheEarthThatSlidTakesRoomFromTheReservoir()
+        {
+            // Issue #584: debris laid in the lake raises its bed; the level-volume table is worked out again from the ground.
+            var raised = new float[N, N];
+            float Ground(int i, int j) => Valley(i, j) + raised[i, j];
+            DamPlan plan = DamPlanner.Plan(new DamRequest { Xs = new[] { 200f, 800f }, Zs = new[] { 300f, 300f }, CrestLevel = 16f, Type = DamType.Gravity },
+                N, N, 0f, 0f, Cell, Ground, new Rock());
+            Assert.That(plan.Reason, Is.Null);
+            var water = new PlayWater(N, N, 0f, 0f, Cell, Ground);
+            var works = new DamWorks();
+            Dam dam = works.Add(plan, 0, startFull: true);
+            dam.Rules.Mode = DamMode.Conserve;
+            long now = dam.DoneMs;
+            works.Step(now, 3_600, water, d => (0d, 0d), null);
+            double room = dam.FullVolumeM3;
+            double area = water.Get(dam.BodyId).Area;
+            Assert.That(room, Is.GreaterThan(0));
+
+            // Five metres of earth over a patch of the lake's floor, near the wall.
+            for (int i = 45; i <= 55; i++)
+            {
+                for (int j = 32; j <= 40; j++) raised[i, j] = 5f;
+            }
+
+            water.GroundChanged(440f, 320f, 560f, 400f);
+            works.Step(now + GameCalendar.MsPerHour, 3_600, water, d => (0d, 0d), null);
+            Assert.That(dam.FullVolumeM3, Is.LessThan(room - 1000), "less room behind the wall");
+            Assert.That(dam.VolumeM3, Is.LessThanOrEqualTo(dam.FullVolumeM3 + 1e-6), "what no longer fits spills");
+            Assert.That(water.Get(dam.BodyId).Area, Is.LessThanOrEqualTo(area), "the earth stands out of the lake or under it, never adds to it");
+        }
+
+        [Test]
+        public void TheBuilderChoosesTheDesignFloodAndGates()
+        {
+            // Issue #584: the defaults reproduce the spillway every dam had; a rarer flood and gates cost more.
+            DamPlan Priced(DamType type, int years, bool gated, bool large = false)
+            {
+                var p = new DamPlan { Type = type, Large = large, MeanInflowM3s = 10, DesignReturnYears = years, Gated = gated, CostCents = 1_000 };
+                DamFloodDesign.Price(p, 1e8);
+                return p;
+            }
+
+            DamPlan old = Priced(DamType.Gravity, 0, false);
+            Assert.That(old.SpillwayYears, Is.EqualTo(DamFloodDesign.DefaultReturnYears(DamType.Gravity, false)));
+            Assert.That(old.CostCents - 1_000, Is.EqualTo(DamFloodDesign.ExtraCostCents(10, 1e8, old.SpillwayYears)), "as before the choice");
+            Assert.That(old.DesignPeakM3s, Is.EqualTo(DamFloodDesign.PeakM3s(10, 1e8, old.SpillwayYears)).Within(1e-9));
+            Assert.That(Priced(DamType.Gravity, 777, false).SpillwayYears, Is.EqualTo(old.SpillwayYears), "not a rarity offered: the default");
+            Assert.That(Priced(DamType.Gravity, 10000, false).CostCents, Is.GreaterThan(old.CostCents));
+            Assert.That(Priced(DamType.Gravity, 100, false).SpillwayExtraCents, Is.Zero, "the base cost covers a 100-year spillway");
+            DamPlan gated = Priced(DamType.Gravity, 0, true);
+            Assert.That(gated.SpillwayExtraCents - old.SpillwayExtraCents, Is.EqualTo(DamFloodDesign.GateCostCents(10, 1e8, old.SpillwayYears)));
+            Assert.That(Priced(DamType.Weir, 0, true).SpillwayExtraCents, Is.EqualTo(Priced(DamType.Weir, 0, false).SpillwayExtraCents), "no gates on a weir");
+            Assert.That(DamFloodDesign.Describe(gated), Does.Contain("1"), "the preview names the flood");
+        }
+
+        [Test]
+        public void GatesPassAFloodLowerAndOpenAheadOfIt()
+        {
+            (DamWorks freeWorks, DamSafetyWorks freeSafety, PlayWater freeWater, Dam free) = FullDam(DamType.Gravity, years: 100, mean: 1);
+            (DamWorks gatedWorks, DamSafetyWorks gatedSafety, PlayWater gatedWater, Dam gated) = FullDam(DamType.Gravity, years: 100, mean: 1);
+            DamSafetyWorks.Configure(gated.Safety, gated, 100, true, DamGateMode.RuleCurve, 1, 1e7);
+            Assert.That(gated.Safety.Gated, Is.True);
+            long a = free.DoneMs, b = gated.DoneMs;
+            double freeHead = 0, gatedHead = 0;
+            for (int h = 0; h < 3; h++)
+            {
+                Hour(freeWorks, freeSafety, freeWater, ref a, 2);
+                Hour(gatedWorks, gatedSafety, gatedWater, ref b, 2);
+                freeHead = Math.Max(freeHead, free.Safety.HeadM);
+                gatedHead = Math.Max(gatedHead, gated.Safety.HeadM);
+            }
+
+            Assert.That(freeHead, Is.GreaterThan(0), "a free crest needs water over it to pass the flood");
+            Assert.That(gatedHead, Is.LessThan(freeHead), "open gates pass it with the water lower");
+
+            // Worked ahead of a flood: as the river rises to three times its mean, the gates let the reservoir down.
+            (DamWorks works, DamSafetyWorks safety, PlayWater water, Dam dam) = FullDam(DamType.Gravity, years: 1000, mean: 1);
+            DamSafetyWorks.Configure(dam.Safety, dam, 1000, true, DamGateMode.AheadOfFlood, 1, 1e7);
+            long now = dam.DoneMs;
+            Hour(works, safety, water, ref now, 1);
+            Assert.That(dam.Safety.AheadM3s, Is.Zero, "no flood, nothing let down");
+            double full = dam.FullVolumeM3;
+            safety.TakeEvents();
+            Hour(works, safety, water, ref now, 4);
+            Assert.That(dam.Safety.AheadM3s, Is.GreaterThan(0));
+            Assert.That(dam.VolumeM3, Is.LessThan(full - 1), "let down below full to make room");
+            Assert.That(dam.VolumeM3, Is.GreaterThanOrEqualTo(full * (1000 - DamFloodDesign.FloodAheadPermille) / 1000d - 1), "never further than the flood space");
+            Hour(works, safety, water, ref now, 4);
+            List<DamSafetyEvent> events = safety.TakeEvents();
+            Assert.That(events.Count(e => e.Kind == DamSafetyEventKind.GatesOpened), Is.EqualTo(1), "the release is said once a flood");
+
+            // Saved with the dam's safety.
+            var back = new DamSafetyWorks();
+            using (var r = new BinaryReader(new MemoryStream(Bytes(safety)))) back.Read(r);
+            Assert.That(back.Of(dam.Id).Gated, Is.True);
+            Assert.That(back.Of(dam.Id).GateMode, Is.EqualTo(DamGateMode.AheadOfFlood));
+            Assert.That(Bytes(back), Is.EqualTo(Bytes(safety)));
+        }
+
         static byte[] Bytes(DamSafetyWorks safety)
         {
             var stream = new MemoryStream();

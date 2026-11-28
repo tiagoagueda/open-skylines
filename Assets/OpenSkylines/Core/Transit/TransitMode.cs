@@ -26,6 +26,12 @@ namespace OpenSkylines.Core.Transit
         Freight,
         /// <summary>Trains on a beam held up on piers (issue #199, Core/Transit/Monorails.cs).</summary>
         Monorail,
+        /// <summary>Rack (cog) railway trains (issue #427): rack track on the steep stretches (<see cref="Rail.RailKind.Rack"/>), adhesion track between.</summary>
+        RackRailway,
+        /// <summary>Maglev trains on their own guideway (issue #420, <see cref="Rail.RailKind.Maglev"/>).</summary>
+        Maglev,
+        /// <summary>Pods in a vacuum tube (issue #420, hyperloop-style, <see cref="Rail.RailKind.VacuumTube"/>).</summary>
+        VacuumTube,
     }
 
     /// <summary>What a mode's vehicles run on.</summary>
@@ -94,7 +100,8 @@ namespace OpenSkylines.Core.Transit
             TransitMode.Metro => ("rail", "metro"),
             TransitMode.CommuterRail => ("rail", "commuter"),
             TransitMode.HighSpeedRail => ("rail", "high_speed"),
-            _ => ("rail", "heavy"),
+            // Any other train: its kind of track's part ("rack", "maglev", "vacuum_tube"), as the rail rules name them.
+            _ => TrainRoutes.KindOf(mode) is Rail.RailKind kind && kind != Rail.RailKind.Heavy ? Rail.RailRules.RulesetPart(kind) : ("rail", "heavy"),
         };
     }
 }

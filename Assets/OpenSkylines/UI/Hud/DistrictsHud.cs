@@ -117,10 +117,12 @@ namespace OpenSkylines.UI
             DistrictSet districts = map.Districts;
 
             // A district just added is picked, so it can be painted straight away.
-            if (s_PendingCreate != null && s_PendingCreate.Result != DistrictEdit.Unknown)
+            // In a session the copy that applied carries the result (issue #544).
+            CreateDistrictCommand created = SentCommands.Result(s_PendingCreate);
+            if (created != null && created.Result != DistrictEdit.Unknown)
             {
-                if (s_PendingCreate.Result == DistrictEdit.Ok) s_Tool.Select(s_PendingCreate.Created);
-                else Say(Refusal(s_PendingCreate.Result));
+                if (created.Result == DistrictEdit.Ok) s_Tool.Select(created.Created);
+                else Say(Refusal(created.Result));
                 s_PendingCreate = null;
             }
 
@@ -357,7 +359,7 @@ namespace OpenSkylines.UI
             if (check != DistrictEdit.Ok) { Say(Refusal(check)); return; }
             Say(null);
             s_PendingCreate = new CreateDistrictCommand(name);
-            CommandQueue.Enqueue(s_PendingCreate);
+            SentCommands.Send(s_PendingCreate);
         }
 
         static string Refusal(DistrictEdit edit) => edit switch

@@ -21,6 +21,12 @@ namespace OpenSkylines.Core.Transit
 
         /// <summary>Cycle to a station's bike racks, then public transport (issue #180). Appended.</summary>
         BikeAndRide,
+
+        /// <summary>A car booked by app: ride-hailing (issue #422) or a robotaxi (issue #423). Appended.</summary>
+        RideHail,
+
+        /// <summary>A shared car by the minute, driven by the member (issue #424). Appended.</summary>
+        CarShare,
     }
 
     /// <summary>What a person weighs when choosing how to go.</summary>
@@ -110,6 +116,38 @@ namespace OpenSkylines.Core.Transit
         public bool BikeAndRideAvailable;
         public float BikeAndRideGeneralisedSeconds;
         public long BikeAndRideFareCents;
+
+        /// <summary>
+        /// A ride booked by app (issues #422, #423; <c>OnDemandMobility.QuoteRide</c>): the
+        /// wait for the car to come and the fare (surge and levy in it). The ride itself
+        /// takes <see cref="CarSeconds"/>, with no parking at either end.
+        /// </summary>
+        public bool RideHailAvailable;
+        public float RideHailWaitSeconds;
+        public long RideHailFareCents;
+
+        /// <summary>
+        /// A shared car (issue #424; <c>OnDemandMobility.QuoteCarShare</c>): the walks to it
+        /// and from where it is left, metres, and the fare. The drive takes
+        /// <see cref="CarSeconds"/>; it is left in a bay or in the zone, so no search for a space.
+        /// </summary>
+        public bool CarShareAvailable;
+        public float CarShareWalkMetres;
+        public long CarShareFareCents;
+
+        /// <summary>
+        /// The share of the usual time to find a space and park a driver spends
+        /// (issue #423: a self-driving car drops its owner and parks itself away);
+        /// 0, the default, counts as 1.
+        /// </summary>
+        public float CarParkFactor;
+
+        /// <summary>
+        /// Thousandths of the household's cars that are electric (issue #575,
+        /// <c>CarCosts.ElectricPermille</c>): an electric car's kilometres cost
+        /// less, as the household's monthly bill charges them. 0: combustion.
+        /// </summary>
+        public int CarElectricPermille;
     }
 
     /// <summary>The result of a choice: the mode and how likely each one was (for statistics).</summary>
@@ -124,6 +162,8 @@ namespace OpenSkylines.Core.Transit
         public float PShared;
         public float PParkAndRide;
         public float PBikeAndRide;
+        public float PRideHail;
+        public float PCarShare;
 
         public float Probability(TripMode mode) => mode switch
         {
@@ -134,6 +174,8 @@ namespace OpenSkylines.Core.Transit
             TripMode.SharedBike => PShared,
             TripMode.ParkAndRide => PParkAndRide,
             TripMode.BikeAndRide => PBikeAndRide,
+            TripMode.RideHail => PRideHail,
+            TripMode.CarShare => PCarShare,
             _ => PTransit,
         };
     }
@@ -148,7 +190,7 @@ namespace OpenSkylines.Core.Transit
         /// <summary>What a person's time is worth to them, cents an hour (EU 2024: about 10 € for commuting).</summary>
         public long ValueOfTimeCentsPerHour = 1_000;
 
-        /// <summary>Car running cost per kilometre that drivers feel: fuel, mostly. Cents.</summary>
+        /// <summary>Car running cost per kilometre that drivers feel: fuel, mostly. Cents. Households pay the same for the kilometres their cars drive each month (<see cref="Transport.CarCosts"/>, #575).</summary>
         public long CarCostPerKmCents = 12;
 
         /// <summary>Minutes to find a space, park and walk from it.</summary>
@@ -174,6 +216,12 @@ namespace OpenSkylines.Core.Transit
         /// </summary>
         public float ParkAndRideBias = -10f;
         public float BikeAndRideBias = -15f;
+
+        /// <summary>Ride-hailing and robotaxis (issues #422, #423): booked by app, a little more at hand than a taxi.</summary>
+        public float RideHailBias = -4f;
+
+        /// <summary>Shared cars (issue #424): a membership and a booking, so less at hand than one's own car.</summary>
+        public float CarShareBias = -8f;
 
         /// <summary>Share of households with bicycles, 0 to 1 (Portugal: about half; issue #177); people in the rest cycle only on shared bikes.</summary>
         public float OwnBikeShare = 0.5f;
@@ -245,8 +293,13 @@ namespace OpenSkylines.Core.Transit
             if (o.CarAvailable)
             {
                 float drive = o.CarSeconds > 0f ? o.CarSeconds : EstimateCarSeconds(o.Metres);
-                float cents = o.CarChargesCents + p.CarCostPerKmCents * o.Metres * 1.3f / 1000f;
-                uCar = -(drive / 60f + p.CarParkMinutes * 2f + cents / minuteCents) + p.CarBias;
+                // The per-km cost the household's bill charges (issue #575): less for its electric cars.
+                float perKm = o.CarElectricPermille > 0
+                    ? OpenSkylines.Core.Transport.CarCosts.PerKmMilliCents(o.CarElectricPermille, p.CarCostPerKmCents) / 1000f
+                    : p.CarCostPerKmCents;
+                float cents = o.CarChargesCents + perKm * o.Metres * (OpenSkylines.Core.Transport.CarCosts.DetourPermille / 1000f) / 1000f;
+                float park = p.CarParkMinutes * 2f * (o.CarParkFactor > 0f ? o.CarParkFactor : 1f);
+                uCar = -(drive / 60f + park + cents / minuteCents) + p.CarBias;
             }
 
             if (o.Transit != null)
@@ -270,7 +323,9 @@ namespace OpenSkylines.Core.Transit
             }
 
             CombinedUtilities(o, p, minuteCents, out float uParkRide, out float uBikeRide);
+            OnDemandUtilities(o, p, minuteCents, out float uRideHail, out float uCarShare);
             float max = Math.Max(Math.Max(Math.Max(uWalk, uBike), Math.Max(uCar, uTransit)), Math.Max(Math.Max(uTaxi, uShared), Math.Max(uParkRide, uBikeRide)));
+            max = Math.Max(max, Math.Max(uRideHail, uCarShare));
             if (float.IsNegativeInfinity(max))
             {
                 // Nothing reasonable: they walk however far it is.
@@ -279,7 +334,8 @@ namespace OpenSkylines.Core.Transit
 
             double eWalk = Exp(uWalk, max, p), eBike = Exp(uBike, max, p), eCar = Exp(uCar, max, p), eTransit = Exp(uTransit, max, p), eTaxi = Exp(uTaxi, max, p), eShared = Exp(uShared, max, p);
             double eParkRide = Exp(uParkRide, max, p), eBikeRide = Exp(uBikeRide, max, p);
-            double sum = eWalk + eBike + eCar + eTransit + eTaxi + eShared + eParkRide + eBikeRide;
+            double eRideHail = Exp(uRideHail, max, p), eCarShare = Exp(uCarShare, max, p);
+            double sum = eWalk + eBike + eCar + eTransit + eTaxi + eShared + eParkRide + eBikeRide + eRideHail + eCarShare;
             var r = new ModeChoiceResult
             {
                 PWalk = (float)(eWalk / sum),
@@ -290,17 +346,25 @@ namespace OpenSkylines.Core.Transit
                 PShared = (float)(eShared / sum),
                 PParkAndRide = (float)(eParkRide / sum),
                 PBikeAndRide = (float)(eBikeRide / sum),
+                PRideHail = (float)(eRideHail / sum),
+                PCarShare = (float)(eCarShare / sum),
             };
 
+            // The on-demand modes (#422-#424) come last: without them every draw falls as before.
+            double eOnDemand = eRideHail + eCarShare;
             double x = draw * sum;
             if ((x -= eWalk) < 0 && eWalk > 0) r.Mode = TripMode.Walk;
             else if ((x -= eBike) < 0 && eBike > 0) r.Mode = TripMode.Bike;
             else if ((x -= eCar) < 0 && eCar > 0) r.Mode = TripMode.Car;
             else if ((x -= eTransit) < 0 && eTransit > 0) r.Mode = TripMode.PublicTransport;
             else if ((x -= eTaxi) < 0 && eTaxi > 0) r.Mode = TripMode.Taxi;
-            else if (eShared > 0 && ((x -= eShared) < 0 || eParkRide + eBikeRide == 0)) r.Mode = TripMode.SharedBike; // last, so without one every draw falls as before
-            else if (eParkRide > 0 && ((x -= eParkRide) < 0 || eBikeRide == 0)) r.Mode = TripMode.ParkAndRide; // after the others: without combined trips every draw falls as before
+            else if (eShared > 0 && ((x -= eShared) < 0 || eParkRide + eBikeRide + eOnDemand == 0)) r.Mode = TripMode.SharedBike; // last, so without one every draw falls as before
+            else if (eParkRide > 0 && ((x -= eParkRide) < 0 || eBikeRide + eOnDemand == 0)) r.Mode = TripMode.ParkAndRide; // after the others: without combined trips every draw falls as before
+            else if (eBikeRide > 0 && ((x -= eBikeRide) < 0 || eOnDemand == 0)) r.Mode = TripMode.BikeAndRide;
+            else if (eRideHail > 0 && ((x -= eRideHail) < 0 || eCarShare == 0)) r.Mode = TripMode.RideHail;
+            else if (eCarShare > 0) r.Mode = TripMode.CarShare;
             else if (eBikeRide > 0) r.Mode = TripMode.BikeAndRide;
+            else if (eParkRide > 0) r.Mode = TripMode.ParkAndRide;
             else if (eShared > 0) r.Mode = TripMode.SharedBike;
             else if (eTaxi > 0) r.Mode = TripMode.Taxi; // last, so without a taxi every draw falls as before
             else if (eTransit > 0) r.Mode = TripMode.PublicTransport;
@@ -342,6 +406,29 @@ namespace OpenSkylines.Core.Transit
             {
                 float weather = o.BikeWeatherFactor > 0f ? o.BikeWeatherFactor : 1f;
                 bikeRide = -(o.BikeAndRideGeneralisedSeconds / 60f * (0.5f + 0.5f * weather) + o.BikeAndRideFareCents / minuteCents) + p.BikeAndRideBias;
+            }
+        }
+
+        /// <summary>
+        /// Utilities of a ride booked by app and of a shared car (issues #422 to #424); -infinity
+        /// when not offered. A ride: the wait, the drive, the fare at the value of time, no
+        /// parking. A shared car: the walks to and from it (counted double, in the weather), the
+        /// drive, the fare; it needs a driver of the household's means (one who may take a car,
+        /// or an adult without one: <see cref="TripOptions.CarShareAvailable"/> is set by the caller).
+        /// </summary>
+        static void OnDemandUtilities(in TripOptions o, ModeChoiceParams p, float minuteCents, out float rideHail, out float carShare)
+        {
+            rideHail = carShare = float.NegativeInfinity;
+            float drive = o.CarSeconds > 0f ? o.CarSeconds : EstimateCarSeconds(o.Metres);
+            if (o.RideHailAvailable)
+            {
+                rideHail = -((o.RideHailWaitSeconds + drive) / 60f + o.RideHailFareCents / minuteCents) + p.RideHailBias;
+            }
+
+            if (o.CarShareAvailable)
+            {
+                float walk = JourneyPlanner.WalkSeconds(o.CarShareWalkMetres) * JourneyPlanner.WalkWeight / 60f * (o.WalkWeatherFactor > 0f ? o.WalkWeatherFactor : 1f);
+                carShare = -(walk + drive / 60f + o.CarShareFareCents / minuteCents) + p.CarShareBias;
             }
         }
 

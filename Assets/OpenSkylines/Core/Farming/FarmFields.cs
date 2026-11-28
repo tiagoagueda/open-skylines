@@ -357,6 +357,31 @@ namespace OpenSkylines.Core.Farming
             foreach (FarmField f in m_Fields) uses.Add(f.SoilUse);
         }
 
+        /// <summary>
+        /// Something from outside spoils the crops in the ground (issue #580:
+        /// volcanic ash lying on the fields): each field sown, growing or ripe
+        /// loses the condition <paramref name="lossPermille"/> gives it,
+        /// thousandths (its harvest is that much poorer, none at 0). Fields in
+        /// id order. How many lost any.
+        /// </summary>
+        public int Spoil(Func<FarmField, int> lossPermille)
+        {
+            if (lossPermille == null) return 0;
+            int hit = 0;
+            for (int i = 0; i < m_Fields.Count; i++)
+            {
+                FarmField f = m_Fields[i];
+                if (f.Stage == FieldStage.Bare || f.ConditionPermille <= 0) continue;
+                int loss = lossPermille(f);
+                if (loss <= 0) continue;
+                f.ConditionPermille = Math.Max(0, f.ConditionPermille - loss);
+                m_Fields[i] = f;
+                hit++;
+            }
+
+            return hit;
+        }
+
         // ---------------- Irrigation (#398) ----------------
 
         /// <summary>

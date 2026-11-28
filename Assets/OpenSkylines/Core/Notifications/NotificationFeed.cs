@@ -26,7 +26,19 @@ namespace OpenSkylines.Core.Notifications
         /// <summary>Advisor that raised it (finance, transport...), empty for news. Lets the player mute one advisor.</summary>
         public readonly string Source;
 
-        public Notification(long id, long calendarMs, NotificationArea area, Importance importance, string title, string body, float3 location, string source)
+        /// <summary>
+        /// The title's English text with <c>{0}</c>... unfilled, when it was
+        /// posted as a <see cref="Politics.LocalText"/>; empty otherwise. The
+        /// same on every machine whatever the language, so plugins may decide
+        /// from it (issue #513).
+        /// </summary>
+        public readonly string MessageId;
+
+        /// <summary>The values for <see cref="MessageId"/>'s placeholders: strings, doubles and booleans only (never null).</summary>
+        public readonly object[] MessageArgs;
+
+        public Notification(long id, long calendarMs, NotificationArea area, Importance importance, string title, string body, float3 location, string source,
+            string messageId = null, object[] messageArgs = null)
         {
             Id = id;
             CalendarMs = calendarMs;
@@ -36,6 +48,8 @@ namespace OpenSkylines.Core.Notifications
             Body = body ?? string.Empty;
             Location = location;
             Source = source ?? string.Empty;
+            MessageId = messageId ?? string.Empty;
+            MessageArgs = messageArgs ?? Array.Empty<object>();
         }
 
         public bool HasLocation => !math.any(math.isnan(Location));
@@ -74,6 +88,29 @@ namespace OpenSkylines.Core.Notifications
         {
             var n = new Notification(s_NextId++, calendarMs, area, importance, title, body,
                 location ?? new float3(float.NaN), source);
+            s_Items.Add(n);
+            if (s_Items.Count > Capacity)
+            {
+                s_Items.RemoveRange(0, s_Items.Count - Capacity);
+            }
+
+            if (!Silent) Posted?.Invoke(n);
+            return n;
+        }
+
+        /// <summary>
+        /// Posts a notification whose title is English with values
+        /// (<see cref="Politics.LocalText"/>): it is shown translated, as with
+        /// <c>Post(..., Translations.T(english, args), ...)</c>, and keeps its
+        /// English and values as a language-free message id
+        /// (<see cref="Notification.MessageId"/>, issue #513). Prefer it
+        /// for anything the simulation posts.
+        /// </summary>
+        public static Notification Post(long calendarMs, NotificationArea area, Importance importance, Politics.LocalText title,
+            string body = null, float3? location = null, string source = null)
+        {
+            var n = new Notification(s_NextId++, calendarMs, area, importance, title.ToString(), body,
+                location ?? new float3(float.NaN), source, title.English, NotificationMessage.PlainArgs(title.Args));
             s_Items.Add(n);
             if (s_Items.Count > Capacity)
             {

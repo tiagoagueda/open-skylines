@@ -23,8 +23,11 @@ namespace OpenSkylines.Commands
     /// without census figures, start empty as before. A saved game keeps its
     /// households (people.households).
     /// </summary>
-    public sealed class SettleCensusCommand : ISimCommand
+    public sealed class SettleCensusCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("census", m_Census);
+
         /// <summary>Stream for census households, apart from newcomers' (<see cref="HouseholdGenerator.StreamId"/>).</summary>
         public const uint StreamId = 0x50454F05u;
 

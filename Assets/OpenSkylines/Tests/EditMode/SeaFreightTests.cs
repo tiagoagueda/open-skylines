@@ -4,6 +4,7 @@ using NUnit.Framework;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Transit;
+using PortBudget = OpenSkylines.Core.Transport.PortBudget;
 
 namespace OpenSkylines.Tests
 {
@@ -191,6 +192,30 @@ namespace OpenSkylines.Tests
             Assert.AreEqual(1, fleet.Berthed(s.Port.Key));
             Assert.AreEqual(1, fleet.Stats.PortCalls);
             Assert.AreEqual(24_000, fleet.Stats.KgOff);
+        }
+
+        /// <summary>Issue #570: each call at the port pays its harbour dues, by the call and the tonnes lifted, once.</summary>
+        [Test]
+        public void EachCallPaysTheHarbourDues()
+        {
+            var fleet = new SeaFreightFleet();
+            SeaService s = Service();
+            fleet.SetServices(new[] { s }, 0);
+            fleet.Book.Consign(Import(s, 1, 24_000));
+            var budget = new MunicipalBudget(new FixedFiscalRules(), Core.Calendar.GameCalendar.DefaultStartMs);
+            var calls = new List<(int line, long off, long on)>();
+            fleet.Called = (service, off, on) =>
+            {
+                calls.Add((service.Line, off, on));
+                budget.Receive(PortBudget.DuesLine, PortBudget.CargoCallDues(off, on));
+            };
+
+            ulong atPort = Ship(fleet).UntilTick + Ticks(s.VoyageSeconds);
+            fleet.Advance(atPort);
+            fleet.Advance(atPort + Ticks(60)); // still alongside: no second call
+            Assert.That(calls, Is.EqualTo(new[] { (s.Line, 24_000L, 0L) }));
+            Assert.AreEqual(PortBudget.CallDuesCents + 24 * PortBudget.DuesCentsPerTonne, budget.Current.Income[PortBudget.DuesLine]);
+            Assert.That(PortBudget.CargoCallDues(12_000_000, 12_000_000), Is.EqualTo(PortBudget.CallDuesCents + 24_000 * PortBudget.DuesCentsPerTonne), "a full feeder each way");
         }
 
         [Test]

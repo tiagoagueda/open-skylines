@@ -129,5 +129,29 @@ namespace OpenSkylines.Tests
             Assert.That(RoadWear.IsCarriageway(LaneType.Sidewalk), Is.False);
             Assert.That(RoadWear.IsCarriageway(LaneType.Planting), Is.False);
         }
+
+        [Test]
+        public void GroundSinkingUnderARoadBreaksItsSurfaceOncePerClass()
+        {
+            // #572, settlement classes as the groundwater works number them: 2 slight, 3 moderate, 4 severe.
+            Assert.That(RoadWear.AfterSettlement(0f, 0, 1), Is.Zero, "settling ground breaks nothing");
+            float slight = RoadWear.AfterSettlement(0f, 0, 2);
+            Assert.That(RoadWear.SpeedLossPermille(slight), Is.GreaterThan(0), "cracked paving slows traffic a little");
+            Assert.That(RoadWear.NeedsRepair(new RoadWearCell { Wear = slight }), Is.False);
+
+            float moderate = RoadWear.AfterSettlement(slight, 2, 3);
+            Assert.That(RoadWear.SpeedLossPermille(moderate), Is.GreaterThan(RoadWear.SpeedLossPermille(slight)));
+            Assert.That(RoadWear.NeedsRepair(new RoadWearCell { Wear = moderate }), Is.True, "broken kerbs and a stepped surface call for resurfacing");
+
+            float severe = RoadWear.AfterSettlement(moderate, 3, 4);
+            Assert.That(RoadWear.SpeedLossPermille(severe), Is.GreaterThan(RoadWear.SpeedLossPermille(moderate)));
+
+            // A class already taken, or a resurfaced road over ground that sinks no further, takes nothing more.
+            Assert.That(RoadWear.AfterSettlement(0.1f, 3, 3), Is.EqualTo(0.1f));
+            Assert.That(RoadWear.AfterSettlement(0.1f, 4, 2), Is.EqualTo(0.1f));
+
+            // Wear already worse than the class's stays as it is.
+            Assert.That(RoadWear.AfterSettlement(0.9f, 0, 2), Is.EqualTo(0.9f));
+        }
     }
 }

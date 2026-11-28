@@ -12,9 +12,12 @@ namespace OpenSkylines.Core.Net
     public sealed partial class LockstepSession
     {
         const int MaxPendingPerClient = 4096;
+
+        /// <summary>What one client may have waiting on the server, in command bytes (#504): about ten full turns.</summary>
+        internal const long MaxPendingBytesPerClient = 8L * 1024 * 1024;
         const int MaxHeldTurns = 8192;
 
-        readonly struct PendingCommand
+        internal readonly struct PendingCommand
         {
             public readonly int Issuer;
             public readonly long Sequence;
@@ -32,7 +35,10 @@ namespace OpenSkylines.Core.Net
         readonly HashSet<int> m_EverMembers = new HashSet<int>();
         readonly SortedDictionary<long, TurnMessage> m_HeldTurns = new SortedDictionary<long, TurnMessage>();
         readonly SortedDictionary<long, TurnMessage> m_Sealed = new SortedDictionary<long, TurnMessage>();
-        readonly List<PendingCommand> m_ServerPending = new List<PendingCommand>();
+
+        // Each issuer's commands waiting for a turn, in the order they came, and their bytes.
+        readonly SortedDictionary<int, Queue<PendingCommand>> m_ServerPending = new SortedDictionary<int, Queue<PendingCommand>>();
+        readonly Dictionary<int, long> m_PendingBytes = new Dictionary<int, long>();
         readonly List<NetControl> m_ServerControls = new List<NetControl>();
         readonly Dictionary<int, long> m_LagSince = new Dictionary<int, long>();
         int m_ServerPlayer = NoPlayer;
@@ -44,7 +50,82 @@ namespace OpenSkylines.Core.Net
 
         // ---------------------------------------------------------------- server
 
-        void StarServerAccept(int issuer, byte[] command) => m_ServerPending.Add(new PendingCommand(issuer, m_Sequence++, (byte[])command.Clone()));
+        void StarServerAccept(int issuer, byte[] command) => Enqueue(issuer, (byte[])command.Clone());
+
+        void Enqueue(int issuer, byte[] bytes)
+        {
+            if (!m_ServerPending.TryGetValue(issuer, out Queue<PendingCommand> q))
+            {
+                q = new Queue<PendingCommand>();
+                m_ServerPending[issuer] = q;
+            }
+
+            q.Enqueue(new PendingCommand(issuer, m_Sequence++, bytes));
+            m_PendingBytes.TryGetValue(issuer, out long had);
+            m_PendingBytes[issuer] = had + bytes.Length;
+        }
+
+        /// <summary>
+        /// Takes one turn's commands from the issuers' queues, round-robin
+        /// (#504): one command from each issuer in turn, starting from a
+        /// different issuer each turn, until <paramref name="maxCommands"/> or
+        /// <paramref name="maxBytes"/>; an issuer whose next command does not
+        /// fit any more waits for the next turn. So a client that keeps its
+        /// queue full delays only itself. The turn lists them by issuer, then
+        /// as they came. Empty queues are removed.
+        /// </summary>
+        internal static List<PendingCommand> ShareTurn(SortedDictionary<int, Queue<PendingCommand>> pending, long turn, int maxCommands, int maxBytes)
+        {
+            var taken = new List<PendingCommand>();
+            var issuers = new List<int>();
+            foreach (KeyValuePair<int, Queue<PendingCommand>> kv in pending)
+            {
+                if (kv.Value.Count > 0)
+                {
+                    issuers.Add(kv.Key);
+                }
+            }
+
+            if (issuers.Count > 0)
+            {
+                int start = (int)(Math.Abs(turn) % issuers.Count);
+                var open = new List<int>(issuers.Count);
+                for (int i = 0; i < issuers.Count; i++)
+                {
+                    open.Add(issuers[(start + i) % issuers.Count]);
+                }
+
+                long bytes = 0;
+                while (open.Count > 0 && taken.Count < maxCommands)
+                {
+                    for (int i = 0; i < open.Count && taken.Count < maxCommands;)
+                    {
+                        Queue<PendingCommand> q = pending[open[i]];
+                        if (q.Count == 0 || bytes + q.Peek().Bytes.Length > maxBytes)
+                        {
+                            open.RemoveAt(i);
+                            continue;
+                        }
+
+                        PendingCommand p = q.Dequeue();
+                        bytes += p.Bytes.Length;
+                        taken.Add(p);
+                        i++;
+                    }
+                }
+            }
+
+            foreach (int issuer in issuers)
+            {
+                if (pending[issuer].Count == 0)
+                {
+                    pending.Remove(issuer);
+                }
+            }
+
+            taken.Sort((a, b) => a.Issuer != b.Issuer ? a.Issuer.CompareTo(b.Issuer) : a.Sequence.CompareTo(b.Sequence));
+            return taken;
+        }
 
         void StarServerHandle(Link l, NetMessage m)
         {
@@ -56,17 +137,16 @@ namespace OpenSkylines.Core.Net
                         return; // not playing yet (or any more): ignored
                     }
 
-                    int pending = 0;
-                    foreach (PendingCommand p in m_ServerPending)
+                    int pending = m_ServerPending.TryGetValue(l.Player, out Queue<PendingCommand> waiting) ? waiting.Count : 0;
+                    m_PendingBytes.TryGetValue(l.Player, out long pendingBytes);
+                    var batch = (ClientCommandsMessage)m;
+                    long batchBytes = 0;
+                    foreach (NetCommand c in batch.Commands)
                     {
-                        if (p.Issuer == l.Player)
-                        {
-                            pending++;
-                        }
+                        batchBytes += c.Bytes.Length;
                     }
 
-                    var batch = (ClientCommandsMessage)m;
-                    if (pending + batch.Commands.Count > MaxPendingPerClient)
+                    if (pending + batch.Commands.Count > MaxPendingPerClient || pendingBytes + batchBytes > MaxPendingBytesPerClient)
                     {
                         throw new NetProtocolException("too many commands waiting");
                     }
@@ -74,7 +154,7 @@ namespace OpenSkylines.Core.Net
                     foreach (NetCommand c in batch.Commands)
                     {
                         // The issuer is whoever sent it, never what the message says.
-                        m_ServerPending.Add(new PendingCommand(l.Player, m_Sequence++, c.Bytes));
+                        Enqueue(l.Player, c.Bytes);
                     }
 
                     return;
@@ -154,19 +234,22 @@ namespace OpenSkylines.Core.Net
                 t.Controls.AddRange(m_ServerControls.GetRange(0, controls));
                 m_ServerControls.RemoveRange(0, controls);
 
-                // Canonical order: by issuer (rules and AI first), then as they came.
-                m_ServerPending.Sort((a, b) => a.Issuer != b.Issuer ? a.Issuer.CompareTo(b.Issuer) : a.Sequence.CompareTo(b.Sequence));
-                int bytes = 0;
-                int taken = 0;
-                while (taken < m_ServerPending.Count && t.Commands.Count < NetLimits.MaxCommandsPerMessage && bytes + m_ServerPending[taken].Bytes.Length <= NetLimits.MaxCommandBytesPerMessage)
+                // A fair share for every issuer (#504), listed by issuer (rules and
+                // AI first), then as they came; what did not fit waits for the next turn.
+                foreach (PendingCommand p in ShareTurn(m_ServerPending, t.Turn, NetLimits.MaxCommandsPerMessage, NetLimits.MaxCommandBytesPerMessage))
                 {
-                    PendingCommand p = m_ServerPending[taken++];
-                    bytes += p.Bytes.Length;
                     t.Commands.Add(new NetCommand(p.Issuer, p.Bytes));
+                    long left = m_PendingBytes[p.Issuer] - p.Bytes.Length;
+                    if (left > 0)
+                    {
+                        m_PendingBytes[p.Issuer] = left;
+                    }
+                    else
+                    {
+                        m_PendingBytes.Remove(p.Issuer);
+                    }
                 }
 
-                // What did not fit waits for the next turn.
-                m_ServerPending.RemoveRange(0, taken);
                 m_Sealed[t.Turn] = t;
                 foreach (Link l in m_Links)
                 {

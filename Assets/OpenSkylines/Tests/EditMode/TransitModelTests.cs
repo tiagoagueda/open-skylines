@@ -398,6 +398,152 @@ namespace OpenSkylines.Tests
             Assert.That(w3, Is.EqualTo(0));
         }
 
+        /// <summary>
+        /// The modes compare as the design intends (#429, docs/TRANSIT.md "How the modes
+        /// compare"), from the shipped figures. Maintenance per vehicle (train) kilometre,
+        /// with the upkeep of the wires and track a mode needs spread over a reference
+        /// service (both ways, one every 10 minutes for 18 hours a day): bus, then the
+        /// high-capacity bus, then the trolleybus with its wires, the tram with its track
+        /// and wires, and the metro train; the metro is medium per place-kilometre, below
+        /// the tram. Electric modes emit nothing; the high-capacity bus slightly more than
+        /// a bus. Coaches are seated only, the double-deck coach below a high-capacity bus.
+        /// </summary>
+        [Test]
+        public void TheModesCompareAsTheDesignIntends()
+        {
+            TransitVehicleType Type(string id)
+            {
+                TransitVehicleType t = TransitVehicleCatalog.Type(id);
+                Assert.That(t, Is.Not.Null, id);
+                return t;
+            }
+
+            Core.Roads.RoadCostRules roads = Core.Roads.RoadCostRules.Default();
+            const double vehicleKmPerRouteKmYear = 2 * 6 * 18 * 365.0;
+            // Euros a vehicle-km of the upkeep of one line kilometre, laid both ways.
+            double Way(long centsPerMetre, int upkeepBp) => 2 * 1000.0 * centsPerMetre * upkeepBp / 10_000.0 / 100.0 / vehicleKmPerRouteKmYear;
+            double Maintenance(string id) => Type(id).Spec.MaintenanceEurosPerKm;
+
+            double wires = Way(roads.TrolleybusWirePerMetreCents, roads.WiresUpkeepBp);
+            double tramWay = Way(roads.TramTrackPerMetreCents, roads.TrackUpkeepBp) + Way(roads.TramWirePerMetreCents, roads.WiresUpkeepBp);
+            double bus = Maintenance("bus.city"), brt = Maintenance("bus.articulated");
+            double trolleybus = Maintenance("trolleybus.standard") + wires, bigTrolleybus = Maintenance("trolleybus.articulated") + wires;
+            double tram = Maintenance("tram.lowfloor") + tramWay, metro = Maintenance("metro.4car");
+            Assert.That(bus, Is.LessThan(brt), "a high-capacity bus costs more to maintain than a bus");
+            Assert.That(brt, Is.LessThan(trolleybus), "a trolleybus with its wires more than a high-capacity bus");
+            Assert.That(brt, Is.LessThan(bigTrolleybus));
+            Assert.That(Maintenance("trolleybus.standard"), Is.LessThanOrEqualTo(bus * 1.2), "the trolleybus itself near a diesel bus: its wires make the difference");
+            Assert.That(trolleybus, Is.LessThan(tram), "a tram with its track more than a trolleybus");
+            Assert.That(tram, Is.LessThan(metro), "a metro train more than a tram");
+            Assert.That(metro / Type("metro.4car").Capacity, Is.LessThan(tram / Type("tram.lowfloor").Capacity), "the metro medium per place");
+
+            Assert.That(Type("bus.articulated").Co2GramsPerKm, Is.GreaterThan(Type("bus.city").Co2GramsPerKm));
+            foreach (string id in new[] { "trolleybus.standard", "trolleybus.articulated", "tram.lowfloor", "metro.4car" })
+            {
+                Assert.That(Type(id).Co2GramsPerKm, Is.Zero, id);
+                Assert.That(Type(id).IsElectric, Is.True, id);
+            }
+
+            Assert.That(Type("trolleybus.articulated").Capacity, Is.GreaterThanOrEqualTo(Type("bus.articulated").Capacity), "a high-capacity trolleybus");
+            Assert.That(TransitVehicleCatalog.DefaultFor(TransitMode.Trolleybus).Id, Is.EqualTo("trolleybus.articulated"), "new trolleybus lines get the articulated one");
+            Assert.That(Type("tram.lowfloor").Capacity, Is.GreaterThan(Type("trolleybus.articulated").Capacity));
+            Assert.That(Type("coach.doubledeck").Capacity, Is.GreaterThan(Type("coach.standard").Capacity));
+            Assert.That(Type("coach.doubledeck").Capacity, Is.LessThan(Type("bus.articulated").Capacity), "below a high-capacity bus");
+            foreach (TransitVehicleType coach in TransitVehicleCatalog.ChoicesFor(TransitMode.Coach))
+            {
+                Assert.That(coach.Seats, Is.EqualTo(coach.Capacity), $"{coach.Id}: seated only");
+            }
+        }
+
+        /// <summary>Under a budget cut the lines run that much of their service, by longer headways, never below a quarter (#567).</summary>
+        [Test]
+        public void ABudgetCutStretchesTheHeadwaysInProportion()
+        {
+            Assert.That(ServiceCuts.Headway(600, ServiceCuts.FullBp), Is.EqualTo(600));
+            Assert.That(ServiceCuts.Headway(600, 12_000), Is.EqualTo(600), "more than paid for: the timetable");
+            Assert.That(ServiceCuts.Headway(600, 8_000), Is.EqualTo(750), "80 %: every 12.5 minutes");
+            Assert.That(ServiceCuts.Headway(600, 7_000), Is.EqualTo(858), "rounded up to the second");
+            Assert.That(ServiceCuts.Headway(600, 0), Is.EqualTo(2_400), "never below a quarter");
+            Assert.That(ServiceCuts.Headway(0, 5_000), Is.EqualTo(0), "no service stays none");
+            Assert.That(ServiceCuts.Cuts(9_999), Is.True);
+            Assert.That(ServiceCuts.Cuts(10_000), Is.False);
+            Assert.That(ServiceCuts.LevelBp(-5), Is.EqualTo(ServiceCuts.FloorBp));
+        }
+
+        /// <summary>The lines' and the mode split's daily statistics come back from a save as they were, and a broken one is refused (#567).</summary>
+        [Test]
+        public void TheDailyStatisticsComeBackFromASave()
+        {
+            var book = new TransitStatsBook();
+            book.Roll(100);
+            book.TripsPerRider = 24;
+            book.RecordCall(3, 8, new StopCall { Boarded = 5, Alighted = 2, Denied = 1, Load = 40 }, 90f, 30, 90, 800f);
+            book.Line(3).VehicleKm = 12.5;
+            book.Line(3).FaresCents = 1234;
+            book.Modes.Add(TripMode.Car, 7);
+            book.Modes.GaveUp = 2;
+            book.Roll(101);
+            book.RecordCall(7, 17, new StopCall { Boarded = 9, Load = 9 }, 30f, 30, 90, 500f);
+            book.Modes.Add(TripMode.Walk, 3);
+
+            var stream = new MemoryStream();
+            using (var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) book.Write(w);
+            byte[] bytes = stream.ToArray();
+            var back = new TransitStatsBook();
+            back.Line(99).Calls[0] = 5; // what the book held before is replaced
+            using (var r = new BinaryReader(new MemoryStream(bytes))) back.Read(r);
+
+            Assert.That(back.Day, Is.EqualTo(101));
+            Assert.That(back.TripsPerRider, Is.EqualTo(24));
+            Assert.That(back.Today.Keys, Is.EqualTo(new[] { 7 }));
+            Assert.That(back.Yesterday.Keys, Is.EqualTo(new[] { 3 }));
+            LineDayStats y = back.Yesterday[3];
+            Assert.That(y.Boardings[8], Is.EqualTo(5));
+            Assert.That(y.Denied[8], Is.EqualTo(1));
+            Assert.That(y.MaxLoad[8], Is.EqualTo(40));
+            Assert.That(y.CrowdedCalls[8], Is.EqualTo(1));
+            Assert.That(y.PassengerKm[8], Is.EqualTo(book.Yesterday[3].PassengerKm[8]));
+            Assert.That(y.VehicleKm, Is.EqualTo(12.5));
+            Assert.That(y.FaresCents, Is.EqualTo(1234));
+            Assert.That(back.ModesYesterday.Car, Is.EqualTo(7));
+            Assert.That(back.ModesYesterday.GaveUp, Is.EqualTo(2));
+            Assert.That(back.Modes.Walk, Is.EqualTo(3));
+            var again = new MemoryStream();
+            using (var w = new BinaryWriter(again, System.Text.Encoding.UTF8, true)) back.Write(w);
+            Assert.That(again.ToArray(), Is.EqualTo(bytes), "written again, the same bytes");
+
+            // Hostile: a huge line count is refused, not allocated.
+            byte[] hostile = (byte[])bytes.Clone();
+            int linesAt = 1 + 4 + 4 + 2 * (4 + 13 * 8);
+            System.BitConverter.GetBytes(int.MaxValue).CopyTo(hostile, linesAt);
+            Assert.Throws<InvalidDataException>(() => new TransitStatsBook().Read(new BinaryReader(new MemoryStream(hostile))));
+            hostile[0] = 99;
+            Assert.Throws<InvalidDataException>(() => new TransitStatsBook().Read(new BinaryReader(new MemoryStream(hostile))), "a newer format");
+        }
+
+        /// <summary>A lorry that books a bay and then cannot set off (#541) gives the bay back, so the next one does not queue behind it.</summary>
+        [Test]
+        public void ABayBookedForALorryThatDoesNotComeIsGivenBack()
+        {
+            var dock = new BaySchedule(BayKind.Dock, 1);
+            dock.Book(100, 50, out _, out _, out BayBooking first);
+            Assert.That(dock.Cancel(first), Is.True);
+            Assert.That(dock.Book(120, 50, out ulong waited, out _), Is.EqualTo(170), "the bay is free again");
+            Assert.That(waited, Is.EqualTo(0));
+
+            // Not once a later booking took the bay after it, nor for a lorry that stood in the street.
+            dock.Book(170, 50, out _, out _, out BayBooking second);
+            dock.Book(180, 50, out _, out _);
+            Assert.That(dock.Cancel(second), Is.False);
+            Assert.That(dock.FreeAt(0), Is.EqualTo(270));
+            var kerb = new BaySchedule(BayKind.Kerbside, 1);
+            kerb.Book(100, 50, out _, out _);
+            kerb.Book(110, 50, out _, out bool doubleParked, out BayBooking street);
+            Assert.That(doubleParked, Is.True);
+            Assert.That(kerb.Cancel(street), Is.False);
+            Assert.That(kerb.FreeAt(0), Is.EqualTo(150));
+        }
+
         [Test]
         public void TramsKeepToTheirGaugeAndSlopes()
         {

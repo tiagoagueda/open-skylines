@@ -55,3 +55,25 @@ centre = [0.0, 13.5, 0.0]
 [animation]
 parts = ["bascule+z:bridge", "bascule-z:bridge"]
 degradation = ["ageing"]
+
+[attraction]
+kind = "landmark"
+points = "auto"
+capacity = 3000
+open = 9.5
+close = 18
+days = "daily"
+ticket = 16
+stay = 90
+outdoor = false
+
+[commerce]
+kinds = ["shop"]
+floor_area_m2 = [120]
+owner = "municipal"
+[clearance]
+solids = [[0.0, -39.65, 21.0, 10.15, 68.3], [0.0, 39.65, 21.0, 10.15, 68.3], [0.0, -117.0, 13.0, 5.0, 27.5], [0.0, 117.0, 13.0, 5.0, 27.5]]
+deck = [[-122.0, 11.9], [122.0, 11.9]]
+deck_half_width_m = 9.0
+deck_x = 0.0
+deck_depth_m = 37.9

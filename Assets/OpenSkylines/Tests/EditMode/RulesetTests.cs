@@ -243,9 +243,12 @@ namespace OpenSkylines.Tests
 
             SimClock clock = Clock();
             // IMT on a 200 000 € own home: 200 000 x 7 % - 10 022.42 = 3 977.58 €.
-            Assert.That(pt.TaxDue("imt", 20_000_000, 650, clock, new Dictionary<string, object> { ["use"] = "own_home" }), Is.EqualTo(397_758));
+            Assert.That(pt.TaxDue("imt", 20_000_000, 650, clock, new Dictionary<string, object> { ["use"] = "own_home" }), Is.EqualTo(354_204), "2026 table: 7 % less 10 457.96");
             Assert.That(pt.TaxDue("imt", 9_000_000, 650, clock, new Dictionary<string, object> { ["use"] = "own_home" }), Is.EqualTo(0), "below the exempt limit");
             Assert.That(pt.TaxDue("imt", 10_000_000, 650, clock, new Dictionary<string, object> { ["use"] = "other_urban" }), Is.EqualTo(650_000));
+            // A home that is not the buyer's own: Tabela III (1 % from the first euro), not the 6.5 % of other urban property (issue #588).
+            Assert.That(pt.TaxDue("imt", 20_000_000, 650, clock, new Dictionary<string, object> { ["use"] = "home" }), Is.EqualTo(460_550));
+            Assert.That(pt.TaxDue("imt", 9_000_000, 650, clock, new Dictionary<string, object> { ["use"] = "home" }), Is.EqualTo(90_000));
             // IMI: 150 000 € at 0.3 % = 450 €, less 70 € for two dependants.
             var family = new Dictionary<string, object> { ["own_home"] = true, ["dependents"] = 2 };
             Assert.That(pt.TaxDue("imi_urban", 15_000_000, 30, clock, family), Is.EqualTo(38_000));
@@ -667,7 +670,7 @@ namespace OpenSkylines.Tests
         [TestCase("return { id = 'x', rail = { monorail = { } } }", "unknown entry 'monorail'")]
         [TestCase("return { id = 'x', rail = { heavy = { overhead = { '25 bananas' } } } }", "power systems")]
         [TestCase("return { id = 'x', rail = { heavy = { gauge = 'russian' } } }", "gauge name")]
-        [TestCase("return { id = 'x', rail = { metro = { other_gauges = { 'cape' } } } }", "other_gauges")]
+        [TestCase("return { id = 'x', rail = { metro = { other_gauges = { 'bosnian' } } } }", "other_gauges")]
         [TestCase("return { id = 'x', rail = { dual_gauge = { 'standard' } } }", "dual_gauge")]
         public void BadRulesetsExplainWhatIsWrong(string source, string expected)
         {

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -21,7 +22,8 @@ namespace OpenSkylines.Core.Modding
     public static class GitAddress
     {
         static readonly Regex s_ScpLike = new Regex(@"^[A-Za-z0-9._-]+@[A-Za-z0-9][A-Za-z0-9.-]*:[A-Za-z0-9._~/-]+$", RegexOptions.CultureInvariant);
-        static readonly Regex s_Ref = new Regex(@"^[A-Za-z0-9._/+-]+$", RegexOptions.CultureInvariant);
+        static readonly Regex s_SshUser = new Regex(@"^[A-Za-z0-9._][A-Za-z0-9._-]{0,63}$", RegexOptions.CultureInvariant);
+        static readonly Regex s_Ref =new Regex(@"^[A-Za-z0-9._/+-]+$", RegexOptions.CultureInvariant);
         static readonly Regex s_Commit = new Regex(@"^[0-9a-f]{40}([0-9a-f]{24})?$", RegexOptions.CultureInvariant);
         static readonly Regex s_Folder = new Regex(@"^[a-z0-9][a-z0-9._-]{0,63}$", RegexOptions.CultureInvariant);
         const string Forbidden = "\"'`\\<>|;$&*?[]{}^!";
@@ -62,6 +64,18 @@ namespace OpenSkylines.Core.Modding
                 if (https && parsed.UserInfo.Length > 0)
                 {
                     error = Translations.T("Leave user names and passwords out of the address; git asks for them, or uses your saved credentials.");
+                    return false;
+                }
+
+                // ssh gets the user name as an argument: "-oProxyCommand=..." would be
+                // an option (older git does not refuse it, #520). Only a plain name;
+                // no password, no percent-escapes git would decode into one.
+                int authorityStart = u.IndexOf("://", StringComparison.Ordinal) + 3;
+                int authorityEnd = u.IndexOf('/', authorityStart);
+                string authority = authorityEnd < 0 ? u.Substring(authorityStart) : u.Substring(authorityStart, authorityEnd - authorityStart);
+                if (authority.IndexOf('%') >= 0 || (parsed.UserInfo.Length > 0 && !s_SshUser.IsMatch(parsed.UserInfo)))
+                {
+                    error = Translations.T("This is not a valid repository address.");
                     return false;
                 }
 
@@ -330,6 +344,14 @@ namespace OpenSkylines.Core.Modding
         public string Executable = "git";
         public TimeSpan Timeout = TimeSpan.FromMinutes(10);
 
+        /// <summary>
+        /// Hears a clone's or fetch's progress (#586): the phase as git names
+        /// it ("Receiving objects", "Resolving deltas") and its percentage,
+        /// read from git's <c>--progress</c> output (<see cref="GitProgress"/>).
+        /// Null: git runs quietly.
+        /// </summary>
+        public Action<string, int> Progress;
+
         static readonly string[] s_Safety =
         {
             "-c", "protocol.allow=never", "-c", "protocol.https.allow=always", "-c", "protocol.ssh.allow=always",
@@ -347,7 +369,7 @@ namespace OpenSkylines.Core.Modding
 
         public GitResult Clone(string url, string reference, string destination, GitAuth auth)
         {
-            var args = new List<string> { "clone", "--quiet", "--no-recurse-submodules", "--single-branch" };
+            var args = new List<string> { "clone", Progress != null ? "--progress" : "--quiet", "--no-recurse-submodules", "--single-branch" };
             if (!string.IsNullOrEmpty(reference))
             {
                 args.Add("--branch");
@@ -362,7 +384,7 @@ namespace OpenSkylines.Core.Modding
 
         public GitResult Pull(string folder, string reference, GitAuth auth)
         {
-            GitResult fetch = Run(folder, auth, "fetch", "--quiet", "--no-tags", "--no-recurse-submodules", "origin", string.IsNullOrEmpty(reference) ? "HEAD" : reference);
+            GitResult fetch = Run(folder, auth, "fetch", Progress != null ? "--progress" : "--quiet", "--no-tags", "--no-recurse-submodules", "origin", string.IsNullOrEmpty(reference) ? "HEAD" : reference);
             return fetch.Ok ? Run(folder, GitAuth.None, "merge", "--ff-only", "--quiet", "--no-edit", "FETCH_HEAD") : fetch;
         }
 
@@ -408,11 +430,19 @@ namespace OpenSkylines.Core.Modding
                 CreateNoWindow = true,
             };
             info.EnvironmentVariables["GIT_TERMINAL_PROMPT"] = "0";
+            // The child starts from the game's own environment: what this command allows is set here either
+            // way, never left to what the game was started with (a GCM_INTERACTIVE of the shell, a stray token).
             if (!auth.AllowPrompts) info.EnvironmentVariables["GCM_INTERACTIVE"] = "never";
+            else info.EnvironmentVariables.Remove("GCM_INTERACTIVE");
             if (auth.Credential != null)
             {
                 info.EnvironmentVariables[GitAuth.UsernameVariable] = auth.Credential.Username;
                 info.EnvironmentVariables[GitAuth.SecretVariable] = auth.Credential.Secret;
+            }
+            else
+            {
+                info.EnvironmentVariables.Remove(GitAuth.UsernameVariable);
+                info.EnvironmentVariables.Remove(GitAuth.SecretVariable);
             }
 
             info.EnvironmentVariables["GIT_LFS_SKIP_SMUDGE"] = "1";
@@ -430,23 +460,24 @@ namespace OpenSkylines.Core.Modding
             GitCredential credential = auth?.Credential;
             try
             {
-                using (var process = Process.Start(info))
+                Action<string, int> progress = Progress;
+                ChildProcess.Outcome run = ChildProcess.Run(info, Timeout, null, progress == null ? (Func<string, bool>)null : line =>
                 {
-                    if (process == null) return GitResult.Failure(Translations.T("git could not be started."));
-                    process.StandardInput.Close();
-                    Task<string> output = process.StandardOutput.ReadToEndAsync();
-                    Task<string> error = process.StandardError.ReadToEndAsync();
-                    if (!process.WaitForExit((int)Timeout.TotalMilliseconds))
-                    {
-                        try { process.Kill(); } catch (Exception) { /* it may have just finished */ }
-                        return GitResult.Failure(Translations.T("git took too long and was stopped."));
-                    }
-
-                    process.WaitForExit();
-                    return process.ExitCode == 0
-                        ? GitResult.Success(GitRedact.Clean(output.Result, credential))
-                        : GitResult.Failure(GitRedact.Clean(error.Result.Length > 0 ? error.Result : output.Result, credential));
+                    if (!GitProgress.TryParse(line, out string phase, out int percent)) return false;
+                    progress(phase, percent);
+                    return true;
+                });
+                if (!run.Started) return GitResult.Failure(Translations.T("git could not be started."));
+                if (run.TimedOut)
+                {
+                    // The whole tree was stopped: git's https and ssh helpers
+                    // carry the token in their environment (#518).
+                    return GitResult.Failure(Translations.T("git took too long and was stopped."));
                 }
+
+                return run.ExitCode == 0
+                    ? GitResult.Success(GitRedact.Clean(run.Output, credential))
+                    : GitResult.Failure(GitRedact.Clean(run.Error.Length > 0 ? run.Error : run.Output, credential));
             }
             catch (Exception e) when (e is System.ComponentModel.Win32Exception || e is FileNotFoundException || e is InvalidOperationException)
             {
@@ -479,6 +510,344 @@ namespace OpenSkylines.Core.Modding
 
             sb.Append('\\', backslashes * 2);
             return sb.Append('"').ToString();
+        }
+    }
+
+    /// <summary>
+    /// git's progress lines (<c>--progress</c> on stderr), for a percentage on
+    /// the Content page (#586): "Receiving objects:  45% (123/456), 1.2 MiB |
+    /// 2.0 MiB/s", "Resolving deltas: 100% (8/8), done.", with or without
+    /// "remote: " in front. Anything else is not progress.
+    /// </summary>
+    public static class GitProgress
+    {
+        static readonly Regex s_Line = new Regex(@"^(?:remote:\s*)?([A-Za-z][A-Za-z ]{0,40}):\s+(\d{1,3})%", RegexOptions.CultureInvariant);
+
+        public static bool TryParse(string line, out string phase, out int percent)
+        {
+            phase = null;
+            percent = 0;
+            if (string.IsNullOrEmpty(line) || line.Length > ChildProcess.MaxLine) return false;
+            Match m = s_Line.Match(line.Trim());
+            if (!m.Success || !int.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out percent) || percent > 100) return false;
+            phase = m.Groups[1].Value.Trim();
+            return true;
+        }
+    }
+
+    /// <summary>
+    /// Runs a helper program (git, secret-tool) with a time limit that holds
+    /// whatever the program does: both output streams are read while it runs,
+    /// so a full pipe or a grandchild holding the pipe open cannot block the
+    /// caller, and on time-out the whole process tree is stopped, not only the
+    /// program itself, so no helper is left running with a token in its
+    /// environment (#518).
+    /// </summary>
+    public static class ChildProcess
+    {
+        public struct Outcome
+        {
+            public bool Started;
+            public bool TimedOut;
+            public int ExitCode;
+            public string Output;
+            public string Error;
+        }
+
+        /// <summary>How long output is still awaited after the program exits (a grandchild may hold the pipe).</summary>
+        static readonly TimeSpan s_Drain = TimeSpan.FromSeconds(5);
+
+        /// <summary>
+        /// Starts <paramref name="info"/> (which must redirect stdin, stdout and
+        /// stderr), writes <paramref name="input"/> to it, and waits at most
+        /// <paramref name="timeout"/>. Throws what <see cref="Process.Start(ProcessStartInfo)"/> throws.
+        /// </summary>
+        public static Outcome Run(ProcessStartInfo info, TimeSpan timeout, string input = null) => Run(info, timeout, input, null);
+
+        /// <summary>Longest stderr line passed on, and most stderr kept, when stderr is read line by line.</summary>
+        public const int MaxLine = 1024;
+        public const int MaxError = 64 * 1024;
+
+        /// <param name="errorLine">
+        /// When not null, stderr is read as it comes, split at '\r' and '\n'
+        /// (git redraws its progress with '\r'); each line, cut to
+        /// <see cref="MaxLine"/>, goes to it, and only the lines it returns
+        /// false for are kept as <see cref="Outcome.Error"/> (at most <see cref="MaxError"/>).
+        /// </param>
+        public static Outcome Run(ProcessStartInfo info, TimeSpan timeout, string input, Func<string, bool> errorLine)
+        {
+            using (Process process = Process.Start(info))
+            {
+                if (process == null) return new Outcome { Output = string.Empty, Error = string.Empty };
+                Task<string> output = process.StandardOutput.ReadToEndAsync();
+                Task<string> error = errorLine == null ? process.StandardError.ReadToEndAsync() : Task.Run(() => ReadLines(process.StandardError, errorLine));
+                try
+                {
+                    if (input != null) process.StandardInput.Write(input);
+                    process.StandardInput.Close();
+                }
+                catch (IOException)
+                {
+                    // It exited (or closed stdin) before reading: its exit code says the rest.
+                }
+
+                if (!process.WaitForExit((int)Math.Min(int.MaxValue, Math.Max(0, timeout.TotalMilliseconds))))
+                {
+                    KillTree(process);
+                    return new Outcome { Started = true, TimedOut = true, ExitCode = -1, Output = string.Empty, Error = string.Empty };
+                }
+
+                process.WaitForExit(); // flushes the asynchronous reads
+                Task.WaitAll(new Task[] { output, error }, s_Drain);
+                return new Outcome
+                {
+                    Started = true,
+                    ExitCode = process.ExitCode,
+                    Output = output.Status == TaskStatus.RanToCompletion ? output.Result : string.Empty,
+                    Error = error.Status == TaskStatus.RanToCompletion ? error.Result : string.Empty,
+                };
+            }
+        }
+
+        /// <summary>Reads a stream line by line (see <see cref="Run(ProcessStartInfo, TimeSpan, string, Func{string, bool})"/>), keeping what the callback does not take.</summary>
+        public static string ReadLines(TextReader reader, Func<string, bool> line)
+        {
+            var kept = new StringBuilder();
+            var current = new StringBuilder();
+            var buffer = new char[4096];
+            int read;
+
+            void End()
+            {
+                if (current.Length == 0) return;
+                string text = current.ToString();
+                current.Clear();
+                bool taken;
+                try
+                {
+                    taken = line(text);
+                }
+                catch (Exception e) when (!(e is OutOfMemoryException))
+                {
+                    taken = false;
+                }
+
+                if (!taken && kept.Length < MaxError) kept.Append(text, 0, Math.Min(text.Length, MaxError - kept.Length)).Append('\n');
+            }
+
+            while ((read = reader.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                for (int i = 0; i < read; i++)
+                {
+                    char c = buffer[i];
+                    if (c == '\r' || c == '\n') End();
+                    else if (current.Length < MaxLine) current.Append(c);
+                }
+            }
+
+            End();
+            return kept.ToString();
+        }
+
+        /// <summary>Stops a process and everything it started (children, grandchildren...). Never throws.</summary>
+        public static void KillTree(Process process)
+        {
+            int root;
+            try
+            {
+                root = process.Id;
+            }
+            catch (InvalidOperationException)
+            {
+                return;
+            }
+
+            // Collected before the kill: on Unix orphans are re-parented, so they could not be found afterwards.
+            var starts = new Dictionary<int, DateTime>();
+            List<int> descendants = Descendants(root, starts);
+            try { process.Kill(); } catch (Exception) { /* it may have just finished */ }
+            for (int pass = 0; pass < 2; pass++)
+            {
+                foreach (int pid in descendants)
+                {
+                    try
+                    {
+                        using (Process p = Process.GetProcessById(pid)) p.Kill();
+                    }
+                    catch (Exception)
+                    {
+                        // gone already
+                    }
+                }
+
+                // Anything a dying child started meanwhile (Windows keeps the dead parent's id).
+                List<int> more = new List<int>();
+                foreach (int pid in descendants) more.AddRange(Descendants(pid, starts));
+                more.RemoveAll(descendants.Contains);
+                if (more.Count == 0) break;
+                descendants = more;
+            }
+        }
+
+        /// <summary>Ids of every process below <paramref name="root"/>, nearest first; empty when the system cannot tell.</summary>
+        public static List<int> Descendants(int root) => Descendants(root, new Dictionary<int, DateTime>());
+
+        /// <summary>
+        /// A process counts as a child only when it started after its parent:
+        /// Windows keeps a dead parent's id, which a later process may reuse.
+        /// <paramref name="starts"/> remembers start times, also of processes since stopped.
+        /// </summary>
+        static List<int> Descendants(int root, Dictionary<int, DateTime> starts)
+        {
+            List<(int pid, int parent)> table;
+            try
+            {
+                table = Environment.OSVersion.Platform == PlatformID.Win32NT ? WindowsProcessTable() : UnixProcessTable();
+            }
+            catch (Exception e) when (!(e is OutOfMemoryException))
+            {
+                return new List<int>();
+            }
+
+            var children = new Dictionary<int, List<int>>();
+            foreach ((int pid, int parent) in table)
+            {
+                if (pid == parent) continue;
+                if (!children.TryGetValue(parent, out List<int> list)) children[parent] = list = new List<int>();
+                list.Add(pid);
+            }
+
+            var found = new List<int>();
+            var seen = new HashSet<int> { root };
+            var queue = new Queue<int>();
+            queue.Enqueue(root);
+            while (queue.Count > 0)
+            {
+                int parent = queue.Dequeue();
+                if (!children.TryGetValue(parent, out List<int> list)) continue;
+                DateTime? parentStart = StartOf(parent, starts);
+                foreach (int child in list)
+                {
+                    if (seen.Contains(child)) continue;
+                    DateTime? childStart = StartOf(child, starts);
+                    if (parentStart == null || childStart == null || childStart.Value < parentStart.Value) continue;
+                    seen.Add(child);
+                    found.Add(child);
+                    queue.Enqueue(child);
+                }
+            }
+
+            return found;
+        }
+
+        static DateTime? StartOf(int pid, Dictionary<int, DateTime> starts)
+        {
+            if (starts.TryGetValue(pid, out DateTime known)) return known;
+            try
+            {
+                using (Process p = Process.GetProcessById(pid))
+                {
+                    DateTime start = p.StartTime;
+                    starts[pid] = start;
+                    return start;
+                }
+            }
+            catch (Exception)
+            {
+                return null; // gone, or not ours to look at
+            }
+        }
+
+        /// <summary>pid and parent pid of every process, from <c>ps</c> (Linux and macOS).</summary>
+        static List<(int, int)> UnixProcessTable()
+        {
+            var result = new List<(int, int)>();
+            var info = new ProcessStartInfo
+            {
+                FileName = "ps",
+                Arguments = "-A -o pid= -o ppid=",
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = true,
+                CreateNoWindow = true,
+            };
+            using (Process ps = Process.Start(info))
+            {
+                if (ps == null) return result;
+                ps.StandardInput.Close();
+                Task<string> output = ps.StandardOutput.ReadToEndAsync();
+                Task<string> ignored = ps.StandardError.ReadToEndAsync();
+                if (!ps.WaitForExit(10000) || !output.Wait(5000))
+                {
+                    try { ps.Kill(); } catch (Exception) { }
+                    return result;
+                }
+
+                foreach (string line in output.Result.Split('\n'))
+                {
+                    string[] parts = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
+                    if (parts.Length == 2 && int.TryParse(parts[0], NumberStyles.Integer, CultureInfo.InvariantCulture, out int pid)
+                        && int.TryParse(parts[1], NumberStyles.Integer, CultureInfo.InvariantCulture, out int parent))
+                    {
+                        result.Add((pid, parent));
+                    }
+                }
+            }
+
+            return result;
+        }
+
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        struct ProcessEntry32
+        {
+            public uint Size;
+            public uint Usage;
+            public uint ProcessId;
+            public IntPtr DefaultHeapId;
+            public uint ModuleId;
+            public uint Threads;
+            public uint ParentProcessId;
+            public int PriorityClassBase;
+            public uint Flags;
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 260)]
+            public string ExeFile;
+        }
+
+        const uint SnapProcess = 0x00000002;
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern IntPtr CreateToolhelp32Snapshot(uint flags, uint processId);
+
+        [DllImport("kernel32.dll", EntryPoint = "Process32FirstW", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool Process32First(IntPtr snapshot, ref ProcessEntry32 entry);
+
+        [DllImport("kernel32.dll", EntryPoint = "Process32NextW", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool Process32Next(IntPtr snapshot, ref ProcessEntry32 entry);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool CloseHandle(IntPtr handle);
+
+        /// <summary>pid and parent pid of every process, from a Toolhelp snapshot (Windows).</summary>
+        static List<(int, int)> WindowsProcessTable()
+        {
+            var result = new List<(int, int)>();
+            IntPtr snapshot = CreateToolhelp32Snapshot(SnapProcess, 0);
+            if (snapshot == IntPtr.Zero || snapshot == new IntPtr(-1)) return result;
+            try
+            {
+                var entry = new ProcessEntry32 { Size = (uint)Marshal.SizeOf<ProcessEntry32>() };
+                for (bool ok = Process32First(snapshot, ref entry); ok; ok = Process32Next(snapshot, ref entry))
+                {
+                    result.Add(((int)entry.ProcessId, (int)entry.ParentProcessId));
+                }
+            }
+            finally
+            {
+                CloseHandle(snapshot);
+            }
+
+            return result;
         }
     }
 
@@ -701,6 +1070,38 @@ namespace OpenSkylines.Core.Modding
 
         public IGitRunner Git => m_Git;
 
+        /// <summary>
+        /// The Git LFS client (#416, <see cref="GitLfs"/>): fills in the LFS
+        /// files of every clone and update before the package checks run.
+        /// Null: LFS is off, and a repository with LFS pointers is refused.
+        /// </summary>
+        public GitLfs Lfs { get; set; }
+
+        static int s_Jobs;
+
+        /// <summary>
+        /// True while any installer clones, updates or removes a package. A
+        /// game does not start meanwhile (#517): its packages would be read
+        /// while git rewrites their files.
+        /// </summary>
+        public static bool AnyJobRunning => System.Threading.Volatile.Read(ref s_Jobs) > 0;
+
+        static IDisposable BeginJob()
+        {
+            System.Threading.Interlocked.Increment(ref s_Jobs);
+            return new JobScope();
+        }
+
+        sealed class JobScope : IDisposable
+        {
+            int m_Done;
+
+            public void Dispose()
+            {
+                if (System.Threading.Interlocked.Exchange(ref m_Done, 1) == 0) System.Threading.Interlocked.Decrement(ref s_Jobs);
+            }
+        }
+
         /// <summary>The registry as last read or written; read again with <see cref="Reload"/>.</summary>
         public GitSourceRegistry Registry
         {
@@ -756,6 +1157,7 @@ namespace OpenSkylines.Core.Modding
                 return new GitInstallResult { Error = Translations.T("A token is only used with https addresses; ssh uses your ssh keys.") };
             }
 
+            using (BeginJob())
             lock (m_Lock)
             {
                 GitSourceRegistry registry = m_Registry ??= GitSourceRegistry.Load(ModsFolder);
@@ -765,21 +1167,33 @@ namespace OpenSkylines.Core.Modding
                     return new GitInstallResult { Error = Translations.T("This repository is already installed, in the folder {0}.", same.Folder), Source = same };
                 }
 
-                Directory.CreateDirectory(ModsFolder);
                 string stagingRoot = Path.Combine(ModsFolder, StagingFolder);
-                DeleteInside(stagingRoot);
-                Directory.CreateDirectory(stagingRoot);
                 try
                 {
+                    Directory.CreateDirectory(ModsFolder);
+                    TryDeleteInside(stagingRoot);
+                    Directory.CreateDirectory(stagingRoot);
                     IEnumerable<string> taken = Directory.GetFileSystemEntries(ModsFolder).Select(Path.GetFileName)
                         .Concat(registry.Sources.Select(s => s.Folder));
                     string name = GitAddress.FolderNameFor(url, taken);
+                    // A clone an earlier cleanup could not delete (a helper still had it open) stays out of the way.
                     string staging = Path.Combine(stagingRoot, name);
+                    for (int i = 2; Directory.Exists(staging) || File.Exists(staging); i++)
+                    {
+                        staging = Path.Combine(stagingRoot, name + "-" + i.ToString(CultureInfo.InvariantCulture));
+                    }
                     GitCredential login = credential ?? CredentialFor(url);
                     GitResult clone = m_Git.Clone(url, reference, staging, new GitAuth(GitAuth.OriginOf(url), login, allowPrompts));
                     if (!clone.Ok)
                     {
                         return new GitInstallResult { Error = Translations.T("The repository could not be downloaded: {0}", Explain(clone.Error, login)) };
+                    }
+
+                    // Git LFS files first, so the checks see the files, never their pointers (#416).
+                    string lfsProblem = GitLfs.FillChecked(Lfs, staging, url, login);
+                    if (lfsProblem != null)
+                    {
+                        return new GitInstallResult { Error = lfsProblem };
                     }
 
                     string problem = GitPackageCheck.Check(staging, out ModManifest manifest);
@@ -803,8 +1217,23 @@ namespace OpenSkylines.Core.Modding
                 }
                 finally
                 {
-                    DeleteInside(stagingRoot);
+                    // Not fatal: what is left is retried on the next install (#518).
+                    TryDeleteInside(stagingRoot);
                 }
+            }
+        }
+
+        /// <summary><see cref="DeleteInside"/>, ignoring files that cannot be deleted yet; false when something is left.</summary>
+        internal bool TryDeleteInside(string path)
+        {
+            try
+            {
+                DeleteInside(path);
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return false;
             }
         }
 
@@ -814,8 +1243,100 @@ namespace OpenSkylines.Core.Modding
         /// package checks is undone, and so is one that adds C# code to a
         /// package that had none, unless <paramref name="manual"/>.
         /// </summary>
+        /// <summary>The fingerprint of the key a folder package is signed with; null when unsigned or the signature is broken.</summary>
+        static string SigningKeyOf(string folder)
+        {
+            try
+            {
+                using (ModPackage package = ModPackage.Open(folder))
+                {
+                    ModSignatureReport report = ModSigning.Verify(package, ModTrust.GameOnly());
+                    return report.IsValid ? report.Fingerprint : null;
+                }
+            }
+            catch (Exception e) when (e is ModException || e is IOException || e is UnauthorizedAccessException)
+            {
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// Puts a git package at <paramref name="commit"/> (#586: the commit a
+        /// save was made with) and pins it, so updating at game start does not
+        /// move it on. A commit the clone does not have yet is fetched first.
+        /// The package checks run as for an update; one that fails is undone.
+        /// "Update now" (or unpinning) moves it on again.
+        /// </summary>
+        public GitUpdateResult CheckOut(GitSource source, string commit)
+        {
+            using (BeginJob())
+            lock (m_Lock)
+            {
+                GitSourceRegistry registry = m_Registry ??= GitSourceRegistry.Load(ModsFolder);
+                var result = new GitUpdateResult { Source = source, OldCommit = source.Commit, NewCommit = source.Commit };
+                string folder = Path.Combine(ModsFolder, source.Folder);
+                if (!GitAddress.IsValidCommit(commit))
+                {
+                    result.Outcome = GitUpdateOutcome.Failed;
+                    result.Message = Translations.T("'{0}' is not a commit.", commit ?? string.Empty);
+                    return result;
+                }
+
+                if (!GitAddress.IsValidFolder(source.Folder) || !Directory.Exists(folder) || !registry.Sources.Contains(source))
+                {
+                    result.Outcome = GitUpdateOutcome.Missing;
+                    result.Message = Translations.T("The folder {0} is gone; the game forgets where it came from.", source.Folder);
+                    return result;
+                }
+
+                GitResult before = m_Git.Head(folder);
+                string old = before.Ok ? before.Output : source.Commit;
+                result.OldCommit = old;
+                GitCredential login = CredentialFor(source.Url);
+                GitLfs.TryPark(Lfs, folder);
+                GitResult moved = m_Git.ResetHard(folder, commit);
+                if (!moved.Ok)
+                {
+                    // Not in the clone yet: fetch what the branch has now, then try again.
+                    GitResult pull = m_Git.Pull(folder, source.Ref, new GitAuth(GitAuth.OriginOf(source.Url), login, true));
+                    moved = pull.Ok ? m_Git.ResetHard(folder, commit) : pull;
+                }
+
+                if (!moved.Ok)
+                {
+                    if (GitAddress.IsValidCommit(old)) m_Git.ResetHard(folder, old);
+                    GitLfs.FillChecked(Lfs, folder, source.Url, login);
+                    result.Outcome = GitUpdateOutcome.Failed;
+                    result.Message = Translations.T("Commit {0} could not be checked out; the installed version stays: {1}", GitAddress.Short(commit), Explain(moved.Error, login));
+                    return result;
+                }
+
+                string problem = GitLfs.FillChecked(Lfs, folder, source.Url, login);
+                ModManifest manifest = null;
+                if (problem == null) problem = GitPackageCheck.Check(folder, out manifest);
+                if (problem != null)
+                {
+                    GitLfs.TryPark(Lfs, folder);
+                    if (GitAddress.IsValidCommit(old) && m_Git.ResetHard(folder, old).Ok) GitLfs.FillChecked(Lfs, folder, source.Url, login);
+                    result.Outcome = GitUpdateOutcome.Refused;
+                    result.Message = Translations.T("Commit {0} was not installed: {1}", GitAddress.Short(commit), problem);
+                    return result;
+                }
+
+                GitLfs.TryPrune(Lfs, folder);
+                source.Commit = commit;
+                source.Pinned = true;
+                registry.Save(ModsFolder);
+                result.Outcome = GitUpdateOutcome.Updated;
+                result.NewCommit = commit;
+                result.Message = Translations.T("Now at {0} {1}, pinned.", manifest.Version, GitAddress.Short(commit));
+                return result;
+            }
+        }
+
         public GitUpdateResult Update(GitSource source, bool manual)
         {
+            using (BeginJob())
             lock (m_Lock)
             {
                 GitSourceRegistry registry = m_Registry ??= GitSourceRegistry.Load(ModsFolder);
@@ -852,10 +1373,14 @@ namespace OpenSkylines.Core.Modding
                 {
                 }
 
+                string keyBefore = SigningKeyOf(folder); // #586: an update may not change who signs the package
+
                 GitCredential login = CredentialFor(source.Url);
+                GitLfs.TryPark(Lfs, folder); // pointers back, so git sees the checkout as it left it (#416)
                 GitResult pull = m_Git.Pull(folder, source.Ref, new GitAuth(GitAuth.OriginOf(source.Url), login, manual));
                 if (!pull.Ok)
                 {
+                    GitLfs.FillChecked(Lfs, folder, source.Url, login); // from the clone's cache
                     result.Outcome = GitUpdateOutcome.Failed;
                     result.Message = Translations.T("Could not update; the installed version stays: {0}", Explain(pull.Error, login));
                     return result;
@@ -865,6 +1390,7 @@ namespace OpenSkylines.Core.Modding
                 string now = after.Ok ? after.Output : old;
                 if (now == old)
                 {
+                    GitLfs.FillChecked(Lfs, folder, source.Url, login); // from the clone's cache
                     result.Outcome = GitUpdateOutcome.UpToDate;
                     if (source.Commit != now && GitAddress.IsValidCommit(now))
                     {
@@ -875,15 +1401,25 @@ namespace OpenSkylines.Core.Modding
                     return result;
                 }
 
-                string problem = GitPackageCheck.Check(folder, out ModManifest manifest);
+                // Git LFS files first, so the checks see the files, never their pointers (#416).
+                string problem = GitLfs.FillChecked(Lfs, folder, source.Url, login);
+                ModManifest manifest = null;
+                if (problem == null) problem = GitPackageCheck.Check(folder, out manifest);
                 if (problem == null && !manual && !hadCode && (manifest.Kind & ModKind.CSharp) != 0)
                 {
                     problem = Translations.T("The new version adds C# code, which is not sandboxed; update it by hand with \"Update now\" if you trust it.");
                 }
 
+                if (problem == null && keyBefore != null && SigningKeyOf(folder) != keyBefore)
+                {
+                    problem = Translations.T("The new version is not signed with the key the installed one was signed with (#361), so it may not come from the same author; it was not installed.");
+                }
+
                 if (problem != null)
                 {
+                    GitLfs.TryPark(Lfs, folder);
                     GitResult undo = GitAddress.IsValidCommit(old) ? m_Git.ResetHard(folder, old) : GitResult.Failure("no commit to go back to");
+                    if (undo.Ok) GitLfs.FillChecked(Lfs, folder, source.Url, login); // the old version's files, from the cache
                     result.Outcome = GitUpdateOutcome.Refused;
                     result.Message = undo.Ok
                         ? Translations.T("The new version was not installed: {0}", problem)
@@ -891,6 +1427,7 @@ namespace OpenSkylines.Core.Modding
                     return result;
                 }
 
+                GitLfs.TryPrune(Lfs, folder); // the old version's files are no longer needed
                 result.Outcome = GitUpdateOutcome.Updated;
                 result.NewCommit = now;
                 result.Message = Translations.T("Updated to {0} {1}.", manifest.Version, GitAddress.Short(now));
@@ -908,6 +1445,7 @@ namespace OpenSkylines.Core.Modding
         /// </summary>
         public List<GitUpdateResult> UpdateAll(Action<int, int, GitSource> progress = null)
         {
+            using IDisposable job = BeginJob();
             var results = new List<GitUpdateResult>();
             Reload();
             GitSourceRegistry registry = Registry;
@@ -945,6 +1483,7 @@ namespace OpenSkylines.Core.Modding
         public bool Remove(GitSource source, out string error)
         {
             error = null;
+            using (BeginJob())
             lock (m_Lock)
             {
                 GitSourceRegistry registry = m_Registry ??= GitSourceRegistry.Load(ModsFolder);

@@ -286,7 +286,7 @@ namespace OpenSkylines.Core.Transit
             TransitMode.Metro => "metro",
             TransitMode.CommuterRail or TransitMode.HeavyRail or TransitMode.HighSpeedRail => "train",
             TransitMode.Ferry => "ship",
-            _ => "bus",
+            _ => TrainRoutes.KindOf(mode) != null ? "train" : "bus", // rack, maglev and vacuum-tube trains (#420, #427)
         };
 
         static VehicleMode ModeOf(TransitMode mode) => TransitModes.GuidewayOf(mode) switch
@@ -670,10 +670,11 @@ namespace OpenSkylines.Core.Transit
             return running;
         }
 
+        /// <summary>Off its line. One in the workshop or held to charge stays so (#542), and goes idle when repaired or charged.</summary>
         static void Release(FleetVehicle v)
         {
             v.Line = 0;
-            if (v.State != FleetVehicleState.Workshop) v.State = FleetVehicleState.Idle;
+            if (!IsHeld(v)) v.State = FleetVehicleState.Idle;
         }
 
         /// <summary>

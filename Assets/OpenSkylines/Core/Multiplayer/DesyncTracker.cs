@@ -60,9 +60,10 @@ namespace OpenSkylines.Core.Multiplayer
     /// (<see cref="ShareSections"/>, once) and waits for the diverged players'
     /// and a reference player's, up to <see cref="SectionsWaitMs"/>; then
     /// <see cref="Found"/>. A player is reported once until a later turn finds
-    /// them back in sync (after their reload). Bounded: the newest
-    /// <see cref="KeptTurns"/> turns, <see cref="NetLimits.MaxPlayers"/> + 2
-    /// hashes a turn.</para>
+    /// them back in sync (after their reload). Bounded:
+    /// <see cref="KeptTurns"/> turns, those nearest this machine's own
+    /// latest hash turn (the newest before it has one), and
+    /// <see cref="NetLimits.MaxPlayers"/> + 2 hashes a turn.</para>
     /// </summary>
     public sealed class DesyncTracker
     {
@@ -88,6 +89,8 @@ namespace OpenSkylines.Core.Multiplayer
         readonly HashSet<int> m_Reported = new HashSet<int>();
         readonly Func<long> m_Clock;
         readonly DesyncStrikes m_Strikes;
+        long m_OwnLatest;
+        bool m_HaveOwn;
 
         public DesyncTracker(Func<long> clock, DesyncStrikes strikes = null)
         {
@@ -122,6 +125,12 @@ namespace OpenSkylines.Core.Multiplayer
             if (set == null)
             {
                 return;
+            }
+
+            if (!m_HaveOwn || set.Turn > m_OwnLatest)
+            {
+                m_OwnLatest = set.Turn;
+                m_HaveOwn = true;
             }
 
             TurnState t = Get(set.Turn);
@@ -288,18 +297,51 @@ namespace OpenSkylines.Core.Multiplayer
 
             if (m_Turns.Count >= KeptTurns)
             {
-                long oldest = m_Turns.Keys.First();
-                if (turn < oldest)
+                if (m_HaveOwn)
                 {
-                    return null;
-                }
+                    // Full: let go of the turn farthest from this machine's own
+                    // (the oldest on a tie), so hashes a peer sends for far
+                    // turns cannot push out the ones being judged (#497).
+                    TurnState worst = null;
+                    long worstDistance = -1;
+                    foreach (TurnState k in m_Turns.Values)
+                    {
+                        long d = Distance(k.Turn, m_OwnLatest);
+                        if (d > worstDistance)
+                        {
+                            worst = k;
+                            worstDistance = d;
+                        }
+                    }
 
-                m_Turns.Remove(oldest);
+                    if (Distance(turn, m_OwnLatest) >= worstDistance)
+                    {
+                        return null;
+                    }
+
+                    m_Turns.Remove(worst.Turn);
+                }
+                else
+                {
+                    long oldest = m_Turns.Keys.First();
+                    if (turn < oldest)
+                    {
+                        return null;
+                    }
+
+                    m_Turns.Remove(oldest);
+                }
             }
 
             t = new TurnState(turn) { FirstMs = m_Clock() };
             m_Turns[turn] = t;
             return t;
+        }
+
+        static long Distance(long a, long b)
+        {
+            long d = a - b;
+            return d == long.MinValue ? long.MaxValue : Math.Abs(d);
         }
     }
 }

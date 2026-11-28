@@ -81,6 +81,9 @@ namespace OpenSkylines.Core.Disasters
 
         public override bool PostsOwnNotices => true;
 
+        /// <summary>The people in the buildings it damages, from the households (issue #580, <c>EarthquakeSystem</c>).</summary>
+        public override bool CountsOwnCasualties => true;
+
         public override float RadiusM(double severity)
         {
             EarthquakeRules rules = EarthquakeRules.InForce;

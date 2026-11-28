@@ -55,7 +55,7 @@ namespace OpenSkylines.Simulation.Underground
             {
                 Entity e = r.ReadEntity();
                 var s = new UndergroundStation { RailLevel = r.In.ReadSingle(), BoxWidth = r.In.ReadSingle() };
-                int n = r.In.ReadInt32();
+                int n = r.ReadCount(16, 4096, "a station's entrances");
                 var entrances = new StationEntrance[n];
                 for (int k = 0; k < n; k++)
                 {

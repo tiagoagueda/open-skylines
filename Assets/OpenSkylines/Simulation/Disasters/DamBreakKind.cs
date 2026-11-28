@@ -23,6 +23,9 @@ namespace OpenSkylines.Simulation.Disasters
         public override DisasterHazard Hazards => DisasterHazard.Water;
         public override IReadOnlyList<string> Needs => new[] { DisasterFeatures.Dam };
         public override bool PostsOwnNotices => true;
+
+        /// <summary>The people in deep or fast flood water are drawn from the households (issue #580, <c>FloodPeopleSystem</c>).</summary>
+        public override bool CountsOwnCasualties => true;
         public override long ImpactMs(double severity) => 6 * DisasterTime.Hour;
         public override long AftermathMs(double severity) => 5 * DisasterTime.Day;
         public override float RadiusM(double severity) => (float)(1_000 + 9_000 * severity);

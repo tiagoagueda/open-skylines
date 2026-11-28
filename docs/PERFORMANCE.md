@@ -76,6 +76,7 @@ inside one tick fits the worst tick with room for the rest.
 | Utility solve, power | 50 × 50 corners 100 m apart, a consumer at each, 100 transformer kiosks | 8 ms a solve | `CoreBenchmarks.PowerSolveOfATown` |
 | Utility solve, water | The same streets as mains on rolling ground, two works on a hill | 16 ms a solve | `CoreBenchmarks.WaterSolveOfATown` |
 | Economy day | 8 000 stand-in households, 244 firms, one road link, after a month | 48 ms a day (24 hours, 2 ms an hour) | `CoreBenchmarks.EconomyDayOfATown` |
+| Economy first hour | The same town on its first hour: 240 firms just opened, every resident looking for work, the east of town cut off from the west; prints the commute questions asked | 16 ms (one worst tick) | `CoreBenchmarks.EconomyFirstHourOfATown` |
 | People day plan | 8 000 generated households with jobs and schools, a Monday, one thread, then the departure sort | 20 ms | `SimulationBenchmarks.DayPlanOfATown` |
 | Save, economy | The economy above written into a save file (deflate included) | 150 ms | `CoreBenchmarks.EconomySavesAndLoadsThroughTheSaveFile` |
 | Load, economy | Read back from that file | 150 ms | the same |
@@ -179,6 +180,52 @@ M1 met.
   or saves and replays would differ between the editor and a player. That is
   worth doing when the step leaves its budget (M4 and later, 10 000 agents
   at full detail), not before; the step is about a fifth of its M1 budget.
+  **Checked again for #565 (28 November 2026):** no loop of the step moves to
+  Burst without changing its results. Every hot loop (car following, keeping
+  clear, the event-mode distances, junction admission's gap checks) does float
+  arithmetic, and the managed step is the reference every saved game, replay
+  and multiplayer peer agrees with: a Burst copy, even in its deterministic
+  float mode, is a different compiler's floats, so it would have to *become*
+  the only implementation (on every machine, editor and players, Mono and
+  IL2CPP alike) in one change, proven by the state-hash and the
+  `TrafficSnapshotDeterminismTests` in the Unity Test Runner, which this
+  round could not run. What the round did instead, all managed and exact:
+  each vehicle's place in its queue (#553: no searches of a queue), drawing
+  from whole queues at once and culling what the camera can't see (#554), and
+  no allocation in junction admission (#557). **Remaining for #565:** (1) the
+  ticked agents' place, speed, step, leader and lane length in native arrays,
+  kept in step with the objects at each enter, leave and lane change; (2) the
+  IDM acceleration and `KeepClear` as one `[BurstCompile(FloatMode =
+  FloatMode.Deterministic, FloatPrecision = FloatPrecision.Standard)]` job
+  over them, replacing the managed loop everywhere at once; (3) the busy-grid
+  benchmark (`SimulationBenchmarks.TrafficTickOfABusyGrid`) before and after,
+  and the determinism tests and a two-machine state-hash run (Windows and
+  Linux players) to accept it.
+  **Built, switched off (#565, round 2):** `TrafficSim.Burst.cs` gathers each
+  ticked vehicle's car-following inputs (`IdmInput`) into a native array and
+  works every acceleration out in a Burst job (`FloatMode.Strict`, no fused
+  multiply-add or reassociation) with `IdmMath.Accel`, the very function the
+  managed step now calls, in the same order of operations. `math.pow` and the
+  moving-block gap stay managed (Burst's own `pow` differs), so the job does
+  only additions, products, quotients, `sqrt` and maxima, which IEEE rounds
+  alike everywhere. `TrafficSim.BurstMovementByDefault` is false.
+  `TrafficBurstTests` runs the same grids (signals; stop signs with half the
+  map coarse) for 6 000 and 4 000 ticks both ways and asserts every agent's
+  place, speed and step bit for bit every 250 ticks and the same saved
+  bytes; `TrafficBurstBenchmarks.TrafficTickManagedAndInBurst` times both.
+  Turn the default on only when they pass with the Burst compiler enabled
+  (the test logs it) on the editor and the players; if they don't, it stays
+  off and the reason goes here. The gather is managed, so the gain is bounded
+  by the IDM's share of the step; moving the gap search (`GapAhead`, the
+  queues) to native state is the next step if the benchmark says it pays.
+  **Result (pegasus, 28 November 2026): not bit-identical, so it stays off.**
+  Both grids differ by one ULP in some vehicles' speeds by tick 250 (agent
+  222: 1068728274 managed against 1068728275 in Burst; agent 197: 1089292168
+  against 1089292167), most likely a fused multiply-add or a reassociation in
+  the Burst compile despite `FloatMode.Strict`. `BurstMovementByDefault` stays
+  false and the two equivalence tests are `[Explicit]`, so they can still be
+  run; trying again needs the job's generated code checked (Burst Inspector)
+  for `vfmadd` and the order of the IDM's products.
 - **OSM street import: spatial index left for later.** Each imported piece
   goes through `RoadNetworkEditor`, whose `FindNode`, `FindSegment` and the
   crossing search scan every road node and segment, so an import of n pieces
@@ -191,6 +238,70 @@ M1 met.
   segment bounds owned by the editor, updated in `CreateNode`,
   `CreateSegment`, `SplitSegment` and `RemoveSegment`, with ties broken by
   entity index in both the scan and the index.
+
+### The first-hour stall (issue #441) and the economy's hot spots (#550 to #557)
+
+Not measured in the game (no Unity run in this pass); read from the code and
+timed in .NET. On a new game the economy does nothing until the first
+calendar hour, and then hires the whole town in one step, every resident
+being a job seeker; each commute it asks is a car route search plus a public
+transport search. What made that slow, and what changed:
+
+- **Every seeker nearer than the best so far was asked** (`SeekerGrid.TakeNearest`),
+  so a vacancy next to people who cannot get there asked about all of them,
+  again for each hire. Now seekers are tried nearest first and the first who
+  can come is hired: the same person as before (ties to the lower person id).
+  Each home and workplace pair is asked once a day (`EconomyWorld.CommuteQueries`).
+- **A drive between roads not joined at all searched everything reachable
+  from the start** before giving up. Now lanes are grouped by turns, lane
+  changes and roads in common, and such a drive is no way at once
+  (`TrafficTravelTimes.Unjoined`).
+- **The commute cache emptied at every fold of the expected congestion**
+  (every 5 minutes), so every day's hiring started cold (#550). Drives are now
+  routed at the traffic's daily copy of it (saved), and the cache lasts a day.
+  Steps of about 12 % were tried first and did not do: in
+  `CoreBenchmarks.ExpectedCongestionInStepsOverDaysOfTraffic` (20 000 lanes,
+  a weekday's traffic with noise, five days) some lane changed step at 198 to
+  204 of the day's 288 folds and 988 to 1 522 lanes a day changed step between
+  midnights after the first day, so the cache would still have emptied all day.
+- **One search a home** for out-commuters (one per home and region) and for a
+  workplace its neighbours cannot reach (#550). Now one search backwards from
+  the road link, or from the workplace after 8 refusals, read for every home
+  (`Pathfinder.ReachTo`).
+- **Each public transport commute re-hashed every line and refreshed every
+  headway** before reaching its cache (#551). Now once a tick, then lookups.
+- **A household that moved away rebuilt the household index at each lookup**
+  (its shopping and wages for the rest of the day, #552). Now only when
+  households came or went since the last rebuild.
+- **Trip venues: every venue per outing** (#556). Now 1 km squares, ring by
+  ring, the same picks.
+- **Allocations per household per hour** (#557, the economy's part): the
+  sales taxes are read once an hour into a kept list, `IndustryDef.Offers()`
+  is a struct enumerator, and a day's leavers leave each firm in one pass.
+  The junction admission part of #557 (traffic) is not done here.
+
+`CoreBenchmarks.EconomyFirstHourOfATown`, Release, the same machine (busy
+with other work) and the same seeded town, old code against new in one
+session, two rounds: **4 399 commute questions before, 670 after**, for the
+same 690 hires (the same staff, firm by firm, checked by a hash of who works
+where). The time with the stand-in straight-line commutes is the grid's own
+scanning, about the same before and after (25 and 72 ms before, 32 and 63 ms
+after: the machine's load varied by three times between rounds), and over
+the 16 ms worst tick: in the game each question is a car route search (the
+pathfinding budgets above: 0.5 ms on a small town, up to 12 ms across a
+city) plus a public transport one, so the questions are what the stall was
+made of; the grid's scanning (about 40 µs a hire here) is the next thing to
+look at. The
+economy day of the same town: 38 and 59 ms before, 17 and 32 ms after.
+
+Second pass: 652 questions and 3 searches for many (a stand-in that answers
+many at once) for the same hires, the same staff hash.
+
+Still to do: a play-mode measure of the demo town's first hour. The first
+day's matching is not spread over the day's hours: that would change who a
+new game hires on its first day and need the half-done matching saved, and
+what is left is about one short search a hire; do it if the play-mode
+measure still shows a stall.
 
 ## Running the benchmarks
 

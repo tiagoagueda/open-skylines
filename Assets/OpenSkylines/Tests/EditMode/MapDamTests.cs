@@ -133,6 +133,45 @@ namespace OpenSkylines.Tests
             }
         }
 
+        [Test]
+        public void TheMappedPowerhouseIsSizedFromItsOutput()
+        {
+            // #582: plant:output:electricity, in any of its units; the nearest hydro type, 40 MW untagged.
+            Assert.That(OsmDams.ParsePowerMW("40 MW"), Is.EqualTo(40f));
+            Assert.That(OsmDams.ParsePowerMW("1.2 GW"), Is.EqualTo(1200f).Within(0.01f));
+            Assert.That(OsmDams.ParsePowerMW("500 kW"), Is.EqualTo(0.5f).Within(1e-6f));
+            Assert.That(OsmDams.ParsePowerMW("2,5 MW;3 MW"), Is.EqualTo(2.5f).Within(1e-6f));
+            Assert.That(float.IsNaN(OsmDams.ParsePowerMW("yes")), Is.True);
+            Assert.That(float.IsNaN(OsmDams.ParsePowerMW("40")), Is.True, "no unit, no guess");
+            Assert.That(MapDamReadout.PowerhouseFor(float.NaN), Is.EqualTo(MapDamReadout.PowerhouseType));
+            Assert.That(MapDamReadout.PowerhouseFor(60f), Is.EqualTo(MapDamReadout.PowerhouseType), "nearest the 40 MW station");
+            Assert.That(MapDamReadout.PowerhouseFor(1.5f), Is.EqualTo("power.small_hydro"), "nearest the 2 MW plant");
+
+            // Tagged on the hydro generator by the dam: carried to the site, and kept with the map (file version 2).
+            string xml = "<osm>" +
+                         Node(9, 500f, 250f, Tag("power", "generator") + Tag("generator:source", "hydro") + Tag("generator:output:electricity", "3 MW")) +
+                         Way(1, Tag("natural", "water") + Tag("water", "reservoir"), 300f, 310f, 700f, 310f, 700f, 800f, 300f, 800f, 300f, 310f) +
+                         Way(2, Tag("waterway", "dam"), 300f, 300f, 500f, 302f, 700f, 300f) +
+                         "</osm>";
+            OsmDams osm = OsmDams.Read(new MemoryStream(Encoding.UTF8.GetBytes(xml)), Lat0, Lon0);
+            osm.ComputeLevels((x, z) => 50f, 10f, 0f);
+            List<MapDamSite> sites = osm.Join();
+            Assert.That(sites.Count, Is.EqualTo(1));
+            Assert.That(sites[0].PowerMW, Is.EqualTo(3f));
+            var stream = new MemoryStream();
+            OsmDams.Write(stream, sites);
+            stream.Position = 0;
+            Assert.That(OsmDams.Read(stream)[0].PowerMW, Is.EqualTo(3f));
+
+            // A version 1 file (no output after the flow): untagged.
+            byte[] v2 = stream.ToArray();
+            byte[] v1 = new byte[v2.Length - 4];
+            Array.Copy(v2, v1, v1.Length);
+            v1[4] = 1;   // the file version, after the magic
+            Assert.That(float.IsNaN(OsmDams.Read(new MemoryStream(v1))[0].PowerMW), Is.True);
+            Assert.That(Fixture().Dams.Find(d => d.Id == 2).PowerMW, Is.NaN);
+        }
+
         // ------------------------------------------------------------------ planning
 
         const int N = 101;
@@ -211,6 +250,45 @@ namespace OpenSkylines.Tests
             Assert.That(dam.Stage, Is.EqualTo(DamStage.Operating));
             Assert.That(dam.BodyId, Is.Not.EqualTo(0));
             Assert.That(water.Get(dam.BodyId).Level, Is.EqualTo(15f).Within(0.3f), "the reservoir at its mapped level");
+
+            // Its working parts (#582): a powerhouse below the wall, an intake tower in the lake above it.
+            var parts = MapDamReadout.PartSites(dam, MapDamPurposes.Power | MapDamPurposes.Drinking | MapDamPurposes.Irrigation);
+            Assert.That(parts.Count, Is.EqualTo(2), "irrigation has no plant of its own here");
+            Assert.That(parts[0].type, Is.EqualTo(MapDamReadout.PowerhouseType));
+            Assert.That(parts[1].type, Is.EqualTo(MapDamReadout.IntakeTowerType));
+            float Along((string type, float x, float z, float yaw) p) => (p.x - dam.BedX) * dam.UpX + (p.z - dam.BedZ) * dam.UpZ;
+            Assert.That(Along(parts[0]), Is.EqualTo(-MapDamReadout.PowerhouseOffsetM).Within(0.01f), "downstream of the wall");
+            Assert.That(Along(parts[1]), Is.EqualTo(MapDamReadout.IntakeOffsetM).Within(0.01f), "in the reservoir");
+            Assert.That(MapDamReadout.PowerhouseOffsetM, Is.LessThan(OpenSkylines.Core.Utilities.HydroPower.PowerhouseReachM), "the hydro model links it to the dam");
+            Assert.That(MapDamReadout.PartSites(dam, MapDamPurposes.None), Is.Empty);
+        }
+
+        [Test]
+        public void AMappedDamIsRunForWhatItIsFor()
+        {
+            // Issue #582: the tags' purposes set the operating rules.
+            DamRules Rules(MapDamPurposes p)
+            {
+                var r = new DamRules();
+                OsmDams.ApplyPurposes(r, p);
+                return r;
+            }
+
+            Assert.That(Rules(MapDamPurposes.None).Mode, Is.EqualTo(DamMode.Automatic));
+            Assert.That(Rules(MapDamPurposes.None).Order, Is.EqualTo(DamRules.DefaultOrder));
+            Assert.That(Rules(MapDamPurposes.FloodControl).Mode, Is.EqualTo(DamMode.FloodSpace), "a retention dam keeps its space all year");
+            Assert.That(Rules(MapDamPurposes.Drinking).Mode, Is.EqualTo(DamMode.Conserve), "a water store saves its water");
+            Assert.That(Rules(MapDamPurposes.Drinking | MapDamPurposes.FloodControl).Mode, Is.EqualTo(DamMode.Automatic));
+            DamRules hydro = Rules(MapDamPurposes.Power | MapDamPurposes.Irrigation);
+            Assert.That(hydro.Mode, Is.EqualTo(DamMode.Automatic));
+            Assert.That(hydro.Order[1], Is.EqualTo(DamPurpose.Power), "power before irrigation when short");
+            Assert.That(Rules(MapDamPurposes.Power | MapDamPurposes.Drinking).Order, Is.EqualTo(DamRules.DefaultOrder), "drinking water still first");
+
+            // The parts its tags give it, for its info panel.
+            Assert.That(MapDamReadout.Parts(MapDamPurposes.None), Is.Empty);
+            Assert.That(MapDamReadout.Parts(MapDamPurposes.Power | MapDamPurposes.Drinking).Count, Is.EqualTo(2));
+            Assert.That(MapDamReadout.Describe("Alqueva", MapDamPurposes.Power | MapDamPurposes.Irrigation), Does.Contain("Alqueva"));
+            Assert.That(DamReadout.Order(new DamRules()), Does.Contain(","), "the purposes in order");
         }
 
         sealed class SoilOnly : IGroundModel

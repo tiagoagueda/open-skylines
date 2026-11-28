@@ -155,8 +155,10 @@ namespace OpenSkylines.Tests
             Assert.IsTrue(t.Damaged.ContainsKey(13), "the house under the track is hit");
             Assert.IsFalse(t.Damaged.ContainsKey(11), "the house far away is not");
             Assert.AreEqual(1, t.Destroyed);
-            Assert.Greater(t.Deaths, 0);
-            Assert.AreEqual(t.Deaths * TornadoDamage.InjuredPerDeath, t.Injured, 1e-9);
+            Assert.AreEqual(0, t.Deaths, "the game takes the casualties from the households (issue #580)");
+            t.CountCasualties(2, 9);
+            Assert.AreEqual(2, t.Deaths);
+            Assert.AreEqual(9, t.Injured);
 
             // Damage events never count a building's damage twice.
             int total = 0;
@@ -180,19 +182,31 @@ namespace OpenSkylines.Tests
         [Test]
         public void AWarningSavesLives()
         {
-            double DeathsWith(int warnedBp)
-            {
-                Tornado t = Straight();
-                var sites = new List<TornadoSite>();
-                for (int i = 0; i < 20; i++) sites.Add(House((ulong)(i + 1), -100f + i * 10f, 0f, 10, warnedBp));
-                Run(t, sites);
-                return t.Deaths;
-            }
+            // One person's chances in a house it levels (issue #580: drawn per person from the households).
+            double DeathWith(int warnedBp) => TornadoDamage.Chance(1000, warnedBp).Death;
 
-            double unwarned = DeathsWith(0), half = DeathsWith(5000), warned = DeathsWith(10_000);
-            Assert.Greater(unwarned, 0);
+            double unwarned = DeathWith(0), half = DeathWith(5000), warned = DeathWith(10_000);
+            Assert.AreEqual(TornadoDamage.DeathsOfLost, unwarned, 1e-12);
             Assert.AreEqual(unwarned * TornadoDamage.WarnedShare, warned, unwarned * 1e-6);
             Assert.AreEqual((unwarned + warned) / 2, half, unwarned * 1e-6);
+            Assert.AreEqual(unwarned * TornadoDamage.InjuredPerDeath, TornadoDamage.Chance(1000, 0).Injury, 1e-12);
+
+            // A blow on a building already half lost draws only for what it adds: the two come to the whole.
+            CasualtyChance first = TornadoDamage.Chance(500, 0), rest = TornadoDamage.ChanceBetween(500, 1000, 0);
+            Assert.AreEqual(unwarned, 1 - (1 - first.Death) * (1 - rest.Death), 1e-12);
+            Assert.IsTrue(TornadoDamage.ChanceBetween(800, 800, 0).None);
+
+            // Each damage event carries the share warned there, for the game's draws.
+            List<TornadoEvent> events = Run(Straight(), new List<TornadoSite> { House(1, 0f, 0f, 4, 5000) });
+            bool hit = false;
+            foreach (TornadoEvent e in events)
+            {
+                if (e.Kind != TornadoEventKind.Damage) continue;
+                hit = true;
+                Assert.AreEqual(5000, e.WarnedBp);
+            }
+
+            Assert.IsTrue(hit, "the house on the track is hit");
 
             // Who is warned: nobody on the national notice alone, everyone under a siren, the broadcasts' share elsewhere.
             Assert.AreEqual(0, TornadoDamage.WarnedBp(WarningRules.NoticeLeadSeconds(HazardKinds.Tornado), true, true));
@@ -257,6 +271,7 @@ namespace OpenSkylines.Tests
             var sites = new List<TornadoSite> { House(10, 0f, 0f), House(12, 60f, 500f) };
             t.Form(0, 60);
             for (double now = 0; now < 60 + 70; now += 1) t.Step(now, () => sites, null);
+            t.CountCasualties(1, 4);
 
             var ms = new MemoryStream();
             t.Write(new BinaryWriter(ms));

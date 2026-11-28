@@ -64,6 +64,28 @@ namespace OpenSkylines.UI
 
             ConsoleCommands.Register(new ConsoleCommand
             {
+                Name = "exportmap", Usage = "<package.id> [name]",
+                Help = "In the scenario editor: writes the map alone as a map package in the content folder (see docs/RULESETS.md).",
+                Run = args =>
+                {
+                    if (!Core.GameSession.IsScenarioEditor) return Translations.T("Only in the scenario editor.");
+                    if (args.Length == 0) return Translations.T("Which package id? For example: exportmap yourname.river-valley-map River valley");
+                    Core.Modding.MapExport export = ScenarioExporter.MapDefaults();
+                    export.PackageId = args[0];
+                    if (args.Length > 1)
+                    {
+                        export.Name = string.Join(" ", args.Skip(1));
+                        export.MapId = Core.Modding.ScenarioPackage.Slug(export.Name);
+                    }
+
+                    var errors = new List<string>();
+                    string folder = ScenarioExporter.ExportMap(export, replace: true, errors);
+                    return folder != null ? Translations.T("Exported to {0}", folder) : string.Join(" ", errors);
+                },
+            });
+
+            ConsoleCommands.Register(new ConsoleCommand
+            {
                 Name = "saves", Help = "Lists the saved games, newest first.",
                 Run = _ =>
                 {

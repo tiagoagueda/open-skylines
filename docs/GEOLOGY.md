@@ -588,13 +588,60 @@ place and depth) is a site with a bottom, a plan area and a perimeter.
   year where the sinking layers are fine-grained. Classes (`ClassOf`): 10 mm
   settling, 25 mm slight (hairline cracks), 50 mm moderate, 100 mm severe.
   Crossing into slight or worse posts "Ground sinking".
+- **Damage and its bill** (issue #572). Each work and building is read at
+  its centre and four corners. Its damage is the worse of:
+  - all of it sinking: from slight up;
+  - one side sinking more than the other (`DifferentialClassOf`): an
+    angular distortion of 1/500 is slight, 1/300 moderate, 1/150 severe.
+
+  Reaching a worse class than before posts "Ground damage", once per
+  class. The city pays the repair of its own works (malls, stations, car
+  parks, tunnels, galleries) by plan area: €20/m² slight, €80/m² moderate,
+  €250/m² severe, the difference from the class already paid, booked as
+  `repairs:ground`. A building's owner bears its own: it loses condition
+  (`BuildingCondition`): 50, 150 or 350 thousandths. A basement that floods
+  loses 30. A flooded work of the city's is cleaned up at €60/m² once it is
+  dry again.
+- **Mitigation** (`GroundMitigation`, issue #572). Basements and the city's
+  other works are dug as the ground needs (`Auto`). An underground mall is
+  dug as its builder chooses:
+  - *pumped open*: never walled, so cheap, but in sand it draws the table
+    (and soft ground) down far around;
+  - *diaphragm wall*: always walled, letting a tenth in;
+  - *recharge wells*: pumped open, but 80 % of what is pumped goes back into
+    the ground around it, so only a fifth draws the table down;
+  - *tanked basement*: dug as needed, then sealed, so once finished nothing
+    seeps in, it needs no sump pumps and never floods.
+
+  Their premiums are in [design/UNDERGROUND.md](design/UNDERGROUND.md),
+  "Underground malls".
+- **Tunnels' pumps** (issue #572) run on the tunnel's own supply
+  (`TunnelPower`): a dark tunnel floods like a basement without power.
+- **Car parks and stations** (issue #572). An underground car park or
+  station is dug as its builder chooses too: the transport tool's M key
+  cycles the choice, shown in its hint. It travels as
+  `PlaceTransportFacilityCommand.Mitigation` and has the same premiums. It
+  is saved by `underground.mitigations`, one byte per work built with a
+  choice other than Auto.
+- **A flooded underground car park is closed** (issue #572,
+  `ParkingPlace.Closed`, looked at every tick from the works' state):
+  - no bay is free and no car arrives (one already on its way finds it
+    shut);
+  - the cars in it cannot be driven out, so they try again every hour and
+    leave once it is pumped dry.
+- **A flooded mall's shops are shut** (issue #572): the economy sees its
+  units as premises under repair at the most a flood can do
+  (`FirmSiteServices`, `FirmOutages`), so they make no sales until it is
+  pumped dry. They also pay no rent.
+- **Still to do.** Slower traffic on roads broken by settlement (the traffic
+  agent's).
 
 Seen in the Groundwater map mode (sunken ground in purple over the table:
 light from 25 mm, dark from 50 mm) and in the building inspector (dewatering,
 kept dry by pumps, seeping, flooded with its depth; how far the ground under
 it has sunk). Integers, sites in key order and cells in index order, so
-every machine agrees. Saved by `utilities.groundwater-works` version 1 (the
-grid, the sunken cells, the tracked works); a save on another grid drops the
+every machine agrees. Saved by `utilities.groundwater-works` version 2 (the
+grid, the sunken cells, the tracked works, the damage assessed); a save on another grid drops the
 sunken cells; older saves start with nothing sunk.
 
 Still to do: settlement and flooding do not yet cost anything or change how

@@ -223,6 +223,14 @@ namespace OpenSkylines.Core.Disasters
         /// <summary>Whether it posts its own notices (else the disaster session posts a plain one for each phase).</summary>
         public virtual bool PostsOwnNotices => false;
 
+        /// <summary>
+        /// Whether it takes its own dead and hurt from the households (issue
+        /// #580: the earthquake, tornado, tsunami, meteor, monster and floods): the
+        /// disaster response (#359) then draws no one hurt of its own for it,
+        /// and answers the kind's toll.
+        /// </summary>
+        public virtual bool CountsOwnCasualties => false;
+
         // ------------------------------------------------------------------ the disaster's life, main thread
 
         /// <summary>Just made, in the warning phase (lead time may be 0: <see cref="OnImpact"/> follows at once). Set <see cref="Disaster.Data"/> here.</summary>

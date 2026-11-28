@@ -52,17 +52,42 @@ namespace OpenSkylines.Scripting
         /// <summary>The districts <paramref name="command"/> acts in (<see cref="CommandPermissions.PlacesOf"/>), or city-wide.</summary>
         public static IReadOnlyList<int> PlacesOf(ISimCommand command) => s_Places(command);
 
+        static EntityManager s_World;
+        static bool s_Bound;
+
+        /// <summary>
+        /// The simulation world the place queries read (#587,
+        /// <see cref="PluginPlaceQueries"/>); false when none is bound (tests, menus).
+        /// </summary>
+        public static bool TryWorld(out EntityManager em)
+        {
+            if (s_Bound && s_World.World != null && s_World.World.IsCreated)
+            {
+                em = s_World;
+                return true;
+            }
+
+            // A panel or tool, outside the tick: the game's own world.
+            World world = World.DefaultGameObjectInjectionWorld;
+            em = world != null && world.IsCreated ? world.EntityManager : default;
+            return world != null && world.IsCreated;
+        }
+
         /// <summary>Answers from <paramref name="em"/> until the next <see cref="Bind"/> or <see cref="Reset"/>.</summary>
         public static void Bind(EntityManager em)
         {
             s_Permissions = c => CommandPermissions.AllFor(c, em).ToList();
             s_Places = c => CommandPermissions.PlacesOf(c, em);
+            s_World = em;
+            s_Bound = true;
         }
 
         public static void Reset()
         {
             s_Permissions = Unbound;
             s_Places = _ => s_CityWide;
+            s_World = default;
+            s_Bound = false;
         }
 
         static IReadOnlyList<string> Unbound(ISimCommand command)
@@ -156,13 +181,28 @@ namespace OpenSkylines.Scripting
             Register("fees", _ => PluginQueries.Fees(EconomySession.Current?.Budget));
             Register("loans", _ => PluginQueries.Loans(EconomySession.Current?.Budget));
             Register("policies", _ => PluginQueries.Policies(PolicySession.Book));
-            Register("actor", q => PluginQueries.Actor(GovernanceSession.Current, q.Sandbox.Actor));
+            Register("actor", q => PluginQueries.Actor(GovernanceSession.GovernmentOf(q.Sandbox.Actor), q.Sandbox.Actor));
             Register("permissions", q => q.Sandbox.Actor == GovernanceActors.Rules
                 ? Permissions.Builtin.Cast<object>().ToList()
-                : PluginQueries.PermissionsOf(GovernanceSession.Current, q.Sandbox.Actor));
+                : PluginQueries.PermissionsOf(GovernanceSession.GovernmentOf(q.Sandbox.Actor), q.Sandbox.Actor));
             Register("declared", q => (q.Sandbox.Grants ?? PluginGrants.None).Declared.Cast<object>().ToList());
             Register("may", q => MayAct(q.Sandbox, q.Args.String("permission")));
+            // Level 2 (#587): places and lists, charged to the asking script's budget.
+            PluginPlaceQueries.RegisterAll(Register);
+            foreach (string name in s_Queries.Keys) s_BuiltIn.Add(name);
         }
+
+        static readonly HashSet<string> s_BuiltIn = new HashSet<string>(StringComparer.Ordinal);
+
+        /// <summary>True for the game's own queries, which nothing may replace or remove.</summary>
+        public static bool IsBuiltIn(string name) => name != null && s_BuiltIn.Contains(name);
+
+        /// <summary>
+        /// Removes a query a C# plugin added (#587; <see cref="TrustedPlugins"/>
+        /// does it when the plugin unloads). False for an unknown name or
+        /// one of the game's own.
+        /// </summary>
+        public static bool Unregister(string name) => name != null && !IsBuiltIn(name) && s_Queries.Remove(name);
 
         static string UnitWord(StatUnit unit)
         {
@@ -183,7 +223,7 @@ namespace OpenSkylines.Scripting
                 return false;
             }
 
-            return sandbox.Actor == GovernanceActors.Rules || PluginQueries.May(GovernanceSession.Current, sandbox.Actor, permission);
+            return sandbox.Actor == GovernanceActors.Rules || PluginQueries.May(GovernanceSession.GovernmentOf(sandbox.Actor), sandbox.Actor, permission);
         }
 
         public static IEnumerable<string> Names => s_Queries.Keys.OrderBy(n => n, StringComparer.Ordinal);
@@ -196,6 +236,11 @@ namespace OpenSkylines.Scripting
             if (string.IsNullOrEmpty(name) || read == null)
             {
                 throw new ArgumentException("a script query needs a name and a reader");
+            }
+
+            if (IsBuiltIn(name))
+            {
+                throw new ArgumentException($"'{name}' is one of the game's own queries; register a mod's under its own prefix");
             }
 
             s_Queries[name] = read;

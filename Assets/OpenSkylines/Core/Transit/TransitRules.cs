@@ -31,6 +31,9 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Shared bikes and e-scooters: operator, fares, stocking and rebalancing (issue #175), from <c>transit.bike_share</c>.</summary>
         public BikeShareRules BikeShare = new BikeShareRules();
 
+        /// <summary>Ride-hailing, robotaxis, car sharing and self-driving cars (issues #422 to #424), from <c>transit.on_demand</c>.</summary>
+        public OnDemandRules OnDemand = new OnDemandRules();
+
         readonly List<TransitOperator> m_Operators = new List<TransitOperator>();
         readonly Dictionary<TransitMode, string> m_DefaultOperator = new Dictionary<TransitMode, string>();
 

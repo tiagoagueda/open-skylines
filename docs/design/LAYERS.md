@@ -1042,12 +1042,48 @@ draws a second derived layer, `height-limit-room` (`RoomLayer`: 150 m less
 the room left, worked out only on the tiles that hold a limit and again
 when the limits or the ground change).
 
-Not yet: the public service command itself (the service tool refuses, but
-`PlaceServiceBuildingCommand` does not know the model's height), roads,
-bridges and pylons, wind turbines; a tool to draw protected views on the
-map (the console does it now); views and limits shipped with a map or a
-scenario; background areas behind a landmark; the horizontal surfaces of
-heliports and the outer horizontal surface.
+**Every kind of structure** keeps under them (issue #573):
+
+- Buildings that grow, and service buildings from the tool and from
+  `PlaceServiceBuildingCommand` itself (`HeightRefusal`: the model's size
+  from its asset, standing on the lowest ground under its corners, as the
+  tool does; a script, a peer or the console is refused the same way).
+- Utility facilities through `OverheadStructures.BuildingRefusal`: masts,
+  wind turbines to the tip of the blade over the swept square, and
+  facilities with no footprint at their point.
+- Overhead lines (`UtilityEditor.OverheadLineHeightRefusal`): the supports'
+  height for the voltage (`OverheadSpans.SupportHeight`) over the ground
+  every 25 m along the line.
+- Roads, railways and their bridges (`RoadPlan.Problem.HeightLimit`): what
+  they raise off the ground, the deck on structures or embankments half a
+  metre or more up, plus what stands on each span's deck
+  (`BridgeRules.SuperstructureAt`: towers within 15 m of a cable-stayed,
+  suspension or lift span's ends, stays falling to the deck mid-span, a
+  suspension bridge's main cable, a tied arch's crown). A road on the
+  ground or in a tunnel is not checked: it raises nothing above the ground.
+
+All of them read the surfaces along their line with
+`HeightLimitSet.WorstExcessAlong` (each stretch between two points as a
+footprint, against the higher of its tops), which says by how much the
+worst stretch is over.
+
+**Drawing views**: the Planning toolbar's "Protected views" tool
+(`ProtectedViewTool`): click the viewpoint, then the landmark (seen from
+30 m above its ground, a corridor 30 m wide each side there), and it sends
+`ProtectViewCommand`; right click steps back.
+
+**Shipped with a map or scenario**: a map folder's `protected-views.json`
+(`ProtectedViewFile`; heights above the ground, so it survives
+terraforming, at most 256 views, entries that are not whole skipped) is
+read when the map opens, so a new game on it, or a scenario's map, starts
+with its views; a saved game's own replace them. Writing a map from the
+scenario editor writes the views drawn then. Airport cones are not in the
+file: an airport sets its own.
+
+Not yet: background areas behind a landmark; the horizontal surfaces of
+heliports and the outer horizontal surface; transport facilities placed
+by their own editors (stations, depots) beyond the overhead check those
+already make; ropeway and monorail pylons.
 
 ## Flood depth (#123)
 

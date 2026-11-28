@@ -199,13 +199,29 @@ an account from
 `https://copernicus-dem-30m.s3.amazonaws.com/Copernicus_DSM_COG_10_N38_00_W010_00_DEM/Copernicus_DSM_COG_10_N38_00_W010_00_DEM.tif`
 (change the latitude and longitude in both places; the name gives the tile's
 south-west corner). `GeoTiff` reads these files directly (tiled float32,
-deflate, floating-point predictor), so no GDAL is needed.
+deflate, floating-point predictor), so no GDAL is needed. Downloaded files are
+untrusted: every size and offset in a file is checked against its length and
+limits (images up to 2^20 pixels a side, tiles or strips up to 4096 x 4096
+samples, at most 128 MB of decoded blocks cached), a broken file throws
+`InvalidDataException` and is closed again, a block that will not inflate reads
+as no data, and a bad tile closes the tiles opened before it
+(`Tests/EditMode/ParserFuzzTests.cs`). A place name from the search becomes a
+map folder name through `GridSpacing.SafeFolderName`: no "." or "..", no
+Windows device names (CON, NUL, COM1...), no trailing dots, at most 100
+characters, and it must stay a direct child of the maps folder.
 
 The map is centred on a latitude and longitude with a local equirectangular
 projection: X is metres east, Z metres north. Heights between data samples
 come from a Catmull-Rom spline, so 30 m data upsampled to 8 m stays smooth.
-Elevation at or below 0.3 m counts as water and is lowered to 4 m under sea
-level. Every imported map records the Copernicus attribution its licence
+The sea is what has no data, and the flat 0 m ground (within 0.3 m of it)
+joined to that or to the map's edge: a flood fill on a 32 m grid
+(`SeaRule`, issue #528) through near-zero samples only. Ground at or below
+0.3 m beside that is the sea and is lowered to 4 m under sea level; land
+lower than sea level elsewhere (a polder behind its dyke, the Dead Sea
+shore, Death Valley) stays land below sea level, and neither the sea nor
+the tide (`TidalMask` starts only from the sea) floods it. Longitudes are
+wrapped to [-180, 180) everywhere (`Longitudes`, issue #531), and a map
+across the antimeridian finds its tiles on both sides. Every imported map records the Copernicus attribution its licence
 requires in `map.json`.
 
 ```
@@ -225,10 +241,28 @@ Maps > Import Elevation Data.
 works out which GLO-30 tiles and which OSM water the rectangle needs,
 downloads whatever is not cached yet (under the game's data folder,
 `Cache/`), and imports. Tiles that do not exist (open sea) are skipped and
-remembered. Downloads use the system's curl, which ships with Windows 10 and
+remembered for 30 days; only S3's own answer (its `NoSuchKey` or
+`AccessDenied` XML) counts, so a proxy's 403 or 404 fails the build rather
+than marking land as sea. Downloads use the system's curl, which ships with Windows 10 and
 later, macOS and Linux, because overpass-api.de now accepts only TLS 1.3 and
-Unity's own TLS stack stops at 1.2; UnityWebRequest is the fallback.
-Overpass mirrors are tried in turn when one is busy.
+Unity's own TLS stack stops at 1.2; HttpClient is the fallback (both work
+off the main thread; the builder is made on the main thread, which loads
+the shipped tide table, issue #529). Cancel stops a download at once
+(issue #526). Overpass mirrors are tried in turn when one is busy.
+
+What is cached is checked first (`DownloadChecks`, issue #527): an Overpass
+answer must end in `</osm>` with no `runtime error` remark, an elevation
+tile must be a TIFF, a cadastre page a GeoJSON feature collection.
+Anything else is refused (and tried again on the next mirror), and such
+files kept by older builds are deleted and downloaded again.
+
+The map is written to `maps/.building/<name>` and moved into place only
+when the terrain, buildings, streets and plots are all there (issue #530);
+into an existing folder (a rebuild, or one holding the player's GTFS
+feeds) the files are moved one by one with `map.json` last. As `map.json`
+means "built" to the menu and `-osrealmap`, a failed or cancelled build
+never leaves a half map. A half map made before this fix still opens as it
+is: delete its folder to build it again.
 
 ```
 Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.MapImport.ImportBatch ^
@@ -379,7 +413,12 @@ for how. The figures come from, in order:
    own population (and, for Lisboa and Porto, its smaller households); its
    household sizes, ages and occupancy are the country's. Other Portuguese
    places get the country's figures; a map whose territory has no country
-   code counts as Portugal when its centre is there.
+   code counts as Portugal when its centre is there. The figures are the
+   definitive results, checked against INE's indicators on 28 November 2026
+   (issue #588): 0011609 (residents by age, per municipality), 0011529
+   (private households by size; Lisboa 2.25 and Porto 2.27 people each),
+   0011509 and 0011510 (seasonal and vacant dwellings, so 69.4 % occupied).
+   `CensusTests.TheShippedFiguresAreInes` holds them.
 
 Invented maps, and real places outside Portugal without a `census.csv`,
 start empty as before.
@@ -451,12 +490,15 @@ second map of the area needs no network:
 | Cadastre | Service | Licence (recorded in the map) |
 | --- | --- | --- |
 | France: plan cadastral informatisé (DGFiP) | IGN API Carto, `apicarto.ign.fr/api/cadastre/parcelle` (`_start`/`_limit` pages of 1000) | Licence Ouverte / Etalab 2.0 |
-| Portugal: cadastro predial (DGT) | DGT's INSPIRE cadastral parcels WFS (`cp:CadastralParcel`, GeoJSON in CRS:84) | CC BY 4.0 |
+| Portugal: Carta Cadastral Digital (DGT, SNIC) | DGT's INSPIRE cadastral parcels WFS, `snicws.dgterritorio.gov.pt/geoserver/inspire/ows` (`inspire:cadastralparcel`, GeoJSON in CRS:84, `startIndex`/`count` pages of 1000) | CC BY 4.0, credited as "Carta Cadastral Digital – Sistema Nacional de Informação Cadastral – Direção-Geral do Território" |
 
-The Portuguese endpoint was written from DGT's INSPIRE documentation and
-has not been tried against the live service yet; if it moves or refuses,
-the square is skipped with a message and OSM and generated plots cover the
-land. Much of urban Portugal is not in the geometric cadastre at all. A
+The Portuguese endpoint and the attribution were checked against the live
+service on 28 November 2026 (issue #588): the licence and the wording above
+are those of the layer's own description in the WFS capabilities. It covers
+mainland Portugal only (-9.67 to -6.04 E, 36.93 to 42.18 N); a parcel's
+reference is its `nationalcadastralreference`. If the service moves or
+refuses, the square is skipped with a message and OSM and generated plots
+cover the land. Much of urban Portugal is not in the geometric cadastre at all. A
 cadastre can also be given as local files, for offline use or one not in the
 table (France's Etalab files, `cadastre-<commune>-parcelles.json`, from
 cadastre.data.gouv.fr, work as they are):
@@ -710,7 +752,24 @@ tested in .NET by `WaterworksTests`), in play
 `Simulation/Utilities/WaterworksSession.cs` (stepped by the utility solve
 after the dams, saved in `utilities.waterworks`), the commands in
 `Commands/WaterworksCommands.cs` and the `wall`, `canal` and `highwater`
-console commands ([COMMANDS.md](COMMANDS.md)). Every line is map points;
+console commands ([COMMANDS.md](COMMANDS.md)), and click tools in the
+"Walls and canals" menu (issue #569, `UI/Hud/PathToolsHud.cs` on `PathTool`):
+a flood wall, a levee, a retaining wall, a quay, a navigation canal and a
+drainage channel; click the line, Enter builds, the length, height and price
+show as it is drawn (`WaterworksSession.PlanWall`, `PlanCanal`). The
+submenu's "sizes" row sets them within the commands' limits
+(`WaterworksDesign`): the height of flood walls and levees over the ground (1
+to 10 m; a flood wall stops at 8), a quay's berth depth (3 to 25 m), which
+side a retaining wall holds the high ground on, a canal's width (2 to 40 m)
+and depth (1 to 8 m) and whether its banks are walled. More tools there act
+on what is built, by a click on it: add a 10 m flood gate to a flood wall or
+levee, open or close a wall's gates, repair a breach (priced), remove a wall,
+levee or quay, fill in a canal. `NetworkLinesView` draws them as meshes swept
+along their lines (#569, `UtilityMeshBuilder.AddExtrusion`): flood and
+retaining walls as 0.6 m concrete walls to their crest (a retaining wall down
+to its low side), levees as grassed banks with a 3 m crest and sides of 1 in
+2.5, quays as a 1.2 m stone face from the dredged bed to the crest; canals and
+irrigation canals are still bands of water. Every line is map points;
 the ground is changed in layer 1 like any terraforming, so it is saved with
 the map's deltas.
 

@@ -68,11 +68,51 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Stops: an opportunity charger for battery buses laying over there (a pantograph mast at a terminus, #189), kW; 0 for none. It draws from the power network.</summary>
         public int ChargerKw;
 
+        /// <summary>
+        /// Stops: a bus rapid transit station (issue #421): a platform at the bus floor's
+        /// height, so people step on and off without steps or ramps, and tickets checked
+        /// at the station's gates, so they board at every door without paying the
+        /// driver. Both shorten the dwell (<see cref="Transit.StopBoarding"/>).
+        /// </summary>
+        public bool LevelBoarding;
+        public bool OffBoardFares;
+
+        /// <summary>
+        /// Stops: coaches call here as well as buses (an interchange's coach bays, #431).
+        /// Coach lines call only at these, at coach terminals and at stops in a hub with a
+        /// railway station or coach terminal (<see cref="Transit.CoachLinks.MayCall"/>).
+        /// </summary>
+        public bool CoachStop;
+
         /// <summary>Trams a tram depot holds.</summary>
         public int TramBays;
 
         /// <summary>Trains a rail depot holds.</summary>
         public int TrainBays;
+
+        /// <summary>
+        /// Rail depots: the kinds of line its yards serve (issue #433), as the
+        /// line tool's words (<c>metro</c>, <c>light_rail</c>, <c>commuter</c>,
+        /// <c>intercity</c>, <c>high_speed</c>, <c>rack</c>, <c>maglev</c>,
+        /// <c>vacuum_tube</c>), one yard each; null (the key left out) for a
+        /// depot of the old kind, which runs every train. Systems do not share
+        /// a yard: a combined site lists a yard per system, its tracks kept
+        /// apart, and each counts as a depot of its own system
+        /// (<see cref="Transit.DepotYards"/>).
+        /// </summary>
+        public string[] Yards;
+
+        /// <summary>Rail depots with yards: the trains each yard holds, in the order of <see cref="Yards"/>; left out, every yard may use all of <see cref="TrainBays"/>.</summary>
+        public int[] YardBays;
+
+        /// <summary>What it draws from the city's grid itself, kW (a depot's workshops, wash and stabling: #433); 0 for nothing.</summary>
+        public int PowerKw;
+
+        /// <summary>The sound power of its yard and sheds, dB(A) (shunting, the wash, compressors: #433); 0 for none. Underground depots make none at the street.</summary>
+        public float NoiseDb;
+
+        /// <summary>Rail stations: airlocks between the platform and the vacuum tube's pods (#420); vacuum-tube lines call only where there are some.</summary>
+        public int Airlocks;
 
         /// <summary>Coaches a coach terminal keeps (they lay over in its coach park between runs).</summary>
         public int CoachBays;
@@ -88,6 +128,10 @@ namespace OpenSkylines.Core.Transport
         /// track with its platforms inside, reached by stair heads at street
         /// level (the model, <see cref="Width"/> and <see cref="Depth"/> are a
         /// stair head's). See Core/Underground/UndergroundStations.cs.
+        /// Rail depots too (issue #433): an underground depot is the same box
+        /// round its tunnelled track, its stabling roads inside
+        /// (<see cref="PlatformMetres"/> long), the stair heads its staff
+        /// access and ventilation shafts.
         /// </summary>
         public bool BelowGround;
 
@@ -110,8 +154,11 @@ namespace OpenSkylines.Core.Transport
         /// <summary>A freight yard (<see cref="TransportFacilityKind.FreightYard"/>).</summary>
         public bool IsFreightYard => Kind == TransportFacilityKind.FreightYard;
 
-        /// <summary>A rail station underground (<see cref="BelowGround"/>).</summary>
-        public bool IsUndergroundStation => Kind == TransportFacilityKind.RailStation && BelowGround;
+        /// <summary>A rail station underground (<see cref="BelowGround"/>), or an underground depot built the same way (issue #433, <see cref="IsUndergroundDepot"/>): a box round tunnelled track, placed and saved as a station's.</summary>
+        public bool IsUndergroundStation => (Kind == TransportFacilityKind.RailStation || Kind == TransportFacilityKind.RailDepot) && BelowGround;
+
+        /// <summary>An underground depot (issue #433): built as an underground station's box (<see cref="IsUndergroundStation"/>), but a depot.</summary>
+        public bool IsUndergroundDepot => Kind == TransportFacilityKind.RailDepot && BelowGround;
 
         /// <summary>How much further from the track the building stands for its platform.</summary>
         public float PlatformSetBack => PlatformMetres > 0f ? PlatformWidth + PlatformGap : 0f;

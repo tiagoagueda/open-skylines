@@ -1,0 +1,349 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using OpenSkylines.Core.Utilities;
+
+namespace OpenSkylines.Core.Transport
+{
+    /// <summary>What the tanker trade has done since the game started (saved).</summary>
+    public sealed class TankerTradeStats
+    {
+        public long Shipments;
+        public long Calls;
+        public long LiquidKg;
+        public long GasKg;
+
+        /// <summary>Tonnes spilled into the water at the jetties, and fires at the berth (the disasters' hook).</summary>
+        public double SpilledTonnes;
+        public long Spills;
+        public long Fires;
+    }
+
+    /// <summary>
+    /// The economy's liquid and gas sea trade by tanker (issue #428; docs/TRANSIT.md
+    /// "Tankers and their terminals"). A sea shipment of liquid or gas goes to the
+    /// city's jetty that handles it (not to the container port): it is booked on the
+    /// largest tanker class the jetty takes, and arrives after the voyage from the
+    /// far port and its share of the pumping at the berth. Shipments fill tankers:
+    /// each time a class's loads at a jetty add up to a full ship, that is a port
+    /// call, and each call may spill (into the water at the jetty,
+    /// <see cref="TankerSpills"/>) or burn, drawn from its key
+    /// (<see cref="TankerTerminals.Spills"/>), so a replay spills the same.
+    /// Whole-number bookkeeping by sorted keys; saved (<see cref="Write"/>).
+    /// </summary>
+    public sealed class TankerTrade
+    {
+        public const int SaveVersion = 1;
+
+        /// <summary>Most jetty and class pairs a save may hold.</summary>
+        public const int MaxSaved = 4_096;
+
+        /// <summary>Seconds a tanker sails from the far port beyond the map to the jetty (300 km at 14 knots).</summary>
+        public static double VoyageSeconds => 300_000.0 / (26_000.0 / 3600.0);
+
+        readonly SortedDictionary<string, (long kg, long calls)> m_Filling = new SortedDictionary<string, (long, long)>(StringComparer.Ordinal);
+
+        public TankerTradeStats Stats { get; private set; } = new TankerTradeStats();
+
+        /// <summary>
+        /// Books a shipment of <paramref name="kg"/> of <paramref name="cargo"/> on <paramref name="type"/>
+        /// at the jetty line <paramref name="jettyId"/> (at <paramref name="x"/>, <paramref name="z"/>,
+        /// pumping <paramref name="jettyTonnesPerHour"/>); returns the seconds until it is delivered.
+        /// </summary>
+        public double Book(int jettyId, float x, float z, PortCargo cargo, long kg, TankerType type, double jettyTonnesPerHour)
+        {
+            kg = Math.Max(0, kg);
+            Stats.Shipments++;
+            if (cargo == PortCargo.Gas) Stats.GasKg += kg;
+            else Stats.LiquidKg += kg;
+            string key = jettyId.ToString(System.Globalization.CultureInfo.InvariantCulture) + "/" + type.Id;
+            (long filled, long calls) = m_Filling.TryGetValue(key, out var f) ? f : (0L, 0L);
+            filled += kg;
+            long full = (long)Math.Max(1.0, type.CargoTonnes * 1000.0);
+            while (filled >= full)
+            {
+                filled -= full;
+                calls++;
+                Stats.Calls++;
+                ulong callKey = unchecked(((ulong)(uint)jettyId << 32) ^ (ulong)calls ^ ((ulong)StableHash(type.Id) << 16));
+                if (TankerTerminals.Spills(type, callKey))
+                {
+                    Stats.Spills++;
+                    Stats.SpilledTonnes += type.SpillTonnes;
+                    TankerSpills.Add(x, z, type.SpillTonnes);
+                }
+
+                if (TankerTerminals.Fire(type, callKey))
+                {
+                    Stats.Fires++;
+                    TankerSpills.AddFire(x, z);
+                }
+            }
+
+            m_Filling[key] = (filled, calls);
+            double tonnes = Math.Min(kg / 1000.0, type.CargoTonnes);
+            return VoyageSeconds + TankerTerminals.BerthHours(type, tonnes, jettyTonnesPerHour) * 3600.0;
+        }
+
+        static uint StableHash(string s)
+        {
+            uint h = 2166136261;
+            foreach (char c in s ?? string.Empty) h = (h ^ c) * 16777619;
+            return h;
+        }
+
+        public void Clear()
+        {
+            m_Filling.Clear();
+            Stats = new TankerTradeStats();
+        }
+
+        public void Write(BinaryWriter w)
+        {
+            w.Write(Stats.Shipments);
+            w.Write(Stats.Calls);
+            w.Write(Stats.LiquidKg);
+            w.Write(Stats.GasKg);
+            w.Write(Stats.SpilledTonnes);
+            w.Write(Stats.Spills);
+            w.Write(Stats.Fires);
+            w.Write(m_Filling.Count);
+            foreach (KeyValuePair<string, (long kg, long calls)> f in m_Filling)
+            {
+                w.Write(f.Key);
+                w.Write(f.Value.kg);
+                w.Write(f.Value.calls);
+            }
+        }
+
+        public void Read(BinaryReader r, int version = SaveVersion)
+        {
+            if (version < 1 || version > SaveVersion) throw new InvalidDataException($"Tanker trade format {version} is not supported.");
+            Clear();
+            Stats = new TankerTradeStats
+            {
+                Shipments = r.ReadInt64(), Calls = r.ReadInt64(), LiquidKg = r.ReadInt64(), GasKg = r.ReadInt64(),
+                SpilledTonnes = r.ReadDouble(), Spills = r.ReadInt64(), Fires = r.ReadInt64(),
+            };
+            int n = r.ReadInt32();
+            if (n < 0 || n > MaxSaved) throw new InvalidDataException($"Tanker trade: {n} entries is not a count a save holds.");
+            for (int i = 0; i < n; i++)
+            {
+                string key = r.ReadString();
+                m_Filling[key] = (r.ReadInt64(), r.ReadInt64());
+            }
+        }
+    }
+
+    /// <summary>
+    /// Oil spilled at the jetties (issue #428), waiting to go into the water: the utility
+    /// system adds them to the water pollution's sources at its next step
+    /// (<see cref="AppendTo"/>), spread over that step. A tonne of oil counts as
+    /// <see cref="SewageMlPerTonne"/> of raw sewage (what it fouls of the water).
+    /// </summary>
+    public static class TankerSpills
+    {
+        public const double SewageMlPerTonne = 100_000_000_000.0; // 100 000 m³ of raw sewage a tonne
+
+        /// <summary>Most spills waiting at once (more are folded into the last).</summary>
+        public const int MaxPending = 256;
+
+        static readonly List<(float x, float z, double tonnes)> s_Pending = new List<(float, float, double)>();
+
+        public static int Pending => s_Pending.Count;
+
+        public static void Add(float x, float z, double tonnes)
+        {
+            if (!(tonnes > 0)) return;
+            if (s_Pending.Count >= MaxPending)
+            {
+                (float px, float pz, double pt) = s_Pending[s_Pending.Count - 1];
+                s_Pending[s_Pending.Count - 1] = (px, pz, pt + tonnes);
+                return;
+            }
+
+            s_Pending.Add((x, z, tonnes));
+        }
+
+        /// <summary>Adds the pending spills to <paramref name="into"/> as sources over <paramref name="seconds"/>, and forgets them.</summary>
+        public static void AppendTo(List<WaterSpill> into, long seconds)
+        {
+            if (into == null || s_Pending.Count == 0) return;
+            long s = Math.Max(1, seconds);
+            foreach ((float x, float z, double tonnes) in s_Pending)
+            {
+                into.Add(new WaterSpill(x, z, (long)Math.Min(long.MaxValue / 4, tonnes * SewageMlPerTonne / s)));
+            }
+
+            s_Pending.Clear();
+        }
+
+        static readonly List<(float x, float z)> s_Fires = new List<(float, float)>();
+
+        /// <summary>A fire at a jetty (issue #428), for the simulation to set alight what stands nearest (the disasters' fire machinery).</summary>
+        public static void AddFire(float x, float z)
+        {
+            if (s_Fires.Count < MaxPending) s_Fires.Add((x, z));
+        }
+
+        /// <summary>The fires since the last call, in the order they broke out.</summary>
+        public static List<(float x, float z)> TakeFires()
+        {
+            var list = new List<(float, float)>(s_Fires);
+            s_Fires.Clear();
+            return list;
+        }
+
+        public static void Clear()
+        {
+            s_Pending.Clear();
+            s_Fires.Clear();
+        }
+    }
+
+    /// <summary>
+    /// A class of tanker or gas carrier (issue #428), as content: the
+    /// <c>tankers</c> catalogue of the transport types (core.transport's
+    /// transport/tankers.toml; docs/TRANSIT.md "Tankers and their
+    /// terminals"). What it carries, how much, the water it needs, how fast it
+    /// pumps, and how likely a call is to spill.
+    /// </summary>
+    public sealed class TankerType
+    {
+        public string Id;
+
+        /// <summary>English, translated when shown.</summary>
+        public string Name;
+
+        /// <summary><see cref="PortCargo.Liquid"/> (crude, products, chemicals) or <see cref="PortCargo.Gas"/> (LNG, LPG).</summary>
+        public PortCargo Cargo = PortCargo.Liquid;
+
+        /// <summary>The model (full asset id).</summary>
+        public string AssetId;
+
+        /// <summary>What it carries full, tonnes.</summary>
+        public double CargoTonnes;
+
+        /// <summary>Its draught loaded and its length over all, metres.</summary>
+        public double DraughtM;
+        public double LengthM;
+
+        /// <summary>Tonnes an hour its own pumps discharge (a jetty's arms may be slower: <see cref="PortSpec.TonnesPerHour"/>).</summary>
+        public double PumpTonnesPerHour = 2_000;
+
+        /// <summary>Whether it sails the rivers and canals (a tank barge), not the sea.</summary>
+        public bool Inland;
+
+        /// <summary>
+        /// Spills of some size per million port calls, and the tonnes one spills on
+        /// average (ITOPF: a few per million calls since the 2000s, most under 7 t).
+        /// LNG evaporates rather than spills: its risk is a fire (<see cref="FiresPerMillionCalls"/>).
+        /// </summary>
+        public double SpillsPerMillionCalls = 3.0;
+        public double SpillTonnes = 5.0;
+
+        /// <summary>Fires or explosions at the berth per million calls (the disaster hook).</summary>
+        public double FiresPerMillionCalls = 0.2;
+
+        /// <summary>Year the class first sails (the game does not send it before).</summary>
+        public int AvailableYear = 1950;
+    }
+
+    /// <summary>
+    /// How tankers work a jetty (issue #428; docs/TRANSIT.md "Tankers and their
+    /// terminals"): which classes a jetty takes (its water and berth length),
+    /// how long a call lies there (mooring, pumping at the slower of the ship's
+    /// pumps and the jetty's arms), how many calls a year's trade needs, and
+    /// the expected spills and fires of those calls, for the water pollution
+    /// and the disasters. Pure and deterministic.
+    /// </summary>
+    public static class TankerTerminals
+    {
+        /// <summary>Hours to come alongside, connect the arms, and again to disconnect and leave.</summary>
+        public const double MooringHours = 3.0;
+
+        /// <summary>The tanker classes in play (the <c>tankers</c> catalogue).</summary>
+        public static IReadOnlyList<TankerType> Types => TransportContent.Current.Tankers.All;
+
+        public static TankerType Type(string id) => TransportContent.Current.Tankers.Find(id);
+
+        /// <summary>Whether a berth takes a tanker of this class: its cargo, its length and its draught with the keel clearance.</summary>
+        public static bool Takes(in PortBerth berth, PortCargo handles, TankerType t) =>
+            t != null && (handles & t.Cargo) != 0 && berth.Usable && berth.LengthMetres + 1e-3 >= t.LengthM && berth.MaxDraughtMetres + 1e-3 >= t.DraughtM;
+
+        /// <summary>
+        /// The biggest class (by tonnes, then id) a line's berths take for a cargo,
+        /// sea-going or inland as asked; null when none.
+        /// </summary>
+        public static TankerType Largest(PortLine line, PortCargo cargo, IEnumerable<TankerType> types, bool inland = false)
+        {
+            if (line == null || types == null) return null;
+            TankerType best = null;
+            foreach (TankerType t in types)
+            {
+                if (t.Cargo != cargo || t.Inland != inland) continue;
+                bool fits = false;
+                foreach (PortBerth b in line.Berths)
+                {
+                    if (Takes(b, line.Handles, t))
+                    {
+                        fits = true;
+                        break;
+                    }
+                }
+
+                if (!fits) continue;
+                if (best == null || t.CargoTonnes > best.CargoTonnes || (t.CargoTonnes == best.CargoTonnes && string.CompareOrdinal(t.Id, best.Id) < 0)) best = t;
+            }
+
+            return best;
+        }
+
+        /// <summary>Hours a call of <paramref name="tonnes"/> lies at the berth: mooring, pumping at the slower of the ship and the jetty (none: the ship's), leaving.</summary>
+        public static double BerthHours(TankerType t, double tonnes, double jettyTonnesPerHour)
+        {
+            if (t == null) return 0;
+            double rate = jettyTonnesPerHour > 0 ? Math.Min(jettyTonnesPerHour, t.PumpTonnesPerHour) : t.PumpTonnesPerHour;
+            return 2 * MooringHours + Math.Max(0, tonnes) / Math.Max(1.0, rate);
+        }
+
+        /// <summary>Calls a year a trade of <paramref name="tonnesPerYear"/> needs in this class (full loads, the last part-full).</summary>
+        public static long CallsPerYear(TankerType t, double tonnesPerYear) =>
+            t == null || tonnesPerYear <= 0 ? 0 : (long)Math.Ceiling(tonnesPerYear / Math.Max(1.0, t.CargoTonnes));
+
+        /// <summary>The share of a year a line's berths are taken by those calls, basis points (above 10 000: the jetty cannot keep up).</summary>
+        public static int OccupancyBp(TankerType t, double tonnesPerYear, PortLine line)
+        {
+            if (t == null || line == null) return 0;
+            int berths = 0;
+            foreach (PortBerth b in line.Berths) if (Takes(b, line.Handles, t)) berths++;
+            if (berths == 0) return int.MaxValue;
+            long calls = CallsPerYear(t, tonnesPerYear);
+            double hours = calls * BerthHours(t, Math.Min(t.CargoTonnes, tonnesPerYear), line.PerHour[(int)PortUnit.Tonnes] / Math.Max(1, berths));
+            return (int)Math.Min(int.MaxValue, Math.Round(hours / (8_760.0 * berths) * 10_000));
+        }
+
+        /// <summary>Tonnes expected to spill a year from <paramref name="calls"/> calls of this class: into the water at the jetty (<c>SurfaceWaterPollution</c>).</summary>
+        public static double ExpectedSpillTonnesPerYear(TankerType t, long calls) =>
+            t == null || calls <= 0 || t.Cargo == PortCargo.Gas ? 0 : calls * t.SpillsPerMillionCalls / 1_000_000.0 * t.SpillTonnes;
+
+        /// <summary>
+        /// Whether one call spills, from a fixed draw of the call's key: the same call
+        /// always does or never does, so a replay spills the same (the hook for the
+        /// water pollution and the disasters' fire at the berth).
+        /// </summary>
+        public static bool Spills(TankerType t, ulong callKey) => t != null && t.Cargo != PortCargo.Gas && Draw(callKey, 0x5350494Cu) < t.SpillsPerMillionCalls / 1_000_000.0;
+
+        /// <summary>Whether one call ends in a fire at the berth, as <see cref="Spills"/>.</summary>
+        public static bool Fire(TankerType t, ulong callKey) => t != null && Draw(callKey, 0x46495245u) < t.FiresPerMillionCalls / 1_000_000.0;
+
+        static double Draw(ulong key, uint salt)
+        {
+            ulong z = key + salt + 0x9E3779B97F4A7C15UL;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            z ^= z >> 31;
+            return (z >> 11) * (1.0 / (1UL << 53));
+        }
+    }
+}

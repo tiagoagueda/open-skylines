@@ -186,7 +186,7 @@ return {
       parking = { per_100m2_industry = 0.3, per_100m2_offices = 1.5 } },
 
     { id = "agricultural", name = "Farmland", group = "agricultural", icon = "tractor", colour = "#cdbe78",
-      max_height_m = 10, max_floor_area_ratio = 0.05, max_site_coverage = 0.05,
+      max_height_m = 10, max_floor_area_ratio = 0.05, max_site_coverage = 0.05, max_pollution_class = 1,  -- livestock farms (issue #432)
       setbacks_m = { front = 10, side = 10, rear = 10 },
       plot_m = { min_frontage = 40, max_frontage = 100, min_depth = 80, max_depth = 200 },
       main_use = "farming",
@@ -268,7 +268,7 @@ return {
   },
 
   rail = {
-    gauges = { metre = 1000, standard = 1435, iberian = 1668 },   -- metre gauge: narrow lines, mostly unelectrified
+    gauges = { metre = 1000, cape = 1067, standard = 1435, iberian = 1668 },   -- metre and cape gauge (Japan's 1067 mm): narrow lines; light rail also 900 mm (Lisbon's trams)
     dual_gauge = { "iberian+standard" },   -- a third rail; costs 150 % more
     dual_gauge_premium = 1.5,
     third_rail_max_speed = 160,

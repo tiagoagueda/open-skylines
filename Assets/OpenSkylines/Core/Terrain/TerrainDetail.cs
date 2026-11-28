@@ -436,8 +436,9 @@ namespace OpenSkylines.Core.Terrain
                 throw new InvalidDataException($"Terrain detail layer version {version} is newer than this game.");
             }
 
+            // The coarsest tile (4 m) is the smallest: a count the bytes cannot hold even so is refused (#444).
+            int count = Saving.BoundedRead.Count(reader, 9 + 4 * DetailTile.SamplesFor(4) * DetailTile.SamplesFor(4), what: "the terrain detail tiles");
             m_Tiles.Clear();
-            int count = reader.ReadInt32();
             for (int t = 0; t < count; t++)
             {
                 int x = reader.ReadInt32(), z = reader.ReadInt32();

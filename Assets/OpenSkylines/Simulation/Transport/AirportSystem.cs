@@ -174,6 +174,14 @@ namespace OpenSkylines.Simulation.Transport
 
             long cost = Airports.BuildCostCents(type, (int)layout.Runway.LengthM);
             costCents = editor ? 0 : cost;
+
+            // Built over its construction time (#570); the scenario editor's stand ready.
+            long opens = long.MinValue;
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>()))
+            {
+                if (!editor && type.ConstructionDays > 0 && q.TryGetSingleton(out SimClock clock)) opens = clock.DayNumber + type.ConstructionDays;
+            }
+
             return system.Book.Add(new Airport
             {
                 TypeId = type.Id,
@@ -181,6 +189,7 @@ namespace OpenSkylines.Simulation.Transport
                 Side = layout.Side,
                 CostCents = costCents,
                 OpenedTick = tick,
+                OpensDay = opens,
             });
         }
 
@@ -221,8 +230,10 @@ namespace OpenSkylines.Simulation.Transport
     /// The city's airports (issue #219): keeps the <see cref="AirportBook"/>,
     /// reports the airports to the external connections
     /// (<see cref="CitySeaAirSites"/>) and their runways' obstacle limitation
-    /// surfaces to the map's height limits (issue #119), and keeps their
-    /// upkeep on the budget as the recurring cost <c>transport.airports</c>.
+    /// surfaces to the map's height limits (issue #119), opens them when their
+    /// construction time is over, and keeps their upkeep and staff's wages on
+    /// the budget as the recurring cost <c>transport.airports</c> (issue #570,
+    /// <see cref="AirportCharges"/>).
     /// Saved by <see cref="AirportSaveSection"/>.
     /// </summary>
     [UpdateInGroup(typeof(SimulationTickGroup))]
@@ -231,6 +242,7 @@ namespace OpenSkylines.Simulation.Transport
         public const string UpkeepId = "transport.airports";
 
         uint m_Revision = uint.MaxValue;
+        int m_Staff = -1;
         MunicipalBudget m_Budget;
         TerrainMap m_Map;
         readonly HashSet<int> m_Limited = new HashSet<int>();
@@ -241,8 +253,11 @@ namespace OpenSkylines.Simulation.Transport
 
         protected override void OnUpdate()
         {
+            // Airports open when their construction time is over (#570).
+            if (SystemAPI.TryGetSingleton(out SimClock clock)) Book.Advance(clock.DayNumber);
             ReportSites();
-            MunicipalBudget budget = EconomySession.Current?.Budget;
+            EconomyWorld economy = EconomySession.Current;
+            MunicipalBudget budget = economy?.Budget;
             TerrainMap map = MapSession.HasMap ? MapSession.Current : null;
             bool changed = Book.Revision != m_Revision;
             if (changed || map != m_Map)
@@ -251,16 +266,13 @@ namespace OpenSkylines.Simulation.Transport
                 m_Map = map;
             }
 
-            if (budget != null && (changed || budget != m_Budget))
+            // Upkeep and the staff's wages (#570), again when the airports or the staff change.
+            int staff = economy?.PublicStaff.Version ?? 0;
+            if (budget != null && (changed || budget != m_Budget || staff != m_Staff))
             {
-                long yearly = 0;
-                foreach (Airport a in Book.All)
-                {
-                    yearly += Airports.UpkeepCentsPerYear(a.Type, a.CostCents > 0 ? a.CostCents : Airports.BuildCostCents(a.Type, (int)a.Runway.LengthM));
-                }
-
-                budget.SetRecurring(UpkeepId, Translations.Mark("Airports: upkeep"), yearly / 12);
+                budget.SetRecurring(UpkeepId, Translations.Mark("Airports: upkeep and staff"), AirportCharges.MonthlyCents(Book, economy.PublicStaff.MonthlyWagesCents));
                 m_Budget = budget;
+                m_Staff = staff;
             }
 
             m_Revision = Book.Revision;

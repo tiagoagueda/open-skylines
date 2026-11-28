@@ -52,5 +52,5 @@ to the files.
 - **Plots** (land parcels, docs/MAPS.md "Plots"): (c) OpenStreetMap
   contributors, ODbL 1.0; in France the cadastre (plan cadastral informatisé),
   (c) DGFiP, Licence Ouverte / Etalab 2.0, through IGN's API Carto; in
-  Portugal the cadastral parcels of the Direção-Geral do Território (INSPIRE),
-  CC BY 4.0. Each map records the attributions of what it used in `plots.bin`.
+  Portugal the Carta Cadastral Digital – Sistema Nacional de Informação
+  Cadastral – Direção-Geral do Território (INSPIRE cadastral parcels), CC BY 4.0. Each map records the attributions of what it used in `plots.bin`.

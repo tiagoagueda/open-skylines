@@ -43,14 +43,30 @@ namespace OpenSkylines.Core.Traffic
         /// </summary>
         public readonly bool EmergencyPreemption;
 
+        /// <summary>
+        /// <c>transit_signal_priority</c> (#430): whether trams, and buses on bus lanes, get green
+        /// held or brought forward at signals (<see cref="TransitPriority"/>). Read every tick, like
+        /// <see cref="EmergencyPreemption"/>, so it is left out of <see cref="Equals(TrafficPriorityRules)"/>.
+        /// </summary>
+        public readonly bool TransitSignalPriority;
+
+        /// <summary>
+        /// <c>tram_priority</c> (#430): whether trams have right of way at junctions without signals
+        /// (others give way to them). Read every tick; left out of <see cref="Equals(TrafficPriorityRules)"/>.
+        /// </summary>
+        public readonly bool TramPriority;
+
         public TrafficPriorityRules(PriorityRule junction = PriorityRule.YieldToRight, bool roundaboutEntriesGiveWay = true,
-            bool pedestriansFirstAtCrossings = true, TurnOnRedRule turnOnRed = TurnOnRedRule.Never, bool emergencyPreemption = true)
+            bool pedestriansFirstAtCrossings = true, TurnOnRedRule turnOnRed = TurnOnRedRule.Never, bool emergencyPreemption = true,
+            bool transitSignalPriority = true, bool tramPriority = true)
         {
             Junction = junction;
             RoundaboutEntriesGiveWay = roundaboutEntriesGiveWay;
             PedestriansFirstAtCrossings = pedestriansFirstAtCrossings;
             TurnOnRed = turnOnRed;
             EmergencyPreemption = emergencyPreemption;
+            TransitSignalPriority = transitSignalPriority;
+            TramPriority = tramPriority;
         }
 
         public bool Equals(TrafficPriorityRules other) =>

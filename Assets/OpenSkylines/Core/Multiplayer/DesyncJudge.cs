@@ -31,8 +31,10 @@ namespace OpenSkylines.Core.Multiplayer
         public static readonly HashSet<string> LocalOnly = new HashSet<string>(StringComparer.Ordinal)
         {
             "core.notifications",
+            "advisors.board",
             "camera.bookmarks",
             "camera.cinematic",
+            "statistics.networks", // traffic and utility history: each machine's traffic totals restart when it loads (issue #590)
         };
 
         /// <summary>The hash round of a hash turn (the session's hash turns are those where (turn + 1) is a multiple of the interval).</summary>

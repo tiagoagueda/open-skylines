@@ -41,7 +41,7 @@ namespace OpenSkylines.Scripting
         public static List<PolicyDefinition> FromSource(string packageId, string source, string chunkName)
         {
             using var sandbox = new LuaSandbox(packageId);
-            LuaValue[] returned = sandbox.Run(source, chunkName);
+            LuaValue[] returned = sandbox.RunWithoutCommands(source, chunkName); // no commands while content is read (#509)
             if (returned.Length == 0 || !returned[0].TryRead(out LuaTable table))
             {
                 throw new ScriptException($"{packageId}: {chunkName} must return a table");

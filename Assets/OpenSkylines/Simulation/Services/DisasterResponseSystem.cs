@@ -173,6 +173,8 @@ namespace OpenSkylines.Simulation.Services
         /// </summary>
         int FindHurt(Disaster d, SceneResponse s, HealthCare care, in SimClock clock)
         {
+            // A kind that takes its casualties from the households itself (issue #580) has made its hurt emergencies already.
+            if (d.Kind != null && d.Kind.CountsOwnCasualties) return 0;
             EntityManager em = EntityManager;
             int today = (int)clock.DayNumber;
             int found = 0;

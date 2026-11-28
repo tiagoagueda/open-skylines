@@ -66,7 +66,7 @@ namespace OpenSkylines.Scripting
                 }
 
                 NotificationFeed.Post(calendarMs, NotificationArea.General, Importance.Notable,
-                    Translations.T("Unlocked by {0}", Translations.T(a.Name)),
+                    new Core.Politics.LocalText("Unlocked by {0}", new Core.Politics.LocalText(a.Name)), // with its message id (#513)
                     string.Join(", ", System.Linq.Enumerable.Select(a.Unlocks, UnlockName)), source: "achievements");
             }
         }
@@ -180,7 +180,7 @@ namespace OpenSkylines.Scripting
             foreach (Achievement a in unlocked)
             {
                 NotificationFeed.Post(clock.CalendarMs, NotificationArea.General, Importance.Notable,
-                    Translations.T("Achievement unlocked: {0}", Translations.T(a.Name)),
+                    new Core.Politics.LocalText("Achievement unlocked: {0}", new Core.Politics.LocalText(a.Name)), // with its message id (#513)
                     string.IsNullOrEmpty(a.Description) ? null : Translations.T(a.Description), source: "achievements");
             }
         }

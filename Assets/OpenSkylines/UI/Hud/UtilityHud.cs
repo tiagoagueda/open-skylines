@@ -224,6 +224,17 @@ namespace OpenSkylines.UI
         public static string CostsSummary()
         {
             UtilityMonthlyCosts c = UtilityCostSystem.Last;
+            int regionalBp = UtilityRules.Current.RegionalCostShareBp;
+            // The city's share of regional bodies' networks (issue #578), when the ruleset gives it one.
+            string regional = regionalBp > 0
+                ? "\n" + Translations.T("Of that, {0} is the city's {1} share of the regional networks' upkeep and running.",
+                    Core.Economy.MunicipalBudget.Money(c.RegionalCents), Core.Setup.DisplayUnits.Permille(regionalBp / 10))
+                : string.Empty;
+            return CostsLines(c) + regional;
+        }
+
+        static string CostsLines(UtilityMonthlyCosts c)
+        {
             return Translations.T("Utilities a month: {0} upkeep, {1} staff, {2} energy, {3} fuel, {4} bought in; {5} in all. The city pays for {6} lines and works; {7} are another level's or a concessionaire's.",
                 Core.Economy.MunicipalBudget.Money(c.UpkeepCents), Core.Economy.MunicipalBudget.Money(c.StaffCents), Core.Economy.MunicipalBudget.Money(c.EnergyCents),
                 Core.Economy.MunicipalBudget.Money(c.FuelCents), Core.Economy.MunicipalBudget.Money(c.BoughtCents), Core.Economy.MunicipalBudget.Money(c.TotalCents), c.Paid, c.NotPaid) +

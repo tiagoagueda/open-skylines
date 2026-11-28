@@ -64,9 +64,21 @@ same reason.
 Determinism: readings come from simulation state only and checks use no
 clock or randomness, so every machine gives the same advice on the same
 day. The output goes only to the timeline, which nothing in the simulation
-reads, so mutes (a per-player setting) cannot change the simulation. The
-board's memory is not saved: after a load or a new game
-(`NotificationFeed.Cleared`) standing advice is given once more.
+reads, so mutes (a per-player setting) cannot change the simulation. A new
+game (`NotificationFeed.Cleared`) starts the board afresh. Its memory is
+saved with the game (#447, section `advisors.board`, read after the
+timeline): what each check last posted and when, the day and month the
+board last ran, and the daily run's traffic and department baselines, so a
+loaded game posts nothing it already said until it gets worse or its
+cool-down passes. The memory is one machine's own (co-op routes advice by
+role), so the multiplayer hash leaves it out (`DesyncHashPlan.LocalOnly`);
+each player's is their own. The save records whose memory it is (the
+player who saved it); on the first run after a load a board whose memory
+is another player's, a joiner's of the coordinator's snapshot, starts
+afresh, from what this player has heard: nothing, so they hear the
+standing advice once (`AdvisorSystem.CheckMemoryOwner`; checked then
+because a joiner learns its player number only after the snapshot is
+read). A save from before it starts the advisors afresh.
 
 ## Muting
 
@@ -123,7 +135,8 @@ transport departments to the transport advisor, utilities to utilities,
 services and administration to services. They stay quiet in the month a
 department first goes over its share, which the budget's own alert covers;
 `AdvisorSystem` remembers which departments were over at the month before's
-close (not saved: after a load the first month is quiet).
+close (saved with the board's memory; a save from before it is quiet for
+its first month).
 
 Not covered yet, for later: services beyond their budget (health,
 education, safety have no buildings to advise on yet), tariff levels (they

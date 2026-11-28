@@ -31,7 +31,7 @@ loading_min = 0.0
 max_units = 4
 gauge_mm = 1000
 power_systems = ["1.5kV DC"]
-line_kind = "commuter"
+line_kind = "rack"
 train_cars = 2
 
 [vehicle_performance]

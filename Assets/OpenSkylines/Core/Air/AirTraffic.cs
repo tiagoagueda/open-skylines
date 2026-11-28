@@ -890,6 +890,13 @@ namespace OpenSkylines.Core.Air
         /// <summary>Take-offs and landings so far.</summary>
         public long TakeOffs, Landings;
 
+        /// <summary>
+        /// Called as each plane touches down, or null: the airport's charges
+        /// are booked then (issue #570, <see cref="AirportCharges"/>). Not saved:
+        /// whoever sets it does so before each step.
+        /// </summary>
+        public Action<Aircraft> Landed;
+
         /// <summary>Every plane, by id.</summary>
         public IReadOnlyList<Aircraft> Aircraft => m_Aircraft;
 
@@ -1228,6 +1235,7 @@ namespace OpenSkylines.Core.Air
                     {
                         Heard(a, false);
                         Landings++;
+                        Landed?.Invoke(a);
                         Enter(a, FlightPhase.Landing, true);
                     }
 

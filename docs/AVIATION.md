@@ -119,18 +119,58 @@ link onto the runway's centre line at an end.
   airports as `AerodromeClass.Regional`, international ones as
   `International`) and lifted when it closes.
 
+### Money, staff and construction (issue #570)
+
+- **Construction.** An airport opens `construction_days` after it is
+  ordered (540 by default; `Airport.OpensDay`, a calendar day number). Until
+  then it has no flights, no air routes, no staff and no upkeep, though its
+  height limits already apply. `AirportBook.Advance(day)` (the airport and
+  flight systems call it each tick) changes `Revision` when one opens. The
+  scenario editor's airports, and every airport of an older save, are open
+  at once.
+- **Drawn as a site** (`AirportView`, `Core/Air/AirportWorks.cs`): until it
+  opens, a fence 40 m outside the layout, square to the runway; for the
+  first 40 % of the works a strip of bare earth along the runway with
+  excavators, mixer lorries and site cabins; then the paved runway,
+  taxiways and stands, with a mobile crane, cabins and materials where each
+  building rises (core.europe-construction's kit). It follows the opening
+  day and the calendar; nothing is saved.
+- **Staff.** An open airport's `jobs` are posts on the labour market, split
+  by `Airports.StaffSkillsMilli` (30 % basic, 45 % skilled, 20 %
+  professional, 5 % expert), at its terminal, with post ids
+  `AirportCharges.PostIdBase` (2^27) plus its number. The services system
+  hands them to the economy with the service buildings' posts
+  (`ServiceMonthSystem.PostStaff`).
+- **Costs.** The recurring cost `transport.airports` is each open airport's
+  upkeep (`upkeep_bp_per_year` of its price) plus its staff's wages
+  (`AirportCharges.MonthlyCents`), paid from the transport budget.
+- **Income.** Each landing at one of the city's airports
+  (`AirTraffic.Landed`, `AirportCharges.Book`) pays the landing fee
+  (`landing_fee_cents_per_seat`, 2.50 € a seat) and the passenger charge for
+  those leaving on it after its turnaround (`passenger_charge_cents`,
+  12 € each, at the 80 % load factor): the budget lines
+  `tariff:airport_landing` and `tariff:airport_passengers`. A plane's seats
+  are those of the airliner nearest its length (`Airports.AircraftOfLength`).
+
 ### Saved
 
-`transport.airports` (`AirportSaveSection`, version 1, Order 164): the next
+`transport.airports` (`AirportSaveSection`, version 2, Order 164): the next
 number, then each airport's number, type, runway (middle, heading, length,
-width, the heights of both ends), side, price and opening tick
-(`AirportBook.Write`). A save without it has no airports.
+width, the heights of both ends), side, price, the tick it was ordered and
+(version 2) the day it opens (`AirportBook.Write`). Version 1 has no opening
+day: those airports are open. A save without it has no airports.
 
 ### Not yet
 
-No click tool (the console builds them: `airport regional 120 1800 left`); no
-construction time (it opens at once); jobs, landing fees and passenger
-charges are not in the economy; the ground is not levelled under the runway
+Click tools (issue #569): "Regional airport" and "International airport"
+with the public transport tools (`PathToolsHud`, `PathTool`): click the
+runway's two ends, which give its length and heading; the runway, stands and
+price show before the second click (`AirportEditor.Check`), the terminal goes
+on the side the submenu's row says (right by default, left when lit) and it
+builds with `PlaceAirportCommand`, as the console does; "Close an airport"
+closes the one clicked (`RemoveAirportCommand`);
+an airport under construction is drawn finished (the view has no building
+site yet); the ground is not levelled under the runway
 (it must already be nearly flat, and the pieces are drawn on the straight
 grade); roads and buildings placed later are not kept off the airport's
 ground; one runway each (no crosswind or parallel runways); no state or

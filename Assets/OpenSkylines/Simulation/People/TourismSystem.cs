@@ -142,23 +142,64 @@ namespace OpenSkylines.Simulation.People
                 list.Add(new Attraction { Source = AttractionSource.Service, Id = b.Id, Position = Point(b.Position), Spec = spec });
             }
 
+            List<float2> works = null;
             foreach (PlacedAsset p in PlacedAssets.All(em))
             {
                 AttractionSpec spec = LandmarkSpec(catalog, p.AssetKey);
-                if (spec != null) list.Add(new Attraction { Source = AttractionSource.Landmark, Id = p.Id, Position = Point(p.Position), Spec = spec });
+                if (spec == null) continue;
+
+                // Role interactions (#418): a structure closed for works (its roads under works across it) closes its visits too.
+                AssetDefinition def = catalog?.Find(p.AssetKey)?.Definition;
+                if (def?.Structure != null && def.Structure.IsSet)
+                {
+                    works ??= ClosedWorks(em);
+                    if (UnderWorks(works, p, def)) continue;
+                }
+
+                list.Add(new Attraction { Source = AttractionSource.Landmark, Id = p.Id, Position = Point(p.Position), Spec = spec });
             }
 
             // Balloon fields and airship masts, by number (issue #222): their flights take the tourists who choose them.
             Transport.AirTourEditor.AddAttractions(em, list);
+            // Ski lifts with their runs, and rack railways' mountain lines (#426, #427).
+            Transport.SkiRunEditor.AddAttractions(em, list);
             return list;
         }
 
-        /// <summary>A landmark asset as an attraction, from its size (null for any other asset).</summary>
-        static AttractionSpec LandmarkSpec(AssetCatalog catalog, uint assetKey)
+        /// <summary>
+        /// An asset as an attraction (#418, <see cref="AssetAttraction.Of"/>):
+        /// its declared [attraction], none when it opts out, else a landmark
+        /// from its size; null for any other asset.
+        /// </summary>
+        static AttractionSpec LandmarkSpec(AssetCatalog catalog, uint assetKey) =>
+            AssetAttraction.Of(catalog?.Find(assetKey)?.Definition);
+
+        /// <summary>The middle of every road segment closed whole for works (phased works leave it open), sorted for a stable answer.</summary>
+        static List<float2> ClosedWorks(EntityManager em)
         {
-            AssetDefinition a = catalog?.Find(assetKey)?.Definition;
-            if (a == null || a.Type != BuildingType.Landmark) return null;
-            return AttractionSpec.ForLandmark(a.HeightMetres, a.WidthMetres, a.DepthMetres, !string.IsNullOrEmpty(a.RealName));
+            var list = new List<float2>();
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<Core.Roads.RoadSegment>(), ComponentType.ReadOnly<Roads.RoadWorks>());
+            using Unity.Collections.NativeArray<Core.Roads.RoadSegment> segments = q.ToComponentDataArray<Core.Roads.RoadSegment>(Unity.Collections.Allocator.Temp);
+            using Unity.Collections.NativeArray<Roads.RoadWorks> works = q.ToComponentDataArray<Roads.RoadWorks>(Unity.Collections.Allocator.Temp);
+            for (int i = 0; i < segments.Length; i++)
+            {
+                if (works[i].Phased) continue;
+                float3 mid = segments[i].Curve.Position(0.5f);
+                list.Add(new float2(mid.x, mid.z));
+            }
+
+            list.Sort((a, b) => a.x != b.x ? a.x.CompareTo(b.x) : a.y.CompareTo(b.y));
+            return list;
+        }
+
+        static bool UnderWorks(List<float2> works, in PlacedAsset p, AssetDefinition def)
+        {
+            foreach (float2 w in works)
+            {
+                if (AssetAttraction.OnFootprint(p.Position.x, p.Position.y, def.WidthMetres, def.DepthMetres, p.Yaw, w.x, w.y)) return true;
+            }
+
+            return false;
         }
 
         static MapPoint Point(float2 p) => new MapPoint((int)math.round(p.x), (int)math.round(p.y));
@@ -192,12 +233,19 @@ namespace OpenSkylines.Simulation.People
                 for (int i = 0; i < plan.Cruise.Calls.Count; i++) CruiseCalls.Parties(day, clock.WorldSeed, i, plan.Cruise.Calls[i], parties);
             }
 
-            Tourism.PlanDays(day, clock.WorldSeed, sampleEvery, parties, parties.Count == 0 ? null : Attractions(em), venues, events, weatherPercent, plan);
+            // A day of storms closes what closes in storms (#418: an observation deck), not the asset's other roles.
+            List<Attraction> attractions = parties.Count == 0 ? null : Attractions(em);
+            bool storm = Core.Sky.WeatherOutlook.TryForDay(em, day, clock.WorldSeed, out Core.Sky.WeatherState today) && today.DayStorm;
+            if (storm && attractions != null) attractions.RemoveAll(a => a.Spec != null && a.Spec.ClosesInStorms);
+            Tourism.PlanDays(day, clock.WorldSeed, sampleEvery, parties, attractions, venues, events, weatherPercent, plan);
 
             if (log.LastDay < day)
             {
-                economy?.Budget.Receive(TicketLine, plan.TicketCents);
+                // Owner and revenue per role (#418): only the city's own attractions' tickets come in on its budget.
+                economy?.Budget.Receive(TicketLine, attractions == null ? plan.TicketCents : AssetAttraction.CityTicketCents(plan.TicketsByAttraction, attractions));
                 economy?.Budget.Receive(CruiseFeeLine, plan.Cruise.FeeCents);
+                // Skiers ride the lifts they came for (#426): the lifts' riders this month.
+                Transport.SkiRunEditor.CountLiftRiders(em, plan.VisitorsByAttraction, attractions);
                 log.Add(day, plan);
             }
 

@@ -339,5 +339,91 @@ namespace OpenSkylines.Tests
             Assert.That(loaded.Stats.StopCalls, Is.EqualTo(buses.Stats.StopCalls));
             Assert.That(WorldSaver.StateHash(b.Em), Is.EqualTo(WorldSaver.StateHash(a.Em)), "the loaded game went on exactly like the original");
         }
+
+        /// <summary>One bus line between two stops on a street, run until a bus is on its way with riders and people wait.</summary>
+        static void LineWithRiders(TrafficTestWorld a)
+        {
+            a.Apply(new BuildRoadCommand(Bezier3.Line(new float3(-300, 0, 0), new float3(300, 0, 0)),
+                Lanes.RoadPresets.Get(Lanes.RoadPresets.LocalStreetParking)));
+            Entity depot = Place(a, "bus.depot", new float3(150, 0, 60), math.PI);
+            float3 stopA = At(a, Place(a, "bus.stop", new float3(-150, 0, 15)));
+            float3 stopB = At(a, Place(a, "bus.stop", new float3(150, 0, -15)));
+            var add = new AddBusLineCommand(At(a, depot), new[] { stopA, stopB }, 2);
+            a.Apply(add);
+            Assert.That(add.Number, Is.EqualTo(1), add.Reason);
+            a.Step();
+            BusService buses = a.Transport.Buses;
+            bool ready = false;
+            for (int i = 0; i < 30 * 60 * SimConstants.TicksPerSecond && !ready; i++)
+            {
+                if (i % (60 * SimConstants.TicksPerSecond) == 0) AddRiders(buses, a.Tick, i);
+                a.Step();
+                ready = buses.Lines[0].OnBoard > 0 && buses.Queues.WaitingFor(1) > 0;
+            }
+
+            Assert.That(ready, Is.True, "riders aboard and people waiting");
+        }
+
+        static int Aboard(BusService buses)
+        {
+            int n = 0;
+            foreach (BusService.Line l in buses.Lines) n += l.OnBoard;
+            return n;
+        }
+
+        /// <summary>
+        /// A save loaded into the game being played (a load from the menu, a multiplayer resync)
+        /// ends as the same save loaded in a fresh process: the riders of the game before it are
+        /// gone, not kept with the saved ones queued behind them (#534). A save without
+        /// <c>transport.runs</c> opens with nobody waiting or aboard either way.
+        /// </summary>
+        [Test]
+        public void ALoadIntoTheRunningGameKeepsOnlyTheSavedRiders()
+        {
+            using var a = new TrafficTestWorld("Original");
+            LineWithRiders(a);
+            BusService buses = a.Transport.Buses;
+            List<SaveChunk> chunks = a.Save();
+            using TrafficTestWorld fresh = TrafficTestWorld.Load(chunks, "Fresh");
+            BusService loaded = fresh.Transport.Buses;
+            int waiting = loaded.Queues.WaitingFor(1);
+            Assert.That(waiting, Is.GreaterThan(0));
+
+            // The original plays on: more people come to the stops.
+            for (int i = 0; i < 3 * 60 * SimConstants.TicksPerSecond; i++)
+            {
+                if (i % (60 * SimConstants.TicksPerSecond) == 0) AddRiders(buses, a.Tick, 10000 + i);
+                a.Step();
+            }
+
+            Assert.That(buses.Queues.WaitingFor(1) + Aboard(buses), Is.GreaterThan(0));
+
+            // The save loaded into it: what was waiting and aboard is the save's, as in the fresh world.
+            var warnings = new List<string>();
+            WorldSaver.Restore(a.Em, chunks, SaveRegistry.Sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            Assert.That(buses.Queues.WaitingFor(1), Is.EqualTo(waiting), "the saved riders only, nobody of the game before the load");
+            Assert.That(Aboard(buses), Is.EqualTo(Aboard(loaded)));
+            Assert.That(buses.TakeFinished().Count, Is.EqualTo(loaded.TakeFinished().Count), "nobody of the game before the load is reported home");
+            Assert.That(WorldSaver.StateHash(a.Em), Is.EqualTo(WorldSaver.StateHash(fresh.Em)));
+
+            for (int i = 0; i < 5 * 60 * SimConstants.TicksPerSecond; i++)
+            {
+                a.Step();
+                fresh.Step();
+            }
+
+            Assert.That(buses.Stats.RidersArrived, Is.EqualTo(loaded.Stats.RidersArrived));
+            Assert.That(buses.Queues.WaitingFor(1), Is.EqualTo(loaded.Queues.WaitingFor(1)));
+            Assert.That(WorldSaver.StateHash(a.Em), Is.EqualTo(WorldSaver.StateHash(fresh.Em)), "both went on alike");
+
+            // A save without the section: nobody waiting or aboard after it.
+            AddRiders(buses, a.Tick, 20000);
+            var without = chunks.FindAll(c => c.Id != "transport.runs");
+            WorldSaver.Restore(a.Em, without, SaveRegistry.Sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            Assert.That(buses.Queues.WaitingFor(1), Is.Zero);
+            Assert.That(Aboard(buses), Is.Zero);
+        }
     }
 }

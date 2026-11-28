@@ -184,6 +184,66 @@ namespace OpenSkylines.Tests
             AssertSameAsPlain(network, layered, plain, pairs);
         }
 
+        /// <summary>
+        /// #446: a pathfinder that has run a long time (its cells worked out under earlier snow,
+        /// wear, congestion and water) finds the very routes a fresh one does, as a joiner's
+        /// does after loading the game. Snow and wear slow vehicles but are not in route costs
+        /// (only speed limits, water, congestion and junction control are, and those mark the
+        /// cells they touch stale), so the layer needs nothing from them.
+        /// </summary>
+        [Test]
+        public void ALongRunningLayerFindsTheRoutesAFreshOneFinds()
+        {
+            TrafficNetwork network = Town();
+            var congestion = new LaneCongestion(network.Lanes.Count);
+            Pathfinder host = Layered(network);
+            host.Congestion = congestion;
+            List<(int, int)> pairs = Pairs(network, 60, 446);
+            var random = new Benchmark.Seeded(446);
+            for (int round = 0; round < 3; round++)
+            {
+                foreach ((int a, int b) in pairs)
+                {
+                    Find(host, network, a, b);
+                }
+
+                // Winter and wear move on, and so do the jams and the water.
+                for (int i = 0; i < 300; i++)
+                {
+                    network.SetSnowLoss(random.Range(network.Lanes.Count), random.Range(600));
+                    network.SetWearLoss(random.Range(network.Lanes.Count), random.Range(400));
+                    congestion.SetShare(random.Range(network.Lanes.Count), Pathfinder.CongestionSteps[random.Range(Pathfinder.CongestionSteps.Count)]);
+                }
+
+                network.SetWater(random.Range(network.Lanes.Count), round == 1 ? 400 : 0);
+            }
+
+            Pathfinder joiner = Layered(network);
+            joiner.Congestion = congestion;
+            int crossed = 0;
+            foreach ((int a, int b) in pairs)
+            {
+                Route expected = Find(joiner, network, a, b);
+                bool layered = joiner.LastUsedHierarchy;
+                Route found = Find(host, network, a, b);
+                Assert.That(found != null, Is.EqualTo(expected != null), $"{a} to {b}");
+                if (expected == null)
+                {
+                    continue;
+                }
+
+                crossed += layered ? 1 : 0;
+                Assert.That(found.Seconds, Is.EqualTo(expected.Seconds), $"{a} to {b} costs the same on both");
+                Assert.That(found.Steps.Count, Is.EqualTo(expected.Steps.Count), $"{a} to {b}");
+                for (int i = 0; i < expected.Steps.Count; i++)
+                {
+                    Assert.That(found.Steps[i].Traversable, Is.EqualTo(expected.Steps[i].Traversable), $"{a} to {b}, step {i}");
+                }
+            }
+
+            Assert.That(crossed, Is.GreaterThan(pairs.Count / 2), "most trips crossed cells in one step");
+        }
+
         [Test]
         public void ShortTripsAndFilteredTripsKeepThePlainSearch()
         {

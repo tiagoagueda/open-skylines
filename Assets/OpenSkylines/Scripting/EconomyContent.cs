@@ -68,7 +68,8 @@ namespace OpenSkylines.Scripting
         {
             using var sandbox = new LuaSandbox(packageId);
             sandbox.Enter(clock);
-            LuaValue[] returned = sandbox.Run(source, chunkName);
+            // Content is read at every start and load: it may not act on the world (#509).
+            LuaValue[] returned = sandbox.RunWithoutCommands(source, chunkName);
             if (returned.Length == 0) throw new ScriptException($"{packageId}: {chunkName} must return a list of profiles");
             return GoodsContentReader.ReadFiscal(ToTree(returned[0], 0), $"{packageId}: {chunkName}");
         }
@@ -102,7 +103,7 @@ namespace OpenSkylines.Scripting
         {
             using var sandbox = new LuaSandbox(packageId);
             sandbox.Enter(clock);
-            LuaValue[] returned = sandbox.Run(source, chunkName);
+            LuaValue[] returned = sandbox.RunWithoutCommands(source, chunkName); // no commands while content is read (#509)
             if (returned.Length == 0 || !(ToTree(returned[0], 0) is IDictionary<string, object> root))
             {
                 throw new ScriptException($"{packageId}: {chunkName} must return a table");

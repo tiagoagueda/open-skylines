@@ -56,7 +56,19 @@ namespace OpenSkylines.Simulation.Roads
             /// least radius for its design speed where that is a hard limit (<see cref="Radius"/> against <see cref="LeastRadius"/>).
             /// </summary>
             TooTightCurve,
+
+            /// <summary>
+            /// A viaduct, an embankment or a bridge's towers would rise above an airport cone or a
+            /// protected view (issue #573; <see cref="HeightLimitShort"/> by how much, <see cref="HeightLimitSource"/> whose).
+            /// </summary>
+            HeightLimit,
         }
+
+        /// <summary>For <see cref="Problem.HeightLimit"/>: metres the road's structure reaches over the limit.</summary>
+        public float HeightLimitShort;
+
+        /// <summary>For <see cref="Problem.HeightLimit"/>: whose limit it is.</summary>
+        public Core.Terrain.Layers.HeightLimitSource HeightLimitSource;
 
         /// <summary>The tightest radius drawn, and the least the railway's kind or the road's class allows, metres.</summary>
         public float Radius;

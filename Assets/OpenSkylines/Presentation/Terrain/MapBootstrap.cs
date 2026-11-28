@@ -55,6 +55,7 @@ namespace OpenSkylines.Presentation.Terrain
                 // Grid spacing in metres, 8 by default; other spacings get their own folder ("Lisbon 4 m"), as from the menu.
                 float cell = p.Length > 5 ? float.Parse(p[5], CultureInfo.InvariantCulture) : OpenSkylines.Core.Terrain.Import.GridSpacing.Default;
                 string output = System.IO.Path.Combine(MapStorage.DefaultMapsFolder, OpenSkylines.Core.Terrain.Import.GridSpacing.FolderName(name, cell));
+                // map.json is written last (the builder stages the map, issue #530), so its presence means a whole map.
                 if (!System.IO.File.Exists(System.IO.Path.Combine(output, MapStorage.MapFileName)))
                 {
                     var builder = new OpenSkylines.Core.Terrain.Import.RealMapBuilder(

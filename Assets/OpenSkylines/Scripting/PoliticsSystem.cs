@@ -150,7 +150,8 @@ namespace OpenSkylines.Scripting
 
             NotificationArea area = n.Kind == NewsKind.Citizens ? NotificationArea.Citizens : NotificationArea.Politics;
             Importance importance = n.Importance >= 3 ? Importance.Critical : n.Importance == 2 ? Importance.Warning : n.Importance == 1 ? Importance.Notable : Importance.Info;
-            NotificationFeed.Post(m_LastCalendarMs, area, importance, n.Text(), source: "politics");
+            // As LocalText: shown translated, and kept with its English headline and values (#513).
+            NotificationFeed.Post(m_LastCalendarMs, area, importance, new LocalText(n.Headline, n.Args), source: "politics");
         }
 
         /// <summary>
@@ -161,6 +162,11 @@ namespace OpenSkylines.Scripting
         /// </summary>
         void OnLobbyGranted(LobbyRequest r)
         {
+            if (r.Payload is IStateWork work)
+            {
+                work.RequestId = r.Id;   // to settle what it really costs once built (issue #579)
+            }
+
             if (r.Payload is ISimCommand command)
             {
                 CommandQueue.EnqueueFromRules(command);

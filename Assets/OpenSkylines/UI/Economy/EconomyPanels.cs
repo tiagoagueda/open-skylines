@@ -62,7 +62,7 @@ namespace OpenSkylines.UI.Economy
             Register();
             HudRegistry.Changed += RegisterIfCleared;
             Translations.Changed += Rebuild;
-            m_Refresh = m_Root.schedule.Execute(Rebuild).Every(1000);
+            m_Refresh = m_Root.schedule.Execute(Refresh).Every(1000);
         }
 
         void OnDestroy()
@@ -98,40 +98,69 @@ namespace OpenSkylines.UI.Economy
             Rebuild();
         }
 
-        void Rebuild()
+        // A page shown afresh or another language: built anew.
+        void Rebuild() => Build(force: true);
+
+        // Every second: the figures change, the rows mostly do not (issue #559).
+        void Refresh() => Build(force: false);
+
+        /// <summary>
+        /// Builds the page, detached, then either updates the rows on screen in
+        /// place from it (<see cref="UiPatch"/>: no relayout, no flicker, the
+        /// reader's place kept) or, when rows came or went, swaps it in.
+        /// </summary>
+        void Build(bool force)
         {
             if (m_Panel == null || m_Page == Page.None) return;
-            // Rebuilt every second with fresh figures; keep the reader's place.
+            var fresh = new VisualElement();
+            ScrollView scroll;
+            // A neighbour's player sees their own municipality's budget (issue #442); the governed municipality's for everyone else.
+            using (Core.Politics.GovernanceSession.EnterMunicipality(Core.Politics.GovernanceSession.LocalMunicipality))
+            {
+                scroll = BuildPage(fresh);
+            }
+            if (!force && UiPatch.PatchChildren(m_Panel, fresh))
+            {
+                return;
+            }
+
+            // Rows came or went: keep the reader's place.
             Vector2 offset = m_Scroll?.scrollOffset ?? Vector2.zero;
             m_Panel.Clear();
+            while (fresh.childCount > 0) m_Panel.Add(fresh[0]);
+            m_Scroll = scroll;
+            scroll.schedule.Execute(() => scroll.scrollOffset = offset);
+        }
+
+        ScrollView BuildPage(VisualElement page)
+        {
             EconomyWorld world = EconomySession.Current;
 
             var header = Ui.Box("os-row", "os-econ-header");
             header.Add(new Icon(m_Page == Page.Budget ? IconKind.Finance : IconKind.Economy));
             header.Add(Ui.Box("os-grow"));
             header.Add(Ui.IconButton(IconKind.Close, "Close", () => Show(Page.None)));
-            m_Panel.Add(header);
+            page.Add(header);
 
             // Co-op roles (issue #375): another role's panel says whose it is.
-            string roleNote = Core.Politics.CoopRoles.PanelNote(Core.Politics.GovernanceSession.Current, Core.Politics.GovernanceSession.LocalPlayer,
+            string roleNote = Core.Politics.CoopRoles.PanelNote(Core.Politics.GovernanceSession.Local, Core.Politics.GovernanceSession.LocalPlayer,
                 m_Page == Page.Budget ? "economy.budget" : "economy.economy");
-            if (roleNote != null) m_Panel.Add(Ui.Raw(roleNote, "os-dim", "os-wrap"));
+            if (roleNote != null) page.Add(Ui.Raw(roleNote, "os-dim", "os-wrap"));
 
             var scroll = new ScrollView(ScrollViewMode.Vertical);
             scroll.AddToClassList("os-grow");
             m_Body = scroll.contentContainer;
-            m_Panel.Add(scroll);
-            m_Scroll = scroll;
-            scroll.schedule.Execute(() => scroll.scrollOffset = offset);
+            page.Add(scroll);
 
             if (world == null)
             {
                 m_Body.Add(Ui.Text("The economy starts with the first tick of a game.", "os-dim"));
-                return;
+                return scroll;
             }
 
             if (m_Page == Page.Budget) BuildBudget(world);
             else BuildEconomy(world);
+            return scroll;
         }
 
         // ---------- Pieces ----------
@@ -140,7 +169,8 @@ namespace OpenSkylines.UI.Economy
 
         static string Money(long cents) => DisplayUnits.Money(cents / 100.0);
 
-        static string Percent(int bp) => (bp / 100.0).ToString(bp % 100 == 0 ? "0" : bp % 10 == 0 ? "0.0" : "0.00", Inv) + " %";
+        // In the player's language (issue #549): DisplayUnits formats with the game's culture.
+        static string Percent(int bp) => Translations.T("{0} %", DisplayUnits.Number(bp / 100.0, bp % 100 == 0 ? "0" : bp % 10 == 0 ? "0.0" : "0.00"));
 
         static VisualElement Stat(IconKind icon, string value, [Localised] string tooltip, string valueClass = null)
         {
@@ -238,6 +268,7 @@ namespace OpenSkylines.UI.Economy
                 case "flood": return id == "roads" ? Translations.T("Flood repairs: streets") : Translations.T("Flood repairs: public buildings");
                 case "events": return Translations.T("Sports events: tickets and running costs");
                 case "attractions": return Translations.T("Attractions: tickets bought by hotel guests");
+                case "assets": return id == "rents" ? Translations.T("Rents of the shops and restaurants in the city's landmarks") : line;
                 case "trade": return Translations.T("Electricity and water sold to neighbours");
                 case "fines": return id == "river_flow" ? Translations.T("Fines: the river below a dam kept under its minimum flow") : line;
                 case "backlog": return Translations.T("Maintenance put off, now done: {0}", Translations.T(Departments.All.FirstOrDefault(d => d.Id == id)?.Name ?? id));
@@ -381,11 +412,13 @@ namespace OpenSkylines.UI.Economy
             foreach (Loan l in b.Loans)
             {
                 Loan loan = l;
-                m_Body.Add(Line(new Icon(IconKind.Loan),
+                VisualElement loanRow = Line(new Icon(IconKind.Loan),
                     Translations.T("Loan {0}: {1} a month", l.Id, Money(l.MonthlyPaymentCents)) + "\n"
                         + Translations.N(l.MonthsLeft, "{0} month left", "{0} months left"),
                     Cell(Money(l.OutstandingCents), "os-econ-strong"), Cell(Percent(l.RateBp), "os-dim"),
-                    Small(IconKind.Close, "Repay in full", () => CommandQueue.Enqueue(new RepayLoanCommand(loan.Id)))));
+                    Small(IconKind.Close, "Repay in full", () => CommandQueue.Enqueue(new RepayLoanCommand(loan.Id))));
+                loanRow.name = "loan-" + l.Id; // another loan in the same place is another row
+                m_Body.Add(loanRow);
             }
 
             var offers = Ui.Box("os-row", "os-wrap");
@@ -393,11 +426,13 @@ namespace OpenSkylines.UI.Economy
             {
                 long a = amount;
                 int rate = b.OfferedRateBp(b.DebtCents + a);
-                Button take = Ui.Button(string.Empty, () => CommandQueue.Enqueue(new TakeLoanCommand(a, 20)), "os-econ-offer");
+                // A ruleset may let loans run for fewer than 20 years (bank.max_years, issue #549).
+                int years = Math.Max(1, Math.Min(20, b.Rules.Debt.MaxYears));
+                Button take = Ui.Button(string.Empty, () => CommandQueue.Enqueue(new TakeLoanCommand(a, years)), "os-econ-offer");
                 take.Add(new Icon(IconKind.Plus));
                 take.Add(Ui.Raw(Money(a)));
                 take.SetEnabled(b.DebtCents + a <= b.DebtLimitCents && !b.UnderOversight);
-                take.tooltip = Translations.T("Borrow {0} over 20 years at {1} a year", Money(a), Percent(rate));
+                take.tooltip = Translations.N(years, "Borrow {1} over {0} year at {2} a year", "Borrow {1} over {0} years at {2} a year", Money(a), Percent(rate));
                 offers.Add(take);
             }
 

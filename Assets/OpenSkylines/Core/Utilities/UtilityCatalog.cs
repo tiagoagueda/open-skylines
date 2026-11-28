@@ -467,6 +467,11 @@ namespace OpenSkylines.Core.Utilities
                     Role = FacilityRole.Transformer, Rating = 600, LowRating = 150, Capacity = 40_000_000, Size = 50, CostCents = 400_000_000 },
                 new FacilityType { Id = "power.transformer", Name = Translations.Mark("Transformer kiosk, 15 kV/400 V, 630 kVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerLowVoltage,
                     Role = FacilityRole.Transformer, Rating = 150, LowRating = 4, Capacity = 630_000, Size = 4, CostCents = 3_500_000 },
+                // Smaller works drawn as the starter pack's models (#436): a single-transformer substation and a kiosk.
+                new FacilityType { Id = "power.substation_compact", Name = Translations.Mark("Substation, 60/15 kV, 1 × 20 MVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerHighVoltage,
+                    Role = FacilityRole.Transformer, Rating = 600, LowRating = 150, Capacity = 20_000_000, Size = 40, CostCents = 250_000_000, Model = "core.europe-starter/substation" },
+                new FacilityType { Id = "power.transformer_compact", Name = Translations.Mark("Compact substation, 15 kV/400 V, 250 kVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerLowVoltage,
+                    Role = FacilityRole.Transformer, Rating = 150, LowRating = 4, Capacity = 250_000, Size = 3, CostCents = 2_000_000, Model = "core.europe-starter/compact-substation" },
                 new FacilityType { Id = "power.solar", Name = Translations.Mark("Solar farm, 5 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
                     Role = FacilityRole.Producer, Rating = 150, Capacity = 5_000_000, Output = OutputProfile.Solar, Size = 320, CostCents = 400_000_000 },
                 // Drawn solar plants (issue #42): the player draws the site, the game lays out the panels (SolarFarm).
@@ -550,6 +555,9 @@ namespace OpenSkylines.Core.Utilities
                     Role = FacilityRole.Reservoir, Capacity = 100_000, HeadAboveGroundMm = 30_000, StorageLitres = 1_000_000, Size = 16, CostCents = 150_000_000 },
                 new FacilityType { Id = "water.pump", Name = Translations.Mark("Pumping station, 150 L/s, 60 m"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
                     Role = FacilityRole.Pump, Capacity = 150_000, HeadAboveGroundMm = 60_000, WhPerM3 = 235, Size = 12, CostCents = 80_000_000 },
+                // A small booster pumping station, drawn as the starter pack's brick pump house (#436).
+                new FacilityType { Id = "water.pump_small", Name = Translations.Mark("Pumping station, 50 L/s, 40 m"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
+                    Role = FacilityRole.Pump, Capacity = 50_000, HeadAboveGroundMm = 40_000, WhPerM3 = 160, Size = 15, CostCents = 40_000_000, Model = "core.europe-starter/pumping-station" },
 
                 new FacilityType { Id = "sewage.connection", Name = Translations.Mark("Connection to the regional interceptor, 300 L/s"), Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageTreatment,
                     Role = FacilityRole.OutsideConnection, Capacity = 300_000, Size = 10 },

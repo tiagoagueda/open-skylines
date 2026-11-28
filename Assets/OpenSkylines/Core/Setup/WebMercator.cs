@@ -24,11 +24,11 @@ namespace OpenSkylines.Core.Setup
             return new double2(x, y);
         }
 
-        /// <summary>Latitude (x) and longitude (y) of a global pixel position.</summary>
+        /// <summary>Latitude (x) and longitude (y, wrapped to [-180, 180), issue #531) of a global pixel position, which may lie a turn or more east or west.</summary>
         public static double2 ToLatLon(double2 pixel, double zoom)
         {
             double scale = TileSize * math.pow(2.0, zoom);
-            double longitude = pixel.x / scale * 360.0 - 180.0;
+            double longitude = Core.Terrain.Import.Longitudes.Wrap(pixel.x / scale * 360.0 - 180.0);
             double n = math.PI_DBL - 2.0 * math.PI_DBL * pixel.y / scale;
             double latitude = 180.0 / math.PI_DBL * math.atan(0.5 * (math.exp(n) - math.exp(-n)));
             return new double2(latitude, longitude);
@@ -51,12 +51,15 @@ namespace OpenSkylines.Core.Setup
         /// The rectangle with corners <paramref name="a"/> and <paramref name="b"/>
         /// (latitude, longitude) as a centre and a width and length in metres.
         /// </summary>
+        /// <remarks>The rectangle is the narrower way round: corners at 179.9 and -179.9 make one across the antimeridian,
+        /// and the centre longitude is wrapped to [-180, 180) (issue #531).</remarks>
         public static void RectangleToArea(double2 a, double2 b, out double centreLatitude, out double centreLongitude, out double width, out double length)
         {
             centreLatitude = (a.x + b.x) * 0.5;
-            centreLongitude = (a.y + b.y) * 0.5;
+            double span = Core.Terrain.Import.Longitudes.Difference(a.y, b.y);
+            centreLongitude = Core.Terrain.Import.Longitudes.Wrap(a.y + span * 0.5);
             double2 perDegree = MetresPerDegree(centreLatitude);
-            width = Math.Abs(a.y - b.y) * perDegree.y;
+            width = Math.Abs(span) * perDegree.y;
             length = Math.Abs(a.x - b.x) * perDegree.x;
         }
 

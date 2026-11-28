@@ -187,4 +187,40 @@ namespace OpenSkylines.Core.Disasters
 
         public override void ReadData(Disaster d, BinaryReader r, int length) => d.Data = length >= 4 ? r.ReadInt32() : 0;
     }
+
+    /// <summary>
+    /// Wildfire smoke (issue #580): each burning cell of the fuel layer is a
+    /// source of fine particles for the air pollution field, which carries
+    /// and spreads it downwind as it does any (<see cref="Air.AirPollution.Step"/>,
+    /// <see cref="Air.AirSourceKind.Fire"/>). What burns is its fuel share of
+    /// <see cref="FuelKgPerM2"/>, giving off <see cref="GramsPerKg"/> of PM2.5
+    /// (Andreae 2019, forest and scrub); most of the smoke rises with the
+    /// fire's heat, <see cref="NearGroundShare"/> of it stays where people
+    /// breathe it.
+    /// </summary>
+    public static class WildfireSmoke
+    {
+        /// <summary>Fuel a full-fuel cell burns, kg a square metre (litter, undergrowth and some of the canopy).</summary>
+        public const float FuelKgPerM2 = 2f;
+
+        /// <summary>Fine particles a kilogram of vegetation burnt gives off, grams.</summary>
+        public const float GramsPerKg = 12f;
+
+        /// <summary>The share of the smoke near the ground, the rest lifted by the fire's plume.</summary>
+        public const float NearGroundShare = 0.02f;
+
+        /// <summary>
+        /// The smoke near the ground of one burning cell of <paramref name="cellMetres"/>
+        /// a side with <paramref name="fuel"/> (0 to 1) that burns for
+        /// <paramref name="burnSeconds"/>, grams an hour: all it gives off when it
+        /// burns out within the hour, else the hour's share.
+        /// </summary>
+        public static float GramsPerHour(float fuel, int burnSeconds, float cellMetres)
+        {
+            if (!(fuel > 0f) || !(cellMetres > 0f)) return 0f;
+            float grams = Math.Min(1f, fuel) * FuelKgPerM2 * cellMetres * cellMetres * GramsPerKg * NearGroundShare;
+            float hourShare = burnSeconds > 3600 ? 3600f / burnSeconds : 1f;
+            return grams * hourShare;
+        }
+    }
 }

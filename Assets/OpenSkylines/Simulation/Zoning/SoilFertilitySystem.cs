@@ -31,11 +31,11 @@ namespace OpenSkylines.Simulation.Zoning
     public static class SoilFertilitySession
     {
         static TerrainMap s_Map;
-        static NumberLayer s_Natural, s_Fertility, s_Depletion, s_Contamination;
+        static NumberLayer s_Natural, s_Fertility, s_Depletion, s_Contamination, s_AshBoost;
         static uint s_Geology, s_Plan, s_Strata, s_WaterTable;
         static Climate s_Climate;
         static GeologyModel s_Model;
-        static uint s_NaturalRevision, s_DepletionRevision, s_ContaminationRevision;
+        static uint s_NaturalRevision, s_DepletionRevision, s_ContaminationRevision, s_AshBoostRevision;
         static bool s_NaturalBuilt, s_Built;
 
         /// <summary>Changes every time the fertility layer is rebuilt.</summary>
@@ -52,14 +52,18 @@ namespace OpenSkylines.Simulation.Zoning
             NumberLayer fertility = SoilFertility.Layer(map.NumberLayers);
             NumberLayer depletion = SoilFertility.ExistingDepletion(map.NumberLayers);
             NumberLayer contamination = GroundContamination.Existing(map.NumberLayers);
-            uint dRev = depletion?.Revision ?? 0u, cRev = contamination?.Revision ?? 0u;
+            NumberLayer ashBoost = SoilFertility.ExistingAshBoost(map.NumberLayers);   // volcanic ash weathered in (issue #580)
+            uint dRev = depletion?.Revision ?? 0u, cRev = contamination?.Revision ?? 0u, aRev = ashBoost?.Revision ?? 0u;
             if (s_Built && fertility == s_Fertility && natural.Revision == s_NaturalRevision && depletion == s_Depletion
-                && dRev == s_DepletionRevision && contamination == s_Contamination && cRev == s_ContaminationRevision)
+                && dRev == s_DepletionRevision && contamination == s_Contamination && cRev == s_ContaminationRevision
+                && ashBoost == s_AshBoost && aRev == s_AshBoostRevision)
             {
                 return fertility;
             }
 
-            SoilFertility.Rebuild(fertility, natural, depletion, contamination);
+            SoilFertility.Rebuild(fertility, natural, depletion, contamination, ashBoost);
+            s_AshBoost = ashBoost;
+            s_AshBoostRevision = aRev;
             s_Fertility = fertility;
             s_NaturalRevision = natural.Revision;
             s_Depletion = depletion;
@@ -129,7 +133,7 @@ namespace OpenSkylines.Simulation.Zoning
         static void ResetStatics()
         {
             s_Map = null;
-            s_Natural = s_Fertility = s_Depletion = s_Contamination = null;
+            s_Natural = s_Fertility = s_Depletion = s_Contamination = s_AshBoost = null;
             s_Climate = null;
             s_Model = null;
             s_NaturalBuilt = s_Built = false;

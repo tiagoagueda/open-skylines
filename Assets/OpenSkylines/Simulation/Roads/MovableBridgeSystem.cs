@@ -153,6 +153,14 @@ namespace OpenSkylines.Simulation.Roads
                 t.Held += sim.WaitingToEnter(lane, out bool train, out bool emergency);
                 t.TrainWaiting |= train;
                 t.EmergencyWaiting |= emergency;
+
+                // Due within the next minute or so, not yet at the barriers: the opening waits for them too (#564).
+                if (!t.TrainWaiting || !t.EmergencyWaiting)
+                {
+                    sim.DueAt(lane, out bool trainDue, out bool emergencyDue);
+                    t.TrainWaiting |= trainDue;
+                    t.EmergencyWaiting |= emergencyDue;
+                }
             }
 
             return t;

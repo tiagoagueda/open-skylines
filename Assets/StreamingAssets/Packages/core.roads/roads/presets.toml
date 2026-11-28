@@ -198,6 +198,26 @@ lanes = [
 ]
 supplements = ["trolleybus"]
 
+# 29.2 m: bus rapid transit (#421), a busway down the middle on concrete,
+# kerbed off from two traffic lanes each way.
+["core.brt-avenue"]
+name = "Avenue with a median busway"
+class = "arterial"
+speed = 50
+lanes = [
+  "sidewalk both 3",
+  "driving backward 3.25",
+  "driving backward 3.25",
+  "buffer both 0.6",
+  "bus backward 3.5 concrete",
+  "median both 2",
+  "bus forward 3.5 concrete",
+  "buffer both 0.6",
+  "driving forward 3.25",
+  "driving forward 3.25",
+  "sidewalk both 3",
+]
+
 # Tram track away from the streets: a reserved right of way, on grass in town, on ballast beyond.
 ["core.tram-track"]
 name = "Tram track on grass"

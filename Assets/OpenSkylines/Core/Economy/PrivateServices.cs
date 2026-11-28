@@ -277,7 +277,7 @@ namespace OpenSkylines.Core.Economy
             m_Entries.Clear();
             int version = r.ReadInt32();
             if (version > 1) throw new InvalidDataException($"private services save version {version} is newer than this game");
-            int goods = r.ReadInt32();
+            int goods = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 1, 65536, "the goods");
             var map = new int[goods];
             for (int i = 0; i < goods; i++)
             {

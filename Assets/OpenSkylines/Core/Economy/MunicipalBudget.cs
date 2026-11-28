@@ -189,15 +189,21 @@ namespace OpenSkylines.Core.Economy
         public List<TaxRate> TaxesOn(TaxBase taxBase)
         {
             var list = new List<TaxRate>();
+            TaxesOn(taxBase, list);
+            return list;
+        }
+
+        /// <summary>As <see cref="TaxesOn(TaxBase)"/>, into a list of the caller's (cleared first), so a loop allocates nothing.</summary>
+        public void TaxesOn(TaxBase taxBase, List<TaxRate> into)
+        {
+            into.Clear();
             foreach (TaxRate t in Rules.Taxes)
             {
                 if (t.Base != taxBase) continue;
                 TaxRate tax = t;
                 tax.RateBp = TaxRateBp(t.Id);
-                list.Add(tax);
+                into.Add(tax);
             }
-
-            return list;
         }
 
         /// <summary>
@@ -561,8 +567,9 @@ namespace OpenSkylines.Core.Economy
     /// The tags a finished project reports to <see cref="MunicipalBudget.ReportProject(long, string[])"/>,
     /// which a grant's <c>requires</c> names: the broad one for what kind of
     /// building it is ("roads", "transport", "utilities") and, where it fits,
-    /// what it is for ("transit", "water"). Things the game cannot build yet
-    /// (schools) have no tag until it can.
+    /// what it is for ("transit", "water", "school"). <see cref="All"/> lists
+    /// every tag something reports, so content's grants can be checked
+    /// against it (issue #577).
     /// </summary>
     public static class ProjectTags
     {
@@ -574,6 +581,24 @@ namespace OpenSkylines.Core.Economy
 
         /// <summary>A building taken into the municipality's social housing stock (issue #267).</summary>
         public const string SocialHousing = "social_housing";
+
+        /// <summary>Any service building (the budget department; issue #300).</summary>
+        public const string Services = Departments.Services;
+
+        /// <summary>A school: an <c>education.*</c> service but day care and higher education (as promises count it, issue #577).</summary>
+        public const string School = Politics.PromiseTags.School;
+
+        /// <summary>The fixed tags (a service building also reports its category id, such as "education.primary").</summary>
+        public static readonly IReadOnlyList<string> All = new[] { Roads, Transport, Utilities, Transit, Water, SocialHousing, Services, School };
+
+        /// <summary>A service building: services, its category id, and "school" for a school.</summary>
+        public static string[] ForService(string categoryId)
+        {
+            var tags = new List<string> { Services };
+            if (!string.IsNullOrEmpty(categoryId)) tags.Add(categoryId);
+            if (Politics.PromiseTags.ForService(categoryId) == School) tags.Add(School);
+            return tags.ToArray();
+        }
 
         /// <summary>Buying and refitting a building for social housing.</summary>
         public static string[] ForSocialHousing() => new[] { SocialHousing };

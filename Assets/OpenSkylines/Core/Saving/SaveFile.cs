@@ -116,6 +116,9 @@ namespace OpenSkylines.Core.Saving
 
         public const string Extension = ".ossave";
 
+        /// <summary>The longest section id a save may hold, in UTF-8 bytes.</summary>
+        public const int MaxChunkIdBytes = 256;
+
         public int FormatVersion = CurrentFormatVersion;
         public SaveHeader Header = new SaveHeader();
         public List<SaveChunk> Chunks = new List<SaveChunk>();
@@ -219,7 +222,7 @@ namespace OpenSkylines.Core.Saving
 
                 for (int i = 0; i < count; i++)
                 {
-                    string id = br.ReadString();
+                    string id = BoundedRead.String(br, MaxChunkIdBytes);
                     int version = br.ReadInt32();
                     int length = br.ReadInt32();
                     if (length < 0 || length > limited.Remaining)
@@ -264,7 +267,12 @@ namespace OpenSkylines.Core.Saving
             return Read(stream);
         }
 
-        /// <summary>Writes to a temporary file first, so a crash never leaves half a save.</summary>
+        /// <summary>
+        /// Writes to a temporary file first, flushed to disk, then swaps it in
+        /// for the old save in one step (<see cref="File.Replace(string, string, string)"/>),
+        /// so a crash or power loss at any moment leaves either the old save or
+        /// the new one, never no save and never half a save (#548).
+        /// </summary>
         public void WriteFile(string path)
         {
             string folder = Path.GetDirectoryName(Path.GetFullPath(path));
@@ -273,14 +281,40 @@ namespace OpenSkylines.Core.Saving
             using (FileStream stream = File.Create(temp))
             {
                 Write(stream);
+                stream.Flush(true);
             }
 
-            if (File.Exists(path))
+            ReplaceAtomically(temp, path);
+        }
+
+        /// <summary>
+        /// Puts <paramref name="temp"/> in place of <paramref name="path"/>:
+        /// an atomic replace when the target exists, a plain move when it does
+        /// not. Only if the file system cannot replace (some network and FAT
+        /// drives) does it fall back to delete then move.
+        /// </summary>
+        internal static void ReplaceAtomically(string temp, string path)
+        {
+            if (!File.Exists(path))
             {
-                File.Delete(path);
+                File.Move(temp, path);
+                return;
             }
 
-            File.Move(temp, path);
+            try
+            {
+                File.Replace(temp, path, null);
+            }
+            catch (Exception e) when (e is PlatformNotSupportedException || e is IOException)
+            {
+                if (!File.Exists(temp))
+                {
+                    throw;
+                }
+
+                File.Delete(path);
+                File.Move(temp, path);
+            }
         }
 
         static int ReadPreamble(BinaryReader r)
@@ -302,7 +336,7 @@ namespace OpenSkylines.Core.Saving
             }
 
             byte[] bytes = r.ReadBytes(length);
-            using var header = new BinaryReader(new MemoryStream(bytes), Encoding.UTF8);
+            using var header = new BoundedBinaryReader(new MemoryStream(bytes));
             return SaveHeader.Read(header);
         }
 

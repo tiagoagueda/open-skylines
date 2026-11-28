@@ -102,6 +102,14 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>The minimum flow below dams and its fines (issue #395), from the ruleset's <c>rivers</c> table.</summary>
         public RiverRules Rivers = new RiverRules();
 
+        /// <summary>
+        /// The municipality's share of the upkeep and running of the lines and works of the layers a regional
+        /// body owns (an association of municipalities, a metropolitan authority), basis points; from the
+        /// ruleset's <c>regional_networks.cost_share</c> (issue #578, from #21). 0 by default: the regional body
+        /// recovers its costs through what it sells (bulk water is bought by the unit).
+        /// </summary>
+        public int RegionalCostShareBp;
+
         /// <summary>The rent a new contract for this layer pays, basis points.</summary>
         public int ConcessionRentFor(UtilityLayer layer)
         {

@@ -132,7 +132,7 @@ namespace OpenSkylines.Core.Assets
         public string MiddleCar = string.Empty;
 
         /// <summary>The words <c>line_kind</c> takes, as the line kinds read them.</summary>
-        public static readonly string[] LineKindWords = { "tram", "light_rail", "metro", "commuter", "intercity", "high_speed" };
+        public static readonly string[] LineKindWords = { "tram", "light_rail", "metro", "commuter", "intercity", "high_speed", "rack", "maglev", "vacuum_tube" };
 
         /// <summary>The standard gauge, 1435 mm: what a rail vehicle runs on unless its file says otherwise.</summary>
         public const int StandardGaugeMm = 1435;

@@ -301,7 +301,7 @@ namespace OpenSkylines.Simulation.Zoning
                 // Version 4 and older saves have no outlines: every building is its footprint rectangle.
                 if (r.Version >= 5)
                 {
-                    int points = r.In.ReadInt32();
+                    int points = r.ReadCount(8 + 2 + 1, 65536, "a building outline");
                     if (points > 0)
                     {
                         var outline = new FootprintPoint[points];

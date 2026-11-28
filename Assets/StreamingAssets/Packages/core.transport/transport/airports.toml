@@ -56,3 +56,5 @@ jobs = 2400
 buildings_cents = 26_000_000_000
 runway_cents_per_metre = 750_000
 available_year = 1990
+# Two and a half years from the order to the first flight (#570); the regional one takes the default 540 days.
+construction_days = 900

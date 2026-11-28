@@ -72,6 +72,31 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheCityPaysTheRulesetsShareOfARegionalNetwork()
+        {
+            // Issue #578 (from #21): bulk water is an intermunicipal company's; the ruleset may give the city a share of its costs.
+            UtilityRules rules = UtilityRules.FromOwners((network, part) =>
+                network == "water" && part == "bulk" ? UtilityOwner.Regional : UtilityOwner.Municipal);
+            LineType bulk = UtilityCatalog.Line("water.pipe_600");
+            Assert.That(bulk.Layer, Is.EqualTo(UtilityLayer.WaterBulk));
+            var lines = new[] { (bulk, 2000.0) };
+            FacilityRun[] works = { Run("water.bulk_connection", output: 1_000) };
+
+            UtilityMonthlyCosts none = Month(rules, lines, works);
+            Assert.That(none.UpkeepCents, Is.Zero, "by default the regional body keeps its own mains");
+            long full = UtilityCosts.LineUpkeepCents(bulk, 2000, Roads);
+            Assert.That(full, Is.GreaterThan(0));
+
+            rules.RegionalCostShareBp = 2_500;
+            UtilityMonthlyCosts share = Month(rules, lines, works);
+            Assert.That(share.UpkeepCents, Is.EqualTo(full / 4).Within(1), "a quarter of the main's upkeep");
+            Assert.That(share.RegionalCents, Is.EqualTo(share.UpkeepCents), "shown as the region's share");
+            Assert.That(none.RegionalCents, Is.Zero);
+            Assert.That(share.NotPaid, Is.EqualTo(none.NotPaid), "still the region's");
+            Assert.That(share.WaterBoughtCents, Is.EqualTo(none.WaterBoughtCents), "the connection sells by the unit as before");
+        }
+
+        [Test]
         public void OutsideConnectionsAndStandInsCostNothing()
         {
             UtilityMonthlyCosts m = Month(UtilityRules.Default(), new (LineType, double)[0],

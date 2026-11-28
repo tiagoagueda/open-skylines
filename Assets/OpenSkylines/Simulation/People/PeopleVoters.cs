@@ -20,7 +20,7 @@ namespace OpenSkylines.Simulation.People
     /// electorate. <c>PoliticsSystem</c> installs it in
     /// <see cref="PoliticsSession.Services"/>; main thread only.
     /// </summary>
-    public sealed class PeopleVoters : IVoterDirectory
+    public sealed class PeopleVoters : IVoterDirectory, IMunicipalVoters
     {
         struct Place
         {
@@ -38,7 +38,19 @@ namespace OpenSkylines.Simulation.People
         /// <summary>The simulation world whose households vote.</summary>
         public World World { get; }
 
-        public void GetVoters(List<VoterHousehold> into)
+        /// <summary>
+        /// The governed municipality's electorate: every household, but those
+        /// living on a neighbour governed by players, who vote there (issue
+        /// #576). With no such neighbour, every household, as always.
+        /// </summary>
+        public void GetVoters(List<VoterHousehold> into) =>
+            Collect(into, GovernanceSession.HasNeighbourGovernments ? (byte)0 : (byte)255);
+
+        /// <summary>The households living on <paramref name="municipality"/>'s land (a neighbour governed by players).</summary>
+        public void GetVotersIn(byte municipality, List<VoterHousehold> into) => Collect(into, municipality);
+
+        // only: 255 every household; 0 the governed municipality's (all but those on a player-run neighbour's land); else that territory's.
+        void Collect(List<VoterHousehold> into, byte only)
         {
             into.Clear();
             if (World == null || !World.IsCreated) return;
@@ -56,6 +68,11 @@ namespace OpenSkylines.Simulation.People
             foreach (Entity e in households)
             {
                 Household h = em.GetComponentData<Household>(e);
+                if (only != 255 && !Counts(h, only))
+                {
+                    continue;
+                }
+
                 DynamicBuffer<Person> people = em.GetBuffer<Person>(e, true);
                 m_Members.Clear();
                 for (int k = 0; k < people.Length; k++)
@@ -92,6 +109,15 @@ namespace OpenSkylines.Simulation.People
                 };
                 into.Add(HouseholdVoters.Make(life, m_Members));
             }
+        }
+
+        // Whether a household votes in `only` (0: the governed municipality, anyone not on a player-run neighbour's land).
+        static bool Counts(in Household h, byte only)
+        {
+            System.Func<Core.Economy.MapPoint, byte> territory = GovernanceSession.TerritoryAt;
+            byte at = territory == null ? (byte)1 : territory(HouseholdDirectory.ToMapPoint(h.HomePosition));
+            bool neighbour = GovernanceSession.IsNeighbour(at) && GovernanceSession.For(at) != null;
+            return only == 0 ? !neighbour : neighbour && at == only;
         }
 
         /// <summary>What the city does at a home; neighbours in one building share it, read once per refresh.</summary>

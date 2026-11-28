@@ -192,7 +192,8 @@ namespace OpenSkylines.Scripting
                 return null;
             }
 
-            LuaSandbox sandbox = Plugin.Sandbox;
+            // The plugin's UI state (#513), within its allowance per frame (#512).
+            LuaSandbox sandbox = Plugin.UiSandbox;
             Action<ISimCommand> sink = sandbox.CommandSink;
             bool refused = false;
             sandbox.CommandSink = _ => refused = true;
@@ -202,7 +203,8 @@ namespace OpenSkylines.Scripting
                 using (sandbox.ActFor(player))
                 {
                     sandbox.Enter(clock);
-                    result = sandbox.Call(m_Hover, Id + ".on_hover", Point(x, y, z));
+                    LuaTable at = Point(x, y, z);
+                    result = Plugin.RunUi(() => sandbox.Call(m_Hover, Id + ".on_hover", at));
                 }
             }
             finally
@@ -233,7 +235,8 @@ namespace OpenSkylines.Scripting
 
         void Act(in SimClock clock, string what, int player, Action<ISimCommand> sink, params LuaValue[] args)
         {
-            LuaSandbox sandbox = Plugin.Sandbox;
+            // The plugin's UI state (#513): what a tool keeps never reaches the hooks, which run on every machine.
+            LuaSandbox sandbox = Plugin.UiSandbox;
             Action<ISimCommand> previous = sandbox.CommandSink;
             // Collected first: a callback that fails half way issues nothing.
             var issued = new List<ISimCommand>();
@@ -244,7 +247,7 @@ namespace OpenSkylines.Scripting
                 using (sandbox.ActFor(player))
                 {
                     sandbox.Enter(clock);
-                    sandbox.Call(m_Act, Id + "." + what, args);
+                    Plugin.RunUi(() => sandbox.Call(m_Act, Id + "." + what, args));
                 }
             }
             finally

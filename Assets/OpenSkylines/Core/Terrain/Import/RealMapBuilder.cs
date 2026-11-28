@@ -13,12 +13,17 @@ namespace OpenSkylines.Core.Terrain.Import
     /// boundaries the rectangle needs, downloads what is not cached yet, and imports it.
     ///
     /// Downloads are cached (by default under the game's data folder), so a
-    /// second map of the same area needs no network. Blocks until done and
-    /// should be called from the main thread (the UnityWebRequest fallback needs
-    /// it); the main menu will run it behind a loading screen.
+    /// second map of the same area needs no network. Blocks until done; may
+    /// run on a worker thread (the main menu does, behind a loading screen)
+    /// as long as the builder is made on the main thread, which reads the
+    /// shipped tide table (issue #529). Answers that are errors, not data,
+    /// are never cached (issue #527), and the map is written to a staging
+    /// folder and moved into place only when complete (issue #530).
     /// </summary>
     public sealed class RealMapBuilder
     {
+        const string UserAgent = "OpenSkylines-map-builder/0.1";
+
         public const string CopernicusUrl = "https://copernicus-dem-30m.s3.amazonaws.com/{0}/{0}.tif";
 
         public static readonly string[] OverpassUrls =
@@ -33,7 +38,19 @@ namespace OpenSkylines.Core.Terrain.Import
         /// <summary>Progress messages, for a log or a loading screen.</summary>
         public event Action<string> Status;
 
-        public RealMapBuilder(string cacheFolder) => CacheFolder = cacheFolder;
+        /// <summary>The tide table the build reads, taken on the thread that made the builder (Resources.Load is main-thread only).</summary>
+        public readonly TideTable Tides;
+
+        /// <summary>Make it on the main thread: it reads the shipped tide table (<see cref="TideTable.Shipped"/>).</summary>
+        public RealMapBuilder(string cacheFolder) : this(cacheFolder, MapImporter.ShippedTides())
+        {
+        }
+
+        public RealMapBuilder(string cacheFolder, TideTable tides)
+        {
+            CacheFolder = cacheFolder;
+            Tides = tides;
+        }
 
         /// <summary>The longitude/latitude rectangle a map covers, with a small margin: (west, south, east, north).</summary>
         public static double4 GeographicBounds(in MapDefinition map, double marginDegrees = 0.01)
@@ -56,21 +73,9 @@ namespace OpenSkylines.Core.Terrain.Import
         }
 
         /// <summary>Names of the Copernicus GLO-30 tiles (1 x 1 degree, named by their south-west corner) covering a rectangle.</summary>
-        public static List<string> CopernicusTiles(double4 bounds)
-        {
-            var names = new List<string>();
-            for (int lat = (int)Math.Floor(bounds.y); lat <= (int)Math.Floor(bounds.w); lat++)
-            {
-                for (int lon = (int)Math.Floor(bounds.x); lon <= (int)Math.Floor(bounds.z); lon++)
-                {
-                    string ns = lat >= 0 ? $"N{lat:00}" : $"S{-lat:00}";
-                    string ew = lon >= 0 ? $"E{lon:000}" : $"W{-lon:000}";
-                    names.Add($"Copernicus_DSM_COG_10_{ns}_00_{ew}_00_DEM");
-                }
-            }
-
-            return names;
-        }
+        public static List<string> CopernicusTiles(double4 bounds) =>
+            // Longitudes wrapped tile by tile (issue #531): 351 degrees is W009, and a map across 180 degrees takes E179 and W180.
+            CopernicusTileNames.Covering(bounds.x, bounds.y, bounds.z, bounds.w);
 
         /// <summary>The Overpass query for every kind of water the importer understands, inside a rectangle.</summary>
         public static string OverpassWaterQuery(double4 b)
@@ -104,6 +109,8 @@ namespace OpenSkylines.Core.Terrain.Import
                     width / 1000f, length / 1000f, cellSize), nameof(cellSize));
             }
 
+            // A longitude from a picker panned round the globe (issue #531).
+            longitude = Longitudes.Wrap(longitude);
             MapDefinition definition = MapDefinition.Create(width, length, cellSize);
             definition.CentreLatitude = latitude;
             definition.CentreLongitude = longitude;
@@ -114,14 +121,28 @@ namespace OpenSkylines.Core.Terrain.Import
             var files = new List<string>();
             foreach (string tile in CopernicusTiles(bounds))
             {
+                cancel.ThrowIfCancellationRequested();
                 string path = Path.Combine(demFolder, tile + ".tif");
                 string missing = path + ".missing";
+                if (File.Exists(path) && !DownloadChecks.IsTiffFile(path))
+                {
+                    // An error page cached as a tile by an older build (issue #527).
+                    File.Delete(path);
+                }
+
+                if (File.Exists(missing) && DownloadChecks.MissingMarkerExpired(File.GetLastWriteTimeUtc(missing), DateTime.UtcNow))
+                {
+                    File.Delete(missing);
+                }
+
                 if (!File.Exists(path) && !File.Exists(missing))
                 {
                     Status?.Invoke($"Downloading elevation {tile}");
-                    if (!Download(string.Format(CopernicusUrl, tile), null, path, cancel))
+                    if (!Download(string.Format(CopernicusUrl, tile), null, path, cancel,
+                            isMissing: DownloadChecks.IsS3Missing,
+                            check: p => DownloadChecks.IsTiffFile(p) ? null : "not a GeoTIFF"))
                     {
-                        // Tiles over open sea do not exist; remember that.
+                        // S3 itself says the tile does not exist: open sea. Remember that, for a while.
                         File.WriteAllText(missing, "");
                     }
                 }
@@ -145,7 +166,7 @@ namespace OpenSkylines.Core.Terrain.Import
                 string key = string.Format(CultureInfo.InvariantCulture, "water3_{0:0.0000}_{1:0.0000}_{2:0.0000}_{3:0.0000}.osm",
                     bounds.x, bounds.y, bounds.z, bounds.w);
                 osm = Path.Combine(waterFolder, key);
-                if (!File.Exists(osm))
+                if (!HaveOverpass(osm))
                 {
                     Status?.Invoke("Downloading water from OpenStreetMap");
                     DownloadOverpass(OverpassWaterQuery(bounds), osm, cancel);
@@ -159,7 +180,7 @@ namespace OpenSkylines.Core.Terrain.Import
                 Directory.CreateDirectory(folder);
                 landUse = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture,
                     "landuse_{0:0.0000}_{1:0.0000}_{2:0.0000}_{3:0.0000}.osm", bounds.x, bounds.y, bounds.z, bounds.w));
-                if (!File.Exists(landUse))
+                if (!HaveOverpass(landUse))
                 {
                     Status?.Invoke("Downloading land use from OpenStreetMap");
                     DownloadOverpass(LandUseFeatures.OverpassQuery(bounds), landUse, cancel);
@@ -173,7 +194,7 @@ namespace OpenSkylines.Core.Terrain.Import
                 Directory.CreateDirectory(folder);
                 string path = Path.Combine(folder, string.Format(CultureInfo.InvariantCulture,
                     "boundaries_{0:0.0000}_{1:0.0000}_{2:0.0000}_{3:0.0000}_{4:0.0000}_{5:0.0000}.osm", bounds.x, bounds.y, bounds.z, bounds.w, latitude, longitude));
-                if (!File.Exists(path))
+                if (!HaveOverpass(path))
                 {
                     Status?.Invoke("Downloading municipal boundaries from OpenStreetMap");
                     try
@@ -192,22 +213,38 @@ namespace OpenSkylines.Core.Terrain.Import
 
             SurveyedGeology geology = includeGeology ? DownloadGeology(bounds, definition, latitude, longitude, cancel) : null;
 
+            cancel.ThrowIfCancellationRequested();
             Status?.Invoke($"Building {name}");
-            MapImporter.Import(files, outputFolder, name, latitude, longitude, width, length, cellSize, progress, osm, landUse, tideRange, boundary, geology);
-            if (includeBuildings)
+            // Into a staging folder (issue #530): map.json in the map folder means "built",
+            // so it appears there only once buildings, streets and plots are written too.
+            string staging = MapBuildFolder.Begin(outputFolder);
+            try
             {
-                ImportBuildings(bounds, definition, latitude, longitude, outputFolder, cancel);
-            }
+                MapImporter.Import(files, staging, name, latitude, longitude, width, length, cellSize, progress, osm, landUse, tideRange, boundary, geology,
+                    Tides, cancel);
+                if (includeBuildings)
+                {
+                    ImportBuildings(bounds, definition, latitude, longitude, staging, cancel);
+                }
 
-            if (includeStreets)
-            {
-                ImportStreets(bounds, outputFolder, cancel);
-                ImportTransitRoutes(bounds, outputFolder, cancel);
-            }
+                if (includeStreets)
+                {
+                    ImportStreets(bounds, staging, cancel);
+                    ImportTransitRoutes(bounds, staging, cancel);
+                }
 
-            if (includePlots)
+                if (includePlots)
+                {
+                    ImportPlots(bounds, definition, latitude, longitude, staging, cancel);
+                }
+
+                cancel.ThrowIfCancellationRequested();
+                MapBuildFolder.Commit(staging, outputFolder);
+            }
+            catch
             {
-                ImportPlots(bounds, definition, latitude, longitude, outputFolder, cancel);
+                MapBuildFolder.Abandon(staging);
+                throw;
             }
 
             Status?.Invoke($"{name} is ready");
@@ -238,6 +275,7 @@ namespace OpenSkylines.Core.Terrain.Import
                     if (!source.Overlaps(west, south, east, north)) continue;
                     for (int page = 0; page < source.MaxPages; page++)
                     {
+                        cancel.ThrowIfCancellationRequested();
                         string path = Path.Combine(folder, LithologyMap.FileName(source, squares[i], page));
                         if (!File.Exists(path))
                         {
@@ -290,8 +328,9 @@ namespace OpenSkylines.Core.Terrain.Import
             var tiles = OsmBuildings.Tiles(bounds.x, bounds.y, bounds.z, bounds.w);
             for (int i = 0; i < tiles.Count; i++)
             {
+                cancel.ThrowIfCancellationRequested();
                 string path = Path.Combine(folder, OsmBuildings.TileFileName(tiles[i]));
-                if (!File.Exists(path))
+                if (!HaveOverpass(path))
                 {
                     Status?.Invoke($"Downloading buildings from OpenStreetMap ({i + 1} of {tiles.Count})");
                     try
@@ -331,8 +370,9 @@ namespace OpenSkylines.Core.Terrain.Import
             for (int i = 0; i < tiles.Count; i++)
             {
                 (double west, double south, double east, double north) = tiles[i];
+                cancel.ThrowIfCancellationRequested();
                 string path = Path.Combine(folder, Roads.Osm.OsmStreetNetwork.TileFileName(west, south));
-                if (!File.Exists(path))
+                if (!HaveOverpass(path))
                 {
                     Status?.Invoke($"Downloading streets from OpenStreetMap ({i + 1} of {tiles.Count})");
                     try
@@ -349,7 +389,7 @@ namespace OpenSkylines.Core.Terrain.Import
 
                 // Its railways (issue #206), cached apart so street caches made before them stay good.
                 string rails = Path.Combine(folder, Roads.Osm.OsmStreetNetwork.RailTileFileName(west, south));
-                if (!File.Exists(rails))
+                if (!HaveOverpass(rails))
                 {
                     Status?.Invoke($"Downloading railways from OpenStreetMap ({i + 1} of {tiles.Count})");
                     try
@@ -382,7 +422,7 @@ namespace OpenSkylines.Core.Terrain.Import
             string folder = Path.Combine(CacheFolder, "osm");
             Directory.CreateDirectory(folder);
             string path = Path.Combine(folder, Transit.OsmTransitRoutes.CacheFileName(bounds.x, bounds.y, bounds.z, bounds.w));
-            if (!File.Exists(path))
+            if (!HaveOverpass(path))
             {
                 Status?.Invoke("Downloading public transport routes from OpenStreetMap");
                 try
@@ -416,8 +456,9 @@ namespace OpenSkylines.Core.Terrain.Import
             var tiles = RealPlots.Tiles(bounds.x, bounds.y, bounds.z, bounds.w, RealPlots.TileDegrees);
             for (int i = 0; i < tiles.Count; i++)
             {
+                cancel.ThrowIfCancellationRequested();
                 string path = Path.Combine(osmFolder, RealPlots.TileFileName(tiles[i]));
-                if (!File.Exists(path))
+                if (!HaveOverpass(path))
                 {
                     Status?.Invoke($"Downloading plots from OpenStreetMap ({i + 1} of {tiles.Count})");
                     try
@@ -445,6 +486,7 @@ namespace OpenSkylines.Core.Terrain.Import
                 {
                     for (int page = 0; page < source.MaxPages; page++)
                     {
+                        cancel.ThrowIfCancellationRequested();
                         string path = Path.Combine(folder, RealPlots.CadastreFileName(source, squares[i], page));
                         if (!File.Exists(path))
                         {
@@ -452,7 +494,9 @@ namespace OpenSkylines.Core.Terrain.Import
                             try
                             {
                                 (double west, double south, double east, double north) = squares[i];
-                                if (!Download(source.Url(west, south, east, north, page), null, path, cancel, 120)) break;
+                                // An error page answered with 200 is refused, not cached (issue #527).
+                                if (!Download(source.Url(west, south, east, north, page), null, path, cancel, 120,
+                                        check: p => DownloadChecks.IsFeatureCollection(File.ReadAllText(p)) ? null : "not a feature collection")) break;
                             }
                             catch (IOException e)
                             {
@@ -464,7 +508,15 @@ namespace OpenSkylines.Core.Terrain.Import
                         }
 
                         if (!File.Exists(path)) break;
-                        int count = RealPlots.FeatureCount(File.ReadAllText(path));
+                        string text = File.ReadAllText(path);
+                        int count = RealPlots.FeatureCount(text);
+                        if (count == 0 && !DownloadChecks.IsFeatureCollection(text))
+                        {
+                            // An error page an older build kept: do not keep it, try again next time (as geology does).
+                            File.Delete(path);
+                            break;
+                        }
+
                         if (count > 0)
                         {
                             files.Add(path);
@@ -485,26 +537,35 @@ namespace OpenSkylines.Core.Terrain.Import
 
         /// <summary>
         /// Fetches a URL into a file, with the system's curl when there is one
-        /// (Windows 10 and later, macOS and Linux ship it), else UnityWebRequest.
-        /// Returns false for 403/404, which is how S3 says a tile does not exist.
+        /// (Windows 10 and later, macOS and Linux ship it), else HttpClient
+        /// (both work on any thread; issue #529). Returns false for a 403 or
+        /// 404 that <paramref name="isMissing"/> takes for "there is no such
+        /// file" (by default any 403 or 404); any other 403 or 404, another
+        /// failure, or an answer <paramref name="check"/> finds fault with
+        /// (it gets the downloaded file and returns why it is wrong, or null)
+        /// throws an IOException and leaves nothing behind (issue #527).
+        /// Cancelling stops the transfer at once (issue #526).
         /// </summary>
-        static bool Download(string url, string postData, string path, CancellationToken cancel, int timeoutSeconds = 300)
+        static bool Download(string url, string postData, string path, CancellationToken cancel, int timeoutSeconds = 300,
+            Func<int, string, bool> isMissing = null, Func<string, string> check = null)
         {
+            cancel.ThrowIfCancellationRequested();
             // Prefer the system's curl: some servers (overpass-api.de among them)
             // only speak TLS 1.3, which Unity's own TLS stack does not.
-            bool? viaCurl = TryCurl(url, postData, path, cancel, timeoutSeconds);
+            bool? viaCurl = TryCurl(url, postData, path, cancel, timeoutSeconds, isMissing, check);
             if (viaCurl.HasValue)
             {
                 return viaCurl.Value;
             }
 
-            return DownloadWithUnity(url, postData, path, cancel, timeoutSeconds);
+            return DownloadWithHttpClient(url, postData, path, cancel, timeoutSeconds, isMissing, check);
         }
 
-        static bool s_NoCurl;
+        static volatile bool s_NoCurl;
 
-        /// <summary>Null when curl is not installed; otherwise false for 403/404, true when downloaded.</summary>
-        static bool? TryCurl(string url, string postData, string path, CancellationToken cancel, int timeoutSeconds)
+        /// <summary>Null when curl is not installed; otherwise as <see cref="Download"/>.</summary>
+        static bool? TryCurl(string url, string postData, string path, CancellationToken cancel, int timeoutSeconds,
+            Func<int, string, bool> isMissing, Func<string, string> check)
         {
             if (s_NoCurl)
             {
@@ -514,7 +575,7 @@ namespace OpenSkylines.Core.Terrain.Import
             string partial = path + ".part";
             string query = null;
             var arguments = new System.Text.StringBuilder();
-            arguments.Append($"-sS -L --max-time {timeoutSeconds} -A \"OpenSkylines-map-builder/0.1\" -w \"%{{http_code}}\" -o \"{partial}\" ");
+            arguments.Append($"-sS -L --max-time {timeoutSeconds} -A \"{UserAgent}\" -w \"%{{http_code}}\" -o \"{partial}\" ");
             if (postData != null)
             {
                 query = Path.GetTempFileName();
@@ -533,82 +594,159 @@ namespace OpenSkylines.Core.Terrain.Import
 
             try
             {
-                using System.Diagnostics.Process process = System.Diagnostics.Process.Start(start);
-                string output = process.StandardOutput.ReadToEnd();
-                string error = process.StandardError.ReadToEnd();
+                System.Diagnostics.Process started;
+                try
+                {
+                    started = System.Diagnostics.Process.Start(start);
+                }
+                catch (System.ComponentModel.Win32Exception)
+                {
+                    s_NoCurl = true; // not installed
+                    return null;
+                }
+
+                using System.Diagnostics.Process process = started;
+                // Read both streams in the background, so the wait below can watch the token (issue #526).
+                System.Threading.Tasks.Task<string> output = process.StandardOutput.ReadToEndAsync();
+                System.Threading.Tasks.Task<string> error = process.StandardError.ReadToEndAsync();
                 while (!process.WaitForExit(100))
                 {
                     if (cancel.IsCancellationRequested)
                     {
-                        process.Kill();
+                        try
+                        {
+                            process.Kill();
+                            process.WaitForExit(2000);
+                        }
+                        catch (InvalidOperationException)
+                        {
+                            // It had just finished.
+                        }
+                        catch (System.ComponentModel.Win32Exception)
+                        {
+                        }
+
+                        DeleteQuietly(partial);
                         cancel.ThrowIfCancellationRequested();
                     }
                 }
 
-                int.TryParse(output.Trim(), out int status);
-                if (status == 403 || status == 404)
-                {
-                    if (File.Exists(partial)) File.Delete(partial);
-                    return false;
-                }
-
-                if (process.ExitCode != 0 || status < 200 || status >= 300)
-                {
-                    if (File.Exists(partial)) File.Delete(partial);
-                    throw new IOException($"{url}: HTTP {status} {error.Trim()}");
-                }
-
-                if (File.Exists(path)) File.Delete(path);
-                File.Move(partial, path);
-                return true;
-            }
-            catch (System.ComponentModel.Win32Exception)
-            {
-                s_NoCurl = true; // not installed
-                return null;
+                process.WaitForExit(); // let the stream reads finish
+                int.TryParse(output.Result.Trim(), out int status);
+                return Finish(url, status, process.ExitCode == 0, error.Result.Trim(), partial, path, isMissing, check);
             }
             finally
             {
-                if (query != null) File.Delete(query);
+                if (query != null) DeleteQuietly(query);
             }
         }
 
-        static bool DownloadWithUnity(string url, string postData, string path, CancellationToken cancel, int timeoutSeconds)
+        static readonly System.Net.Http.HttpClient s_Http = new System.Net.Http.HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+
+        /// <summary>The fallback without curl: HttpClient, which unlike UnityWebRequest works off the main thread (issue #529).</summary>
+        static bool DownloadWithHttpClient(string url, string postData, string path, CancellationToken cancel, int timeoutSeconds,
+            Func<int, string, bool> isMissing, Func<string, string> check)
         {
-            using UnityEngine.Networking.UnityWebRequest request = postData == null
-                ? UnityEngine.Networking.UnityWebRequest.Get(url)
-                : UnityEngine.Networking.UnityWebRequest.Post(url, new Dictionary<string, string> { { "data", postData } });
             string partial = path + ".part";
-            request.downloadHandler = new UnityEngine.Networking.DownloadHandlerFile(partial) { removeFileOnAbort = true };
-            request.timeout = timeoutSeconds;
-            request.SetRequestHeader("User-Agent", "OpenSkylines-map-builder/0.1");
-            UnityEngine.Networking.UnityWebRequestAsyncOperation operation = request.SendWebRequest();
-            while (!operation.isDone)
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+            limit.CancelAfter(TimeSpan.FromSeconds(timeoutSeconds));
+            using var request = new System.Net.Http.HttpRequestMessage(postData == null ? System.Net.Http.HttpMethod.Get : System.Net.Http.HttpMethod.Post, url);
+            request.Headers.TryAddWithoutValidation("User-Agent", UserAgent);
+            if (postData != null)
             {
-                if (cancel.IsCancellationRequested)
+                request.Content = new System.Net.Http.StringContent("data=" + Uri.EscapeDataString(postData), System.Text.Encoding.UTF8,
+                    "application/x-www-form-urlencoded");
+            }
+
+            int status;
+            try
+            {
+                using System.Net.Http.HttpResponseMessage response = s_Http
+                    .SendAsync(request, System.Net.Http.HttpCompletionOption.ResponseHeadersRead, limit.Token).GetAwaiter().GetResult();
+                status = (int)response.StatusCode;
+                using Stream body = response.Content.ReadAsStreamAsync().GetAwaiter().GetResult();
+                using FileStream file = File.Create(partial);
+                body.CopyToAsync(file, 81920, limit.Token).GetAwaiter().GetResult();
+            }
+            catch (OperationCanceledException) when (!cancel.IsCancellationRequested)
+            {
+                DeleteQuietly(partial);
+                throw new IOException($"{url}: no answer within {timeoutSeconds} s");
+            }
+            catch (System.Net.Http.HttpRequestException e)
+            {
+                DeleteQuietly(partial);
+                throw new IOException($"{url}: {e.GetBaseException().Message}", e);
+            }
+            catch (OperationCanceledException)
+            {
+                DeleteQuietly(partial);
+                throw;
+            }
+
+            return Finish(url, status, true, null, partial, path, isMissing, check);
+        }
+
+        /// <summary>Keeps a finished download, or explains why not: what both ways of downloading share.</summary>
+        static bool Finish(string url, int status, bool transferred, string detail, string partial, string path,
+            Func<int, string, bool> isMissing, Func<string, string> check)
+        {
+            if (status == 403 || status == 404)
+            {
+                string body = File.Exists(partial) ? DownloadChecks.ReadTail(partial, 4096) : string.Empty;
+                DeleteQuietly(partial);
+                if (isMissing == null || isMissing(status, body))
                 {
-                    request.Abort();
-                    cancel.ThrowIfCancellationRequested();
+                    return false;
                 }
 
-                Thread.Sleep(50);
+                // A proxy, a captive portal or a firewall, not the server: nothing is remembered as missing.
+                throw new IOException($"{url}: HTTP {status}, not the server's own answer that there is no such file");
             }
 
-            if (request.responseCode == 403 || request.responseCode == 404)
+            if (!transferred || status < 200 || status >= 300 || !File.Exists(partial))
             {
-                File.Delete(partial);
-                return false;
+                DeleteQuietly(partial);
+                throw new IOException($"{url}: HTTP {status} {detail}".TrimEnd());
             }
 
-            if (request.result != UnityEngine.Networking.UnityWebRequest.Result.Success)
+            string problem = check?.Invoke(partial);
+            if (problem != null)
             {
-                File.Delete(partial);
-                throw new IOException($"{url}: {request.error}");
+                DeleteQuietly(partial);
+                throw new IOException($"{url}: {problem}");
             }
 
             if (File.Exists(path)) File.Delete(path);
             File.Move(partial, path);
             return true;
+        }
+
+        static void DeleteQuietly(string path)
+        {
+            try
+            {
+                if (File.Exists(path)) File.Delete(path);
+            }
+            catch (IOException)
+            {
+            }
+            catch (UnauthorizedAccessException)
+            {
+            }
+        }
+
+        /// <summary>
+        /// Whether a cached Overpass answer is there and whole. One an older
+        /// build kept although it was cut short or ended in a runtime error
+        /// (issue #527) is deleted, to be downloaded again.
+        /// </summary>
+        static bool HaveOverpass(string path)
+        {
+            if (!File.Exists(path)) return false;
+            if (DownloadChecks.OverpassFileProblem(path) == null) return true;
+            DeleteQuietly(path);
+            return false;
         }
 
         void DownloadOverpass(string query, string path, CancellationToken cancel)
@@ -619,7 +757,12 @@ namespace OpenSkylines.Core.Terrain.Import
                 string url = OverpassUrls[attempt % OverpassUrls.Length];
                 try
                 {
-                    Download(url, query, path, cancel);
+                    // A runtime error or a cut-short answer is refused here, so another server is tried.
+                    if (!Download(url, query, path, cancel, check: DownloadChecks.OverpassFileProblem))
+                    {
+                        throw new IOException($"{url}: not found");
+                    }
+
                     return;
                 }
                 catch (Exception e) when (!cancel.IsCancellationRequested)
@@ -627,7 +770,10 @@ namespace OpenSkylines.Core.Terrain.Import
                     // Public Overpass servers are often busy or slow; wait and try the next one.
                     last = e;
                     Status?.Invoke($"OpenStreetMap server failed ({e.GetBaseException().Message}); retrying");
-                    Thread.Sleep(TimeSpan.FromSeconds(5 * (attempt + 1)));
+                    if (cancel.WaitHandle.WaitOne(TimeSpan.FromSeconds(5 * (attempt + 1))))
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                    }
                 }
             }
 

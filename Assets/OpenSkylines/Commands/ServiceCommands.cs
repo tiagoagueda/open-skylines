@@ -30,16 +30,19 @@ namespace OpenSkylines.Commands
     /// (issue #323, <see cref="PublicWorks"/>): above the ruleset's tier for
     /// the mayor alone it is proposed the same way, by its cost.
     /// </summary>
-    public sealed class PlaceServiceBuildingCommand : ISimCommand, IGovernedCommand, IProposalPayload, IPlacedCommand
+    public sealed class PlaceServiceBuildingCommand : ISimCommand, IGovernedCommand, IProposalPayload, IPlacedCommand, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         /// <summary>A service type id, or an asset's full id.</summary>
         public readonly string Service;
         public readonly float2 Position;
         public readonly float Yaw;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Politics approved it (the copy carried out once enacted): no consent asked again.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>Politics took it as a contested project: nothing is built until it is approved.</summary>
         public bool Proposed { get; private set; }
@@ -93,6 +96,43 @@ namespace OpenSkylines.Commands
             return new PlaceServiceBuildingCommand(service, position, yaw, i.ReadBoolean(), approved: true);
         }
 
+        /// <summary>The model a type is put up as: the asset named, else the type's first.</summary>
+        CatalogAsset ModelOf(ServiceType type)
+        {
+            CatalogAsset asset = AssetCatalog.Current?.Find(Service);
+            if (asset == null && type.AssetIds.Count > 0) asset = AssetCatalog.Current?.Find(type.AssetIds[0]);
+            return asset;
+        }
+
+        /// <summary>Stand-in size of a type with no model, metres (as the service tool's <c>ServicePlacement.StandInSize</c>).</summary>
+        const float StandInSize = 20f, StandInHeight = 8f;
+
+        /// <summary>
+        /// Why a service building of this model may not stand here for its
+        /// height (issue #573): above a height limit, or too tall under a
+        /// bridge, standing on the lowest ground under its corners as the
+        /// service tool does; null when it fits.
+        /// </summary>
+        public static string HeightRefusal(EntityManager em, CatalogAsset asset, float2 position, float yawDegrees)
+        {
+            AssetDefinition d = asset?.Definition;
+            bool sized = d != null && d.WidthMetres > 0 && d.DepthMetres > 0;
+            float width = sized ? (float)d.WidthMetres : StandInSize, depth = sized ? (float)d.DepthMetres : StandInSize;
+            float height = sized ? (float)math.max(3.0, d.HeightMetres) : StandInHeight;
+            float yaw = math.radians(yawDegrees);
+            var forward = new float2(math.sin(yaw), math.cos(yaw));
+            var right = new float2(forward.y, -forward.x);
+            var footprint = new Core.Zoning.Rect2(position, forward, new float2(width, depth) * 0.5f);
+            float low = MapSession.GroundHeight(position.x, position.y);
+            for (int c = 0; c < 4; c++)
+            {
+                float2 corner = position + right * (c % 2 == 0 ? -0.5f : 0.5f) * width + forward * (c < 2 ? -0.5f : 0.5f) * depth;
+                low = math.min(low, MapSession.GroundHeight(corner.x, corner.y));
+            }
+
+            return Simulation.Roads.OverheadStructures.BuildingRefusal(em, footprint, low, height);
+        }
+
         public string Permission => ServiceOwnership.BuildPermission(ServiceRegistry.Current.Find(Service) ?? ServiceRegistry.Current.ForAsset(Service));
 
         public void Apply(EntityManager entityManager, ulong tick)
@@ -123,6 +163,11 @@ namespace OpenSkylines.Commands
                 // Protected areas (issue #118): the scenario editor may build anywhere.
                 Reason = Core.Terrain.Layers.ProtectedAreas.BuildingRefusal(MapSession.Current, Position, Core.Terrain.Layers.ProtectedBuilding.PublicService, Editor);
                 if (Reason != null) return;
+
+                // Height limits and bridges overhead (issues #119, #573): the model's own height, as the service tool checks it,
+                // so a command from a script, a peer or the console cannot put a tower in an airport cone or a protected view.
+                Reason = HeightRefusal(entityManager, ModelOf(type), Position, Yaw);
+                if (Reason != null) return;
             }
 
             MunicipalBudget budget = EconomySession.Current?.Budget;
@@ -138,7 +183,7 @@ namespace OpenSkylines.Commands
             if (!Editor && !Approved && !GameSetup.Current.Has(Cheats.GodModeGovernment))
             {
                 string project = ContestedProjects.OfService(type.Id);
-                if (!ContestedProjects.Consent(project, () => ContestedProjects.Request(PoliticsSession.PlayerSponsor, project, type.Name,
+                if (!ContestedProjects.Consent(project, () => ContestedProjects.Request(CommandSponsor.Of(this), project, type.Name,
                         type.BuildCostCents, Position.x, Position.y, 1_000, AsApproved()), out _))
                 {
                     Proposed = true;
@@ -150,7 +195,7 @@ namespace OpenSkylines.Commands
             // Public works over the mayor's own tier (issue #323): the ruleset's `works` approvals, by what the city pays.
             if (!Editor && !Approved && cost > 0 && !GameSetup.Current.Has(Cheats.GodModeGovernment) &&
                 !ContestedProjects.Listed(ContestedProjects.OfService(type.Id)) &&
-                !PublicWorks.Consent(cost, () => PublicWorks.Request(PoliticsSession.PlayerSponsor, type.Name, cost, Position.x, Position.y, 300, AsApproved()), out _))
+                !PublicWorks.Consent(cost, CommandSponsor.Of(this), () => PublicWorks.Request(CommandSponsor.Of(this), type.Name, cost, Position.x, Position.y, 300, AsApproved()), out _))
             {
                 Proposed = true;
                 Reason = Translations.Mark("Proposed: public works above the mayor's limit, built once approved.");
@@ -169,7 +214,7 @@ namespace OpenSkylines.Commands
             {
                 CostCents = cost;
                 budget.Pay("construction:services", cost);
-                budget.ReportProject(cost, Departments.Services, type.CategoryId);
+                budget.ReportProject(cost, ProjectTags.ForService(type.CategoryId));
             }
 
             // A park or a school the city builds keeps the promise of one (issue #316); the editor's do not count.
@@ -243,8 +288,11 @@ namespace OpenSkylines.Commands
     /// <c>services.level</c>, or <c>state.services</c> for a state-run
     /// service. Refused, with <see cref="Reason"/>, for an unknown category.
     /// </summary>
-    public sealed class SetServiceLevelCommand : ISimCommand, IGovernedCommand
+    public sealed class SetServiceLevelCommand : ISimCommand, IGovernedCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("LevelBp", LevelBp, 0, ServiceLevels.FullBp);
+
         public readonly string Category;
         public readonly int LevelBp;
 

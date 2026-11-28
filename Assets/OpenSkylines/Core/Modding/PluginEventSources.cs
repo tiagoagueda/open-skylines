@@ -157,33 +157,50 @@ namespace OpenSkylines.Core.Modding
         }
 
         /// <summary>
-        /// Publishes a news story: id, kind, the English headline template,
-        /// its text in the player's language, party, sentiment, importance, and
-        /// x, z, radius when local. Quiet copies (importance -1) are left out.
+        /// Publishes a news story: id, kind, the English headline template and
+        /// the values for its placeholders (<c>arg1</c>, <c>arg2</c>...,
+        /// <see cref="SetMessageArgs"/>), party, sentiment, importance, and x,
+        /// z, radius when local. Not its text in the player's language: a
+        /// handler that read it could act differently on each machine (#513).
+        /// Quiet copies (importance -1) are left out.
         /// </summary>
         public static PluginEvent News(NewsItem n)
         {
             if (n == null || n.Importance < 0) return null;
             PluginEvent p = PluginEvents.Publish(PluginEvents.News);
             if (p == null) return null;
-            string text;
-            try
-            {
-                text = n.Text();
-            }
-            catch (FormatException)
-            {
-                text = n.Headline ?? string.Empty;
-            }
-
             p.Set("id", n.Id)
                 .Set("kind", SnakeCase(n.Kind.ToString()))
                 .Set("headline", n.Headline ?? string.Empty)
-                .Set("text", text)
                 .Set("party", n.PartyId)
                 .Set("sentiment", n.Sentiment)
                 .Set("importance", n.Importance);
+            SetMessageArgs(p, Notifications.NotificationMessage.PlainArgs(n.Args));
             if (n.HasLocation) p.Set("x", n.Location.X).Set("z", n.Location.Z).Set("radius", n.RadiusM);
+            return p;
+        }
+
+        /// <summary>
+        /// Sets a message's values as <c>arg1</c>, <c>arg2</c>... (strings,
+        /// numbers, booleans; at most <see cref="Notifications.NotificationMessage.MaxArgs"/>)
+        /// and <c>args</c>, how many there are.
+        /// </summary>
+        public static PluginEvent SetMessageArgs(PluginEvent p, object[] plain)
+        {
+            if (p == null) return null;
+            int count = plain?.Length ?? 0;
+            p.Set("args", count);
+            for (int i = 0; i < count; i++)
+            {
+                string key = "arg" + (i + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                switch (plain[i])
+                {
+                    case bool b: p.Set(key, b); break;
+                    case double d: p.Set(key, d); break;
+                    default: p.Set(key, plain[i] as string ?? string.Empty); break;
+                }
+            }
+
             return p;
         }
 

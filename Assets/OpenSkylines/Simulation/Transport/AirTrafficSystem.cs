@@ -1,8 +1,10 @@
+using System;
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Air;
 using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Sky;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Simulation.Traffic;
@@ -177,6 +179,9 @@ namespace OpenSkylines.Simulation.Transport
     [UpdateBefore(typeof(NoiseSystem))]
     public sealed partial class AirTrafficSystem : SystemBase
     {
+        AirportBook m_ChargedBook;
+        Action<Aircraft> m_Landed;
+
         protected override void OnCreate()
         {
             RequireForUpdate<SimClock>();
@@ -189,6 +194,11 @@ namespace OpenSkylines.Simulation.Transport
             {
                 return;
             }
+
+            // Airports still being built have no flights (#570): the book knows today before the flights read it.
+            SimClock clock = SystemAPI.GetSingleton<SimClock>();
+            AirportBook book = AirportSystem.Of(World)?.Book;
+            book?.Advance(clock.DayNumber);
 
             IAirfieldSource source = AirTrafficSession.SourceIn(World);
             if (AirTrafficSession.Refresh(source))
@@ -204,8 +214,16 @@ namespace OpenSkylines.Simulation.Transport
                 return;
             }
 
-            SimClock clock = SystemAPI.GetSingleton<SimClock>();
             traffic.Seed = clock.WorldSeed;
+
+            // Landing fees and passenger charges, booked as each plane lands at one of the city's airports (#570).
+            if (!ReferenceEquals(book, m_ChargedBook))
+            {
+                m_ChargedBook = book;
+                m_Landed = book == null ? null : (Action<Aircraft>)(a => AirportCharges.Book(book, EconomySession.Current?.Budget, a));
+            }
+
+            traffic.Landed = ReferenceEquals(source, book) ? m_Landed : null;
             MapDefinition map = MapSession.Current.Definition;
             float2 min = map.Min, max = map.Max;
             var bounds = new FlightBounds(min.x, min.y, max.x, max.y);

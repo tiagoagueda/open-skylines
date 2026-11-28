@@ -28,6 +28,13 @@ namespace OpenSkylines.Core.Politics
             return w == null || MayorsOwn(w, PoliticsSession.PlayerSponsor, costCents);
         }
 
+        /// <summary>Like <see cref="MayorsOwn(long)"/>, for works <paramref name="sponsor"/> asks for under the running rules (issue #546).</summary>
+        public static bool MayorsOwn(long costCents, int sponsor)
+        {
+            PoliticsWorld w = PoliticsSession.Current;
+            return w == null || MayorsOwn(w, sponsor, costCents);
+        }
+
         /// <summary>Like <see cref="MayorsOwn(long)"/>, for a given world and sponsor (a party id, or -1 for the mayor's office).</summary>
         public static bool MayorsOwn(PoliticsWorld w, int sponsor, long costCents)
         {
@@ -45,10 +52,19 @@ namespace OpenSkylines.Core.Politics
         /// the request's payload is carried out once enacted. <paramref name="request"/>
         /// is only built when it is needed.
         /// </summary>
-        public static bool Consent(long costCents, Func<ProposalRequest> request, out Proposal proposal)
+        public static bool Consent(long costCents, Func<ProposalRequest> request, out Proposal proposal) =>
+            Consent(costCents, PoliticsSession.PlayerSponsor, request, out proposal);
+
+        /// <summary>
+        /// Like <see cref="Consent(long, Func{ProposalRequest}, out Proposal)"/>, for works a
+        /// given party asks for (issue #546: the issuer's party, which is not
+        /// the mayor's side once they changed party).
+        /// </summary>
+        public static bool Consent(long costCents, int sponsor, Func<ProposalRequest> request, out Proposal proposal)
         {
             proposal = null;
-            if (request == null || MayorsOwn(costCents))
+            PoliticsWorld w = PoliticsSession.Current;
+            if (request == null || w == null || MayorsOwn(w, sponsor, costCents))
             {
                 return true;
             }

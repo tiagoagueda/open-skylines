@@ -224,7 +224,7 @@ namespace OpenSkylines.UI
         // What the panel shows, as text: rebuilt only when it changes.
         static string Signature()
         {
-            GovernanceState s = GovernanceSession.Current;
+            GovernanceState s = GovernanceSession.Local;   // the local player's municipality's team (issue #442)
             if (s == null)
             {
                 return string.Empty;
@@ -256,7 +256,7 @@ namespace OpenSkylines.UI
             m_Shown = Signature();
             Vector2 offset = m_Body.scrollOffset;
             m_Body.Clear();
-            GovernanceState s = GovernanceSession.Current;
+            GovernanceState s = GovernanceSession.Local;   // the local player's municipality's team (issue #442)
             if (s == null)
             {
                 m_Name.text = string.Empty;

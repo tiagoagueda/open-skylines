@@ -56,8 +56,11 @@ namespace OpenSkylines.Commands
     /// them), and is refused, with <see cref="Reason"/>, where the state runs
     /// them and the player is not in god mode.
     /// </summary>
-    public sealed class SetEpidemicResponseCommand : ISimCommand, IGovernedCommand
+    public sealed class SetEpidemicResponseCommand : ISimCommand, IGovernedCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Response", (long)Response, (long)EpidemicResponse.None, (long)EpidemicResponse.Lockdown);
+
         public readonly EpidemicResponse Response;
 
         public bool Done { get; private set; }
@@ -98,8 +101,11 @@ namespace OpenSkylines.Commands
     /// The disaster scheduler's own (<c>disaster epidemic</c>, natural or in
     /// god mode) goes through <c>EpidemicDisaster</c> instead.
     /// </summary>
-    public sealed class StartEpidemicCommand : ISimCommand
+    public sealed class StartEpidemicCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(Severity == EpidemicRules.Clamp(Severity) ? null : "Severity is out of range", CommandLimits.Range("WarningDays", WarningDays, -1, 365));
+
         public readonly EpidemicType Type;
         public readonly int Severity;
         public readonly int WarningDays;
@@ -132,8 +138,11 @@ namespace OpenSkylines.Commands
     /// <see cref="Pathogen"/> names one the city knows (<c>flu</c>, <c>gastro</c>)
     /// or brings a new one. Needs no office.
     /// </summary>
-    public sealed class SeedOutbreakCommand : ISimCommand
+    public sealed class SeedOutbreakCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("People", People, 0, MaxPeople);
+
         /// <summary>Most cases brought in at once.</summary>
         public const int MaxPeople = 100_000;
 

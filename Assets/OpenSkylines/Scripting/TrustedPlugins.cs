@@ -85,9 +85,20 @@ namespace OpenSkylines.Scripting
             return system;
         }
 
-        /// <summary>Removes and destroys the systems the plugin added, newest first.</summary>
+        /// <summary>The Lua queries the plugin registered while it loaded (<see cref="ScriptQueries.Register"/>), removed when it unloads.</summary>
+        public List<string> AddedQueries { get; } = new List<string>();
+
+        /// <summary>The script commands it registered while it loaded (<see cref="ScriptCommands.Register"/>), removed when it unloads.</summary>
+        public List<string> AddedCommands { get; } = new List<string>();
+
+        /// <summary>Removes and destroys the systems the plugin added, newest first, and the queries and commands it added to the Lua API.</summary>
         internal void RemoveSystems()
         {
+            foreach (string q in AddedQueries) ScriptQueries.Unregister(q);
+            foreach (string c in AddedCommands) ScriptCommands.Unregister(c);
+            AddedQueries.Clear();
+            AddedCommands.Clear();
+
             for (int i = m_Systems.Count - 1; i >= 0; i--)
             {
                 (ComponentSystemBase system, ComponentSystemGroup group) = m_Systems[i];
@@ -259,7 +270,19 @@ namespace OpenSkylines.Scripting
                 try
                 {
                     var plugin = (ITrustedPlugin)Activator.CreateInstance(type);
-                    plugin.OnLoad(context);
+                    // What it adds to the Lua API is taken away again when it unloads (#587).
+                    var queriesBefore = new HashSet<string>(ScriptQueries.Names, StringComparer.Ordinal);
+                    var commandsBefore = new HashSet<string>(ScriptCommands.Names, StringComparer.Ordinal);
+                    try
+                    {
+                        plugin.OnLoad(context);
+                    }
+                    finally
+                    {
+                        context.AddedQueries.AddRange(ScriptQueries.Names.Where(n => !queriesBefore.Contains(n)));
+                        context.AddedCommands.AddRange(ScriptCommands.Names.Where(n => !commandsBefore.Contains(n)).ToList());
+                    }
+
                     s_Running.Add(new Running { Plugin = plugin, Context = context, Name = name });
                     log($"{name} loaded (C#, code {TrustedCode.Short(check.CodeHash)})");
                 }

@@ -694,8 +694,15 @@ namespace OpenSkylines.Tests
             // version 4 drop the households' opinions (issue #314): what they load to is a current
             // save whose last byte, the opinions flag, is false. Version 5 adds the state's budget
             // and lobbying after the flag (issue #325): a version 4 save is a current one without it.
+            // Version 6 adds the settled proposals' history at the very end (issue #560): a version 5 save is a current one without its count.
+            // Version 7 then adds the state's projects and spending (issue #579): a version 6 save is a current one without that count.
             byte[] settled = Save(b);
-            byte[] version4 = settled.Take(settled.Length - LobbyBytes).ToArray();
+            CollectionAssert.AreEqual(new byte[8], settled.Skip(settled.Length - 8).ToArray(), "nothing settled long enough for the history, no state projects");
+            byte[] version6 = settled.Take(settled.Length - 4).ToArray();
+            CollectionAssert.AreEqual(settled, Save(Load(version6, 6)));
+            byte[] version5 = version6.Take(version6.Length - 4).ToArray();
+            CollectionAssert.AreEqual(settled, Save(Load(version5, 5)));
+            byte[] version4 = version5.Take(version5.Length - LobbyBytes).ToArray();
             Assert.AreEqual(1, version4[version4.Length - 1], "version 4 ends with the opinions flag, true");
             byte[] forgotten = (byte[])version4.Clone();
             forgotten[forgotten.Length - 1] = 0;

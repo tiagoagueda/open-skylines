@@ -61,8 +61,11 @@ namespace OpenSkylines.Commands
     /// ground refuses is left out (<see cref="Reason"/> says why) and the rest
     /// still make the hub.
     /// </summary>
-    public sealed class PlaceHubCommand : ISimCommand, IGovernedCommand
+    public sealed class PlaceHubCommand : ISimCommand, IGovernedCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Given("Parts", Parts), CommandLimits.Count("Parts", Parts, 256));
+
         public readonly struct Part
         {
             public readonly string Type;
@@ -81,7 +84,7 @@ namespace OpenSkylines.Commands
 
         public readonly string Name;
         public readonly IReadOnlyList<Part> Parts;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public int Hub { get; private set; }
         public readonly List<Entity> Placed = new List<Entity>();

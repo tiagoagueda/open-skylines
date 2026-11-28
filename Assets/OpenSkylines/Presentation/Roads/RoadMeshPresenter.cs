@@ -28,6 +28,9 @@ namespace OpenSkylines.Presentation.Roads
             public MeshRenderer Renderer;
             public uint Revision;
             public bool Seen;
+
+            /// <summary>The turn pockets it was drawn with (#563), so a segment is drawn again when the lanes give it new ones.</summary>
+            public int Pockets;
         }
 
         readonly Dictionary<Entity, View> m_Segments = new Dictionary<Entity, View>();
@@ -105,6 +108,12 @@ namespace OpenSkylines.Presentation.Roads
 
             // The lanes are rebuilt a frame after a road edit: when they change, the junctions draw their track again.
             if (LaneNetworkSystem.Get(em)?.Network != m_LanesFor)
+            {
+                m_BuiltVersion = 0;
+            }
+
+            // A movable span opening or shut again (#564): its segment is drawn again with or without its deck.
+            if (OpenSpansChanged())
             {
                 m_BuiltVersion = 0;
             }
@@ -191,17 +200,24 @@ namespace OpenSkylines.Presentation.Roads
                 view.Seen = false;
             }
 
+            CollectPockets(em);
             for (int i = 0; i < entities.Length; i++)
             {
                 View view = GetOrCreate(m_Segments, entities[i], m_SegmentRoot, "Segment");
                 view.Seen = true;
-                if (view.Revision == segments[i].Revision && view.Revision != 0)
+                int pockets = PocketsOf(entities[i]) * 31 + GapsOf(em, entities[i], segments[i]);
+                if (view.Revision == segments[i].Revision && view.Revision != 0 && view.Pockets == pockets)
                 {
                     continue;
                 }
 
+                view.Pockets = pockets;
                 RoadSegment s = segments[i];
                 m_Builder.Clear();
+                m_Builder.Pockets.Clear();
+                if (m_PocketCuts.TryGetValue(entities[i], out List<RoadMeshBuilder.PocketCut> cuts)) m_Builder.Pockets.AddRange(cuts);
+                m_Builder.DeckGaps.Clear();
+                m_Builder.DeckGaps.AddRange(m_Gaps);
                 float trimmedLength = math.max(0.01f, s.Length - s.StartTrim - s.EndTrim);
                 bool elevated = s.Vertical.Elevates();
                 CrossSection section = SegmentCrossSection.Read(em, entities[i]);
@@ -245,11 +261,110 @@ namespace OpenSkylines.Presentation.Roads
                     }
                 }
 
+                m_Builder.Pockets.Clear();
+                m_Builder.DeckGaps.Clear();
                 m_Builder.ToMesh(view.Mesh);
                 view.Revision = math.max(1u, s.Revision);
             }
 
             RemoveUnseen(m_Segments);
+        }
+
+        readonly Dictionary<Entity, List<RoadMeshBuilder.PocketCut>> m_PocketCuts = new Dictionary<Entity, List<RoadMeshBuilder.PocketCut>>();
+
+        /// <summary>
+        /// The turn pockets the lane network built (#563, <c>NetLane.Pocket</c>), by segment: the
+        /// strip each takes, the side of the lane it widens out of, and where its taper and full
+        /// width start along the segment (lane curves run the way their traffic does).
+        /// </summary>
+        void CollectPockets(EntityManager em)
+        {
+            foreach (List<RoadMeshBuilder.PocketCut> list in m_PocketCuts.Values) list.Clear();
+            LaneNetworkSingleton lanes = LaneNetworkSystem.Get(em);
+            if (lanes?.Network == null || lanes.Segments == null) return;
+            NetLane[] all = lanes.Network.Lanes;
+            for (int i = 0; i < all.Length; i++)
+            {
+                NetLane pocket = all[i];
+                if (!pocket.Pocket || pocket.PocketParent < 0 || pocket.PocketParent >= all.Length) continue;
+                if (pocket.Segment < 0 || pocket.Segment >= lanes.Segments.Length) continue;
+                NetLane parent = all[pocket.PocketParent];
+                float total = math.max(0.1f, parent.Length);
+                float full = 1f - math.saturate(pocket.Length / total);
+                var cut = new RoadMeshBuilder.PocketCut
+                {
+                    Strip = pocket.Index,
+                    FromLeft = parent.Index < pocket.Index,
+                    AtStart = parent.Direction == LaneDirection.Backward,
+                    FullFrom = full,
+                    TaperFrom = math.max(0f, full - pocket.PocketTaper / total),
+                };
+                Entity segment = lanes.Segments[pocket.Segment];
+                if (!m_PocketCuts.TryGetValue(segment, out List<RoadMeshBuilder.PocketCut> list)) m_PocketCuts[segment] = list = new List<RoadMeshBuilder.PocketCut>();
+                list.Add(cut);
+            }
+        }
+
+        readonly HashSet<string> m_OpenSpans = new HashSet<string>();
+        readonly List<float2> m_Gaps = new List<float2>();
+        int m_OpenStamp;
+
+        /// <summary>The road-built movable spans not shut now (opening, open or closing), by their site's key; true when that changed.</summary>
+        bool OpenSpansChanged()
+        {
+            int stamp = 17;
+            m_OpenSpans.Clear();
+            foreach (Core.Roads.Bridges.MovableBridge b in MovableBridgeSession.Bridges.All)
+            {
+                if (b.Site.Key == null || !b.Site.Key.StartsWith("road:", System.StringComparison.Ordinal)) continue;
+                if (b.Phase != Core.Roads.Bridges.MovablePhase.Opening && b.Phase != Core.Roads.Bridges.MovablePhase.Open && b.Phase != Core.Roads.Bridges.MovablePhase.Closing) continue;
+                m_OpenSpans.Add(b.Site.Key);
+                stamp = stamp * 31 + b.Site.Key.GetHashCode();
+            }
+
+            bool changed = stamp != m_OpenStamp;
+            m_OpenStamp = stamp;
+            return changed;
+        }
+
+        /// <summary>
+        /// The deck gaps of a segment (<see cref="m_Gaps"/>, along its trimmed curve): each of its
+        /// movable spans that is not shut (<c>MovableBridgeSystem</c>'s site key, <c>road:segment:span</c>),
+        /// and a stamp of them, 0 for none.
+        /// </summary>
+        int GapsOf(EntityManager em, Entity segment, in RoadSegment s)
+        {
+            m_Gaps.Clear();
+            if (m_OpenSpans.Count == 0 || !s.Vertical.Elevates()) return 0;
+            List<RoadBridgeSpan> spans = RoadNetworkEditor.BridgeSpans(em, segment);
+            if (spans == null || spans.Count == 0) return 0;
+            ulong key = LaneNetworkSystem.SegmentKey(em, segment);
+            float t0 = s.StartT, t1 = s.EndT, range = math.max(1e-4f, t1 - t0);
+            int stamp = 0;
+            for (int k = 0; k < spans.Count; k++)
+            {
+                if (!spans[k].Type.IsMovable() || !m_OpenSpans.Contains($"road:{key}:{k}")) continue;
+                m_Gaps.Add(new float2(math.saturate((spans[k].T0 - t0) / range), math.saturate((spans[k].T1 - t0) / range)));
+                stamp = stamp * 31 + k + 1;
+            }
+
+            return stamp;
+        }
+
+        /// <summary>A stamp of a segment's pockets, 0 for none.</summary>
+        int PocketsOf(Entity segment)
+        {
+            if (!m_PocketCuts.TryGetValue(segment, out List<RoadMeshBuilder.PocketCut> list) || list.Count == 0) return 0;
+            int hash = 17;
+            foreach (RoadMeshBuilder.PocketCut c in list)
+            {
+                hash = hash * 31 + c.Strip;
+                hash = hash * 31 + (c.FromLeft ? 1 : 0) + (c.AtStart ? 2 : 0);
+                hash = hash * 31 + (int)(c.FullFrom * 10000f);
+                hash = hash * 31 + (int)(c.TaperFrom * 10000f);
+            }
+
+            return hash == 0 ? 1 : hash;
         }
 
         void SyncNodes(EntityManager em)

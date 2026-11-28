@@ -30,6 +30,11 @@ namespace OpenSkylines.Core.Politics.Policies
         public const string DistrictPropertyTax = "district_property_tax";
         public const string LorryBan = "lorry_ban";
         public const string LowTraffic = "low_traffic";
+        public const string RideHailCap = "ride_hailing_cap";
+        public const string RideHailLevy = "ride_hailing_levy";
+        public const string AutonomousVehicles = "autonomous_vehicles";
+        public const string CarShareLicence = "car_share_licence";
+        public const string CarShareZone = "car_share_zone";
 
         /// <summary>Where each mechanism works and the values it can carry out.</summary>
         public static MechanismLimits LimitsOf(PolicyMechanism m)
@@ -43,6 +48,11 @@ namespace OpenSkylines.Core.Politics.Policies
                 case PolicyMechanism.PropertyTax: return new MechanismLimits { Scopes = PolicyScopes.District, NeedsValue = true, Min = -100, Max = 200 };
                 case PolicyMechanism.LorryBan: return new MechanismLimits { Scopes = PolicyScopes.District, NeedsValue = true, Min = 1, Max = 2 };
                 case PolicyMechanism.LowTraffic: return new MechanismLimits { Scopes = PolicyScopes.District, NeedsValue = true, Min = 1, Max = 2 };
+                case PolicyMechanism.RideHailCap: return new MechanismLimits { Scopes = PolicyScopes.Both, NeedsValue = true, Min = 0, Max = 1_000 };
+                case PolicyMechanism.RideHailLevy: return new MechanismLimits { Scopes = PolicyScopes.City, NeedsValue = true, Min = 0, Max = 2_000 };
+                case PolicyMechanism.AutonomousVehicles: return new MechanismLimits { Scopes = PolicyScopes.Both, NeedsValue = true, Min = 0, Max = 2 };
+                case PolicyMechanism.CarShareLicence: return new MechanismLimits { Scopes = PolicyScopes.City, NeedsValue = true, Min = 0, Max = 500_000 };
+                case PolicyMechanism.CarShareZone: return new MechanismLimits { Scopes = PolicyScopes.District, NeedsValue = false, Min = int.MinValue, Max = int.MaxValue };
                 default: return new MechanismLimits { Scopes = PolicyScopes.Both, NeedsValue = false, Min = int.MinValue, Max = int.MaxValue };
             }
         }
@@ -109,6 +119,49 @@ namespace OpenSkylines.Core.Politics.Policies
             Feel(ltn.ResidentImpactBp, (Topic.Noise, 1_200), (Topic.Safety, 1_200), (Topic.Pollution, 600), (Topic.Commute, -800));
             Feel(ltn.TownImpactBp, (Topic.Commute, -400));
             all.Add(ltn);
+
+            // On-demand mobility (#422 to #424).
+            PolicyDefinition cap = Make(RideHailCap, Translations.Mark("Ride-hailing cap"),
+                Translations.Mark("Ride-hailing apps may run only so many cars for the town's people; none bans them."),
+                "transport", PolicyScopes.Both, PolicyMechanism.RideHailCap, new Ideology(-20, 10, 10, 0));
+            cap.Value = Number(10, 0, 50, 5, 50, "/10k");
+            Feel(cap.ResidentImpactBp, (Topic.Commute, -300), (Topic.Pollution, 200), (Topic.Jobs, -200));
+            Feel(cap.TownImpactBp, (Topic.Commute, -100));
+            all.Add(cap);
+
+            PolicyDefinition levy = Make(RideHailLevy, Translations.Mark("Ride-hailing levy"),
+                Translations.Mark("Each ride booked by app pays the municipality a levy, passed on in the fare."),
+                "transport", PolicyScopes.City, PolicyMechanism.RideHailLevy, new Ideology(-20, 10, 0, 0));
+            levy.Value = Number(100, 25, 500, 25, 0, "€/trip");
+            levy.Decision = Decisions.Fees;
+            Feel(levy.ResidentImpactBp, (Topic.Commute, -200), (Topic.Taxes, -200));
+            Feel(levy.TownImpactBp, (Topic.Taxes, 200));
+            all.Add(levy);
+
+            PolicyDefinition av = Make(AutonomousVehicles, Translations.Mark("Self-driving vehicles"),
+                Translations.Mark("Whether self-driving cars, robotaxis and shuttles may run on the streets, and with or without a safety operator aboard."),
+                "transport", PolicyScopes.Both, PolicyMechanism.AutonomousVehicles, new Ideology(10, -10, 20, 0));
+            av.Value = Choice(2, 0, Translations.Mark("Banned"), Translations.Mark("With a safety operator"), Translations.Mark("Driverless"));
+            av.Value.Neutral = 1;
+            Feel(av.ResidentImpactBp, (Topic.Commute, 400), (Topic.Safety, -300), (Topic.Jobs, -300));
+            Feel(av.TownImpactBp, (Topic.Commute, 200), (Topic.Jobs, -200));
+            all.Add(av);
+
+            PolicyDefinition licence = Make(CarShareLicence, Translations.Mark("Car sharing licence"),
+                Translations.Mark("Car sharing operators pay a licence and the bays for each shared car a year."),
+                "transport", PolicyScopes.City, PolicyMechanism.CarShareLicence, new Ideology(-10, 0, 0, 0));
+            licence.Value = Number(30_000, 0, 200_000, 5_000, 20_000, "€/car/yr");
+            licence.Decision = Decisions.Fees;
+            Feel(licence.ResidentImpactBp, (Topic.Taxes, 100), (Topic.Commute, -100));
+            Feel(licence.TownImpactBp, (Topic.Taxes, 100));
+            all.Add(licence);
+
+            PolicyDefinition zone = Make(CarShareZone, Translations.Mark("Free-floating car sharing zone"),
+                Translations.Mark("Shared cars may be picked up and left anywhere on the district's streets."),
+                "transport", PolicyScopes.District, PolicyMechanism.CarShareZone, new Ideology(0, 10, 10, 10));
+            Feel(zone.ResidentImpactBp, (Topic.Commute, 300), (Topic.Pollution, 100));
+            Feel(zone.TownImpactBp, (Topic.Commute, 100));
+            all.Add(zone);
 
             return all;
         }

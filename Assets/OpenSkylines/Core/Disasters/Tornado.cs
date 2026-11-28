@@ -220,6 +220,22 @@ namespace OpenSkylines.Core.Disasters
         }
 
         /// <summary>
+        /// One person's chances in a building that loses this share of itself,
+        /// warned by <paramref name="warnedBp"/> (issue #580): the death chance
+        /// of <see cref="Deaths"/> for one person, and <see cref="InjuredPerDeath"/>
+        /// times it hurt (at most half of them).
+        /// </summary>
+        public static CasualtyChance Chance(int damagePermille, int warnedBp)
+        {
+            double death = Deaths(1, damagePermille, warnedBp);
+            return new CasualtyChance(death, Math.Min(0.5, death * InjuredPerDeath));
+        }
+
+        /// <summary>The chances of a blow that takes a building from <paramref name="beforePermille"/> to <paramref name="damagePermille"/> lost.</summary>
+        public static CasualtyChance ChanceBetween(int beforePermille, int damagePermille, int warnedBp) =>
+            damagePermille <= beforePermille ? default : CasualtyChance.Beyond(Chance(damagePermille, warnedBp), Chance(beforePermille, warnedBp));
+
+        /// <summary>
         /// A tornado's gust at a distance from its centre, m/s: <paramref name="lateral"/>
         /// is the signed distance across its track (positive on its right).
         /// </summary>
@@ -284,6 +300,9 @@ namespace OpenSkylines.Core.Disasters
 
         /// <summary>For <see cref="TornadoEventKind.Damage"/>: the share destroyed so far, and before this, thousandths.</summary>
         public int DamagePermille, BeforePermille;
+
+        /// <summary>For <see cref="TornadoEventKind.Damage"/>: the share of the people there the warning reached in time, basis points.</summary>
+        public int WarnedBp;
     }
 
     /// <summary>
@@ -293,8 +312,9 @@ namespace OpenSkylines.Core.Disasters
     /// calendar's pace. Formed (<see cref="Form"/>) with its touchdown its
     /// warning's lead ahead, then every second (<see cref="Step"/>) it moves
     /// on along its track; each building it passes is damaged by the
-    /// strongest gust it felt (<see cref="TornadoDamage"/>) and the
-    /// casualties counted by the share destroyed and the share warned. Kept
+    /// strongest gust it felt (<see cref="TornadoDamage"/>); the game takes
+    /// the casualties from the households inside by the share destroyed and
+    /// the share warned (<see cref="TornadoDamage.ChanceBetween"/>). Kept
     /// as the <see cref="Disaster.Data"/> of a <see cref="TornadoKind"/> disaster.
     /// </summary>
     public sealed class Tornado
@@ -346,9 +366,16 @@ namespace OpenSkylines.Core.Disasters
         /// <summary>The share of each building it has destroyed so far, thousandths, by persistent id.</summary>
         public readonly SortedDictionary<ulong, int> Damaged = new SortedDictionary<ulong, int>();
 
-        /// <summary>Buildings it destroyed, and the casualties expected, so far.</summary>
+        /// <summary>Buildings it destroyed, and the people it killed and hurt (<see cref="CountCasualties"/>), so far.</summary>
         public int Destroyed;
         public double Deaths, Injured;
+
+        /// <summary>Adds the people a blow killed and hurt (taken from the households, issue #580), for the toll when it lifts.</summary>
+        public void CountCasualties(int deaths, int injured)
+        {
+            Deaths += Math.Max(0, deaths);
+            Injured += Math.Max(0, injured);
+        }
 
         /// <summary>Whether its toll has been reported to the scheduler (<see cref="TakeToll"/>).</summary>
         public bool TollReported;
@@ -532,12 +559,12 @@ namespace OpenSkylines.Core.Disasters
                 Damaged.TryGetValue(site.Id, out int before);
                 if (damage <= before) continue;
                 Damaged[site.Id] = damage;
-                double people = TornadoDamage.PeopleInside(site.Homes, site.Jobs);
-                double deaths = TornadoDamage.Deaths(people, damage, site.WarnedBp) - TornadoDamage.Deaths(people, before, site.WarnedBp);
-                Deaths += deaths;
-                Injured += deaths * TornadoDamage.InjuredPerDeath;
+                // The people inside are the game's to take from the households (issue #580, CountCasualties).
                 if (damage >= 1000 && before < 1000) Destroyed++;
-                events?.Add(new TornadoEvent { Kind = TornadoEventKind.Damage, TornadoId = Id, Building = site.Id, DamagePermille = damage, BeforePermille = before });
+                events?.Add(new TornadoEvent
+                {
+                    Kind = TornadoEventKind.Damage, TornadoId = Id, Building = site.Id, DamagePermille = damage, BeforePermille = before, WarnedBp = site.WarnedBp,
+                });
             }
         }
 
@@ -783,6 +810,9 @@ namespace OpenSkylines.Core.Disasters
         public override int MaxActive => 2;
 
         public override bool PostsOwnNotices => true;
+
+        /// <summary>The people in the buildings it wrecks, from the households (issue #580, <c>TornadoSystem</c>).</summary>
+        public override bool CountsOwnCasualties => true;
 
         /// <summary>The map's area times the European rate (ESSL), a year at the realistic frequency.</summary>
         public override double RateAt(DisasterSite site)

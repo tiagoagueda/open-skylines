@@ -278,10 +278,11 @@ namespace OpenSkylines.Core.Multiplayer
         /// <c>Translations.T</c> before showing); empty when it can. Needs: a
         /// coordinator; the coordinator seated when it is a player (a
         /// dedicated server: someone seated); every seated player connected;
-        /// every connected player but the coordinator ready; people seated
-        /// only in the governed municipality (neighbours' own governments are
-        /// not built yet); with <paramref name="definition"/>, every seat
-        /// valid in the ruleset's hierarchy.
+        /// every connected player but the coordinator ready; with
+        /// <paramref name="definition"/>, every seat valid in the ruleset's
+        /// hierarchy. People may be seated in neighbours the lobby lists
+        /// (<see cref="LobbyChangeKind.ListMunicipality"/>): each such neighbour
+        /// gets a government of its own when the game starts (issue #442).
         /// </summary>
         public List<string> StartProblems(Politics.GovernanceDefinition definition = null)
         {
@@ -312,11 +313,6 @@ namespace OpenSkylines.Core.Multiplayer
             if (!DedicatedCoordinator && m_Players.Values.Any(p => p.Connected && p.Number != coordinator && !p.Ready))
             {
                 problems.Add(Translations.Mark("Not every player is ready."));
-            }
-
-            if (m_Seats.Any(s => s.Municipality != GovernedMunicipality))
-            {
-                problems.Add(Translations.Mark("Players can only govern the main municipality for now; neighbours can have an AI mayor."));
             }
 
             if (definition != null)

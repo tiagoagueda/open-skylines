@@ -46,6 +46,8 @@ namespace OpenSkylines.Simulation.Utilities
             public WeatherSample Weather;
             public int Solar;
             public List<(ulong facility, long flow)> PlantFlow;
+            /// <summary>The drainage and intake alarms (<see cref="DrainageAlarms"/>), or -1 in a version 1 save, which had none.</summary>
+            public int Alarms = -1;
         }
 
         SavedSchedule m_Resume;
@@ -127,6 +129,8 @@ namespace OpenSkylines.Simulation.Utilities
             m_Resume = null;
             m_PowerOutage = s.PowerOutage;
             m_WaterOutage = s.WaterOutage;
+            // The alarms as the saved game left them (issue #535), so the repeat below posts nothing it did not.
+            DrainageAlarms = s.Alarms < 0 ? 0 : s.Alarms;
             m_PlantFlow.Clear();
             if (s.PlantFlow != null)
             {
@@ -163,6 +167,8 @@ namespace OpenSkylines.Simulation.Utilities
                 SimClock at = clock;
                 at.CalendarMs = s.LastSolveMs;
                 m_ResultsOnly = true;
+                // A version 1 save has no alarms: the repeat takes them up from the last solve's outcome, posting nothing.
+                m_QuietAlarms = s.Alarms < 0;
                 try
                 {
                     Solve(at, networks);
@@ -170,7 +176,10 @@ namespace OpenSkylines.Simulation.Utilities
                 finally
                 {
                     m_ResultsOnly = false;
+                    m_QuietAlarms = false;
                 }
+
+                if (s.Alarms >= 0) DrainageAlarms = s.Alarms;
 
                 // The plants' flows the next solve starts from are the saved game's, not this repeat's.
                 m_PlantFlow.Clear();
@@ -203,10 +212,12 @@ namespace OpenSkylines.Simulation.Utilities
             m_HasLastWeather = false;
             m_PowerOutage = false;
             m_WaterOutage = false;
+            DrainageAlarms = 0;
+            m_QuietAlarms = false;
             m_PlantFlow.Clear();
         }
 
-        /// <summary>Writes the schedule (<see cref="UtilitySolveSaveSection"/>, version 1).</summary>
+        /// <summary>Writes the schedule (<see cref="UtilitySolveSaveSection"/>, version 2).</summary>
         internal void WriteSchedule(BinaryWriter w)
         {
             EntityManager em = EntityManager;
@@ -250,6 +261,9 @@ namespace OpenSkylines.Simulation.Utilities
                 w.Write(id);
                 w.Write(flow);
             }
+
+            // Version 2 (issue #535): the drainage and intake alarms.
+            w.Write((byte)DrainageAlarms);
         }
 
         static void WriteSaved(BinaryWriter w, SavedSchedule s)
@@ -279,10 +293,16 @@ namespace OpenSkylines.Simulation.Utilities
                 w.Write(id);
                 w.Write(flow);
             }
+
+            // Not known (read from a version 1 save) stays not known.
+            w.Write(s.Alarms < 0 ? UnknownAlarms : (byte)s.Alarms);
         }
 
-        /// <summary>Reads what <see cref="WriteSchedule"/> wrote; the first tick takes it up.</summary>
-        internal void ReadSchedule(BinaryReader r)
+        /// <summary>The alarms byte of a schedule whose alarms are not known (read from a version 1 save and not yet ticked).</summary>
+        const byte UnknownAlarms = 0xFF;
+
+        /// <summary>Reads what <see cref="WriteSchedule"/> wrote (<paramref name="version"/> 1 has no alarms); the first tick takes it up.</summary>
+        internal void ReadSchedule(BinaryReader r, int version)
         {
             ForgetSchedule();
             var s = new SavedSchedule
@@ -316,6 +336,12 @@ namespace OpenSkylines.Simulation.Utilities
                 s.PlantFlow.Add((r.ReadUInt64(), r.ReadInt64()));
             }
 
+            if (version >= 2)
+            {
+                byte alarms = r.ReadByte();
+                s.Alarms = alarms == UnknownAlarms ? -1 : alarms & 63;
+            }
+
             m_Resume = s;
         }
     }
@@ -324,15 +350,19 @@ namespace OpenSkylines.Simulation.Utilities
     /// The utility networks' solve schedule (<see cref="UtilitySystem"/>, UtilitySystem.Schedule.cs):
     /// whether there is a utility system, then the last and next solve times, the network and road
     /// versions and the consumers' signature the last solve saw, whether the traction load changed
-    /// since, the outage flags, the last solve's weather and the plants' last flows by persistent id.
-    /// Version 1, Order 151 (after the networks and the facilities it names). A save without it
-    /// solves on the first tick, as before.
+    /// since, the outage flags, the last solve's weather and the plants' last flows by persistent id;
+    /// from version 2 (issue #535) the drainage and intake alarms (a byte of bits, 0xFF: not known),
+    /// then, after the schedule, when the "Buildings never connected" warning was last posted
+    /// (<see cref="UnconnectedBuildingSystem.LastWarnMs"/>: a bool, then the calendar ms).
+    /// Version 2, Order 151 (after the networks and the facilities it names). A save without it
+    /// solves on the first tick, as before; a version 1 save takes its alarms up from the repeat of
+    /// the last solve, posting nothing, and may warn of unconnected buildings at once.
     /// </summary>
     [SaveSection]
     public sealed class UtilitySolveSaveSection : SaveSection
     {
         public override string Id => "utilities.solve";
-        public override int Version => 1;
+        public override int Version => 2;
         public override int Order => 151;
 
         public override void Write(SaveWriter w)
@@ -340,6 +370,9 @@ namespace OpenSkylines.Simulation.Utilities
             UtilitySystem system = w.EntityManager.World?.GetExistingSystemManaged<UtilitySystem>();
             w.Out.Write(system != null);
             system?.WriteSchedule(w.Out);
+            long? lastWarn = w.EntityManager.World?.GetExistingSystemManaged<UnconnectedBuildingSystem>()?.LastWarnMs;
+            w.Out.Write(lastWarn.HasValue);
+            if (lastWarn.HasValue) w.Out.Write(lastWarn.Value);
         }
 
         public override void Read(SaveReader r)
@@ -348,21 +381,40 @@ namespace OpenSkylines.Simulation.Utilities
             if (!r.In.ReadBoolean())
             {
                 system?.ForgetSchedule();
+                ReadLastWarn(r);
                 return;
             }
 
             if (system != null)
             {
-                system.ReadSchedule(r.In);
+                system.ReadSchedule(r.In, r.Version);
+                ReadLastWarn(r);
             }
             else
             {
                 // No utility system in this world (a tool, a test): the bytes are left unread on purpose.
                 r.In.BaseStream.Position = r.In.BaseStream.Length;
+                SetLastWarn(r, null);
             }
         }
 
-        public override void ReadMissing(SaveReader r) =>
+        static void ReadLastWarn(SaveReader r)
+        {
+            long? last = null;
+            if (r.Version >= 2 && r.In.ReadBoolean()) last = r.In.ReadInt64();
+            SetLastWarn(r, last);
+        }
+
+        static void SetLastWarn(SaveReader r, long? last)
+        {
+            UnconnectedBuildingSystem unconnected = r.EntityManager.World?.GetExistingSystemManaged<UnconnectedBuildingSystem>();
+            if (unconnected != null) unconnected.LastWarnMs = last;
+        }
+
+        public override void ReadMissing(SaveReader r)
+        {
             r.EntityManager.World?.GetExistingSystemManaged<UtilitySystem>()?.ForgetSchedule();
+            SetLastWarn(r, null);
+        }
     }
 }

@@ -1,0 +1,65 @@
+# Passenger helicopter services (issue #425; docs/TRANSIT.md "Passenger
+# helicopters"): shuttles between pads in town and the airport, and
+# electric air taxis from their year. Money in cents; times of day in
+# minutes after midnight. Keys are the type's fields in snake_case
+# (docs/MODDING.md "Transport types").
+
+catalog = "helicopters"
+
+# A light twin on a scheduled hop (Monaco to Nice airport: EUR 150 or so for
+# a seven-minute flight); EUR 1 800 a flight hour, EUR 400 000 a year leased.
+["heli.shuttle"]
+name = "Helicopter shuttle"
+vehicle_asset = "core.europe-vehicles/helicopter"
+seats = 6
+cruise_speed_ms = 70.0
+range_km = 600.0
+available_year = 1960
+flag_fall_cents = 6000
+per_km_cents = 300
+headway_minutes = 60
+open_minute = 420
+close_minute = 1260
+cost_per_flight_hour_cents = 180000
+cost_per_year_cents = 40000000
+turnaround_minutes = 15
+noise_db = 88.0
+
+# An electric air taxi: four passengers and a pilot, quieter, a short range.
+["heli.evtol"]
+name = "Electric air taxi"
+vehicle_asset = "core.europe-vehicles/evtol-air-taxi"
+seats = 4
+cruise_speed_ms = 50.0
+evtol = true
+range_km = 100.0
+available_year = 2026
+flag_fall_cents = 4000
+per_km_cents = 250
+headway_minutes = 30
+open_minute = 420
+close_minute = 1320
+cost_per_flight_hour_cents = 70000
+cost_per_year_cents = 30000000
+turnaround_minutes = 20
+noise_db = 70.0
+
+# A charter (#425): booked by the flight, a craftload at a time, flown only when
+# someone books, up to a flight every half hour each way by day.
+["heli.charter"]
+name = "Helicopter charter"
+vehicle_asset = "core.europe-vehicles/helicopter"
+seats = 6
+cruise_speed_ms = 70.0
+range_km = 600.0
+available_year = 1960
+charter = true
+flag_fall_cents = 12000
+per_km_cents = 400
+headway_minutes = 30
+open_minute = 360
+close_minute = 1320
+cost_per_flight_hour_cents = 180000
+cost_per_year_cents = 40000000
+turnaround_minutes = 15
+noise_db = 88.0

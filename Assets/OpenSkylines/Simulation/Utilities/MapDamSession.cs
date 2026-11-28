@@ -5,6 +5,7 @@ using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Import;
 using OpenSkylines.Core.Underground;
+using Unity.Entities;
 using Unity.Mathematics;
 
 namespace OpenSkylines.Simulation.Utilities
@@ -55,7 +56,10 @@ namespace OpenSkylines.Simulation.Utilities
         }
 
         /// <summary>Places the map's dams the first time the game's dams move on (from <see cref="DamSession.Step"/>).</summary>
-        public static void PlaceOnce(DamWorks works, long nowMs)
+        public static void PlaceOnce(DamWorks works, long nowMs) => PlaceOnce(works, nowMs, default, false);
+
+        /// <summary>As <see cref="PlaceOnce(DamWorks, long)"/>; with a world, each placed dam's working parts too (#582, <see cref="PlaceParts"/>).</summary>
+        public static void PlaceOnce(DamWorks works, long nowMs, EntityManager em, bool hasWorld)
         {
             Bind(works);
             if (s_Placed || works == null) return;
@@ -116,10 +120,42 @@ namespace OpenSkylines.Simulation.Utilities
             {
                 (MapDamSite site, DamPlan plan) = chosen[reservoir];
                 Dam dam = works.Add(plan, nowMs - plan.BuildDays * GameCalendar.MsPerDay, startFull: true);
+                OsmDams.ApplyPurposes(dam.Rules, site.Purposes);   // run for what it is mapped for (#582), saved with the dam's rules
+                if (hasWorld) PlaceParts(em, dam, site);
                 s_Info[dam.Id] = new MapDamInfo { OsmId = site.OsmId, Name = site.Name, Purposes = site.Purposes };
             }
 
             UnityEngine.Debug.Log($"OpenSkylines: {order.Count} of the map's {sites.Count} dams work as dams");
+        }
+
+        /// <summary>
+        /// A real dam's working parts (issue #582, <see cref="MapDamReadout.PartSites"/>): a mapped powerhouse
+        /// becomes a hydro power station at the foot of the wall, which the hydro model links to the dam and runs on
+        /// its water (#396); a drinking water reservoir an intake tower in the lake, which draws through the dam's
+        /// water account (#397). Placed as the map's own (no cost, whoever owns the layer); like any plant they work
+        /// once lines or mains join them to the city. Where one cannot stand, it is logged and the readout says what
+        /// the dam was mapped with.
+        /// </summary>
+        static void PlaceParts(EntityManager em, Dam dam, MapDamSite site)
+        {
+            // The station sized from the mapped output (plant:output:electricity), the 40 MW one when untagged.
+            foreach ((string typeId, float x, float z, float yaw) in MapDamReadout.PartSites(dam, site.Purposes, site.PowerMW))
+            {
+                OpenSkylines.Core.Utilities.FacilityType type = OpenSkylines.Core.Utilities.UtilityCatalog.Facility(typeId);
+                if (type == null) continue;
+                Unity.Entities.Entity placed = UtilityEditor.PlaceFacility(em, type, new float3(x, 0f, z), yaw, editor: true, 0, out string reason, out _);
+                if (placed == Unity.Entities.Entity.Null && typeId != MapDamReadout.PowerhouseType && type.Kind == OpenSkylines.Core.Networks.UtilityKind.Power)
+                {
+                    // A smaller type that cannot stand at the foot (a run-of-river plant needs the river): the dam's own station.
+                    OpenSkylines.Core.Utilities.FacilityType station = OpenSkylines.Core.Utilities.UtilityCatalog.Facility(MapDamReadout.PowerhouseType);
+                    if (station != null) placed = UtilityEditor.PlaceFacility(em, station, new float3(x, 0f, z), yaw, editor: true, 0, out reason, out _);
+                }
+
+                if (placed == Unity.Entities.Entity.Null)
+                {
+                    UnityEngine.Debug.Log($"OpenSkylines: dam {dam.Id}'s {typeId} could not be placed ({reason}); its readout keeps what it was mapped with");
+                }
+            }
         }
 
         // ------------------------------------------------------------------ saving

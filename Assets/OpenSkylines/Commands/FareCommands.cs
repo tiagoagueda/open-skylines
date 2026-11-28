@@ -22,8 +22,11 @@ namespace OpenSkylines.Commands
     /// copy applies once enacted. The scenario editor and approved copies
     /// apply at once. See docs/TRANSIT.md.
     /// </summary>
-    public sealed class SetTransitFaresCommand : ISimCommand, IProposalPayload
+    public sealed class SetTransitFaresCommand : ISimCommand, IProposalPayload, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly bool Custom;
         public readonly long SingleCents;
         public readonly long MonthlyPassCents;
@@ -34,10 +37,10 @@ namespace OpenSkylines.Commands
         /// <summary>Outer radius of each fare zone ring, metres, innermost first; empty for one zone.</summary>
         public readonly float[] Rings;
 
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>Already approved by politics: apply without asking.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>Why it was refused (English, marked for translation), or null.</summary>
         public string Reason { get; private set; }
@@ -135,7 +138,7 @@ namespace OpenSkylines.Commands
             bool custom = i.ReadBoolean();
             long single = i.ReadInt64(), pass = i.ReadInt64(), perZone = i.ReadInt64();
             float x = i.ReadSingle(), z = i.ReadSingle();
-            var rings = new float[i.ReadInt32()];
+            var rings = new float[global::OpenSkylines.Core.Saving.BoundedRead.Count(i, 4, what: "the fare rings")];
             for (int k = 0; k < rings.Length; k++) rings[k] = i.ReadSingle();
             return new SetTransitFaresCommand(custom, single, pass, perZone, x, z, rings, i.ReadBoolean(), i.ReadBoolean());
         }

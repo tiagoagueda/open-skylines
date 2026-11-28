@@ -185,7 +185,14 @@ namespace OpenSkylines.UI
                 Name = "pause", Help = "Pauses or resumes the game.",
                 Run = _ =>
                 {
+                    bool pausing = !GameSpeed.Paused;
                     GameSpeed.TogglePause();
+                    if (GameSpeed.Shared)
+                    {
+                        // In a multiplayer game the pace changes when the request applies, on every machine at once.
+                        return pausing ? Translations.T("Asked to pause the game.") : Translations.T("Asked to run the game at {0}×.", GameSpeed.Multiplier);
+                    }
+
                     return GameSpeed.Paused ? Translations.T("Paused.") : Translations.T("Running at {0}×.", GameSpeed.Multiplier);
                 },
             });
@@ -198,6 +205,19 @@ namespace OpenSkylines.UI
                     if (args.Length == 0 || !int.TryParse(args[0].TrimEnd('x', '×'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int speed))
                     {
                         return Translations.T("Speed is {0}×. Use: speed 2", GameSpeed.Multiplier);
+                    }
+
+                    speed = Math.Clamp(speed, 1, GameSpeed.MaxMultiplier);
+                    if (GameSpeed.Shared)
+                    {
+                        // Issue #549: a multiplayer game's pace is shared; local writes change nothing, so ask through the session.
+                        if (GameSpeed.RequestPace == null)
+                        {
+                            return Translations.T("The game speed cannot be changed now.");
+                        }
+
+                        GameSpeed.RequestPace(false, speed);
+                        return Translations.T("Asked to run the game at {0}×.", speed);
                     }
 
                     GameSpeed.Multiplier = speed;
@@ -303,6 +323,7 @@ namespace OpenSkylines.UI
             FerryConsoleCommands.Register(); // ferry lines (#215)
             MonorailConsoleCommands.Register(); // monorails (#199)
             AirTourConsoleCommands.Register(); // balloons and airships (#222)
+            HeliConsoleCommands.Register(); // helicopter shuttles (#425)
             StreetLiftConsoleCommands.Register();
             // follow, view, citizencam, photo, screenshot, bookmark, camera.
             CameraCommands.Register();

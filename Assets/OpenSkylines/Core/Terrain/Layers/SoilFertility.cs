@@ -118,6 +118,21 @@ namespace OpenSkylines.Core.Terrain.Layers
         public const string NaturalLayerName = "soil-fertility-natural";
         public const string DepletionLayerName = "soil-depletion";
 
+        /// <summary>What volcanic ash weathered into the soil adds (saved, issue #580): 0 to <see cref="MaxAshBoost"/>.</summary>
+        public const string AshLayerName = "soil-volcanic-ash";
+
+        /// <summary>Fertility a millimetre of ash adds once it has weathered into the soil (fresh tephra's potassium and phosphorus).</summary>
+        public const float AshBoostPerMm = 0.002f;
+
+        /// <summary>The most ash adds (deep ash smothers before it feeds).</summary>
+        public const float MaxAshBoost = 0.25f;
+
+        /// <summary>Years for the ash's boost to fall by half, as the soil's nutrients are used and leached.</summary>
+        public const float AshBoostHalfLifeYears = 30f;
+
+        /// <summary>The boost kept each day: 0.5^(1 / (365.25 x <see cref="AshBoostHalfLifeYears"/>)), written out so every machine uses the same bits.</summary>
+        public const float AshBoostDailyKeep = 0.99993675f;
+
         /// <summary>Cell size asked for, metres (a small field).</summary>
         public const float CellMetres = 32f;
 
@@ -152,6 +167,63 @@ namespace OpenSkylines.Core.Terrain.Layers
         /// <summary>What farming has taken out (saved), made empty if there is none. Same settings every time.</summary>
         public static NumberLayer Depletion(NumberLayerSet layers) =>
             layers.GetOrCreateMetres(DepletionLayerName, NumberLayerKind.Saved, CellMetres, baseline: 0f, min: 0f, max: 1f);
+
+        /// <summary>The ash's boost (saved), made empty if there is none. Same settings every time.</summary>
+        public static NumberLayer AshBoost(NumberLayerSet layers) =>
+            layers.GetOrCreateMetres(AshLayerName, NumberLayerKind.Saved, CellMetres, baseline: 0f, min: 0f, max: MaxAshBoost);
+
+        /// <summary>The ash's boost if any ash has weathered in yet, else null.</summary>
+        public static NumberLayer ExistingAshBoost(NumberLayerSet layers) => layers?.Get(AshLayerName);
+
+        /// <summary>
+        /// Ash on the ground weathering into the soil (issue #580): of each
+        /// cell's ash (mm), the share <paramref name="weatheredShare"/> that
+        /// goes this step (washed in, ploughed in) adds <see cref="AshBoostPerMm"/>
+        /// a millimetre to the boost under it, so the crops feel it later, as
+        /// the ash goes. Cells in index order. Returns the cells fed.
+        /// </summary>
+        public static int WeatherAsh(NumberLayer ash, NumberLayer boost, float weatheredShare)
+        {
+            if (ash == null || boost == null || ash.IsEmpty || !(weatheredShare > 0f)) return 0;
+            float share = Math.Min(1f, weatheredShare), half = ash.CellSize * 0.5f, quarter = ash.CellSize * 0.25f;
+            int fed = 0;
+            for (int tj = 0; tj < ash.TilesZ; tj++)
+            {
+                for (int ti = 0; ti < ash.TilesX; ti++)
+                {
+                    if (!ash.HasTile(ti, tj)) continue;
+                    int i1 = Math.Min(ash.CellsX, (ti + 1) * NumberLayer.TileSize), j1 = Math.Min(ash.CellsZ, (tj + 1) * NumberLayer.TileSize);
+                    for (int j = tj * NumberLayer.TileSize; j < j1; j++)
+                    {
+                        for (int i = ti * NumberLayer.TileSize; i < i1; i++)
+                        {
+                            float mm = ash.Get(i, j);
+                            if (!(mm > 0f)) continue;
+                            float gain = mm * share * AshBoostPerMm;
+                            if (!(gain > 0f)) continue;
+                            float cx = ash.CellX(i) + half, cz = ash.CellZ(j) + half;
+                            // The finer boost cells under the ash cell, each once.
+                            long k0 = long.MinValue, k1 = long.MinValue, k2 = long.MinValue;
+                            for (int k = 0; k < 4; k++)
+                            {
+                                boost.CellOf(cx + (k % 2 == 0 ? -quarter : quarter), cz + (k < 2 ? -quarter : quarter), out int bi, out int bj);
+                                long key = ((long)bi << 32) | (uint)bj;
+                                if (key == k0 || key == k1 || key == k2) continue;
+                                if (k == 0) k0 = key;
+                                else if (k == 1) k1 = key;
+                                else if (k == 2) k2 = key;
+                                boost.Add(bi, bj, gain);
+                            }
+
+                            fed++;
+                        }
+                    }
+                }
+            }
+
+            if (fed > 0) boost.Flush();
+            return fed;
+        }
 
         /// <summary>The depletion layer if any farming has made it yet, else null (no soil worn anywhere).</summary>
         public static NumberLayer ExistingDepletion(NumberLayerSet layers) => layers?.Get(DepletionLayerName);
@@ -283,14 +355,23 @@ namespace OpenSkylines.Core.Terrain.Layers
         public static float Combine(float natural, float depletion, float contamination) =>
             Clamp01(natural * ContaminationFactor(contamination) - Math.Max(0f, depletion));
 
+        /// <summary>The same with the volcanic ash's boost (issue #580) added, 0 to 1.</summary>
+        public static float Combine(float natural, float depletion, float contamination, float ashBoost) =>
+            Clamp01(natural * ContaminationFactor(contamination) - Math.Max(0f, depletion) + Math.Max(0f, Math.Min(MaxAshBoost, ashBoost)));
+
         /// <summary>Rebuilds the fertility layer from the natural one, the depletion and the contamination (each null for none).</summary>
-        public static void Rebuild(NumberLayer fertility, NumberLayer natural, NumberLayer depletion, NumberLayer contamination)
+        public static void Rebuild(NumberLayer fertility, NumberLayer natural, NumberLayer depletion, NumberLayer contamination) =>
+            Rebuild(fertility, natural, depletion, contamination, null);
+
+        /// <summary>The same with the volcanic ash's boost (null for none, issue #580).</summary>
+        public static void Rebuild(NumberLayer fertility, NumberLayer natural, NumberLayer depletion, NumberLayer contamination, NumberLayer ashBoost)
         {
             if (fertility == null) throw new ArgumentNullException(nameof(fertility));
             if (natural == null) throw new ArgumentNullException(nameof(natural));
             if (depletion != null && depletion.IsEmpty) depletion = null;
             if (contamination != null && contamination.IsEmpty) contamination = null;
-            fertility.Fill((x, z) => Combine(natural.Sample(x, z), depletion?.Sample(x, z) ?? 0f, contamination?.Sample(x, z) ?? 0f));
+            if (ashBoost != null && ashBoost.IsEmpty) ashBoost = null;
+            fertility.Fill((x, z) => Combine(natural.Sample(x, z), depletion?.Sample(x, z) ?? 0f, contamination?.Sample(x, z) ?? 0f, ashBoost?.Sample(x, z) ?? 0f));
         }
 
         // ---- Farming wears it, fallow restores it -----------------------------

@@ -24,7 +24,7 @@ namespace OpenSkylines.Commands
         public readonly float HeadingDeg;
         public readonly float LengthM;
         public readonly int Side;
-        public readonly bool Editor;
+        [Net.RulesOnly] public readonly bool Editor;
 
         /// <summary>The airport's number once built, 0 otherwise.</summary>
         public int Placed { get; private set; }

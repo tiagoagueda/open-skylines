@@ -226,6 +226,30 @@ namespace OpenSkylines.Simulation.Roads
                 }
             }
 
+            // Landmark structures that declare their parts ([clearance], issue #571): a new bridge keeps clear of
+            // their towers and piers, and over their deck where it passes above it. One passing under their deck is
+            // not held here (its clearance under a landmark deck is not checked yet; see docs/ROADS.md).
+            var solids = new List<Core.Assets.ClearanceSolid>();
+            var pieces = new List<Core.Assets.ClearanceDeckPiece>();
+            float4 near = new float4(bounds.x - halfWidth, bounds.y - halfWidth, bounds.z + halfWidth, bounds.w + halfWidth);
+            foreach ((Core.Assets.ClearanceSolid solid, Core.Assets.ClearanceDeckPiece piece, bool isSolid) in OverheadStructures.LandmarkParts(em, near, solids, pieces))
+            {
+                if (isSolid)
+                {
+                    var f = new Rect2(new float2(solid.X, solid.Z), new float2(solid.AxisX, solid.AxisZ), new float2(solid.HalfAcross, solid.HalfAlong));
+                    AddUnder(path, bounds, reach, f, solid.Top, obstacles);
+                    continue;
+                }
+
+                float2 a = new float2(piece.X0, piece.Z0), b = new float2(piece.X1, piece.Z1);
+                float2 axis = math.normalizesafe(b - a, new float2(0f, 1f));
+                var deck = new Rect2((a + b) * 0.5f, axis, new float2(piece.HalfWidth, math.distance(a, b) * 0.5f));
+                if (Above(path, deck, reach, piece.Underside))
+                {
+                    AddUnder(path, bounds, reach, deck, piece.Top, obstacles);
+                }
+            }
+
             return obstacles;
         }
 
@@ -261,6 +285,17 @@ namespace OpenSkylines.Simulation.Roads
         }
 
         /// <summary>Whether a point of the road's centre line is within <paramref name="reach"/> of a footprint.</summary>
+        /// <summary>Whether the road crosses a footprint anywhere at or above <paramref name="height"/> (over a landmark's deck, not under it).</summary>
+        static bool Above(BridgePath path, in Rect2 footprint, float reach, float height)
+        {
+            foreach (float3 p in path.Points)
+            {
+                if (p.y >= height && Under(footprint, p.xz, reach)) return true;
+            }
+
+            return false;
+        }
+
         static bool Under(in Rect2 footprint, float2 p, float reach)
         {
             float2 d = p - footprint.Centre;

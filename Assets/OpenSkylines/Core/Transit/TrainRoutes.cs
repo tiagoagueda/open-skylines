@@ -25,6 +25,9 @@ namespace OpenSkylines.Core.Transit
             TransitMode.HeavyRail => RailKind.Heavy,
             TransitMode.HighSpeedRail => RailKind.HighSpeed,
             TransitMode.Freight => RailKind.Heavy, // freight trains run on main-line and commuter track (#207)
+            TransitMode.RackRailway => RailKind.Rack,
+            TransitMode.Maglev => RailKind.Maglev,
+            TransitMode.VacuumTube => RailKind.VacuumTube,
             _ => null,
         };
 
@@ -36,12 +39,18 @@ namespace OpenSkylines.Core.Transit
             return kind != null && rules != null ? rules.Kind(kind.Value).GaugeMm : Traction.StandardGaugeMm;
         }
 
-        /// <summary>Whether a train of one kind may run on a line of another.</summary>
+        /// <summary>
+        /// Whether a train of one kind may run on a line of another. Kinds
+        /// other than the main lines keep to their own track, unless their
+        /// rules let them onto others (<see cref="RailKindRules.AlsoRunsOn"/>:
+        /// rack trains on light-rail and commuter track between rack sections).
+        /// Nothing else runs on rack track, a maglev guideway or a vacuum tube.
+        /// </summary>
         public static bool KindRunsOn(RailKind train, RailKind track) => train switch
         {
             RailKind.HighSpeed => track == RailKind.HighSpeed || track == RailKind.Heavy || track == RailKind.Commuter,
             RailKind.Heavy or RailKind.Commuter => track == RailKind.Heavy || track == RailKind.Commuter,
-            _ => track == train,
+            _ => track == train || RailRules.Current.AlsoRunsOn(train, track),
         };
 
         /// <summary>
@@ -67,12 +76,22 @@ namespace OpenSkylines.Core.Transit
             _ => true,
         };
 
-        /// <summary>All three together, for a train of a transit type on a railway lane (kind of line + 1, as lanes keep it).</summary>
+        /// <summary>
+        /// All three together, for a train of a transit type on a railway lane
+        /// (kind of line + 1, as lanes keep it). On a guideway that drives its
+        /// trains (maglev, vacuum tube) power is not checked; its trains fit
+        /// it whatever their nominal gauge, since nothing else runs there.
+        /// </summary>
         public static bool CanRun(TransitVehicleType type, int gaugeMm, byte laneRailKind, int trackGaugeMm, bool wired, bool thirdRail, bool gaugeChanger)
         {
             RailKind? train = KindOf(type.Mode);
             if (train == null) return false;
             bool kind = gaugeChanger || (laneRailKind > 0 && KindRunsOn(train.Value, (RailKind)(laneRailKind - 1)));
+            if (kind && !gaugeChanger && RailRules.Current.PoweredGuideway((RailKind)(laneRailKind - 1)))
+            {
+                return true;
+            }
+
             return kind && GaugeFits(gaugeMm, type.SecondGaugeMm, trackGaugeMm, gaugeChanger) &&
                    PowerFits(type.Energy, type.SecondEnergy, wired, thirdRail, gaugeChanger);
         }

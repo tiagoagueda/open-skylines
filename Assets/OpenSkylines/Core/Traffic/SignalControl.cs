@@ -405,7 +405,7 @@ namespace OpenSkylines.Core.Traffic
                     CycleStart = r.ReadUInt64(),
                 };
 
-                int n = r.ReadInt32();
+                int n = global::OpenSkylines.Core.Saving.BoundedRead.Count(r, 8, 4096, "a signal plan");
                 s.Split = new int[n];
                 s.Served = new int[n];
                 for (int i = 0; i < n; i++)

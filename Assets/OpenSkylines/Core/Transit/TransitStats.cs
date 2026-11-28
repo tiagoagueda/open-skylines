@@ -113,13 +113,17 @@ namespace OpenSkylines.Core.Transit
         public long ParkAndRide;
         public long BikeAndRide;
 
+        /// <summary>Trips in a car booked by app (ride-hailing or a robotaxi, #422, #423) and in a shared car (#424).</summary>
+        public long RideHail;
+        public long CarShare;
+
         /// <summary>Trips that wanted public transport but found no journey (no stop in reach, nothing connects).</summary>
         public long NoTransitJourney;
 
         /// <summary>Riders who gave up waiting.</summary>
         public long GaveUp;
 
-        public long Total => Walk + Bike + Car + PublicTransport + Taxi + SharedBike + ParkAndRide + BikeAndRide;
+        public long Total => Walk + Bike + Car + PublicTransport + Taxi + SharedBike + ParkAndRide + BikeAndRide + RideHail + CarShare;
 
         public void Add(TripMode mode, long weight)
         {
@@ -132,6 +136,8 @@ namespace OpenSkylines.Core.Transit
                 case TripMode.SharedBike: SharedBike += weight; break;
                 case TripMode.ParkAndRide: ParkAndRide += weight; break;
                 case TripMode.BikeAndRide: BikeAndRide += weight; break;
+                case TripMode.RideHail: RideHail += weight; break;
+                case TripMode.CarShare: CarShare += weight; break;
                 default: PublicTransport += weight; break;
             }
         }
@@ -141,7 +147,7 @@ namespace OpenSkylines.Core.Transit
         {
             long total = Total;
             if (total == 0) return 0;
-            long n = mode switch { TripMode.Walk => Walk, TripMode.Bike => Bike, TripMode.Car => Car, TripMode.Taxi => Taxi, TripMode.SharedBike => SharedBike, TripMode.ParkAndRide => ParkAndRide, TripMode.BikeAndRide => BikeAndRide, _ => PublicTransport };
+            long n = mode switch { TripMode.Walk => Walk, TripMode.Bike => Bike, TripMode.Car => Car, TripMode.Taxi => Taxi, TripMode.SharedBike => SharedBike, TripMode.ParkAndRide => ParkAndRide, TripMode.BikeAndRide => BikeAndRide, TripMode.RideHail => RideHail, TripMode.CarShare => CarShare, _ => PublicTransport };
             return (int)(n * 10_000 / total);
         }
     }
@@ -219,6 +225,135 @@ namespace OpenSkylines.Core.Transit
             double km = metresToNext / 1000.0;
             s.PlaceKm[hour] += capacity * km;
             s.PassengerKm[hour] += call.Load * km;
+        }
+
+        // ---------------------------------------------------------------- saved games (#567)
+
+        /// <summary>The layout of <see cref="Write"/>.</summary>
+        public const byte SaveFormat = 1;
+
+        /// <summary>Most lines a saved book may hold (a hostile save is refused, not believed).</summary>
+        public const int MaxSavedLines = 100_000;
+
+        /// <summary>Back to a book that has seen no day (a new game, a save without one).</summary>
+        public void Clear()
+        {
+            m_Today.Clear();
+            m_Yesterday = new SortedDictionary<int, LineDayStats>();
+            Modes = new ModeSplit();
+            ModesYesterday = new ModeSplit();
+            Day = int.MinValue;
+            TripsPerRider = 1;
+        }
+
+        /// <summary>
+        /// Today's and yesterday's statistics (issue #567, saved with the transit runs): the
+        /// format, the day, trips per rider, the two mode splits (a count, then that many
+        /// figures, so splits that gain modes stay readable), then today's and yesterday's lines
+        /// by number (number, then each hourly table and the day's totals).
+        /// </summary>
+        public void Write(System.IO.BinaryWriter w)
+        {
+            w.Write(SaveFormat);
+            w.Write(Day);
+            w.Write(TripsPerRider);
+            WriteModes(w, Modes);
+            WriteModes(w, ModesYesterday);
+            WriteLines(w, m_Today);
+            WriteLines(w, m_Yesterday);
+        }
+
+        /// <summary>Reads what <see cref="Write"/> wrote, in place of what the book held.</summary>
+        public void Read(System.IO.BinaryReader r)
+        {
+            byte format = r.ReadByte();
+            if (format != SaveFormat)
+            {
+                throw new System.IO.InvalidDataException($"Transit statistics of format {format}, newer than this game.");
+            }
+
+            Clear();
+            Day = r.ReadInt32();
+            TripsPerRider = Math.Max(1, r.ReadInt32());
+            Modes = ReadModes(r);
+            ModesYesterday = ReadModes(r);
+            ReadLines(r, m_Today);
+            ReadLines(r, m_Yesterday);
+        }
+
+        // The mode split's figures in their saved order; new ones go at the end.
+        static long[] FiguresOf(ModeSplit m) => new[]
+        {
+            m.Walk, m.Bike, m.Car, m.PublicTransport, m.Taxi, m.TaxiGaveUp, m.SharedBike, m.ParkAndRide, m.BikeAndRide,
+            m.NoTransitJourney, m.GaveUp, m.RideHail, m.CarShare,
+        };
+
+        static void WriteModes(System.IO.BinaryWriter w, ModeSplit m)
+        {
+            long[] f = FiguresOf(m);
+            w.Write(f.Length);
+            foreach (long x in f) w.Write(x);
+        }
+
+        static ModeSplit ReadModes(System.IO.BinaryReader r)
+        {
+            int n = r.ReadInt32();
+            if (n < 0 || n > 1_000) throw new System.IO.InvalidDataException("Transit statistics with a broken mode split.");
+            var f = new long[Math.Max(n, 13)];
+            for (int i = 0; i < n; i++) f[i] = r.ReadInt64();
+            return new ModeSplit
+            {
+                Walk = f[0], Bike = f[1], Car = f[2], PublicTransport = f[3], Taxi = f[4], TaxiGaveUp = f[5], SharedBike = f[6],
+                ParkAndRide = f[7], BikeAndRide = f[8], NoTransitJourney = f[9], GaveUp = f[10], RideHail = f[11], CarShare = f[12],
+            };
+        }
+
+        static void WriteLines(System.IO.BinaryWriter w, SortedDictionary<int, LineDayStats> lines)
+        {
+            w.Write(lines.Count);
+            foreach (KeyValuePair<int, LineDayStats> kv in lines)
+            {
+                w.Write(kv.Key);
+                LineDayStats s = kv.Value;
+                foreach (int[] a in new[] { s.Departures, s.Boardings, s.Alightings, s.Denied, s.MaxLoad, s.CrowdedCalls, s.Calls })
+                {
+                    foreach (int x in a) w.Write(x);
+                }
+
+                foreach (double[] a in new[] { s.PlaceKm, s.PassengerKm, s.WaitSeconds })
+                {
+                    foreach (double x in a) w.Write(x);
+                }
+
+                w.Write(s.VehicleKm);
+                w.Write(s.VehicleHours);
+                w.Write(s.FaresCents);
+            }
+        }
+
+        static void ReadLines(System.IO.BinaryReader r, SortedDictionary<int, LineDayStats> into)
+        {
+            int count = r.ReadInt32();
+            if (count < 0 || count > MaxSavedLines) throw new System.IO.InvalidDataException("Transit statistics with too many lines.");
+            for (int i = 0; i < count; i++)
+            {
+                int line = r.ReadInt32();
+                var s = new LineDayStats();
+                foreach (int[] a in new[] { s.Departures, s.Boardings, s.Alightings, s.Denied, s.MaxLoad, s.CrowdedCalls, s.Calls })
+                {
+                    for (int h = 0; h < a.Length; h++) a[h] = r.ReadInt32();
+                }
+
+                foreach (double[] a in new[] { s.PlaceKm, s.PassengerKm, s.WaitSeconds })
+                {
+                    for (int h = 0; h < a.Length; h++) a[h] = r.ReadDouble();
+                }
+
+                s.VehicleKm = r.ReadDouble();
+                s.VehicleHours = r.ReadDouble();
+                s.FaresCents = r.ReadInt64();
+                into[line] = s;
+            }
         }
     }
 }

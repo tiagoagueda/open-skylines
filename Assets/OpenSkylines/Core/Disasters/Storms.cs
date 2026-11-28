@@ -237,6 +237,28 @@ namespace OpenSkylines.Core.Disasters
             return Math.Min(0.25, (conifer ? 0.03 : 0.015) * over * over * over);
         }
 
+        /// <summary>Trees thrown across a road a kilometre an hour through full canopy, at 10 m/s over the onset (issue #580).</summary>
+        public const double TreesOnRoadPerKmHour = 0.05;
+
+        /// <summary>Days a road blocked by fallen trees stays closed until the road crews have cut them up and cleared them.</summary>
+        public const int TreeClearanceDays = 1;
+
+        /// <summary>
+        /// The chance, out of a million, that in an hour of this gust a tree
+        /// falls across a road of <paramref name="lengthM"/> metres through woods
+        /// of <paramref name="canopy"/> (0 to 1, the forest stands' canopy at it):
+        /// from the onset for broadleaves and conifers alike (the first to go),
+        /// as the cube of the gust over it.
+        /// </summary>
+        public static int TreeOnRoadPerMillion(float gustMs, double lengthM, float canopy)
+        {
+            float onset = WindthrowOnsetMs(true);
+            if (!(gustMs > onset) || !(lengthM > 0) || !(canopy > 0)) return 0;
+            double over = (gustMs - onset) / 10.0;
+            double expected = TreesOnRoadPerKmHour * over * over * over * Math.Min(1f, canopy) * lengthM / 1000.0;
+            return (int)Math.Round(Math.Min(1, 1 - Math.Exp(-expected)) * 1_000_000);
+        }
+
         // ------------------------------------------------------------------ how often
 
         /// <summary>Severe thunderstorms are about this share of the days with thunder.</summary>
@@ -310,7 +332,11 @@ namespace OpenSkylines.Core.Disasters
         /// <summary>Whether the sky was made to match it (the weather forced to a storm or a gale while it blows).</summary>
         public bool WeatherForced;
 
-        public const byte Format = 1;
+        /// <summary>Roads blocked by trees it threw across them (format 2, issue #580).</summary>
+        public int RoadsBlocked;
+
+        /// <summary>2: <see cref="RoadsBlocked"/> (issue #580).</summary>
+        public const byte Format = 2;
 
         public void Write(BinaryWriter w)
         {
@@ -329,13 +355,14 @@ namespace OpenSkylines.Core.Disasters
             w.Write(SurgeStarted);
             w.Write(TornadoStarted);
             w.Write(WeatherForced);
+            w.Write(RoadsBlocked);
         }
 
         public static StormRecord Read(BinaryReader r)
         {
             byte format = r.ReadByte();
             if (format < 1 || format > Format) throw new InvalidDataException($"Unknown storm format {format}.");
-            return new StormRecord
+            var s = new StormRecord
             {
                 Type = (StormType)r.ReadByte(),
                 PeakGustMs = r.ReadSingle(),
@@ -352,6 +379,8 @@ namespace OpenSkylines.Core.Disasters
                 TornadoStarted = r.ReadBoolean(),
                 WeatherForced = r.ReadBoolean(),
             };
+            if (format >= 2) s.RoadsBlocked = r.ReadInt32();
+            return s;
         }
 
         /// <summary>The gust over the city in an hour of the storm counted from its start, m/s.</summary>

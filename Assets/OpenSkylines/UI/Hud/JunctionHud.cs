@@ -91,14 +91,15 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            if (m_PendingRoundabout.Built)
+            SetJunctionRoundaboutCommand done = SentCommands.Result(m_PendingRoundabout); // in a session, the copy that applied (issue #544)
+            if (done.Built)
             {
                 m_PendingRoundabout = null;
                 RoadTool.ClearPick();
             }
-            else if (m_PendingRoundabout.Reason != null)
+            else if (done.Reason != null)
             {
-                m_RoundaboutRefusal = m_PendingRoundabout.Reason;
+                m_RoundaboutRefusal = done.Reason;
                 m_PendingRoundabout = null;
                 m_Dirty = true;
             }
@@ -238,6 +239,11 @@ namespace OpenSkylines.UI
                 StageEditor(em, node, at);
             }
 
+            if (!settings.IsToll && arms >= 2)
+            {
+                TransitPriorityRow(em, node, at, settings); // #430
+            }
+
             if (settings.IsToll)
             {
                 int cents = settings.TollCents;
@@ -263,7 +269,8 @@ namespace OpenSkylines.UI
                 float3 towards = at + math.normalizesafe(direction) * 20f;
                 ArmSettings arm = JunctionEditor.GetArm(em, node, s.Segment);
                 ApproachRule shown = EffectiveRule(em, node, s.Segment, arm);
-                VisualElement armRow = ArmRow(at, towards, direction, yaw, arm, shown, priority);
+                VisualElement armRow = ArmRow(at, towards, direction, yaw, arm, shown, priority,
+                    effective == Core.Roads.Lanes.IntersectionControl.Signal); // turn-on-red signs (#563)
                 armRow.Add(Ui.Box("os-junction-gap"));
                 armRow.Add(FilterButton(at, towards, ModalFilterEditor.KindAt(em, node, s.Segment))); // issue #168
                 if (SetRoadLorryBanCommand.CarriesLorries(SegmentCrossSection.Read(em, s.Segment)))
@@ -306,7 +313,7 @@ namespace OpenSkylines.UI
                 row.Add(ControlButton(icon, RoundaboutDesign.Name(size), false, why == null, () =>
                 {
                     var command = new SetJunctionRoundaboutCommand(at, size);
-                    CommandQueue.Enqueue(command);
+                    SentCommands.Send(command);
                     m_PendingRoundabout = command;
                     m_RoundaboutRefusal = null;
                 }));
@@ -341,6 +348,16 @@ namespace OpenSkylines.UI
             }));
             row.Add(ControlButton("ellipsis-vertical", Translations.Mark("Crossing with traffic lights"), false, true, () =>
                 CommandQueue.Enqueue(new SetJunctionCommand(point, JunctionSettings.Of(Core.Roads.Lanes.IntersectionControl.Signal), alongRoad: true))));
+
+            // A modal filter part-way along the road in one click (#564): a node there, the filter on one side of it.
+            void Filter(string icon, string name, ModalFilterKind kind) =>
+                row.Add(ControlButton(icon, name, false, true, () =>
+                {
+                    CommandQueue.Enqueue(new SetJunctionCommand(point, JunctionSettings.Auto, alongRoad: true));
+                    CommandQueue.Enqueue(new SetModalFilterCommand(point, point + new float3(1f, 0f, 0f), kind));
+                }));
+            Filter("octagon", Translations.Mark("Modal filter here: bollards, only people on foot and bicycles pass"), ModalFilterKind.Bollards);
+            Filter("bus-front", Translations.Mark("Modal filter here: a bus gate, buses, people on foot and bicycles pass"), ModalFilterKind.BusGate);
             m_Body.Add(row);
         }
 
@@ -351,7 +368,7 @@ namespace OpenSkylines.UI
             return s;
         }
 
-        VisualElement ArmRow(float3 at, float3 towards, float3 direction, float yaw, ArmSettings arm, ApproachRule shown, bool priority)
+        VisualElement ArmRow(float3 at, float3 towards, float3 direction, float yaw, ArmSettings arm, ApproachRule shown, bool priority, bool signalled = false)
         {
             var row = Ui.Box("os-row", "os-junction-row");
             // An arrow pointing the way the road leaves, as seen on screen.
@@ -365,13 +382,14 @@ namespace OpenSkylines.UI
                 void Rule(string icon, string name, ApproachRule rule)
                 {
                     Button b = ControlButton(icon, name, arm.OverrideRule && arm.Rule == rule, true,
-                        () => CommandQueue.Enqueue(new SetJunctionArmCommand(at, towards, new ArmSettings { OverrideRule = true, Rule = rule, Crossing = arm.Crossing })));
+                        () => CommandQueue.Enqueue(new SetJunctionArmCommand(at, towards,
+                            new ArmSettings { OverrideRule = true, Rule = rule, Crossing = arm.Crossing, TurnOnRed = arm.TurnOnRed })));
                     b.EnableInClassList("os-junction-auto", !arm.OverrideRule && shown == rule);
                     row.Add(b);
                 }
 
                 row.Add(ControlButton("dices", Translations.Mark("Let the game choose"), !arm.OverrideRule, true,
-                    () => CommandQueue.Enqueue(new SetJunctionArmCommand(at, towards, new ArmSettings { Crossing = arm.Crossing }))));
+                    () => CommandQueue.Enqueue(new SetJunctionArmCommand(at, towards, new ArmSettings { Crossing = arm.Crossing, TurnOnRed = arm.TurnOnRed }))));
                 Rule("diamond", Translations.Mark("Priority road"), ApproachRule.Major);
                 Rule("triangle", Translations.Mark("Give way"), ApproachRule.Yield);
                 Rule("octagon", Translations.Mark("Stop"), ApproachRule.Stop);
@@ -380,10 +398,25 @@ namespace OpenSkylines.UI
 
             void Crossing(string icon, string name, CrossingRule crossing) =>
                 row.Add(ControlButton(icon, name, arm.Crossing == crossing, true,
-                    () => CommandQueue.Enqueue(new SetJunctionArmCommand(at, towards, new ArmSettings { OverrideRule = arm.OverrideRule, Rule = arm.Rule, Crossing = crossing }))));
+                    () => CommandQueue.Enqueue(new SetJunctionArmCommand(at, towards,
+                        new ArmSettings { OverrideRule = arm.OverrideRule, Rule = arm.Rule, Crossing = crossing, TurnOnRed = arm.TurnOnRed }))));
             Crossing("footprints", Translations.Mark("Zebra crossing"), CrossingRule.Marked);
             Crossing("square-dashed", Translations.Mark("Crossing without markings"), CrossingRule.Unmarked);
             Crossing("ban", Translations.Mark("No crossing"), CrossingRule.None);
+
+            if (signalled)
+            {
+                // A turn-on-red sign at this approach's signals (#563): none (the rules), allowed, forbidden.
+                row.Add(Ui.Box("os-junction-gap"));
+                void Sign(string icon, string name, Core.Traffic.TurnOnRedSign sign) =>
+                    row.Add(ControlButton(icon, name, arm.TurnOnRed == sign, true,
+                        () => CommandQueue.Enqueue(new SetJunctionArmCommand(at, towards,
+                            new ArmSettings { OverrideRule = arm.OverrideRule, Rule = arm.Rule, Crossing = arm.Crossing, TurnOnRed = sign }))));
+                Sign("dices", Translations.Mark("Turning on red as the rules say"), Core.Traffic.TurnOnRedSign.None);
+                Sign("circle-check", Translations.Mark("Sign: turning on red allowed here, after stopping"), Core.Traffic.TurnOnRedSign.Allowed);
+                Sign("octagon-alert", Translations.Mark("Sign: no turn on red"), Core.Traffic.TurnOnRedSign.Forbidden);
+            }
+
             return row;
         }
 
@@ -429,6 +462,49 @@ namespace OpenSkylines.UI
             public int TollCents { set => Value.TollCents = value; }
             public int TollServiceMs { set => Value.TollServiceMs = value; }
             public Core.Traffic.SignalMode Mode { set => Value.Mode = value; }
+            public Core.Traffic.TransitPrioritySetting TransitPriority { set => Value.TransitPriority = value; }
+        }
+
+        // ---------------------------------------------------------------- transit priority (#430)
+
+        /// <summary>
+        /// Transit priority here: as the ruleset says, none, trams, or trams and buses (with queue
+        /// jumps for buses in mixed traffic); and how long trams, buses and the rest have waited
+        /// here since the traffic was last rebuilt.
+        /// </summary>
+        void TransitPriorityRow(EntityManager em, Entity node, float3 at, JunctionSettings settings)
+        {
+            var row = Ui.Box("os-row", "os-junction-row");
+            void Choice(string icon, string name, Core.Traffic.TransitPrioritySetting value) =>
+                row.Add(ControlButton(icon, name, settings.TransitPriority == value, true,
+                    () => Send(at, Changed(settings, s => s.TransitPriority = value))));
+            Choice("dices", Translations.Mark("Transit priority as the rules say"), Core.Traffic.TransitPrioritySetting.Auto);
+            Choice("ban", Translations.Mark("No transit priority here"), Core.Traffic.TransitPrioritySetting.Off);
+            Choice("tram-front", Translations.Mark("Priority for trams: signals hold or bring forward their green, and others give way to them"),
+                Core.Traffic.TransitPrioritySetting.Trams);
+            Choice("bus-front", Translations.Mark("Priority for trams, then buses on bus lanes; buses in other lanes jump the queue at red"),
+                Core.Traffic.TransitPrioritySetting.TramsAndBuses);
+            m_Body.Add(row);
+
+            Simulation.Traffic.TrafficSystem traffic = em.World?.GetExistingSystemManaged<Simulation.Traffic.TrafficSystem>();
+            LaneNetworkSingleton lanes = LaneNetworkSystem.Get(em);
+            int j = lanes?.Nodes == null ? -1 : System.Array.IndexOf(lanes.Nodes, node);
+            if (traffic == null || !traffic.FollowsRoads || j < 0 || j >= traffic.Sim.Network.Intersections.Count)
+            {
+                return;
+            }
+
+            Core.Traffic.JunctionDelays delays = traffic.Sim.Delays;
+            (int trams, float tramWait) = delays.At(j, Core.Traffic.DelayGroup.Tram);
+            (int buses, float busWait) = delays.At(j, Core.Traffic.DelayGroup.Bus);
+            (int others, float otherWait) = delays.At(j, Core.Traffic.DelayGroup.General);
+            if (trams + buses + others == 0)
+            {
+                return;
+            }
+
+            m_Body.Add(Ui.Raw(Translations.T("Mean wait here: trams {0} s ({1}), buses {2} s ({3}), other traffic {4} s ({5}).",
+                tramWait.ToString("0"), trams, busWait.ToString("0"), buses, otherWait.ToString("0"), others), "os-note"));
         }
 
         // ---------------------------------------------------------------- modal filters (issue #168)
@@ -446,13 +522,14 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            if (m_PendingFilter.Applied)
+            SetModalFilterCommand done = SentCommands.Result(m_PendingFilter); // in a session, the copy that applied (issue #544)
+            if (done.Applied)
             {
                 m_PendingFilter = null;
             }
-            else if (m_PendingFilter.Refusal != null)
+            else if (done.Refusal != null)
             {
-                m_FilterRefusal = m_PendingFilter.Refusal;
+                m_FilterRefusal = done.Refusal;
                 m_PendingFilter = null;
                 m_Dirty = true;
             }
@@ -478,7 +555,7 @@ namespace OpenSkylines.UI
             {
                 m_PendingFilter = new SetModalFilterCommand(at, towards, next);
                 m_FilterRefusal = null;
-                CommandQueue.Enqueue(m_PendingFilter);
+                SentCommands.Send(m_PendingFilter);
             });
         }
 
@@ -497,14 +574,15 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            if (m_PendingLorryBan.Applied)
+            SetRoadLorryBanCommand done = SentCommands.Result(m_PendingLorryBan); // in a session, the copy that applied (issue #544)
+            if (done.Applied)
             {
                 m_PendingLorryBan = null;
                 m_Dirty = true; // a ban does not change the roads' version
             }
-            else if (m_PendingLorryBan.Refusal != null)
+            else if (done.Refusal != null)
             {
-                m_LorryBanRefusal = m_PendingLorryBan.Refusal;
+                m_LorryBanRefusal = done.Refusal;
                 m_PendingLorryBan = null;
                 m_Dirty = true;
             }
@@ -539,7 +617,7 @@ namespace OpenSkylines.UI
             {
                 m_PendingLorryBan = new SetRoadLorryBanCommand(middle, next);
                 m_LorryBanRefusal = null;
-                CommandQueue.Enqueue(m_PendingLorryBan);
+                SentCommands.Send(m_PendingLorryBan);
             });
         }
 
@@ -558,13 +636,14 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            if (m_PendingBan.Applied)
+            SetTurnBanCommand done = SentCommands.Result(m_PendingBan); // in a session, the copy that applied (issue #544)
+            if (done.Applied)
             {
                 m_PendingBan = null;
             }
-            else if (m_PendingBan.Refusal != null)
+            else if (done.Refusal != null)
             {
-                m_BanRefusal = m_PendingBan.Refusal;
+                m_BanRefusal = done.Refusal;
                 m_PendingBan = null;
                 m_Dirty = true;
             }
@@ -639,7 +718,7 @@ namespace OpenSkylines.UI
                 {
                     m_PendingBan = new SetTurnBanCommand(at, fromTowards, toTowards, next, ban);
                     m_BanRefusal = null;
-                    CommandQueue.Enqueue(m_PendingBan);
+                    SentCommands.Send(m_PendingBan);
                 });
                 button.AddToClassList("os-icon-button");
                 var arrow = new Icon(from == to ? "undo-2" : "arrow-up-right");

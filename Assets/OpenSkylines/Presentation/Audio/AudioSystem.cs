@@ -352,7 +352,7 @@ namespace OpenSkylines.Presentation.Audio
                 m_CommandsSeen = 0; // cleared: a new game
             }
 
-            for (int i = m_CommandsSeen; i < history.Count; i++)
+            for (int i = System.Math.Max(m_CommandsSeen, CommandQueue.HistoryStart); i < history.Count; i++)
             {
                 if (Catalog.CommandSounds.TryGetValue(history[i].Command.GetType().Name, out string id))
                 {

@@ -65,7 +65,7 @@ namespace OpenSkylines.Simulation.Utilities
 
         static Dictionary<Entity, long> ReadDepths(SaveReader r)
         {
-            int count = r.In.ReadInt32();
+            int count = r.ReadCount(16, what: "the junction water");
             var depths = new Dictionary<Entity, long>(count);
             for (int i = 0; i < count; i++)
             {
@@ -88,7 +88,8 @@ namespace OpenSkylines.Simulation.Utilities
             Dictionary<Entity, long> depths = ReadDepths(r);
 
             int nuisances = r.In.ReadInt32();
-            int cells = r.In.ReadInt32();
+            if (nuisances < 0 || nuisances > 256) throw new System.IO.InvalidDataException($"The save is damaged ({nuisances} nuisances).");
+            int cells = r.ReadCount(8 + 4 * nuisances, what: "the sanitation cells");
             var keys = new long[cells];
             var levels = new int[cells][];
             for (int i = 0; i < cells; i++)

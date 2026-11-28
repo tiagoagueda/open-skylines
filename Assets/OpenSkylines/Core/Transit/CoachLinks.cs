@@ -39,6 +39,44 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Whether a stop key is a map edge rather than a stop or station.</summary>
         public static bool IsEdgeKey(long key) => key <= EdgeKeyBase;
 
+        /// <summary>
+        /// Whether a coach may call at a stop (#431): coaches are long-distance services and
+        /// pick up and set down only at coach terminals, at stops with coach bays (a bus
+        /// interchange, <see cref="Transport.TransportFacilityType.CoachStop"/>) and at bus
+        /// stops in a hub with a railway station or a coach terminal (an airport's or a
+        /// station's forecourt, <paramref name="inHubWithStation"/>); not at ordinary bus stops.
+        /// </summary>
+        public static bool MayCall(Transport.TransportFacilityType stop, bool inHubWithStation) =>
+            stop != null && (stop.Kind == Transport.TransportFacilityKind.CoachTerminal
+                             || (stop.Kind == Transport.TransportFacilityKind.BusStop && (stop.CoachStop || inHubWithStation)));
+
+        /// <summary>
+        /// How much longer a coach counts a second on a road of the class when it finds its
+        /// way between stops (#431): motorways as they are, then trunk roads, then main roads
+        /// (arterial and rural), and local streets and collectors dearest, so coaches keep to
+        /// the motorways and main roads unless a street saves a good deal of time. Never below
+        /// 1, so the route search stays exact.
+        /// </summary>
+        public static float RoadClassFactor(Roads.Lanes.RoadClass roadClass) => roadClass switch
+        {
+            Roads.Lanes.RoadClass.Motorway => 1f,
+            Roads.Lanes.RoadClass.Trunk => 1.05f,
+            Roads.Lanes.RoadClass.Arterial or Roads.Lanes.RoadClass.Rural => 1.15f,
+            Roads.Lanes.RoadClass.Collector => 1.4f,
+            _ => 1.8f,
+        };
+
+        /// <summary>The factors of <see cref="RoadClassFactor"/> by class number, for a coach's traffic profile (<c>AgentProfile.RoadClassCost</c>).</summary>
+        public static float[] RoadClassCost()
+        {
+            var cost = new float[(int)Roads.Lanes.RoadClass.Trunk + 1];
+            for (int i = 0; i < cost.Length; i++) cost[i] = RoadClassFactor((Roads.Lanes.RoadClass)i);
+            return cost;
+        }
+
+        /// <summary>Whether a hub gives its bus stops coach bays: it has a railway station or a coach terminal (#431).</summary>
+        public static bool HubServesCoaches(TransitHub hub) => hub != null && (hub.Has(HubPart.Rail) || hub.Has(HubPart.Coach));
+
         /// <summary>The distance as the player may set it.</summary>
         public static int ClampKm(int km) => Math.Max(MinDistanceKm, Math.Min(MaxDistanceKm, km));
 

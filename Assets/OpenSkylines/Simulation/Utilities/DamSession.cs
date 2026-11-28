@@ -57,6 +57,9 @@ namespace OpenSkylines.Simulation.Utilities
         static long s_Upkeep = -1;
         static MunicipalBudget s_Budget;
 
+        /// <summary>The dams whose drought notice stands (issue #581): saved, as the hysteresis needs what was said.</summary>
+        static readonly SortedSet<int> s_DroughtNoticed = new SortedSet<int>();
+
         /// <summary>The dams on the open map; null without a map.</summary>
         public static DamWorks Current
         {
@@ -70,6 +73,7 @@ namespace OpenSkylines.Simulation.Utilities
                     s_Map = map;
                     s_Reach.Clear();
                     s_Along.Clear();
+                    s_DroughtNoticed.Clear();
                 }
 
                 return s_Works;
@@ -86,7 +90,15 @@ namespace OpenSkylines.Simulation.Utilities
         /// areas and buildings under the wall, other reservoirs. The plan's
         /// reason says why it cannot be built.
         /// </summary>
-        public static DamPlan Plan(EntityManager em, float2[] wall, float crest, DamType? type, bool editor)
+        public static DamPlan Plan(EntityManager em, float2[] wall, float crest, DamType? type, bool editor) =>
+            Plan(em, wall, crest, type, editor, 0, false, DamGateMode.RuleCurve);
+
+        /// <summary>
+        /// The plan with the spillway as chosen (issue #584): its design flood, once in <paramref name="returnYears"/>
+        /// (0: the type's default), and gates on it worked by <paramref name="gateMode"/>; priced into its cost, with
+        /// the design flood's peak (<see cref="DamPlan.DesignPeakM3s"/>) for the tool's preview.
+        /// </summary>
+        public static DamPlan Plan(EntityManager em, float2[] wall, float crest, DamType? type, bool editor, int returnYears, bool gated, DamGateMode gateMode)
         {
             TerrainMap map = MapSession.Current;
             if (map == null || wall == null || wall.Length < 2)
@@ -124,7 +136,10 @@ namespace OpenSkylines.Simulation.Utilities
                 plan.Reason = Refusal(em, map, plan, editor);
             }
 
-            DamSafetySession.PriceSpillway(plan, reach >= 0 ? flow.Reach(reach).UpstreamM2 : 0);   // the design flood's spillway (#401)
+            plan.DesignReturnYears = returnYears;
+            plan.Gated = gated;
+            plan.GateMode = gateMode;
+            DamSafetySession.PriceSpillway(plan, reach >= 0 ? flow.Reach(reach).UpstreamM2 : 0);   // the design flood's spillway (#401, chosen #584)
             return plan;
         }
 
@@ -206,6 +221,7 @@ namespace OpenSkylines.Simulation.Utilities
             long now = NowMs(em);
             Dam dam = editor ? Current.Add(plan, now - plan.BuildDays * OpenSkylines.Core.Calendar.GameCalendar.MsPerDay, startFull: true) : Current.Add(plan, now);
             s_Upkeep = -1;
+            DamSafetySession.Configure(Current, dam, plan);   // its spillway as chosen (#584), linked now so a save keeps it
             return dam;
         }
 
@@ -237,12 +253,15 @@ namespace OpenSkylines.Simulation.Utilities
         /// the river below, the dams' upkeep on the budget, and at each new
         /// month the fines for the minimum flow not kept.
         /// </summary>
-        public static void Step(long nowMs, long elapsedMs, DamWeather weather)
+        public static void Step(long nowMs, long elapsedMs, DamWeather weather) => Step(nowMs, elapsedMs, weather, default, false);
+
+        /// <summary>As <see cref="Step(long, long, DamWeather)"/>, with the world a real map's dams place their working parts in (#582).</summary>
+        public static void Step(long nowMs, long elapsedMs, DamWeather weather, EntityManager em, bool hasWorld = true)
         {
             DamWorks works = Current;
             if (works == null) return;
 
-            MapDamSession.PlaceOnce(works, nowMs);   // a real map's dams, once per game (#400)
+            MapDamSession.PlaceOnce(works, nowMs, em, hasWorld);   // a real map's dams, once per game (#400), with their parts (#582)
             BookUpkeep(works);
             if (works.Dams.Count == 0)
             {
@@ -295,6 +314,7 @@ namespace OpenSkylines.Simulation.Utilities
             DamSafetySession.BeforeStep(works);   // spillways and floods (#401)
             works.Step(nowMs, elapsedMs / 1000d, map.PlayWater, River, SetRelease, Released, weather, Chain);
             DamSafetySession.AfterStep(works, nowMs, elapsedMs);
+            NotifyDrought(works, nowMs);
             if (works.Revision != before) s_Upkeep = -1;
 
             // The river below kept short of its minimum flow: fined monthly, on the municipality's dams.
@@ -302,6 +322,49 @@ namespace OpenSkylines.Simulation.Utilities
             long fine = (long)System.Math.Round(shortM3 * rivers.FineCentsPerM3);
             if (fine > 0) EconomySession.Current?.Budget?.Pay(FineLine, fine);
         }
+
+        /// <summary>
+        /// A notice when a reservoir falls into its drought warning (<see cref="Dam.Drought"/>, issue #581) and
+        /// when it has recovered, in dam order, with hysteresis (<see cref="Dam.DroughtNoticeAfter"/>): the dams
+        /// whose notice stands are kept (<see cref="s_DroughtNoticed"/>, saved with the dams).
+        /// </summary>
+        static void NotifyDrought(DamWorks works, long nowMs)
+        {
+            var alive = new HashSet<int>();
+            foreach (Dam d in works.Dams)
+            {
+                alive.Add(d.Id);
+                bool was = s_DroughtNoticed.Contains(d.Id);
+                bool dry = d.DroughtNoticeAfter(was);
+                if (dry == was) continue;
+                if (dry) s_DroughtNoticed.Add(d.Id);
+                else s_DroughtNoticed.Remove(d.Id);
+                if (!dry && d.Stage != DamStage.Operating) continue;   // emptied or gone out of use: nothing to say
+                var where = new float3(d.BedX, 0f, d.BedZ);
+                string name = Translations.T("{0} {1}", Translations.T(DamDesign.Name(d.Type)), d.Id);
+                if (dry)
+                {
+                    double days = d.DaysOfSupply;
+                    string body = double.IsInfinity(days) || double.IsNaN(days)
+                        ? Translations.T("{0}: the reservoir is far below its target ({1} full). Save water before it runs low.", name,
+                            Core.Setup.DisplayUnits.Permille(d.FullPermille))
+                        : Translations.T("{0}: the reservoir is far below its target ({1} full), with water for about {2} days at this use. Save water before it runs low.", name,
+                            Core.Setup.DisplayUnits.Permille(d.FullPermille), Core.Setup.DisplayUnits.Count((long)System.Math.Floor(days)));
+                    Core.Notifications.NotificationFeed.Post(nowMs, Core.Notifications.NotificationArea.Utilities, Core.Notifications.Importance.Warning,
+                        Translations.T("Reservoir drought warning"), body, where);
+                }
+                else
+                {
+                    Core.Notifications.NotificationFeed.Post(nowMs, Core.Notifications.NotificationArea.Utilities, Core.Notifications.Importance.Info,
+                        Translations.T("Reservoir recovering"), Translations.T("{0}: the reservoir is back near its target.", name), where);
+                }
+            }
+
+            s_DroughtNoticed.RemoveWhere(id => !alive.Contains(id));
+        }
+
+        /// <summary>Whether a dam's drought notice stands (issue #581), for its info panel.</summary>
+        public static bool DroughtNoticed(Dam d) => d != null && s_DroughtNoticed.Contains(d.Id);
 
         /// <summary>The budget line of the fines for the minimum flow not kept below the municipality's dams.</summary>
         public const string FineLine = "fines:river_flow";
@@ -315,6 +378,11 @@ namespace OpenSkylines.Simulation.Utilities
             if (d == null) return string.Empty;
             WaterBody body = d.BodyId != 0 ? MapSession.Current?.PlayWater.Get(d.BodyId) : null;
             string text = DamReadout.Describe(d, body?.Level ?? d.BedLevel);
+            if (d.Built) text += "\n" + DamReadout.Order(d.Rules);   // what goes first when water is short (#582)
+            if (DroughtNoticed(d) && !d.Drought) text += "\n" + Translations.T("Still under the drought warning until it is back near its target.");   // #581's hysteresis
+            MapDamInfo info = MapDamSession.Info(d);   // a real map's dam: what OpenStreetMap says it is for (#582)
+            string mapped = info == null ? null : OpenSkylines.Core.Terrain.Import.MapDamReadout.Describe(info.Name, info.Purposes);
+            if (!string.IsNullOrEmpty(mapped)) text += "\n" + mapped;
             string power = HydroSession.Describe(d);   // hydropower (#396)
             if (!string.IsNullOrEmpty(power)) text += "\n" + power;
             string drinking = ReservoirWaterSession.Describe(d);   // #397
@@ -385,17 +453,33 @@ namespace OpenSkylines.Simulation.Utilities
 
         // ------------------------------------------------------------------ saving
 
+        /// <summary>The dams, then (section version 3, issue #581) the ids of those whose drought notice stands, in id order.</summary>
         public static void Write(System.IO.BinaryWriter w)
         {
             DamWorks works = Current ?? new DamWorks();
             works.Write(w);
+            w.Write(s_DroughtNoticed.Count);
+            foreach (int id in s_DroughtNoticed) w.Write(id);
         }
 
-        public static void Read(System.IO.BinaryReader r)
+        public static void Read(System.IO.BinaryReader r, int version = 3)
         {
             Reset();
             DamWorks works = Current ?? new DamWorks();
             works.Read(r);
+            if (version >= 3)
+            {
+                int n = r.ReadInt32();
+                if (n < 0 || n > 1_000_000) throw new System.IO.InvalidDataException("The dams' drought notices are damaged.");
+                for (int k = 0; k < n; k++) s_DroughtNoticed.Add(r.ReadInt32());
+                return;
+            }
+
+            // Older saves: a notice stands where the reservoir is in its drought warning now (nothing posted again on load).
+            foreach (Dam d in works.Dams)
+            {
+                if (d.Drought) s_DroughtNoticed.Add(d.Id);
+            }
         }
 
         /// <summary>Forget the dams (a new game, tests).</summary>
@@ -408,6 +492,7 @@ namespace OpenSkylines.Simulation.Utilities
             s_Along.Clear();
             s_Upkeep = -1;
             s_Budget = null;
+            s_DroughtNoticed.Clear();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -425,15 +510,15 @@ namespace OpenSkylines.Simulation.Utilities
     public sealed class DamSaveSection : SaveSection
     {
         public override string Id => "utilities.dams";
-        /// <summary>2: the water account, operating rules, draws and the past year (#395); version 1 saves read with the default rules.</summary>
-        public override int Version => 2;
+        /// <summary>2: the water account, operating rules, draws and the past year (#395); version 1 saves read with the default rules. 3: the drought notices standing (#581); older saves take them from the reservoirs' state.</summary>
+        public override int Version => 3;
 
         /// <summary>After the rivers (157).</summary>
         public override int Order => 158;
 
         public override void Write(SaveWriter w) => DamSession.Write(w.Out);
 
-        public override void Read(SaveReader r) => DamSession.Read(r.In);
+        public override void Read(SaveReader r) => DamSession.Read(r.In, r.Version);
 
         public override void ReadMissing(SaveReader r) => DamSession.Reset();
     }

@@ -13,8 +13,11 @@ namespace OpenSkylines.Commands
     /// Zoning the new protection refuses is cleared. Changes save with the
     /// scenario or game as layer overrides, and with the map when the editor saves it.
     /// </summary>
-    public sealed class PaintProtectedAreaCommand : ISimCommand
+    public sealed class PaintProtectedAreaCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 1f, MaxRadius);
+
         public const float MaxRadius = 2_000f;
 
         public readonly float2 Centre;
@@ -25,7 +28,7 @@ namespace OpenSkylines.Commands
         public readonly bool Add;
 
         /// <summary>Whether it was made in the scenario editor, captured when the command was made so replays agree.</summary>
-        public readonly bool InScenarioEditor;
+        [Net.RulesOnly] public readonly bool InScenarioEditor;
 
         /// <summary>Protected-area cells changed; -1 when refused.</summary>
         public int CellsChanged { get; private set; }

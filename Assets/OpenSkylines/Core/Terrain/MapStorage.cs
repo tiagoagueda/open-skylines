@@ -124,7 +124,8 @@ namespace OpenSkylines.Core.Terrain
         public static void ReadLayerChanges(TerrainMap map, BinaryReader reader)
         {
             CategoryLayer layer = map.Layer(reader.ReadString()) ?? throw new InvalidDataException("The save refers to a layer this map does not have.");
-            int count = reader.ReadInt32();
+            // Each tile is its key and its cells: a count the bytes cannot hold is refused before any is read (#444).
+            int count = Saving.BoundedRead.Count(reader, 8 + CategoryLayer.Size * CategoryLayer.Size, what: "a layer's changed tiles");
             for (int t = 0; t < count; t++)
             {
                 var key = new int2(reader.ReadInt32(), reader.ReadInt32());
@@ -496,6 +497,12 @@ namespace OpenSkylines.Core.Terrain
                 WriteCategoryLayer(folder, edited, attribution, skipEmpty: true);
             }
 
+            // Its protected views go with it (issue #573): the ones drawn now, not the copy from the source folder.
+            string viewsFile = Path.Combine(folder, Layers.ProtectedViewFile.FileName);
+            string viewsText = Layers.ProtectedViewFile.Write(map.HeightLimits, (x, z) => map.HeightAt(new float2(x, z)));
+            if (viewsText != null) File.WriteAllText(viewsFile, viewsText);
+            else if (File.Exists(viewsFile)) File.Delete(viewsFile);
+
             string json = JsonUtility.ToJson(file, prettyPrint: true);
             File.WriteAllText(Path.Combine(folder, MapFileName), json);
             return json;
@@ -665,6 +672,15 @@ namespace OpenSkylines.Core.Terrain
                 map.Climate = ReadClimate(folder);
                 map.WaterLines = ReadWaterLines(folder);
                 LoadCategoryLayers(folder, map);
+
+                // The protected views the map ships with (issue #573); a saved game's own replace them when it is read.
+                string views = Path.Combine(folder, Layers.ProtectedViewFile.FileName);
+                if (File.Exists(views))
+                {
+                    TerrainMap m = map;
+                    Layers.ProtectedViewFile.Apply(map.HeightLimits, Layers.ProtectedViewFile.Read(File.ReadAllText(views)),
+                        (x, z) => m.HeightAt(new float2(x, z)));
+                }
             }
 
             return map;
@@ -781,8 +797,9 @@ namespace OpenSkylines.Core.Terrain
                 throw new InvalidDataException($"Terraforming layer version {version} is newer than this game.");
             }
 
+            // Each tile is its key and 256 x 256 floats: a count the bytes cannot hold is refused before the deltas are touched (#444).
+            int count = Saving.BoundedRead.Count(reader, 8 + 4 * HeightTile.Size * HeightTile.Size, what: "the terraformed tiles");
             map.ClearDeltas();
-            int count = reader.ReadInt32();
             for (int t = 0; t < count; t++)
             {
                 var key = new int2(reader.ReadInt32(), reader.ReadInt32());

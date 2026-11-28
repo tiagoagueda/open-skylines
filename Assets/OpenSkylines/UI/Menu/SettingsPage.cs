@@ -14,8 +14,10 @@ namespace OpenSkylines.UI
     /// <summary>
     /// The player's own preferences, one tab each: general (language, units,
     /// interface, advisors, notifications, map servers), graphics, sound and
-    /// music. Used by the start menu and the in-game pause menu. Every change
-    /// is applied and saved at once.
+    /// music. Used by the start menu and the in-game pause menu. A choice is
+    /// applied and saved at once; a slider applies only its own setting while
+    /// it moves and saves once it rests, a text field once it is left or
+    /// Enter is pressed (issue #561).
     /// </summary>
     public static class SettingsPage
     {
@@ -95,22 +97,77 @@ namespace OpenSkylines.UI
 
         static void Changed()
         {
+            s_SaveLater?.Pause();
+            s_SaveLater = null;
             UserSettings.Current.Apply();
             UserSettings.Current.Save();
         }
 
-        /// <summary>A 0 to 100% slider bound to a setting.</summary>
-        static VisualElement Volume([Localised] string english, Func<float> get, Action<float> set)
+        /// <summary>How long a slider rests before its setting is written.</summary>
+        const long SaveDelayMs = 400;
+
+        static IVisualElementScheduledItem s_SaveLater;
+        static VisualElement s_SaveOwner;
+
+        /// <summary>
+        /// Writes the settings once <paramref name="owner"/> (a slider) has
+        /// rested for <see cref="SaveDelayMs"/>, or when it leaves the screen,
+        /// rather than on every tick of a drag.
+        /// </summary>
+        static void SaveSoon(VisualElement owner)
         {
-            var slider = new Slider(0f, 1f) { value = get() };
+            if (s_SaveLater != null && s_SaveOwner == owner)
+            {
+                s_SaveLater.ExecuteLater(SaveDelayMs);
+                return;
+            }
+
+            SaveNow();
+            s_SaveOwner = owner;
+            s_SaveLater = owner.schedule.Execute(SaveNow);
+            s_SaveLater.ExecuteLater(SaveDelayMs);
+        }
+
+        /// <summary>Writes a change a slider still holds back, if any.</summary>
+        static void SaveNow()
+        {
+            if (s_SaveLater == null)
+            {
+                return;
+            }
+
+            s_SaveLater.Pause();
+            s_SaveLater = null;
+            s_SaveOwner = null;
+            UserSettings.Current.Save();
+        }
+
+        /// <summary>A slider whose change is saved once it rests, and on leaving the page.</summary>
+        static Slider SavedSlider(float low, float high, float value)
+        {
+            var slider = new Slider(low, high) { value = value };
+            slider.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                if (s_SaveOwner == slider) SaveNow();
+            });
+            return slider;
+        }
+
+        /// <summary>A 0 to 100% slider bound to a setting; <paramref name="apply"/> puts the new value to work (only it, not every setting).</summary>
+        static VisualElement Volume([Localised] string english, Func<float> get, Action<float> set, Action apply)
+        {
+            Slider slider = SavedSlider(0f, 1f, get());
             var value = Ui.Raw($"{get() * 100f:0}%", "os-dim");
             value.AddToClassList("os-slider-value");
             slider.AddToClassList("os-grow");
             slider.RegisterValueChangedCallback(e =>
             {
+                float before = get();
                 set((float)Math.Round(e.newValue, 2));
+                if (get() == before) return;
                 value.text = $"{get() * 100f:0}%";
-                Changed();
+                apply();
+                SaveSoon(slider);
             });
             return Ui.Field(english, Ui.Box("os-row").With(slider, value));
         }
@@ -164,15 +221,18 @@ namespace OpenSkylines.UI
             scroll.Add(Ui.Text("Display only: the city is always simulated in metres.", "os-note"));
 
             scroll.Add(Ui.Text("INTERFACE", "os-h3"));
-            var scale = new Slider(0.7f, 1.6f) { value = settings.UiScale };
+            Slider scale = SavedSlider(0.7f, 1.6f, settings.UiScale);
             var scaleValue = Ui.Raw($"{settings.UiScale * 100f:0}%", "os-dim");
             scaleValue.AddToClassList("os-slider-value");
             scale.AddToClassList("os-grow");
             scale.RegisterValueChangedCallback(e =>
             {
-                settings.UiScale = (float)Math.Round(e.newValue * 20f) / 20f;
+                float size = (float)Math.Round(e.newValue * 20f) / 20f;
+                if (size == settings.UiScale) return; // between two steps: nothing to do
+                settings.UiScale = size;
                 scaleValue.text = $"{settings.UiScale * 100f:0}%";
-                Changed();
+                Ui.ApplyScale(settings.UiScale);
+                SaveSoon(scale);
             });
             scroll.Add(Ui.Field("Interface size", Ui.Box("os-row").With(scale, scaleValue)));
             scroll.Add(Ui.Field("Keys on buttons", Check(() => settings.ShowKeyHints, v => settings.ShowKeyHints = v)));
@@ -222,10 +282,11 @@ namespace OpenSkylines.UI
             scroll.Add(Ui.Text("What the timeline shows by default. You can change the filter in the timeline at any time.", "os-note"));
 
             scroll.Add(Ui.Text("MAP DATA SERVERS", "os-h3"));
-            var tiles = new TextField { value = settings.TileServer };
+            // Delayed: the value changes (and is saved) on Enter or on leaving the field, not on every key.
+            var tiles = new TextField { value = settings.TileServer, isDelayed = true };
             tiles.RegisterValueChangedCallback(e => { settings.TileServer = e.newValue; settings.Save(); });
             scroll.Add(Ui.Field("Map tiles", tiles));
-            var search = new TextField { value = settings.SearchServer };
+            var search = new TextField { value = settings.SearchServer, isDelayed = true };
             search.RegisterValueChangedCallback(e => { settings.SearchServer = e.newValue; settings.Save(); });
             scroll.Add(Ui.Field("Place search", search));
             scroll.Add(Ui.Text("Used only by the place picker of a new game. OpenStreetMap's servers allow light use; point these at your own servers for heavy use.", "os-note"));
@@ -269,15 +330,18 @@ namespace OpenSkylines.UI
             quality.RegisterValueChangedCallback(e => { s.Quality = e.newValue; Changed(); });
             scroll.Add(Ui.Field("Quality preset", quality));
 
-            var scale = new Slider(0.5f, 1.5f) { value = s.RenderScale };
+            Slider scale = SavedSlider(0.5f, 1.5f, s.RenderScale);
             var scaleValue = Ui.Raw($"{s.RenderScale * 100f:0}%", "os-dim");
             scaleValue.AddToClassList("os-slider-value");
             scale.AddToClassList("os-grow");
             scale.RegisterValueChangedCallback(e =>
             {
-                s.RenderScale = (float)Math.Round(e.newValue * 20f) / 20f;
+                float renderScale = (float)Math.Round(e.newValue * 20f) / 20f;
+                if (renderScale == s.RenderScale) return; // between two steps: nothing to do
+                s.RenderScale = renderScale;
                 scaleValue.text = $"{s.RenderScale * 100f:0}%";
-                Changed();
+                GraphicsOptions.Apply(s);
+                SaveSoon(scale);
             });
             scroll.Add(Ui.Field("Render scale", Ui.Box("os-row").With(scale, scaleValue)));
 
@@ -299,10 +363,10 @@ namespace OpenSkylines.UI
         {
             UserSettings s = UserSettings.Current;
             scroll.Add(Ui.Text("VOLUME", "os-h3"));
-            scroll.Add(Volume("Master", () => s.MasterVolume, v => s.MasterVolume = v));
-            scroll.Add(Volume("City sounds", () => s.EffectsVolume, v => s.EffectsVolume = v));
-            scroll.Add(Volume("Ambience", () => s.AmbienceVolume, v => s.AmbienceVolume = v));
-            scroll.Add(Volume("Interface", () => s.InterfaceVolume, v => s.InterfaceVolume = v));
+            scroll.Add(Volume("Master", () => s.MasterVolume, v => s.MasterVolume = v, () => GameAudio.Master = s.MasterVolume));
+            scroll.Add(Volume("City sounds", () => s.EffectsVolume, v => s.EffectsVolume = v, () => GameAudio.SetVolume(AudioChannel.Effects, s.EffectsVolume)));
+            scroll.Add(Volume("Ambience", () => s.AmbienceVolume, v => s.AmbienceVolume = v, () => GameAudio.SetVolume(AudioChannel.Ambience, s.AmbienceVolume)));
+            scroll.Add(Volume("Interface", () => s.InterfaceVolume, v => s.InterfaceVolume = v, () => GameAudio.SetVolume(AudioChannel.Interface, s.InterfaceVolume)));
             scroll.Add(Ui.Text("BACKGROUND", "os-h3"));
             scroll.Add(Ui.Field("Mute in the background", Check(() => s.MuteInBackground, v => s.MuteInBackground = v)));
             scroll.Add(Ui.Text("City sounds are traffic, industry and building work; ambience is wind, water, birds and crowds. Both follow what the camera sees, and the city is muffled while the game is paused. Music has its own tab.", "os-note"));
@@ -325,7 +389,7 @@ namespace OpenSkylines.UI
             MusicPlayer player = MusicPlayer.Instance;
             scroll.Add(Ui.Text("MUSIC", "os-h3"));
             scroll.Add(Ui.Field("Play music", Check(() => s.MusicEnabled, v => s.MusicEnabled = v)));
-            scroll.Add(Volume("Music volume", () => s.MusicVolume, v => s.MusicVolume = v));
+            scroll.Add(Volume("Music volume", () => s.MusicVolume, v => s.MusicVolume = v, () => GameAudio.SetVolume(AudioChannel.Music, s.MusicVolume)));
             scroll.Add(Ui.Field("Order", Ui.Segmented(new List<(bool, string)> { (true, "Shuffle"), (false, "In order") },
                 () => s.MusicShuffle, v => { s.MusicShuffle = v; Changed(); })));
             BuildMusicSource(scroll);

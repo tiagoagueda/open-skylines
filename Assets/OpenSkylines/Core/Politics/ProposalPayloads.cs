@@ -89,7 +89,7 @@ namespace OpenSkylines.Core.Politics
 
             try
             {
-                using var r = new BinaryReader(new MemoryStream(bytes));
+                using var r = new Saving.BoundedBinaryReader(new MemoryStream(bytes));
                 return reader(r);
             }
             catch (Exception e)

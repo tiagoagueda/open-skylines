@@ -22,7 +22,13 @@ results never depend on frame rate.
 Inside a tick:
 
 1. `SimTickBeginGroup` (first): `ApplyCommandsSystem` applies every queued
-   player command, in order, and records it in `CommandQueue.History`.
+   player command, in order, and records it in `CommandQueue.History`. The
+   history keeps only the latest `CommandQueue.HistoryCapacity` (8192)
+   commands (issue #560). Its indices count from the start of the run:
+   `Count` is every command applied, and the ones kept start at
+   `CommandQueue.HistoryStart`. Readers (sounds, tutorials, the before and
+   after replay, the desync report, the AI mayor) follow it with a cursor
+   and start no earlier than `HistoryStart`.
 2. Simulation systems. Fast systems (traffic) run every tick. Slow systems
    (economy, demand, land value) belong in sub-groups that run every N ticks,
    decided from `SimClock.Tick`. Calendar systems (daily, monthly, yearly)
@@ -79,12 +85,25 @@ included, its base classes' first, each class's sorted by name. These are
 - Fields marked `[NonSerialized]` or `[NotSent]` (`Commands/Net/WireSchema.cs`;
   on an auto-property it marks the backing field).
 - Backing fields of auto-properties whose setter is not public:
-  `{ get; private set; }` results such as `Reason`, `CostCents` and `Placed`,
-  and flags such as `Approved` that only the rules may set. A peer cannot
-  claim a vote was won. Get-only auto-properties (`{ get; }`) are inputs and
-  travel, and so do public setters such as `AsState`. `Issuer` travels too,
-  but `ApplyCommandsSystem` sets it from the frame's issuer for every issuer
-  but the rules.
+  `{ get; private set; }` results such as `Reason`, `CostCents` and `Placed`.
+  Get-only auto-properties (`{ get; }`) are inputs and
+  travel, and so do public setters such as `AsState`. An `IIssuedCommand`'s
+  `Issuer` is marked `[NotSent]`. `ApplyCommandsSystem` sets it from the
+  frame's issuer for every issuer but the rules, so a sent command and its
+  applied copy encode alike (`SentCommands`).
+- Fields marked `[RulesOnly]` (issue #499): what only the rules, a script or
+  the scenario editor may set. That is `Approved` (politics' approved copy),
+  `Editor` and `InScenarioEditor`, `Context` (a `TerraformContext`),
+  `Authority` (a `PlanAuthority`), `Scripted` (a script's disaster),
+  `CapacityOverride`, `Instant` and `ByPolitics`. A decoded command has the
+  attribute's peer value (`TerraformContext.Game`, `PlanAuthority.Player`) or
+  the type's default, whatever the sender put there. The constructor's value
+  is never used, since a constructor reads this machine's editor flag. So a
+  peer cannot claim a vote was won, build for free as the editor, or skip the
+  god-mode check. A multiplayer game is never the scenario editor, so the
+  receiver's value is the right one. On one machine a command keeps what the
+  code that made it set. A tax rate's bounds come from the economy's rules
+  (`SetTaxRateCommand.Bounds`), not from the command.
 - Fields of a type the codec cannot send: delegates, `object`, classes from
   outside the game, a struct from outside the game other than the plain math
   ones. Such a field must hold its default value when the command is
@@ -149,6 +168,24 @@ run on an object no constructor made. Every length and count is bounded
 collection and 8 M per command, 32 levels of nesting (an object graph with a
 cycle is refused, not looped), and 512 bytes per type name. A count larger
 than the bytes left could hold is refused before anything is allocated.
+
+**A peer's values** (issue #500). No constructor runs on a decoded command,
+so the limits constructors keep (a brush radius, a count of trips, arrays
+that go together) are checked again. The game's codec sets
+`WireLimits.FiniteNumbersOnly`, which refuses NaN and infinities in a
+command's own number fields: floats, doubles, vectors and arrays of them.
+Bounds checks written as `x < min` are false for NaN. A field that means
+something by NaN or an infinity is marked `[AllowNonFinite]`:
+`TriggerDisasterCommand.Severity` ("drawn"), `SetIntakeLevelCommand.Level`,
+`BuildWallCommand.Top`, `Foot` and `BandM`, and `TerraformCommand.Budget`.
+Numbers inside the game's own classes and mixed structs are left to their
+command. A command with limits of its own implements `IValidatedCommand`:
+`Validate()` reads only its fields and returns why it is out of bounds, or
+null. `CommandCodec.Decode` refuses such a command, `Encode` refuses to send
+one, and `ApplyCommandsSystem` refuses one from any issuer before it applies.
+`ApplyCommandsSystem` also catches what an `Apply` throws. It logs it and goes
+on with the tick's other commands. Every machine applies the same command to
+the same state, so all of them stop at the same point.
 
 **Mods.** Lua plugins issue the game's own commands, so they need nothing.
 A trusted C# plugin that defines its own `ISimCommand` calls

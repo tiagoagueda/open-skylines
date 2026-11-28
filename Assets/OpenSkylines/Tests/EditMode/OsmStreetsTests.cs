@@ -33,6 +33,34 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void LanesTakeTheirOwnWidthsAndADividerIsAMedian()
+        {
+            // Issue #566: width:lanes per direction, in the drivers' order; it wins over width=*.
+            OsmStreetProfile p = Street("highway", "primary", "lanes", "4", "width", "20",
+                "width:lanes:forward", "3.5|2.75", "width:lanes:backward", "3.25|3.0", "sidewalk", "no");
+            var motor = p.Lanes.Where(l => l.Type == LaneType.Driving).ToList();
+            Assert.That(motor.Count, Is.EqualTo(4));
+            var forward = motor.Where(l => l.Direction == LaneDirection.Forward).Select(l => l.Width).ToList();
+            var backward = motor.Where(l => l.Direction == LaneDirection.Backward).Select(l => l.Width).ToList();
+            Assert.That(forward, Is.EquivalentTo(new[] { 3.5f, 2.75f }));
+            Assert.That(backward, Is.EquivalentTo(new[] { 3.25f, 3.0f }));
+
+            // A count that does not match is ignored; a silly width is kept to 5 m.
+            OsmStreetProfile odd = Street("highway", "residential", "oneway", "yes", "lanes", "2", "width:lanes", "2.6|2.6|2.6");
+            Assert.That(odd.Lanes.Where(l => l.Type == LaneType.Driving).All(l => Math.Abs(l.Width - 2.6f) > 0.01f), Is.True);
+            OsmStreetProfile wide = Street("highway", "residential", "oneway", "yes", "lanes", "1", "width:lanes", "12");
+            Assert.That(wide.Lanes.First(l => l.Type == LaneType.Driving).Width, Is.EqualTo(5f));
+
+            // divider=barrier: a narrow median between the two directions; a painted line leaves none.
+            OsmStreetProfile barrier = Street("highway", "trunk", "lanes", "4", "divider", "barrier");
+            int m = barrier.Lanes.FindIndex(l => l.Type == LaneType.Median);
+            Assert.That(m, Is.GreaterThan(0));
+            Assert.That(barrier.Lanes[m - 1].Direction, Is.Not.EqualTo(barrier.Lanes[m + 1].Direction), "between the two directions");
+            Assert.That(Street("highway", "trunk", "lanes", "4", "divider", "solid_line").Lanes.Any(l => l.Type == LaneType.Median), Is.False);
+            Assert.That(Street("highway", "trunk", "oneway", "yes", "lanes", "2", "divider", "barrier").Lanes.Any(l => l.Type == LaneType.Median), Is.False, "one way: nothing to divide");
+        }
+
+        [Test]
         public void WaysThatAreNotStreetsAreLeftOut()
         {
             Assert.That(Street("highway", "steps"), Is.Null);

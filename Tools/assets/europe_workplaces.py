@@ -23,7 +23,10 @@ so shops, offices, industry and farms do not repeat on every plot:
   heavy-industry plot.
 - Farms: a vineyard with its winery, an orchard with its packhouse, a dairy,
   an olive grove with its mill, a range of polytunnels and a pair of
-  livestock sheds.
+  livestock sheds. The sheds' jobs are their floor area over the livestock
+  farm's floor_area_per_worker (250 m2, its buildings rather than its fields);
+  the others, which mix a farm with a winery, a packhouse, a mill or a shop,
+  have the staff of what they are.
 
 Every model is sized to grow on the plots the default ruleset's zones make
 (core.rules/rulesets/default.lua): the generator runs the same test the game
@@ -1419,11 +1422,11 @@ def cow(m, x, z, mat):
 
 @work("livestock-sheds", "Livestock sheds",
       "A beef and dairy cattle unit: two open-sided sheds with feed barriers, two feed silos, a round slurry tank, a straw stack and a concrete yard.",
-      "agricultural", storeys=1, jobs=2, zones=["agricultural"])
+      "agricultural", storeys=1, jobs=3, zones=["agricultural"])
 def livestock_sheds(m):
-    # Livestock farm: 1200 m2 a worker in goods.lua counts its fields too;
-    # farmland lets the yard itself cover at most 1000 m2 (5 % of the
-    # largest plot), so this 30 x 28 m unit takes a farmer and a hand.
+    # Livestock farm: 250 m2 of farm buildings a worker in goods.lua (its
+    # fields are land, not floor; issue #432), so this 30 x 28 m unit
+    # (840 m2, within farmland's 1000 m2 of floor) takes three.
     hw, hd = 15.0, 14.0
     m.box("concrete", -hw, hw, 0.0, 0.05, -hd, hd)
     for z0, z1 in ((-14.0, -3.0), (0.0, 11.0)):                           # two open-sided sheds

@@ -984,7 +984,7 @@ namespace OpenSkylines.Core.Terrain
                 int seedI = reader.ReadInt32(), seedJ = reader.ReadInt32();
                 int minI = reader.ReadInt32(), minJ = reader.ReadInt32(), maxI = reader.ReadInt32(), maxJ = reader.ReadInt32();
                 float full = reader.ReadSingle(), level = reader.ReadSingle();
-                int barrier = reader.ReadInt32();
+                int barrier = global::OpenSkylines.Core.Saving.BoundedRead.Count(reader, 8, what: "a water body's barrier");
                 var cells = new List<(int i, int j)>(barrier);
                 for (int m = 0; m < barrier; m++) cells.Add((reader.ReadInt32(), reader.ReadInt32()));
                 Place(body, seedI, seedJ, minI, minJ, maxI, maxJ, full, level, cells);

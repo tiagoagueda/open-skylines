@@ -20,8 +20,11 @@ namespace OpenSkylines.Commands
     /// editor may: in a game the boundary is the law's. Changes save with the
     /// scenario or game as layer overrides, like the land-use plan.
     /// </summary>
-    public sealed class PaintTerritoryCommand : ISimCommand
+    public sealed class PaintTerritoryCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 1f, MaxRadius);
+
         public const float MaxRadius = 2_000f;
 
         public readonly float2 Centre;
@@ -29,7 +32,7 @@ namespace OpenSkylines.Commands
         public readonly byte Value;
 
         /// <summary>Whether it was made in the scenario editor, captured when the command was made so replays agree.</summary>
-        public readonly bool InScenarioEditor;
+        [Net.RulesOnly] public readonly bool InScenarioEditor;
 
         /// <summary>Territory cells changed; -1 when refused.</summary>
         public int CellsChanged { get; private set; }
@@ -83,6 +86,12 @@ namespace OpenSkylines.Commands
         /// <summary>Whether it changed anything: false without a map, for an unknown neighbour, or one already so.</summary>
         public bool Changed { get; private set; }
 
+        /// <summary>Governing: the people of its record who moved into homes on its land (issue #576).</summary>
+        public int Settled { get; private set; }
+
+        /// <summary>Governing: the jobs of its record that firms opened on its land took (issue #576).</summary>
+        public int FirmJobs { get; private set; }
+
         public GovernNeighbourCommand(byte neighbour, bool govern, int population = -1, int jobs = -1)
         {
             Neighbour = neighbour;
@@ -112,7 +121,42 @@ namespace OpenSkylines.Commands
             }
 
             NeighbourSet neighbours = NeighbourSession.For(map, map.Territory, clock.WorldSeed);
-            Changed = Govern ? neighbours.Govern(Neighbour) : neighbours.Release(Neighbour, Population, Jobs);
+            NeighbourMunicipality record = neighbours.Find(Neighbour);
+            if (Govern)
+            {
+                Changed = neighbours.Govern(Neighbour);
+                if (Changed)
+                {
+                    // Its summed residents move into the homes standing on its land (issue #576).
+                    Settled = OpenSkylines.Simulation.People.TerritorySettlement.Settle(entityManager, map, Neighbour, record.Population, default, 0f,
+                        OpenSkylines.Simulation.People.TerritorySettlement.CensusFor(map, record.Name), out _);
+
+                    // Its summed jobs become firms on its land, through the economy's own founding (issue #576).
+                    Core.Economy.EconomyWorld economy = Core.Economy.EconomySession.Current;
+                    if (economy != null)
+                    {
+                        Municipality land = map.Territory?.Find(Neighbour);
+                        var near = land != null && land.HasShape
+                            ? new Core.Economy.MapPoint((int)math.round((land.MinX + land.MaxX) * 0.5), (int)math.round((land.MinZ + land.MaxZ) * 0.5))
+                            : new Core.Economy.MapPoint(0, 0);
+                        byte number = Neighbour;
+                        FirmJobs = Core.Economy.NeighbourFirms.Found(economy, p => TerritoryLayer.At(map, new float2(p.X, p.Z)) == number, near, record.Jobs, out _);
+                    }
+                }
+            }
+            else
+            {
+                int population = Population, jobs = Jobs;
+                if (record != null && record.Governed && population < 0)
+                {
+                    // Summed again: the households on its land leave the full simulation for its record (issue #576).
+                    population = OpenSkylines.Simulation.People.TerritorySettlement.Unsettle(entityManager, map, Neighbour, out int counted);
+                    if (jobs < 0) jobs = counted;
+                }
+
+                Changed = neighbours.Release(Neighbour, population, jobs);
+            }
+
             if (Changed)
             {
                 Core.People.CityMarkets.Neighbours = neighbours; // what migration compares with: summed neighbours only
@@ -134,8 +178,14 @@ namespace OpenSkylines.Commands
     /// checking the land again. The changes are layer overrides, saved with
     /// the game like the land-use plan's.
     /// </summary>
-    public sealed class AnnexTerritoryCommand : ISimCommand, IProposalPayload
+    public sealed class AnnexTerritoryCommand : ISimCommand, IProposalPayload, IValidatedCommand, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Range("Radius", Radius, 1f, MaxRadius);
+
         public const float MaxRadius = 2_000f;
 
         public readonly byte Neighbour;
@@ -143,7 +193,7 @@ namespace OpenSkylines.Commands
         public readonly float Radius;
 
         /// <summary>Politics approved it (the copy a proposal carries): it is carried out without asking again.</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>Cells annexed: -1 when refused, 0 while it is on its way as a proposal.</summary>
         public int CellsAnnexed { get; private set; }
@@ -197,8 +247,15 @@ namespace OpenSkylines.Commands
             int residents = NeighbourSet.ShareOf(change.Record.Population, cells.Count, before);
             if (!Approved)
             {
+                // The neighbour's own assembly has its say first (issue #576): on relations, and how much it would lose.
+                if (!NeighbourAgrees(em, change, cells.Count, before, residents))
+                {
+                    Fail(change.NowMs, Translations.T("{0}'s assembly votes against giving up that land.", change.NameText));
+                    return;
+                }
+
                 var at = new Core.Economy.MapPoint((int)math.round(Centre.x), (int)math.round(Centre.y));
-                ProposalRequest request = PlayerRequests.Annexation(PoliticsSession.PlayerSponsor, change.Name, Neighbour,
+                ProposalRequest request = PlayerRequests.Annexation(CommandSponsor.Of(this), change.Name, Neighbour,
                     BoundaryChanges.Hectares(cells.Count, layer.CellSize), residents, at, (int)math.ceil(Radius), AsApproved());
                 if (!PoliticsSession.Gate(request, out _))
                 {
@@ -208,6 +265,13 @@ namespace OpenSkylines.Commands
                 }
             }
 
+            // The residents of the annexed land move into its homes before it changes hands (issue #576).
+            if (!change.Record.Governed)
+            {
+                TerrainMap annexMap = MapSession.Current;
+                OpenSkylines.Simulation.People.TerritorySettlement.Settle(em, annexMap, Neighbour, residents, Centre, Radius,
+                    OpenSkylines.Simulation.People.TerritorySettlement.CensusFor(annexMap, change.Record.Name), out _);
+            }
             change.Redraw(cells);
             if (cells.Count >= before)
             {
@@ -229,6 +293,16 @@ namespace OpenSkylines.Commands
         {
             Error = error;
             NotificationFeed.Post(nowMs, NotificationArea.Planning, Importance.Info, Translations.T("Not annexed"), error, null, "territory");
+        }
+
+        /// <summary>The neighbour's assembly's vote on ceding land (<see cref="BoundaryVotes.AgreesToCede"/>); a governed neighbour's players decide in politics instead.</summary>
+        internal static bool NeighbourAgrees(EntityManager em, TerritoryChange change, long cells, long before, int residents)
+        {
+            if (change.Record == null || change.Record.Governed) return true;
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            uint seed = q.TryGetSingleton(out SimClock clock) ? clock.WorldSeed : 0u;
+            int relations = AgreementSession.Of(change.Map)?.Relations(change.Record.Number) ?? 50;
+            return BoundaryVotes.AgreesToCede(seed, change.Record.Number, Core.Calendar.GameCalendar.DayNumber(change.NowMs), relations, cells, before, residents);
         }
 
         // Kept in saved games while its proposal is open.
@@ -258,12 +332,15 @@ namespace OpenSkylines.Commands
     /// copy, or the proposal's effect when a save could not bring the copy
     /// back, carries it out once enacted.
     /// </summary>
-    public sealed class MergeNeighbourCommand : ISimCommand, IProposalPayload
+    public sealed class MergeNeighbourCommand : ISimCommand, IProposalPayload, IIssuedCommand
     {
+        /// <summary>Who issued it (set by ApplyCommandsSystem): its proposal, when it goes to politics, is their party's (issue #546).</summary>
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
         public readonly byte Neighbour;
 
         /// <summary>Politics approved it (the copy a proposal carries).</summary>
-        public readonly bool Approved;
+        [Net.RulesOnly] public readonly bool Approved;
 
         /// <summary>Cells that became the municipality's: -1 when refused, 0 while it is on its way as a proposal.</summary>
         public int CellsMerged { get; private set; }
@@ -304,12 +381,26 @@ namespace OpenSkylines.Commands
             int residents = change.Record.Population;
             if (!Approved)
             {
-                if (!PoliticsSession.Gate(PlayerRequests.Merger(PoliticsSession.PlayerSponsor, change.Name, Neighbour, residents, AsApproved()), out _))
+                if (!AnnexTerritoryCommand.NeighbourAgrees(em, change, 1, 4, residents / 4)) // a union, not a loss: weighed as a quarter of its land and people
+                {
+                    Fail(change.NowMs, Translations.T("{0}'s assembly votes against merging.", change.NameText));
+                    return;
+                }
+
+                if (!PoliticsSession.Gate(PlayerRequests.Merger(CommandSponsor.Of(this), change.Name, Neighbour, residents, AsApproved()), out _))
                 {
                     CellsMerged = 0;
                     Proposed = true;
                     return;
                 }
+            }
+
+            if (!change.Record.Governed)
+            {
+                // Its residents move into the homes on its land before it becomes the municipality's (issue #576); a governed one's already live there.
+                TerrainMap mergeMap = MapSession.Current;
+                OpenSkylines.Simulation.People.TerritorySettlement.Settle(em, mergeMap, Neighbour, residents, default, 0f,
+                    OpenSkylines.Simulation.People.TerritorySettlement.CensusFor(mergeMap, change.Record.Name), out _);
             }
 
             change.Redraw(cells);

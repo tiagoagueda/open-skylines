@@ -150,10 +150,31 @@ namespace OpenSkylines.Tests
 
             Assert.That(events.Count, Is.EqualTo(1));
             Assert.That(events[0]["headline"], Is.EqualTo("Election in {0}"), "the template is the same in every language");
-            Assert.That(events[0]["text"], Is.EqualTo("Election in Lisbon"));
+            Assert.That(events[0].Fields.Any(f => f.Key == "text"), Is.False, "the text in the player's language is left out (#513)");
+            Assert.That(events[0]["args"], Is.EqualTo(1L));
+            Assert.That(events[0]["arg1"], Is.EqualTo("Lisbon"), "the values are, so the headline can be filled the same everywhere");
             Assert.That(events[0]["kind"], Is.EqualTo("election"));
             Assert.That(events[0]["x"], Is.EqualTo(10L));
             Assert.That(events[0]["radius"], Is.EqualTo(500L));
+        }
+
+        [Test]
+        public void MessageValuesArePlainDataTheSameInEveryLanguage()
+        {
+            object[] plain = Core.Notifications.NotificationMessage.PlainArgs(new object[]
+            {
+                "Lisbon", 3, 2.5f, 1_000_000L, true, null, new LocalText("Housing costs"), new DateTime(2026, 11, 28),
+            });
+            Assert.That(plain, Is.EqualTo(new object[] { "Lisbon", 3d, 2.5d, 1_000_000d, true, "", "Housing costs", new DateTime(2026, 11, 28).ToString(null, System.Globalization.CultureInfo.InvariantCulture) }));
+            Assert.That(Core.Notifications.NotificationMessage.PlainArgs(new object[40]).Length, Is.EqualTo(Core.Notifications.NotificationMessage.MaxArgs));
+
+            PluginEvents.BeginTick(Start);
+            PluginEvent e = PluginEventSources.SetMessageArgs(PluginEvents.Publish(PluginEvents.Notification), plain);
+            PluginEvents.EndTick();
+            Assert.That(e["args"], Is.EqualTo((long)plain.Length));
+            Assert.That(e["arg2"], Is.EqualTo(3d));
+            Assert.That(e["arg5"], Is.EqualTo(true));
+            Assert.That(e["arg7"], Is.EqualTo("Housing costs"));
         }
 
         [Test]

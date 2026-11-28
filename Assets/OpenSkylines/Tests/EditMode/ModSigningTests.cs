@@ -328,6 +328,82 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ASignedFolderIsReadOnceSoLaterChangesDoNotSlipIn()
+        {
+            // #517: folder files were read lazily after the check, so a git update running meanwhile
+            // could swap a signed file for an unsigned one under a "trusted" package.
+            string folder = Path.Combine(Path.GetTempPath(), "os-sign-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                Directory.CreateDirectory(Path.Combine(folder, "assets", "bench"));
+                File.WriteAllText(Path.Combine(folder, ModManifest.FileName), Manifest);
+                File.WriteAllText(Path.Combine(folder, "assets", "bench", "asset.toml"), "type = \"prop\"\n");
+                ModSigning.SignFolder(folder, Key);
+
+                using ModPackage package = ModPackage.Open(folder);
+                Assert.That(ModSigning.Verify(package, Trusting(Key)).Status, Is.EqualTo(ModSignatureStatus.Trusted));
+                File.WriteAllText(Path.Combine(folder, "assets", "bench", "asset.toml"), "type = \"swapped\"\n");
+                File.WriteAllText(Path.Combine(folder, "assets", "bench", "extra.lua"), "return 'added later'");
+                Assert.That(package.ReadText("assets/bench/asset.toml"), Is.EqualTo("type = \"prop\"\n"), "the bytes the check hashed");
+                Assert.That(package.Exists("assets/bench/extra.lua"), Is.False);
+                Assert.That(ModSigning.Verify(package, Trusting(Key)).Status, Is.EqualTo(ModSignatureStatus.Trusted));
+
+                using ModPackage reopened = ModPackage.Open(folder);
+                Assert.That(ModSigning.Verify(reopened, Trusting(Key)).Status, Is.EqualTo(ModSignatureStatus.Invalid), "a fresh look sees the change");
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+        }
+
+        [Test]
+        public void KeyFilesAreReadableOnlyByTheirOwner()
+        {
+            // #519: the private key was written with default permissions, readable by other users.
+            string folder = Path.Combine(Path.GetTempPath(), "os-key-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                string file = Path.Combine(folder, "me" + ModSigningKey.Extension);
+                Key.Save(file);
+                Assert.That(ModSigningKey.Load(file).PublicKey.Fingerprint, Is.EqualTo(Key.PublicKey.Fingerprint));
+                Assert.Throws<ModException>(() => Key.Save(file), "never overwritten");
+
+                if (Environment.OSVersion.Platform == PlatformID.Win32NT)
+                {
+                    string acl = RunForOutput("icacls", "\"" + file + "\"");
+                    Assert.That(acl, Does.Contain(Environment.UserName), acl);
+                    Assert.That(acl, Does.Not.Contain("(I)"), "no inherited entries: " + acl);
+                    Assert.That(acl, Does.Not.Contain("BUILTIN\\Users"), acl);
+                    Assert.That(acl, Does.Not.Contain("Everyone"), acl);
+                }
+                else
+                {
+                    string mode = RunForOutput("ls", "-l \"" + file + "\"");
+                    Assert.That(mode, Does.StartWith("-rw-------"), mode);
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(folder)) Directory.Delete(folder, true);
+            }
+        }
+
+        static string RunForOutput(string tool, string arguments)
+        {
+            var info = new System.Diagnostics.ProcessStartInfo(tool, arguments)
+            {
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = true,
+                CreateNoWindow = true,
+            };
+            ChildProcess.Outcome run = ChildProcess.Run(info, TimeSpan.FromSeconds(30));
+            return run.Output + run.Error;
+        }
+
+        [Test]
         public void SignerNamesAreOneShortLine()
         {
             Assert.That(ModSigning.IsValidSigner("Tiago Águeda"), Is.True);

@@ -14,45 +14,53 @@ namespace OpenSkylines.Commands
     /// and for moving the utility lines in its way, and lets its shop units to
     /// firms. Refused, with <see cref="Reason"/>, where the city cannot afford
     /// it, no street is near, or something below ground is in the way.
-    /// <see cref="Levels"/> is the number of shopping levels (0: the default).
+    /// <see cref="Levels"/> is the number of shopping levels (0: the default);
+    /// <see cref="Mitigation"/> how it is kept dry below the water table, the
+    /// player's choice (issue #572), with its premium on the price.
     /// </summary>
-    public sealed class PlaceUndergroundMallCommand : ISimCommand
+    public sealed class PlaceUndergroundMallCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy (issue #500).</summary>
+        public string Validate() => CommandLimits.First(CommandLimits.Range("Levels", Levels, 0, 16),
+            GroundMitigations.IsKnown(Mitigation) ? null : "Mitigation is not one the game knows");
+
         public readonly string Type;
         public readonly float3 Position;
         public readonly float Yaw;
         public readonly int Levels;
-        public readonly bool Editor;
+        public readonly GroundMitigation Mitigation;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public Entity Placed { get; private set; }
         public string Reason { get; private set; }
         public long CostCents { get; private set; }
 
-        public PlaceUndergroundMallCommand(string type, float3 position, float yaw = 0f, int levels = 0)
-            : this(type, position, yaw, levels, GameSession.IsScenarioEditor)
+        public PlaceUndergroundMallCommand(string type, float3 position, float yaw = 0f, int levels = 0, GroundMitigation mitigation = GroundMitigation.Auto)
+            : this(type, position, yaw, levels, GameSession.IsScenarioEditor, mitigation)
         {
         }
 
-        public PlaceUndergroundMallCommand(string type, float3 position, float yaw, int levels, bool editor)
+        public PlaceUndergroundMallCommand(string type, float3 position, float yaw, int levels, bool editor, GroundMitigation mitigation = GroundMitigation.Auto)
         {
             Type = type;
             Position = position;
             Yaw = yaw;
-            Levels = levels;
+            Levels = math.clamp(levels, 0, 16);
             Editor = editor;
+            Mitigation = GroundMitigations.IsKnown(mitigation) ? mitigation : GroundMitigation.Auto;
         }
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
             MallType type = UndergroundMalls.Type(Type);
             MunicipalBudget budget = EconomySession.Current?.Budget;
-            if (type != null && !Editor && budget != null && !budget.CanAfford(UndergroundMallEditor.CostCents(type, Position, Levels)))
+            if (type != null && !Editor && budget != null && !budget.CanAfford(UndergroundMallEditor.CostCents(type, Position, Levels, Mitigation)))
             {
                 Reason = Translations.Mark("The city cannot afford it.");
                 return;
             }
 
-            Placed = UndergroundMallEditor.Place(entityManager, type, Position, Yaw, Levels, Editor, out string reason, out long cost);
+            Placed = UndergroundMallEditor.Place(entityManager, type, Position, Yaw, Levels, Editor, out string reason, out long cost, Mitigation);
             Reason = reason;
             if (Placed != Entity.Null && cost > 0)
             {

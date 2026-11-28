@@ -229,7 +229,7 @@ namespace OpenSkylines.Commands
     {
         public readonly float3 Point;
         public readonly RoundaboutSize Size;
-        public readonly TerraformContext Context;
+        [Net.RulesOnly(TerraformContext.Game)] public readonly TerraformContext Context;
 
         public bool Built { get; private set; }
 
@@ -242,7 +242,7 @@ namespace OpenSkylines.Commands
         /// <summary>Why it was not built, in English for the UI to translate; null when built.</summary>
         public string Reason { get; private set; }
 
-        public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
 
         /// <summary>
         /// The junction's permission (<see cref="JunctionArms.PermissionAt"/>): the

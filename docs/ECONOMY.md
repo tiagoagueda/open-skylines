@@ -322,7 +322,18 @@ it follows the saved fields.
   the nearest free one, weighed by its broadband (offices strongly, shops
   less; see design/NETWORKS.md, "Broadband draws offices and shops").
   Incentives raise the chance, cheap land on the industry's land use too
-  (see "Incentives" under "Player actions").
+  (see "Incentives" under "Player actions"). The site must have business
+  floor of at least the starting staff times the industry's
+  `floor_area_per_worker`, so every industry of `goods.lua` is sized to start
+  on the largest premises some zone of the default ruleset allows (issue
+  #432, `EconomyContentTests.EveryIndustryCanStartUnderTheDefaultRules`):
+  heavy industry offers at most 14 400 m² (a 120 × 150 m plot at a floor
+  area ratio of 0.8), farmland 1 000 m² (5 % of a 100 × 200 m plot). So a
+  refinery starts with 18 workers (min 12), a car plant with 80 (min 50), a
+  steel mill with 36, and a farm's floor area per worker counts its
+  buildings (barns, sheds, glasshouses: 200 to 300 m²), not its fields. Farmland
+  takes pollution class 1 (default, French and Portuguese rulesets), so a
+  livestock farm (class 1) has somewhere to open at all.
 - **Grow** by a tenth when staffed, profitable (margin above 5 %) and selling
   out; **shrink** when losing money or overstocked, laying off the newest
   workers; **move** to bigger premises when they outgrow theirs.
@@ -580,13 +591,18 @@ from:
   The base game gives one to the town square (12 points) and the town park
   (25) in `core.europe-parks`, and stadium tours (40, a 15 euro ticket) in
   `core.europe-landmarks`;
-- landmark assets (`[landmark]`, `BuildingType.Landmark`), placed by hand or
-  as a service building with no `attraction` of its own, read from the
-  asset catalogue by their size (`AttractionSpec.ForLandmark`): 10 points,
+- assets with an `[attraction]` section (#418, `AssetAttraction`, any asset
+  type; see ASSETS.md "Roles"), placed by hand or as a service building
+  with no `attraction` of its own, on the terms they declare; `none = true`
+  takes a landmark out (a tower closed to the public);
+- landmark assets (`[landmark]`, `BuildingType.Landmark`) that declare no
+  `[attraction]`, read from the asset catalogue by their size
+  (`AttractionSpec.ForLandmark`): 10 points,
   one more for each 2 m of height and each 2 m of the side of the footprint,
   half as much again for a real building (one with a real name), up to 250;
   free, seen from outside 08:00 to 20:00, an hour's visit, a visitor a day
-  for each 2 m² of footprint (at least 300);
+  for each 2 m² of footprint (at least 300). An `[attraction]` with
+  `points = "auto"` takes these points with its own terms;
 - balloon fields (45 points) and airship masts (90), by number
   (`AttractionSource.AirTour`, issue #222): open air, as many visitors a day
   as their flights take; the ticket is sold when the flight goes up, and a
@@ -631,7 +647,10 @@ each new day, see [PEOPLE.md](PEOPLE.md) "People from outside"):
   party and day; the picks are made for every party and only the sampled
   trips added, so the attractions' visitors do not depend on the pace.
 - **Tickets** (guests times the ticket) come in on the municipal budget,
-  line `attractions:tickets`, the first time a day is planned.
+  line `attractions:tickets`, the first time a day is planned: only the
+  tickets of attractions the city runs (`owner`, #418; a state or private
+  attraction keeps its own). Rents of business units the city lets inside
+  its own assets (`[commerce]`, ASSETS.md "Roles") come in on `assets:rents`.
 
 The tourism log (`TourismLog`, saved as `people.tourism`) keeps the last
 day planned, the attractions' draw, city totals (party-days, visits, meals
@@ -797,6 +816,38 @@ up to 3 % with the gap between vacancies and seekers, never below the
 ruleset's minimum wage. Rises reach people already in work; cuts only reach
 new hires.
 
+**Hiring without stalling** (issue #441). The whole day's matching runs in
+one step (on a new game, every resident looks for work at the first hour),
+and each commute asked is a route search in the game, so it asks as few as
+it can without changing who is hired: a vacancy tries the seekers within
+reach nearest first (ties to the lower person id) and stops at the first
+who can get there (`SeekerGrid.TakeNearest`, a heap per ring of 2 km
+squares; before, every seeker nearer than the best so far was asked, so a
+vacancy next to a block cut off from the roads asked about all of them for
+each hire); and each pair of home and workplace is asked once a day
+(`EconomyWorld.CommuteQueries`: flats share a home, and the next vacancy
+asks about the same unreachable neighbours). The commute times themselves
+are cached by stretches of lane and last a day (they route at the traffic's
+daily copy of the expected congestion), answer drives between roads not
+joined at all without a search, and the public transport times refresh the
+lines once a tick (design/TRAFFIC.md, "Expected congestion and commute
+times"; issues #550 and #551). Where the travel times can answer many
+commutes to one place in one search (`ICommutesTo`, the traffic's
+`TrafficTravelTimes`: one search backwards from the place), a workplace
+refused by `EconomyWorld.BatchAfterRefusals` (8) candidates asks about every
+free seeker within reach at once, and the out-commuters' trips to each road
+or railway they would leave by are asked in one search a link (with at least
+`BatchMinHomes` homes; `EconomyWorld.CommuteBatches`). The same seekers are
+hired as before but for exact ties on the edge of a 2 km ring, where the
+lower person id now always wins, and where a search for many gives a drive a
+second or so different from the one-by-one search's (the latter crosses the
+route hierarchy's cells on a large network). The first hour of the benchmark
+town asks 652 questions and 3 searches for many rather than 4 399 questions
+for the same 690 hires (see [PERFORMANCE.md](PERFORMANCE.md)). The first
+day's matching still runs in one step: spreading it over the day's hours
+would change who is hired on a new game's first day and need the half-done
+matching saved, and what is left is about one short search a hire.
+
 **Public service staff** (issue #299). Every public service building's
 staff are jobs in the same market: the services post them
 (`EconomyWorld.SetPublicPosts`, from `ServiceStaffing.Posts`: the type's
@@ -922,10 +973,14 @@ The tags a finished project reports (`ProjectTags`), and so what a grant's
 | `transit` | Bus and tram depots, stops, rail depots and stations; tram and railway track (a road carrying it counts too) |
 | `water` | Water sources and treatment, mains, reservoirs and pumps; sewers, sewage works and storm drains |
 | `social_housing` | A building taken into the municipality's social housing stock: its whole price (the state's share included) (issue #267; see "Social housing" in [PEOPLE.md](PEOPLE.md)) |
+| `services` | Every service building the city builds (`ProjectTags.ForService`) |
+| (its category id) | The same building also reports its service category, such as `education.primary` |
+| `school` | Schools: every `education.*` category but day care and higher education, as promises count them (issue #577) |
 
 A project's cost counts once, towards the first approved grant that requires
-any of its tags. The base game's `school` grants cannot be met until schools
-can be built.
+any of its tags. Every shipped grant must name one of the fixed tags
+(`ProjectTags.All`) or a tag a shipped service building reports; the test
+`EconomyContentTests.EveryShippedGrantCanBeMet` checks it.
 
 Other systems put their costs on the budget:
 
@@ -1174,8 +1229,10 @@ loops to Burst jobs is the path if cities of hundreds of thousands need it.
 
 ## Not yet
 
-- Oil pipelines (#255): laid from the console only (no drawing tool yet) and
-  not drawn on the map; segments are straight and join only at their ends;
+- Oil pipelines (#255): laid with the click tools in the Gas menu (issue
+  #569: one per kind, click the two ends; `PathToolsHud`) or the console, and
+  drawn as a pipe on concrete saddles a metre off the ground (`NetworkLinesView`, #569);
+  "Take out an oil pipeline" removes the stretch clicked; segments are straight and join only at their ends;
   the oil companies' investment and the pipeline operator's tariff are not
   modelled beyond the freight rate the shippers pay (it leaves the city);
   a route does not yet go through politics as a contested project, and a

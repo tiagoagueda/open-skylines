@@ -128,7 +128,19 @@ namespace OpenSkylines.Core.Net
     /// </summary>
     public sealed class HashLedger
     {
-        const int KeepTurns = 2000;
+        /// <summary>How far behind this machine's next turn a peer's hash may be and still count (#497).</summary>
+        public const int KeepTurns = 2000;
+
+        /// <summary>
+        /// Whether a peer's hash (or section hashes) for <paramref name="turn"/>
+        /// may be taken while this machine runs <paramref name="nextTurn"/>
+        /// next: from <see cref="KeepTurns"/> behind to
+        /// <paramref name="turnsAhead"/> ahead. A hash for a far turn would
+        /// otherwise push the real ones out of the ledger and the desync
+        /// tracker (#497).
+        /// </summary>
+        public static bool InWindow(long turn, long nextTurn, int turnsAhead) =>
+            turn >= 0 && turn >= nextTurn - KeepTurns && turn <= nextTurn + turnsAhead;
         readonly SortedDictionary<long, Dictionary<int, ulong>> m_ByTurn = new SortedDictionary<long, Dictionary<int, ulong>>();
         readonly Dictionary<long, ulong> m_Own = new Dictionary<long, ulong>();
         long m_Latest = long.MinValue;
@@ -212,6 +224,53 @@ namespace OpenSkylines.Core.Net
             }
 
             return long.MaxValue;
+        }
+    }
+
+    /// <summary>
+    /// A token bucket of bytes for what one peer may make this machine pass
+    /// on (#498: a star server relays clients' lobby bytes): holds up to
+    /// <see cref="Capacity"/>, refills <see cref="PerSecond"/>; every message
+    /// costs at least <see cref="MinCost"/>, so floods of tiny ones count too.
+    /// </summary>
+    public sealed class NetRateBudget
+    {
+        public readonly long Capacity;
+        public readonly long PerSecond;
+        public const int MinCost = 64;
+
+        long m_Tokens;
+        long m_LastMs = long.MinValue;
+
+        public NetRateBudget(long capacity, long perSecond)
+        {
+            Capacity = Math.Max(MinCost, capacity);
+            PerSecond = Math.Max(0, perSecond);
+            m_Tokens = Capacity;
+        }
+
+        /// <summary>Takes the cost of a message of <paramref name="bytes"/> at <paramref name="nowMs"/>: false (nothing taken) when over budget.</summary>
+        public bool TryTake(long nowMs, int bytes)
+        {
+            if (m_LastMs != long.MinValue && nowMs > m_LastMs)
+            {
+                long add = (nowMs - m_LastMs) * PerSecond / 1000;
+                m_Tokens = Math.Min(Capacity, m_Tokens + add);
+            }
+
+            if (m_LastMs == long.MinValue || nowMs > m_LastMs)
+            {
+                m_LastMs = nowMs;
+            }
+
+            long cost = Math.Max(MinCost, (long)bytes);
+            if (cost > m_Tokens)
+            {
+                return false;
+            }
+
+            m_Tokens -= cost;
+            return true;
         }
     }
 

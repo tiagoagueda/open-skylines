@@ -1402,8 +1402,11 @@ electricity, water and gas"; console `utility costs`).
 - **Who pays:** the city, for the layers the ruleset gives the municipality
   and runs directly, and for what it builds itself on a layer another level
   owns (municipal solar, a town well). A concessionaire pays its own way;
-  state and regional lines and works, and outside connections, cost the
-  city nothing to keep.
+  state lines and works, and outside connections, cost the city nothing
+  to keep; regional (intermunicipal) ones cost it the ruleset's
+  `regional_networks.cost_share` of their upkeep and running (issue #578;
+  0 when left out). The utilities panel's costs line says how much of the
+  month is that share when the ruleset sets one (`UtilityMonthlyCosts.RegionalCents`).
 - **Bulk supply** (issue #244): what comes in through an outside
   connection is bought by whoever runs the network it feeds. A 60 kV grid
   connection feeds the high-voltage lines, a 15 kV feeder the medium-voltage

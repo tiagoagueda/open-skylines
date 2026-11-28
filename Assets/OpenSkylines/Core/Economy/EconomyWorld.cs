@@ -141,7 +141,11 @@ namespace OpenSkylines.Core.Economy
         public GoodsCatalog Catalog { get; }
         public EconomyServices Services { get; }
         public EconomyTuning Tuning { get; } = new EconomyTuning();
-        public MunicipalBudget Budget { get; }
+        /// <summary>The municipal budget: the governed municipality's, or while a neighbour's command applies the neighbour's own (<see cref="BudgetScope"/>, issue #442).</summary>
+        public MunicipalBudget Budget => BudgetScope.Override ?? HomeBudget;
+
+        /// <summary>The governed municipality's budget, whatever <see cref="BudgetScope"/> says.</summary>
+        public MunicipalBudget HomeBudget { get; }
         public uint Seed { get; }
         public long NowMs { get; private set; }
 
@@ -196,6 +200,9 @@ namespace OpenSkylines.Core.Economy
 
         public IReadOnlyList<Firm> Firms => m_Firms;
         public IEnumerable<Firm> ActiveFirms => m_Firms.Where(f => f.State == FirmState.Active);
+
+        /// <summary>Budget line of the rents firms pay for premises the city lets inside its own assets (#418, <see cref="FirmSite.CityLandlord"/>).</summary>
+        public const string CityRentLine = "assets:rents";
         public IReadOnlyList<ExternalRegion> Regions => m_Regions;
         public IReadOnlyList<ExternalLink> Links => m_Links;
         public int ShipmentsInTransit => m_InTransit.Count;
@@ -223,11 +230,11 @@ namespace OpenSkylines.Core.Economy
             Seed = seed;
             NowMs = calendarMs;
             m_LastHour = EconomyMath.HourNumber(calendarMs);
-            Budget = new MunicipalBudget(rules, calendarMs)
+            HomeBudget = new MunicipalBudget(rules, calendarMs)
             {
                 MinimumDebtLimitCents = Math.Max(0, rules.StartingCashCents),
             };
-            Budget.Notify = (importance, title, body, args) => m_Events.Add(new EconomyEvent(importance, title, body, null, args));
+            HomeBudget.Notify = (importance, title, body, args) => m_Events.Add(new EconomyEvent(importance, title, body, null, args));
             int n = catalog.Goods.Count;
             m_ThisMonth = new GoodStats[n];
             m_LastMonth = new GoodStats[n];
@@ -499,6 +506,9 @@ namespace OpenSkylines.Core.Economy
             }
 
             ReadShoppingTrips(); // purchases at the shop the trip goes to (issue #303)
+            Budget.TaxesOn(TaxBase.Sales, m_SalesTaxes); // once an hour, not per household (issue #557)
+            m_SalesBp = 0;
+            foreach (TaxRate t in m_SalesTaxes) m_SalesBp += t.RateBp;
             var rng = new EconomyRandom(Seed, StreamShopping, hour);
             foreach (HouseholdView h in m_Households)
             {
@@ -564,15 +574,31 @@ namespace OpenSkylines.Core.Economy
         {
             m_Leavers.Clear();
             Services.Households.TakeLeavers(m_Leavers);
+            m_LeftFirmJobs.Clear();
+            m_LeftFirms.Clear();
             foreach (JobLeaver l in m_Leavers)
             {
                 if (FreeLeftPublicJob(l) || FreeLeftOutsideJob(l)) continue;
                 if (l.FirmId < 0 || l.FirmId >= m_Firms.Count) continue;
-                List<Employee> staff = m_Firms[l.FirmId].Employees;
-                int i = staff.FindIndex(e => e.PersonId == l.PersonId);
-                if (i >= 0) staff.RemoveAt(i);
+                if (m_LeftFirmJobs.Add((l.FirmId, l.PersonId)) && !m_LeftFirms.Contains(l.FirmId)) m_LeftFirms.Add(l.FirmId);
             }
+
+            // One pass over each firm's staff for all its leavers (issue #557); a person works at most once in a firm.
+            m_IsLeaver ??= e => m_LeftFirmJobs.Contains((m_LeftFirm, e.PersonId));
+            foreach (int firm in m_LeftFirms)
+            {
+                m_LeftFirm = firm;
+                m_Firms[firm].Employees.RemoveAll(m_IsLeaver);
+            }
+
+            m_LeftFirmJobs.Clear();
+            m_LeftFirms.Clear();
         }
+
+        readonly HashSet<(int firm, long person)> m_LeftFirmJobs = new HashSet<(int, long)>();
+        readonly List<int> m_LeftFirms = new List<int>();
+        int m_LeftFirm;
+        Predicate<Employee> m_IsLeaver;
 
         /// <summary>Daily output at full inputs, per worker count, for a firm's first output (or capacity for services).</summary>
         static long DailyOutput(Firm f, int good)
@@ -1110,7 +1136,11 @@ namespace OpenSkylines.Core.Economy
 
         // ---------------- Households ----------------
 
-        static readonly Comparison<GoodDef> s_ByNecessity = (a, b) => a.Necessity != b.Necessity ? a.Necessity.CompareTo(b.Necessity) : a.Index.CompareTo(b.Index);
+        /// <summary>The sales taxes in force this hour and their summed rate, read by <see cref="Step"/> before the households shop.</summary>
+        readonly List<TaxRate> m_SalesTaxes = new List<TaxRate>();
+        long m_SalesBp;
+
+        static readonly Comparison<GoodDef> s_ByNecessity =(a, b) => a.Necessity != b.Necessity ? a.Necessity.CompareTo(b.Necessity) : a.Index.CompareTo(b.Index);
         List<GoodDef> m_ConsumerGoods;
 
         void Shop(HouseholdView h, ref EconomyRandom rng)
@@ -1127,14 +1157,17 @@ namespace OpenSkylines.Core.Economy
             budget = Math.Min(budget, Math.Max(0, h.CashCents));
             long incomePerPerson = h.MonthlyIncomeCents / h.Persons;
             long ratioMilli = EconomyMath.Clamp(incomePerPerson * 1000 / Math.Max(1, Tuning.ReferenceIncomePerPersonCents), 250, 4000);
-            // Sales taxes (local ones and the state's VAT) are paid on top of shop and service prices.
-            List<TaxRate> sales = Budget.TaxesOn(TaxBase.Sales);
-            long salesBp = 0;
-            foreach (TaxRate t in sales) salesBp += t.RateBp;
+            // Sales taxes (local ones and the state's VAT) are paid on top of shop and service prices; read once an hour by Step.
+            List<TaxRate> sales = m_SalesTaxes;
+            long salesBp = m_SalesBp;
             bool hasSalesTax = salesBp > 0;
 
+            IGoodsBoughtElsewhere elsewhere = Services.Households as IGoodsBoughtElsewhere;
             foreach (GoodDef g in m_ConsumerGoods)
             {
+                // Goods the households' own model buys (issue #575: cars, their fuel): not twice.
+                if (elsewhere != null && elsewhere.BuysElsewhere(g)) continue;
+
                 // Demand scales with income by the good's elasticity: 1 + e (ratio - 1).
                 long scaleMilli = Math.Max(100, 1000 + (long)g.IncomeElasticityMilli * (ratioMilli - 1000) / 1000);
                 long micro = g.HouseholdMicroPerPersonDay * h.Persons * scaleMilli / 1000;
@@ -1227,13 +1260,27 @@ namespace OpenSkylines.Core.Economy
 
             public int Count { get; private set; }
 
-            /// <summary>Nearest free seeker within <paramref name="maxM"/>, or -1.</summary>
+            /// <summary>Free seekers in reach waiting to be tried, as metres &lt;&lt; 32 | index (so nearest, then lowest index, is least): a list, a min-heap once a few were refused.</summary>
+            readonly List<long> m_Heap = new List<long>();
+
+            /// <summary>
+            /// The nearest free seeker within <paramref name="maxM"/> that
+            /// <paramref name="ok"/> accepts (ties to the lower index), taken; or -1.
+            /// Candidates are tried nearest first and the search stops at the
+            /// first accepted (issue #441), so <paramref name="ok"/>, a route
+            /// search in the game, runs once for a reachable neighbour rather
+            /// than for every seeker nearer than the best found so far.
+            /// </summary>
             public int TakeNearest(MapPoint at, long maxM, Func<JobSeeker, bool> ok)
             {
+                maxM = Math.Min(maxM, int.MaxValue);
                 int cx = (int)EconomyMath.FloorDiv(at.X, CellM), cz = (int)EconomyMath.FloorDiv(at.Z, CellM);
                 int rings = (int)(maxM / CellM) + 1;
-                int best = -1;
-                long bestD = long.MaxValue;
+                // Candidates wait in a plain list, the nearest found by a scan: the first or second
+                // usually comes. After a few who cannot, the rest become a heap.
+                m_Heap.Clear();
+                bool heaped = false;
+                int refused = 0;
                 for (int ring = 0; ring <= rings; ring++)
                 {
                     for (int dx = -ring; dx <= ring; dx++)
@@ -1247,21 +1294,137 @@ namespace OpenSkylines.Core.Economy
                             {
                                 if (m_Taken[i]) continue;
                                 long d = m_All[i].Home.DistanceTo(at);
-                                if (d <= maxM && (d < bestD || d == bestD && i < best) && ok(m_All[i]))
-                                {
-                                    bestD = d;
-                                    best = i;
-                                }
+                                if (d > maxM) continue;
+                                if (heaped) Push(d << 32 | (uint)i);
+                                else m_Heap.Add(d << 32 | (uint)i);
                             }
                         }
                     }
 
-                    // Anyone in a further ring is at least ring * CellM away.
-                    if (best >= 0 && bestD <= (long)ring * CellM) break;
+                    // Anyone in a further ring is at least ring * CellM away: those nearer are tried now, nearest first.
+                    long sure = ring == rings ? long.MaxValue : (long)ring * CellM;
+                    while (m_Heap.Count > 0)
+                    {
+                        long next;
+                        if (heaped)
+                        {
+                            if ((m_Heap[0] >> 32) >= sure) break;
+                            next = Pop();
+                        }
+                        else
+                        {
+                            int at0 = 0;
+                            for (int k = 1; k < m_Heap.Count; k++)
+                            {
+                                if (m_Heap[k] < m_Heap[at0]) at0 = k;
+                            }
+
+                            next = m_Heap[at0];
+                            if ((next >> 32) >= sure) break;
+                            m_Heap[at0] = m_Heap[m_Heap.Count - 1];
+                            m_Heap.RemoveAt(m_Heap.Count - 1);
+                        }
+
+                        int i = (int)(uint)next;
+                        if (ok(m_All[i]))
+                        {
+                            m_Heap.Clear();
+                            m_Taken[i] = true;
+                            return i;
+                        }
+
+                        if (!heaped && ++refused >= 4)
+                        {
+                            Heapify();
+                            heaped = true;
+                        }
+                    }
                 }
 
-                if (best >= 0) m_Taken[best] = true;
-                return best;
+                m_Heap.Clear();
+                return -1;
+            }
+
+            /// <summary>Makes the candidates a min-heap in place (Floyd's, linear time).</summary>
+            void Heapify()
+            {
+                for (int start = m_Heap.Count / 2 - 1; start >= 0; start--)
+                {
+                    long item = m_Heap[start];
+                    int c = start, last = m_Heap.Count;
+                    while (true)
+                    {
+                        int l = 2 * c + 1;
+                        if (l >= last) break;
+                        int r = l + 1;
+                        int m = r < last && m_Heap[r] < m_Heap[l] ? r : l;
+                        if (m_Heap[m] >= item) break;
+                        m_Heap[c] = m_Heap[m];
+                        c = m;
+                    }
+
+                    m_Heap[c] = item;
+                }
+            }
+
+            void Push(long item)
+            {
+                m_Heap.Add(item);
+                int c = m_Heap.Count - 1;
+                while (c > 0)
+                {
+                    int p = (c - 1) / 2;
+                    if (m_Heap[p] <= item) break;
+                    m_Heap[c] = m_Heap[p];
+                    c = p;
+                }
+
+                m_Heap[c] = item;
+            }
+
+            long Pop()
+            {
+                long top = m_Heap[0];
+                int last = m_Heap.Count - 1;
+                long item = m_Heap[last];
+                m_Heap.RemoveAt(last);
+                if (last == 0) return top;
+                int c = 0;
+                while (true)
+                {
+                    int l = 2 * c + 1;
+                    if (l >= last) break;
+                    int r = l + 1;
+                    int m = r < last && m_Heap[r] < m_Heap[l] ? r : l;
+                    if (m_Heap[m] >= item) break;
+                    m_Heap[c] = m_Heap[m];
+                    c = m;
+                }
+
+                m_Heap[c] = item;
+                return top;
+            }
+
+            /// <summary>Adds the homes of free seekers within <paramref name="maxM"/> of <paramref name="at"/> not in <paramref name="seen"/>, square by square outwards (a fixed order).</summary>
+            public void FreeHomesWithin(MapPoint at, long maxM, HashSet<MapPoint> seen, List<MapPoint> into)
+            {
+                int cx = (int)EconomyMath.FloorDiv(at.X, CellM), cz = (int)EconomyMath.FloorDiv(at.Z, CellM);
+                int rings = (int)(Math.Min(maxM, int.MaxValue) / CellM) + 1;
+                for (int ring = 0; ring <= rings; ring++)
+                {
+                    for (int dx = -ring; dx <= ring; dx++)
+                    {
+                        for (int dz = -ring; dz <= ring; dz++)
+                        {
+                            if (Math.Abs(dx) != ring && Math.Abs(dz) != ring) continue;
+                            if (!m_Cells.TryGetValue(((long)(cx + dx) << 32) ^ (uint)(cz + dz), out List<int> list)) continue;
+                            foreach (int i in list)
+                            {
+                                if (!m_Taken[i] && m_All[i].Home.DistanceTo(at) <= maxM && seen.Add(m_All[i].Home)) into.Add(m_All[i].Home);
+                            }
+                        }
+                    }
+                }
             }
 
             public bool IsTaken(int i) => m_Taken[i];
@@ -1283,7 +1446,98 @@ namespace OpenSkylines.Core.Economy
             }
         }
 
+        /// <summary>
+        /// Commute times asked while hiring, by home and workplace (issue #441):
+        /// the networks do not change during the day's matching, which runs in one
+        /// step, so each pair is asked of <see cref="ITravelTimes"/> once (people
+        /// of a block of flats share a home, and a vacancy asks again about those
+        /// it could not reach for the one before). Cleared before and after.
+        /// </summary>
+        readonly Dictionary<(MapPoint, MapPoint), int> m_CommutesToday = new Dictionary<(MapPoint, MapPoint), int>();
+
+        MapPoint m_HiringAt;
+        Func<JobSeeker, bool> m_CanCommute;
+
+        /// <summary>Commute queries passed on to <see cref="ITravelTimes"/> so far (tests and profiling).</summary>
+        public long CommuteQueries { get; private set; }
+
+        int CommuteSecondsToday(MapPoint from, MapPoint to)
+        {
+            if (m_CommutesToday.TryGetValue((from, to), out int seconds)) return seconds;
+            CommuteQueries++;
+            seconds = Services.Travel.CommuteSeconds(from, to);
+            m_CommutesToday[(from, to)] = seconds;
+            return seconds;
+        }
+
+        /// <summary>
+        /// Refusals at one workplace (seekers who cannot get there) before the
+        /// rest of its candidates are asked in one search backwards from it
+        /// (<see cref="ICommutesTo"/>, issue #550). A vacancy usually hires one
+        /// of the first two it asks; a workplace that keeps being refused (across
+        /// a river, at the end of a long road) asks about everyone at once.
+        /// </summary>
+        public const int BatchAfterRefusals = 8;
+
+        /// <summary>Fewest homes worth one search backwards from a road link for its out-commuters.</summary>
+        public const int BatchMinHomes = 4;
+
+        /// <summary>Searches made for many homes at once (<see cref="ICommutesTo"/>) so far (tests and profiling).</summary>
+        public long CommuteBatches { get; private set; }
+
+        readonly Dictionary<MapPoint, int> m_RefusedAt = new Dictionary<MapPoint, int>();
+        readonly List<MapPoint> m_BatchFroms = new List<MapPoint>();
+        readonly HashSet<MapPoint> m_BatchSeen = new HashSet<MapPoint>();
+        SeekerGrid[] m_HiringGrids;
+        long m_HiringMaxM;
+
+        /// <summary>Asks the commutes from <see cref="m_BatchFroms"/> (those not asked yet today) to <paramref name="to"/> in one search, into today's answers.</summary>
+        void BatchTo(MapPoint to, int maxSeconds)
+        {
+            if (!(Services.Travel is ICommutesTo many)) return;
+            int keep = 0;
+            for (int k = 0; k < m_BatchFroms.Count; k++)
+            {
+                if (!m_CommutesToday.ContainsKey((m_BatchFroms[k], to))) m_BatchFroms[keep++] = m_BatchFroms[k];
+            }
+
+            m_BatchFroms.RemoveRange(keep, m_BatchFroms.Count - keep);
+            if (m_BatchFroms.Count == 0) return;
+            var seconds = new int[m_BatchFroms.Count];
+            CommuteBatches++;
+            many.CommuteSecondsTo(to, m_BatchFroms, maxSeconds, seconds);
+            for (int k = 0; k < m_BatchFroms.Count; k++) m_CommutesToday[(m_BatchFroms[k], to)] = seconds[k];
+        }
+
+        /// <summary>A seeker cannot get to the workplace being hired for: after a few, everyone within reach is asked at once.</summary>
+        void Refused(MapPoint at)
+        {
+            m_RefusedAt.TryGetValue(at, out int n);
+            m_RefusedAt[at] = ++n;
+            if (n != BatchAfterRefusals || !(Services.Travel is ICommutesTo) || m_HiringGrids == null) return;
+            m_BatchFroms.Clear();
+            m_BatchSeen.Clear();
+            foreach (SeekerGrid g in m_HiringGrids) g.FreeHomesWithin(at, m_HiringMaxM, m_BatchSeen, m_BatchFroms);
+            BatchTo(at, Tuning.MaxCommuteSeconds);
+        }
+
         void MatchJobs()
+        {
+            m_CommutesToday.Clear();
+            m_RefusedAt.Clear();
+            try
+            {
+                MatchJobsToday();
+            }
+            finally
+            {
+                m_CommutesToday.Clear();
+                m_RefusedAt.Clear();
+                m_HiringGrids = null;
+            }
+        }
+
+        void MatchJobsToday()
         {
             CheckOutsideJobs(); // before the seekers: anyone who lost a job outside looks again today
             m_Seekers.Clear();
@@ -1291,6 +1545,8 @@ namespace OpenSkylines.Core.Economy
             var grids = new SeekerGrid[GoodDef.SkillCount];
             for (int s = 0; s < grids.Length; s++) grids[s] = new SeekerGrid(m_Seekers, (SkillLevel)s);
             long maxM = (long)Tuning.MaxCommuteSeconds * 8; // about 30 km/h door to door
+            m_HiringGrids = grids;
+            m_HiringMaxM = maxM;
             var vacancies = new int[GoodDef.SkillCount];
             CountLinkCommuters();
 
@@ -1334,16 +1590,19 @@ namespace OpenSkylines.Core.Economy
         bool HireAt(MapPoint at, List<Employee> staff, SkillLevel skill, SeekerGrid[] grids, long maxM, Firm f, PublicEmployer employer)
         {
             long wage = Labour[(int)skill].WageCents;
-            Func<JobSeeker, bool> reachable = j =>
+            m_HiringAt = at;
+            m_CanCommute ??= j =>
             {
-                int t = Services.Travel.CommuteSeconds(j.Home, at);
-                return t >= 0 && t <= Tuning.MaxCommuteSeconds;
+                int t = CommuteSecondsToday(j.Home, m_HiringAt);
+                if (t >= 0 && t <= Tuning.MaxCommuteSeconds) return true;
+                Refused(m_HiringAt);
+                return false;
             };
 
             // A local person of that skill, else one a level above (paid for the job).
             for (int s = (int)skill; s <= Math.Min((int)skill + 1, GoodDef.SkillCount - 1); s++)
             {
-                int i = grids[s].TakeNearest(at, maxM, reachable);
+                int i = grids[s].TakeNearest(at, maxM, m_CanCommute);
                 if (i < 0) continue;
                 JobSeeker j = m_Seekers[i];
                 staff.Add(new Employee { PersonId = j.PersonId, HouseholdId = j.HouseholdId, Skill = skill, MonthlyWageCents = wage, RegionId = -1 });
@@ -1363,7 +1622,7 @@ namespace OpenSkylines.Core.Economy
                     ExternalRegion r = m_Regions[l.RegionAt(k)];
                     if (r.CommutersAvailable[(int)skill] <= 0 || r.WageCents[(int)skill] > wage) continue;
                     if (!l.HasCommuterRoom || CommuterLink(r.Id, at) != l) continue;
-                    int t = Services.Travel.CommuteSeconds(l.View.Position, at);
+                    int t = CommuteSecondsToday(l.View.Position, at);
                     if (t < 0 || t > Tuning.MaxCommuteSeconds) continue;
                     r.CommutersAvailable[(int)skill]--;
                     l.Commuters++;
@@ -1463,6 +1722,7 @@ namespace OpenSkylines.Core.Economy
 
                     f.Cash -= rent;
                     f.ThisMonth.Rent += rent;
+                    if (site.CityLandlord) Budget.Receive(CityRentLine, rent); // premises in a municipal asset (#418)
                     bool rural = site.LandUse == "agricultural" || site.LandUse == "natural";
                     foreach (TaxRate t in propertyTaxes)
                     {

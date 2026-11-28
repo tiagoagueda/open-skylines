@@ -210,7 +210,9 @@ namespace OpenSkylines.Presentation.Audio
                         agent.Mode == TravelMode.Train, agent.Mode == TravelMode.Bike, profile.Role, profile.Length, AgentProfile.HeavyFromLength);
                     if (kind == null) continue;
 
-                    sim.GetPose(agent, out float3 position, out _);
+                    // Only vehicles whose lane comes within hearing are placed, each queue once a frame (#554).
+                    if (!sim.MayBeNear(agent, at.xz, VehicleSoundRules.MaxRange)) continue;
+                    sim.GetDrawPose(agent, out float3 position, out _);
                     float3 offset = position - at;
                     float d2 = math.lengthsq(offset);
                     if (d2 >= reach) continue;

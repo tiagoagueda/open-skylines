@@ -70,9 +70,9 @@ namespace OpenSkylines.Simulation.Roads
             var loss = new Dictionary<Entity, short>();
             foreach (KeyValuePair<Entity, RoadWearCell> kv in cells)
             {
-                if (kv.Value.Wear <= 0f && !kv.Value.Repairing)
+                if (kv.Value.Wear <= 0f && !kv.Value.Repairing && kv.Value.SettledClass == 0)
                 {
-                    continue;
+                    continue; // (a new road over sunken ground keeps what it was laid over, #572)
                 }
 
                 s_Cells[kv.Key] = kv.Value;
@@ -229,9 +229,22 @@ namespace OpenSkylines.Simulation.Roads
                 entities[count] = e;
                 sections[count] = section;
                 cells[count] = RoadWearSession.CellOf(e);
+                byte settled = SettlementClassUnder(EntityManager, e, out bool sinking); // the ground under it (#572)
                 if (cells[count].Repairing && !underWorks)
                 {
-                    cells[count] = default; // the repair works are done: resurfaced, as new
+                    // The repair works are done: resurfaced, as new, over the ground as it lies now.
+                    cells[count] = new RoadWearCell { SettledClass = settled };
+                }
+                else if (settled > cells[count].SettledClass)
+                {
+                    // The ground sank a class further under it: the surface cracks and breaks (#572). Ground that
+                    // has stopped sinking breaks nothing new: the road was laid over it as it lies.
+                    if (sinking)
+                    {
+                        cells[count].Wear = RoadWear.AfterSettlement(cells[count].Wear, cells[count].SettledClass, settled);
+                    }
+
+                    cells[count].SettledClass = settled;
                 }
 
                 roads[count] = new RoadWearRoad
@@ -293,6 +306,38 @@ namespace OpenSkylines.Simulation.Roads
         /// at the state's expense. Returns a segment whose works started (to
         /// rebuild the lanes), or Entity.Null.
         /// </summary>
+        /// <summary>
+        /// The worst ground settlement class under a road (#572; the groundwater works' cells,
+        /// <c>SettlementClass</c> as a byte), sampled along it at half the field's cell size, and
+        /// whether the ground there is still sinking. None where nothing has sunk.
+        /// </summary>
+        public static byte SettlementClassUnder(EntityManager em, Entity segment, out bool sinking)
+        {
+            sinking = false;
+            (Core.Utilities.GroundwaterWorks works, Core.Utilities.GroundwaterField field) = Utilities.GroundwaterWorksSession.Existing;
+            if (works == null || works.SettledCells == 0 || !em.HasComponent<RoadSegment>(segment))
+            {
+                return 0;
+            }
+
+            RoadSegment road = em.GetComponentData<RoadSegment>(segment);
+            int samples = Math.Max(1, (int)Math.Ceiling(road.Length / Math.Max(1f, field.CellSizeM * 0.5f)));
+            byte worst = 0;
+            for (int i = 0; i <= samples; i++)
+            {
+                Unity.Mathematics.float3 p = road.Curve.Position(i / (float)samples);
+                int cell = field.CellOf(p.x, p.z);
+                byte c = (byte)works.ClassAt(cell);
+                if (c >= worst && c > 0)
+                {
+                    worst = c;
+                    sinking |= works.FinalSettlementUm(cell) > works.SettlementUm(cell) + 1_000; // still a millimetre or more to go
+                }
+            }
+
+            return worst;
+        }
+
         static Entity StartRepairs(EntityManager em, Entity[] entities, RoadWearCell[] cells, RoadWearRoad[] roads, CrossSection[] sections, int count,
             MunicipalBudget budget)
         {

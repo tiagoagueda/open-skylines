@@ -13,7 +13,8 @@ namespace OpenSkylines.Presentation.Transport
     /// <summary>
     /// The lines overlay: every transit line (bus, trolleybus, tram, train)
     /// drawn over the city in its colour along the streets and track its
-    /// vehicles take, with a disc at each stop. The HUD puts a pictogram over
+    /// vehicles take, with a disc at each stop; and the fare zones' rings in
+    /// force (#567), whose numbers the HUD writes in each zone (<see cref="ZoneLabels"/>). The HUD puts a pictogram over
     /// each stop and picks a line by clicking near it (<see cref="Pick"/>).
     /// Reads the simulation only; paths are planned again when the lines or
     /// the roads change.
@@ -39,10 +40,16 @@ namespace OpenSkylines.Presentation.Transport
         /// <summary>The lines drawn now, by number (empty while the overlay is off).</summary>
         public static IReadOnlyList<DrawnLine> Lines => s_Lines;
 
-        const float RibbonHeight = 1.5f, HalfWidth = 2.2f, StopRadius = 4.5f;
+        static readonly List<(float3 at, int zone)> s_ZoneLabels = new List<(float3, int)>();
+
+        /// <summary>Where the fare zones' numbers go on the map (#567), while the overlay is on and the fares have zones.</summary>
+        public static IReadOnlyList<(float3 at, int zone)> ZoneLabels => s_ZoneLabels;
+
+        const float RibbonHeight = 1.5f, HalfWidth = 2.2f, StopRadius = 4.5f, ZoneHalfWidth = 3f;
 
         Mesh m_Mesh;
         uint m_Version = uint.MaxValue;
+        FareZones m_Zones;
         readonly List<BusService.Line> m_Running = new List<BusService.Line>();
         Material[] m_Materials;
 
@@ -51,6 +58,7 @@ namespace OpenSkylines.Presentation.Transport
         {
             Shown = false;
             s_Lines.Clear();
+            s_ZoneLabels.Clear();
         }
 
         void Awake()
@@ -79,6 +87,7 @@ namespace OpenSkylines.Presentation.Transport
             if (!Shown || world == null || !world.IsCreated)
             {
                 if (s_Lines.Count > 0) s_Lines.Clear();
+                s_ZoneLabels.Clear();
                 m_Version = uint.MaxValue;
                 return;
             }
@@ -86,9 +95,11 @@ namespace OpenSkylines.Presentation.Transport
             EntityManager em = world.EntityManager;
             BusService service = TransportSystem.Of(world)?.Buses;
             uint version = TransportEditor.Version(em);
-            if (version != m_Version || Changed(service))
+            FareZones zones = ZonesInForce(em);
+            if (version != m_Version || Changed(service) || !SameZones(zones, m_Zones))
             {
                 m_Version = version;
+                m_Zones = zones?.Clone();
                 Rebuild(em, service);
             }
 
@@ -105,6 +116,26 @@ namespace OpenSkylines.Presentation.Transport
                     Graphics.RenderMesh(rp, m_Mesh, i, Matrix4x4.identity);
                 }
             }
+        }
+
+        /// <summary>The fare zones in force (the player's over the ruleset's, <see cref="FareState"/>), or null for one zone.</summary>
+        static FareZones ZonesInForce(EntityManager em)
+        {
+            FareRules rules = TransitRules.Current?.Fares;
+            FareZones zones = rules == null ? null : FareState.Effective(em, rules)?.Zones;
+            return zones != null && zones.Rings.Count > 0 ? zones : null;
+        }
+
+        static bool SameZones(FareZones a, FareZones b)
+        {
+            if (a == null || b == null) return a == b;
+            if (a.CentreX != b.CentreX || a.CentreZ != b.CentreZ || a.Rings.Count != b.Rings.Count) return false;
+            for (int i = 0; i < a.Rings.Count; i++)
+            {
+                if (a.Rings[i] != b.Rings[i]) return false;
+            }
+
+            return true;
         }
 
         /// <summary>Whether the service rebuilt its lines (after a road change) since they were drawn.</summary>
@@ -156,10 +187,32 @@ namespace OpenSkylines.Presentation.Transport
                 s_Lines.Add(drawn);
             }
 
-            // Bucket 0: the white rim of each stop; then each line's colour.
-            var builder = new UtilityMeshBuilder(1 + s_Lines.Count);
-            m_Materials = new Material[1 + s_Lines.Count];
+            // Bucket 0: the white rim of each stop; then each line's colour; last, the fare zones' rings (#567).
+            int zoneBucket = 1 + s_Lines.Count;
+            var builder = new UtilityMeshBuilder(zoneBucket + 1);
+            m_Materials = new Material[zoneBucket + 1];
             m_Materials[0] = CityMaterials.Unlit(Color.white);
+            m_Materials[zoneBucket] = CityMaterials.Unlit(new Color(0.35f, 0.35f, 0.4f));
+            s_ZoneLabels.Clear();
+            if (m_Zones != null)
+            {
+                for (int ring = 0; ring < m_Zones.Rings.Count; ring++)
+                {
+                    List<(float x, float z)> outline = m_Zones.Outline(ring);
+                    for (int k = 0; k + 1 < outline.Count; k++)
+                    {
+                        var a = new float3(outline[k].x, MapSession.GroundHeight(outline[k].x, outline[k].z), outline[k].z);
+                        var b = new float3(outline[k + 1].x, MapSession.GroundHeight(outline[k + 1].x, outline[k + 1].z), outline[k + 1].z);
+                        builder.AddRibbon(zoneBucket, a, b, ZoneHalfWidth, RibbonHeight - 0.2f);
+                    }
+                }
+
+                foreach ((float x, float z, int zone) in m_Zones.LabelPoints())
+                {
+                    s_ZoneLabels.Add((new float3(x, MapSession.GroundHeight(x, z), z), zone));
+                }
+            }
+
             for (int i = 0; i < s_Lines.Count; i++)
             {
                 DrawnLine line = s_Lines[i];

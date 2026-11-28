@@ -203,6 +203,7 @@ namespace OpenSkylines.Core.Politics
             ("road.junction", Permissions.RoadsTraffic),
             ("road.", Permissions.RoadsBuild),
             ("terrain.", Permissions.TerrainShape),
+            ("planning.annex", Permissions.PoliticsTerritory), // issue #576: the annex tool
             ("planning.landuse", Permissions.PlanningLandUsePlan),
             ("planning.districts", Permissions.PlanningDistricts),
             ("zoning.build", Permissions.BuildingsPlace),

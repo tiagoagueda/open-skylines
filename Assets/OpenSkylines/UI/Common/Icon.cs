@@ -476,6 +476,17 @@ namespace OpenSkylines.UI
             m_LucideName = lucideName;
         }
 
+        /// <summary>The Lucide icon's name when made from one, else null.</summary>
+        public string LucideName
+        {
+            get => m_LucideName;
+            set
+            {
+                m_LucideName = value;
+                MarkDirtyRepaint();
+            }
+        }
+
         IconKind m_Kind;
 
         [UxmlAttribute]

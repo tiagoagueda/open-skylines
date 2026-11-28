@@ -15,8 +15,11 @@ namespace OpenSkylines.Commands
     /// order of the traffic office. Addressed by position so replays do not
     /// depend on numbering.
     /// </summary>
-    public sealed class SetMovableBridgeRulesCommand : ISimCommand
+    public sealed class SetMovableBridgeRulesCommand : ISimCommand, IValidatedCommand
     {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.Given("Rules", Rules);
+
         /// <summary>How near the bridge's middle the point must be, metres.</summary>
         public const float SnapRadius = 150f;
 

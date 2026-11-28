@@ -26,8 +26,11 @@ namespace OpenSkylines.Simulation.Disasters
     /// sets one off (<see cref="TsunamiSystem"/>). Each tsunami's state is
     /// saved with its disaster (<c>disasters</c>). Main thread.
     /// </summary>
-    public sealed class TsunamiSession : ITsunamiWorld
+    public sealed class TsunamiSession : ITsunamiWorld, ITsunamiCasualties
     {
+        /// <summary>Random stream of who a tsunami's water takes, hurts or lets get away (issue #580). Never reuse it.</summary>
+        public const uint CasualtyStream = 0x75A7_0580u;
+
         static readonly TsunamiSession s_World = new TsunamiSession();
         static EntityManager s_Em;
         static bool s_HasEm;
@@ -154,6 +157,41 @@ namespace OpenSkylines.Simulation.Disasters
                 return TsunamiResponse.ForcePermille(level - map.Sample(0, i, j));
             }, DisasterHazard.Water | DisasterHazard.Impact, d.Id, DamageTargets.All, s.X - r, s.Z - r, s.X + r, s.Z + r);
             return hit.Toll;
+        }
+
+        /// <summary>
+        /// The people where station <paramref name="s"/>'s largest wave stands
+        /// at <paramref name="level"/>, from the households (issue #580): each out
+        /// of the way by the station's share, else dead or hurt by the depth at
+        /// home (<see cref="TsunamiResponse"/>). The station's own sample of
+        /// salt, so a person under two stations' water is drawn for each.
+        /// </summary>
+        public DisasterToll TakeCasualties(Disaster d, TsunamiStation s, float level, long nowMs)
+        {
+            TerrainMap map = Map;
+            if (map == null || s.BodyId <= 0 || !s_HasEm || s_Em.World == null || !s_Em.World.IsCreated) return default;
+            PlayWater water = map.PlayWater;
+            int body = s.BodyId;
+            double awayShare = s.EvacuatedShare;
+            SimClock clock = DisasterDamage.Clock(s_Em);
+            ulong salt = (ulong)(uint)s.BodyId;
+            // Where each is by the time of day: at home, at work or school under the water; those out are not counted.
+            CasualtyCount c = DisasterCasualties.Take(s_Em, d.Id, CasualtyStream, salt, clock, spot =>
+                {
+                    float depth = spot.Where == Whereabouts.Out ? 0f : DepthAt(map, water, body, level, spot.X, spot.Z);
+                    return depth > 0f ? new CasualtyChance(TsunamiResponse.FatalShare(depth), TsunamiResponse.InjuredShare(depth)) : default;
+                },
+                awayShareAt: spot => spot.Where != Whereabouts.Out && DepthAt(map, water, body, level, spot.X, spot.Z) > 0f ? awayShare : 0d);
+            return c.Toll;
+        }
+
+        /// <summary>The station's water over a point, metres (0 where it does not come).</summary>
+        static float DepthAt(TerrainMap map, PlayWater water, int body, float level, float x, float z)
+        {
+            int i = water.CellX(x), j = water.CellZ(z);
+            float fill = water.FillLevelAt(i, j, out int owner);
+            if (owner != body || !(fill < level)) return 0f;
+            return math.max(0f, level - map.Sample(0, i, j));
         }
 
         public float FloodDepthM(float x, float z)
