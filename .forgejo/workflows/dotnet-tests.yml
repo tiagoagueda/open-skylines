@@ -60,10 +60,7 @@ jobs:
         # that is not byte-stable across machines, or one changed without its
         # regenerated output. core.landmarks-portugal is checked on its own
         # below: its generator is being reworked (the Ponte 25 de Abril).
-        # Not blocking until the packs are regenerated with the rounding
-        # writer and committed (issue #440); then drop continue-on-error.
         if: always()
-        continue-on-error: true
         run: python3 Tools/assets/check_generated.py --skip landmarks_portugal
       - name: Check that landmarks_portugal reproduces its pack (not blocking)
         # Blocking once core.landmarks-portugal is regenerated with the
