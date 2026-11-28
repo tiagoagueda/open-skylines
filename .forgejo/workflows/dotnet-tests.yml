@@ -58,16 +58,9 @@ jobs:
         # Runs every Tools/assets generator in a temporary copy and fails on
         # any package file it writes differently (issue #440): a generator
         # that is not byte-stable across machines, or one changed without its
-        # regenerated output. core.landmarks-portugal is checked on its own
-        # below: its generator is being reworked (the Ponte 25 de Abril).
+        # regenerated output.
         if: always()
-        run: python3 Tools/assets/check_generated.py --skip landmarks_portugal
-      - name: Check that landmarks_portugal reproduces its pack (not blocking)
-        # Blocking once core.landmarks-portugal is regenerated with the
-        # rounding writer (issue #440): then fold it into the step above.
-        if: always()
-        continue-on-error: true
-        run: python3 Tools/assets/check_generated.py --only landmarks_portugal
+        run: python3 Tools/assets/check_generated.py
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1

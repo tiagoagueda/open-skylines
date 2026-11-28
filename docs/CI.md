@@ -154,10 +154,7 @@ then again under pt-PT. The test results (`.trx`, one per run) are an
 artifact of the run. Last, it runs `Tools/assets/check_generated.py`, which
 fails when an asset generator writes a package file other than the
 committed one (a generator that is not byte-stable across machines, or a
-generator change committed without its output), for every generator but
-`landmarks_portugal` (`--skip landmarks_portugal`). That one is checked in
-a step of its own that does not fail the job (`continue-on-error`) until
-core.landmarks-portugal is regenerated with the rounding writer (issue #440).
+generator change committed without its output), for every generator.
 
 **Unity: `pegasus-unity`**, registered for this repository only, with the
 label `unity`, kept for Unity tests and Windows builds. It runs
