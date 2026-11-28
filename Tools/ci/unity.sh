@@ -4,6 +4,10 @@
 #
 #   Tools/ci/unity.sh test-editmode [results.xml]
 #   Tools/ci/unity.sh build <linux|windows|macos> [output path]
+#   Tools/ci/unity.sh asset-editor <linux|windows|macos> [output path]
+#
+# "build" makes the game's player (Build/<target>/), "asset-editor" the
+# asset editor's (Build/AssetEditor<target>/, docs/ASSETS.md "Builds").
 #
 # Finds the editor version in ProjectSettings/ProjectVersion.txt under the
 # default Unity Hub folder, or uses $UNITY_EDITOR if set. The machine must
@@ -15,7 +19,7 @@ script="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[
 root="$(cd "$(dirname "$script")/../.." && pwd)"
 cd "$root"
 
-usage() { sed -n '5,6p' "$script" | sed 's/^# *//' >&2; exit 64; }
+usage() { sed -n '5,7p' "$script" | sed 's/^# *//' >&2; exit 64; }
 
 version="$(sed -n 's/^m_EditorVersion: *//p' ProjectSettings/ProjectVersion.txt | tr -d '\r')"
 if [ -z "${UNITY_EDITOR:-}" ]; then
@@ -52,17 +56,24 @@ case "${1:-}" in
     run_unity Logs/ci-editmode.log -runTests -testPlatform EditMode -testResults "$results"
     echo "Results: $results"
     ;;
-  build)
+  build|asset-editor)
     case "${2:-}" in
       linux)   target=Linux64 ;;
       windows) target=Win64 ;;
       macos)   target=OSXUniversal ;;
       *) usage ;;
     esac
+    if [ "$1" = build ]; then
+      method=OpenSkylines.Editor.PlayerBuild.BuildFromCommandLine
+      log="Logs/ci-build-$2.log"
+    else
+      method=OpenSkylines.Editor.AssetEditorBuild.BuildFromCommandLine
+      log="Logs/ci-asset-editor-$2.log"
+    fi
     extra=()
     if [ -n "${3:-}" ]; then extra=(-buildOutput "$3"); fi
-    run_unity "Logs/ci-build-$2.log" -quit -buildTarget "$target" \
-      -executeMethod OpenSkylines.Editor.PlayerBuild.BuildFromCommandLine ${extra[@]+"${extra[@]}"}
+    run_unity "$log" -quit -buildTarget "$target" \
+      -executeMethod "$method" ${extra[@]+"${extra[@]}"}
     ;;
   *) usage ;;
 esac

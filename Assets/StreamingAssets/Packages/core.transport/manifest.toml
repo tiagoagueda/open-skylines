@@ -1,0 +1,26 @@
+# The game's transport types, shipped as a package like any mod: car parks,
+# depots, stops and stations, ferries, monorails, cable cars, balloon fields
+# and airship masts, street lifts, funiculars, airports and their airliners, and the
+# figures tunnel bores are sized with. Mods add and retune types with their own
+# "transport" files (docs/MODDING.md, "Transport types"). The models are in
+# the asset packages (core.europe-starter, -transit, -railways, -vehicles,
+# -airports).
+id = "core.transport"
+name = "Transport types"
+description = "Car parks, bus, tram and train depots, stops and stations, ferries, monorails, cable cars, funiculars, balloon fields, street lifts, airports and tunnel profiles: what each holds, how big it is and what it costs to run."
+author = "OpenSkylines"
+version = "1.0.0"
+game = ">=0.1"
+category = "transport"
+transport = [
+  "transport/facilities.toml",
+  "transport/ferries.toml",
+  "transport/monorails.toml",
+  "transport/cable-cars.toml",
+  "transport/air-tours.toml",
+  "transport/street-lifts.toml",
+  "transport/funiculars.toml",
+  "transport/airports.toml",
+  "transport/aircraft.toml",
+  "transport/tunnel-profiles.toml",
+]

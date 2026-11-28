@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -38,11 +39,49 @@ namespace OpenSkylines.UI
                 }),
                 Ui.Button("Refresh", () => Fill(list, status)));
             page.Add(toolbar);
+            page.Add(RepositoryPanel.Build(() => Fill(list, status))); // #362: browse, install and update from repositories
             page.Add(GitContentPanel.Build(() => Fill(list, status))); // #405: install from a git repository
             page.Add(list);
             page.Add(status);
             Fill(list, status);
             return page;
+        }
+
+        /// <summary>
+        /// "Trust this signer" on a package signed by an unknown key, "Stop
+        /// trusting" on one signed by a key the player trusted (#361). Trust
+        /// is per key, kept in trusted-keys.toml; the game's own keys cannot
+        /// be dropped.
+        /// </summary>
+        static void AddTrustButton(PackageListItem item, Action refresh)
+        {
+            ModSignatureReport signature = item.Signature;
+            if (signature == null || !signature.IsValid) return;
+            string fingerprint = signature.Fingerprint;
+            if (signature.Status == ModSignatureStatus.UnknownKey)
+            {
+                Button trust = Ui.Button("Trust this signer", () =>
+                {
+                    ModTrust t = ModTrust.Current;
+                    t.Trust(fingerprint, signature.Signer);
+                    t.SaveAsPlayer();
+                    refresh();
+                });
+                trust.tooltip = Translations.T("Trust every package signed with key {0} ({1}). Check the key with its author first.", signature.Key, fingerprint);
+                item.Actions.Add(trust);
+            }
+            else if (!ModTrust.Current.IsGameKey(fingerprint))
+            {
+                Button forget = Ui.Button("Stop trusting", () =>
+                {
+                    ModTrust t = ModTrust.Current;
+                    t.Forget(fingerprint);
+                    t.SaveAsPlayer();
+                    refresh();
+                });
+                forget.tooltip = Translations.T("Stop trusting key {0}; its packages show as signed by an unknown key.", signature.Key);
+                item.Actions.Add(forget);
+            }
         }
 
         /// <summary>The tab open last, kept while the game runs; null is "All".</summary>
@@ -52,6 +91,7 @@ namespace OpenSkylines.UI
         {
             list.Clear();
             PackageListItem.ForgetThumbnails();
+            ModTrust.Reload(); // trusted-keys.toml may have been edited (#361)
             var errors = new List<string>();
             List<ModPackage> installed = GameContent.FindInstalled(errors);
             UserSettings settings = UserSettings.Current;
@@ -155,6 +195,9 @@ namespace OpenSkylines.UI
                 });
                 item.SetSelected(toggle.value);
                 GitContentPanel.Decorate(item, group, () => Fill(list, status));
+                RepositoryPanel.Decorate(item, group, () => Fill(list, status)); // #362
+                AddTrustButton(item, () => Fill(list, status));
+                TrustedPluginPanel.Decorate(item, () => Fill(list, status)); // #368: permission for C# code
                 item.Actions.Add(toggle);
                 health.Attach(item);
                 return item;

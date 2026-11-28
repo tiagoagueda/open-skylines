@@ -68,6 +68,122 @@ namespace OpenSkylines.Core.Underground
     }
 
     /// <summary>
+    /// The figures <see cref="TunnelProfiles"/> sizes bores with, metres
+    /// (the lining share a share of the inner diameter): package data
+    /// (issue #79), a <c>tunnel-profiles</c> file of
+    /// <see cref="OpenSkylines.Core.Transport.TransportContent"/>, the base game's in
+    /// <c>core.transport/transport/tunnel-profiles.toml</c>. A package may set
+    /// any of them; a later package's value wins. 0 until a file gives it.
+    /// <code>
+    /// catalog = "tunnel-profiles"
+    /// [circular]    # a bored tunnel's segment lining
+    /// lining_share = 0.04
+    /// min_lining = 0.25
+    /// annulus_gap = 0.15
+    /// [box]         # cut and cover, immersed tubes
+    /// wall = 1.0
+    /// gallery = 1.5
+    /// inner_wall = 0.6
+    /// [horseshoe]   # drill and blast
+    /// lining = 0.4
+    /// [wires]       # overhead wires in a road tunnel, above the road
+    /// trolleybus = 4.7
+    /// tram = 4.5
+    /// suspension = 0.4
+    /// </code>
+    /// </summary>
+    public sealed class TunnelProfileFigures
+    {
+        public float LiningShare;
+        public float MinLining;
+        public float AnnulusGap;
+        public float BoxWall;
+        public float BoxGallery;
+        public float BoxInnerWall;
+        public float HorseshoeLining;
+        public float TrolleyWireInTunnel;
+        public float TramWireInTunnel;
+        public float WireSuspension;
+
+        /// <summary>The tables of a file, in order.</summary>
+        public static readonly string[] Tables = { "circular", "box", "horseshoe", "wires" };
+
+        static readonly (string Table, string Key, string Field)[] s_Keys =
+        {
+            ("circular", "lining_share", nameof(LiningShare)), ("circular", "min_lining", nameof(MinLining)), ("circular", "annulus_gap", nameof(AnnulusGap)),
+            ("box", "wall", nameof(BoxWall)), ("box", "gallery", nameof(BoxGallery)), ("box", "inner_wall", nameof(BoxInnerWall)),
+            ("horseshoe", "lining", nameof(HorseshoeLining)),
+            ("wires", "trolleybus", nameof(TrolleyWireInTunnel)), ("wires", "tram", nameof(TramWireInTunnel)), ("wires", "suspension", nameof(WireSuspension)),
+        };
+
+        /// <summary>Sets one figure; false when the table has no such key.</summary>
+        public bool Set(string table, string key, float value)
+        {
+            switch (Field(table, key))
+            {
+                case nameof(LiningShare): LiningShare = value; return true;
+                case nameof(MinLining): MinLining = value; return true;
+                case nameof(AnnulusGap): AnnulusGap = value; return true;
+                case nameof(BoxWall): BoxWall = value; return true;
+                case nameof(BoxGallery): BoxGallery = value; return true;
+                case nameof(BoxInnerWall): BoxInnerWall = value; return true;
+                case nameof(HorseshoeLining): HorseshoeLining = value; return true;
+                case nameof(TrolleyWireInTunnel): TrolleyWireInTunnel = value; return true;
+                case nameof(TramWireInTunnel): TramWireInTunnel = value; return true;
+                case nameof(WireSuspension): WireSuspension = value; return true;
+                default: return false;
+            }
+        }
+
+        /// <summary>The figure's value by its field name.</summary>
+        public float Get(string field) => field switch
+        {
+            nameof(LiningShare) => LiningShare,
+            nameof(MinLining) => MinLining,
+            nameof(AnnulusGap) => AnnulusGap,
+            nameof(BoxWall) => BoxWall,
+            nameof(BoxGallery) => BoxGallery,
+            nameof(BoxInnerWall) => BoxInnerWall,
+            nameof(HorseshoeLining) => HorseshoeLining,
+            nameof(TrolleyWireInTunnel) => TrolleyWireInTunnel,
+            nameof(TramWireInTunnel) => TramWireInTunnel,
+            nameof(WireSuspension) => WireSuspension,
+            _ => 0f,
+        };
+
+        static string Field(string table, string key)
+        {
+            foreach ((string t, string k, string f) in s_Keys)
+            {
+                if (t == table && k == key) return f;
+            }
+
+            return null;
+        }
+
+        /// <summary>The keys a table takes, for messages; the tables when it is not one.</summary>
+        public static string KeysOf(string table)
+        {
+            var keys = new List<string>();
+            foreach ((string t, string k, string _) in s_Keys)
+            {
+                if (t == table) keys.Add(k);
+            }
+
+            return keys.Count > 0 ? string.Join(", ", keys) : "tables: " + string.Join(", ", Tables);
+        }
+
+        /// <summary>"[table] key" of every figure still unset.</summary>
+        public IEnumerable<string> Missing()
+        {
+            foreach ((string t, string k, string f) in s_Keys)
+            {
+                if (!(Get(f) > 0f)) yield return $"[{t}] {k}";
+            }
+        }
+    }
+
+    /// <summary>
     /// Sizes of road and rail tunnel bores. A round bore is the smallest circle
     /// around the traffic envelope, the walkways and the deck, lined with
     /// segments; boxes and horseshoes are the envelope with walls. Figures land
@@ -77,18 +193,21 @@ namespace OpenSkylines.Core.Underground
     /// </summary>
     public static class TunnelProfiles
     {
+        /// <summary>The figures in play (package data, issue #79: <see cref="TunnelProfileFigures"/>).</summary>
+        static TunnelProfileFigures Figures => OpenSkylines.Core.Transport.TransportContent.Current.Tunnels;
+
         /// <summary>Segment lining of a round bore: this share of the inner diameter, and the grouted gap behind it.</summary>
-        public const float LiningShare = 0.04f;
-        public const float MinLining = 0.25f;
-        public const float AnnulusGap = 0.15f;
+        public static float LiningShare => Figures.LiningShare;
+        public static float MinLining => Figures.MinLining;
+        public static float AnnulusGap => Figures.AnnulusGap;
 
         /// <summary>Walls, roof and floor of a box or horseshoe.</summary>
-        public const float BoxWall = 1.0f;
-        public const float HorseshoeLining = 0.4f;
+        public static float BoxWall => Figures.BoxWall;
+        public static float HorseshoeLining => Figures.HorseshoeLining;
 
         /// <summary>Central gallery between the cells of an immersed tube or a twin box (escape and services).</summary>
-        public const float BoxGallery = 1.5f;
-        public const float BoxInnerWall = 0.6f;
+        public static float BoxGallery => Figures.BoxGallery;
+        public static float BoxInnerWall => Figures.BoxInnerWall;
 
         /// <summary>
         /// Overhead wires in a road tunnel (issue #34), metres above the road:
@@ -96,7 +215,9 @@ namespace OpenSkylines.Core.Underground
         /// (5.8 and 6 m there), as in underpasses, and the hangers, insulators
         /// and fixings to the roof take <see cref="WireSuspension"/> above them.
         /// </summary>
-        public const float TrolleyWireInTunnel = 4.7f, TramWireInTunnel = 4.5f, WireSuspension = 0.4f;
+        public static float TrolleyWireInTunnel => Figures.TrolleyWireInTunnel;
+        public static float TramWireInTunnel => Figures.TramWireInTunnel;
+        public static float WireSuspension => Figures.WireSuspension;
 
         /// <summary>
         /// Clear height a road tunnel needs over the carriageway for its wires:

@@ -15,7 +15,7 @@ describes it for the game, previews it, and packs it as a `.osmod` package
 | Rules shared with the game | `Assets/OpenSkylines/Core/Assets` (asset schema, glTF measuring, checks, package folders) and `Core/Modding` (`ModManifestDraft`, `TomlWriter`) |
 | The editor program | `Assets/OpenSkylines/AssetEditor` (own assembly, `OpenSkylines.AssetEditor`) |
 | Its scene | `Assets/Scenes/AssetEditor.unity`, not in the game's build list |
-| Its build | `OpenSkylines.Editor.AssetEditorBuild.BuildWindows64` → `Build/AssetEditorWindows64/OpenSkylinesAssetEditor.exe` |
+| Its builds | `OpenSkylines.Editor.AssetEditorBuild.BuildWindows64`, `BuildLinux64`, `BuildMacOS` → `Build/AssetEditorWindows64/`, `Build/AssetEditorLinux64/`, `Build/AssetEditorOSX/` (see [Builds](#builds)) |
 
 Why not a second Unity project: the editor must read and write exactly what
 the game reads. In the same project it compiles against the game's own
@@ -32,15 +32,72 @@ and adds `AssetEditor/Resources/OpenSkylinesAssetEditor/AssetEditor.uss` for
 its layout. The build runs under the product name "OpenSkylines Asset
 Editor", so its settings stay apart from the game's.
 
-Build it from the menu **OpenSkylines > Asset Editor > Build Windows
-Player**, or:
-
-```
-Unity.exe -batchmode -quit -projectPath . -buildTarget Win64 -executeMethod OpenSkylines.Editor.AssetEditorBuild.BuildWindows64
-```
-
 To try it in the Unity editor, use **OpenSkylines > Asset Editor > Open
 Scene** and press Play.
+
+### Builds
+
+The asset editor builds for Windows, Linux and macOS (issue #369), from the
+menu **OpenSkylines > Asset Editor > Build Windows / Linux / macOS
+Player**, or from the command line:
+
+```
+Tools/ci/unity.sh asset-editor linux|windows|macos [output path]     # Linux, macOS
+.\Tools\ci\unity.ps1 asset-editor linux|windows|macos [output path]  # Windows
+
+Unity -batchmode -quit -projectPath . -buildTarget Win64 -executeMethod OpenSkylines.Editor.AssetEditorBuild.BuildWindows64
+Unity -batchmode -quit -projectPath . -buildTarget Linux64 -executeMethod OpenSkylines.Editor.AssetEditorBuild.BuildLinux64
+Unity -batchmode -quit -projectPath . -buildTarget OSXUniversal -executeMethod OpenSkylines.Editor.AssetEditorBuild.BuildMacOS
+Unity -batchmode -quit -projectPath . -buildTarget <target> -executeMethod OpenSkylines.Editor.AssetEditorBuild.BuildFromCommandLine [-buildOutput <path>]
+```
+
+| System | Player | Needs in Unity Hub |
+| --- | --- | --- |
+| Windows | `Build/AssetEditorWindows64/OpenSkylinesAssetEditor.exe` | Windows Build Support |
+| Linux | `Build/AssetEditorLinux64/OpenSkylinesAssetEditor.x86_64` | Linux Build Support (Mono) |
+| macOS | `Build/AssetEditorOSX/OpenSkylinesAssetEditor.app` (universal) | Mac Build Support (Mono) |
+
+Every build gets the `Licences` folder next to the executable (next to the
+`.app` on macOS), like the game's ([CI.md](CI.md), "What a player build
+carries"); in batch mode a build without it exits with code 1. The
+Windows-only shortcut-launch fix (issue #1) is applied to the Windows build
+only. On macOS the bundle identifier follows the product name, so the
+editor's `.app` is not taken for the game's. The rules for cross builds
+(Mono from any OS; Burst; unsigned macOS bundles) are in CI.md,
+"Cross-platform builds".
+
+What differs at run time is in `Core/Assets/AssetEditorPlatform.cs`, tested
+in plain .NET by `AssetEditorPlatformTests`:
+
+- **Documents**: Windows uses the shell's Documents folder (also when it is
+  redirected, e.g. to OneDrive), macOS `~/Documents`, Linux
+  `XDG_DOCUMENTS_DIR` (from the environment or `~/.config/user-dirs.dirs`,
+  so a German desktop gets `~/Dokumente`), else `~/Documents`. .NET's own
+  "My Documents" is the home folder itself on Linux, which would have put
+  `OpenSkylines Assets` straight into `~`.
+- **The file browser** climbs to `C:\` on Windows and to `/` on Linux and
+  macOS (where a backslash is part of a name, not a separator). Above that
+  it lists the drives on Windows; on Linux and macOS `/`, the home folder and
+  the mounted disks one would look in (`/media`, `/run/media`, `/mnt`;
+  `/Volumes`), not every mount point (`/proc`, `/sys`, snaps). Its home
+  button opens Documents, or the home folder when there is none.
+- **The game's Mods folder**, for the install button, is found next to the
+  editor's own data folder on all three (`%USERPROFILE%\AppData\LocalLow`,
+  `~/.config/unity3d`, `~/Library/Application Support`, then
+  `OpenSkylines/OpenSkylines`).
+
+CI: the active workflows build only the Windows game. The asset editor's
+players are in two inert templates, to copy into `.forgejo/workflows/` once
+a runner exists: `.forgejo/workflow-templates/asset-editor-native.yml`
+(each player built on its own system, on host-mode runners labelled
+`unity-linux` and `unity-macos`, with a 40-second start-up smoke test) and the
+`asset-editor` job of `unity-gameci.yml` (all three in GameCI's Docker
+images). See CI.md, "Asset editor players".
+
+Not verified yet, for want of a Linux and a Mac with Unity: that the Linux
+and macOS players build and start (the Burst cross-compilation note in CI.md
+applies), and the asset editor on a real Linux and macOS desktop (text input,
+the glTF preview, packing). Check those on the first runner or machine.
 
 ## Using it
 
@@ -58,6 +115,35 @@ Scene** and press Play.
 4. **Describe it** with the pictograms on the right: building type, the zones
    it may grow in, storeys, capacity (households, jobs, visitors or places),
    basement levels, depth below ground, and the underground footprint.
+   - **Landmarks** (any asset that is not a vehicle): unique (not for
+     buildings that grow on zoned land), its own real name, and where it
+     stands in the real world. Type or paste the latitude and longitude as
+     maps copy them (`38.7272065, -9.1890835`, `38.7272065 -9.1890835` or
+     `38.7272065° N, 9.1890835° W`, rounded to 7 decimals); empty removes
+     the `[location]`. Heading, elevation and the OpenStreetMap reference
+     (`node/…`, `way/…`, `relation/…`, or a pasted openstreetmap.org link)
+     open once there is a location; moving the point keeps them. Text that
+     is not read puts the field back and says so.
+   - **Vehicles** show the `[vehicle]` tables instead of storeys, capacity
+     and underground: mode, role (or "guessed"), top speed, seats and
+     standing (the passengers are their sum), wheelchair spaces, crew,
+     doors, boarding time, step-free, payload, cargo volume and kind,
+     loading time, units that run together; for rail, the gauges, cabs,
+     electrification systems (`25kV 50Hz, 1.5kV DC`), line kind and train
+     make-up; then performance, energy (a second source and powertrain for
+     hybrids), emissions and costs. Making an asset a vehicle fills these
+     with the typicals for its role (`VehicleSpec.Defaults`) and drops its
+     zones, location and landmark table, which vehicles cannot have. While
+     every figure is still the typical one, changing the mode, role, top
+     speed, payload or length moves them to the new typicals; once you type
+     one, they stay (the restore button takes the typicals again).
+   - **Dependencies and conflicts** of the package, on the left: one row each,
+     package id and version range (`^2.1`, `>=1.0, <2.0`, `*`), with a note
+     under a row the game would refuse (not an id, the package itself, not
+     a range). An empty row is not written.
+
+   The rules for these edits live in `Core/Assets/AssetEditing.cs`, tested
+   in `AssetEditorTests`.
 5. **Look underground** (layers icon): the footprint is drawn at ground level,
    at every basement floor and at the bottom.
 6. **Pack** (package icon): saves, checks, and writes
@@ -304,8 +390,8 @@ passengers, missing doors or cargo kind, impossible acceleration or braking
 mass under empty mass, more than 11.5 t on a road axle, 25 t on a rail axle or
 44 t on the road, a source the mode cannot use, a hybrid without a second
 source, missing consumption or range, and a missing price, life or
-reliability. The asset editor shows these checks but does not edit the
-fields yet: write them in `asset.toml`.
+reliability. The asset editor edits every one of these fields (see "Using
+it") and shows the checks as you type.
 
 ### Car parks, depots and stops
 
@@ -1630,8 +1716,10 @@ achievement that allows asset packages.
 | `AssetEditor/AssetEditorApp.cs` | The editor's screens |
 | `AssetEditor/AssetPreview.cs` | The 3D view (glTFast) |
 | `AssetEditor/FileBrowser.cs` | File and folder picker |
-| `Editor/AssetEditorBuild.cs` | Scene and player build |
+| `Editor/AssetEditorBuild.cs` | Scene and the Windows, Linux and macOS player builds |
+| `Core/Assets/AssetEditorPlatform.cs` | What differs per system: build paths, Documents, the file browser's top folders, the game's data folder |
 | `Tests/EditMode/AssetEditorTests.cs` | Schema, measuring, checks and packing |
+| `Tests/EditMode/AssetEditorPlatformTests.cs` | The per-system rules (plain .NET) |
 | `Tests/EditMode/EuropeStarterPackTests.cs` | The base game's starter assets pass every check |
 | `Tests/EditMode/EuropeVehiclesPackTests.cs` | The base game's vehicles pass every check and have plausible figures |
 | `Tests/EditMode/CountryVehiclesPackTests.cs` | The rolling stock packs by country pass every check, carry their route figures and run on lines as whole trains |

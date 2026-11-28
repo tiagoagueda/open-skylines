@@ -1,0 +1,34 @@
+# The figures tunnel bores are sized with (issue #79; Core/Underground/TunnelProfiles.cs),
+# metres. The allowances around the traffic (walkways, equipment, the track
+# bed, free areas for fast trains) are the ruleset's tunnel rules
+# (docs/TUNNELS.md); these are the structure's. A package may set any of
+# them; a later package's value wins.
+
+catalog = "tunnel-profiles"
+
+# A bored tunnel's precast segment lining: this share of the inner diameter,
+# at least min_lining, and the grouted gap behind it.
+[circular]
+lining_share = 0.04
+min_lining = 0.25
+annulus_gap = 0.15
+
+# Cut and cover boxes and immersed tubes: walls, roof and floor; the central
+# gallery between the cells of a twin box (escape and services) and its walls.
+[box]
+wall = 1.0
+gallery = 1.5
+inner_wall = 0.6
+
+# Drill and blast in rock: sprayed concrete lining.
+[horseshoe]
+lining = 0.4
+
+# Overhead wires in a road tunnel (issue #34), above the road: trolleybus wires
+# and tram contact wire hang lower than in the street (5.8 and 6 m there), as
+# in underpasses; the hangers, insulators and fixings to the roof take
+# suspension above them.
+[wires]
+trolleybus = 4.7
+tram = 4.5
+suspension = 0.4

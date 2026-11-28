@@ -17,7 +17,7 @@ namespace OpenSkylines.Editor
     /// </code>
     /// Players go to Build/&lt;target&gt;/ (ignored by git). <see cref="BuildFromCommandLine"/>
     /// builds the active target, optionally to <c>-buildOutput &lt;path&gt;</c>;
-    /// Tools/ci/build.sh and build.ps1 wrap it. Every build gets a Licences
+    /// Tools/ci/unity.sh and unity.ps1 wrap it (and <see cref="AssetEditorBuild"/>'s). Every build gets a Licences
     /// folder next to the executable (<see cref="BuildLicences"/>); a batch
     /// build without it exits with an error.
     /// </summary>
@@ -54,7 +54,8 @@ namespace OpenSkylines.Editor
             }
         }
 
-        static string ArgumentValue(string name)
+        /// <summary>The value after <paramref name="name"/> on Unity's command line, or null.</summary>
+        internal static string ArgumentValue(string name)
         {
             string[] args = Environment.GetCommandLineArgs();
             for (int i = 0; i < args.Length - 1; i++)

@@ -1044,6 +1044,9 @@ Feature ids name what a scenario can lock: `service.<service id>`
 | `game.is_unlocked(feature)` | Whether a feature is available |
 | `game.log(text)`, `print(...)` | Write to the log |
 | `game.command(name, args)` | Queue a command for the next tick, like a player action |
+| `game.can(name, args)` | Whether the command would be accepted now; `false` and why not ([PLUGINS.md](PLUGINS.md)) |
+| `game.query(name, args)` | Read-only data: taxes, fees, loans, policies and more ([PLUGINS.md](PLUGINS.md)) |
+| `game.api` | `{ version = "1", level = ... }`, the plugin API's version |
 | `sortedpairs(t)` | `pairs` in a fixed key order |
 
 ### Commands
@@ -1054,9 +1057,19 @@ Feature ids name what a scenario can lock: `service.<service id>`
 | `set_tax_rate` | `tax`, `rate` | Sets a municipal tax inside the ruleset's range; state taxes refuse |
 | `unlock` | `feature`, optional `message` | Unlocks a feature the scenario locked |
 | `post_notification` | `title`, optional `body`, `importance` (`info`, `notable`, `warning`, `critical`), `area` (`general`, `finance`, `planning`, `transport`, `utilities`, `services`, `politics`, `environment`, `citizens`), `source` | A message on the notification timeline |
+| `set_fee` | `fee`, `amount` (euros) | Sets a municipal fee inside the fiscal rules' range |
+| `take_loan` | `amount` (euros), `years` | Borrows from the bank, within the debt limit |
+| `repay_loan` | `loan` (its id, from the `loans` query), optional `amount` (euros; all of it when left out) | Repays a loan |
+| `apply_for_grant` | `grant` | Applies for one of the fiscal rules' project grants |
+| `enact_policy` | `policy`, optional `district` (0, the default, for the whole municipality), `value` | Puts a policy in force or changes its value |
+| `repeal_policy` | `policy`, optional `district` | Repeals a policy there |
+| `set_weather` | `weather` (`none`, `clear`, `cloudy`, `fog`, `rain`, `heavy_rain`, `snow`, `storm`, `wind`, `heat`, `cold`), optional `hours` (default 24) | Forces the weather for a while; `none` hands it back |
 
 A command with bad arguments stops the script with a message saying what
-is wrong.
+is wrong. From rulesets and scenarios these changes are the rules' own: no vote,
+never refused by an office. From a plugin they go through politics and the
+offices like the player's, and `unlock` is not available
+([PLUGINS.md](PLUGINS.md)).
 
 ### Statistics
 

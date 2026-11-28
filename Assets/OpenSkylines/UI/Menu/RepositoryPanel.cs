@@ -1,0 +1,439 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading.Tasks;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Modding;
+using OpenSkylines.Scripting;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+namespace OpenSkylines.UI
+{
+    /// <summary>
+    /// Package repositories (#362), on the Content page: the repositories
+    /// used, a searchable list of what they offer (each a
+    /// <see cref="PackageListItem"/> with its compatibility badge) with
+    /// Install / Update, "Update all", and on each installed item that came
+    /// from a repository its source and "Update to" / "Remove". Downloads
+    /// run off the main thread, one job at a time; the page polls. The logic
+    /// is <see cref="RepositoryClient"/> (Core, tested without network).
+    /// </summary>
+    public static class RepositoryPanel
+    {
+        const int MaxShown = 200;
+
+        static RepositoryClient s_Client;
+        static ModTrust s_Trust;
+        static Task s_Job;
+        static string s_Progress = string.Empty;
+        static bool s_ProgressIsError;
+        static bool s_CheckedOnLoad;
+        static List<RepositoryUpdate> s_Updates = new List<RepositoryUpdate>();
+        static readonly object s_Lock = new object();
+
+        /// <summary>The client for the player's content folder. Signatures are checked against the trust read on the main thread before each job.</summary>
+        public static RepositoryClient Client => s_Client ??= new RepositoryClient(ModPaths.UserModsFolder, new HttpRepositoryTransport(), () => s_Trust);
+
+        public static bool Busy => s_Job != null && !s_Job.IsCompleted;
+
+        /// <summary>
+        /// Once per run, when the main menu opens: reads the repositories'
+        /// indexes in the background (if the player left checking on) so the
+        /// Content page can offer updates. Never installs anything by itself.
+        /// </summary>
+        public static void CheckOnLoad()
+        {
+            if (s_CheckedOnLoad) return;
+            s_CheckedOnLoad = true;
+            RepositoryRegistry registry;
+            try
+            {
+                registry = Client.Registry;
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"Repositories: {e.Message}");
+                return;
+            }
+
+            if (!registry.CheckOnStart || registry.Repositories.Count == 0 || registry.Installed.Count == 0) return;
+            List<ModPackage> installed = Installed();
+            Run(() =>
+            {
+                Client.Refresh();
+                FindUpdates(installed);
+                int n;
+                lock (s_Lock) n = s_Updates.Count;
+                Report(n > 0 ? Translations.T("{0} updates are available from the repositories.", n) : string.Empty, false);
+            });
+        }
+
+        /// <summary>The repositories section. <paramref name="refresh"/> fills the installed list again after an install.</summary>
+        public static VisualElement Build(Action refresh)
+        {
+            var box = Ui.Box("os-col", "os-mt-m");
+            box.Add(Ui.Text("Repositories", "os-h3"));
+            box.Add(Ui.Text("Repositories list packages you can install with a click. Each download is checked against the repository's checksum and the package's signature before it goes into the content folder. Nothing installed is switched on until you do it.", "os-note"));
+
+            var repositories = Ui.Box("os-col");
+            box.Add(repositories);
+            var address = new TextField { value = string.Empty, maxLength = 2048 };
+            box.Add(Ui.Field("Add a repository (address of its index.json)", address));
+
+            var status = Ui.Raw(string.Empty, "os-note");
+            var search = new TextField { value = string.Empty, maxLength = 200 };
+            var results = Ui.Box("os-col");
+            Button updateAll = null;
+            List<ModPackage> installedCache = null;
+
+            void ShowRepositories()
+            {
+                repositories.Clear();
+                foreach (string url in Client.Registry.Repositories.ToList())
+                {
+                    RepositoryIndex index = Client.Indexes.FirstOrDefault(i => RepositoryAddress.Canonical(i.Url) == RepositoryAddress.Canonical(url));
+                    string label = index == null ? url
+                        : index.FromCache ? Translations.T("{0} ({1} packages, offline copy)", index.Name, index.Packages.Count)
+                        : Translations.T("{0} ({1} packages)", index.Name, index.Packages.Count);
+                    var row = Ui.Box("os-row");
+                    var text = Ui.Raw(label, "os-grow");
+                    text.tooltip = url;
+                    row.Add(text);
+                    row.Add(Ui.Button("Remove", () =>
+                    {
+                        if (Busy) return;
+                        Client.RemoveRepository(url);
+                        ShowRepositories();
+                        ShowResults();
+                    }));
+                    repositories.Add(row);
+                }
+
+                if (Client.Registry.Repositories.Count == 0) repositories.Add(Ui.Text("No repositories: add one below.", "os-faint"));
+            }
+
+            void ShowResults()
+            {
+                results.Clear();
+                if (!Client.HasRefreshed)
+                {
+                    results.Add(Ui.Text("Press \"Check repositories\" to see what they offer.", "os-faint"));
+                    return;
+                }
+
+                foreach (string error in Client.IndexErrors.Take(10)) results.Add(Ui.Raw(error, "os-tiny", "os-package-reason"));
+                List<ModPackage> installed = installedCache ??= Installed(); // read again after each job, not per keystroke
+                List<(string Id, List<RepositoryVersion> Versions)> catalog = Client.Catalog();
+                var everything = installed.Concat(catalog.SelectMany(c => c.Versions).Select(v => v.Stub)).ToList();
+                string q = search.value?.Trim() ?? string.Empty;
+                var matches = catalog.Where(c => q.Length == 0 || Matches(c.Versions[0], q)).ToList();
+                List<RepositoryUpdate> updates;
+                lock (s_Lock) updates = s_Updates.ToList();
+                foreach ((string id, List<RepositoryVersion> versions) in matches.Take(MaxShown))
+                {
+                    RepositoryVersion newest = versions[0];
+                    ModCompatibilityReport badge = ModCompatibility.Best(versions.Select(v => v.Stub), everything);
+                    var item = new PackageListItem(versions.Select(v => v.Stub).ToList(), ModCategories.Of(newest.Stub), badge);
+
+                    // A stand-in has no files, so the item's signature badge (added last) would always say
+                    // "Unsigned": replace it with what the index promises. The file itself is checked once downloaded.
+                    if (item.Badges.childCount > 0) item.Badges.RemoveAt(item.Badges.childCount - 1);
+                    if (!string.IsNullOrEmpty(newest.Key))
+                    {
+                        Label signed = Ui.Raw(Translations.T("Signed: key {0}", ModPublicKey.ShortFingerprint(newest.Key)), "os-badge");
+                        signed.tooltip = Translations.T("The repository says this package is signed with the key {0}; a download signed otherwise, or not at all, is refused.", newest.Key);
+                        item.Badges.Add(signed);
+                    }
+                    item.Details.Add(Ui.Raw(Translations.T("From {0} · {1} MB", newest.Package.Index.Name, (newest.Size / (1024.0 * 1024.0)).ToString("0.0")), "os-tiny", "os-faint"));
+                    if (!string.IsNullOrEmpty(newest.Package.Homepage))
+                    {
+                        string page = newest.Package.Homepage;
+                        item.Actions.Add(Ui.Button("Web page", () => Application.OpenURL(page)));
+                    }
+
+                    ModPackage have = installed.Where(p => p.Id == id).OrderByDescending(p => p.Version).FirstOrDefault();
+                    RepositoryUpdate update = updates.FirstOrDefault(u => u.Id == id);
+                    if (update != null)
+                    {
+                        if (update.AddsCode) item.Details.Add(Ui.Text("The new version adds C# code, which is not sandboxed.", "os-tiny", "os-package-reason"));
+                        item.Actions.Add(Ui.Raw(Translations.T("Installed: {0}", have?.Version.ToString() ?? update.Installed.ToString()), "os-dim"));
+                        item.Actions.Add(Ui.Button("Update", () => StartUpdate(id, refresh)));
+                    }
+                    else if (have != null)
+                    {
+                        item.Actions.Add(Ui.Raw(Translations.T("Installed: {0}", have.Version), "os-dim"));
+                    }
+                    else
+                    {
+                        item.Actions.Add(Ui.Button("Install", () => StartInstall(id, refresh)));
+                    }
+
+                    results.Add(item);
+                }
+
+                if (matches.Count > MaxShown) results.Add(Ui.Raw(Translations.T("Showing {0} of {1}; search to narrow the list.", MaxShown, matches.Count), "os-faint"));
+                if (matches.Count == 0) results.Add(Ui.Text("No packages match.", "os-faint"));
+                updateAll?.SetShown(updates.Count > 0);
+                if (updateAll != null) updateAll.text = Translations.T("Update all ({0})", updates.Count);
+            }
+
+            Button add = Ui.Button("Add", () =>
+            {
+                if (Busy) return;
+                if (!Client.AddRepository(address.value, out string error))
+                {
+                    Report(error, true);
+                    return;
+                }
+
+                address.value = string.Empty;
+                ShowRepositories();
+                StartRefresh();
+            });
+
+            Button check = Ui.Button("Check repositories", StartRefresh);
+            updateAll = new Button(() =>
+            {
+                if (Busy) return;
+                List<string> ids;
+                lock (s_Lock) ids = s_Updates.Select(u => u.Id).ToList();
+                List<ModPackage> installed = Installed();
+                CaptureTrust();
+                Run(() =>
+                {
+                    var messages = new List<string>();
+                    foreach (string id in ids)
+                    {
+                        Report(Translations.T("Updating {0}...", id), false);
+                        RepositoryInstallResult r = Client.Update(id, installed);
+                        if (!r.Success) messages.Add(r.Error);
+                    }
+
+                    Report(messages.Count == 0 ? Translations.T("Updated {0} packages.", ids.Count) : string.Join(" ", messages), messages.Count > 0);
+                }, refreshList: true);
+            });
+            updateAll.SetShown(false);
+
+            var auto = new Toggle { value = SafeCheckOnStart() };
+            auto.RegisterValueChangedCallback(e =>
+            {
+                try
+                {
+                    Client.SetCheckOnStart(e.newValue);
+                }
+                catch (Exception ex) when (ex is System.IO.IOException || ex is UnauthorizedAccessException)
+                {
+                    Report(ex.Message, true);
+                }
+            });
+
+            box.Add(Ui.Box("os-row").With(add, check, updateAll));
+            box.Add(Ui.Field("Check the repositories for updates when the game starts", auto));
+            box.Add(Ui.Field("Search", search));
+            search.RegisterValueChangedCallback(_ => ShowResults());
+            box.Add(status);
+            box.Add(results);
+            ShowRepositories();
+            ShowResults();
+
+            // Poll the background job; when it ends, show what it found and refresh the installed list.
+            bool wasBusy = Busy;
+            box.schedule.Execute(() =>
+            {
+                lock (s_Lock)
+                {
+                    status.text = s_Progress;
+                    status.EnableInClassList("os-error", s_ProgressIsError);
+                }
+
+                bool busy = Busy;
+                add.SetEnabled(!busy);
+                check.SetEnabled(!busy);
+                updateAll.SetEnabled(!busy);
+                if (wasBusy && !busy)
+                {
+                    installedCache = null;
+                    if (s_RefreshList)
+                    {
+                        // After an install or update: what is installed changed, so are the updates (cheap: no download).
+                        s_RefreshList = false;
+                        FindUpdates(Installed());
+                        refresh?.Invoke();
+                    }
+
+                    ShowRepositories();
+                    ShowResults();
+                }
+
+                wasBusy = busy;
+            }).Every(250);
+            return box;
+        }
+
+        static bool s_RefreshList;
+
+        /// <summary>
+        /// Adds a repository package's source to its item on the installed
+        /// list: a badge, where it came from, "Update to" when a newer version
+        /// was found, and "Remove". Leaves other packages alone.
+        /// </summary>
+        public static void Decorate(PackageListItem item, IEnumerable<ModPackage> versions, Action refresh)
+        {
+            RepositoryInstall source = null;
+            try
+            {
+                source = versions.Select(p => Client.SourceOf(p.Location)).Where(s => s != null).OrderByDescending(s => s.Version).FirstOrDefault();
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"Repositories: {e.Message}");
+            }
+
+            if (source == null) return;
+            item.Badges.Add(Ui.Text("repository", "os-badge"));
+            item.Details.Add(Ui.Raw(Translations.T("Installed from {0}", source.Repository), "os-tiny", "os-faint"));
+            RepositoryUpdate update;
+            lock (s_Lock) update = s_Updates.FirstOrDefault(u => u.Id == source.Id);
+            if (update != null)
+            {
+                item.Actions.Add(new Button(() => StartUpdate(source.Id, refresh)) { text = Translations.T("Update to {0}", update.Available.Version) });
+            }
+
+            // Two clicks to delete a file.
+            bool armed = false;
+            Button remove = null;
+            remove = Ui.Button("Remove", () =>
+            {
+                if (Busy) return;
+                if (!armed)
+                {
+                    armed = true;
+                    Ui.Localise(remove, "Click again to delete it");
+                    return;
+                }
+
+                bool ok = true;
+                foreach (ModPackage p in versions)
+                {
+                    RepositoryInstall entry = Client.SourceOf(p.Location);
+                    if (entry == null) continue;
+                    if (!Client.Remove(entry.File, out string error))
+                    {
+                        ok = false;
+                        Report(error, true);
+                    }
+                }
+
+                if (ok) Report(Translations.T("Removed {0}.", source.Id), false);
+                refresh?.Invoke();
+            });
+            item.Actions.Add(remove);
+        }
+
+        static void StartRefresh()
+        {
+            if (Busy) return;
+            List<ModPackage> installed = Installed();
+            Report(Translations.T("Checking the repositories..."), false);
+            Run(() =>
+            {
+                Client.Refresh();
+                FindUpdates(installed);
+                Report(Client.IndexErrors.Count > 0 ? Translations.T("Some repositories could not be read; see the list below.") : string.Empty, Client.IndexErrors.Count > 0);
+            });
+        }
+
+        static void StartInstall(string id, Action refresh)
+        {
+            if (Busy) return;
+            List<ModPackage> installed = Installed();
+            RepositoryPlan plan = Client.Plan(id, installed);
+            CaptureTrust();
+            Report(plan.Success
+                ? Translations.T("Downloading {0} ({1} packages, {2} MB)...", id, plan.Downloads.Count, (plan.TotalBytes / (1024.0 * 1024.0)).ToString("0.0"))
+                : Translations.T("Downloading {0}...", id), false);
+            Run(() =>
+            {
+                RepositoryInstallResult r = Client.Install(id, installed);
+                Report(r.Success
+                    ? Translations.T("Installed {0}. Switch it on in the list to use it.", string.Join(", ", r.Installed.Select(i => i.Id + " " + i.Version)))
+                    : r.Error, !r.Success);
+            }, refreshList: true);
+        }
+
+        static void StartUpdate(string id, Action refresh)
+        {
+            if (Busy) return;
+            List<ModPackage> installed = Installed();
+            CaptureTrust();
+            Report(Translations.T("Updating {0}...", id), false);
+            Run(() =>
+            {
+                RepositoryInstallResult r = Client.Update(id, installed);
+                Report(r.Success
+                    ? Translations.T("Updated {0}.", string.Join(", ", r.Installed.Select(i => i.Id + " " + i.Version)))
+                    : r.Error, !r.Success);
+            }, refreshList: true);
+        }
+
+        static bool Matches(RepositoryVersion v, string q) =>
+            v.Id.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
+            || v.Package.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
+            || v.Package.Author.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
+            || v.Package.Description.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+
+        /// <summary>The installed packages, read on the main thread (the folders come from Unity).</summary>
+        static List<ModPackage> Installed() => GameContent.FindInstalled(new List<string>());
+
+        static void FindUpdates(List<ModPackage> installed)
+        {
+            List<RepositoryUpdate> updates = Client.Updates(installed);
+            lock (s_Lock) s_Updates = updates;
+        }
+
+        /// <summary>The keys signatures are checked against, read on the main thread before a job.</summary>
+        static void CaptureTrust() => s_Trust = ModTrust.Current;
+
+        static bool SafeCheckOnStart()
+        {
+            try
+            {
+                return Client.Registry.CheckOnStart;
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
+            {
+                return true;
+            }
+        }
+
+        static void Report(string text, bool error)
+        {
+            lock (s_Lock)
+            {
+                s_Progress = text ?? string.Empty;
+                s_ProgressIsError = error;
+            }
+        }
+
+        static void Run(Action job, bool refreshList = false)
+        {
+            s_Job = Task.Run(() =>
+            {
+                try
+                {
+                    job();
+                }
+                catch (Exception e)
+                {
+                    Report(Translations.T("Something went wrong with a repository: {0}", e.Message), true);
+                    Debug.LogException(e);
+                }
+                finally
+                {
+                    if (refreshList) s_RefreshList = true;
+                }
+            });
+        }
+    }
+}

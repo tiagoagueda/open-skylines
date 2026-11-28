@@ -1,0 +1,62 @@
+# The base game's aerial cable cars (issue #196). Figures from urban gondolas
+# (La Paz, Medellin, Koblenz, London, Lisbon Parque das Nacoes) and the makers'
+# data sheets. Speeds in m/s, sizes in metres.
+# Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
+# keys left out keep the field's default. Names are English, translated when
+# shown. Money in cents; times of day in minutes after midnight.
+
+catalog = "cable-cars"
+
+["cable.gondola"]
+name = "Gondola lift, 10-seat cabins"
+cabin_seats = 10
+line_speed = 6.0
+cabin_interval_seconds = 12
+station_seconds = 50.0
+station_length = 36.0
+station_width = 14.0
+station_rope_height = 6.0
+tower_height = 20.0
+max_tower_height = 60.0
+max_span_metres = 600.0
+min_clearance = 8.0
+max_gradient = 1.0
+sag_ratio = 0.03
+rope_gauge = 5.5
+min_station_spacing = 150.0
+max_stations = 8
+open_minute = 420
+close_minute = 1380
+cost_per_metre_cents = 900_000
+tower_cents = 35_000_000
+station_cents = 400_000_000
+upkeep_per_metre_year_cents = 25_000
+station_upkeep_year_cents = 40_000_000
+jobs_per_station = 8
+
+["cable.tricable"]
+name = "Tricable gondola, 30-seat cabins"
+cabin_seats = 30
+line_speed = 7.5
+cabin_interval_seconds = 30
+station_seconds = 60.0
+station_length = 50.0
+station_width = 20.0
+station_rope_height = 8.0
+tower_height = 40.0
+max_tower_height = 120.0
+max_span_metres = 2500.0
+min_clearance = 10.0
+max_gradient = 1.0
+sag_ratio = 0.04
+rope_gauge = 7.0
+min_station_spacing = 300.0
+max_stations = 6
+open_minute = 420
+close_minute = 1380
+cost_per_metre_cents = 2_000_000
+tower_cents = 250_000_000
+station_cents = 800_000_000
+upkeep_per_metre_year_cents = 50_000
+station_upkeep_year_cents = 60_000_000
+jobs_per_station = 10

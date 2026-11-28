@@ -78,6 +78,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\WeatheringTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DamageMarksTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetEditorTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\AssetEditorPlatformTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BridgeDesignTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\MovableBridgeTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UkLandmarksPackTests.cs" />
@@ -130,11 +131,14 @@
     <Compile Include="$(OsDir)Tests\EditMode\CinematicPathTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LandmarksPackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModdingTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ModSigningTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModCompatibilityTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModDiagnosticsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GitSourcesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\ModRepositoryTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ScenarioPackageTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModCategoryTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TrustedCodeTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AchievementTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AirPollutionTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\FlightsTests.cs" />
@@ -157,6 +161,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\EarthquakeTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TsunamiTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DisasterSchedulerTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\PluginEventsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DamageTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\CoastalFloodTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\WarningSystemTests.cs" />
@@ -225,6 +230,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\SingleTrackTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\MovingBlockTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TransportModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TransportContentTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\StopBerthsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\KerbParkingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ParkingCruiseTests.cs" />
@@ -287,11 +293,14 @@
     <Compile Include="$(OsDir)Tests\EditMode\GeologyOverridesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\VehicleSpecTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceModelTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\PluginApiTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\PluginToolRulesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceTeamTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceTeamPoliticsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SystemMediaTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\VehicleSoundsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GovernanceScriptTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\UtilityContentTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LicenceFilesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DonationsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ChartMathsTests.cs" />
@@ -339,6 +348,9 @@
       the DLLs Unity uses) and the Unity-free Lua-to-data converter.
     -->
     <Compile Include="$(OsDir)Scripting\LuaData.cs" />
+    <!-- Plugin panels (#367): how a panel and its draw function's lines are read. -->
+    <Compile Include="$(OsDir)Scripting\PluginPanelContent.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\PluginPanelContentTests.cs" />
     <Reference Include="Lua">
       <HintPath>$(AssetsDir)ThirdParty\LuaCSharp\Lua.dll</HintPath>
     </Reference>

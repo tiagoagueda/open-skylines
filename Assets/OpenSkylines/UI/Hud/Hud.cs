@@ -595,6 +595,8 @@ namespace OpenSkylines.UI
 
             DistrictsHud.Register(FindAnyObjectByType<DistrictTool>());
             DisasterHud.Register(FindAnyObjectByType<DisasterTool>()); // god mode's disaster trigger (#343)
+            PluginToolsHud.Register(FindAnyObjectByType<ScriptedTool>()); // Lua plugins' tools (#366)
+            PluginPanelsHud.Register(); // Lua plugins' panels (#367)
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             DamHud.Register(FindAnyObjectByType<Presentation.Utilities.DamTool>()); // dams (#394)
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
@@ -1001,7 +1003,7 @@ namespace OpenSkylines.UI
                 if (!b.ClassListContains("os-locked")) t.Toggle();
             });
             b.AddToClassList("os-tool");
-            b.Add(new Icon(t.Icon));
+            b.Add(string.IsNullOrEmpty(t.LucideIcon) ? new Icon(t.Icon) : new Icon(t.LucideIcon));
             if (!string.IsNullOrEmpty(t.Key))
             {
                 var key = Ui.Raw(t.Key, "os-tool-key");

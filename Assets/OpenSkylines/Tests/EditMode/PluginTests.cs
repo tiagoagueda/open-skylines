@@ -15,6 +15,7 @@ namespace OpenSkylines.Tests
         const string Hello = @"
 return {
   name = 'Hello',
+  permissions = { 'game.pace' },
   on_load = function() game.log('load') end,
   on_new_day = function(date) game.log('day ' .. date.day) end,
   on_new_month = function(date) game.command('set_calendar_pace', { pace = 'week' }) end,
@@ -65,7 +66,7 @@ return {
         public void LoadAndUnloadMayNotIssueCommands()
         {
             var commands = new List<ISimCommand>();
-            using Plugin p = Plugin.FromSource("a.mod", "return { on_load = function() game.command('set_calendar_pace', { pace = 'week' }) end }", "p.lua", Start);
+            using Plugin p = Plugin.FromSource("a.mod", "return { permissions = { 'game.pace' }, on_load = function() game.command('set_calendar_pace', { pace = 'week' }) end }", "p.lua", Start);
             p.Sandbox.CommandSink = commands.Add;
             var e = Assert.Throws<ScriptException>(() => p.Load(Start));
             Assert.That(e.Message, Does.Contain("on_load"));

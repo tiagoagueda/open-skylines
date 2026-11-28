@@ -11,13 +11,14 @@ repository's **Actions** tab.
 | Path | What it does |
 | --- | --- |
 | `DotNet/OpenSkylines.Pure.sln` | Builds the Unity-free game code as plain .NET and runs its tests with NUnit, including the string and translation checks. No Unity, no license, about a minute. |
-| `Tools/ci/unity.sh`, `Tools/ci/unity.ps1` | Run Unity in batch mode: edit-mode tests, or a Linux, Windows or macOS player. Same commands on every OS. |
+| `Tools/ci/unity.sh`, `Tools/ci/unity.ps1` | Run Unity in batch mode: edit-mode tests, or a Linux, Windows or macOS player of the game (`build`) or of the asset editor (`asset-editor`). Same commands on every OS. |
 | `Tests/EditMode/*Benchmarks.cs` | Benchmark tests (category `Benchmark`) of the hot paths. They run with the rest and fail only 25 times over budget; `OPENSKYLINES_BENCH_STRICT=1` makes the budget the limit on the reference machine. See [PERFORMANCE.md](PERFORMANCE.md). |
 | `Tools/ci/check-pure-sources.sh` | Lists Unity-free files that the .NET build does not cover yet. |
-| `Assets/OpenSkylines/Editor/PlayerBuild.cs` | The build entry points the scripts and workflows call. |
+| `Assets/OpenSkylines/Editor/PlayerBuild.cs`, `AssetEditorBuild.cs` | The build entry points the scripts and workflows call (game, asset editor). |
 | `.forgejo/workflows/dotnet-tests.yml` | Active: the plain .NET tests on the Linux runner (`ubuntu-latest`). |
 | `.forgejo/workflows/unity.yml` | Active: edit-mode tests on pegasus (label `unity`), and the Windows player on `main` and on demand. |
-| `.forgejo/workflow-templates/unity-gameci.yml` | Not active: the same in GameCI's Docker images, with the license in Forgejo secrets, for a Linux box with Docker (option B below). |
+| `.forgejo/workflow-templates/unity-gameci.yml` | Not active: the same in GameCI's Docker images, with the license in Forgejo secrets, for a Linux box with Docker (option B below); also builds the asset editor for all three systems. |
+| `.forgejo/workflow-templates/asset-editor-native.yml` | Not active: the asset editor's Linux and macOS players, each on its own system (see [Asset editor players](#asset-editor-players)). |
 
 All of it also works locally.
 
@@ -39,9 +40,11 @@ first, since Unity can't open the same project twice):
 ```
 Tools/ci/unity.sh test-editmode              # Linux, macOS
 Tools/ci/unity.sh build linux|windows|macos  # player into Build/<target>/
+Tools/ci/unity.sh asset-editor linux|windows|macos  # asset editor into Build/AssetEditor<target>/
 
 .\Tools\ci\unity.ps1 test-editmode           # Windows
 .\Tools\ci\unity.ps1 build windows
+.\Tools\ci\unity.ps1 asset-editor windows
 ```
 
 The scripts find the editor under the default Unity Hub folder; set
@@ -95,7 +98,9 @@ The same solution holds the string tools (`OpenSkylines.I18n`) and their tests
 (`OpenSkylines.I18n.Tests`): the localisation code, plus a check of the whole
 repository that fails on hard-coded player-facing text, a translation template
 out of date with the code, or a broken language file. See "Text" in
-[UI.md](UI.md) and [TRANSLATING.md](TRANSLATING.md).
+[UI.md](UI.md) and [TRANSLATING.md](TRANSLATING.md). It also builds `ossign`
+(`OpenSkylines.Sign`), the package signing tool for authors ("Signing" in
+[MODDING.md](MODDING.md)).
 
 Rules for keeping it working:
 
@@ -155,7 +160,32 @@ How the Unity jobs work, and why:
   Unity run on pegasus (`unity-ci`) can overlap; they use separate clones.
 - **Linux and macOS players** are not built: the runner is for Windows builds,
   and pegasus has no Mac build support. `Tools/ci/unity.ps1 build linux` still
-  works there by hand.
+  works there by hand. Nor is the asset editor (see below).
+
+## Asset editor players
+
+The asset editor (docs/ASSETS.md, "Builds") has the same three targets as
+the game, through `OpenSkylines.Editor.AssetEditorBuild.BuildFromCommandLine`
+and `Tools/ci/unity.sh asset-editor <linux|windows|macos>`. No active
+workflow builds it yet, since no Linux or Mac runner exists. To turn it on:
+
+- **Native runners (preferred):** register a Linux and/or a Mac machine with
+  Unity as in option A below, with the labels `unity-linux:host` and
+  `unity-macos:host`, then copy
+  `.forgejo/workflow-templates/asset-editor-native.yml` into
+  `.forgejo/workflows/` (drop the matrix entry of a machine you don't have).
+  It builds on `main` and on demand, starts the player for 40 s as a smoke
+  test, and uploads a `.tar.gz` (Linux) or a `ditto` zip (macOS, which keeps
+  the bundle intact).
+- **GameCI:** the `asset-editor` job of `unity-gameci.yml` builds all three
+  in Docker when that template is turned on (option B).
+- **pegasus by hand:** `Tools\ci\unity.ps1 asset-editor linux` cross-builds
+  the Linux player with the Mono module pegasus has; a Mac player needs the
+  Mac Build Support module, which pegasus lacks.
+
+Not verified yet: a Linux or macOS asset editor build has not been made on
+any machine (none had the modules when issue #369 was done), so the first
+run may meet the Burst cross-compilation limit below.
 
 ## Other ways to run Unity in CI
 

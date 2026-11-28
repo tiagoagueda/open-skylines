@@ -1519,7 +1519,7 @@ planner's network is the same after a load.
 **Not yet.** Riders are not limited by the cars' places (as with cable cars:
 the planned time stands). No click tool (the console builds them), no models
 (boxes), no curved lines, no intermediate stops, no ruleset numbers (the
-types and prices are in the code) and no network owner (the municipality
+types and prices are package data, not the ruleset's) and no network owner (the municipality
 builds and runs them). GTFS `route_type` 7 and OSM `route=funicular` are not
 imported.
 
@@ -1593,7 +1593,7 @@ the types name `core.europe-transit/street-lift-tower` and
 `street-lift-panoramic` for when the pack has them), no queue at the door
 (the cabins' capacity does not limit the walkers; the crossing is the
 average), no fares, no hours (it runs day and night), no ruleset numbers
-(types and prices are in the code), no import of OpenStreetMap's public
+(types and prices are package data, `core.transport`), no import of OpenStreetMap's public
 lifts (`highway=elevator`), and the walking estimate of a trip's mode
 (straight-line distance) does not know the lift saves the climb.
 
@@ -1668,7 +1668,7 @@ never the limit), no lines panel entry or colour picker in the HUD (the
 municipality runs them), no politics vote for a new line, station staff are
 not jobs in the employment model, no curved lines or angle stations without
 passengers, and the ruleset's `transit.cable` part does not set the types
-and prices yet (they are in the code). The accessibility overlay (#117)
+and prices yet (they are package data, `core.transport/transport/cable-cars.toml`). The accessibility overlay (#117)
 does not count cable cars yet. GTFS `route_type` 6 and OSM
 `aerialway=gondola` are not imported.
 
@@ -1744,8 +1744,8 @@ on the roads to bring the balloons back, no landing-site choice (a balloon
 may come down on a roof or in a lake), no sunrise-following launch times
 (fixed times every day), no noise or air pollution from the burners, the
 site's staff are not jobs in the employment model, no operators or
-concessions, the ruleset does not set the types and prices yet (they are in
-the code), and planes and airports (#219, #220) do not yet keep their
+concessions, the ruleset does not set the types and prices yet (they are
+package data, `core.transport/transport/air-tours.toml`), and planes and airports (#219, #220) do not yet keep their
 approaches clear of the balloons.
 
 ## Monorails
@@ -1830,7 +1830,8 @@ placeholder shapes (boxes and bands) until there are models, no crowding
 no switches or branches (each line runs end to end on its own beams), no
 shared stations or interchange with another monorail, no lines panel entry
 or colour picker (`SetMonorailColourCommand` exists), no operators or
-concessions, no ruleset part of its own (types and prices are in the code;
+concessions, no ruleset part of its own (types and prices are package data,
+`core.transport/transport/monorails.toml`;
 `TransitModes.RulesetPart` names light rail's), station staff are not jobs
 in the employment model, and GTFS `route_type` 12 and OSM
 `railway=monorail` are not imported.

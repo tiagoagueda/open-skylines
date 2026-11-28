@@ -1,6 +1,4 @@
 using System.Collections.Generic;
-using System.Linq;
-using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.Core.Transport
 {
@@ -147,10 +145,12 @@ namespace OpenSkylines.Core.Transport
     }
 
     /// <summary>
-    /// The car parks, bus depots and bus stops of the base game, sized to
-    /// their models in core.europe-starter (a test keeps the two in step):
-    /// 2.5 x 5.0 m bays off 6 m aisles, 40 buses in a depot. Content
-    /// definitions will replace this table, as for utilities.
+    /// The car parks, depots, stops and stations in play. They are package
+    /// data (issue #79, <see cref="TransportContent"/>): the base game's are
+    /// in <c>core.transport/transport/facilities.toml</c>, sized to their
+    /// models in core.europe-starter, -transit and -railways (a test keeps
+    /// the two in step): 2.5 x 5.0 m bays off 6 m aisles, 40 buses in a
+    /// depot. Mods add types and retune these.
     /// </summary>
     public static class TransportCatalog
     {
@@ -161,105 +161,10 @@ namespace OpenSkylines.Core.Transport
         /// <summary>Most basement levels an underground car park may have (deeper ones are rare and need special works).</summary>
         public const int MaxUndergroundLevels = 5;
 
-        public static readonly IReadOnlyList<TransportFacilityType> Types = new List<TransportFacilityType>
-        {
-            new TransportFacilityType
-            {
-                Id = "parking.surface", CostKey = "surface_parking", Name = Translations.Mark("Surface car park, 24 spaces"), Kind = TransportFacilityKind.SurfaceParking,
-                AssetId = StarterPack + "/surface-car-park", Width = 18f, Depth = 31.06f, SpacesPerLevel = 24,
-            },
-            new TransportFacilityType
-            {
-                Id = "parking.garage", CostKey = "parking_garage", Name = Translations.Mark("Multi-storey car park, 280 spaces"), Kind = TransportFacilityKind.ParkingGarage,
-                AssetId = StarterPack + "/multi-storey-car-park", Width = 32.2f, Depth = 48.7f, SpacesPerLevel = 56,
-                DefaultLevels = 5, MinLevels = 5, MaxLevels = 5, Jobs = 2,
-            },
-            new TransportFacilityType
-            {
-                Id = "parking.underground", CostKey = "underground_parking", Name = Translations.Mark("Underground car park, 76 spaces a level"), Kind = TransportFacilityKind.UndergroundParking,
-                AssetId = StarterPack + "/underground-car-park", Width = 40f, Depth = 50f, SpacesPerLevel = 76,
-                DefaultLevels = 2, MinLevels = 1, MaxLevels = MaxUndergroundLevels, LevelHeight = 3f, Jobs = 2,
-            },
-            new TransportFacilityType
-            {
-                Id = "bus.depot", CostKey = "bus_depot", Name = Translations.Mark("Bus depot, 40 buses"), Kind = TransportFacilityKind.BusDepot,
-                AssetId = StarterPack + "/bus-depot", Width = 72.06f, Depth = 80f, BusBays = 40, Jobs = 120,
-            },
-            new TransportFacilityType
-            {
-                Id = "bus.stop", CostKey = "bus_stop", Name = Translations.Mark("Bus stop"), Kind = TransportFacilityKind.BusStop,
-                AssetId = StarterPack + "/bus-stop-pole", Width = 0.46f, Depth = 1.07f, StopBays = 1,
-            },
-            new TransportFacilityType
-            {
-                Id = "bus.shelter", CostKey = "bus_shelter", Name = Translations.Mark("Bus stop with a shelter"), Kind = TransportFacilityKind.BusStop,
-                AssetId = StarterPack + "/bus-shelter", Width = 4.2f, Depth = 1.65f, StopBays = 1,
-            },
-            new TransportFacilityType
-            {
-                Id = "bus.layby", CostKey = "bus_layby", Name = Translations.Mark("Bus stop with a shelter in a lay-by"), Kind = TransportFacilityKind.BusStop,
-                AssetId = StarterPack + "/bus-shelter", Width = 4.2f, Depth = 1.65f, StopBays = 1, OffStreet = true,
-            },
-            new TransportFacilityType
-            {
-                Id = "bus.interchange", CostKey = "bus_interchange", Name = Translations.Mark("Bus interchange, 3 bays"), Kind = TransportFacilityKind.BusStop,
-                AssetId = TransitPack + "/bus-interchange", Width = 42f, Depth = 4.5f, StopBays = 3, OffStreet = true,
-            },
-            new TransportFacilityType
-            {
-                Id = "bus.charger", CostKey = "bus_charger", Name = Translations.Mark("Bus terminus with a fast charger"), Kind = TransportFacilityKind.BusStop,
-                AssetId = StarterPack + "/bus-shelter", Width = 4.2f, Depth = 1.65f, StopBays = 1, OffStreet = true, ChargerKw = 450,
-            },
-            new TransportFacilityType
-            {
-                Id = "tram.depot", CostKey = "tram_depot", Name = Translations.Mark("Tram depot, 12 trams"), Kind = TransportFacilityKind.TramDepot,
-                AssetId = StarterPack + "/tram-depot", Width = 44.06f, Depth = 76f, TramBays = 12, Jobs = 90,
-            },
-            new TransportFacilityType
-            {
-                Id = "rail.station", CostKey = "rail_station", Name = Translations.Mark("Rail station, 160 m platform"), Kind = TransportFacilityKind.RailStation,
-                AssetId = TransitPack + "/rail-station", Width = 18.8f, Depth = 13f, Jobs = 6, PlatformMetres = 160f,
-            },
-            new TransportFacilityType
-            {
-                Id = "rail.station.main", CostKey = "rail_station_main", Name = Translations.Mark("Main rail station, 240 m platform"), Kind = TransportFacilityKind.RailStation,
-                AssetId = TransitPack + "/rail-station", Width = 18.8f, Depth = 13f, Jobs = 6, PlatformMetres = 240f,
-            },
-            // A high-speed main station (#209): the European standard 400 m platform, for two coupled high-speed units.
-            new TransportFacilityType
-            {
-                Id = "rail.station.highspeed", CostKey = "rail_station_highspeed", Name = Translations.Mark("High-speed station, 400 m platform"), Kind = TransportFacilityKind.RailStation,
-                AssetId = TransitPack + "/rail-station", Width = 18.8f, Depth = 13f, Jobs = 6, PlatformMetres = 400f,
-            },
-            new TransportFacilityType
-            {
-                Id = "rail.station.underground", CostKey = "rail_station_underground", Name = Translations.Mark("Underground station, 120 m platforms"), Kind = TransportFacilityKind.RailStation,
-                AssetId = TransitPack + "/metro-entrance", Width = 4.17f, Depth = 9f, PlatformMetres = 120f, BelowGround = true,
-            },
-            new TransportFacilityType
-            {
-                Id = "coach.terminal", CostKey = "coach_terminal", Name = Translations.Mark("Coach terminal, 3 bays, 12 coaches"), Kind = TransportFacilityKind.CoachTerminal,
-                AssetId = TransitPack + "/bus-interchange", Width = 42f, Depth = 4.5f, StopBays = 3, CoachBays = 12, OffStreet = true,
-            },
-            new TransportFacilityType
-            {
-                Id = "rail.depot", CostKey = "rail_depot", Name = Translations.Mark("Train depot, 6 trains"), Kind = TransportFacilityKind.RailDepot,
-                AssetId = RailwaysPack + "/train-depot", Width = 136f, Depth = 18f, TrainBays = 6, Jobs = 40,
-            },
-            // Freight yards (issue #208): the sidings hold a whole freight train off the running line, worked by reach stackers.
-            new TransportFacilityType
-            {
-                Id = "rail.freight.sidings", CostKey = "freight_sidings", Name = Translations.Mark("Freight sidings, 4 roads of 120 m"), Kind = TransportFacilityKind.FreightYard,
-                AssetId = RailwaysPack + "/freight-sidings", Width = 120f, Depth = 18.25f, Sidings = 4, SidingMetres = 120f, LorryGates = 4, SecondsPerWagon = 30,
-            },
-            // A goods shed: one short siding at its platform, so a long train stands on the line while forklifts work it through the doors.
-            new TransportFacilityType
-            {
-                Id = "rail.goods.shed", CostKey = "goods_shed", Name = Translations.Mark("Goods shed, 3 lorry doors"), Kind = TransportFacilityKind.FreightYard,
-                AssetId = RailwaysPack + "/goods-shed", Width = 60f, Depth = 22.15f, Sidings = 1, SidingMetres = 60f, LorryGates = 3, SecondsPerWagon = 90, Jobs = 15,
-            },
-        };
+        /// <summary>The types in play, in catalogue order (what the tools offer).</summary>
+        public static IReadOnlyList<TransportFacilityType> Types => TransportContent.Current.Facilities.All;
 
-        public static TransportFacilityType Type(string id) => Types.FirstOrDefault(t => t.Id == id);
+        /// <summary>The type with this id, or null.</summary>
+        public static TransportFacilityType Type(string id) => TransportContent.Current.Facilities.Find(id);
     }
 }

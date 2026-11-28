@@ -49,6 +49,9 @@ crashlytics-build.properties
 *.ulf
 *.alf
 
+# Private package signing keys (ossign, docs/MODDING.md "Signing"): never commit one
+*.oskey
+
 # Plain .NET projects for the Unity-free code (docs/CI.md): keep the project
 # files, ignore their build output.
 !/DotNet/**/*.csproj

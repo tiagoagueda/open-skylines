@@ -1,6 +1,7 @@
 using System;
 using System.IO;
 using System.Linq;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.UI;
 using UnityEngine.UIElements;
 
@@ -31,7 +32,7 @@ namespace OpenSkylines.AssetEditor
 
             var bar = Ui.Box("os-row");
             bar.Add(Ui.IconButton(IconKind.Restore, "Up one folder", Up, "os-quiet"));
-            bar.Add(Ui.IconButton(IconKind.Home, "Documents", () => Show(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments)), "os-quiet"));
+            bar.Add(Ui.IconButton(IconKind.Home, "Documents", () => Show(StartFolder()), "os-quiet"));
             m_Path = new TextField();
             m_Path.AddToClassList("os-grow");
             m_Path.RegisterCallback<KeyDownEvent>(e =>
@@ -82,7 +83,7 @@ namespace OpenSkylines.AssetEditor
             m_Done = done;
             m_Title.text = title;
             m_Backdrop.SetShown(true);
-            Show(Directory.Exists(start) ? start : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments));
+            Show(Directory.Exists(start) ? start : StartFolder());
         }
 
         public void Close()
@@ -104,27 +105,47 @@ namespace OpenSkylines.AssetEditor
             done?.Invoke(result);
         }
 
+        static string Home => Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+
+        /// <summary>Documents (see <see cref="AssetEditorPlatform.DocumentsFolder()"/>), or the home folder if there is none.</summary>
+        static string StartFolder()
+        {
+            string documents = AssetEditorPlatform.DocumentsFolder();
+            return Directory.Exists(documents) ? documents : Home;
+        }
+
         void Up()
         {
-            DirectoryInfo parent = Directory.GetParent(m_Path.value.TrimEnd('\\', '/'));
-            if (parent != null)
+            string parent = AssetEditorPlatform.ParentFolder(AssetEditorPlatform.Current, m_Path.value);
+            if (parent != null && Directory.Exists(parent))
             {
-                Show(parent.FullName);
+                Show(parent);
             }
             else
             {
-                ShowDrives();
+                ShowRoots();
             }
         }
 
-        void ShowDrives()
+        /// <summary>The drives on Windows; /, the home folder and the mounted disks on Linux and macOS.</summary>
+        void ShowRoots()
         {
             m_List.Clear();
             m_Selected = null;
             m_Path.SetValueWithoutNotify(string.Empty);
-            foreach (string drive in Directory.GetLogicalDrives())
+            string[] mounts;
+            try
             {
-                string d = drive;
+                mounts = Directory.GetLogicalDrives();
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                mounts = Array.Empty<string>();
+            }
+
+            foreach (string root in AssetEditorPlatform.BrowserRoots(AssetEditorPlatform.Current, mounts, Home))
+            {
+                string d = root;
                 m_List.Add(Item(IconKind.Folder, d, d, () => Show(d)));
             }
         }

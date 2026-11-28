@@ -1,0 +1,126 @@
+# INERT TEMPLATE. Forgejo only runs files in .forgejo/workflows/, so this does
+# nothing until it is copied there (docs/CI.md, "Asset editor players").
+#
+# The asset editor's Linux and macOS players (issue #369), each built on its
+# own system with Tools/ci/unity.sh, the way unity.yml builds the Windows
+# game on pegasus: host mode, the machine's own Unity license, no Unity secret
+# in Forgejo. On main and on demand. docs/ASSETS.md, "Builds".
+#
+# Needs, once, per machine (none is registered yet):
+#   - Linux: a forgejo-runner in host mode with the label "unity-linux"
+#     (--labels unity-linux:host); Unity 6000.3.29f1 with Linux Build Support
+#     (Mono) under ~/Unity/Hub/Editor, activated in Unity Hub as the runner's
+#     user; git, git-lfs, Node.js (for upload-artifact), xvfb-run optional.
+#   - macOS: the same with the label "unity-macos" (--labels unity-macos:host),
+#     Unity under /Applications/Unity/Hub/Editor with Mac Build Support (Mono).
+# Remove the job of a machine you don't have before copying this file.
+name: Asset editor (Linux, macOS)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: asset-editor-native-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the asset editor on ${{ matrix.os }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: linux
+            runner: unity-linux
+            folder: Build/AssetEditorLinux64
+            executable: OpenSkylinesAssetEditor.x86_64
+          - os: macos
+            runner: unity-macos
+            folder: Build/AssetEditorOSX
+            executable: OpenSkylinesAssetEditor.app
+    steps:
+      - name: Check out
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$HOME/forgejo-ci/open-skylines"
+          export GIT_LFS_SKIP_SMUDGE=1
+          if [ ! -d "$dir/.git" ]; then
+            git clone --no-checkout "${{ github.server_url }}/${{ github.repository }}.git" "$dir"
+          fi
+          git -C "$dir" fetch --force --prune origin "+${{ github.ref }}:refs/remotes/ci/head"
+          git -C "$dir" checkout --force --detach "${{ github.sha }}"
+          # Without -x: ignored folders (Library, Logs, Build) stay between runs.
+          git -C "$dir" clean -fd
+          git -C "$dir" lfs pull
+          echo "Checked out ${{ github.sha }} in $dir"
+      - name: Build
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$HOME/forgejo-ci/open-skylines"
+          rm -rf "$dir/${{ matrix.folder }}"
+          "$dir/Tools/ci/unity.sh" asset-editor ${{ matrix.os }}
+          # AssetEditorBuild already exits 1 without the Licences folder.
+          test -e "$dir/${{ matrix.folder }}/${{ matrix.executable }}"
+      - name: Smoke test
+        shell: bash
+        run: |
+          set -uo pipefail
+          dir="$HOME/forgejo-ci/open-skylines"
+          if [ "${{ matrix.os }}" = macos ]; then
+            # The bundle's binary is named after the product; take whatever is there.
+            exe="$(find "$dir/${{ matrix.folder }}/${{ matrix.executable }}/Contents/MacOS" -type f -perm -u+x | head -n 1)"
+          else
+            exe="$dir/${{ matrix.folder }}/${{ matrix.executable }}"
+          fi
+          log="$dir/Logs/ci-asset-editor-smoke.log"
+          rm -f "$log"
+          # The player must start and stay up for 40 s (a type its Mono cannot
+          # load crashes it before the scene; the edit-mode tests don't see that).
+          "$exe" -batchmode -nographics -logFile "$log" &
+          pid=$!
+          sleep 40
+          if ! kill -0 "$pid" 2>/dev/null || grep -q 'Crash!!!' "$log"; then
+            echo "The asset editor crashed at start-up. Last lines of its log:"
+            tail -n 60 "$log" || true
+            exit 1
+          fi
+          kill "$pid" || true
+          echo "The asset editor starts."
+      - name: Pack
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$HOME/forgejo-ci/open-skylines"
+          short="$(echo '${{ github.sha }}' | cut -c1-8)"
+          mkdir -p player
+          if [ "${{ matrix.os }}" = macos ]; then
+            # ditto keeps the bundle's symlinks and permissions.
+            (cd "$dir/${{ matrix.folder }}" && ditto -c -k --keepParent . "$GITHUB_WORKSPACE/player/OpenSkylinesAssetEditor-macos-${{ github.run_number }}-$short.zip")
+          else
+            tar -C "$dir/${{ matrix.folder }}" -czf "player/OpenSkylinesAssetEditor-linux-${{ github.run_number }}-$short.tar.gz" .
+          fi
+          ls -l player
+      - name: Upload the player
+        uses: actions/upload-artifact@v3
+        with:
+          name: OpenSkylinesAssetEditor-${{ matrix.os }}
+          path: player
+          retention-days: 14
+      - name: Keep the build log
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p buildlog
+          cp "$HOME/forgejo-ci/open-skylines/Logs/ci-asset-editor-${{ matrix.os }}.log" buildlog/ 2>/dev/null || true
+      - name: Upload the build log
+        if: failure()
+        uses: actions/upload-artifact@v3
+        with:
+          name: asset-editor-build-log-${{ matrix.os }}
+          path: buildlog

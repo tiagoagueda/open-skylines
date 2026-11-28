@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    ossign, the package signing tool for authors (#361): make a signing key,
+    sign a package folder, pack it signed, check a package's signature.
+    Usage: docs/MODDING.md ("Signing"). Runs the game's own signing code
+    (Core/Modding/ModSigning.cs) through OpenSkylines.Pure.
+    Commands: keygen, fingerprint, sign, pack and verify (see Program.cs or
+    the docs; run it with dotnet run and the project DotNet/OpenSkylines.Sign).
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>OpenSkylines.Sign</RootNamespace>
+    <AssemblyName>ossign</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\OpenSkylines.Pure\OpenSkylines.Pure.csproj" />
+  </ItemGroup>
+</Project>

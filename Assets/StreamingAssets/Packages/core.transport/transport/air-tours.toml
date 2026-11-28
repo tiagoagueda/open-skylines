@@ -1,0 +1,56 @@
+# The base game's launch sites for pleasure flights (issue #222): kind is
+# balloon or airship. Speeds in m/s, wind limits in m/s, rain in mm an hour.
+# Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
+# keys left out keep the field's default. Names are English, translated when
+# shown. Money in cents; times of day in minutes after midnight.
+
+catalog = "air-tours"
+
+["air.balloon-field"]
+name = "Hot-air balloon field"
+kind = "balloon"
+craft = 3
+seats = 4
+crew = 1
+flight_minutes = 60
+launch_minutes = [420, 1080]
+cruise_altitude = 450.0
+max_wind = 4.5
+max_gust = 7.0
+min_visibility = 5000.0
+max_precipitation = 0.05
+ticket_cents = 18_000
+width = 80.0
+length = 120.0
+build_cents = 60_000_000
+upkeep_year_cents = 25_000_000
+jobs = 8
+attraction_points = 45
+residents_per_flyer = 10_000
+available_year = 1960
+vehicle_asset = "core.europe-vehicles/hot-air-balloon"
+
+["air.airship-mast"]
+name = "Airship mast and hangar"
+kind = "airship"
+craft = 1
+seats = 12
+crew = 2
+flight_minutes = 45
+launch_minutes = [600, 690, 780, 870, 960, 1050]
+cruise_altitude = 300.0
+airspeed = 19.0
+circuit_radius = 1500.0
+max_wind = 10.0
+max_gust = 14.0
+min_visibility = 5000.0
+max_precipitation = 0.5
+ticket_cents = 35_000
+width = 120.0
+length = 200.0
+build_cents = 2_500_000_000
+upkeep_year_cents = 300_000_000
+jobs = 30
+attraction_points = 90
+residents_per_flyer = 15_000
+available_year = 1997

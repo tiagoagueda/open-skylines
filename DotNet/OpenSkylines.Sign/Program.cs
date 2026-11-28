@@ -1,0 +1,121 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using OpenSkylines.Core.Modding;
+
+namespace OpenSkylines.Sign
+{
+    /// <summary>
+    /// ossign: package signing for authors (#361, docs/MODDING.md "Signing").
+    ///   keygen KEYFILE --signer NAME     make a new private key (RSA 3072); never overwrites
+    ///   fingerprint KEYFILE              print the key's fingerprint, for players to check
+    ///   sign FOLDER KEYFILE              write FOLDER/signature.toml
+    ///   pack FOLDER OUT.osmod KEYFILE    sign, then pack into a .osmod
+    ///   verify PACKAGE [--trusted FILE]  check a .osmod or folder (exit 0 when the signature is valid)
+    /// Keep the key file outside every package and repository.
+    /// </summary>
+    public static class Program
+    {
+        public static int Main(string[] args)
+        {
+            var list = new List<string>(args);
+            string signer = TakeOption(list, "--signer");
+            string trusted = TakeOption(list, "--trusted");
+            string command = list.Count > 0 ? list[0] : "help";
+            try
+            {
+                switch (command)
+                {
+                    case "keygen" when list.Count == 2:
+                        return KeyGen(list[1], signer);
+                    case "fingerprint" when list.Count == 2:
+                        ModSigningKey key = ModSigningKey.Load(list[1]);
+                        Console.WriteLine($"{key.Signer}: {key.PublicKey.Fingerprint}");
+                        return 0;
+                    case "sign" when list.Count == 3:
+                        CheckOutside(list[2], list[1]);
+                        ModPublicKey signed = ModSigning.SignFolder(list[1], ModSigningKey.Load(list[2]));
+                        Console.WriteLine($"signed {list[1]} with key {signed.Fingerprint}");
+                        return 0;
+                    case "pack" when list.Count == 4:
+                        CheckOutside(list[3], list[1]);
+                        ModSigning.SignAndPack(list[1], list[2], ModSigningKey.Load(list[3]));
+                        Console.WriteLine($"packed and signed {list[2]}");
+                        return 0;
+                    case "verify" when list.Count == 2:
+                        return Verify(list[1], trusted);
+                    default:
+                        Console.Error.WriteLine("usage: ossign keygen KEYFILE --signer NAME | fingerprint KEYFILE | sign FOLDER KEYFILE | pack FOLDER OUT.osmod KEYFILE | verify PACKAGE [--trusted FILE]");
+                        return 2;
+                }
+            }
+            catch (ModException e)
+            {
+                Console.Error.WriteLine("ossign: " + e.Message);
+                return 1;
+            }
+            catch (IOException e)
+            {
+                Console.Error.WriteLine("ossign: " + e.Message);
+                return 1;
+            }
+        }
+
+        static int KeyGen(string path, string signer)
+        {
+            if (string.IsNullOrWhiteSpace(signer))
+            {
+                Console.Error.WriteLine("ossign: keygen needs --signer \"Your name\"");
+                return 2;
+            }
+
+            ModSigningKey key = ModSigningKey.Generate(signer);
+            key.Save(path);
+            Console.WriteLine($"wrote {path}. Keep it private and backed up, outside every package and repository.");
+            Console.WriteLine($"fingerprint: {key.PublicKey.Fingerprint}");
+            return 0;
+        }
+
+        static int Verify(string path, string trustedFile)
+        {
+            ModTrust trust = trustedFile != null ? ModTrust.Load(trustedFile) : ModTrust.GameOnly();
+            using ModPackage package = ModPackage.Open(path);
+            ModSignatureReport report = ModSigning.Verify(package, trust);
+            switch (report.Status)
+            {
+                case ModSignatureStatus.Trusted:
+                    Console.WriteLine($"{package}: signed by a trusted key ({report.TrustedAs}), signer \"{report.Signer}\", key {report.Fingerprint}");
+                    return 0;
+                case ModSignatureStatus.UnknownKey:
+                    Console.WriteLine($"{package}: signed, signer \"{report.Signer}\", key {report.Fingerprint} (not in the trusted keys)");
+                    return 0;
+                case ModSignatureStatus.Unsigned:
+                    Console.WriteLine($"{package}: unsigned");
+                    return 1;
+                default:
+                    Console.WriteLine($"{package}: signature broken: {report.Problem}");
+                    return 1;
+            }
+        }
+
+        /// <summary>Refuses a key file inside the folder being signed.</summary>
+        static void CheckOutside(string keyFile, string folder)
+        {
+            string key = Path.GetFullPath(keyFile);
+            string root = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            if (key.StartsWith(root, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ModException($"{keyFile} is inside the package folder; keep the key outside it");
+            }
+        }
+
+        static string TakeOption(List<string> args, string name)
+        {
+            int i = args.IndexOf(name);
+            if (i < 0 || i + 1 >= args.Count) return null;
+            string value = args[i + 1];
+            args.RemoveRange(i, 2);
+            return value;
+        }
+    }
+}

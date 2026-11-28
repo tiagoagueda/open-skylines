@@ -88,5 +88,68 @@ namespace OpenSkylines.Scripting
 
             return list;
         }
+
+        /// <summary>
+        /// The other way: plain values (null, bool, string, any number,
+        /// dictionaries with string keys, lists) as a Lua value, for what the
+        /// plugin API hands scripts (<c>game.query</c>). Lists become
+        /// sequences from 1; a dictionary's entries are added in key order.
+        /// Numbers become doubles, Lua's only kind.
+        /// </summary>
+        public static LuaValue ToLua(object value) => ToLua(value, 0);
+
+        static LuaValue ToLua(object value, int depth)
+        {
+            if (depth > MaxDepth)
+            {
+                throw new ArgumentException("value nests too deep for Lua");
+            }
+
+            switch (value)
+            {
+                case null: return LuaValue.Nil;
+                case LuaValue v: return v;
+                case bool b: return b;
+                case string s: return s;
+                case double d: return d;
+                case float f: return (double)f;
+                case int i: return (double)i;
+                case long l: return (double)l;
+                case uint u: return (double)u;
+                case ulong ul: return (double)ul;
+                case byte by: return (double)by;
+                case short sh: return (double)sh;
+                case System.Collections.IDictionary map:
+                {
+                    var keys = new List<string>();
+                    foreach (object k in map.Keys)
+                    {
+                        keys.Add(k as string ?? throw new ArgumentException("only text keys can become Lua table keys"));
+                    }
+
+                    keys.Sort(StringComparer.Ordinal);
+                    var t = new LuaTable();
+                    foreach (string k in keys)
+                    {
+                        t[k] = ToLua(map[k], depth + 1);
+                    }
+
+                    return t;
+                }
+                case System.Collections.IEnumerable list:
+                {
+                    var t = new LuaTable();
+                    int n = 0;
+                    foreach (object item in list)
+                    {
+                        t[(double)++n] = ToLua(item, depth + 1);
+                    }
+
+                    return t;
+                }
+                default:
+                    throw new ArgumentException($"a {value.GetType().Name} cannot become a Lua value");
+            }
+        }
     }
 }

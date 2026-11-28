@@ -41,6 +41,13 @@ Down) or start further back.
 
 ## Bore sizes (`TunnelProfiles`)
 
+The structure's figures (segment lining share, least lining and grouted gap
+of a round bore, box walls and the twin box's central gallery, the
+horseshoe's lining, and how high trolleybus and tram wires hang in a road
+tunnel) are package data (issue #79): `core.transport/transport/tunnel-profiles.toml`,
+which a mod may override figure by figure (docs/MODDING.md "Transport
+types"). The allowances around the traffic are the ruleset's tunnel rules.
+
 A round bore is the smallest circle around the traffic envelope (lanes and
 edge strips, clear height and equipment space, jet fans when ventilated),
 the walkways (1 m wide, 2.25 m headroom) and the deck, plus a segment lining

@@ -1,0 +1,27 @@
+# The airliners the airports plan for, one table per class (turboprop,
+# narrow-body), sized to the models of core.europe-vehicles.
+# Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
+# keys left out keep the field's default. Names are English, translated when
+# shown. Money in cents; times of day in minutes after midnight.
+
+catalog = "aircraft"
+
+["turboprop"]
+name = "Regional turboprop"
+asset_id = "core.europe-vehicles/regional-turboprop"
+seats = 70
+take_off_run_m = 1300
+turnaround_minutes = 30
+span_m = 27.0
+length_m = 27.3
+approach_kmh = 210
+
+["narrow-body"]
+name = "Narrow-body airliner"
+asset_id = "core.europe-vehicles/narrow-body-airliner"
+seats = 180
+take_off_run_m = 2100
+turnaround_minutes = 45
+span_m = 35.8
+length_m = 38.6
+approach_kmh = 255

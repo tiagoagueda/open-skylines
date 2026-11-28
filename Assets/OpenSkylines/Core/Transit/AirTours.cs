@@ -141,36 +141,14 @@ namespace OpenSkylines.Core.Transit
         };
     }
 
-    /// <summary>The launch sites of the base game. Content definitions will replace this table, as for the other transport facilities.</summary>
+    /// <summary>The launch sites of the base game. Package data (issue #79): see <see cref="Types"/>.</summary>
     public static class AirTourCatalog
     {
         public const string BalloonField = "air.balloon-field";
         public const string AirshipMast = "air.airship-mast";
 
-        public static readonly IReadOnlyList<AirTourType> Types = new List<AirTourType>
-        {
-            new AirTourType
-            {
-                Id = BalloonField, Name = Translations.Mark("Hot-air balloon field"), Kind = AirTourKind.Balloon,
-                Craft = 3, Seats = 4, Crew = 1, FlightMinutes = 60, LaunchMinutes = new[] { 7 * 60, 18 * 60 },
-                CruiseAltitude = 450f, Airspeed = 0f, CircuitRadius = 0f,
-                MaxWind = 4.5f, MaxGust = 7f, MinVisibility = 5000f, MaxPrecipitation = 0.05f,
-                TicketCents = 18_000, Width = 80f, Length = 120f,
-                BuildCents = 60_000_000, UpkeepYearCents = 25_000_000, Jobs = 8, AttractionPoints = 45,
-                ResidentsPerFlyer = 10_000, AvailableYear = 1960, VehicleAsset = "core.europe-vehicles/hot-air-balloon",
-            },
-            new AirTourType
-            {
-                Id = AirshipMast, Name = Translations.Mark("Airship mast and hangar"), Kind = AirTourKind.Airship,
-                Craft = 1, Seats = 12, Crew = 2, FlightMinutes = 45,
-                LaunchMinutes = new[] { 10 * 60, 11 * 60 + 30, 13 * 60, 14 * 60 + 30, 16 * 60, 17 * 60 + 30 },
-                CruiseAltitude = 300f, Airspeed = 19f, CircuitRadius = 1500f,
-                MaxWind = 10f, MaxGust = 14f, MinVisibility = 5000f, MaxPrecipitation = 0.5f,
-                TicketCents = 35_000, Width = 120f, Length = 200f,
-                BuildCents = 2_500_000_000, UpkeepYearCents = 300_000_000, Jobs = 30, AttractionPoints = 90,
-                ResidentsPerFlyer = 15_000, AvailableYear = 1997, VehicleAsset = null,
-            },
-        };
+        /// <summary>The types in play, in catalogue order: package data (issue #79, <see cref="OpenSkylines.Core.Transport.TransportContent"/>), the base game's in <c>core.transport/transport/air-tours.toml</c>.</summary>
+        public static IReadOnlyList<AirTourType> Types => OpenSkylines.Core.Transport.TransportContent.Current.AirTours.All;
 
         public static AirTourType Type(string id)
         {

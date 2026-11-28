@@ -77,6 +77,7 @@ namespace OpenSkylines.UI
         {
             GameSpeed.Paused = true;
             GitContentPanel.UpdateOnLoad(); // #405: pull content installed from git, in the background
+            RepositoryPanel.CheckOnLoad(); // #362: look for updates in the repositories, in the background (never installs)
             m_Root = Ui.CreateDocument(gameObject);
             GameCatalog.OpenScenario = (entry, errors) =>
             {

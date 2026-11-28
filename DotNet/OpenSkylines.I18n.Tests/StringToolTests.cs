@@ -184,5 +184,23 @@ class Screen
             Assert.IsTrue(texts.Any(t => t.Id == "Reach a population of 1 000."));
             Assert.IsTrue(PackageTexts.Find(Root).Any(t => t.Id == "Mission accomplished"));
         }
+
+        [Test]
+        public void FindsTheGamesTransportTypeNames()
+        {
+            string package = Path.Combine(PackageTexts.PackagesFolder(Root), "core.transport");
+            List<FoundText> texts = PackageTexts.TransportTexts(Root, package).ToList();
+            FoundText depot = texts.Single(t => t.Id == "Bus depot, 40 buses");
+            Assert.AreEqual("Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml", depot.File);
+            Assert.Greater(depot.Line, 1);
+            Assert.IsTrue(depot.Comments.Any(c => c.Contains("bus.depot")));
+            foreach (string name in new[] { "Car ferry, ro-pax", "Suspended monorail", "Gondola lift, 10-seat cabins", "Airship mast and hangar",
+                         "Street lift tower, two cabins", "Hill funicular", "International airport", "Narrow-body airliner", "High-speed station, 400 m platform" })
+            {
+                Assert.IsTrue(texts.Any(t => t.Id == name), name);
+            }
+
+            Assert.IsTrue(PackageTexts.Find(Root).Any(t => t.Id == "Tram depot, 12 trams"));
+        }
     }
 }

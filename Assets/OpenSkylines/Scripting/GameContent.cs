@@ -22,12 +22,16 @@ namespace OpenSkylines.Scripting
         /// <summary>Assets of the loaded packages that could not be read, with the reason.</summary>
         public static List<string> AssetErrors { get; } = new List<string>();
 
-        /// <summary>Every package in the base and user folders.</summary>
+        /// <summary>
+        /// Every package in the base and user folders, except those whose
+        /// signature is broken (changed after signing, #361), which are
+        /// reported in <paramref name="errors"/> instead.
+        /// </summary>
         public static List<ModPackage> FindInstalled(List<string> errors)
         {
             var all = ModPackage.OpenFolder(ModPaths.BasePackagesFolder, errors);
             all.AddRange(ModPackage.OpenFolder(ModPaths.UserModsFolder, errors));
-            return all;
+            return ModSigning.DropInvalid(all, ModTrust.Current, errors);
         }
 
         /// <summary>
@@ -88,6 +92,12 @@ namespace OpenSkylines.Scripting
             Core.Roads.Lanes.RoadPresetLoader.Load(resolution.LoadOrder, presetErrors);
             foreach (string e in presetErrors) Debug.LogWarning("OpenSkylines: " + e);
 
+            // Transport types and tunnel profiles from every package (issue #79; core.transport has the base
+            // game's, always loaded first). A broken file or type is left out and reported.
+            var transportErrors = new List<string>();
+            Core.Transport.TransportContent.Current = Core.Transport.TransportContent.Load(resolution.LoadOrder, transportErrors);
+            foreach (string e in transportErrors) Debug.LogWarning("OpenSkylines: " + e);
+
             // Achievements from every package (docs/ACHIEVEMENTS.md). A broken file is left out and reported.
             var achievementErrors = new List<string>();
             Core.Achievements.AchievementCatalog.Current = Core.Achievements.AchievementCatalog.Build(resolution.LoadOrder, achievementErrors);
@@ -107,6 +117,12 @@ namespace OpenSkylines.Scripting
             Core.Services.ServiceRegistry.Current = ServiceContent.LoadRegistry(resolution.LoadOrder, clock, serviceErrors);
             foreach (string e in serviceErrors) Debug.LogWarning("OpenSkylines: " + e);
 
+            // Utility line and facility types from every package (issue #78; core.utilities has the base game's).
+            // A broken file is left out and reported; with none at all the built-in table stays.
+            var utilityErrors = new List<string>();
+            Core.Utilities.UtilityCatalog.Use(UtilityContent.Load(resolution.LoadOrder, clock, utilityErrors));
+            foreach (string e in utilityErrors) Debug.LogWarning("OpenSkylines: " + e);
+
             // Policies, built in and from every package (docs/POLITICS.md "Policies"); none in force until enacted
             // or read from the save. A broken file is left out and reported.
             var policyErrors = new List<string>();
@@ -117,13 +133,21 @@ namespace OpenSkylines.Scripting
             Plugins.Load(resolution.LoadOrder, clock);
             foreach (string e in Plugins.Errors) Debug.LogWarning("OpenSkylines: " + e);
 
+            // Trusted C# plugins (#368): only code signed by a key the player trusts, and allowed by them.
+            // Anything else is reported on the Content page, never loaded quietly.
+            TrustedPlugins.Load(resolution.LoadOrder);
+            foreach (string e in TrustedPlugins.Errors) Debug.LogWarning("OpenSkylines: " + e);
+
             ModRuntimeErrors.RecordAll("rules", errors.Skip(firstLoadError), loadedIds); // rulesets, goods, fiscal profiles
             ModRuntimeErrors.RecordAll("assets", AssetErrors, loadedIds);
             ModRuntimeErrors.RecordAll("road presets", presetErrors, loadedIds);
+            ModRuntimeErrors.RecordAll("transport types", transportErrors, loadedIds);
             ModRuntimeErrors.RecordAll("achievements", achievementErrors, loadedIds);
             ModRuntimeErrors.RecordAll("services", serviceErrors, loadedIds);
+            ModRuntimeErrors.RecordAll("utilities", utilityErrors, loadedIds);
             ModRuntimeErrors.RecordAll("policies", policyErrors, loadedIds);
             ModRuntimeErrors.RecordAll("plugins", Plugins.Errors, loadedIds);
+            ModRuntimeErrors.RecordAll("plugins", TrustedPlugins.Errors, loadedIds);
 
             // Assets an achievement unlocks stay out of the pickers, growth and purchases until the
             // game has it (docs/ACHIEVEMENTS.md "Unlocks"). Last, after anything that resets the date

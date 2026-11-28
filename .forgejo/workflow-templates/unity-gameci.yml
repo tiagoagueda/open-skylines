@@ -2,8 +2,9 @@
 # nothing until it is copied there (docs/CI.md, "Turning CI on").
 #
 # Option B in docs/CI.md: Unity in GameCI's Docker images, on a Linux runner.
-# Edit-mode tests on every push and pull request; desktop builds on main and
-# on demand. Use this OR unity-host.yml, not both.
+# Edit-mode tests on every push and pull request; desktop builds of the game
+# and of the asset editor on main and on demand. Use this OR unity-host.yml,
+# not both.
 #
 # Needs, once, on the server:
 #   - a Linux Forgejo runner with the label "unity-docker", running jobs on
@@ -95,4 +96,51 @@ jobs:
         with:
           name: OpenSkylines-${{ matrix.targetPlatform }}
           path: build/${{ matrix.targetPlatform }}
+          retention-days: 14
+
+  # The asset editor's own players (issue #369; docs/ASSETS.md, "Builds"),
+  # the same way, through AssetEditorBuild instead of PlayerBuild.
+  asset-editor:
+    name: Build the asset editor for ${{ matrix.targetPlatform }}
+    needs: test
+    if: (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
+    runs-on: unity-docker
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - targetPlatform: StandaloneLinux64
+            executable: OpenSkylinesAssetEditor.x86_64
+          - targetPlatform: StandaloneWindows64
+            executable: OpenSkylinesAssetEditor.exe
+          - targetPlatform: StandaloneOSX
+            executable: OpenSkylinesAssetEditor.app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: library-${{ matrix.targetPlatform }}-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: library-${{ matrix.targetPlatform }}-
+      - name: Build
+        uses: https://github.com/game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          targetPlatform: ${{ matrix.targetPlatform }}
+          buildName: OpenSkylinesAssetEditor
+          buildMethod: OpenSkylines.Editor.AssetEditorBuild.BuildFromCommandLine
+          customParameters: -buildOutput build/AssetEditor-${{ matrix.targetPlatform }}/${{ matrix.executable }}
+          versioning: None
+      - name: Upload build
+        uses: https://code.forgejo.org/forgejo/upload-artifact@v4
+        with:
+          name: OpenSkylinesAssetEditor-${{ matrix.targetPlatform }}
+          path: build/AssetEditor-${{ matrix.targetPlatform }}
           retention-days: 14

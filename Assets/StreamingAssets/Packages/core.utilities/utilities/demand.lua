@@ -1,0 +1,14 @@
+-- Stand-ins for buildings, placed like facilities to try the networks out: a
+-- block of homes or jobs that draws water, power and the rest
+-- (docs/design/NETWORKS.md). Format in Core/Utilities/UtilityContentReader.cs.
+-- A copy of this is built into Core/Utilities/UtilityCatalog.cs; change both.
+return {
+  facilities = {
+    { id = "demand.homes", name = "Homes (100 households, stand-in)", kind = "none", layer = "water_distribution",
+      role = "consumer", category = "residential", units = 100, floors = 4, size = 40 },
+    { id = "demand.shops", name = "Shops and offices (200 jobs, stand-in)", kind = "none", layer = "water_distribution",
+      role = "consumer", category = "commercial", units = 200, floors = 3, size = 40 },
+    { id = "demand.industry", name = "Industry (100 jobs, stand-in)", kind = "none", layer = "water_distribution",
+      role = "consumer", category = "industrial", units = 100, floors = 1, size = 60 },
+  },
+}

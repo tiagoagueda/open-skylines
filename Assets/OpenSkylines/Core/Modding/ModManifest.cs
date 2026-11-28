@@ -34,6 +34,7 @@ namespace OpenSkylines.Core.Modding
     /// policies = ["policies/transport.lua"]
     /// plugins = ["plugins/hello.lua"]
     /// roads = ["roads/presets.toml"]
+    /// assemblies = ["bin/Heavy.dll"]   # trusted C# plugin code (#368); implies kind csharp
     ///
     /// [dependencies]
     /// "core.rail" = "&gt;=1.0"
@@ -83,6 +84,8 @@ namespace OpenSkylines.Core.Modding
         public IReadOnlyList<string> Plugins => m_Plugins;
         /// <summary>TOML road and railway preset files inside the package (paths relative to its root). See docs/MODDING.md ("Road and rail presets").</summary>
         public IReadOnlyList<string> Roads => m_Roads;
+        /// <summary>C# assemblies of a trusted plugin (<c>assemblies</c>, paths relative to its root), loaded in this order once the player allows them. See <see cref="TrustedCode"/> and docs/MODDING.md ("Trusted C# plugins").</summary>
+        public IReadOnlyList<string> Assemblies => m_Assemblies;
         public string Description { get; private set; } = string.Empty;
         public string Author { get; private set; } = string.Empty;
         /// <summary>The listing picture (<c>thumbnail</c>), a path inside the package; empty when it has none. See <see cref="ModThumbnail"/>.</summary>
@@ -105,6 +108,7 @@ namespace OpenSkylines.Core.Modding
         readonly List<string> m_Tutorials = new List<string>();
         readonly List<string> m_Plugins = new List<string>();
         readonly List<string> m_Roads = new List<string>();
+        readonly List<string> m_Assemblies = new List<string>();
 
         ModManifest()
         {
@@ -182,6 +186,24 @@ namespace OpenSkylines.Core.Modding
                         default: throw new ModException($"{m.Id}: unknown kind '{k}' (expected assets, lua or csharp)");
                     }
                 }
+            }
+
+            // C# assemblies of a trusted plugin (#368, TrustedCode). Listing any makes the package a C# one,
+            // whatever "kind" says, so the mod manager always marks it and asks before loading it.
+            if (toml.TryGetValue(TrustedCode.ManifestKey, out object assemblies))
+            {
+                foreach (string path in StringList(m.Id, TrustedCode.ManifestKey, assemblies))
+                {
+                    string p = ModPaths.Normalise(path);
+                    if (!p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    {
+                        throw new ModException($"{m.Id}: assembly '{path}' must be a .dll file");
+                    }
+
+                    if (!m.m_Assemblies.Contains(p)) m.m_Assemblies.Add(p);
+                }
+
+                if (m.m_Assemblies.Count > 0) m.Kind |= ModKind.CSharp;
             }
 
             if (toml.TryGetValue("rulesets", out object rulesets))

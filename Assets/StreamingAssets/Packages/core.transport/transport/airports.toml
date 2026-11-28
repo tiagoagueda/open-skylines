@@ -1,0 +1,58 @@
+# The base game's airports (issue #219, docs/AVIATION.md), smallest first.
+# max_aircraft: turboprop or narrow-body. Lengths in metres (runways in whole
+# 60 m pieces).
+# Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
+# keys left out keep the field's default. Names are English, translated when
+# shown. Money in cents; times of day in minutes after midnight.
+
+catalog = "airports"
+
+# A regional airport: a small terminal, four walk-out stands, a runway for turboprops (and, from 2 100 m, narrow-bodies).
+["airport.regional"]
+name = "Regional airport"
+terminal_asset = "core.europe-airports/terminal-small"
+terminal_width_m = 83.0
+terminal_depth_m = 42.0
+terminal_setback_m = 58.0
+min_runway_m = 1320
+max_runway_m = 2700
+default_runway_m = 1800
+taxiway_separation_m = 149.0
+strip_half_width_m = 75.0
+code_number = 3
+contact_stands = 4
+contact_spacing_m = 45.0
+max_aircraft = "narrow-body"
+runway_movements_per_hour = 20
+terminal_passengers_per_hour = 400
+jobs = 260
+buildings_cents = 4_200_000_000
+runway_cents_per_metre = 550_000
+available_year = 1970
+
+# An international airport: the large terminal with six jet bridges, four remote stands, a hangar and a precision approach.
+["airport.international"]
+name = "International airport"
+terminal_asset = "core.europe-airports/terminal-large"
+terminal_width_m = 244.0
+terminal_depth_m = 75.0
+terminal_setback_m = 72.0
+min_runway_m = 2100
+max_runway_m = 4020
+default_runway_m = 3000
+taxiway_separation_m = 199.0
+strip_half_width_m = 140.0
+code_number = 4
+precision_approach = true
+contact_stands = 6
+remote_stands = 4
+contact_spacing_m = 40.0
+jet_bridges = true
+hangar = true
+max_aircraft = "narrow-body"
+runway_movements_per_hour = 36
+terminal_passengers_per_hour = 1800
+jobs = 2400
+buildings_cents = 26_000_000_000
+runway_cents_per_metre = 750_000
+available_year = 1990

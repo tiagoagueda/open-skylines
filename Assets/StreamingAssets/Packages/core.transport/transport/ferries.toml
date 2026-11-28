@@ -1,0 +1,52 @@
+# The base game's ferries (issue #215): the vessels a ferry line runs. Figures
+# from European urban and estuary ferries (Lisbon's Transtejo and Soflusa
+# catamarans, the Tagus and Sado ro-pax ferries, Hamburg's HADAG, the
+# Helsingor sound ferries). Speeds in m/s, sizes in metres.
+# Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
+# keys left out keep the field's default. Names are English, translated when
+# shown. Money in cents; times of day in minutes after midnight.
+
+catalog = "ferries"
+
+# A Tagus commuter catamaran's figures: 450 people, 25 knots, shallow.
+["ferry.passenger"]
+name = "Passenger ferry, catamaran"
+asset_id = "core.europe-vehicles/ro-pax-ferry"
+passengers = 450
+seats = 400
+cruise_speed = 12.0
+manoeuvre_seconds = 90.0
+berth_seconds = 180.0
+draught_metres = 1.8
+air_draught_metres = 9.0
+length_metres = 40.0
+purchase_cents = 800_000_000
+cost_per_km_cents = 1200
+cost_per_hour_cents = 16_000
+cost_per_year_cents = 52_000_000
+pier_cents = 300_000_000
+pier_upkeep_year_cents = 15_000_000
+jobs_per_pier = 6
+
+# The base game's 110 m ro-pax ferry (core.europe-vehicles/ro-pax-ferry).
+["ferry.ropax"]
+name = "Car ferry, ro-pax"
+asset_id = "core.europe-vehicles/ro-pax-ferry"
+passengers = 800
+seats = 800
+cars = 120
+cruise_speed = 9.0
+manoeuvre_seconds = 180.0
+berth_seconds = 600.0
+car_check_in_seconds = 600.0
+draught_metres = 4.5
+air_draught_metres = 24.0
+length_metres = 110.0
+purchase_cents = 6_000_000_000
+cost_per_km_cents = 13_500
+cost_per_hour_cents = 140_000
+cost_per_year_cents = 350_000_000
+pier_cents = 1_500_000_000
+pier_upkeep_year_cents = 60_000_000
+jobs_per_pier = 40
+car_fare_cents = 1000

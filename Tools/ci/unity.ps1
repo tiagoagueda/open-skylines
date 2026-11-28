@@ -3,6 +3,10 @@
 #
 #   Tools\ci\unity.ps1 test-editmode [results.xml]
 #   Tools\ci\unity.ps1 build <linux|windows|macos> [output path]
+#   Tools\ci\unity.ps1 asset-editor <linux|windows|macos> [output path]
+#
+# "build" makes the game's player (Build\<target>\), "asset-editor" the
+# asset editor's (Build\AssetEditor<target>\, docs\ASSETS.md "Builds").
 #
 # Finds the editor version in ProjectSettings\ProjectVersion.txt under the
 # default Unity Hub folder, or uses $env:UNITY_EDITOR if set. The machine must
@@ -21,6 +25,7 @@ Set-Location $root
 function Show-Usage {
     Write-Host 'Tools\ci\unity.ps1 test-editmode [results.xml]'
     Write-Host 'Tools\ci\unity.ps1 build <linux|windows|macos> [output path]'
+    Write-Host 'Tools\ci\unity.ps1 asset-editor <linux|windows|macos> [output path]'
     exit 64
 }
 
@@ -55,12 +60,19 @@ switch ($Command) {
         Write-Host "Results: $results"
         exit $code
     }
-    'build' {
-        $target = @{ linux = 'Linux64'; windows = 'Win64'; macos = 'OSXUniversal' }[$Arg1]
+    { $_ -in 'build', 'asset-editor' } {
+        $target = if ($Arg1) { @{ linux = 'Linux64'; windows = 'Win64'; macos = 'OSXUniversal' }[$Arg1] }
         if (-not $target) { Show-Usage }
-        $unityArgs = @('-quit', '-buildTarget', $target, '-executeMethod', 'OpenSkylines.Editor.PlayerBuild.BuildFromCommandLine')
+        if ($Command -eq 'build') {
+            $method = 'OpenSkylines.Editor.PlayerBuild.BuildFromCommandLine'
+            $log = "Logs\ci-build-$Arg1.log"
+        } else {
+            $method = 'OpenSkylines.Editor.AssetEditorBuild.BuildFromCommandLine'
+            $log = "Logs\ci-asset-editor-$Arg1.log"
+        }
+        $unityArgs = @('-quit', '-buildTarget', $target, '-executeMethod', $method)
         if ($Arg2) { $unityArgs += @('-buildOutput', $Arg2) }
-        exit (Invoke-Unity "Logs\ci-build-$Arg1.log" $unityArgs)
+        exit (Invoke-Unity $log $unityArgs)
     }
     default { Show-Usage }
 }

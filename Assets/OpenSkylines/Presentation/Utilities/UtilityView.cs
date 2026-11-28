@@ -146,9 +146,13 @@ namespace OpenSkylines.Presentation.Utilities
             }
         }
 
-        /// <summary>The model of a facility type (power.grid_hv is core.europe-utilities/power-grid-hv), or null.</summary>
+        /// <summary>
+        /// The model of a facility type, or null: the asset its package data names (<see cref="FacilityType.Model"/>,
+        /// issue #78), else by its id in core.europe-utilities (power.grid_hv is core.europe-utilities/power-grid-hv).
+        /// </summary>
         public static CatalogAsset ModelOf(FacilityType type) =>
-            AssetCatalog.Current.Find(ModelPackage + "/" + type.Id.Replace('.', '-').Replace('_', '-'));
+            (string.IsNullOrEmpty(type.Model) ? null : AssetCatalog.Current.Find(type.Model))
+            ?? AssetCatalog.Current.Find(ModelPackage + "/" + type.Id.Replace('.', '-').Replace('_', '-'));
 
         /// <summary>Height of an overhead line's supports, by voltage (taller pylons at 150, 220 and 400 kV, issue #249).</summary>
         public static float OverheadHeight(ushort rating) => OverheadSpans.SupportHeight(rating);

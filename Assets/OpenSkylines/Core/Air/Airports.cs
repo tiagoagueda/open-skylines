@@ -214,50 +214,14 @@ namespace OpenSkylines.Core.Air
         /// <summary>Survey step along the runway, metres.</summary>
         public const float SurveyStepM = 30f;
 
-        static readonly List<AircraftCategory> s_Aircraft = new List<AircraftCategory>
-        {
-            new AircraftCategory
-            {
-                Class = AircraftClass.Turboprop, Name = Translations.Mark("Regional turboprop"), AssetId = VehiclesPack + "/regional-turboprop",
-                Seats = 70, TakeOffRunM = 1_300, TurnaroundMinutes = 30, SpanM = 27f, LengthM = 27.3f, ApproachKmh = 210,
-            },
-            new AircraftCategory
-            {
-                Class = AircraftClass.NarrowBody, Name = Translations.Mark("Narrow-body airliner"), AssetId = VehiclesPack + "/narrow-body-airliner",
-                Seats = 180, TakeOffRunM = 2_100, TurnaroundMinutes = 45, SpanM = 35.8f, LengthM = 38.6f, ApproachKmh = 255,
-            },
-        };
+        static IReadOnlyList<AircraftCategory> s_Aircraft => OpenSkylines.Core.Transport.TransportContent.Current.Aircraft.All;
 
-        static readonly List<AirportType> s_Types = new List<AirportType>
-        {
-            // A regional airport: a small terminal, four walk-out stands, a runway for turboprops (and, from 2 100 m, narrow-bodies).
-            new AirportType
-            {
-                Id = "airport.regional", Name = Translations.Mark("Regional airport"),
-                TerminalAsset = AirportsPack + "/terminal-small", TerminalWidthM = 83f, TerminalDepthM = 42f, TerminalSetbackM = 58f,
-                MinRunwayM = 1_320, MaxRunwayM = 2_700, DefaultRunwayM = 1_800,
-                TaxiwaySeparationM = 149f, StripHalfWidthM = 75f, CodeNumber = 3, PrecisionApproach = false,
-                ContactStands = 4, RemoteStands = 0, ContactSpacingM = 45f, JetBridges = false, Hangar = false,
-                MaxAircraft = AircraftClass.NarrowBody, RunwayMovementsPerHour = 20, TerminalPassengersPerHour = 400,
-                Jobs = 260, BuildingsCents = 4_200_000_000, RunwayCentsPerMetre = 550_000, AvailableYear = 1970,
-            },
-            // An international airport: the large terminal with six jet bridges, four remote stands, a hangar and a precision approach.
-            new AirportType
-            {
-                Id = "airport.international", Name = Translations.Mark("International airport"),
-                TerminalAsset = AirportsPack + "/terminal-large", TerminalWidthM = 244f, TerminalDepthM = 75f, TerminalSetbackM = 72f,
-                MinRunwayM = 2_100, MaxRunwayM = 4_020, DefaultRunwayM = 3_000,
-                TaxiwaySeparationM = 199f, StripHalfWidthM = 140f, CodeNumber = 4, PrecisionApproach = true,
-                ContactStands = 6, RemoteStands = 4, ContactSpacingM = 40f, JetBridges = true, Hangar = true,
-                MaxAircraft = AircraftClass.NarrowBody, RunwayMovementsPerHour = 36, TerminalPassengersPerHour = 1_800,
-                Jobs = 2_400, BuildingsCents = 26_000_000_000, RunwayCentsPerMetre = 750_000, AvailableYear = 1990,
-            },
-        };
+        static IReadOnlyList<AirportType> s_Types => OpenSkylines.Core.Transport.TransportContent.Current.Airports.All;
 
-        /// <summary>The airliners, smallest first.</summary>
+        /// <summary>The airliners, smallest first: package data (issue #79, <see cref="OpenSkylines.Core.Transport.TransportContent"/>), the base game's in <c>core.transport/transport/aircraft.toml</c>.</summary>
         public static IReadOnlyList<AircraftCategory> Aircraft => s_Aircraft;
 
-        /// <summary>The kinds of airport, smallest first.</summary>
+        /// <summary>The kinds of airport, smallest first: package data (issue #79), the base game's in <c>core.transport/transport/airports.toml</c>.</summary>
         public static IReadOnlyList<AirportType> Types => s_Types;
 
         public static AirportType Type(string id)

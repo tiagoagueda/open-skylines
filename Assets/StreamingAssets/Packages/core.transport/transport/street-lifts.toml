@@ -1,0 +1,41 @@
+# The base game's public street lifts. Speeds in m/s, sizes in metres;
+# upkeep a year as a share of the building price, basis points.
+# Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
+# keys left out keep the field's default. Names are English, translated when
+# shown. Money in cents; times of day in minutes after midnight.
+
+catalog = "street-lifts"
+
+# After the Elevador de Santa Justa: an iron tower of about 45 m, two cabins counterbalanced, a walkway to the Carmo.
+["lift.tower"]
+name = "Street lift tower, two cabins"
+asset_id = "core.europe-transit/street-lift-tower"
+cabins = 2
+cabin_capacity = 24
+speed_ms = 1.0
+dwell_seconds = 25.0
+max_rise = 50.0
+max_bridge = 40.0
+width = 7.0
+depth = 7.0
+base_cents = 120_000_000
+per_rise_metre_cents = 4_000_000
+per_bridge_metre_cents = 1_500_000
+upkeep_bp_per_year = 600
+
+# A modern public lift in a glass shaft, as the newer lifts up Lisbon's hills.
+["lift.panoramic"]
+name = "Panoramic street lift, one cabin"
+asset_id = "core.europe-transit/street-lift-panoramic"
+cabins = 1
+cabin_capacity = 16
+speed_ms = 1.6
+dwell_seconds = 15.0
+max_rise = 35.0
+max_bridge = 20.0
+width = 4.0
+depth = 4.0
+base_cents = 45_000_000
+per_rise_metre_cents = 1_800_000
+per_bridge_metre_cents = 1_000_000
+upkeep_bp_per_year = 500

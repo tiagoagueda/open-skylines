@@ -22,6 +22,9 @@ namespace OpenSkylines.UI
 
         public IconKind Icon;
 
+        /// <summary>A Lucide icon by name, used instead of <see cref="Icon"/> when set (a plugin's tool names its own).</summary>
+        public string LucideIcon;
+
         /// <summary>Keyboard shortcut shown on the button, if any.</summary>
         public string Key;
 

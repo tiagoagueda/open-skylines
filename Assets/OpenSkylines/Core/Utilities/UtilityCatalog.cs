@@ -275,13 +275,24 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Power storage: energy given back for energy taken in, thousandths (the losses of a full cycle).</summary>
         public int RoundTripPermille;
+
+        /// <summary>
+        /// The asset drawn for it (<c>package/asset</c>), from package data (issue #78); null for the
+        /// base game's, whose models are found by id in core.europe-utilities (see <c>UtilityView.ModelOf</c>).
+        /// </summary>
+        public string Model;
     }
 
     /// <summary>
-    /// The line and facility types of the base game, at real sizes and
-    /// ratings, typical of Portuguese and European practice. Content
-    /// definitions in a package will replace this table (see the roadmap's
-    /// content definitions); until then mods cannot add types.
+    /// The line and facility types in play. They are package data (issue #78):
+    /// <c>GameContent</c> reads every package's <c>utilities</c> files
+    /// (<see cref="UtilityContentReader"/>; the base game's in
+    /// <c>core.utilities</c>) and hands them to <see cref="Use"/>, so mods add
+    /// types and retune the base ones. Until a game starts, and in tests, the
+    /// built-in table below is in use: the base game's types at real sizes and
+    /// ratings, typical of Portuguese and European practice. It is a copy of
+    /// <c>core.utilities</c>, kept so code runs without packages;
+    /// <c>UtilityContentTests</c> fails when the two differ, so change both.
     /// </summary>
     public static class UtilityCatalog
     {
@@ -304,8 +315,53 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Sizes of sewage rising mains, millimetres.</summary>
         public static readonly ushort[] RisingMainSizes = { 150, 250, 400 };
 
-        public static readonly IReadOnlyList<LineType> Lines;
-        public static readonly IReadOnlyList<FacilityType> Facilities;
+        /// <summary>The line types in play, in catalogue order (what the tools offer).</summary>
+        public static IReadOnlyList<LineType> Lines => s_Lines;
+
+        /// <summary>The facility types in play, in catalogue order.</summary>
+        public static IReadOnlyList<FacilityType> Facilities => s_Facilities;
+
+        /// <summary>The base game's types as built into the code (a copy of <c>core.utilities</c>).</summary>
+        public static readonly IReadOnlyList<LineType> BuiltInLines;
+        public static readonly IReadOnlyList<FacilityType> BuiltInFacilities;
+
+        /// <summary>Whether the types in play came from packages rather than the built-in table.</summary>
+        public static bool FromPackages { get; private set; }
+
+        /// <summary>Goes up each time the types in play change, for caches built from them.</summary>
+        public static int Version { get; private set; }
+
+        static IReadOnlyList<LineType> s_Lines;
+        static IReadOnlyList<FacilityType> s_Facilities;
+
+        /// <summary>
+        /// Puts the types packages define in play (GameContent, when a game
+        /// starts). With none at all (no package has a <c>utilities</c> file,
+        /// or every one failed) the built-in table stays, so a game always has
+        /// utilities.
+        /// </summary>
+        public static void Use(UtilityTypeSet set)
+        {
+            if (set == null || set.IsEmpty)
+            {
+                UseBuiltIn();
+                return;
+            }
+
+            s_Lines = set.Lines.ToArray();
+            s_Facilities = set.Facilities.ToArray();
+            FromPackages = true;
+            Version++;
+        }
+
+        /// <summary>Back to the built-in table.</summary>
+        public static void UseBuiltIn()
+        {
+            s_Lines = BuiltInLines;
+            s_Facilities = BuiltInFacilities;
+            FromPackages = false;
+            Version++;
+        }
 
         static UtilityCatalog()
         {
@@ -381,9 +437,9 @@ namespace OpenSkylines.Core.Utilities
             lines.Add(Flow(UtilityKind.Heating, "heat.pipe_300", Translations.Mark("District heating pipe, {0} mm"), 300, UtilityLayer.HeatingDistribution, 17_000_000, 260_000_000, false));
             lines.Add(Flow(UtilityKind.Heating, "heat.pipe_400", Translations.Mark("District heating pipe, {0} mm"), 400, UtilityLayer.HeatingDistribution, 31_000_000, 340_000_000, false));
 
-            Lines = lines;
+            BuiltInLines = lines;
 
-            Facilities = new List<FacilityType>
+            BuiltInFacilities = new List<FacilityType>
             {
                 new FacilityType { Id = "power.grid_hv", Name = Translations.Mark("National grid connection, 60 kV"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerTransmission,
                     Role = FacilityRole.OutsideConnection, Rating = 600, Capacity = 60_000_000, Size = 60 },
@@ -549,6 +605,9 @@ namespace OpenSkylines.Core.Utilities
                 new FacilityType { Id = "demand.industry", Name = Translations.Mark("Industry (100 jobs, stand-in)"), Kind = UtilityKind.None, Layer = UtilityLayer.WaterDistribution,
                     Role = FacilityRole.Consumer, Category = ConsumerCategory.Industrial, Units = 100, Floors = 1, Size = 60 },
             };
+
+            s_Lines = BuiltInLines;
+            s_Facilities = BuiltInFacilities;
         }
 
         static LineType Power(string id, string name, UtilityLayer layer, ushort rating, long watts, bool overhead, long centsPerKm) =>

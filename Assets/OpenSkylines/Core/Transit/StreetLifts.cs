@@ -105,25 +105,8 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Machine room and roof over the top landing, metres.</summary>
         public const float Headroom = 6f;
 
-        public static readonly IReadOnlyList<StreetLiftType> Types = new List<StreetLiftType>
-        {
-            new StreetLiftType
-            {
-                // After the Elevador de Santa Justa: an iron tower of about 45 m, two cabins counterbalanced, a walkway to the Carmo.
-                Id = "lift.tower", Name = Translations.Mark("Street lift tower, two cabins"), AssetId = "core.europe-transit/street-lift-tower",
-                Cabins = 2, CabinCapacity = 24, SpeedMs = 1.0f, DwellSeconds = 25f, MaxRise = 50f, MaxBridge = 40f,
-                Width = 7f, Depth = 7f,
-                BaseCents = 120_000_000, PerRiseMetreCents = 4_000_000, PerBridgeMetreCents = 1_500_000, UpkeepBpPerYear = 600,
-            },
-            new StreetLiftType
-            {
-                // A modern public lift in a glass shaft, as the newer lifts up Lisbon's hills.
-                Id = "lift.panoramic", Name = Translations.Mark("Panoramic street lift, one cabin"), AssetId = "core.europe-transit/street-lift-panoramic",
-                Cabins = 1, CabinCapacity = 16, SpeedMs = 1.6f, DwellSeconds = 15f, MaxRise = 35f, MaxBridge = 20f,
-                Width = 4f, Depth = 4f,
-                BaseCents = 45_000_000, PerRiseMetreCents = 1_800_000, PerBridgeMetreCents = 1_000_000, UpkeepBpPerYear = 500,
-            },
-        };
+        /// <summary>The types in play, in catalogue order: package data (issue #79, <see cref="OpenSkylines.Core.Transport.TransportContent"/>), the base game's in <c>core.transport/transport/street-lifts.toml</c>.</summary>
+        public static IReadOnlyList<StreetLiftType> Types => OpenSkylines.Core.Transport.TransportContent.Current.StreetLifts.All;
 
         public static StreetLiftType Type(string id)
         {

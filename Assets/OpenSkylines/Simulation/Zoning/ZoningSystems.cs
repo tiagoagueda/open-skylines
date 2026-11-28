@@ -612,11 +612,29 @@ namespace OpenSkylines.Simulation.Zoning
             using EntityQuery query = em.CreateEntityQuery(typeof(UnderConstruction));
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<UnderConstruction> sites = query.ToComponentDataArray<UnderConstruction>(Allocator.Temp);
+            List<(ulong id, Building building)> finished = null;
             for (int i = 0; i < sites.Length; i++)
             {
                 if (clock.CalendarMs >= sites[i].EndMs)
                 {
+                    if (Core.Modding.PluginEvents.Open && em.HasComponent<Building>(entities[i]))
+                    {
+                        (finished ??= new List<(ulong, Building)>()).Add((Core.Saving.PersistentIds.Of(em, entities[i]), em.GetComponentData<Building>(entities[i])));
+                    }
+
                     BuildingPlacement.Finish(em, entities[i]);
+                }
+            }
+
+            // Plugin events (issue #364), by persistent id: the same order however the chunks were laid out after a load.
+            if (finished != null)
+            {
+                finished.Sort((a, b) => a.id.CompareTo(b.id));
+                foreach ((ulong id, Building b) in finished)
+                {
+                    float2 centre = b.Footprint.Centre;
+                    Core.Modding.PluginEventSources.BuildingFinished(clock.CalendarMs, id, ZoneCatalog.FromValue(b.Zone)?.Id,
+                        b.Floors, b.Homes, b.Jobs, centre.x, centre.y);
                 }
             }
 

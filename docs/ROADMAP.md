@@ -577,6 +577,10 @@ Assets are moddable from M2; this milestone opens code: a documented,
 versioned plugin API in Lua (and C# for trusted plugins) for rules, events,
 tools and UI, a mod manager, and sharing. A separate, lightweight asset
 editor tool (outside the game) for making and packaging assets.
+Built: package signing, with trusted keys and signature badges on the
+Content page (#361, "Signing" in [MODDING.md](MODDING.md)); trusted C#
+plugins, loaded only when signed by a trusted key and allowed by the player
+for that exact code (#368, "Trusted C# plugins" in [MODDING.md](MODDING.md)).
 
 **M11. Multiplayer**
 Lockstep over the command stream, desync detection, join-in-progress.
@@ -639,8 +643,10 @@ From Tiago, 19 November 2026.
   can come later as complexity grows.
 - **Mods are single-file packages with metadata,** like Linux packages: one
   self-contained archive per mod or asset, with an id, a version,
-  dependencies, compatible game versions and conflicts. Sharing is probably
-  self-hosted (not settled). See "Mod packages" below.
+  dependencies, compatible game versions and conflicts. Sharing is
+  self-hosted: repository indexes are plain files on any https host, the
+  game's own on the project's Forgejo (#362, "Repositories" in
+  [MODDING.md](MODDING.md)). See "Mod packages" below.
 - **Buildings are generated first.** Growable buildings come from
   footprint, height and style rules (OSM footprints when importing a real
   city); hand-made landmarks come later, along with community assets.
@@ -798,7 +804,9 @@ kind = ["assets", "lua"]              # assets, lua, csharp
 - Packages can be signed; the mod manager shows unsigned and C# packages
   clearly.
 - A repository index (a plain file listing packages and versions) makes a
-  self-hosted server simple, and other hosts can be added later.
+  self-hosted server simple, and other hosts can be added later. Built
+  (#362): `index.json` on any https host, browsed, installed and updated
+  from the Content page.
 
 ## Borrowing from A/B Street
 

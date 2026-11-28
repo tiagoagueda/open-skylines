@@ -76,7 +76,7 @@ namespace OpenSkylines.Core.Transit
         public bool CarriesCars => Cars > 0;
     }
 
-    /// <summary>The ferries of the base game. Content definitions will replace this table, as for the other transport facilities.</summary>
+    /// <summary>The ferries of the base game. Package data (issue #79): see <see cref="Types"/>.</summary>
     public static class FerryCatalog
     {
         public const string Passenger = "ferry.passenger";
@@ -85,29 +85,8 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Metres of water a ferry keeps under its keel.</summary>
         public const float KeelMarginMetres = 0.5f;
 
-        public static readonly IReadOnlyList<FerryType> Types = new List<FerryType>
-        {
-            new FerryType
-            {
-                Id = Passenger, Name = Translations.Mark("Passenger ferry, catamaran"),
-                // A Tagus commuter catamaran's figures: 450 people, 25 knots, shallow.
-                AssetId = "core.europe-vehicles/ro-pax-ferry",
-                Passengers = 450, Seats = 400, Cars = 0, CruiseSpeed = 12f, ManoeuvreSeconds = 90f, BerthSeconds = 180f, CarCheckInSeconds = 0f,
-                DraughtMetres = 1.8f, AirDraughtMetres = 9f, LengthMetres = 40f,
-                PurchaseCents = 800_000_000, CostPerKmCents = 1_200, CostPerHourCents = 16_000, CostPerYearCents = 52_000_000,
-                PierCents = 300_000_000, PierUpkeepYearCents = 15_000_000, JobsPerPier = 6, CarFareCents = 0,
-            },
-            new FerryType
-            {
-                Id = RoPax, Name = Translations.Mark("Car ferry, ro-pax"),
-                // The base game's 110 m ro-pax ferry (core.europe-vehicles/ro-pax-ferry).
-                AssetId = "core.europe-vehicles/ro-pax-ferry",
-                Passengers = 800, Seats = 800, Cars = 120, CruiseSpeed = 9f, ManoeuvreSeconds = 180f, BerthSeconds = 600f, CarCheckInSeconds = 600f,
-                DraughtMetres = 4.5f, AirDraughtMetres = 24f, LengthMetres = 110f,
-                PurchaseCents = 6_000_000_000, CostPerKmCents = 13_500, CostPerHourCents = 140_000, CostPerYearCents = 350_000_000,
-                PierCents = 1_500_000_000, PierUpkeepYearCents = 60_000_000, JobsPerPier = 40, CarFareCents = 1_000,
-            },
-        };
+        /// <summary>The types in play, in catalogue order: package data (issue #79, <see cref="OpenSkylines.Core.Transport.TransportContent"/>), the base game's in <c>core.transport/transport/ferries.toml</c>.</summary>
+        public static IReadOnlyList<FerryType> Types => OpenSkylines.Core.Transport.TransportContent.Current.Ferries.All;
 
         public static FerryType Type(string id)
         {

@@ -27,6 +27,9 @@ namespace OpenSkylines.UI
 
         public ModCompatibilityReport Compatibility { get; }
 
+        /// <summary>The newest version's signature against the player's trusted keys (#361).</summary>
+        public ModSignatureReport Signature { get; }
+
         /// <summary>The title row: name, versions and badges.</summary>
         public VisualElement Badges { get; }
 
@@ -55,7 +58,9 @@ namespace OpenSkylines.UI
             if (compatibility != null) Badges.Add(CompatibilityBadge(compatibility, versions.Count > 1));
             if (m.IsCore) Badges.Add(Ui.Text("game", "os-badge", "os-badge--core"));
             if ((m.Kind & ModKind.Lua) != 0) Badges.Add(Ui.Raw("Lua", "os-badge")); // i18n-ignore: a name
-            if ((m.Kind & ModKind.CSharp) != 0) Badges.Add(Ui.Text("C#, not sandboxed", "os-badge", "os-badge--warn"));
+            Signature = ModSigning.Verify(Newest);
+            if ((m.Kind & ModKind.CSharp) != 0) Badges.Add(CSharpBadge(Signature));
+            if (!m.IsCore || Signature.Status != ModSignatureStatus.Unsigned) Badges.Add(SignatureBadge(Signature));
             Details.Add(Badges);
             Details.Add(Ui.Raw(m.Id + (string.IsNullOrEmpty(m.Author) ? string.Empty : " · " + m.Author), "os-tiny", "os-faint"));
             if (!string.IsNullOrEmpty(m.Description)) Details.Add(Ui.Raw(m.Description, "os-note"));
@@ -81,6 +86,50 @@ namespace OpenSkylines.UI
             lines.AddRange(report.Reasons.Count > 0 ? report.Reasons
                 : new List<string> { Translations.T("Made for this game version ({0}), with everything it needs installed.", GameVersion.Current) });
             badge.tooltip = string.Join("\n", lines);
+            return badge;
+        }
+
+        /// <summary>
+        /// The signature badge (#361): signed by a trusted key (with the name
+        /// it was trusted as), signed by an unknown key, unsigned, or broken.
+        /// The key's fingerprint and the signer's own name are its tooltip.
+        /// </summary>
+        public static Label SignatureBadge(ModSignatureReport report)
+        {
+            Label badge;
+            switch (report.Status)
+            {
+                case ModSignatureStatus.Trusted:
+                    badge = Ui.Raw(Translations.T("Signed: {0}", report.TrustedAs), "os-badge", "os-badge--compatible");
+                    badge.tooltip = Translations.T("Signed by a key you trust, and unchanged since. Signer: {0}. Key {1}.", report.Signer, report.Key);
+                    break;
+                case ModSignatureStatus.UnknownKey:
+                    badge = Ui.Text("Signed, unknown key", "os-badge", "os-badge--untested");
+                    badge.tooltip = Translations.T("Unchanged since it was signed, but by a key you have not trusted. The signer calls itself {0}; anyone can use that name. Key {1}.", report.Signer, report.Key);
+                    break;
+                case ModSignatureStatus.Invalid:
+                    badge = Ui.Text("Signature broken", "os-badge", "os-badge--incompatible");
+                    badge.tooltip = Translations.T("Its files do not match its signature, so it may have been tampered with. It will not load.");
+                    break;
+                default:
+                    badge = Ui.Text("Unsigned", "os-badge", "os-badge--untested");
+                    badge.tooltip = Translations.T("Nobody vouches for this package: it has no signature. Its files may have been changed by anyone who passed it on.");
+                    break;
+            }
+
+            return badge;
+        }
+
+        /// <summary>The C# badge, louder unless the package is signed by a trusted key.</summary>
+        public static Label CSharpBadge(ModSignatureReport signature)
+        {
+            bool trusted = signature != null && signature.Status == ModSignatureStatus.Trusted;
+            Label badge = trusted
+                ? Ui.Text("C#, not sandboxed", "os-badge", "os-badge--warn")
+                : Ui.Text("C#, not sandboxed, not from a trusted signer", "os-badge", "os-badge--warn");
+            badge.tooltip = trusted
+                ? Translations.T("C# code runs with full access to your computer. It is signed by a key you trust.")
+                : Translations.T("C# code runs with full access to your computer. The game runs C# only from packages signed by a key you trust.");
             return badge;
         }
 

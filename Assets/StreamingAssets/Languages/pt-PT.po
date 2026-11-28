@@ -129,6 +129,11 @@ msgid "Frame the model (F)"
 msgstr "Enquadrar o modelo (F)"
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "'{0}' was not read; the field is back as it was."
+msgstr "'{0}' não foi lido; o campo voltou ao que era."
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
 msgid "No package open"
 msgstr "Nenhum pacote aberto"
 
@@ -182,12 +187,16 @@ msgid "Dependencies"
 msgstr "Dependências"
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
-msgid "Packages this one needs, one per line: id and version range, such as someone.props ^2.1"
-msgstr "Pacotes de que este precisa, um por linha: id e intervalo de versões, como alguem.adereços ^2.1"
+msgid "Add a package this one needs: its id and a version range, such as someone.props and ^2.1"
+msgstr "Acrescente um pacote de que este precisa: o seu id e um intervalo de versões, como someone.props e ^2.1"
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
-msgid "Packages this one cannot load with, one per line: id and version range"
-msgstr "Pacotes com que este não pode ser carregado, um por linha: id e intervalo de versões"
+msgid "Conflicts"
+msgstr "Conflitos"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Add a package this one cannot load with: its id and a version range (* for every version)"
+msgstr "Acrescente um pacote com o qual este não pode ser carregado: o seu id e um intervalo de versões (* para todas as versões)"
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
 msgid "Asset package: counts for achievements that allow asset packages."
@@ -254,6 +263,15 @@ msgid "Replace the model"
 msgstr "Substituir o modelo"
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Model"
+msgstr "Modelo"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "{0} triangles, {1} materials, {2} images"
+msgstr "{0} triângulos, {1} materiais, {2} imagens"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
 msgid "Storeys above ground"
 msgstr "Pisos acima do solo"
 
@@ -295,6 +313,326 @@ msgid "{0}, {1} deep"
 msgstr "{0}, {1} de profundidade"
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Unique: at most one on a map, as a real building exists once"
+msgstr "Único: no máximo um por mapa, tal como um edifício real existe uma só vez"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Off"
+msgstr "Desligado"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "On"
+msgstr "Ligado"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Its own name in its own language, untranslated, such as Torre de Telecomunicações de Monsanto. Empty when none"
+msgstr "O seu próprio nome na sua própria língua, sem tradução, como Torre de Telecomunicações de Monsanto. Vazio se não tiver"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Where it stands in the real world: latitude, longitude in degrees, such as 38.7272065, -9.1890835 (or 38.7272065 N, 9.1890835 W). Empty when it stands for nothing real. Real maps place it there by themselves"
+msgstr "Onde se encontra no mundo real: latitude, longitude em graus, como 38.7272065, -9.1890835 (ou 38.7272065 N, 9.1890835 W). Vazio se não representar nada real. Os mapas reais colocam-no lá automaticamente"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Heading: where the model's front (+Z) faces, degrees clockwise from north. Empty for north"
+msgstr "Orientação: para onde a frente do modelo (+Z) está virada, em graus no sentido dos ponteiros do relógio a partir do norte. Vazio para norte"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Ground height above sea level there, in metres, for reference only (it stands on the map's own terrain). Empty if not known"
+msgstr "Altitude do terreno acima do nível do mar nesse local, em metros, só como referência (assenta no próprio terreno do mapa). Vazio se não for conhecida"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "The OpenStreetMap object it stands for: node/123, way/123 or relation/123, or paste its openstreetmap.org link"
+msgstr "O objeto do OpenStreetMap que representa: node/123, way/123 ou relation/123, ou cole a sua ligação de openstreetmap.org"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "What it moves on"
+msgstr "Onde se desloca"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Road"
+msgstr "Estrada"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Rail"
+msgstr "Ferrovia"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/DamHud.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Water"
+msgstr "Água"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Air"
+msgstr "Ar"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Role: what traffic and transit use it for. The first choice guesses it from mode, size and load"
+msgstr "Função: para que o tráfego e os transportes o usam. A primeira opção deduz-la a partir do modo, do tamanho e da carga"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "Guessed: {0}"
+msgstr "Deduzido: {0}"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Top speed in service, km/h"
+msgstr "Velocidade máxima em serviço, km/h"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Seats for passengers (driver and crew not counted)"
+msgstr "Lugares sentados para passageiros (sem contar o condutor e a tripulação)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Standing places, at about 4 people per square metre"
+msgstr "Lugares em pé, a cerca de 4 pessoas por metro quadrado"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "{0} passengers"
+msgstr "{0} passageiros"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Wheelchair or pram spaces, part of the standing area"
+msgstr "Espaços para cadeiras de rodas ou carrinhos de bebé, parte da área para passageiros em pé"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Crew on board in service: drivers and staff (jobs for an operator)"
+msgstr "Tripulação a bordo em serviço: condutores e pessoal (empregos para um operador)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Passenger doors on the platform or kerb side; a wide double door counts as two"
+msgstr "Portas de passageiros do lado da plataforma ou do passeio; uma porta dupla larga conta como duas"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Seconds for one passenger to board or alight through one door"
+msgstr "Segundos para um passageiro entrar ou sair por uma porta"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Step-free boarding from a kerb or platform (low floor, level boarding)"
+msgstr "Embarque sem degraus a partir do passeio ou da plataforma (piso rebaixado, embarque de nível)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Payload in tonnes"
+msgstr "Carga útil em toneladas"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Cargo volume in cubic metres (0 when only the mass matters)"
+msgstr "Volume de carga em metros cúbicos (0 quando só a massa conta)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Kind of cargo it takes: it decides where it can load. Empty without cargo"
+msgstr "Tipo de carga que transporta: decide onde pode carregar. Vazio sem carga"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "None"
+msgstr "Nenhum"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Minutes to load or unload a full cargo"
+msgstr "Minutos para carregar ou descarregar uma carga completa"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Most vehicles of this kind that run together as one (rail cars in a train)"
+msgstr "Máximo de veículos deste tipo que circulam juntos como um só (carruagens num comboio)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Track gauge in millimetres: 1435 standard, 1668 Iberian, 1000 metre gauge"
+msgstr "Bitola em milímetros: 1435 normal, 1668 ibérica, 1000 métrica"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "The other gauge of a variable-gauge train, in millimetres; 0 for one gauge"
+msgstr "A outra bitola de um comboio de bitola variável, em milímetros; 0 para uma só bitola"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Driving cabs: 1 (turns on a loop) or 2 (changes ends); 0 if not given, taken as 2"
+msgstr "Cabinas de condução: 1 (inverte numa raqueta) ou 2 (muda de cabina); 0 se não for indicado, tomado como 2"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Electrification systems it takes, separated by commas, such as 25kV 50Hz, 1.5kV DC. Empty for any of its kind"
+msgstr "Sistemas de eletrificação que aceita, separados por vírgulas, como 25kV 50Hz, 1.5kV DC. Vazio para qualquer um do seu tipo"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "The kind of line it is built for; lines of that kind offer it. Empty if not given"
+msgstr "O tipo de linha para que foi construído; as linhas desse tipo oferecem-no. Vazio se não for indicado"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Any"
+msgstr "Qualquer"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Cars in its usual train (a whole unit or trainset); 0 for one car on its own"
+msgstr "Carruagens da sua composição habitual (uma unidade ou automotora completa); 0 para uma carruagem isolada"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "How many of the train's cars are this model, at its ends: 2 for a cab each end, 1 for a locomotive; 0 if not given"
+msgstr "Quantas carruagens do comboio são deste modelo, nas pontas: 2 para uma cabina em cada ponta, 1 para uma locomotiva; 0 se não for indicado"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Asset id, in this package, of the cars between the end cars when they differ. Empty for all alike"
+msgstr "Id do recurso, neste pacote, das carruagens entre as das pontas quando são diferentes. Vazio se forem todas iguais"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Performance"
+msgstr "Desempenho"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Acceleration from standstill at full load, m/s²"
+msgstr "Aceleração a partir da paragem com carga completa, m/s²"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Service braking, comfortable for passengers, m/s²"
+msgstr "Travagem de serviço, confortável para os passageiros, m/s²"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Emergency braking, m/s²"
+msgstr "Travagem de emergência, m/s²"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Traction power, kW (0 when hauled)"
+msgstr "Potência de tração, kW (0 quando rebocado)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Mass empty, ready to run, tonnes"
+msgstr "Massa em vazio, pronto a circular, toneladas"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Most mass allowed fully loaded, tonnes"
+msgstr "Massa máxima admitida com carga completa, toneladas"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Axles on the ground (0 for ships and aircraft)"
+msgstr "Eixos no chão (0 para navios e aeronaves)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Tightest turn radius, metres"
+msgstr "Raio de curva mínimo, metros"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Steepest gradient it can start on at full load, percent"
+msgstr "Inclinação máxima em que consegue arrancar com carga completa, percentagem"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Energy"
+msgstr "Energia"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Main energy source"
+msgstr "Fonte de energia principal"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Main source drawn per km in normal service, in its unit (litres, kg or kWh)"
+msgstr "Consumo da fonte principal por km em serviço normal, na sua unidade (litros, kg ou kWh)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "{0} per km"
+msgstr "{0} por km"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Range on a full tank or battery, km; 0 when it is not stored (wires, rails, muscle, wind)"
+msgstr "Autonomia com o depósito ou a bateria cheios, km; 0 quando a energia não é armazenada (catenária, carris, força muscular, vento)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Second energy source of a hybrid or dual-mode vehicle; none for one source"
+msgstr "Segunda fonte de energia de um veículo híbrido ou bimodo; nenhuma para uma só fonte"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Second source drawn per km, in its unit"
+msgstr "Consumo da segunda fonte por km, na sua unidade"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Range on the second source, km"
+msgstr "Autonomia com a segunda fonte, km"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "How the two work together: series (the second only makes electricity), parallel (both drive), dual mode (one or the other)"
+msgstr "Como as duas funcionam em conjunto: série (a segunda só produz eletricidade), paralelo (ambas tracionam), bimodo (uma ou a outra)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Emissions"
+msgstr "Emissões"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Tailpipe CO2, grams per km"
+msgstr "CO2 de escape, gramas por km"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Tailpipe NOx, grams per km"
+msgstr "NOx de escape, gramas por km"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Exhaust particulates, milligrams per km"
+msgstr "Partículas de escape, miligramas por km"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Sound level beside it in normal running, dB(A) at 7.5 m"
+msgstr "Nível sonoro ao lado em circulação normal, dB(A) a 7,5 m"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Costs"
+msgstr "Custos"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Price new, euros at 2025 prices"
+msgstr "Preço novo, euros a preços de 2025"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Service life in years (whichever of years and km comes first)"
+msgstr "Vida útil em anos (o que chegar primeiro, anos ou km)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Service life in km"
+msgstr "Vida útil em km"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "How it loses value: straight line, or declining balance (steep at first)"
+msgstr "Como perde valor: linear, ou por saldos decrescentes (acentuada no início)"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Share of the remaining value lost each year, percent"
+msgstr "Parte do valor remanescente perdida por ano, percentagem"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Value left at the end of its life, percent of the price"
+msgstr "Valor que resta no fim da vida útil, percentagem do preço"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Maintenance per km when new, euros"
+msgstr "Manutenção por km quando novo, euros"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Maintenance per year when new, euros"
+msgstr "Manutenção por ano quando novo, euros"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Maintenance growth per year of age, percent of the new cost"
+msgstr "Aumento da manutenção por ano de idade, percentagem do custo em novo"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Reliability: mean km between failures, when new and well kept"
+msgstr "Fiabilidade: média de km entre avarias, quando novo e bem conservado"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Wear: condition lost per year of age, percent"
+msgstr "Desgaste: estado perdido por ano de idade, percentagem"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Wear: condition lost per 100 000 km, percent"
+msgstr "Desgaste: estado perdido por cada 100 000 km, percentagem"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Take the typical figures for its role, mode, load and length again"
+msgstr "Repor os valores típicos para a sua função, modo, carga e comprimento"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "Typical figures for a {0}."
+msgstr "Valores típicos para: {0}."
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Own figures."
+msgstr "Valores próprios."
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
 msgid "Animation"
 msgstr "Animação"
 
@@ -320,13 +658,30 @@ msgid "Effects: {0}. Drivers: {1}."
 msgstr "Efeitos: {0}. Acionadores: {1}."
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
-msgid "Model"
-msgstr "Modelo"
+msgid "Package id, such as someone.props"
+msgstr "Id do pacote, como someone.props"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "Version range, such as ^2.1, >=1.0, <2.0 or * for any"
+msgstr "Intervalo de versões, como ^2.1, >=1.0, <2.0 ou * para qualquer uma"
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Remove"
+msgstr "Remover"
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
 #, csharp-format
-msgid "{0} triangles, {1} materials, {2} images"
-msgstr "{0} triângulos, {1} materiais, {2} imagens"
+msgid "'{0}' is not a package id: lower-case, dotted, such as someone.props."
+msgstr "'{0}' não é um id de pacote: minúsculas, com pontos, como someone.props."
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+msgid "A package cannot list itself."
+msgstr "Um pacote não se pode listar a si próprio."
+
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
+#, csharp-format
+msgid "'{0}' is not a version range, such as ^2.1, >=1.0 or *."
+msgstr "'{0}' não é um intervalo de versões, como ^2.1, >=1.0 ou *."
 
 #: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs
 msgid "The thumbnail is rendered from the preview when you pack."
@@ -358,7 +713,7 @@ msgstr "Nome do pacote"
 msgid "Made in {0}"
 msgstr "Feito em {0}"
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/AssetEditor/FileBrowser.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/AssetEditor/FileBrowser.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
 msgid "Cancel"
 msgstr "Cancelar"
 
@@ -1733,24 +2088,6 @@ msgstr "Não há água suficiente para fornecer: construa mais bombagem, furos o
 msgid "There is water enough but the mains cannot carry it: lay larger pipes or another main."
 msgstr "Há água suficiente, mas as condutas não conseguem transportá-la: instale condutas maiores ou outra conduta principal."
 
-#. name of the asset core.europe-vehicles/regional-turboprop.
-#: Assets/OpenSkylines/Core/Air/Airports.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/regional-turboprop/asset.toml
-msgid "Regional turboprop"
-msgstr "Turbo-hélice regional"
-
-#. name of the asset core.europe-vehicles/narrow-body-airliner.
-#: Assets/OpenSkylines/Core/Air/Airports.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/narrow-body-airliner/asset.toml
-msgid "Narrow-body airliner"
-msgstr "Avião de corredor único"
-
-#: Assets/OpenSkylines/Core/Air/Airports.cs
-msgid "Regional airport"
-msgstr "Aeroporto regional"
-
-#: Assets/OpenSkylines/Core/Air/Airports.cs
-msgid "International airport"
-msgstr "Aeroporto internacional"
-
 #: Assets/OpenSkylines/Core/Air/Airports.cs Assets/OpenSkylines/Simulation/Transport/AirportSystem.cs
 msgid "Unknown airport type."
 msgstr "Tipo de aeroporto desconhecido."
@@ -3074,7 +3411,7 @@ msgstr "O fundo da cava está acima do nível freático: não reteria um lago."
 msgid "Paste the address of a git repository."
 msgstr "Cole o endereço de um repositório git."
 
-#: Assets/OpenSkylines/Core/Modding/GitSources.cs
+#: Assets/OpenSkylines/Core/Modding/GitSources.cs Assets/OpenSkylines/Core/Modding/ModRepository.cs
 msgid "This address has characters a repository address cannot have."
 msgstr "Este endereço tem caracteres que um endereço de repositório não pode ter."
 
@@ -3159,7 +3496,7 @@ msgstr "Este repositório já está instalado, na pasta {0}."
 msgid "The repository could not be downloaded: {0}"
 msgstr "Não foi possível transferir o repositório: {0}"
 
-#: Assets/OpenSkylines/Core/Modding/GitSources.cs
+#: Assets/OpenSkylines/Core/Modding/GitSources.cs Assets/OpenSkylines/Core/Modding/ModRepository.cs
 #, csharp-format
 msgid "The package could not be written to the content folder: {0}"
 msgstr "Não foi possível escrever o pacote na pasta de conteúdos: {0}"
@@ -3230,7 +3567,7 @@ msgstr "Regras"
 msgid "Scenarios"
 msgstr "Cenários"
 
-#: Assets/OpenSkylines/Core/Modding/ModCategory.cs
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs Assets/OpenSkylines/UI/Hud/PluginPanelsHud.cs Assets/OpenSkylines/UI/Hud/PluginToolsHud.cs
 msgid "Plugins"
 msgstr "Plugins"
 
@@ -3420,6 +3757,110 @@ msgstr "Um pacote não pode entrar em conflito consigo próprio."
 msgid "Ids starting with \"core.\" belong to the game's own packages; use your own name, such as \"yourname.my-buildings\"."
 msgstr "Os ids que começam por \"core.\" pertencem aos pacotes do próprio jogo; use o seu nome, como \"oseunome.os-meus-edificios\"."
 
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+msgid "Paste the address of a repository index (index.json)."
+msgstr "Cole o endereço de um índice de repositório (index.json)."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+msgid "Only https:// repository addresses can be used."
+msgstr "Só se podem usar endereços de repositório https://."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+msgid "Leave user names and passwords out of the address."
+msgstr "Deixe os nomes de utilizador e as palavras-passe fora do endereço."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+msgid "The server sent the download to an address that is not https."
+msgstr "O servidor enviou a transferência para um endereço que não é https."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "The server answered {0} {1}."
+msgstr "O servidor respondeu {0} {1}."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "The file is larger than {0} MB."
+msgstr "O ficheiro tem mais de {0} MB."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} could not be reached: {1}"
+msgstr "Não foi possível contactar {0}: {1}"
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "No repository lists {0}."
+msgstr "Nenhum repositório lista {0}."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} cannot be installed: {1}"
+msgstr "Não é possível instalar {0}: {1}"
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} {1} is already installed."
+msgstr "{0} {1} já está instalado."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} is already in the content folder but could not be read; remove it first."
+msgstr "{0} já está na pasta de conteúdos mas não foi possível lê-lo; remova-o primeiro."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} could not be downloaded: {1}"
+msgstr "Não foi possível transferir {0}: {1}"
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} is not the file the repository lists (its size differs); it was not installed."
+msgstr "{0} não é o ficheiro que o repositório lista (o tamanho difere); não foi instalado."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} is not the file the repository lists (its checksum differs); it was not installed."
+msgstr "{0} não é o ficheiro que o repositório lista (a soma de verificação difere); não foi instalado."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "The repository lists {0}, but the file holds {1}; it was not installed."
+msgstr "O repositório lista {0}, mas o ficheiro contém {1}; não foi instalado."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} is not a valid package: {1}"
+msgstr "{0} não é um pacote válido: {1}"
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} has a signature that does not match its files ({1}); it was not installed."
+msgstr "{0} tem uma assinatura que não corresponde aos seus ficheiros ({1}); não foi instalado."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} should be signed with the key {1} but is not signed; it was not installed."
+msgstr "{0} devia estar assinado com a chave {1} mas não está assinado; não foi instalado."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "{0} should be signed with the key {1} but is signed with {2}; it was not installed."
+msgstr "{0} devia estar assinado com a chave {1} mas está assinado com {2}; não foi instalado."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+msgid "This package was not installed from a repository."
+msgstr "Este pacote não foi instalado a partir de um repositório."
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+#, csharp-format
+msgid "The file could not be deleted: {0}"
+msgstr "Não foi possível eliminar o ficheiro: {0}"
+
+#: Assets/OpenSkylines/Core/Modding/ModRepository.cs
+msgid "This repository is already listed."
+msgstr "Este repositório já está na lista."
+
 #: Assets/OpenSkylines/Core/Modding/ModThumbnail.cs
 msgid "The thumbnail is not a PNG or JPEG picture."
 msgstr "A miniatura não é uma imagem PNG ou JPEG."
@@ -3443,6 +3884,51 @@ msgstr "A miniatura tem {0}×{1} píxeis; o mínimo é {2}×{3}."
 #, csharp-format
 msgid "The thumbnail must be 16:9 wide, such as {0}×{1} pixels."
 msgstr "A miniatura tem de ter formato 16:9, como {0}×{1} píxeis."
+
+#: Assets/OpenSkylines/Core/Modding/TrustedCode.cs
+#, csharp-format
+msgid "{0} says it has C# code but lists no assemblies, so none loads."
+msgstr "{0} diz ter código C# mas não lista nenhum assembly, por isso nenhum é carregado."
+
+#: Assets/OpenSkylines/Core/Modding/TrustedCode.cs
+#, csharp-format
+msgid "{0} lists the assembly {1}, which is not in the package."
+msgstr "{0} lista o assembly {1}, que não está no pacote."
+
+#: Assets/OpenSkylines/Core/Modding/TrustedCode.cs
+#, csharp-format
+msgid "{0}: {1} is not a .NET assembly."
+msgstr "{0}: {1} não é um assembly .NET."
+
+#: Assets/OpenSkylines/Core/Modding/TrustedCode.cs
+#, csharp-format
+msgid "{0}'s signature does not match its files: it may have been changed after it was signed. Its C# code will not load."
+msgstr "A assinatura de {0} não corresponde aos seus ficheiros: pode ter sido alterado depois de assinado. O seu código C# não será carregado."
+
+#: Assets/OpenSkylines/Core/Modding/TrustedCode.cs
+#, csharp-format
+msgid "{0} is not signed. The game runs C# code only from packages signed by a key you trust."
+msgstr "{0} não está assinado. O jogo só corre código C# de pacotes assinados por uma chave em que confia."
+
+#: Assets/OpenSkylines/Core/Modding/TrustedCode.cs
+#, csharp-format
+msgid "{0} is signed by a key you have not trusted ({1}). Trust its signer first, then allow its C# code."
+msgstr "{0} está assinado por uma chave em que não confiou ({1}). Confie primeiro no seu signatário e depois permita o seu código C#."
+
+#: Assets/OpenSkylines/Core/Modding/TrustedCode.cs
+#, csharp-format
+msgid "{0} runs C# code that is not sandboxed. It does not load until you allow it."
+msgstr "{0} corre código C# não isolado. Só é carregado depois de o permitir."
+
+#: Assets/OpenSkylines/Core/Modding/TrustedCode.cs
+#, csharp-format
+msgid "{0} is signed by another key ({1}) than the one you allowed ({2}). Allow it again only if you trust the new signer."
+msgstr "{0} está assinado por outra chave ({1}) que não a que permitiu ({2}). Permita-o de novo só se confiar no novo signatário."
+
+#: Assets/OpenSkylines/Core/Modding/TrustedCode.cs
+#, csharp-format
+msgid "{0}'s C# code changed since you allowed version {1}. Allow it again to load it."
+msgstr "O código C# de {0} mudou desde que permitiu a versão {1}. Permita-o de novo para o carregar."
 
 #: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
 msgid "Cycle track with a row of trees"
@@ -5956,14 +6442,6 @@ msgstr "Moradores no fim"
 msgid "Unemployment at the end"
 msgstr "Desemprego no fim"
 
-#: Assets/OpenSkylines/Core/Transit/AirTours.cs Assets/OpenSkylines/UI/Hud/AirTourHud.cs
-msgid "Hot-air balloon field"
-msgstr "Campo de balões de ar quente"
-
-#: Assets/OpenSkylines/Core/Transit/AirTours.cs Assets/OpenSkylines/UI/Hud/AirTourHud.cs
-msgid "Airship mast and hangar"
-msgstr "Mastro e hangar de dirigíveis"
-
 #: Assets/OpenSkylines/Core/Transit/AirTours.cs
 msgid "flying"
 msgstr "a voar"
@@ -6012,14 +6490,6 @@ msgstr "Esse preço do passe mensal está fora dos limites."
 msgid "That price per extra zone is out of range."
 msgstr "Esse preço por zona adicional está fora dos limites."
 
-#: Assets/OpenSkylines/Core/Transit/Ferries.cs
-msgid "Passenger ferry, catamaran"
-msgstr "Ferry de passageiros, catamarã"
-
-#: Assets/OpenSkylines/Core/Transit/Ferries.cs
-msgid "Car ferry, ro-pax"
-msgstr "Ferry de automóveis, ro-pax"
-
 #: Assets/OpenSkylines/Core/Transit/Ferries.cs Assets/OpenSkylines/Presentation/Transport/FerryTool.cs Assets/OpenSkylines/Simulation/Transport/FerryEditor.cs
 msgid "Unknown ferry type."
 msgstr "Tipo de ferry desconhecido."
@@ -6055,14 +6525,6 @@ msgstr "Um cais tem de ficar à beira da água, não no meio da água."
 #: Assets/OpenSkylines/Core/Transit/Ferries.cs
 msgid "The water by this pier is too shallow for this ferry."
 msgstr "A água junto a este cais é demasiado pouco funda para este ferry."
-
-#: Assets/OpenSkylines/Core/Transit/Funiculars.cs
-msgid "Street funicular"
-msgstr "Ascensor de rua"
-
-#: Assets/OpenSkylines/Core/Transit/Funiculars.cs
-msgid "Hill funicular"
-msgstr "Funicular de encosta"
 
 #: Assets/OpenSkylines/Core/Transit/Funiculars.cs Assets/OpenSkylines/Simulation/Transport/FunicularLines.cs
 msgid "Unknown funicular type."
@@ -6164,14 +6626,6 @@ msgstr "Linha de monocarril"
 msgid "Cable car line"
 msgstr "Linha de teleférico"
 
-#: Assets/OpenSkylines/Core/Transit/Monorails.cs
-msgid "Straddle-beam monorail"
-msgstr "Monocarril de viga montada"
-
-#: Assets/OpenSkylines/Core/Transit/Monorails.cs
-msgid "Suspended monorail"
-msgstr "Monocarril suspenso"
-
 #: Assets/OpenSkylines/Core/Transit/Monorails.cs Assets/OpenSkylines/Simulation/Transport/MonorailEditor.cs
 msgid "Unknown monorail type."
 msgstr "Tipo de monocarril desconhecido."
@@ -6220,14 +6674,6 @@ msgstr "A viga ficaria demasiado alta aqui: o terreno desce demasiado ou demasia
 msgid "Container freight train"
 msgstr "Comboio de mercadorias de contentores"
 
-#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
-msgid "Gondola lift, 10-seat cabins"
-msgstr "Telecabine, cabinas de 10 lugares"
-
-#: Assets/OpenSkylines/Core/Transit/Ropeways.cs
-msgid "Tricable gondola, 30-seat cabins"
-msgstr "Telecabine tricabo, cabinas de 30 lugares"
-
 #: Assets/OpenSkylines/Core/Transit/Ropeways.cs Assets/OpenSkylines/Simulation/Transport/RopewayEditor.cs
 msgid "Unknown cable car type."
 msgstr "Tipo de teleférico desconhecido."
@@ -6247,14 +6693,6 @@ msgstr "A linha volta para trás numa estação."
 #: Assets/OpenSkylines/Core/Transit/Ropeways.cs
 msgid "The ground is too steep or rough for the rope here."
 msgstr "O terreno é demasiado íngreme ou acidentado para o cabo aqui."
-
-#: Assets/OpenSkylines/Core/Transit/StreetLifts.cs
-msgid "Street lift tower, two cabins"
-msgstr "Elevador urbano em torre, duas cabinas"
-
-#: Assets/OpenSkylines/Core/Transit/StreetLifts.cs
-msgid "Panoramic street lift, one cabin"
-msgstr "Elevador urbano panorâmico, uma cabina"
 
 #: Assets/OpenSkylines/Core/Transit/StreetLifts.cs
 msgid "Unknown lift type."
@@ -6416,79 +6854,6 @@ msgstr "Posto de acostagem {0}: {1} de profundidade na baixa-mar, navios até {2
 #, csharp-format
 msgid "Berth {0}: {1} deep at low tide, too shallow."
 msgstr "Posto de acostagem {0}: {1} de profundidade na baixa-mar, pouco fundo demais."
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
-msgid "Surface car park, 24 spaces"
-msgstr "Parque de estacionamento à superfície, 24 lugares"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
-msgid "Multi-storey car park, 280 spaces"
-msgstr "Parque de estacionamento de vários pisos, 280 lugares"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
-msgid "Underground car park, 76 spaces a level"
-msgstr "Parque de estacionamento subterrâneo, 76 lugares por piso"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
-msgid "Bus depot, 40 buses"
-msgstr "Depósito de autocarros, 40 autocarros"
-
-#. name of the asset core.europe-starter/bus-stop-pole.
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-stop-pole/asset.toml
-msgid "Bus stop"
-msgstr "Paragem de autocarro"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "Bus stop with a shelter"
-msgstr "Paragem de autocarro com abrigo"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "Bus stop with a shelter in a lay-by"
-msgstr "Paragem de autocarro com abrigo numa baia"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "Bus interchange, 3 bays"
-msgstr "Interface de autocarros, 3 cais"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "Bus terminus with a fast charger"
-msgstr "Terminal de autocarros com carregador rápido"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
-msgid "Tram depot, 12 trams"
-msgstr "Depósito de elétricos, 12 elétricos"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "Rail station, 160 m platform"
-msgstr "Estação ferroviária, plataforma de 160 m"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "Main rail station, 240 m platform"
-msgstr "Estação ferroviária principal, plataforma de 240 m"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "High-speed station, 400 m platform"
-msgstr "Estação de alta velocidade, plataforma de 400 m"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
-msgid "Underground station, 120 m platforms"
-msgstr "Estação subterrânea, plataformas de 120 m"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
-msgid "Coach terminal, 3 bays, 12 coaches"
-msgstr "Terminal rodoviário, 3 cais, 12 autocarros de turismo"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
-msgid "Train depot, 6 trains"
-msgstr "Depósito de comboios, 6 comboios"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
-msgid "Freight sidings, 4 roads of 120 m"
-msgstr "Feixe de linhas de mercadorias, 4 vias de 120 m"
-
-#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
-msgid "Goods shed, 3 lorry doors"
-msgstr "Armazém de mercadorias, 3 portas para camiões"
 
 #: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
 msgid "Cannot dig from the surface under open water."
@@ -8444,7 +8809,7 @@ msgstr "O presidente da câmara constrói: {0}"
 msgid "The mayor takes homes into social housing"
 msgstr "O presidente da câmara integra casas na habitação social"
 
-#: Assets/OpenSkylines/Scripting/Plugin.cs
+#: Assets/OpenSkylines/Scripting/Plugin.cs Assets/OpenSkylines/Scripting/PluginEventHooks.cs
 #, csharp-format
 msgid "Plugin {0} failed"
 msgstr "O plugin {0} falhou"
@@ -11182,7 +11547,7 @@ msgstr "aviso"
 msgid "Unknown command '{0}'. Type help for the list."
 msgstr "Comando desconhecido '{0}'. Escreva help para ver a lista."
 
-#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Hud/PluginToolsHud.cs
 #, csharp-format
 msgid "{0} failed: {1}"
 msgstr "{0} falhou: {1}"
@@ -15484,6 +15849,16 @@ msgstr "Última hora: trânsito {0} %, indústria {1} %, energia {2} %, aquecime
 msgid "Buses"
 msgstr "Autocarros"
 
+#. name of the transport type air.balloon-field (air-tours).
+#: Assets/OpenSkylines/UI/Hud/AirTourHud.cs Assets/StreamingAssets/Packages/core.transport/transport/air-tours.toml
+msgid "Hot-air balloon field"
+msgstr "Campo de balões de ar quente"
+
+#. name of the transport type air.airship-mast (air-tours).
+#: Assets/OpenSkylines/UI/Hud/AirTourHud.cs Assets/StreamingAssets/Packages/core.transport/transport/air-tours.toml
+msgid "Airship mast and hangar"
+msgstr "Mastro e hangar de dirigíveis"
+
 #: Assets/OpenSkylines/UI/Hud/AirTourHud.cs
 msgid "Take down a launch site"
 msgstr "Desmontar um local de descolagem"
@@ -15570,10 +15945,6 @@ msgstr "Ainda não há crimes registados: o mapa preenche-se mês a mês."
 msgid "Crimes recorded last month: {0}. Mean index at home: {1}. Police stations bring it down."
 msgstr "Crimes registados no mês passado: {0}. Índice médio em casa: {1}. As esquadras de polícia fazem-no descer."
 
-#: Assets/OpenSkylines/UI/Hud/DamHud.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
-msgid "Water"
-msgstr "Água"
-
 #: Assets/OpenSkylines/UI/Hud/DamHud.cs
 msgid "Dam and reservoir"
 msgstr "Barragem e albufeira"
@@ -15599,7 +15970,7 @@ msgstr "Escolha uma catástrofe no painel e depois clique no mapa."
 msgid "Disasters"
 msgstr "Catástrofes"
 
-#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/MapLegend.cs
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/MapLegend.cs Assets/OpenSkylines/UI/Hud/PluginPanelsHud.cs
 msgid "Hide"
 msgstr "Esconder"
 
@@ -15863,10 +16234,6 @@ msgstr "Queimado"
 #: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
 msgid "Growing back"
 msgstr "A regenerar"
-
-#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "None"
-msgstr "Nenhum"
 
 #: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
 msgid "Wildfires"
@@ -16164,10 +16531,6 @@ msgstr "Onde a câmara olha, uma vista protegida deixa {0} acima do terreno."
 #, csharp-format
 msgid "Where the camera looks the airport's surfaces leave {0} above the ground."
 msgstr "Onde a câmara olha, as superfícies do aeroporto deixam {0} acima do terreno."
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Road"
-msgstr "Estrada"
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Curved road"
@@ -17816,6 +18179,28 @@ msgstr "Deus"
 msgid "Acting {0}"
 msgstr "Interino: {0}"
 
+#: Assets/OpenSkylines/UI/Hud/PluginPanelsHud.cs
+#, csharp-format
+msgid "This plugin's panel failed: {0}"
+msgstr "O painel deste plugin falhou: {0}"
+
+#: Assets/OpenSkylines/UI/Hud/PluginToolsHud.cs
+msgid "Drag across the map. Right click to stop."
+msgstr "Arraste pelo mapa. Clique com o botão direito para parar."
+
+#: Assets/OpenSkylines/UI/Hud/PluginToolsHud.cs
+msgid "Drag out an area on the map. Right click to stop."
+msgstr "Arraste para delimitar uma área no mapa. Clique com o botão direito para parar."
+
+#: Assets/OpenSkylines/UI/Hud/PluginToolsHud.cs
+msgid "Click the map. Right click to stop."
+msgstr "Clique no mapa. Clique com o botão direito para parar."
+
+#: Assets/OpenSkylines/UI/Hud/PluginToolsHud.cs
+#, csharp-format
+msgid "Plugin tool {0} failed"
+msgstr "A ferramenta de plugin {0} falhou"
+
 #: Assets/OpenSkylines/UI/Hud/PropsHud.cs
 msgid "Props and trees"
 msgstr "Adereços e árvores"
@@ -18717,6 +19102,32 @@ msgstr "Parque de estacionamento de vários pisos"
 msgid "Bus depot"
 msgstr "Depósito de autocarros"
 
+#. name of the asset core.europe-starter/bus-stop-pole.
+#. name of the transport type bus.stop (facilities).
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-starter/assets/bus-stop-pole/asset.toml Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Bus stop"
+msgstr "Paragem de autocarro"
+
+#. name of the transport type bus.shelter (facilities).
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Bus stop with a shelter"
+msgstr "Paragem de autocarro com abrigo"
+
+#. name of the transport type bus.layby (facilities).
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Bus stop with a shelter in a lay-by"
+msgstr "Paragem de autocarro com abrigo numa baia"
+
+#. name of the transport type bus.interchange (facilities).
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Bus interchange, 3 bays"
+msgstr "Interface de autocarros, 3 cais"
+
+#. name of the transport type bus.charger (facilities).
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Bus terminus with a fast charger"
+msgstr "Terminal de autocarros com carregador rápido"
+
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "Coach terminal"
 msgstr "Terminal rodoviário"
@@ -18730,6 +19141,26 @@ msgstr "Depósito de elétricos"
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-railways/assets/train-depot/asset.toml
 msgid "Train depot"
 msgstr "Depósito de comboios"
+
+#. name of the transport type rail.station (facilities).
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Rail station, 160 m platform"
+msgstr "Estação ferroviária, plataforma de 160 m"
+
+#. name of the transport type rail.station.main (facilities).
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Main rail station, 240 m platform"
+msgstr "Estação ferroviária principal, plataforma de 240 m"
+
+#. name of the transport type rail.station.highspeed (facilities).
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "High-speed station, 400 m platform"
+msgstr "Estação de alta velocidade, plataforma de 400 m"
+
+#. name of the transport type rail.station.underground (facilities).
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Underground station, 120 m platforms"
+msgstr "Estação subterrânea, plataformas de 120 m"
 
 #. name of the asset core.europe-railways/freight-sidings.
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-railways/assets/freight-sidings/asset.toml
@@ -21639,7 +22070,7 @@ msgstr "O token é guardado em {0} e usado apenas para o seu repositório."
 msgid "This system has no credential store the game can use: a token is kept only until the game closes."
 msgstr "Este sistema não tem nenhum armazenamento de credenciais que o jogo possa usar: o token só é guardado até o jogo fechar."
 
-#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
+#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 msgid "Install"
 msgstr "Instalar"
 
@@ -21648,7 +22079,7 @@ msgstr "Instalar"
 msgid "Installing from git needs git on this computer: {0}"
 msgstr "Instalar a partir do git requer o git neste computador: {0}"
 
-#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
+#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 #, csharp-format
 msgid "Downloading {0}..."
 msgstr "A transferir {0}..."
@@ -21695,7 +22126,7 @@ msgstr "Fixar"
 msgid "Update now"
 msgstr "Atualizar agora"
 
-#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
+#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 #, csharp-format
 msgid "Updating {0}..."
 msgstr "A atualizar {0}..."
@@ -21705,15 +22136,11 @@ msgstr "A atualizar {0}..."
 msgid "{0} is up to date."
 msgstr "{0} está atualizado."
 
-#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
-msgid "Remove"
-msgstr "Remover"
-
-#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
+#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 msgid "Click again to delete it"
 msgstr "Clique de novo para o apagar"
 
-#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
+#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 #, csharp-format
 msgid "Removed {0}."
 msgstr "{0} removido."
@@ -21792,6 +22219,24 @@ msgid "Refresh"
 msgstr "Atualizar"
 
 #: Assets/OpenSkylines/UI/Menu/ModsPage.cs
+msgid "Trust this signer"
+msgstr "Confiar neste signatário"
+
+#: Assets/OpenSkylines/UI/Menu/ModsPage.cs
+#, csharp-format
+msgid "Trust every package signed with key {0} ({1}). Check the key with its author first."
+msgstr "Confiar em todos os pacotes assinados com a chave {0} ({1}). Confirme primeiro a chave com o seu autor."
+
+#: Assets/OpenSkylines/UI/Menu/ModsPage.cs
+msgid "Stop trusting"
+msgstr "Deixar de confiar"
+
+#: Assets/OpenSkylines/UI/Menu/ModsPage.cs
+#, csharp-format
+msgid "Stop trusting key {0}; its packages show as signed by an unknown key."
+msgstr "Deixar de confiar na chave {0}; os seus pacotes passam a aparecer como assinados por uma chave desconhecida."
+
+#: Assets/OpenSkylines/UI/Menu/ModsPage.cs
 #, csharp-format
 msgid "{0} packages will load, in this order: {1}."
 msgstr "Vão ser carregados {0} pacotes, por esta ordem: {1}."
@@ -21836,7 +22281,7 @@ msgstr "A procurar…"
 msgid "Nothing found."
 msgstr "Nada encontrado."
 
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 msgid "Search"
 msgstr "Procurar"
 
@@ -21980,14 +22425,6 @@ msgstr "CATÁSTROFES"
 msgid "How often"
 msgstr "Frequência"
 
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "Off"
-msgstr "Desligado"
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "On"
-msgstr "Ligado"
-
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "1 is a realistic rate for the place; disasters that cannot happen there (a tsunami far from the sea) never do. God mode disasters can set any off by hand."
 msgstr "1 é um ritmo realista para o local; as catástrofes que não podem acontecer ali (um tsunami longe do mar) nunca acontecem. As catástrofes do modo deus podem ser desencadeadas à mão."
@@ -22108,10 +22545,6 @@ msgid "game"
 msgstr "jogo"
 
 #: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
-msgid "C#, not sandboxed"
-msgstr "C#, sem sandbox"
-
-#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
 #, csharp-format
 msgid "Version {0}:"
 msgstr "Versão {0}:"
@@ -22120,6 +22553,57 @@ msgstr "Versão {0}:"
 #, csharp-format
 msgid "Made for this game version ({0}), with everything it needs installed."
 msgstr "Feito para esta versão do jogo ({0}), com tudo o que precisa instalado."
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+#, csharp-format
+msgid "Signed: {0}"
+msgstr "Assinado: {0}"
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+#, csharp-format
+msgid "Signed by a key you trust, and unchanged since. Signer: {0}. Key {1}."
+msgstr "Assinado por uma chave em que confia, e sem alterações desde então. Signatário: {0}. Chave {1}."
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+msgid "Signed, unknown key"
+msgstr "Assinado, chave desconhecida"
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+#, csharp-format
+msgid "Unchanged since it was signed, but by a key you have not trusted. The signer calls itself {0}; anyone can use that name. Key {1}."
+msgstr "Sem alterações desde que foi assinado, mas por uma chave em que não confiou. O signatário diz chamar-se {0}; qualquer pessoa pode usar esse nome. Chave {1}."
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+msgid "Signature broken"
+msgstr "Assinatura inválida"
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+msgid "Its files do not match its signature, so it may have been tampered with. It will not load."
+msgstr "Os seus ficheiros não correspondem à assinatura, por isso pode ter sido adulterado. Não será carregado."
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+msgid "Unsigned"
+msgstr "Não assinado"
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+msgid "Nobody vouches for this package: it has no signature. Its files may have been changed by anyone who passed it on."
+msgstr "Ninguém responde por este pacote: não tem assinatura. Os seus ficheiros podem ter sido alterados por qualquer pessoa que o tenha passado."
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+msgid "C#, not sandboxed"
+msgstr "C#, sem sandbox"
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+msgid "C#, not sandboxed, not from a trusted signer"
+msgstr "C#, não isolado, não é de um signatário de confiança"
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+msgid "C# code runs with full access to your computer. It is signed by a key you trust."
+msgstr "O código C# corre com acesso total ao seu computador. Está assinado por uma chave em que confia."
+
+#: Assets/OpenSkylines/UI/Menu/PackageListItem.cs
+msgid "C# code runs with full access to your computer. The game runs C# only from packages signed by a key you trust."
+msgstr "O código C# corre com acesso total ao seu computador. O jogo só corre C# de pacotes assinados por uma chave em que confia."
 
 #: Assets/OpenSkylines/UI/Menu/PlacePicker.cs
 msgid "Drag to move the map, wheel to zoom. Hold Shift and drag, or use the draw button, to draw the area."
@@ -22149,6 +22633,146 @@ msgstr "{0} × {1}, {2}"
 #: Assets/OpenSkylines/UI/Menu/PlaceSearch.cs
 msgid "Wait a second between searches."
 msgstr "Espere um segundo entre pesquisas."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "{0} updates are available from the repositories."
+msgstr "Há {0} atualizações disponíveis nos repositórios."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Repositories"
+msgstr "Repositórios"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Repositories list packages you can install with a click. Each download is checked against the repository's checksum and the package's signature before it goes into the content folder. Nothing installed is switched on until you do it."
+msgstr "Os repositórios listam pacotes que pode instalar com um clique. Cada transferência é verificada com a soma de verificação do repositório e a assinatura do pacote antes de ir para a pasta de conteúdos. Nada do que é instalado fica ativo até o ativar."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Add a repository (address of its index.json)"
+msgstr "Acrescentar um repositório (endereço do seu index.json)"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "{0} ({1} packages, offline copy)"
+msgstr "{0} ({1} pacotes, cópia offline)"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "{0} ({1} packages)"
+msgstr "{0} ({1} pacotes)"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "No repositories: add one below."
+msgstr "Sem repositórios: acrescente um abaixo."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Press \"Check repositories\" to see what they offer."
+msgstr "Prima \"Verificar repositórios\" para ver o que oferecem."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Signed: key {0}"
+msgstr "Assinado: chave {0}"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "The repository says this package is signed with the key {0}; a download signed otherwise, or not at all, is refused."
+msgstr "O repositório diz que este pacote está assinado com a chave {0}; uma transferência assinada de outra forma, ou sem assinatura, é recusada."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "From {0} · {1} MB"
+msgstr "De {0} · {1} MB"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Web page"
+msgstr "Página web"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "The new version adds C# code, which is not sandboxed."
+msgstr "A nova versão acrescenta código C#, que não corre isolado."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Installed: {0}"
+msgstr "Instalado: {0}"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Update"
+msgstr "Atualizar"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Showing {0} of {1}; search to narrow the list."
+msgstr "A mostrar {0} de {1}; pesquise para reduzir a lista."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "No packages match."
+msgstr "Nenhum pacote corresponde."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Update all ({0})"
+msgstr "Atualizar todos ({0})"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Add"
+msgstr "Acrescentar"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Check repositories"
+msgstr "Verificar repositórios"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Updated {0} packages."
+msgstr "{0} pacotes atualizados."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Check the repositories for updates when the game starts"
+msgstr "Verificar se há atualizações nos repositórios quando o jogo arranca"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "repository"
+msgstr "repositório"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Installed from {0}"
+msgstr "Instalado a partir de {0}"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Update to {0}"
+msgstr "Atualizar para {0}"
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Checking the repositories..."
+msgstr "A verificar os repositórios..."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+msgid "Some repositories could not be read; see the list below."
+msgstr "Não foi possível ler alguns repositórios; veja a lista abaixo."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Downloading {0} ({1} packages, {2} MB)..."
+msgstr "A transferir {0} ({1} pacotes, {2} MB)..."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Installed {0}. Switch it on in the list to use it."
+msgstr "{0} instalado. Ative-o na lista para o usar."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Updated {0}."
+msgstr "{0} atualizado."
+
+#: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#, csharp-format
+msgid "Something went wrong with a repository: {0}"
+msgstr "Algo correu mal com um repositório: {0}"
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "General"
@@ -22441,6 +23065,61 @@ msgstr "Por agora, a música do jogo."
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Music source"
 msgstr "Origem da música"
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+msgid "C# allowed"
+msgstr "C# permitido"
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+msgid "C# needs your permission"
+msgstr "C# precisa da sua permissão"
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+msgid "C# blocked"
+msgstr "C# bloqueado"
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+msgid "No C# code"
+msgstr "Sem código C#"
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+msgid "You allowed this code. It loads when a game starts."
+msgstr "Permitiu este código. É carregado quando um jogo começa."
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+#, csharp-format
+msgid "C# code {0}: {1}"
+msgstr "Código C# {0}: {1}"
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+msgid "This build of the game cannot load C# plugins."
+msgstr "Esta compilação do jogo não consegue carregar plugins C#."
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+msgid "This package runs C# code outside the sandbox. It can do anything your user account can: read and change your files, use the network and run other programs. Allow it only if you trust whoever made and signed it."
+msgstr "Este pacote corre código C# não isolado. Pode fazer tudo o que a sua conta de utilizador pode: ler e alterar os seus ficheiros, usar a rede e executar outros programas. Permita-o só se confiar em quem o fez e assinou."
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+#, csharp-format
+msgid "Signed by {0}, key {1}."
+msgstr "Assinado por {0}, chave {1}."
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+#, csharp-format
+msgid "Your permission covers exactly this code ({0}) from this signer. An update, or another signer, asks again. It takes effect when the next game starts."
+msgstr "A sua permissão abrange exatamente este código ({0}) deste signatário. Uma atualização, ou outro signatário, volta a pedi-la. Entra em vigor quando o próximo jogo começar."
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+msgid "Allow and load it"
+msgstr "Permitir e carregar"
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+msgid "Allow its C# code..."
+msgstr "Permitir o seu código C#..."
+
+#: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+msgid "Revoke C# permission"
+msgstr "Revogar a permissão de C#"
 
 #: Assets/OpenSkylines/UI/Menu/TutorialsPage.cs
 msgid "Step-by-step guides played in a new city. Start one, pick a map, and follow the panel at the bottom left; the controls it talks about light up."
@@ -27267,6 +27946,12 @@ msgstr "Mota"
 msgid "A mid-size road motorcycle."
 msgstr "Uma mota de estrada de média cilindrada."
 
+#. name of the asset core.europe-vehicles/narrow-body-airliner.
+#. name of the transport type narrow-body (aircraft).
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/narrow-body-airliner/asset.toml Assets/StreamingAssets/Packages/core.transport/transport/aircraft.toml
+msgid "Narrow-body airliner"
+msgstr "Avião de corredor único"
+
 #. description of the asset core.europe-vehicles/narrow-body-airliner.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/narrow-body-airliner/asset.toml
 msgid "A single-aisle twin-jet airliner for European routes, about 180 seats."
@@ -27301,6 +27986,12 @@ msgstr "Camião do lixo"
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/refuse-truck/asset.toml
 msgid "A three-axle refuse collection lorry with a rear loader."
 msgstr "Um camião de recolha de resíduos de três eixos com carregamento traseiro."
+
+#. name of the asset core.europe-vehicles/regional-turboprop.
+#. name of the transport type turboprop (aircraft).
+#: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/regional-turboprop/asset.toml Assets/StreamingAssets/Packages/core.transport/transport/aircraft.toml
+msgid "Regional turboprop"
+msgstr "Turbo-hélice regional"
 
 #. description of the asset core.europe-vehicles/regional-turboprop.
 #: Assets/StreamingAssets/Packages/core.europe-vehicles/assets/regional-turboprop/asset.toml
@@ -27806,6 +28497,111 @@ msgstr "Tower Bridge"
 #: Assets/StreamingAssets/Packages/core.landmarks-uk/assets/tower-bridge/asset.toml
 msgid "London's bascule and suspension bridge over the Thames by the Tower of London, opened in 1894: two Victorian Gothic towers 65 m high on piers in the river, their stone over a steel frame; between them two bascule leaves that rise to let ships through, under the high-level walkways 44 m above high water; side spans hung from curved lattice chains to the shore towers. The steelwork is painted blue and white. It carries two lanes at 20 mph and footways."
 msgstr "A ponte basculante e suspensa de Londres sobre o Tamisa, junto à Torre de Londres, inaugurada em 1894: duas torres neogóticas vitorianas com 65 m de altura sobre pilares no rio, em pedra sobre uma estrutura de aço; entre elas, dois tabuleiros basculantes que se levantam para deixar passar os navios, por baixo dos passadiços superiores a 44 m acima da preia-mar; vãos laterais suspensos de correntes curvas em treliça até às torres das margens. A estrutura de aço está pintada de azul e branco. Tem duas faixas a 20 mph e passeios."
+
+#. name of the transport type parking.surface (facilities).
+#: Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Surface car park, 24 spaces"
+msgstr "Parque de estacionamento à superfície, 24 lugares"
+
+#. name of the transport type parking.garage (facilities).
+#: Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Multi-storey car park, 280 spaces"
+msgstr "Parque de estacionamento de vários pisos, 280 lugares"
+
+#. name of the transport type parking.underground (facilities).
+#: Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Underground car park, 76 spaces a level"
+msgstr "Parque de estacionamento subterrâneo, 76 lugares por piso"
+
+#. name of the transport type bus.depot (facilities).
+#: Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Bus depot, 40 buses"
+msgstr "Depósito de autocarros, 40 autocarros"
+
+#. name of the transport type tram.depot (facilities).
+#: Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Tram depot, 12 trams"
+msgstr "Depósito de elétricos, 12 elétricos"
+
+#. name of the transport type coach.terminal (facilities).
+#: Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Coach terminal, 3 bays, 12 coaches"
+msgstr "Terminal rodoviário, 3 cais, 12 autocarros de turismo"
+
+#. name of the transport type rail.depot (facilities).
+#: Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Train depot, 6 trains"
+msgstr "Depósito de comboios, 6 comboios"
+
+#. name of the transport type rail.freight.sidings (facilities).
+#: Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Freight sidings, 4 roads of 120 m"
+msgstr "Feixe de linhas de mercadorias, 4 vias de 120 m"
+
+#. name of the transport type rail.goods.shed (facilities).
+#: Assets/StreamingAssets/Packages/core.transport/transport/facilities.toml
+msgid "Goods shed, 3 lorry doors"
+msgstr "Armazém de mercadorias, 3 portas para camiões"
+
+#. name of the transport type ferry.passenger (ferries).
+#: Assets/StreamingAssets/Packages/core.transport/transport/ferries.toml
+msgid "Passenger ferry, catamaran"
+msgstr "Ferry de passageiros, catamarã"
+
+#. name of the transport type ferry.ropax (ferries).
+#: Assets/StreamingAssets/Packages/core.transport/transport/ferries.toml
+msgid "Car ferry, ro-pax"
+msgstr "Ferry de automóveis, ro-pax"
+
+#. name of the transport type monorail.straddle (monorails).
+#: Assets/StreamingAssets/Packages/core.transport/transport/monorails.toml
+msgid "Straddle-beam monorail"
+msgstr "Monocarril de viga montada"
+
+#. name of the transport type monorail.suspended (monorails).
+#: Assets/StreamingAssets/Packages/core.transport/transport/monorails.toml
+msgid "Suspended monorail"
+msgstr "Monocarril suspenso"
+
+#. name of the transport type cable.gondola (cable-cars).
+#: Assets/StreamingAssets/Packages/core.transport/transport/cable-cars.toml
+msgid "Gondola lift, 10-seat cabins"
+msgstr "Telecabine, cabinas de 10 lugares"
+
+#. name of the transport type cable.tricable (cable-cars).
+#: Assets/StreamingAssets/Packages/core.transport/transport/cable-cars.toml
+msgid "Tricable gondola, 30-seat cabins"
+msgstr "Telecabine tricabo, cabinas de 30 lugares"
+
+#. name of the transport type lift.tower (street-lifts).
+#: Assets/StreamingAssets/Packages/core.transport/transport/street-lifts.toml
+msgid "Street lift tower, two cabins"
+msgstr "Elevador urbano em torre, duas cabinas"
+
+#. name of the transport type lift.panoramic (street-lifts).
+#: Assets/StreamingAssets/Packages/core.transport/transport/street-lifts.toml
+msgid "Panoramic street lift, one cabin"
+msgstr "Elevador urbano panorâmico, uma cabina"
+
+#. name of the transport type funicular.street (funiculars).
+#: Assets/StreamingAssets/Packages/core.transport/transport/funiculars.toml
+msgid "Street funicular"
+msgstr "Ascensor de rua"
+
+#. name of the transport type funicular.hill (funiculars).
+#: Assets/StreamingAssets/Packages/core.transport/transport/funiculars.toml
+msgid "Hill funicular"
+msgstr "Funicular de encosta"
+
+#. name of the transport type airport.regional (airports).
+#: Assets/StreamingAssets/Packages/core.transport/transport/airports.toml
+msgid "Regional airport"
+msgstr "Aeroporto regional"
+
+#. name of the transport type airport.international (airports).
+#: Assets/StreamingAssets/Packages/core.transport/transport/airports.toml
+msgid "International airport"
+msgstr "Aeroporto internacional"
 
 #. name of the asset core.vehicles-china/cn-high-speed-car.
 #. name of the asset core.vehicles-united-states/us-high-speed-car.
@@ -28705,15 +29501,3 @@ msgstr "Carruagem de metro, Estados Unidos"
 #: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-subway-car/asset.toml
 msgid "One 18 m car of an eight-car subway train, 625 V from a third rail."
 msgstr "Uma carruagem de 18 m de um metro de oito carruagens, 625 V por terceiro carril."
-
-#~ msgid "Shows the city's diseases: people infected and immune, and this month's cases, days off work and school, hospital admissions and deaths; brings cases of a disease into the neighbourhood of a point (10 by default); or starts and ends a flu vaccination campaign."
-#~ msgstr "Mostra as doenças da cidade: pessoas infetadas e imunes, e os casos deste mês, dias de falta ao trabalho e à escola, internamentos hospitalares e mortes; traz casos de uma doença para a vizinhança de um ponto (10 por omissão); ou inicia e termina uma campanha de vacinação contra a gripe."
-
-#~ msgid "Lists the city's road tunnels, or sizes a tunnel's bores for a road or a railway by the tunnel rules."
-#~ msgstr "Lista os túneis rodoviários da cidade, ou dimensiona os tubos de um túnel para uma estrada ou ferrovia segundo as regras de túneis."
-
-#~ msgid "Use: tunnel, tunnel road <lanes> [oneway] [tbm|box|blast] [one|twin], tunnel rail <kind> <1|2> [overhead|third|none] [gauge] or tunnel rules."
-#~ msgstr "Uso: tunnel, tunnel road <vias> [oneway] [tbm|box|blast] [one|twin], tunnel rail <tipo> <1|2> [overhead|third|none] [bitola] ou tunnel rules."
-
-#~ msgid "1 is a realistic rate for the place. Disasters arrive in a later milestone; the choice is kept with the game."
-#~ msgstr "1 é uma frequência realista para o lugar. As catástrofes chegam numa etapa posterior; a escolha fica guardada com o jogo."

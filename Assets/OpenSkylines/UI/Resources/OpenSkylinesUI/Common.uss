@@ -1090,3 +1090,35 @@
     border-color: var(--os-accent);
     background-color: var(--os-accent-dark);
 }
+
+/* Plugin panels (PluginPanelsHud, docs/MODDING.md "Plugin panels"): top right, beside the tools,
+   one open at a time; the lines a plugin's draw function returns. */
+.os-plugin-panel {
+    position: absolute;
+    right: 10px;
+    top: 74px;
+    width: 360px;
+    max-height: 70%;
+    padding: 10px;
+    overflow: hidden;
+}
+.os-plugin-panel-body { flex-shrink: 1; }
+.os-plugin-panel-text { white-space: normal; margin-top: 2px; margin-bottom: 2px; }
+.os-plugin-panel-row { margin-top: 3px; margin-bottom: 3px; }
+.os-root .unity-button.os-plugin-panel-button { margin-top: 4px; flex-direction: row; align-items: center; justify-content: center; }
+.os-plugin-panel-error { margin-top: 6px; color: var(--os-danger); }
+.os-plugin-separator { height: 1px; margin-top: 6px; margin-bottom: 6px; background-color: var(--os-line); }
+.os-plugin-bar {
+    height: 8px;
+    margin-top: 3px;
+    border-radius: 4px;
+    background-color: #0E171F;
+    overflow: hidden;
+}
+.os-plugin-bar-fill { height: 100%; border-radius: 4px; background-color: var(--os-info); }
+.os-plugin-bar-fill.os-plugin-tone-good { background-color: var(--os-on); }
+.os-plugin-bar-fill.os-plugin-tone-warning { background-color: var(--os-warn); }
+.os-plugin-bar-fill.os-plugin-tone-bad { background-color: var(--os-danger); }
+.os-stat-value.os-plugin-tone-good { color: var(--os-on); }
+.os-stat-value.os-plugin-tone-warning { color: var(--os-warn); }
+.os-stat-value.os-plugin-tone-bad { color: var(--os-danger); }

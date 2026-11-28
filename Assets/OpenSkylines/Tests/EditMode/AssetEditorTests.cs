@@ -273,6 +273,187 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ANewVehicleGetsItsRolesFiguresAndTheEditorsFieldsReadBack()
+        {
+            GltfInfo model = GltfInfo.Read(House());
+            AssetDefinition a = HouseAsset(model);
+            a.Location = new AssetLocation { Latitude = 38.7, Longitude = -9.1 };
+            a.Unique = true;
+            a.Mode = VehicleMode.Road;
+            a.Passengers = 60;
+            a.MaxSpeedKmh = 80;
+            AssetEditing.SetType(a, BuildingType.Vehicle);
+            Assert.That(a.Type, Is.EqualTo(BuildingType.Vehicle));
+            Assert.That(a.Zones, Is.Empty);
+            Assert.That(a.Location, Is.Null);
+            Assert.That(a.Unique, Is.False);
+            Assert.That(AssetEditing.EffectiveRole(a), Is.EqualTo("bus"));
+            Assert.That(a.Spec.PriceEuros, Is.GreaterThan(0));
+            Assert.That(a.Spec.Passengers, Is.EqualTo(60));
+            Assert.That(AssetEditing.IsDefaultSpec(a), Is.True);
+
+            // While the figures are the typicals they follow role and mode...
+            AssetEditing.EditVehicle(a, x => x.Role = "trolleybus");
+            Assert.That(a.Spec.Primary, Is.EqualTo(EnergySource.OverheadWire));
+            Assert.That(AssetEditing.IsDefaultSpec(a), Is.True);
+
+            // ...and once the author types one, they stay.
+            a.Spec.PriceEuros = 812_345;
+            Assert.That(AssetEditing.IsDefaultSpec(a), Is.False);
+            AssetEditing.EditVehicle(a, x => x.Role = "bus");
+            Assert.That(a.Spec.PriceEuros, Is.EqualTo(812_345));
+            Assert.That(a.Spec.Primary, Is.EqualTo(EnergySource.OverheadWire));
+
+            AssetEditing.SetSeats(a, 30);
+            AssetEditing.SetStanding(a, 55);
+            AssetEditing.SetStanding(a, -4);
+            Assert.That(a.Spec.Standing, Is.EqualTo(0));
+            AssetEditing.SetStanding(a, 55);
+            Assert.That(a.Passengers, Is.EqualTo(85));
+
+            AssetEditing.SetSecondary(a, EnergySource.Battery);
+            Assert.That(a.Spec.Powertrain, Is.EqualTo(PowertrainKind.Parallel));
+            a.Spec.Powertrain = PowertrainKind.DualMode;
+            a.Spec.SecondaryRangeKm = 20;
+            AssetEditing.SetSecondary(a, EnergySource.Diesel);
+            Assert.That(a.Spec.Powertrain, Is.EqualTo(PowertrainKind.DualMode));
+
+            a.Spec.Depreciation = DepreciationCurve.DecliningBalance;
+            a.Spec.DepreciationPercentPerYear = 12.5;
+            a.Spec.CargoKind = "parcels";
+            AssetDefinition b = AssetDefinition.Parse(a.ToToml());
+            Assert.That(b.ToToml(), Is.EqualTo(a.ToToml()));
+            Assert.That((b.Role, b.Passengers, b.Spec.Seats, b.Spec.Standing), Is.EqualTo(("bus", 85, 30, 55)));
+            Assert.That((b.Spec.PriceEuros, b.Spec.Secondary, b.Spec.Powertrain, b.Spec.SecondaryRangeKm), Is.EqualTo((812_345.0, EnergySource.Diesel, PowertrainKind.DualMode, 20.0)));
+            Assert.That((b.Spec.Depreciation, b.Spec.DepreciationPercentPerYear, b.Spec.CargoKind), Is.EqualTo((DepreciationCurve.DecliningBalance, 12.5, "parcels")));
+
+            AssetEditing.SetSecondary(a, EnergySource.None);
+            Assert.That((a.Spec.Powertrain, a.Spec.SecondaryRangeKm), Is.EqualTo((PowertrainKind.Single, 0.0)));
+
+            // A vehicle that already has its own figures keeps them when it becomes one again.
+            AssetEditing.SetType(a, BuildingType.Prop);
+            AssetEditing.SetType(a, BuildingType.Vehicle);
+            Assert.That(a.Spec.PriceEuros, Is.EqualTo(812_345));
+            AssetEditing.ResetVehicleSpec(a);
+            Assert.That(AssetEditing.IsDefaultSpec(a), Is.True);
+        }
+
+        [Test]
+        public void RailFieldsReadBackAndBadPowerSystemsAreRefused()
+        {
+            var a = new AssetDefinition { Id = "unit", Name = "Unit", Model = "model.glb", WidthMetres = 3, DepthMetres = 25, HeightMetres = 4 };
+            a.Mode = VehicleMode.Rail;
+            a.Passengers = 300;
+            a.MaxSpeedKmh = 160;
+            AssetEditing.SetType(a, BuildingType.Vehicle);
+            Assert.That(a.Spec.GaugeMm, Is.EqualTo(VehicleSpec.StandardGaugeMm));
+            Assert.That(AssetEditing.TrySetPowerSystems(a.Spec, "25kV 50Hz, 1.5kV DC; 25kV 50Hz"), Is.True);
+            Assert.That(a.Spec.PowerSystems, Has.Length.EqualTo(2));
+            string text = AssetEditing.PowerSystemsText(a.Spec);
+            Assert.That(AssetEditing.TrySetPowerSystems(a.Spec, "25kV 50Hz, lightning"), Is.False);
+            Assert.That(AssetEditing.PowerSystemsText(a.Spec), Is.EqualTo(text), "an unread list changes nothing");
+            a.Spec.GaugeMm = 1668;
+            a.Spec.SecondGaugeMm = 1435;
+            a.Spec.Cabs = 2;
+            a.Spec.LineKind = "commuter";
+            a.Spec.TrainCars = 4;
+            a.Spec.EndCars = 2;
+            a.Spec.MiddleCar = "unit-middle";
+
+            AssetDefinition b = AssetDefinition.Parse(a.ToToml());
+            Assert.That(b.ToToml(), Is.EqualTo(a.ToToml()));
+            Assert.That(AssetEditing.PowerSystemsText(b.Spec), Is.EqualTo(text));
+            Assert.That((b.Spec.GaugeMm, b.Spec.SecondGaugeMm, b.Spec.LineKind, b.Spec.MiddleCar), Is.EqualTo((1668, 1435, "commuter", "unit-middle")));
+            Assert.That(AssetEditing.TrySetPowerSystems(b.Spec, " "), Is.True);
+            Assert.That(b.Spec.PowerSystems, Is.Empty);
+        }
+
+        [Test]
+        public void ALandmarksLocationIsTypedAsMapsCopyIt()
+        {
+            Assert.That(AssetEditing.TryParseCoordinates("38.7272065, -9.1890835", out double lat, out double lon), Is.True);
+            Assert.That(lat, Is.EqualTo(38.7272065).Within(1e-12));
+            Assert.That(lon, Is.EqualTo(-9.1890835).Within(1e-12));
+            Assert.That(AssetEditing.TryParseCoordinates("38.7272065 -9.1890835", out lat, out lon), Is.True);
+            Assert.That(lon, Is.EqualTo(-9.1890835).Within(1e-12));
+            Assert.That(AssetEditing.TryParseCoordinates("38.7272065° N, 9.1890835° W", out lat, out lon), Is.True);
+            Assert.That(lat, Is.EqualTo(38.7272065).Within(1e-12));
+            Assert.That(lon, Is.EqualTo(-9.1890835).Within(1e-12));
+            Assert.That(AssetEditing.TryParseCoordinates("51.5055 N 0.0754 W", out lat, out lon), Is.True);
+            Assert.That(lat, Is.EqualTo(51.5055).Within(1e-12));
+            Assert.That(lon, Is.EqualTo(-0.0754).Within(1e-12));
+            Assert.That(AssetEditing.TryParseCoordinates("-33.85678912345, 151.2153", out lat, out _), Is.True);
+            Assert.That(lat, Is.EqualTo(-33.8567891).Within(1e-12), "rounded to 7 decimals");
+            foreach (string bad in new[] { "", "38.7", "91, 0", "0, 181", "a, b", "1, 2, 3", "-9 W, 38 N" })
+            {
+                Assert.That(AssetEditing.TryParseCoordinates(bad, out _, out _), Is.False, bad);
+            }
+
+            var a = new AssetDefinition { Id = "torre", Name = "Torre", Type = BuildingType.Landmark, Model = "model.glb", WidthMetres = 20, DepthMetres = 20, HeightMetres = 116 };
+            Assert.That(AssetEditing.TrySetCoordinates(a, "38.7272065, -9.1890835"), Is.True);
+            Assert.That(a.Location, Is.Not.Null);
+            Assert.That(double.IsNaN(a.Location.HeadingDegrees), Is.True);
+            Assert.That(AssetEditing.CoordinatesText(a.Location), Is.EqualTo("38.7272065, -9.1890835"));
+            a.Location.HeadingDegrees = 45;
+            a.Location.Osm = AssetEditing.NormaliseOsm("https://www.openstreetmap.org/node/1165292664");
+            Assert.That(a.Location.Osm, Is.EqualTo("node/1165292664"));
+            Assert.That(AssetEditing.TrySetCoordinates(a, "nowhere"), Is.False);
+            Assert.That(AssetEditing.TrySetCoordinates(a, "38.73, -9.19"), Is.True);
+            Assert.That(a.Location.Latitude, Is.EqualTo(38.73).Within(1e-12));
+            Assert.That((a.Location.HeadingDegrees, a.Location.Osm), Is.EqualTo((45.0, "node/1165292664")), "moving it keeps heading and reference");
+            a.Unique = true;
+            a.RealName = "Torre de Telecomunicações de Monsanto";
+
+            AssetDefinition b = AssetDefinition.Parse(a.ToToml());
+            Assert.That(b.ToToml(), Is.EqualTo(a.ToToml()));
+            Assert.That((b.Unique, b.RealName, b.Location.Longitude, b.Location.HeadingDegrees), Is.EqualTo((true, a.RealName, a.Location.Longitude, 45.0)));
+            Assert.That(double.IsNaN(b.Location.ElevationMetres), Is.True);
+
+            Assert.That(AssetEditing.NormaliseOsm("way 123"), Is.EqualTo("way/123"));
+            Assert.That(AssetEditing.NormaliseOsm("Relation/9"), Is.EqualTo("relation/9"));
+            Assert.That(AssetEditing.NormaliseOsm(" "), Is.EqualTo(string.Empty));
+            Assert.That(AssetEditing.NormaliseOsm("street/5"), Is.Null);
+            Assert.That(AssetEditing.TryParseOptional("", out double none) && double.IsNaN(none), Is.True);
+            Assert.That(AssetEditing.TryParseOptional("187.5", out double metres) && metres == 187.5, Is.True);
+            Assert.That(AssetEditing.TryParseOptional("high", out _), Is.False);
+            Assert.That(AssetEditing.OptionalText(double.NaN), Is.EqualTo(string.Empty));
+
+            Assert.That(AssetEditing.TrySetCoordinates(a, "  "), Is.True);
+            Assert.That(a.Location, Is.Null);
+            Assert.That(a.ToToml(), Does.Not.Contain("[location]"));
+        }
+
+        [Test]
+        public void DependencyRowsWriteOnlyWhatIsFilledIn()
+        {
+            var draft = new ModManifestDraft { Id = "tiago.lisbon-houses", Name = "Lisbon houses", Version = "1.0.0" };
+            AssetEditing.AddEntry(draft.Dependencies);
+            Assert.That(draft.Validate(), Is.Empty, "an empty row is not written");
+            Assert.That(draft.ToToml(), Does.Not.Contain("[dependencies]"));
+
+            AssetEditing.SetEntry(draft.Dependencies, 0, " someone.props ", " ^2.1 ");
+            AssetEditing.AddEntry(draft.Conflicts);
+            AssetEditing.SetEntry(draft.Conflicts, 0, "other.houses", "");
+            AssetEditing.SetEntry(draft.Conflicts, 5, "ignored.row", "*");
+            Assert.That(draft.Validate(), Is.Empty);
+            ModManifest m = ModManifest.Parse(draft.ToToml());
+            Assert.That(m.Dependencies["someone.props"].Text, Is.EqualTo("^2.1"));
+            Assert.That(m.Conflicts["other.houses"].Text, Is.EqualTo("*"));
+
+            Assert.That(AssetEditing.CheckEntry("", "nonsense", draft.Id), Is.EqualTo(DependencyProblem.None));
+            Assert.That(AssetEditing.CheckEntry("someone.props", "^2.1", draft.Id), Is.EqualTo(DependencyProblem.None));
+            Assert.That(AssetEditing.CheckEntry("Some One", "*", draft.Id), Is.EqualTo(DependencyProblem.Id));
+            Assert.That(AssetEditing.CheckEntry("tiago.lisbon-houses", "*", draft.Id), Is.EqualTo(DependencyProblem.Self));
+            Assert.That(AssetEditing.CheckEntry("someone.props", "two-ish", draft.Id), Is.EqualTo(DependencyProblem.Range));
+
+            // What the row check flags, the manifest refuses too.
+            AssetEditing.SetEntry(draft.Dependencies, 0, "someone.props", "two-ish");
+            Assert.That(draft.Validate(), Is.Not.Empty);
+            AssetEditing.SetEntry(draft.Dependencies, 0, "tiago.lisbon-houses", "*");
+            Assert.That(draft.Validate(), Is.Not.Empty);
+        }
+
+        [Test]
         public void ManifestDraftsWriteWhatTheGameReads()
         {
             var draft = new ModManifestDraft

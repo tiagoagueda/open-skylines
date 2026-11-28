@@ -1,0 +1,74 @@
+# The base game's monorails (issue #199). Figures from straddle-beam lines
+# (Tokyo Haneda, Chongqing, Las Vegas, the ALWEG type) and suspended ones
+# (Wuppertal's Schwebebahn, Chiba, Dortmund's H-Bahn). Speeds in m/s.
+# Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
+# keys left out keep the field's default. Names are English, translated when
+# shown. Money in cents; times of day in minutes after midnight.
+
+catalog = "monorails"
+
+["monorail.straddle"]
+name = "Straddle-beam monorail"
+car_places = 95
+cars_per_train = 4
+car_length_m = 15.0
+top_speed_ms = 22.0
+acceleration_ms2 = 1.0
+dwell_seconds = 30
+turnback_seconds = 120
+beam_height_m = 10.0
+max_pier_height_m = 30.0
+max_span_m = 30.0
+max_gradient = 0.06
+min_curve_radius_m = 100.0
+beam_gauge_m = 4.5
+station_length = 70.0
+station_width = 18.0
+min_station_spacing = 400.0
+max_stations = 16
+open_minute = 360
+close_minute = 1440
+default_headway_seconds = 300
+min_headway_seconds = 120
+beam_cents_per_metre = 4_500_000
+pier_cents = 30_000_000
+pier_cents_per_metre = 1_000_000
+station_cents = 2_500_000_000
+train_cents = 1_200_000_000
+upkeep_per_metre_year_cents = 50_000
+station_upkeep_year_cents = 80_000_000
+energy_kwh_per_train_km = 8.0
+
+["monorail.suspended"]
+name = "Suspended monorail"
+suspended = true
+car_places = 90
+cars_per_train = 2
+car_length_m = 12.0
+top_speed_ms = 16.7
+acceleration_ms2 = 1.0
+dwell_seconds = 25
+turnback_seconds = 150
+beam_height_m = 12.0
+max_pier_height_m = 35.0
+max_span_m = 33.0
+max_gradient = 0.04
+min_curve_radius_m = 90.0
+beam_gauge_m = 5.0
+station_length = 40.0
+station_width = 14.0
+min_station_spacing = 300.0
+max_stations = 20
+open_minute = 330
+close_minute = 1410
+default_headway_seconds = 240
+min_headway_seconds = 90
+beam_cents_per_metre = 3_800_000
+pier_cents = 40_000_000
+pier_cents_per_metre = 1_200_000
+station_cents = 1_500_000_000
+train_cents = 900_000_000
+upkeep_per_metre_year_cents = 45_000
+station_upkeep_year_cents = 60_000_000
+energy_kwh_per_train_km = 5.0
+crew_per_train = 1

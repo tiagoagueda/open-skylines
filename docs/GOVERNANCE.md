@@ -40,6 +40,10 @@ The game ships three hierarchies:
   conseil municipal). Without an approval entry the mayor decides alone.
 - **The rules are never refused.** Ruleset and scenario scripts, and
   decisions politics approved, act as `GovernanceActors.Rules`.
+- **Plugins are not the rules.** A Lua plugin's commands are issued by the
+  game's host (or by the player who used its tool or panel), go through the
+  same check and through politics, and may only need permissions the plugin
+  declared ([PLUGINS.md](PLUGINS.md), "Commands and governance").
 
 ## A governance file
 

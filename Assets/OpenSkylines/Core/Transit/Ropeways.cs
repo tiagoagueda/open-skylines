@@ -86,37 +86,14 @@ namespace OpenSkylines.Core.Transit
             minuteOfDay >= OpenMinute && minuteOfDay < CloseMinute ? CabinIntervalSeconds : 0;
     }
 
-    /// <summary>The cable cars of the base game. Content definitions will replace this table, as for the other transport facilities.</summary>
+    /// <summary>The cable cars of the base game. Package data (issue #79): see <see cref="Types"/>.</summary>
     public static class RopewayCatalog
     {
         public const string Gondola = "cable.gondola";
         public const string Tricable = "cable.tricable";
 
-        public static readonly IReadOnlyList<RopewayType> Types = new List<RopewayType>
-        {
-            new RopewayType
-            {
-                Id = Gondola, Name = Translations.Mark("Gondola lift, 10-seat cabins"),
-                CabinSeats = 10, LineSpeed = 6f, CabinIntervalSeconds = 12, StationSeconds = 50f,
-                StationLength = 36f, StationWidth = 14f, StationRopeHeight = 6f,
-                TowerHeight = 20f, MaxTowerHeight = 60f, MaxSpanMetres = 600f, MinClearance = 8f,
-                MaxGradient = 1f, SagRatio = 0.03f, RopeGauge = 5.5f, MinStationSpacing = 150f, MaxStations = 8,
-                OpenMinute = 7 * 60, CloseMinute = 23 * 60,
-                CostPerMetreCents = 900_000, TowerCents = 35_000_000, StationCents = 400_000_000,
-                UpkeepPerMetreYearCents = 25_000, StationUpkeepYearCents = 40_000_000, JobsPerStation = 8,
-            },
-            new RopewayType
-            {
-                Id = Tricable, Name = Translations.Mark("Tricable gondola, 30-seat cabins"),
-                CabinSeats = 30, LineSpeed = 7.5f, CabinIntervalSeconds = 30, StationSeconds = 60f,
-                StationLength = 50f, StationWidth = 20f, StationRopeHeight = 8f,
-                TowerHeight = 40f, MaxTowerHeight = 120f, MaxSpanMetres = 2500f, MinClearance = 10f,
-                MaxGradient = 1f, SagRatio = 0.04f, RopeGauge = 7f, MinStationSpacing = 300f, MaxStations = 6,
-                OpenMinute = 7 * 60, CloseMinute = 23 * 60,
-                CostPerMetreCents = 2_000_000, TowerCents = 250_000_000, StationCents = 800_000_000,
-                UpkeepPerMetreYearCents = 50_000, StationUpkeepYearCents = 60_000_000, JobsPerStation = 10,
-            },
-        };
+        /// <summary>The types in play, in catalogue order: package data (issue #79, <see cref="OpenSkylines.Core.Transport.TransportContent"/>), the base game's in <c>core.transport/transport/cable-cars.toml</c>.</summary>
+        public static IReadOnlyList<RopewayType> Types => OpenSkylines.Core.Transport.TransportContent.Current.CableCars.All;
 
         public static RopewayType Type(string id)
         {

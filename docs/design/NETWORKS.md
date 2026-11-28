@@ -401,6 +401,51 @@ framework.
 - Outages lower citizens' happiness and stop or slow businesses; long
   outages make people and firms leave.
 
+### Utility types as package data (issue #78, 28 November 2026)
+
+Code: `Core/Utilities/UtilityContentReader.cs` (format, `UtilityTypeSet`),
+`Scripting/UtilityContent.cs` (loading), `UtilityCatalog.Use`; data in
+`StreamingAssets/Packages/core.utilities/utilities/*.lua`; tested in
+`UtilityContentTests`.
+
+- **Every line and facility type is package data.** A package lists Lua
+  files under `utilities = ["utilities/power.lua"]` in its manifest; each
+  returns `{ lines = {...}, facilities = {...} }`, one table per type with
+  the fields of `LineType` and `FacilityType` in snake_case (`low_rating`,
+  `head_mm`, `wh_per_m3`, `waste_heat_permille`...), enumerations in
+  snake_case too (`layer = "power_medium_voltage"`, `role = "outside_connection"`,
+  `technologies = { "lte", "nr" }`), money in euros (`cost`, `cost_per_km`).
+  The full list of fields, defaults and limits is in the reader's comment.
+- **Worked out when left out:** a water main's or rising main's capacity
+  from its diameter at 1.5 m/s, a sewer's or drain's flowing full on a 1 %
+  fall, a water main's head loss (Hazen-Williams), a power line's losses by
+  voltage, and the `{0}` of a name (the rating).
+- **Load order:** `GameContent.StartGame` reads every package's files in
+  load order. A type whose id is already there replaces it where it stands
+  (a mod retuning a base type); a new id is added at the end of its list,
+  so it shows after the base game's in the tools. A broken file adds
+  nothing and is reported on the Content page ("utilities"). Ids are
+  lower-case (`a-z 0-9 . _ -`), at most 61 bytes, as placed lines and
+  facilities keep them in the save; a type a save names that is no longer
+  there (its mod removed) is skipped as before.
+- **The base game's types** are in `core.utilities` (power, water with
+  sewage and storm drains, gas, telecom, heating, and the demand
+  stand-ins); the models of the facilities stay in `core.europe-utilities`.
+  The same table is built into `UtilityCatalog` so code and tests run
+  without packages, and is what a game uses when no package defines any
+  type. `UtilityContentTests` checks field by field that the package gives
+  exactly the built-in table, so a change to one must be made in the other.
+- What a role does is still code: a mod's type gets the behaviour of its
+  `role`, `output` and `site`, and the tunings some systems key on a base
+  type's id (upkeep and staff by type in `UtilityCosts`, the ids in
+  `SolarFarm`, `PowerStorage`, `GasPressure`, `GasWells`, `WasteHeat`,
+  `WindFarms`) fall back on the defaults for its role. Names come from the
+  package, translated by its own `languages/` files.
+- A facility is drawn as the asset its `model = "package/asset"` names;
+  without one, by its id in `core.europe-utilities` as the base game's are
+  (`UtilityView.ModelOf`).
+- Not yet: a mod cannot remove a base type.
+
 ### Phase 1 as built (electricity and drinking water, 19 November 2026)
 
 Code: `Core/Utilities` (model, pure C#), `Simulation/Utilities` (system and

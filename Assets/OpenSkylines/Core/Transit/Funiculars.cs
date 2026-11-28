@@ -134,51 +134,8 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Yearly upkeep of the track, stations, cable and cars, basis points of what they cost to build.</summary>
         public const int UpkeepBpPerYear = 200;
 
-        static readonly List<FunicularType> s_Types = new List<FunicularType>
-        {
-            new FunicularType
-            {
-                Id = "funicular.street",
-                Name = Translations.Mark("Street funicular"),
-                Street = true,
-                GaugeMm = 900,
-                CarPlaces = 42,
-                CarLengthM = 8.5f,
-                SpeedMs = 3f,
-                AccelerationMs2 = 0.4f,
-                DwellSeconds = 90,
-                MinGradientPct = 6f,
-                MaxGradientPct = 25f,
-                MinLengthM = 60f,
-                MaxLengthM = 600f,
-                MaxEarthworksM = 0f,
-                TrackCentsPerMetre = 800_000,
-                StationCents = 40_000_000,
-                CarCents = 90_000_000,
-                EnergyKwhPerKm = 3f,
-            },
-            new FunicularType
-            {
-                Id = "funicular.hill",
-                Name = Translations.Mark("Hill funicular"),
-                Street = false,
-                GaugeMm = 1000,
-                CarPlaces = 120,
-                CarLengthM = 14f,
-                SpeedMs = 6f,
-                AccelerationMs2 = 0.8f,
-                DwellSeconds = 60,
-                MinGradientPct = 8f,
-                MaxGradientPct = 60f,
-                MinLengthM = 100f,
-                MaxLengthM = 2_500f,
-                MaxEarthworksM = 20f,
-                TrackCentsPerMetre = 1_500_000,
-                StationCents = 250_000_000,
-                CarCents = 180_000_000,
-                EnergyKwhPerKm = 6f,
-            },
-        };
+        /// <summary>The types in play: package data (issue #79, <see cref="OpenSkylines.Core.Transport.TransportContent"/>), the base game's in <c>core.transport/transport/funiculars.toml</c>.</summary>
+        static IReadOnlyList<FunicularType> s_Types => OpenSkylines.Core.Transport.TransportContent.Current.Funiculars.All;
 
         public static IReadOnlyList<FunicularType> Types => s_Types;
 

@@ -143,6 +143,12 @@ HudRegistry.Register(new HudOverlay
 });
 ```
 
+A tool may name a Lucide icon (`LucideIcon = "map-pin"`) instead of an
+`IconKind`; Lua plugins' tools do (`PluginToolsHud`, MODDING.md "Plugin
+tools"). A tool added at run time whose id the built-in prefixes of
+`ToolPermissions` do not cover says what it needs with
+`ToolPermissions.Register(id, permission)`.
+
 A family of tools can fold into **one toolbar button with a submenu**, so
 the toolbar stays on one row: register a `HudMenu` for the group, and the
 group's tools move into a submenu that opens above the toolbar, lined up with
@@ -210,6 +216,13 @@ A system with a panel of its own (politics, budgets, advisors) registers it
 with `HudRegistry.Register(new HudPanel { Id = "politics", Root = element })`:
 the HUD hosts it in its layer, so it blocks the tools under it, and the
 owner shows and hides it.
+
+Lua plugins add panels too, without C#: `PluginPanelsHud` gives every panel a
+plugin declares a button in the Plugins group and a `HudPanel` (id
+`plugin-panel.<package>/<plugin>/<panel>`), drawn from the lines the plugin's
+`draw` function returns with the classes `.os-plugin-panel*`; its buttons act
+through the command queue as the player. See "Plugin panels" in
+[MODDING.md](MODDING.md).
 
 A tool that a scenario can lock names its feature (`Feature =
 Features.Terraform`, ids in `Core/Rules/RulesState.cs` and

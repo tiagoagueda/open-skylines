@@ -11,6 +11,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenSkylines.I18n.Tests", "
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenSkylines.I18n", "OpenSkylines.I18n\OpenSkylines.I18n.csproj", "{C338EFBB-746C-41CD-8649-3588C7230C43}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "OpenSkylines.Sign", "OpenSkylines.Sign\OpenSkylines.Sign.csproj", "{5B1F3C2A-7D64-4E0B-9A8E-361C0DE5A361}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -36,5 +38,9 @@ Global
 		{C338EFBB-746C-41CD-8649-3588C7230C43}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{C338EFBB-746C-41CD-8649-3588C7230C43}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{C338EFBB-746C-41CD-8649-3588C7230C43}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5B1F3C2A-7D64-4E0B-9A8E-361C0DE5A361}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5B1F3C2A-7D64-4E0B-9A8E-361C0DE5A361}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5B1F3C2A-7D64-4E0B-9A8E-361C0DE5A361}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5B1F3C2A-7D64-4E0B-9A8E-361C0DE5A361}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

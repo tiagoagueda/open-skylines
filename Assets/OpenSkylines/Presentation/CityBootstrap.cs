@@ -61,6 +61,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<GeologyTool>(city);
             AddIfMissing<DistrictTool>(city);
             AddIfMissing<DisasterTool>(city);   // god mode's disaster trigger (#343)
+            AddIfMissing<ScriptedTool>(city);   // Lua plugins' tools (#366)
             AddIfMissing<UtilityView>(city);
             AddIfMissing<SolarPlantView>(city);
             AddIfMissing<RooftopSolarView>(city);

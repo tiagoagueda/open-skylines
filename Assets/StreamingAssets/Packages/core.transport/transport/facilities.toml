@@ -1,0 +1,205 @@
+# The base game's car parks, depots, stops and stations (issue #79), one table
+# per type, named by its id. Sized to their models in core.europe-starter,
+# core.europe-transit and core.europe-railways (TransportModelTests keeps the
+# two in step): 2.5 x 5.0 m bays off 6 m aisles, 40 buses in a depot.
+# kind: surface-parking, parking-garage, underground-parking, bus-depot,
+# bus-stop, tram-depot, rail-depot, rail-station, coach-terminal, freight-yard.
+# cost_key is the type's row in the ruleset's transport_facilities table.
+# Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
+# keys left out keep the field's default. Names are English, translated when
+# shown. Money in cents; times of day in minutes after midnight.
+
+catalog = "facilities"
+
+["parking.surface"]
+name = "Surface car park, 24 spaces"
+kind = "surface-parking"
+asset_id = "core.europe-starter/surface-car-park"
+cost_key = "surface_parking"
+width = 18.0
+depth = 31.06
+spaces_per_level = 24
+
+["parking.garage"]
+name = "Multi-storey car park, 280 spaces"
+kind = "parking-garage"
+asset_id = "core.europe-starter/multi-storey-car-park"
+cost_key = "parking_garage"
+width = 32.2
+depth = 48.7
+spaces_per_level = 56
+default_levels = 5
+min_levels = 5
+max_levels = 5
+jobs = 2
+
+["parking.underground"]
+name = "Underground car park, 76 spaces a level"
+kind = "underground-parking"
+asset_id = "core.europe-starter/underground-car-park"
+cost_key = "underground_parking"
+width = 40.0
+depth = 50.0
+spaces_per_level = 76
+default_levels = 2
+max_levels = 5
+level_height = 3.0
+jobs = 2
+
+["bus.depot"]
+name = "Bus depot, 40 buses"
+kind = "bus-depot"
+asset_id = "core.europe-starter/bus-depot"
+cost_key = "bus_depot"
+width = 72.06
+depth = 80.0
+bus_bays = 40
+jobs = 120
+
+["bus.stop"]
+name = "Bus stop"
+kind = "bus-stop"
+asset_id = "core.europe-starter/bus-stop-pole"
+cost_key = "bus_stop"
+width = 0.46
+depth = 1.07
+stop_bays = 1
+
+["bus.shelter"]
+name = "Bus stop with a shelter"
+kind = "bus-stop"
+asset_id = "core.europe-starter/bus-shelter"
+cost_key = "bus_shelter"
+width = 4.2
+depth = 1.65
+stop_bays = 1
+
+["bus.layby"]
+name = "Bus stop with a shelter in a lay-by"
+kind = "bus-stop"
+asset_id = "core.europe-starter/bus-shelter"
+cost_key = "bus_layby"
+width = 4.2
+depth = 1.65
+stop_bays = 1
+off_street = true
+
+["bus.interchange"]
+name = "Bus interchange, 3 bays"
+kind = "bus-stop"
+asset_id = "core.europe-transit/bus-interchange"
+cost_key = "bus_interchange"
+width = 42.0
+depth = 4.5
+stop_bays = 3
+off_street = true
+
+["bus.charger"]
+name = "Bus terminus with a fast charger"
+kind = "bus-stop"
+asset_id = "core.europe-starter/bus-shelter"
+cost_key = "bus_charger"
+width = 4.2
+depth = 1.65
+stop_bays = 1
+off_street = true
+charger_kw = 450
+
+["tram.depot"]
+name = "Tram depot, 12 trams"
+kind = "tram-depot"
+asset_id = "core.europe-starter/tram-depot"
+cost_key = "tram_depot"
+width = 44.06
+depth = 76.0
+tram_bays = 12
+jobs = 90
+
+["rail.station"]
+name = "Rail station, 160 m platform"
+kind = "rail-station"
+asset_id = "core.europe-transit/rail-station"
+cost_key = "rail_station"
+width = 18.8
+depth = 13.0
+platform_metres = 160.0
+jobs = 6
+
+["rail.station.main"]
+name = "Main rail station, 240 m platform"
+kind = "rail-station"
+asset_id = "core.europe-transit/rail-station"
+cost_key = "rail_station_main"
+width = 18.8
+depth = 13.0
+platform_metres = 240.0
+jobs = 6
+
+# A high-speed main station (#209): the European standard 400 m platform, for two coupled high-speed units.
+["rail.station.highspeed"]
+name = "High-speed station, 400 m platform"
+kind = "rail-station"
+asset_id = "core.europe-transit/rail-station"
+cost_key = "rail_station_highspeed"
+width = 18.8
+depth = 13.0
+platform_metres = 400.0
+jobs = 6
+
+["rail.station.underground"]
+name = "Underground station, 120 m platforms"
+kind = "rail-station"
+asset_id = "core.europe-transit/metro-entrance"
+cost_key = "rail_station_underground"
+width = 4.17
+depth = 9.0
+platform_metres = 120.0
+below_ground = true
+
+["coach.terminal"]
+name = "Coach terminal, 3 bays, 12 coaches"
+kind = "coach-terminal"
+asset_id = "core.europe-transit/bus-interchange"
+cost_key = "coach_terminal"
+width = 42.0
+depth = 4.5
+stop_bays = 3
+off_street = true
+coach_bays = 12
+
+["rail.depot"]
+name = "Train depot, 6 trains"
+kind = "rail-depot"
+asset_id = "core.europe-railways/train-depot"
+cost_key = "rail_depot"
+width = 136.0
+depth = 18.0
+train_bays = 6
+jobs = 40
+
+# Freight yards (issue #208): the sidings hold a whole freight train off the running line, worked by reach stackers.
+["rail.freight.sidings"]
+name = "Freight sidings, 4 roads of 120 m"
+kind = "freight-yard"
+asset_id = "core.europe-railways/freight-sidings"
+cost_key = "freight_sidings"
+width = 120.0
+depth = 18.25
+sidings = 4
+siding_metres = 120.0
+lorry_gates = 4
+seconds_per_wagon = 30
+
+# A goods shed: one short siding at its platform, so a long train stands on the line while forklifts work it through the doors.
+["rail.goods.shed"]
+name = "Goods shed, 3 lorry doors"
+kind = "freight-yard"
+asset_id = "core.europe-railways/goods-shed"
+cost_key = "goods_shed"
+width = 60.0
+depth = 22.15
+sidings = 1
+siding_metres = 60.0
+lorry_gates = 3
+seconds_per_wagon = 90
+jobs = 15

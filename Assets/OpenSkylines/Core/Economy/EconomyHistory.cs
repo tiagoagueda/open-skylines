@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -40,12 +41,19 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Closed months, oldest first.</summary>
         public IReadOnlyList<EconomyMonth> History => m_MonthHistory;
 
+        /// <summary>
+        /// Raised when a month closes, once the budget and the labour market
+        /// are counted, with the month's figures (plugin events, issue #364).
+        /// Output only: nothing may change the economy from here.
+        /// </summary>
+        public event Action<EconomyMonth> MonthClosed;
+
         /// <summary>Called at the end of <c>CloseMonth</c>, once the labour market is recounted.</summary>
         void RecordMonth()
         {
             long imports = 0;
             foreach (GoodStats g in m_LastMonth) imports += g.ImportValueCents;
-            m_MonthHistory.Add(new EconomyMonth
+            var closed = new EconomyMonth
             {
                 Month = (int)(GameCalendar.MonthNumber(NowMs) - 1),
                 Firms = ActiveFirms.Count(),
@@ -54,8 +62,10 @@ namespace OpenSkylines.Core.Economy
                 Vacancies = Labour.Sum(l => l.Vacancies),
                 Seekers = Labour.Sum(l => l.Seekers),
                 ImportValueCents = imports,
-            });
+            };
+            m_MonthHistory.Add(closed);
             if (m_MonthHistory.Count > EconomyHistoryMonths) m_MonthHistory.RemoveAt(0);
+            MonthClosed?.Invoke(closed);
         }
 
         void WriteHistory(BinaryWriter w)

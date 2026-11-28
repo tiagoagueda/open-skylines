@@ -26,6 +26,9 @@ namespace OpenSkylines.Scripting
     ///   on_new_month = function(date) end,
     ///   on_new_year = function(date) end,
     ///   on_unload = function() end,                  -- once, when the packages are replaced
+    ///   tools = { { id = "survey", on_click = function(at, keys) end } },  -- toolbar tools (PluginTool, #366)
+    ///   on = { building_finished = function(e) end },  -- event handlers (PluginEventHooks, #364)
+    ///   on_event = function(e) end,                  -- every event
     /// }
     /// </code>
     /// on_load and on_unload may not issue commands: they also run when a
@@ -33,7 +36,7 @@ namespace OpenSkylines.Scripting
     /// A plugin keeps no state of its own (docs/SAVES.md): anything it must
     /// remember lives in the world, changed through <c>game.command</c>.
     /// </summary>
-    public sealed class Plugin : IDisposable
+    public sealed partial class Plugin : IDisposable
     {
         public string PackageId { get; private set; }
         public string Id { get; private set; }
@@ -68,11 +71,35 @@ namespace OpenSkylines.Scripting
         public static Plugin FromSource(string packageId, string source, string path, in SimClock clock)
         {
             string id = DefaultId(path);
-            var sandbox = new LuaSandbox(packageId + "/" + id);
+            // A plugin, not the rules (plugin API, docs/PLUGINS.md): only what it declares, acting for the host.
+            var sandbox = new LuaSandbox(packageId + "/" + id)
+            {
+                Caller = ScriptCaller.Plugin,
+                Grants = PluginGrants.None,
+                ActorSource = () => PluginActors.Host,
+            };
             try
             {
                 sandbox.Enter(clock);
-                LuaValue[] returned = sandbox.Run(source, path);
+                Action<ISimCommand> sink = sandbox.CommandSink;
+                bool commanded = false;
+                sandbox.CommandSink = _ => commanded = true;
+                LuaValue[] returned;
+                try
+                {
+                    returned = sandbox.Run(source, path);
+                }
+                finally
+                {
+                    sandbox.CommandSink = sink;
+                }
+
+                if (commanded)
+                {
+                    // Reading the file also happens when a save is opened: a command here would change the world twice.
+                    throw new ScriptException($"{packageId}: {path} may not call game.command while it is read; change the world from a hook");
+                }
+
                 if (returned.Length == 0 || !returned[0].TryRead(out LuaTable table))
                 {
                     throw new ScriptException($"{packageId}: {path} must return a table");
@@ -83,9 +110,13 @@ namespace OpenSkylines.Scripting
                 p.Id = reader.String("id", id);
                 p.FullId = packageId + "/" + p.Id;
                 p.Name = reader.String("name", p.Id);
+                p.ReadApi(reader); // plugin API: api_level and permissions (#365), PluginApi.cs
                 p.m_OnLoad = reader.Function("on_load");
                 p.m_OnUnload = reader.Function("on_unload");
                 p.m_Hooks = new CalendarHooks(reader);
+                p.ReadPanels(table); // UI panels (#367), PluginPanels.cs
+                p.ReadTools(reader); // toolbar tools (#366), PluginTool.cs
+                p.ReadEvents(reader); // event handlers (#364), PluginEventHooks.cs
                 return p;
             }
             catch
@@ -150,6 +181,9 @@ namespace OpenSkylines.Scripting
         /// <summary>Plugins of the loaded packages that could not be loaded, with the reason.</summary>
         public static List<string> Errors { get; } = new List<string>();
 
+        /// <summary>Raised after <see cref="Load"/> and <see cref="Clear"/>, so what shows plugins' tools and panels can rebuild.</summary>
+        public static event Action Changed;
+
         /// <summary>
         /// Unloads the current plugins, then reads every plugin of
         /// <paramref name="loadOrder"/> and calls on_load on each, in order.
@@ -196,6 +230,8 @@ namespace OpenSkylines.Scripting
                     p.Dispose();
                 }
             }
+
+            Changed?.Invoke();
         }
 
         static Plugin FromPackage(ModPackage package, string path, in SimClock clock) =>
@@ -247,10 +283,15 @@ namespace OpenSkylines.Scripting
 
             s_Loaded.Clear();
             Errors.Clear();
+            Changed?.Invoke();
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => Clear();
+        static void ResetStatics()
+        {
+            Changed = null;
+            Clear();
+        }
     }
 
     /// <summary>
@@ -286,6 +327,7 @@ namespace OpenSkylines.Scripting
 
             EntityManager em = EntityManager;
             RulesQueries.IsUnlocked = id => RulesStateAccess.IsUnlocked(em, id);
+            ScriptWorld.Bind(em); // the plugin API's permission checks see this world (PluginApi.cs)
             long now = clock.CalendarMs;
             Plugins.RunCalendarHooks(clock, (plugin, e) =>
             {

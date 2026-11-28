@@ -36,6 +36,11 @@ namespace OpenSkylines.I18n
                     yield return text;
                 }
 
+                foreach (FoundText text in TransportTexts(root, package))
+                {
+                    yield return text;
+                }
+
                 string assets = Path.Combine(package, AssetDefinition.Folder);
                 if (!Directory.Exists(assets))
                 {
@@ -73,6 +78,64 @@ namespace OpenSkylines.I18n
                         yield return description;
                     }
                 }
+            }
+        }
+
+        /// <summary>
+        /// The name of each transport type in the files a package lists under
+        /// <c>transport</c> (issue #79: car parks, depots, stations, ferries,
+        /// airports...), at the line of its [table].
+        /// </summary>
+        public static IEnumerable<FoundText> TransportTexts(string root, string package)
+        {
+            if (!File.Exists(Path.Combine(package, ModManifest.FileName)))
+            {
+                yield break;
+            }
+
+            var found = new List<FoundText>();
+            try
+            {
+                using ModPackage p = ModPackage.Open(package);
+                foreach (string file in OpenSkylines.Core.Transport.TransportContent.Files(p.Manifest, new List<string>()))
+                {
+                    if (!p.Exists(file)) continue;
+                    string text = p.ReadText(file);
+                    string[] lines = text.Split('\n');
+                    string rel = Path.GetRelativePath(root, Path.Combine(package, file)).Replace('\\', '/');
+                    Dictionary<string, object> toml;
+                    try
+                    {
+                        toml = TomlLite.Parse(text);
+                    }
+                    catch (TomlLite.ParseException)
+                    {
+                        continue; // the package tests report unreadable files
+                    }
+
+                    string catalog = toml.TryGetValue("catalog", out object c) ? c as string : null;
+                    foreach (KeyValuePair<string, object> entry in toml)
+                    {
+                        if (!(entry.Value is Dictionary<string, object> table) || !table.TryGetValue("name", out object n) || !(n is string name) || name.Length == 0)
+                        {
+                            continue;
+                        }
+
+                        int line = Array.FindIndex(lines, l => l.Trim() == "[\"" + entry.Key + "\"]" || l.Trim() == "[" + entry.Key + "]") + 1;
+                        var t = new FoundText { Id = name, File = rel, Line = Math.Max(1, line) };
+                        t.Comments.Add($"name of the transport type {entry.Key} ({catalog}).");
+                        found.Add(t);
+                    }
+                }
+            }
+            catch (ModException)
+            {
+                // the package tests report unreadable manifests
+            }
+
+            foreach (FoundText t in found)
+            {
+                yield return t;
             }
         }
 

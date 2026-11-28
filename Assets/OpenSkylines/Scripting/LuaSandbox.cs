@@ -56,14 +56,68 @@ namespace OpenSkylines.Scripting
         /// <summary>Where print and game.log go. Defaults to the Unity console.</summary>
         public Action<string> Log { get; set; }
 
-        /// <summary>Where game.command sends commands. Defaults to <see cref="CommandQueue.EnqueueFromRules"/>: scripts are the rules, never refused by an office.</summary>
-        public Action<ISimCommand> CommandSink { get; set; } = CommandQueue.EnqueueFromRules;
+        /// <summary>
+        /// Where game.command sends commands. Defaults to the command queue,
+        /// issued by <see cref="Actor"/>: for rulesets and scenarios the
+        /// rules (<see cref="CommandQueue.EnqueueFromRules"/>, never refused by
+        /// an office), for plugins the player they act for.
+        /// </summary>
+        public Action<ISimCommand> CommandSink { get; set; }
+
+        /// <summary>Who these scripts speak for (plugin API, docs/PLUGINS.md). Rules unless a plugin sets it.</summary>
+        public ScriptCaller Caller { get; set; } = ScriptCaller.Rules;
+
+        /// <summary>What a plugin declared it may do; null for the rules, which are not limited.</summary>
+        public Core.Modding.PluginGrants Grants { get; set; }
+
+        /// <summary>
+        /// Who issues the commands now: <see cref="Core.Politics.GovernanceActors.Rules"/>
+        /// unless <see cref="ActorSource"/> says otherwise or <see cref="ActFor"/> is in effect.
+        /// </summary>
+        public int Actor => m_ActingFor ?? ActorSource?.Invoke() ?? Core.Politics.GovernanceActors.Rules;
+
+        /// <summary>Where <see cref="Actor"/> comes from: a plugin sets the game's host (<see cref="Core.Modding.PluginActors.Host"/>).</summary>
+        public Func<int> ActorSource { get; set; }
+
+        int? m_ActingFor;
+
+        /// <summary>
+        /// Makes <paramref name="player"/> the actor until the handle is
+        /// disposed: for callbacks a player starts (a plugin's tool or panel
+        /// button), whose commands are that player's. Handles nest.
+        /// </summary>
+        public IDisposable ActFor(int player)
+        {
+            int? previous = m_ActingFor;
+            m_ActingFor = player;
+            return new ActingFor(this, previous);
+        }
+
+        sealed class ActingFor : IDisposable
+        {
+            LuaSandbox m_Sandbox;
+            readonly int? m_Previous;
+
+            public ActingFor(LuaSandbox sandbox, int? previous)
+            {
+                m_Sandbox = sandbox;
+                m_Previous = previous;
+            }
+
+            public void Dispose()
+            {
+                if (m_Sandbox == null) return;
+                m_Sandbox.m_ActingFor = m_Previous;
+                m_Sandbox = null;
+            }
+        }
 
         public LuaTable Globals => m_State.Environment;
 
         public LuaSandbox(string owner)
         {
             Owner = owner ?? throw new ArgumentNullException(nameof(owner));
+            CommandSink = command => CommandQueue.Enqueue(command, Actor);
             m_StreamId = StableHash(owner);
             Log = message => UnityEngine.Debug.Log($"[{Owner}] {message}");
 
@@ -192,13 +246,41 @@ namespace OpenSkylines.Scripting
                 LuaTable args = context.HasArgument(1) && context.GetArgument(1).Type == LuaValueType.Table
                     ? context.GetArgument<LuaTable>(1)
                     : new LuaTable();
-                if (!ScriptCommands.TryCreate(name, new ScriptArgs(args, name), out ISimCommand command, out string error))
+                if (!ScriptCommandGate.TryPrepare(this, name, args, out ISimCommand command, out string error))
                 {
                     throw new LuaRuntimeException(context.State, error, 1);
                 }
 
                 CommandSink?.Invoke(command);
                 return new ValueTask<int>(context.Return());
+            });
+            // Plugin API (docs/PLUGINS.md): its version, read-only queries, and asking before acting.
+            var api = new LuaTable();
+            api["version"] = Core.Modding.PluginApi.Version;
+            api["level"] = (double)Core.Modding.PluginApi.Level;
+            game["api"] = api;
+            game["query"] = new LuaFunction("game.query", (context, ct) =>
+            {
+                string name = context.GetArgument<string>(0);
+                LuaTable args = context.HasArgument(1) && context.GetArgument(1).Type == LuaValueType.Table
+                    ? context.GetArgument<LuaTable>(1)
+                    : new LuaTable();
+                if (!ScriptQueries.TryRead(name, new ScriptQuery(this, new ScriptArgs(args, name, Caller)), out LuaValue result, out string error))
+                {
+                    throw new LuaRuntimeException(context.State, error, 1);
+                }
+
+                return new ValueTask<int>(context.Return(result));
+            });
+            game["can"] = new LuaFunction("game.can", (context, ct) =>
+            {
+                string name = context.GetArgument<string>(0);
+                LuaTable args = context.HasArgument(1) && context.GetArgument(1).Type == LuaValueType.Table
+                    ? context.GetArgument<LuaTable>(1)
+                    : new LuaTable();
+                return ScriptCommandGate.Can(this, name, args, out string reason)
+                    ? new ValueTask<int>(context.Return(true))
+                    : new ValueTask<int>(context.Return(false, reason));
             });
             game["stat"] = new LuaFunction("game.stat", (context, ct) =>
             {

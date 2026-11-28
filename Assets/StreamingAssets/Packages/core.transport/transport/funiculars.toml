@@ -1,0 +1,44 @@
+# The base game's funiculars (issue #197): two cars on one cable. The street
+# kind follows the ground, as Lisbon's ascensores (Gloria, Bica, Lavra); the
+# hill kind runs on its own formation. Speeds in m/s, gradients in percent.
+# Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
+# keys left out keep the field's default (crew_per_car = 1). Names are English,
+# translated when shown. Money in cents.
+
+catalog = "funiculars"
+
+["funicular.street"]
+name = "Street funicular"
+street = true
+gauge_mm = 900
+car_places = 42
+car_length_m = 8.5
+speed_ms = 3.0
+acceleration_ms2 = 0.4
+dwell_seconds = 90
+min_gradient_pct = 6.0
+max_gradient_pct = 25.0
+min_length_m = 60.0
+max_length_m = 600.0
+track_cents_per_metre = 800_000
+station_cents = 40_000_000
+car_cents = 90_000_000
+energy_kwh_per_km = 3.0
+
+["funicular.hill"]
+name = "Hill funicular"
+gauge_mm = 1000
+car_places = 120
+car_length_m = 14.0
+speed_ms = 6.0
+acceleration_ms2 = 0.8
+dwell_seconds = 60
+min_gradient_pct = 8.0
+max_gradient_pct = 60.0
+min_length_m = 100.0
+max_length_m = 2500.0
+max_earthworks_m = 20.0
+track_cents_per_metre = 1_500_000
+station_cents = 250_000_000
+car_cents = 180_000_000
+energy_kwh_per_km = 6.0

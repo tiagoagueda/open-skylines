@@ -100,41 +100,14 @@ namespace OpenSkylines.Core.Transit
         public bool OpenAt(int minuteOfDay) => minuteOfDay >= OpenMinute && minuteOfDay < CloseMinute;
     }
 
-    /// <summary>The monorails of the base game. Content definitions will replace this table, as for the other transport facilities.</summary>
+    /// <summary>The monorails of the base game. Package data (issue #79): see <see cref="Types"/>.</summary>
     public static class MonorailCatalog
     {
         public const string Straddle = "monorail.straddle";
         public const string Suspended = "monorail.suspended";
 
-        public static readonly IReadOnlyList<MonorailType> Types = new List<MonorailType>
-        {
-            new MonorailType
-            {
-                Id = Straddle, Name = Translations.Mark("Straddle-beam monorail"), Suspended = false,
-                CarPlaces = 95, CarsPerTrain = 4, CarLengthM = 15f, TopSpeedMs = 22f, AccelerationMs2 = 1f,
-                DwellSeconds = 30, TurnbackSeconds = 120,
-                BeamHeightM = 10f, MaxPierHeightM = 30f, MaxSpanM = 30f, MaxGradient = 0.06f, MinCurveRadiusM = 100f, BeamGaugeM = 4.5f,
-                StationLength = 70f, StationWidth = 18f, MinStationSpacing = 400f, MaxStations = 16,
-                OpenMinute = 6 * 60, CloseMinute = 24 * 60, DefaultHeadwaySeconds = 300, MinHeadwaySeconds = 120,
-                BeamCentsPerMetre = 4_500_000, PierCents = 30_000_000, PierCentsPerMetre = 1_000_000,
-                StationCents = 2_500_000_000, TrainCents = 1_200_000_000,
-                UpkeepPerMetreYearCents = 50_000, StationUpkeepYearCents = 80_000_000,
-                EnergyKwhPerTrainKm = 8f, CrewPerTrain = 0,
-            },
-            new MonorailType
-            {
-                Id = Suspended, Name = Translations.Mark("Suspended monorail"), Suspended = true,
-                CarPlaces = 90, CarsPerTrain = 2, CarLengthM = 12f, TopSpeedMs = 16.7f, AccelerationMs2 = 1f,
-                DwellSeconds = 25, TurnbackSeconds = 150,
-                BeamHeightM = 12f, MaxPierHeightM = 35f, MaxSpanM = 33f, MaxGradient = 0.04f, MinCurveRadiusM = 90f, BeamGaugeM = 5f,
-                StationLength = 40f, StationWidth = 14f, MinStationSpacing = 300f, MaxStations = 20,
-                OpenMinute = 5 * 60 + 30, CloseMinute = 23 * 60 + 30, DefaultHeadwaySeconds = 240, MinHeadwaySeconds = 90,
-                BeamCentsPerMetre = 3_800_000, PierCents = 40_000_000, PierCentsPerMetre = 1_200_000,
-                StationCents = 1_500_000_000, TrainCents = 900_000_000,
-                UpkeepPerMetreYearCents = 45_000, StationUpkeepYearCents = 60_000_000,
-                EnergyKwhPerTrainKm = 5f, CrewPerTrain = 1,
-            },
-        };
+        /// <summary>The types in play, in catalogue order: package data (issue #79, <see cref="OpenSkylines.Core.Transport.TransportContent"/>), the base game's in <c>core.transport/transport/monorails.toml</c>.</summary>
+        public static IReadOnlyList<MonorailType> Types => OpenSkylines.Core.Transport.TransportContent.Current.Monorails.All;
 
         public static MonorailType Type(string id)
         {

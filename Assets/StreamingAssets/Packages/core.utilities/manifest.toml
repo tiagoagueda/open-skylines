@@ -1,0 +1,14 @@
+# The game's utility networks' line and facility types, shipped as a package like any mod (issue #78).
+# Mods add types, or retune these by id, with their own "utilities" files; the format is in
+# Core/Utilities/UtilityContentReader.cs and docs/design/NETWORKS.md "Utility types as package data".
+# The models of the facilities are in core.europe-utilities.
+id = "core.utilities"
+name = "Utility networks"
+description = "The power lines, water mains, sewers, drains, gas mains, telecom cables and heating pipes the player lays, and the plants, works and stations of every network."
+author = "OpenSkylines"
+version = "1.0.0"
+game = ">=0.1"
+api = "1"
+kind = ["lua"]
+category = "rules"
+utilities = ["utilities/power.lua", "utilities/water.lua", "utilities/gas.lua", "utilities/telecom.lua", "utilities/heating.lua", "utilities/demand.lua"]

@@ -19,7 +19,8 @@ namespace OpenSkylines.AssetEditor
     /// <summary>
     /// The standalone asset editor: import a glTF model, check it is true to
     /// scale, describe it (type, zones, capacity, basements, underground
-    /// footprint), preview it, and pack it as a .osmod package. It runs in
+    /// footprint; a vehicle's [vehicle] tables; a landmark's real-world
+    /// location; the package's dependencies and conflicts), preview it, and pack it as a .osmod package. It runs in
     /// its own scene (<see cref="SceneName"/>) and its own player build; see
     /// docs/ASSETS.md. All the rules it applies live in Core/Assets, which
     /// the game uses too.
@@ -84,24 +85,17 @@ namespace OpenSkylines.AssetEditor
         bool m_Dirty;
         string m_LastPacked;
 
-        /// <summary>Where new packages are made: Documents/OpenSkylines Assets.</summary>
-        public static string Workspace => Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "OpenSkylines Assets");
+        /// <summary>
+        /// Where new packages are made: Documents/OpenSkylines Assets, with
+        /// Documents found per system (<see cref="AssetEditorPlatform.DocumentsFolder()"/>;
+        /// on Linux the XDG documents folder, not the home folder).
+        /// </summary>
+        public static string Workspace => Path.Combine(AssetEditorPlatform.DocumentsFolder(), "OpenSkylines Assets");
         public static string PackedFolder => Path.Combine(Workspace, "Packed");
 
         /// <summary>The game's community Mods folder (see ModPaths.UserModsFolder), found from this build's data folder.</summary>
-        public static string GameModsFolder
-        {
-            get
-            {
-                string data = Application.persistentDataPath;
-                if (Application.productName != GameProductName)
-                {
-                    data = Path.Combine(Directory.GetParent(data)?.FullName ?? data, GameProductName);
-                }
-
-                return Path.Combine(data, "Mods");
-            }
-        }
+        public static string GameModsFolder =>
+            Path.Combine(AssetEditorPlatform.GameDataFolder(Application.persistentDataPath, Application.productName, GameProductName), "Mods");
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -382,6 +376,50 @@ namespace OpenSkylines.AssetEditor
             return field;
         }
 
+        /// <summary>A figure that cannot be negative (speeds, masses, costs), to three decimals.</summary>
+        DoubleField Amount(double value, Action<double> changed, bool rebuild = false)
+        {
+            var field = new DoubleField { value = value, isDelayed = true, formatString = "0.###" };
+            field.RegisterValueChangedCallback(e =>
+            {
+                double v = double.IsNaN(e.newValue) || double.IsInfinity(e.newValue) ? 0 : Math.Max(0, e.newValue);
+                if (v != e.newValue) field.SetValueWithoutNotify(v);
+                changed(v);
+                Changed(rebuild);
+            });
+            return field;
+        }
+
+        /// <summary>Text read by <paramref name="set"/>; when it is not read, the field shows <paramref name="current"/> again.</summary>
+        TextField Checked(string value, Func<string, bool> set, Func<string> current, bool rebuild = false)
+        {
+            var field = new TextField { value = value ?? string.Empty, isDelayed = true };
+            field.RegisterValueChangedCallback(e =>
+            {
+                bool read = set(e.newValue ?? string.Empty);
+                field.SetValueWithoutNotify(current());
+                if (!read) Status(T("'{0}' was not read; the field is back as it was.", e.newValue), error: true);
+                Changed(rebuild && read);
+            });
+            return field;
+        }
+
+        /// <summary>One of a list of file words (roles, cargo kinds, energy sources), shown through <paramref name="label"/>.</summary>
+        DropdownField Pick(List<string> choices, string current, Func<string, string> label, Action<string> changed, bool rebuild = false)
+        {
+            var field = new DropdownField(choices, Math.Max(0, choices.IndexOf(current ?? string.Empty)))
+            {
+                formatListItemCallback = label,
+                formatSelectedValueCallback = label,
+            };
+            field.RegisterValueChangedCallback(e =>
+            {
+                changed(e.newValue ?? string.Empty);
+                Changed(rebuild);
+            });
+            return field;
+        }
+
         // ---------- Panels ----------
 
         void Refresh()
@@ -423,8 +461,19 @@ namespace OpenSkylines.AssetEditor
             c.Add(IconRow(IconKind.Screenshot, "Thumbnail in the game's Content list: a 16:9 PNG or JPEG inside the package, at most 640×360. Leave empty, or keep thumbnail.png, to render one from the preview when packing", Text(m_Manifest.Thumbnail, v => m_Manifest.Thumbnail = v.Trim())));
 
             c.Add(Section(IconKind.Link, "Dependencies"));
-            c.Add(IconRow(IconKind.Link, "Packages this one needs, one per line: id and version range, such as someone.props ^2.1", Text(Lines(m_Manifest.Dependencies), v => m_Manifest.Dependencies = ParseLines(v), multiline: true)));
-            c.Add(IconRow(IconKind.Ban, "Packages this one cannot load with, one per line: id and version range", Text(Lines(m_Manifest.Conflicts), v => m_Manifest.Conflicts = ParseLines(v), multiline: true)));
+            AddEntryRows(c, m_Manifest.Dependencies, IconKind.Link);
+            c.Add(Ui.IconButton(IconKind.Plus, "Add a package this one needs: its id and a version range, such as someone.props and ^2.1", () =>
+            {
+                AssetEditing.AddEntry(m_Manifest.Dependencies);
+                Changed(rebuild: true);
+            }));
+            c.Add(Section(IconKind.Ban, "Conflicts"));
+            AddEntryRows(c, m_Manifest.Conflicts, IconKind.Ban);
+            c.Add(Ui.IconButton(IconKind.Plus, "Add a package this one cannot load with: its id and a version range (* for every version)", () =>
+            {
+                AssetEditing.AddEntry(m_Manifest.Conflicts);
+                Changed(rebuild: true);
+            }));
 
             var achievements = Ui.Box("os-row", "ae-field");
             achievements.Add(new Icon(IconKind.Trophy));
@@ -478,9 +527,7 @@ namespace OpenSkylines.AssetEditor
                 Button b = Ui.IconButton(icon, name, () =>
                 {
                     if (a.Type == t) return;
-                    bool defaultZones = a.Zones.SequenceEqual(AssetDefinition.DefaultZones(a.Type));
-                    a.Type = t;
-                    if (defaultZones) a.Zones = AssetDefinition.DefaultZones(t);
+                    AssetEditing.SetType(a, t);
                     Changed(rebuild: true);
                 });
                 b.SetSelected(a.Type == t);
@@ -488,6 +535,7 @@ namespace OpenSkylines.AssetEditor
             }
 
             c.Add(IconRow(IconKind.Building, "Building type", types));
+            bool vehicle = a.Type == BuildingType.Vehicle;
 
             var zones = Ui.Box("os-row", "ae-chips");
             foreach ((string zone, IconKind icon, string name) in Zones)
@@ -503,7 +551,7 @@ namespace OpenSkylines.AssetEditor
                 zones.Add(b);
             }
 
-            c.Add(IconRow(IconKind.Zoning, "Zones it may grow in (land-use plan groups)", zones));
+            if (!vehicle) c.Add(IconRow(IconKind.Zoning, "Zones it may grow in (land-use plan groups)", zones));
 
             // Dates of the real thing: a year, a year and month, or a full date. Empty: not known.
             c.Add(IconRow(IconKind.Calendar, "Available from: a year, year-month or date, such as 1966 or 1966-08-06. Empty if not known", DateText(a.Available, v => a.Available = v)));
@@ -527,6 +575,32 @@ namespace OpenSkylines.AssetEditor
             measure.Add(Ui.IconButton(IconKind.AssetImport, "Replace the model", () =>
                 m_Browser.PickFile(T("Replace the model"), Workspace, ModelExtensions, p => ImportModel(p, newAsset: false))));
             c.Add(measure);
+            if (vehicle)
+            {
+                // A vehicle has [vehicle] tables instead of storeys, capacity and underground.
+                BuildVehicleFields(c, a);
+            }
+            else
+            {
+                BuildBuildingFields(c, a);
+                BuildLandmarkFields(c, a);
+            }
+
+            AddAnimationFields(c, a);
+
+            if (m_Model != null)
+            {
+                c.Add(Section(IconKind.Box, "Model"));
+                c.Add(Ui.Raw(a.Model, "os-small", "os-dim"));
+                c.Add(Ui.Raw(T("{0} triangles, {1} materials, {2} images", DisplayUnits.Number(m_Model.Triangles), m_Model.MaterialCount, m_Model.ImageCount), "os-small", "os-dim", "os-wrap"));
+                if (!string.IsNullOrEmpty(m_Model.Generator)) c.Add(Ui.Raw(m_Model.Generator, "os-tiny", "os-faint", "os-wrap"));
+            }
+
+            m_AssetPanel.Add(scroll);
+        }
+
+        void BuildBuildingFields(VisualElement c, AssetDefinition a)
+        {
             c.Add(IconRow(IconKind.Layers, "Storeys above ground", Int(a.Storeys, 1, v => a.Storeys = v)));
 
             c.Add(Section(IconKind.Residents, "Capacity"));
@@ -545,8 +619,192 @@ namespace OpenSkylines.AssetEditor
             c.Add(IconRow(IconKind.Lower, "Depth below ground in metres, foundations included", Metres(a.UndergroundDepthMetres, v => a.UndergroundDepthMetres = v)));
             c.Add(IconRow(IconKind.DrawArea, "Underground footprint for clash checks with tunnels and pipes: one x, z corner per line, in metres", Text(Footprint(a), v => a.UndergroundFootprint = ParseFootprint(v, a.UndergroundFootprint), multiline: true)));
             c.Add(Ui.Raw(T("{0}, {1} deep", AssetChecks.Area(a.FootprintArea()), AssetChecks.Metres(a.UndergroundDepthMetres)), "os-small", "os-dim"));
+        }
 
-            // Living animations ([animation], [animation-points]): edited as text, one entry per line; a line that is not read keeps the last good list.
+        /// <summary>[landmark] and [location]: unique, its own name, and where it stands in the real world (real maps place it there).</summary>
+        void BuildLandmarkFields(VisualElement c, AssetDefinition a)
+        {
+            c.Add(Section(IconKind.Notable, "Landmark"));
+            if (!AssetDefinition.IsGrowable(a.Type))
+            {
+                c.Add(IconRow(IconKind.Notable, "Unique: at most one on a map, as a real building exists once",
+                    Ui.Segmented(new List<(bool, string)> { (false, "Off"), (true, "On") }, () => a.Unique, v =>
+                    {
+                        a.Unique = v;
+                        Changed();
+                    })));
+            }
+
+            c.Add(IconRow(IconKind.Tag, "Its own name in its own language, untranslated, such as Torre de Telecomunicações de Monsanto. Empty when none", Text(a.RealName, v => a.RealName = v.Trim())));
+
+            TextField coordinates = Checked(AssetEditing.CoordinatesText(a.Location), v => AssetEditing.TrySetCoordinates(a, v), () => AssetEditing.CoordinatesText(a.Location), rebuild: true);
+            c.Add(IconRow(IconKind.Globe, "Where it stands in the real world: latitude, longitude in degrees, such as 38.7272065, -9.1890835 (or 38.7272065 N, 9.1890835 W). Empty when it stands for nothing real. Real maps place it there by themselves", coordinates));
+
+            AssetLocation l = a.Location;
+            var heading = Checked(l == null ? string.Empty : AssetEditing.OptionalText(l.HeadingDegrees), v =>
+            {
+                if (a.Location == null || !AssetEditing.TryParseOptional(v, out double d)) return false;
+                a.Location.HeadingDegrees = d;
+                return true;
+            }, () => a.Location == null ? string.Empty : AssetEditing.OptionalText(a.Location.HeadingDegrees));
+            var elevation = Checked(l == null ? string.Empty : AssetEditing.OptionalText(l.ElevationMetres), v =>
+            {
+                if (a.Location == null || !AssetEditing.TryParseOptional(v, out double d)) return false;
+                a.Location.ElevationMetres = double.IsNaN(d) ? d : AssetDefinition.Round(d);
+                return true;
+            }, () => a.Location == null ? string.Empty : AssetEditing.OptionalText(a.Location.ElevationMetres));
+            var osm = Checked(l?.Osm ?? string.Empty, v =>
+            {
+                string o = AssetEditing.NormaliseOsm(v);
+                if (a.Location == null || o == null) return false;
+                a.Location.Osm = o;
+                return true;
+            }, () => a.Location?.Osm ?? string.Empty);
+            heading.SetEnabled(l != null);
+            elevation.SetEnabled(l != null);
+            osm.SetEnabled(l != null);
+            c.Add(IconRow(IconKind.Follow, "Heading: where the model's front (+Z) faces, degrees clockwise from north. Empty for north", heading));
+            c.Add(IconRow(IconKind.Mountain, "Ground height above sea level there, in metres, for reference only (it stands on the map's own terrain). Empty if not known", elevation));
+            c.Add(IconRow(IconKind.Link, "The OpenStreetMap object it stands for: node/123, way/123 or relation/123, or paste its openstreetmap.org link", osm));
+        }
+
+        /// <summary>[vehicle] and the [vehicle_*] tables. Figures still at their role's typicals follow role, mode, load and length.</summary>
+        void BuildVehicleFields(VisualElement c, AssetDefinition a)
+        {
+            VehicleSpec s = a.Spec;
+            bool rail = a.Mode == VehicleMode.Rail;
+
+            c.Add(Section(IconKind.Train, "Vehicle"));
+            c.Add(IconRow(IconKind.Transport, "What it moves on",
+                Ui.Segmented(new List<(VehicleMode, string)>
+                {
+                    (VehicleMode.Road, Translations.Mark("Road")), (VehicleMode.Rail, Translations.Mark("Rail")),
+                    (VehicleMode.Water, Translations.Mark("Water")), (VehicleMode.Air, Translations.Mark("Air")),
+                }, () => a.Mode, m =>
+                {
+                    if (a.Mode == m) return;
+                    AssetEditing.EditVehicle(a, x => x.Mode = m);
+                    Changed(rebuild: true);
+                })));
+            var roles = new List<string> { string.Empty };
+            roles.AddRange(AssetDefinition.VehicleRoles);
+            c.Add(IconRow(IconKind.Tag, "Role: what traffic and transit use it for. The first choice guesses it from mode, size and load", Pick(roles, a.Role,
+                r => r.Length == 0 ? T("Guessed: {0}", AssetDefinition.GuessRole(a)) : r,
+                r => AssetEditing.EditVehicle(a, x => x.Role = r), rebuild: true)));
+            c.Add(IconRow(IconKind.Speed3, "Top speed in service, km/h", Amount(a.MaxSpeedKmh, v => AssetEditing.EditVehicle(a, x => x.MaxSpeedKmh = v), rebuild: true)));
+
+            c.Add(Section(IconKind.Residents, "Capacity"));
+            c.Add(IconRow(IconKind.Seat, "Seats for passengers (driver and crew not counted)", Int(s.Seats, 0, v => AssetEditing.SetSeats(a, v))));
+            c.Add(IconRow(IconKind.Residents, "Standing places, at about 4 people per square metre", Int(s.Standing, 0, v => AssetEditing.SetStanding(a, v))));
+            Label passengers = Ui.Raw(T("{0} passengers", a.Passengers), "os-small", "os-dim");
+            passengers.schedule.Execute(() => passengers.text = T("{0} passengers", a.Passengers)).Every(500);
+            c.Add(passengers);
+            c.Add(IconRow(IconKind.Person, "Wheelchair or pram spaces, part of the standing area", Int(s.WheelchairSpaces, 0, v => s.WheelchairSpaces = v)));
+            c.Add(IconRow(IconKind.Team, "Crew on board in service: drivers and staff (jobs for an operator)", Int(s.Crew, 0, v => s.Crew = v)));
+            c.Add(IconRow(IconKind.Connection, "Passenger doors on the platform or kerb side; a wide double door counts as two", Int(s.Doors, 0, v => s.Doors = v)));
+            c.Add(IconRow(IconKind.Clock, "Seconds for one passenger to board or alight through one door", Amount(s.BoardingSeconds, v => s.BoardingSeconds = v)));
+            c.Add(IconRow(IconKind.Person, "Step-free boarding from a kerb or platform (low floor, level boarding)",
+                Ui.Segmented(new List<(bool, string)> { (false, "Off"), (true, "On") }, () => s.StepFree, v =>
+                {
+                    s.StepFree = v;
+                    Changed();
+                })));
+            c.Add(IconRow(IconKind.Freight, "Payload in tonnes", Amount(a.CargoTonnes, v => AssetEditing.EditVehicle(a, x => x.CargoTonnes = v), rebuild: true)));
+            c.Add(IconRow(IconKind.Box, "Cargo volume in cubic metres (0 when only the mass matters)", Amount(s.CargoCubicMetres, v => s.CargoCubicMetres = AssetDefinition.Round(v))));
+            var kinds = new List<string> { string.Empty };
+            kinds.AddRange(VehicleSpec.CargoKinds);
+            c.Add(IconRow(IconKind.Freight, "Kind of cargo it takes: it decides where it can load. Empty without cargo", Pick(kinds, s.CargoKind, k => k.Length == 0 ? T("None") : k, k => s.CargoKind = k)));
+            c.Add(IconRow(IconKind.Wait, "Minutes to load or unload a full cargo", Amount(s.LoadingMinutes, v => s.LoadingMinutes = v)));
+            c.Add(IconRow(IconKind.Join, "Most vehicles of this kind that run together as one (rail cars in a train)", Int(s.MaxUnits, 1, v => s.MaxUnits = v)));
+
+            if (rail)
+            {
+                c.Add(Section(IconKind.Train, "Rail"));
+                c.Add(IconRow(IconKind.Ruler, "Track gauge in millimetres: 1435 standard, 1668 Iberian, 1000 metre gauge", Int(s.GaugeMm, 0, v => s.GaugeMm = v)));
+                c.Add(IconRow(IconKind.Ruler, "The other gauge of a variable-gauge train, in millimetres; 0 for one gauge", Int(s.SecondGaugeMm, 0, v => s.SecondGaugeMm = v)));
+                c.Add(IconRow(IconKind.SwitchView, "Driving cabs: 1 (turns on a loop) or 2 (changes ends); 0 if not given, taken as 2", Int(s.Cabs, 0, v => s.Cabs = Math.Min(2, v))));
+                c.Add(IconRow(IconKind.Electric, "Electrification systems it takes, separated by commas, such as 25kV 50Hz, 1.5kV DC. Empty for any of its kind",
+                    Checked(AssetEditing.PowerSystemsText(s), v => AssetEditing.TrySetPowerSystems(s, v), () => AssetEditing.PowerSystemsText(s))));
+                var lineKinds = new List<string> { string.Empty };
+                lineKinds.AddRange(VehicleSpec.LineKindWords);
+                c.Add(IconRow(IconKind.BusLine, "The kind of line it is built for; lines of that kind offer it. Empty if not given", Pick(lineKinds, s.LineKind, k => k.Length == 0 ? T("Any") : k, k => s.LineKind = k)));
+                c.Add(IconRow(IconKind.Split, "Cars in its usual train (a whole unit or trainset); 0 for one car on its own", Int(s.TrainCars, 0, v => s.TrainCars = v)));
+                c.Add(IconRow(IconKind.Split, "How many of the train's cars are this model, at its ends: 2 for a cab each end, 1 for a locomotive; 0 if not given", Int(s.EndCars, 0, v => s.EndCars = v)));
+                c.Add(IconRow(IconKind.Link, "Asset id, in this package, of the cars between the end cars when they differ. Empty for all alike", Text(s.MiddleCar, v => s.MiddleCar = v.Trim())));
+            }
+
+            c.Add(Section(IconKind.Speed3, "Performance"));
+            c.Add(IconRow(IconKind.Speed1, "Acceleration from standstill at full load, m/s²", Amount(s.AccelerationMs2, v => s.AccelerationMs2 = v)));
+            c.Add(IconRow(IconKind.Pause, "Service braking, comfortable for passengers, m/s²", Amount(s.BrakingMs2, v => s.BrakingMs2 = v)));
+            c.Add(IconRow(IconKind.Critical, "Emergency braking, m/s²", Amount(s.EmergencyBrakingMs2, v => s.EmergencyBrakingMs2 = v)));
+            c.Add(IconRow(IconKind.Electric, "Traction power, kW (0 when hauled)", Amount(s.PowerKw, v => s.PowerKw = v)));
+            c.Add(IconRow(IconKind.Box, "Mass empty, ready to run, tonnes", Amount(s.EmptyMassTonnes, v => s.EmptyMassTonnes = v)));
+            c.Add(IconRow(IconKind.Freight, "Most mass allowed fully loaded, tonnes", Amount(s.GrossMassTonnes, v => s.GrossMassTonnes = v)));
+            c.Add(IconRow(IconKind.Road, "Axles on the ground (0 for ships and aircraft)", Int(s.Axles, 0, v => s.Axles = v)));
+            c.Add(IconRow(IconKind.CurvedRoad, "Tightest turn radius, metres", Amount(s.TurningRadiusMetres, v => s.TurningRadiusMetres = v)));
+            c.Add(IconRow(IconKind.Mountain, "Steepest gradient it can start on at full load, percent", Amount(s.MaxGradientPercent, v => s.MaxGradientPercent = v)));
+
+            var sources = Enum.GetValues(typeof(EnergySource)).Cast<EnergySource>().ToList();
+            List<string> sourceNames = sources.Select(VehicleSpec.SourceName).ToList();
+            c.Add(Section(IconKind.Battery, "Energy"));
+            c.Add(IconRow(IconKind.Battery, "Main energy source", Pick(sourceNames, VehicleSpec.SourceName(s.Primary), n => n,
+                n => s.Primary = sources[sourceNames.IndexOf(n)], rebuild: true)));
+            string unit = VehicleSpec.UnitName(VehicleSpec.UnitOf(s.Primary));
+            c.Add(IconRow(IconKind.Speed2, "Main source drawn per km in normal service, in its unit (litres, kg or kWh)", Amount(s.PrimaryPerKm, v => s.PrimaryPerKm = v)));
+            if (unit.Length > 0) c.Add(Ui.Raw(Translations.T("{0} per km", unit), "os-tiny", "os-faint"));
+            c.Add(IconRow(IconKind.Road, "Range on a full tank or battery, km; 0 when it is not stored (wires, rails, muscle, wind)", Amount(s.PrimaryRangeKm, v => s.PrimaryRangeKm = v)));
+            c.Add(IconRow(IconKind.Battery, "Second energy source of a hybrid or dual-mode vehicle; none for one source", Pick(sourceNames, VehicleSpec.SourceName(s.Secondary), n => n,
+                n => AssetEditing.SetSecondary(a, sources[sourceNames.IndexOf(n)]), rebuild: true)));
+            if (s.Secondary != EnergySource.None)
+            {
+                c.Add(IconRow(IconKind.Speed2, "Second source drawn per km, in its unit", Amount(s.SecondaryPerKm, v => s.SecondaryPerKm = v)));
+                c.Add(IconRow(IconKind.Road, "Range on the second source, km", Amount(s.SecondaryRangeKm, v => s.SecondaryRangeKm = v)));
+                var powertrains = Enum.GetValues(typeof(PowertrainKind)).Cast<PowertrainKind>().Where(p => p != PowertrainKind.Single).ToList();
+                List<string> powertrainNames = powertrains.Select(VehicleSpec.PowertrainName).ToList();
+                c.Add(IconRow(IconKind.Parallel, "How the two work together: series (the second only makes electricity), parallel (both drive), dual mode (one or the other)",
+                    Pick(powertrainNames, VehicleSpec.PowertrainName(s.Powertrain), n => n, n => s.Powertrain = powertrains[powertrainNames.IndexOf(n)])));
+            }
+
+            c.Add(Section(IconKind.Pollution, "Emissions"));
+            c.Add(IconRow(IconKind.Pollution, "Tailpipe CO2, grams per km", Amount(s.Co2GramsPerKm, v => s.Co2GramsPerKm = v)));
+            c.Add(IconRow(IconKind.Pollution, "Tailpipe NOx, grams per km", Amount(s.NoxGramsPerKm, v => s.NoxGramsPerKm = v)));
+            c.Add(IconRow(IconKind.Fog, "Exhaust particulates, milligrams per km", Amount(s.ParticulatesMgPerKm, v => s.ParticulatesMgPerKm = v)));
+            c.Add(IconRow(IconKind.Sound, "Sound level beside it in normal running, dB(A) at 7.5 m", Amount(s.NoiseDb, v => s.NoiseDb = v)));
+
+            var curves = Enum.GetValues(typeof(DepreciationCurve)).Cast<DepreciationCurve>().ToList();
+            List<string> curveNames = curves.Select(VehicleSpec.DepreciationName).ToList();
+            c.Add(Section(IconKind.Money, "Costs"));
+            c.Add(IconRow(IconKind.Money, "Price new, euros at 2025 prices", Amount(s.PriceEuros, v => s.PriceEuros = v)));
+            c.Add(IconRow(IconKind.Calendar, "Service life in years (whichever of years and km comes first)", Amount(s.LifeYears, v => s.LifeYears = v)));
+            c.Add(IconRow(IconKind.Road, "Service life in km", Amount(s.LifeKm, v => s.LifeKm = v)));
+            c.Add(IconRow(IconKind.Expense, "How it loses value: straight line, or declining balance (steep at first)",
+                Pick(curveNames, VehicleSpec.DepreciationName(s.Depreciation), n => n, n => s.Depreciation = curves[curveNames.IndexOf(n)], rebuild: true)));
+            if (s.Depreciation == DepreciationCurve.DecliningBalance)
+            {
+                c.Add(IconRow(IconKind.Expense, "Share of the remaining value lost each year, percent", Amount(s.DepreciationPercentPerYear, v => s.DepreciationPercentPerYear = v)));
+            }
+
+            c.Add(IconRow(IconKind.Savings, "Value left at the end of its life, percent of the price", Amount(s.ResidualPercent, v => s.ResidualPercent = v)));
+            c.Add(IconRow(IconKind.Construction, "Maintenance per km when new, euros", Amount(s.MaintenanceEurosPerKm, v => s.MaintenanceEurosPerKm = v)));
+            c.Add(IconRow(IconKind.Construction, "Maintenance per year when new, euros", Amount(s.MaintenanceEurosPerYear, v => s.MaintenanceEurosPerYear = v)));
+            c.Add(IconRow(IconKind.Later, "Maintenance growth per year of age, percent of the new cost", Amount(s.MaintenanceGrowthPercentPerYear, v => s.MaintenanceGrowthPercentPerYear = v)));
+            c.Add(IconRow(IconKind.Warning, "Reliability: mean km between failures, when new and well kept", Amount(s.MdbfKm, v => s.MdbfKm = v)));
+            c.Add(IconRow(IconKind.Clock, "Wear: condition lost per year of age, percent", Amount(s.WearPercentPerYear, v => s.WearPercentPerYear = v)));
+            c.Add(IconRow(IconKind.Road, "Wear: condition lost per 100 000 km, percent", Amount(s.WearPercentPer100kKm, v => s.WearPercentPer100kKm = v)));
+
+            var reset = Ui.Box("os-row");
+            reset.Add(Ui.IconButton(IconKind.Restore, "Take the typical figures for its role, mode, load and length again", () =>
+            {
+                AssetEditing.ResetVehicleSpec(a);
+                Changed(rebuild: true);
+            }));
+            reset.Add(Ui.Raw(AssetEditing.IsDefaultSpec(a) ? T("Typical figures for a {0}.", AssetEditing.EffectiveRole(a)) : T("Own figures."), "os-small", "os-dim", "os-grow"));
+            c.Add(reset);
+        }
+
+        /// <summary>Living animations ([animation], [animation-points]): edited as text, one entry per line; a line that is not read keeps the last good list.</summary>
+        void AddAnimationFields(VisualElement c, AssetDefinition a)
+        {
             AssetAnimation anim = a.Animation ?? new AssetAnimation();
             void Animation(Func<AssetAnimation, bool> set)
             {
@@ -564,32 +822,65 @@ namespace OpenSkylines.AssetEditor
                 return true;
             }))));
             c.Add(Ui.Raw(T("Effects: {0}. Drivers: {1}.", string.Join(", ", AssetAnimation.Effects), string.Join(", ", AssetAnimation.DriverNames)), "os-tiny", "os-faint", "os-wrap"));
-
-            if (m_Model != null)
-            {
-                c.Add(Section(IconKind.Box, "Model"));
-                c.Add(Ui.Raw(a.Model, "os-small", "os-dim"));
-                c.Add(Ui.Raw(T("{0} triangles, {1} materials, {2} images", DisplayUnits.Number(m_Model.Triangles), m_Model.MaterialCount, m_Model.ImageCount), "os-small", "os-dim", "os-wrap"));
-                if (!string.IsNullOrEmpty(m_Model.Generator)) c.Add(Ui.Raw(m_Model.Generator, "os-tiny", "os-faint", "os-wrap"));
-            }
-
-            m_AssetPanel.Add(scroll);
         }
 
         static IconKind TypeIcon(BuildingType type) => Types.First(t => t.type == type).icon;
 
-        static string Lines(List<KeyValuePair<string, string>> entries) => string.Join("\n", entries.Select(e => $"{e.Key} {e.Value}"));
-
-        static List<KeyValuePair<string, string>> ParseLines(string text) => text
-            .Split('\n')
-            .Select(l => l.Trim())
-            .Where(l => l.Length > 0)
-            .Select(l =>
+        /// <summary>One row per dependency or conflict: package id, version range, remove; a note under a row the game would refuse.</summary>
+        void AddEntryRows(VisualElement c, List<KeyValuePair<string, string>> entries, IconKind icon)
+        {
+            for (int i = 0; i < entries.Count; i++)
             {
-                int space = l.IndexOf(' ');
-                return space < 0 ? new KeyValuePair<string, string>(l, "*") : new KeyValuePair<string, string>(l.Substring(0, space), l.Substring(space + 1).Trim());
-            })
-            .ToList();
+                int index = i;
+                var row = Ui.Box("os-row", "ae-field");
+                row.Add(new Icon(icon));
+                var id = new TextField { value = entries[i].Key, isDelayed = true };
+                var range = new TextField { value = entries[i].Value, isDelayed = true };
+                id.style.flexGrow = 2;
+                id.style.flexShrink = 1;
+                range.style.flexGrow = 1;
+                range.style.flexShrink = 1;
+                Ui.LocaliseTooltip(id, "Package id, such as someone.props");
+                Ui.LocaliseTooltip(range, "Version range, such as ^2.1, >=1.0, <2.0 or * for any");
+                row.Add(id);
+                row.Add(range);
+                row.Add(Ui.IconButton(IconKind.Remove, "Remove", () =>
+                {
+                    entries.RemoveAt(index);
+                    Changed(rebuild: true);
+                }));
+                c.Add(row);
+                Label problem = Ui.Raw(string.Empty, "os-small", "ae-error", "os-wrap");
+                c.Add(problem);
+
+                void Update()
+                {
+                    AssetEditing.SetEntry(entries, index, id.value, range.value);
+                    KeyValuePair<string, string> e = entries[index];
+                    DependencyProblem p = AssetEditing.CheckEntry(e.Key, e.Value, m_Manifest.Id);
+                    problem.text = p switch
+                    {
+                        DependencyProblem.Id => T("'{0}' is not a package id: lower-case, dotted, such as someone.props.", e.Key),
+                        DependencyProblem.Self => T("A package cannot list itself."),
+                        DependencyProblem.Range => T("'{0}' is not a version range, such as ^2.1, >=1.0 or *.", e.Value),
+                        _ => string.Empty,
+                    };
+                    problem.SetShown(problem.text.Length > 0);
+                }
+
+                Update();
+                id.RegisterValueChangedCallback(_ =>
+                {
+                    Update();
+                    Changed();
+                });
+                range.RegisterValueChangedCallback(_ =>
+                {
+                    Update();
+                    Changed();
+                });
+            }
+        }
 
         static string Footprint(AssetDefinition a) => string.Join("\n", a.UndergroundFootprint.Select(p =>
             string.Format(CultureInfo.InvariantCulture, "{0:0.##}, {1:0.##}", p.X, p.Z)));
@@ -908,7 +1199,17 @@ namespace OpenSkylines.AssetEditor
                 return;
             }
 
-            m_Asset.FitTo(m_Model.Bounds.Scaled(AssetDefinition.UnitsToMetres(m_Asset.Units)));
+            Bounds3 metres = m_Model.Bounds.Scaled(AssetDefinition.UnitsToMetres(m_Asset.Units));
+            if (m_Asset.Type == BuildingType.Vehicle)
+            {
+                // A vehicle's typical mass follows its length.
+                AssetEditing.EditVehicle(m_Asset, x => x.FitTo(metres));
+            }
+            else
+            {
+                m_Asset.FitTo(metres);
+            }
+
             Changed(rebuild: true);
         }
 

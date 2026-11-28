@@ -219,12 +219,44 @@ namespace OpenSkylines.Core.Politics
             ("services.", Permissions.ServicesBuild),
         };
 
+        // Tools added at run time (plugin tools, #366), by exact id; they win over the prefixes.
+        static readonly Dictionary<string, string> s_Registered = new Dictionary<string, string>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// Says which permission a tool added at run time needs (a plugin's
+        /// tool names its own); null or empty needs none. Replaces an earlier
+        /// registration of the same id.
+        /// </summary>
+        public static void Register(string toolId, string permission)
+        {
+            if (string.IsNullOrEmpty(toolId))
+            {
+                throw new ArgumentException("a tool permission needs a tool id", nameof(toolId));
+            }
+
+            s_Registered[toolId] = string.IsNullOrEmpty(permission) ? null : permission;
+        }
+
+        /// <summary>Forgets a run-time tool's permission.</summary>
+        public static void Unregister(string toolId)
+        {
+            if (toolId != null) s_Registered.Remove(toolId);
+        }
+
+        /// <summary>Forgets every run-time tool's permission.</summary>
+        public static void ClearRegistered() => s_Registered.Clear();
+
         /// <summary>The permission a tool or tool option needs, or null when it needs none.</summary>
         public static string For(string toolId)
         {
             if (string.IsNullOrEmpty(toolId))
             {
                 return null;
+            }
+
+            if (s_Registered.TryGetValue(toolId, out string registered))
+            {
+                return registered;
             }
 
             string best = null;
