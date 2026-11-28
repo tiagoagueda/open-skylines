@@ -45,7 +45,11 @@ namespace OpenSkylines.Tests
             UtilityMonthlyCosts idle = UtilityCosts.FacilityMonth(Run("heat.boiler_plant"));
             UtilityMonthlyCosts busy = UtilityCosts.FacilityMonth(Run("heat.boiler_plant", output: 10_000_000));
             Assert.That(idle.FuelCents, Is.Zero);
-            Assert.That(busy.FuelCents, Is.EqualTo((long)(10_000 * UtilityCosts.HoursPerMonth / UtilityCosts.GasBoilerEfficiency * UtilityCosts.GasCentsPerKwh)).Within(1));
+            // Its gas comes through the city gate (issue #251): here only the allowances for its CO2.
+            double gasKwh = 10_000 * UtilityCosts.HoursPerMonth / 0.92;
+            Assert.That(busy.FuelCents, Is.EqualTo((long)(gasKwh * PowerPlants.Co2GramsPerKwhFuel(PlantFuel.Gas) / 1_000_000.0 * PowerPlants.CarbonCentsPerTonne)).Within(2));
+            Assert.That(UtilityCosts.FacilityMonth(Run("heat.biomass_plant", output: 10_000_000)).FuelCents,
+                Is.EqualTo((long)(10_000 * UtilityCosts.HoursPerMonth / UtilityCosts.BiomassEfficiency * UtilityCosts.BiomassCentsPerKwh)).Within(1), "wood chips are bought in");
             Assert.That(UtilityCosts.FacilityMonth(Run("power.waste_to_energy", output: 10_000_000)).FuelCents, Is.Zero, "it burns the city's waste");
         }
 

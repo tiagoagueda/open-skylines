@@ -207,7 +207,8 @@ namespace OpenSkylines.Simulation.Accessibility
             var g = new TransitGraph();
             foreach (BusService.Line line in buses.Lines)
             {
-                if (line.Suspended || line.Def == null || line.Round.Count < 2)
+                // Freight trains take nobody (#207).
+                if (line.Suspended || line.Freight || line.Def == null || line.Round.Count < 2)
                 {
                     continue;
                 }

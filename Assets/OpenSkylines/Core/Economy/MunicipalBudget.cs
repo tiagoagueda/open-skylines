@@ -180,7 +180,8 @@ namespace OpenSkylines.Core.Economy
         /// </summary>
         public void SyncTaxRate(string taxId, int rateBp)
         {
-            if (m_TaxRates.ContainsKey(taxId)) m_TaxRates[taxId] = rateBp;
+            // Under the state's recovery programme the rate cannot go below its floor (Bankruptcy.cs).
+            if (m_TaxRates.ContainsKey(taxId)) m_TaxRates[taxId] = Math.Max(rateBp, TaxFloorBp(taxId));
         }
 
         /// <summary>Sets a tax rate. Returns an error message, or null when done.</summary>
@@ -192,6 +193,8 @@ namespace OpenSkylines.Core.Economy
                 if (t.SetByState) return Translations.T("{0}: the state sets this rate.", Translations.T(t.Name));
                 if (rateBp < t.MinRateBp || rateBp > t.MaxRateBp)
                     return Translations.T("{0}: the rules allow {1} to {2}.", Translations.T(t.Name), Percent(t.MinRateBp), Percent(t.MaxRateBp));
+                if (rateBp < TaxFloorBp(taxId))
+                    return Translations.T("{0}: under the state's recovery programme it stays at {1}.", Translations.T(t.Name), Percent(TaxFloorBp(taxId)));
                 m_TaxRates[taxId] = rateBp;
                 return null;
             }
@@ -222,7 +225,7 @@ namespace OpenSkylines.Core.Economy
             Current.Income.TryGetValue(line, out long v);
             Current.Income[line] = v + cents;
             if (line.StartsWith("tax:", StringComparison.Ordinal) || line.StartsWith("fee:", StringComparison.Ordinal) || line.StartsWith("transfer:", StringComparison.Ordinal) ||
-                line.StartsWith("tariff:", StringComparison.Ordinal))
+                line.StartsWith("tariff:", StringComparison.Ordinal) || line == "concession:rent")
             {
                 Current.CurrentRevenue += cents;
             }
@@ -236,8 +239,12 @@ namespace OpenSkylines.Core.Economy
             Current.Expenses[line] = v + cents;
         }
 
-        /// <summary>Whether a one-off cost can be paid now (the cheat always can).</summary>
-        public bool CanAfford(long cents) => UnlimitedMoney || BalanceCents >= cents;
+        /// <summary>
+        /// Whether a one-off cost can be paid now (the cheat always can). Under
+        /// the state's recovery programme it must also fit the month's spending
+        /// ceiling (<see cref="OversightSpendingCapCents"/>).
+        /// </summary>
+        public bool CanAfford(long cents) => UnlimitedMoney || (BalanceCents >= cents && WithinOversightCeiling(cents));
 
         public void NoteUncollected(long cents) => Current.Uncollected += cents;
 
@@ -299,6 +306,7 @@ namespace OpenSkylines.Core.Economy
         {
             DebtRule rule = Rules.Debt;
             if (amountCents <= 0) return Translations.T("The amount must be above zero.");
+            if (UnderOversight) return Translations.T("Under the state's recovery programme the municipality cannot borrow.");
             if (years < 1 || years > rule.MaxYears) return Translations.N(rule.MaxYears, "Loans run for 1 to {0} year.", "Loans run for 1 to {0} years.");
             long after = DebtCents + amountCents;
             if (after > DebtLimitCents)
@@ -495,6 +503,9 @@ namespace OpenSkylines.Core.Economy
             {
                 Notify(2, Translations.Mark("The municipality is overdrawn"), Translations.Mark("The bank charges overdraft interest every month. Raise revenue, cut costs or take a loan."), Array.Empty<object>());
             }
+
+            // Insolvency and the state's recovery programme (issue #306, Bankruptcy.cs).
+            StepStanding();
 
             StartMonth(calendarMs);
         }

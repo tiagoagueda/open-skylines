@@ -124,6 +124,15 @@ namespace OpenSkylines.Core.Transport
             (SetupMinutes(load.Vehicle) + load.MassKg / RateKgPerMinute(cargo, bay)) * 60f;
 
         /// <summary>
+        /// Whether a vehicle loads or unloads standing in the traffic lane, blocking it (issue #182):
+        /// at the kerb with no loading bay near (it stops at the frontage), or double-parked by a
+        /// loading zone whose bays are all taken. Yards, docks and a free loading bay keep it out
+        /// of the traffic.
+        /// </summary>
+        public static bool StandsInLane(BayKind bay, bool atLoadingZone, bool doubleParked) =>
+            bay == BayKind.Kerbside && (!atLoadingZone || doubleParked);
+
+        /// <summary>
         /// The bays a firm's premises have, by what it does and its floor area:
         /// producers a dock per 2 000 m² (at least one), shops a yard per
         /// 2 500 m² (small shops none: they unload at the kerb), offices and
@@ -148,7 +157,8 @@ namespace OpenSkylines.Core.Transport
     /// The bays of one site and when each is free, so vehicles arriving
     /// together queue: a vehicle takes the bay that frees first and starts
     /// when it does. Kerbside sites have one loading zone; vehicles that find
-    /// it busy double-park instead of waiting (counted, since they block a lane).
+    /// it busy double-park instead of waiting (counted; they stand in the traffic
+    /// lane while they load, issue #182, <see cref="Deliveries.StandsInLane"/>).
     /// Times are movement-clock ticks.
     /// </summary>
     public sealed class BaySchedule

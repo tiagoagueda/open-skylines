@@ -155,5 +155,88 @@ namespace OpenSkylines.Tests
 
             Assert.That(TripVenues.From(null).Count(VenueKind.Shop), Is.EqualTo(0));
         }
+
+        /// <summary>Households at the origin with money, whose shopping trips go where the test says (issue #303).</summary>
+        sealed class Shoppers : IHouseholdDirectory, IShoppingTrips
+        {
+            public readonly System.Collections.Generic.List<ShoppingTrip> Trips = new System.Collections.Generic.List<ShoppingTrip>();
+            public long Spent;
+            public int Population => 40 * 2;
+
+            public void GetHouseholds(System.Collections.Generic.List<HouseholdView> into)
+            {
+                for (int i = 0; i < 40; i++)
+                {
+                    into.Add(new HouseholdView { Id = i, Home = new MapPoint(0, 0), Persons = 2, CashCents = 10_000_00, MonthlyIncomeCents = 3_000_00 });
+                }
+            }
+
+            public void GetShoppingTrips(System.Collections.Generic.List<ShoppingTrip> into) => into.AddRange(Trips);
+            public void GetJobSeekers(System.Collections.Generic.List<JobSeeker> into) { }
+            public void Credit(int householdId, long cents, MoneyReason reason) { }
+
+            public bool TryDebit(int householdId, long cents, MoneyReason reason)
+            {
+                if (reason == MoneyReason.Purchase) Spent += cents;
+                return true;
+            }
+
+            public void TakeLeavers(System.Collections.Generic.List<JobLeaver> into) { }
+            public void SetEmployment(long personId, int firmId, MapPoint workplace, long monthlyWageCents) { }
+        }
+
+        [Test]
+        public void HouseholdsBuyAtTheShopTheirTripGoesTo()
+        {
+            var c = new GoodsCatalog();
+            c.Add(new GoodDef { Id = "bread", Sector = GoodSector.Manufactured, Cargo = CargoClass.General, Unit = "t", WorldPriceCents = 10_00, HouseholdMicroPerPersonDay = 3000, Necessity = 5 });
+            var shop = new IndustryDef { Id = "shop", Kind = IndustryKind.Retail, LandUse = "commercial", SkillMixMilli = new[] { 1000, 0, 0, 0 }, StartWorkers = 1, Hours = OpeningHours.Always, SalesCentsPerWorkerDay = 500_00 };
+            shop.Sells.Add(0);
+            c.Add(shop);
+
+            // The near shop is the economy's own pick; the far one is where the trips go (when they do).
+            (EconomyWorld w, Firm near, Firm far, Shoppers people) Run(int tripsTo, bool standIn)
+            {
+                var people = new Shoppers();
+                var w = new EconomyWorld(c, new FixedFiscalRules(), new EconomyServices { Households = people, Sites = new VirtualSites() }, 3, At(1, 0));
+                var sites = (VirtualSites)w.Services.Sites;
+                sites.TryFindSite("commercial", 0, 100, null, new MapPoint(100, 0), out FirmSite s1);
+                Firm near = w.Found(shop, s1);
+                sites.TryFindSite("commercial", 0, 100, null, new MapPoint(3000, 0), out FirmSite s2);
+                Firm far = w.Found(shop, s2);
+                near.Stock[0] = far.Stock[0] = 1_000_000;
+                for (int i = 0; i < tripsTo; i++)
+                {
+                    people.Trips.Add(new ShoppingTrip { HouseholdId = i, FirmId = far.Id, Shop = standIn ? new MapPoint(100, 150) : far.Position });
+                }
+
+                long now = w.NowMs;
+                for (int h = 0; h < 24; h++) w.Step(now += EconomyMath.MsPerHour);
+                return (w, near, far, people);
+            }
+
+            var none = Run(0, false);
+            Assert.That(none.near.ThisMonth.Sales, Is.GreaterThan(0), "without trips the economy picks the near shop");
+            Assert.That(none.far.ThisMonth.Sales, Is.Zero);
+            Assert.That(none.w.TripShopCount, Is.Zero);
+
+            var half = Run(20, false);
+            Assert.That(half.w.TripShopCount, Is.EqualTo(20));
+            Assert.That(half.w.TryGetTripShop(3, out int firm) && firm == half.far.Id);
+            Assert.That(half.far.ThisMonth.Sales, Is.GreaterThan(0), "the trips' households buy where they went");
+            Assert.That(half.near.ThisMonth.Sales, Is.GreaterThan(0), "the others still at the near shop");
+            Assert.That(half.near.ThisMonth.Sales, Is.LessThan(none.near.ThisMonth.Sales));
+            Assert.That(half.far.Stock[0], Is.LessThan(1_000_000), "its stock went down");
+
+            var again = Run(20, false);
+            Assert.That(again.far.ThisMonth.Sales, Is.EqualTo(half.far.ThisMonth.Sales), "the same every time");
+            Assert.That(again.near.ThisMonth.Sales, Is.EqualTo(half.near.ThisMonth.Sales));
+            Assert.That(again.people.Spent, Is.EqualTo(half.people.Spent));
+
+            var standIn = Run(40, true);
+            Assert.That(standIn.w.TripShopCount, Is.Zero, "a trip to the stand-in shops is not to a firm");
+            Assert.That(standIn.near.ThisMonth.Sales, Is.EqualTo(none.near.ThisMonth.Sales), "and changes nothing");
+            Assert.That(standIn.people.Spent, Is.EqualTo(none.people.Spent));
+        }
     }
 }

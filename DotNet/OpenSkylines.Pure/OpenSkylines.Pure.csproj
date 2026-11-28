@@ -63,6 +63,7 @@
     <Compile Include="$(OsDir)Core\Zoning\FootprintOutline.cs" />
     <Compile Include="$(OsDir)Core\Zoning\Redevelopment.cs" />
     <Compile Include="$(OsDir)Core\Zoning\BuildingAgeing.cs" />
+    <Compile Include="$(OsDir)Core\Zoning\BuildingOwnership.cs" />
     <Compile Include="$(OsDir)Core\Transit\**\*.cs" />
     <Compile Include="$(OsDir)Core\People\HomeMoving.cs" />
     <Compile Include="$(OsDir)Core\People\SocialHousing.cs" />
@@ -71,12 +72,15 @@
     <Compile Include="$(OsDir)Core\People\Wellbeing.cs" />
     <Compile Include="$(OsDir)Core\People\NeighbourMigration.cs" />
     <Compile Include="$(OsDir)Core\People\OutsideVisitors.cs" />
+    <Compile Include="$(OsDir)Core\People\Tourism.cs" />
+    <Compile Include="$(OsDir)Core\People\TourismSeason.cs" />
     <Compile Include="$(OsDir)Core\Traffic\TrafficFlowMap.cs" />
     <Compile Include="$(OsDir)Core\Traffic\GridlockLog.cs" />
     <Compile Include="$(OsDir)Core\Traffic\BeforeAfter.cs" />
     <Compile Include="$(OsDir)Core\Traffic\DetailViews.cs" />
     <Compile Include="$(OsDir)Core\Traffic\LaneChangeRules.cs" />
     <Compile Include="$(OsDir)Core\Traffic\BikeRules.cs" />
+    <Compile Include="$(OsDir)Core\Traffic\LorryRules.cs" />
     <Compile Include="$(OsDir)Core\Traffic\LaneCongestion.cs" />
     <Compile Include="$(OsDir)Core\Traffic\TypicalCongestion.cs" />
     <Compile Include="$(OsDir)Core\Traffic\OutsideFlows.cs" />
@@ -89,10 +93,15 @@
     <Compile Include="$(OsDir)Core\Terrain\Import\GridSpacing.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\OsmBuildings.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\RealPlots.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Import\OsmDams.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\LithologyMap.cs" />
     <Compile Include="$(OsDir)Core\Terrain\TerrainDetail.cs" />
     <Compile Include="$(OsDir)Core\Terrain\TerrainDetailLevels.cs" />
     <Compile Include="$(OsDir)Core\Terrain\PlayWater.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\RiverFlow.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Dams.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\DamSafety.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\DamLosses.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\NumberLayer.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\NumberLayerSet.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\NumberRamp.cs" />
@@ -103,6 +112,9 @@
     <Compile Include="$(OsDir)Core\Terrain\Layers\HeatIsland.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\ProtectedKinds.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\GroundContamination.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Layers\SoilFertility.cs" />
+    <Compile Include="$(OsDir)Core\Farming\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Forestry\**\*.cs" />
     <Compile Include="$(OsDir)Core\People\Census.cs" />
     <Compile Include="$(OsDir)Core\Underground\**\*.cs" />
     <Compile Include="$(OsDir)Core\Geology\**\*.cs" />
@@ -119,6 +131,7 @@
     <Compile Include="$(OsDir)UI\Inspect\VehicleFacts.cs" />
     <Compile Include="$(OsDir)UI\Inspect\HouseholdFacts.cs" />
     <Compile Include="$(OsDir)UI\Inspect\ServiceFacts.cs" />
+    <Compile Include="$(OsDir)UI\Inspect\FirmFacts.cs" />
     <Compile Include="$(OsDir)Presentation\Tools\ServicePlacement.cs" />
     <Compile Include="$(OsDir)UI\Camera\CameraTargetChoice.cs" />
     <Compile Include="$(OsDir)Presentation\Audio\SystemMedia\*.cs" Exclude="$(OsDir)Presentation\Audio\SystemMedia\SystemMedia.cs" />

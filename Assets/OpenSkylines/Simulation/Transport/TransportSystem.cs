@@ -258,6 +258,9 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
+            // Freight trains between the railways leaving the map and a freight yard in town (#207, #208); not the city's fleet.
+            AddFreightServices(sim, keys, lines);
+
             // Each stop's bays (#194), by its key.
             var berths = new Dictionary<long, StopBerths>();
             foreach ((Entity e, TransportFacility f) in TransportEditor.Facilities(em))
@@ -281,8 +284,118 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
+            Buses.FreightBook = freight?.Rail;
             Buses.Rebuild(sim, lines, tick);
             DescribeCuts(keys);
+        }
+
+        /// <summary>Yards a freight service tries for each railway end: freight yards nearest the railway end first, then rail stations nearest the middle of the map.</summary>
+        public const int FreightYardTries = 6;
+
+        /// <summary>
+        /// The freight services (#207, <see cref="RailFreight"/>): for each railway end
+        /// at the map edge (in id order), a service of <see cref="RailFreight.TrainsPerService"/>
+        /// freight trains to the freight yard (#208) nearest that end that they can reach
+        /// from there and back (main-line and commuter track; none by metro, light rail or
+        /// high-speed track alone). With no freight yard in reach, a rail station serves
+        /// as the yard, the one nearest the middle of the map, as before yards were built.
+        /// Depends only on the network and the facilities, so a loaded game builds the
+        /// same services. Also tells the buses which stops are freight yards.
+        /// </summary>
+        void AddFreightServices(TrafficSim sim, Dictionary<Entity, long> keys, List<BusLineInput> lines)
+        {
+            EntityManager em = EntityManager;
+            var yards = new List<(long key, float2 at)>();
+            var info = new Dictionary<long, FreightYard>();
+            List<(long key, float2 at)> stations = FreightYards(em, keys, yards, info);
+            Buses.SetFreightYards(info);
+            if (sim == null || (yards.Count == 0 && stations.Count == 0))
+            {
+                return;
+            }
+
+            var points = new List<(long key, MapPoint at)>(yards.Count);
+            foreach ((long key, float2 at) y in yards) points.Add((y.key, new MapPoint((int)math.round(y.at.x), (int)math.round(y.at.y))));
+            List<(long id, float x, float z)> ends = TransportEditor.MapEdgeEnds(em, Core.Roads.Lanes.TrackNetwork.Rail);
+            var used = new HashSet<int>();
+            foreach (BusLineInput input in lines) used.Add(input.Number);
+            foreach ((long id, float x, float z) end in ends)
+            {
+                int number = RailFreight.LineNumberFor(end.id);
+                while (!used.Add(number)) number++;
+                var byEnd = new List<(long key, float2 at)>(yards.Count);
+                foreach (int i in RailFreight.NearestFirst(points, new MapPoint((int)math.round(end.x), (int)math.round(end.z)))) byEnd.Add(yards[i]);
+                if (!TryFreightService(sim, lines, number, end, byEnd))
+                {
+                    TryFreightService(sim, lines, number, end, stations);
+                }
+            }
+        }
+
+        /// <summary>Adds the freight service <paramref name="number"/> from a railway end to the first of the first <see cref="FreightYardTries"/> yards its trains can reach; false when none.</summary>
+        static bool TryFreightService(TrafficSim sim, List<BusLineInput> lines, int number, (long id, float x, float z) end, List<(long key, float2 at)> yards)
+        {
+            for (int i = 0; i < yards.Count && i < FreightYardTries; i++)
+            {
+                var input = new BusLineInput
+                {
+                    Number = number,
+                    Shape = LineShape.TwoWay,
+                    Timetable = RailFreight.Timetable(),
+                    VehicleType = RailFreight.TypeId,
+                    Operator = "freight",
+                    Depot = yards[i],
+                    Buses = RailFreight.TrainsPerService,
+                    Outside = (CoachLinks.EdgeKey(number), new float2(end.x, end.z)),
+                    OutsideKm = RailFreight.OutsideKm,
+                };
+                input.Stops.Add(yards[i]);
+                if (BusService.Reachable(sim, input, out _, out _))
+                {
+                    lines.Add(input);
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// Where freight trains load and unload: the freight yards (#208) into
+        /// <paramref name="yards"/> (by key) and <paramref name="info"/> (their sidings,
+        /// handling and lorry gates); returns the rail stations that stand in where no
+        /// yard is in reach, by key, nearest the middle of the map first.
+        /// </summary>
+        static List<(long key, float2 at)> FreightYards(EntityManager em, Dictionary<Entity, long> keys, List<(long key, float2 at)> yards, Dictionary<long, FreightYard> info)
+        {
+            var stations = new List<(long key, float2 at)>();
+            foreach ((Entity e, TransportFacility f) in TransportEditor.Facilities(em))
+            {
+                TransportFacilityType type = TransportCatalog.Type(f.Type.ToString());
+                if (type == null || !keys.TryGetValue(e, out long key))
+                {
+                    continue;
+                }
+
+                if (type.IsFreightYard)
+                {
+                    float2 gate = f.LorryGate(type);
+                    yards.Add((key, f.Position.xz));
+                    info[key] = FreightYard.Of(type, new MapPoint((int)math.round(gate.x), (int)math.round(gate.y)));
+                }
+                else if (type.Kind == TransportFacilityKind.RailStation)
+                {
+                    stations.Add((key, f.Position.xz));
+                }
+            }
+
+            yards.Sort((a, b) => a.key.CompareTo(b.key));
+            stations.Sort((a, b) =>
+            {
+                float da = math.lengthsq(a.at), db = math.lengthsq(b.at);
+                return da != db ? da.CompareTo(db) : a.key.CompareTo(b.key);
+            });
+            return stations;
         }
 
         readonly HashSet<int> m_Cut = new HashSet<int>();

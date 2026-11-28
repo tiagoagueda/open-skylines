@@ -25,7 +25,7 @@ namespace OpenSkylines.Core.Transit
 
         /// <summary>Whether such a line leaves by a railway (else by a road).</summary>
         public static bool ByRail(TransitMode mode) =>
-            mode == TransitMode.CommuterRail || mode == TransitMode.HeavyRail || mode == TransitMode.HighSpeedRail;
+            mode == TransitMode.CommuterRail || mode == TransitMode.HeavyRail || mode == TransitMode.HighSpeedRail || mode == TransitMode.Freight;
 
         /// <summary>Average speed beyond the map, stops included, km/h.</summary>
         public static int OutsideKmh(TransitMode mode) => mode switch
@@ -33,6 +33,7 @@ namespace OpenSkylines.Core.Transit
             TransitMode.CommuterRail => 60,
             TransitMode.HeavyRail => 110,
             TransitMode.HighSpeedRail => 220,
+            TransitMode.Freight => 70, // freight trains wait in loops for the passenger trains (#207)
             _ => CoachLinks.OutsideKmh,
         };
 
@@ -40,7 +41,7 @@ namespace OpenSkylines.Core.Transit
         public static int FarLayoverSeconds(TransitMode mode) => mode switch
         {
             TransitMode.CommuterRail => 10 * 60,
-            TransitMode.HeavyRail or TransitMode.HighSpeedRail => 30 * 60,
+            TransitMode.HeavyRail or TransitMode.HighSpeedRail or TransitMode.Freight => 30 * 60,
             _ => CoachLinks.FarLayoverSeconds,
         };
 
@@ -59,7 +60,7 @@ namespace OpenSkylines.Core.Transit
         public static int MaxDistanceKm(TransitMode mode) => mode switch
         {
             TransitMode.CommuterRail => 150,
-            TransitMode.HeavyRail or TransitMode.HighSpeedRail => 1500,
+            TransitMode.HeavyRail or TransitMode.HighSpeedRail or TransitMode.Freight => 1500,
             _ => CoachLinks.MaxDistanceKm,
         };
 

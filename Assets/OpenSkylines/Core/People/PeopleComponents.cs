@@ -247,6 +247,22 @@ namespace OpenSkylines.Core.People
         /// <summary>Homeless with a shelter bed this month (issue #268, <see cref="CityMarkets.Shelters"/>); false otherwise.</summary>
         public bool Sheltered;
 
+        /// <summary>
+        /// Whether it owns or rents its home (issue #275): its own deed, so a
+        /// single flat can be sold. <see cref="Zoning.HomeTenure.Unknown"/> in
+        /// older saves (it owns when the building is owner-occupied).
+        /// </summary>
+        public Zoning.HomeTenure Tenure;
+
+        /// <summary>What it paid for the home it owns, cents (0 when it rents).</summary>
+        public long HomePriceCents;
+
+        /// <summary>What it still owes on its mortgage, cents.</summary>
+        public long MortgageCents;
+
+        /// <summary>The mortgage's monthly instalment, cents (0 once paid off).</summary>
+        public int MortgagePaymentCents;
+
         /// <summary>Housed, sleeping rough or sheltered (issue #268).</summary>
         public readonly Homelessness.State HomelessState => Homelessness.Of(IsHomeless, Sheltered);
 

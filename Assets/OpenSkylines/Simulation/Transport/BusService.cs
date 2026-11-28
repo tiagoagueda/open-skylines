@@ -218,6 +218,13 @@ namespace OpenSkylines.Simulation.Transport
 
             /// <summary>Trains: the train's length, metres (from its profile; set when the lines are built and as it sets off), for a follower on moving blocks to stop short of it.</summary>
             public float TrainLength;
+
+            /// <summary>
+            /// Freight trains: standing in a freight yard's sidings (#208,
+            /// BusService.Freight.cs), off the running line, holding no track
+            /// until it sets off again.
+            /// </summary>
+            public bool InSiding;
         }
 
         /// <summary>A train not held at a signal (<see cref="Run.WaitingSince"/>).</summary>
@@ -231,6 +238,9 @@ namespace OpenSkylines.Simulation.Transport
 
             /// <summary>The line's mode, from its vehicle: bus, trolleybus or tram.</summary>
             public TransitMode Mode => Type.Mode;
+
+            /// <summary>A freight service's trains (#207, <see cref="RailFreight"/>): goods, no passengers, run by the freight operator.</summary>
+            public bool Freight => Type != null && Type.Mode == TransitMode.Freight;
 
             /// <summary>How its vehicles move in traffic: on tram track or on roads.</summary>
             public TravelMode Travel;
@@ -672,7 +682,13 @@ namespace OpenSkylines.Simulation.Transport
                             }
                             else if (run.Agent < 0 && run.Lane >= 0)
                             {
-                                Hold(run, new List<long> { BlockOf(sim.Network.Lanes[run.Lane]) });
+                                // A freight train in a yard's sidings (#208) holds no track while the yard is still there; otherwise its platform.
+                                run.InSiding = run.InSiding && !run.ShortLeg && YardHasSidings(line, run.At);
+                                if (!run.InSiding) Hold(run, new List<long> { BlockOf(sim.Network.Lanes[run.Lane]) });
+                            }
+                            else
+                            {
+                                run.InSiding = false;
                             }
 
                             // The single track it has claimed beyond its leg stays its own, where no other train has taken it.
@@ -718,6 +734,8 @@ namespace OpenSkylines.Simulation.Transport
             {
                 ApplySaved();
             }
+
+            PublishFreightRoutes();
         }
 
         static bool SameRound(Line a, Line b)
@@ -1011,6 +1029,8 @@ namespace OpenSkylines.Simulation.Transport
             var g = new TransitGraph();
             foreach (Line line in m_Lines)
             {
+                // Freight trains take nobody (#207).
+                if (line.Freight) continue;
                 foreach (Point p in line.Round)
                 {
                     // The map edge is no stop people in town walk to (riders from outside: #212).
@@ -1927,6 +1947,7 @@ namespace OpenSkylines.Simulation.Transport
                     run.Load.Riders.Clear();
                     run.At = -1;
                     run.Lane = -1;
+                    run.InSiding = false;
                     run.ReadyTick = tick + (ulong)RetryTicks;
                     ForgetWay(run);
                     Release(run);
@@ -2056,13 +2077,22 @@ namespace OpenSkylines.Simulation.Transport
                         return;
                     }
 
-                    // Those who came while it stood get on as it leaves.
-                    m_Alighted.Clear();
-                    m_Boarded.Clear();
-                    StopCall late = Boarding.Serve(line.TypeOf(run), run.Load, Queues, line.Number, run.At, tick, m_Alighted, m_Boarded);
-                    RecordBoarding(line, run.At, tick, hour, late, m_Boarded, includeLeg: false, run: run);
-                    line.LastDeparture[run.At] = tick;
-                    Book.Line(line.Number).Departures[hour]++;
+                    if (line.Freight)
+                    {
+                        // Goods handed in while the freight train stood go with it (#207).
+                        LoadLateFreight(line, run, tick);
+                        line.LastDeparture[run.At] = tick;
+                    }
+                    else
+                    {
+                        // Those who came while it stood get on as it leaves.
+                        m_Alighted.Clear();
+                        m_Boarded.Clear();
+                        StopCall late = Boarding.Serve(line.TypeOf(run), run.Load, Queues, line.Number, run.At, tick, m_Alighted, m_Boarded);
+                        RecordBoarding(line, run.At, tick, hour, late, m_Boarded, includeLeg: false, run: run);
+                        line.LastDeparture[run.At] = tick;
+                        Book.Line(line.Number).Departures[hour]++;
+                    }
                 }
 
                 Point from = line.Round[run.At];
@@ -2102,6 +2132,7 @@ namespace OpenSkylines.Simulation.Transport
                 Stats.NoRoute++;
                 run.ReadyTick = tick + (ulong)RetryTicks;
                 run.ShortLeg = false;
+                run.InSiding = false;
                 if (run.At >= 0)
                 {
                     int skipped = (run.At + 1) % line.Round.Count;
@@ -2117,6 +2148,7 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             run.Agent = agent;
+            run.InSiding = false;
             m_ByAgent[agent] = (line, run);
             LeaveBay(run, tick);
             if (goingOn) return;
@@ -2159,6 +2191,45 @@ namespace OpenSkylines.Simulation.Transport
         /// <summary>A bus pulls in at a place of its round: people get off, then on, and it stands for the dwell.</summary>
         void Serve(Line line, Run run, int index, ulong tick, int hour)
         {
+            if (line.Freight)
+            {
+                // A freight train (#207): goods off and on, no passengers.
+                ServeFreight(line, run, index, tick);
+            }
+            else
+            {
+                ServePassengers(line, run, index, tick, hour);
+            }
+
+            if (line.IsTerminus(index))
+            {
+                ulong layover = (ulong)line.Plan.LayoverSeconds * (ulong)SimConstants.TicksPerSecond;
+                run.ReadyTick = math.max(run.ReadyTick, tick + layover);
+                if (run.VehicleId > 0 && Core.Transit.BusBatteries.HasBattery(line.Type))
+                {
+                    // A battery bus may charge while it stands here (#189): the calendar time its layover stands for.
+                    List<long> round = line.Def.RoundStops();
+                    long standing = (long)((run.ReadyTick - tick) / (ulong)SimConstants.TicksPerSecond) * TimeScale;
+                    if (index < round.Count && standing > 0) m_Layovers.Add((run.VehicleId, round[index], standing));
+                }
+            }
+
+            if (index == line.OutsideIndex)
+            {
+                // Off the map: out to the town beyond, its rest there and back, before it comes in again (#185).
+                run.DwellSeconds = line.OutsideSeconds;
+                run.ReadyTick = math.max(run.ReadyTick, tick + (ulong)line.OutsideSeconds * (ulong)SimConstants.TicksPerSecond);
+                if (line.Travel == TravelMode.Train)
+                {
+                    // A train away beyond the map is not on the track at the edge: the next one may run in there (#211).
+                    Release(run);
+                }
+            }
+        }
+
+        /// <summary>People get off, then on, and the vehicle stands for the dwell their numbers need.</summary>
+        void ServePassengers(Line line, Run run, int index, ulong tick, int hour)
+        {
             m_Alighted.Clear();
             m_Boarded.Clear();
             bool outside = QueueOutsideRiders(line, index, tick, hour);
@@ -2193,30 +2264,6 @@ namespace OpenSkylines.Simulation.Transport
             run.ArrivedTick = tick;
             run.DwellSeconds = call.DwellSeconds;
             run.ReadyTick = tick + (ulong)math.ceil(call.DwellSeconds * SimConstants.TicksPerSecond);
-            if (line.IsTerminus(index))
-            {
-                ulong layover = (ulong)line.Plan.LayoverSeconds * (ulong)SimConstants.TicksPerSecond;
-                run.ReadyTick = math.max(run.ReadyTick, tick + layover);
-                if (run.VehicleId > 0 && Core.Transit.BusBatteries.HasBattery(line.Type))
-                {
-                    // A battery bus may charge while it stands here (#189): the calendar time its layover stands for.
-                    List<long> round = line.Def.RoundStops();
-                    long standing = (long)((run.ReadyTick - tick) / (ulong)SimConstants.TicksPerSecond) * TimeScale;
-                    if (index < round.Count && standing > 0) m_Layovers.Add((run.VehicleId, round[index], standing));
-                }
-            }
-
-            if (index == line.OutsideIndex)
-            {
-                // Off the map: out to the town beyond, its rest there and back, before it comes in again (#185).
-                run.DwellSeconds = line.OutsideSeconds;
-                run.ReadyTick = math.max(run.ReadyTick, tick + (ulong)line.OutsideSeconds * (ulong)SimConstants.TicksPerSecond);
-                if (line.Travel == TravelMode.Train)
-                {
-                    // A train away beyond the map is not on the track at the edge: the next one may run in there (#211).
-                    Release(run);
-                }
-            }
         }
 
         /// <summary>
@@ -2309,6 +2356,12 @@ namespace OpenSkylines.Simulation.Transport
             if (gl != null && index < gl.LegSeconds.Count)
             {
                 gl.LegSeconds[index] = line.LegSeconds[index];
+            }
+
+            if (line.Freight)
+            {
+                // The freight operator runs and pays for its trains, not the city (#207).
+                return;
             }
 
             double km = (line.LegMetres[index] + (index == line.OutsideIndex ? line.OutsideMetres : 0f)) / 1000.0 * TimeScale;
@@ -2853,6 +2906,8 @@ namespace OpenSkylines.Simulation.Transport
                     run.TrainLength = line.ProfileFor(run)?.Length ?? 0f;
                     foreach (long held in line.Runs[i].Blocks) LetGo(held, line.Runs[i]);
                     line.Runs[i] = run;
+                    // A freight train standing at its yard holding no track was in the yard's sidings when saved (#208).
+                    run.InSiding = run.Agent < 0 && !run.ShortLeg && run.Lane >= 0 && run.Blocks.Count == 0 && run.Onward.Count == 0 && YardHasSidings(line, run.At);
                 }
             }
 

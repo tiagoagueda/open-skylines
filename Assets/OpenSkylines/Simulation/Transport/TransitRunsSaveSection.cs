@@ -22,12 +22,16 @@ namespace OpenSkylines.Simulation.Transport
     /// Version 3 (#211) adds, after the bays, the totals of passengers to and
     /// from beyond the map (<see cref="BusStats.OutsideIn"/>); their groups on
     /// board are riders like any other. Older saves read with none so far.
+    /// Version 4 (#207) adds, at the end, the goods of the freight trains
+    /// (<see cref="Core.Transit.RailFreightBook"/>: waiting at the yards and the
+    /// map edge, aboard each train, on lorries to the yards); older saves read
+    /// with none.
     /// </summary>
     [SaveSection]
     public sealed class TransitRunsSaveSection : SaveSection
     {
         public override string Id => "transport.runs";
-        public override int Version => 3;
+        public override int Version => 4;
 
         /// <summary>After the traffic (520).</summary>
         public override int Order => 530;
@@ -75,6 +79,11 @@ namespace OpenSkylines.Simulation.Transport
                 w.Out.Write((int)t.Mode);
                 w.Out.Write(t.Weight);
             }
+
+            // Since version 4 (#207): the freight trains' goods.
+            Traffic.TrafficFreightCarrier freight = world.GetExistingSystemManaged<Traffic.TrafficSystem>()?.Freight;
+            w.Out.Write(freight != null);
+            freight?.WriteRail(w.Out);
         }
 
         public override void Read(SaveReader r)
@@ -111,6 +120,20 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             world.GetExistingSystemManaged<TransitDemandSystem>()?.RestoreRiding(riding);
+
+            // Version 4 (#207): the freight trains' goods; an older save has none waiting or aboard.
+            Traffic.TrafficFreightCarrier freight = world.GetExistingSystemManaged<Traffic.TrafficSystem>()?.Freight;
+            if (r.Version >= 4 && r.In.ReadBoolean())
+            {
+                if (freight != null)
+                {
+                    freight.ReadRail(r.In);
+                }
+                else
+                {
+                    new Core.Transit.RailFreightBook().Read(r.In);
+                }
+            }
         }
 
         static void WritePlace(SaveWriter w, PlaceRef p)

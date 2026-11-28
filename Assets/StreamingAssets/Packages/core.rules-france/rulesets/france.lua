@@ -98,6 +98,7 @@ return {
     annexation           = { by = "state" },
     merger               = { by = "conseil_municipal", majority = "two_thirds" },                       -- commune nouvelle: the préfet then decrees it
     heritage_demolition  = { by = "state" },                                                            -- architecte des Bâtiments de France
+    bankruptcy           = { by = "state" },                                                            -- the préfet, on the chambre régionale des comptes' advice, takes the budget under tutelle
     -- The government hierarchy's own decisions (governance/france.lua):
     -- the council elects adjoints and votes on keeping one whose
     -- délégation the maire withdrew.
@@ -135,6 +136,12 @@ return {
       set_by = "state", default_rate = 0.25 },
     { id = "tva", name = "TVA", base = "sale_price", period = "transaction",
       set_by = "state", default_rate = 0.20 },
+    -- Taxe de séjour, decided by the conseil municipal: for lodging without a
+    -- classification, 1 to 5 % of the price a person a night (CGCT
+    -- L2333-30); classified hotels pay a flat rate by category instead,
+    -- which the game takes as the same share of the room price.
+    { id = "taxe_sejour", name = "Taxe de séjour", base = "room_price", period = "transaction",
+      default_rate = 0.03, min_rate = 0, max_rate = 0.05 },
   },
 
   -- Debt -------------------------------------------------------------------
@@ -315,7 +322,8 @@ return {
       { id = "vc",        name = "Voie communale",          owner = "municipality", game_class = "rural", speed_limit = 80, heavy_speed_limit = 80, design_speed = 60, max_grade = 0.07 },
       { id = "rd",        name = "Route départementale",    owner = "state", game_class = "trunk", speed_limit = 80, heavy_speed_limit = 80, design_speed = 80, max_grade = 0.06, min_clearance = 4.75 },
       { id = "voie_express", name = "Route express (2x2 voies)", owner = "state", speed_limit = 110, heavy_speed_limit = 80, design_speed = 110, max_grade = 0.06, min_curve_radius = 400, min_clearance = 4.75 },
-      { id = "autoroute", name = "Autoroute",               owner = "state", game_class = "motorway", speed_limit = 130, heavy_speed_limit = 90, design_speed = 130, max_grade = 0.05, min_clearance = 4.75 },
+      { id = "autoroute", name = "Autoroute",               owner = "state", game_class = "motorway", speed_limit = 130, heavy_speed_limit = 90, design_speed = 130, max_grade = 0.05, min_clearance = 4.75,
+        lorry_offside_ban_from = 3 },   -- R412-25: over 3.5 t, not in the leftmost lane with three or more each way
     },
   },
 

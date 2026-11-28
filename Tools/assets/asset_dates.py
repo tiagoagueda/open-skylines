@@ -296,11 +296,28 @@ DATES = {
     "gas-city-gate": ("1960", None),
     "heat-biomass-plant": ("1980", None),
     "heat-boiler-plant": ("1950", None),
+    "heat-waste-heat-exchanger": ("1970", None),   # waste heat into district heating, Scandinavia 1970s
+    "power-battery": ("2015", None),             # grid-scale lithium-ion storage (issue #248)
+    "power-biomass": ("1990", None),             # forest biomass plants (issue #247)
+    "power-coal": ("1920", None),
+    "power-gas-ccgt": ("1990", None),            # combined cycle
+    "power-gas-peaker": ("1970", None),
+    "power-large-hydro": ("1910", None),
+    "power-nuclear": ("2025", None),             # small modular reactors
+    "power-pumped-storage": ("1960", None),      # reversible pump-turbines (issue #248)
     "power-grid-hv": ("1930", None),
     "power-grid-mv": ("1920", None),
     "power-small-hydro": ("1900", None),
     "power-solar": ("2005", None),
     "power-substation": ("1930", None),
+    "power-grid-150": ("1950", None),            # the national grid (issue #249)
+    "power-grid-220": ("1955", None),
+    "power-grid-400": ("1975", None),
+    "power-substation-150": ("1950", None),
+    "power-substation-220": ("1955", None),
+    "power-substation-400": ("1975", None),
+    "power-substation-400-220": ("1975", None),
+    "power-substation-400-150": ("1975", None),
     "power-transformer": ("1950", None),
     "power-waste-to-energy": ("1970", None),
     "power-wind-substation": ("1995", None),
@@ -324,6 +341,7 @@ DATES = {
     "water-river-works": ("1900", None),
     "water-river-intake": ("1870", None),
     "water-lake-intake": ("1880", None),
+    "water-reservoir-intake": ("1900", None),   # multi-level towers at drinking water dams
     "water-treatment-works": ("1900", None),
     "water-well": ("1900", None),
     "water-wellfield": ("1900", None),

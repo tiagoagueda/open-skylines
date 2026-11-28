@@ -35,10 +35,27 @@ namespace OpenSkylines.Core.Utilities
         public UtilityOperator DefaultOperator;
         public bool ConcessionAllowed;
 
-        /// <summary>Concession: share of the operator's revenue paid to the municipality, basis points.</summary>
-        public int ConcessionRentBp;
+        /// <summary>Concession: share of the operator's revenue paid to the municipality, basis points; below 0, the ruleset's <see cref="UtilityRules.Concessions"/> rent.</summary>
+        public int ConcessionRentBp = -1;
 
         public bool PlayerMayBuild => Owner != UtilityOwner.State || MunicipalMayBuild;
+    }
+
+    /// <summary>
+    /// The river below a dam (issue #395, the ruleset's <c>rivers</c> table):
+    /// the minimum (ecological) flow a dam must let through, a share of the
+    /// river's mean flow there (never more than comes in), and the fine for
+    /// each cubic metre the river went without, charged monthly to the dam's owner.
+    /// </summary>
+    public sealed class RiverRules
+    {
+        /// <summary>The minimum flow, thousandths of the mean flow (Portuguese practice: about a tenth).</summary>
+        public int MinimumFlowPermille = 100;
+
+        /// <summary>The fine for each cubic metre below the minimum, cents.</summary>
+        public long FineCentsPerM3 = 5;
+
+        public RiverRules Clone() => (RiverRules)MemberwiseClone();
     }
 
     /// <summary>
@@ -67,6 +84,19 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Most water pressure allowed at a building's connection, kilopascals.</summary>
         public int MaxPressureKpa = 600;
+
+        /// <summary>The terms of new concession contracts (issue #243), from the ruleset's <c>concessions</c> table.</summary>
+        public ConcessionTerms Concessions = new ConcessionTerms();
+
+        /// <summary>The minimum flow below dams and its fines (issue #395), from the ruleset's <c>rivers</c> table.</summary>
+        public RiverRules Rivers = new RiverRules();
+
+        /// <summary>The rent a new contract for this layer pays, basis points.</summary>
+        public int ConcessionRentFor(UtilityLayer layer)
+        {
+            int bp = Layer(layer).ConcessionRentBp;
+            return bp >= 0 ? bp : Concessions.RentBp;
+        }
 
         public IEnumerable<UtilityLayerRule> Layers => m_Layers.Values;
 

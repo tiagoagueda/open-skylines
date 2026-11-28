@@ -180,6 +180,14 @@ namespace OpenSkylines.Core.Politics
         public const string Merger = "merger";
         public const string HeritageDemolition = "heritage_demolition";
 
+        /// <summary>
+        /// Declaring the insolvent municipality bankrupt, so the state takes over
+        /// its finances (issue #306). Moved by the opposition or an AI mayor; a
+        /// ruleset that leaves it out has the mayor's body vote on a motion
+        /// from anyone but the mayor's side.
+        /// </summary>
+        public const string Bankruptcy = "bankruptcy";
+
         /// <summary>A motion of no confidence in the mayor. Always voted in the mayor's body.</summary>
         public const string NoConfidence = "no_confidence";
 

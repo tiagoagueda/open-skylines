@@ -18,6 +18,8 @@ namespace OpenSkylines.Core.Economy
         public IUtilityBilling Bills = new NoUtilityBills();
         /// <summary>Null until the networks report their connections (the simulation fills it from roads at the map edge).</summary>
         public IExternalConnections Connections;
+        /// <summary>Null: extraction sites never run out (issue #134; the simulation sets the map's deposits).</summary>
+        public INaturalResources Resources;
     }
 
     /// <summary>Something the player should hear about, turned into a notification by the simulation layer.</summary>
@@ -48,11 +50,22 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Monthly income per person the household demand figures are set for, in cents.</summary>
         public long ReferenceIncomePerPersonCents = 1_100_00;
         public int InputStockDays = 4;
+
+        /// <summary>
+        /// An extraction site slows over its last year of deposits in reach and
+        /// stops when it could work at less than this share of its rate,
+        /// thousandths (issue #134): what is left does not pay to dig.
+        /// </summary>
+        public int ExhaustedPermille = 50;
         public int RetailStockDays = 5;
         public int StorageDays = 20;
         public int ExportAboveStockDays = 6;
         public long MaxShoppingDistanceM = 6_000;
         public int MaxCommuteSeconds = 45 * 60;
+
+        /// <summary>Residents working in a region (issue #302): the trip beyond the map edge, and the longest whole trip they take.</summary>
+        public int OutCommuteBeyondEdgeSeconds = 15 * 60;
+        public int MaxOutCommuteSeconds = 60 * 60;
 
         /// <summary>Freight: cost per tonne and kilometre by mode, in cents, and handling per tonne.</summary>
         public long[] FreightCentsPerTonneKm = { 12, 5, 2, 150, 2 };
@@ -73,6 +86,15 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Most new firms in a month: a base plus one per this many residents.</summary>
         public int FoundingsBase = 2;
         public int ResidentsPerFounding = 1500;
+
+        /// <summary>Private construction (issue #276): hours of building work per square metre of floor, in milli-hours.</summary>
+        public long ConstructionMilliHoursPerM2 = 15_000;
+
+        /// <summary>Hours of work building firms from outside the municipality take on a day, in milli-hours (8000 h: a thousand workers).</summary>
+        public long OutsideBuildersMuPerDay = 8_000_000;
+
+        /// <summary>What outside builders charge over the outside price (travel, lodging), in bp.</summary>
+        public int OutsideBuildersMarkupBp = 2500;
     }
 
     /// <summary>
@@ -122,8 +144,8 @@ namespace OpenSkylines.Core.Economy
         /// <summary>
         /// The unlimited-resources cheat: every site counts as reaching every
         /// natural resource, so quarries, clay pits, mines, oil fields,
-        /// forestry and fisheries can open wherever their land use allows.
-        /// Not saved here: the simulation sets it from the game's setup.
+        /// forestry and fisheries can open wherever their land use allows, and
+        /// they take nothing out of the deposits (issue #134). Not saved here: the simulation sets it from the game's setup.
         /// </summary>
         public bool UnlimitedResources { get; set; }
 
@@ -138,6 +160,25 @@ namespace OpenSkylines.Core.Economy
         public int WeatherFieldWorkPermille { get; set; } = 1000;
 
         public int WeatherSpendingPermille { get; set; } = 1000;
+
+        readonly Dictionary<int, int> m_FarmYields = new Dictionary<int, int>();
+
+        /// <summary>
+        /// What each farm's fields yield (issue #310), thousandths of a farm on
+        /// prime farmland in a good year, by site id: agricultural producers
+        /// there make that share of their usual output. Sites not listed (no
+        /// fields) make all of it. Not saved here: the simulation sets them
+        /// from the saved fields (<c>FarmFields.FarmYieldPermille</c>).
+        /// </summary>
+        public void SetFarmYields(IEnumerable<KeyValuePair<int, int>> yields)
+        {
+            m_FarmYields.Clear();
+            if (yields == null) return;
+            foreach (KeyValuePair<int, int> y in yields) m_FarmYields[y.Key] = Math.Max(0, y.Value);
+        }
+
+        /// <summary>The fields' yield at a farm site, thousandths, or -1 when it has none (<see cref="SetFarmYields"/>).</summary>
+        public int FarmYieldPermille(int siteId) => m_FarmYields.TryGetValue(siteId, out int y) ? y : -1;
 
         /// <summary>The natural resource a site must reach for the industry, or null (none, or the cheat is on).</summary>
         public string ResourceNeeded(IndustryDef industry) => UnlimitedResources ? null : industry.Resource;
@@ -202,23 +243,17 @@ namespace OpenSkylines.Core.Economy
             region.SoldToday = new long[n];
             if (!world)
             {
-                // A neighbouring district trades in proportion to its size.
-                for (int g = 0; g < n; g++)
-                {
-                    GoodDef good = Catalog.Goods[g];
-                    long perPerson = Math.Max(good.HouseholdMicroPerPersonDay, 200) / 1000 + 1;
-                    region.DemandMuPerDay[g] = perPerson * Math.Max(region.Population, 0) * 2;
-                    region.SupplyMuPerDay[g] = perPerson * Math.Max(region.Population, 0);
-                }
-
-                for (int s = 0; s < GoodDef.SkillCount; s++)
-                {
-                    region.CommutersAvailable[s] = region.Population * new[] { 12, 14, 7, 2 }[s] / 1000;
-                    region.WageCents[s] = Labour[s].WageCents;
-                }
+                // A neighbouring district trades in proportion to its residents and jobs (half its residents when not given).
+                int population = region.Population;
+                int jobs = region.Jobs != 0 ? region.Jobs : Math.Max(population, 0) / 2;
+                region.Population = 0;
+                Array.Clear(region.CommutersAvailable, 0, region.CommutersAvailable.Length);
+                ScaleRegion(region, population, jobs);
+                for (int s = 0; s < GoodDef.SkillCount; s++) region.WageCents[s] = Labour[s].WageCents;
             }
 
             m_Regions.Add(region);
+            if (region.Territory != 0) AssignLinkRegions();
             return region;
         }
 
@@ -240,7 +275,7 @@ namespace OpenSkylines.Core.Economy
                 m_Links.Add(new ExternalLink { View = v, UsedKgToday = used });
             }
 
-            CountLinkCommuters();
+            AssignLinkRegions();
         }
 
         /// <summary>
@@ -255,7 +290,7 @@ namespace OpenSkylines.Core.Economy
             long bestD = long.MaxValue;
             foreach (ExternalLink l in m_Links)
             {
-                if (l.View.RegionId != regionId || !l.CarriesCommuters) continue;
+                if (!l.CarriesCommuters || !l.Serves(regionId)) continue;
                 long d = l.View.Position.DistanceTo(workplace);
                 if (d < bestD)
                 {
@@ -282,6 +317,8 @@ namespace OpenSkylines.Core.Economy
                     if (l != null) l.Commuters++;
                 }
             }
+
+            CountPublicLinkCommuters();
         }
 
         static bool ModeCarries(TransportMode mode, GoodDef good)
@@ -307,7 +344,12 @@ namespace OpenSkylines.Core.Economy
             return EconomyMath.MulDiv(perTonne, good.MassKgPerUnit, 1000);
         }
 
-        long Ship(int good, long qty, MapPoint from, MapPoint to, int fromFirm, int toFirm, int linkId, TransportMode mode)
+        /// <summary>
+        /// Sends goods on their way. A road shipment that <paramref name="payer"/> paid
+        /// <paramref name="freightPaid"/> of freight for (at the outside rate) goes with a
+        /// local haulier when one takes it, and waits for its vehicles (Hauliers.cs, issue #301).
+        /// </summary>
+        long Ship(int good, long qty, MapPoint from, MapPoint to, int fromFirm, int toFirm, int linkId, TransportMode mode, Firm payer = null, long freightPaid = 0)
         {
             GoodDef g = Catalog.Goods[good];
             var s = new Shipment
@@ -325,6 +367,7 @@ namespace OpenSkylines.Core.Economy
                 DispatchedMs = NowMs,
             };
             if (toFirm >= 0) m_InTransit.Add(s.Id, s);
+            if (mode == TransportMode.Road && payer != null && ArrangeHaulage(s, payer, freightPaid, out long pickupMs) && WaitForVehicles(s, pickupMs)) return s.Id;
             Services.Freight.Dispatch(s);
             return s.Id;
         }
@@ -359,6 +402,7 @@ namespace OpenSkylines.Core.Economy
 
             RefreshLinks();
             CollectDeliveries();
+            DispatchCollectedHauls(); // shipments whose hauliers' vehicles are at the door now leave (issue #301)
 
             if (GameCalendar.MonthNumber(calendarMs) != GameCalendar.MonthNumber(previousMs))
             {
@@ -382,10 +426,13 @@ namespace OpenSkylines.Core.Economy
                 Export(f);
             }
 
+            ReadShoppingTrips(); // purchases at the shop the trip goes to (issue #303)
             var rng = new EconomyRandom(Seed, StreamShopping, hour);
             foreach (HouseholdView h in m_Households)
             {
-                if (h.Id % Slices == slice) Shop(h, ref rng);
+                if (h.Id % Slices != slice) continue;
+                Shop(h, ref rng);
+                ShopPrivate(h); // private schools, clinics and security firms (issue #298)
             }
         }
 
@@ -432,8 +479,10 @@ namespace OpenSkylines.Core.Economy
 
             m_Households.Clear();
             Services.Households.GetHouseholds(m_Households);
+            PlanPrivateServices();
             FreeLeftJobs();
             MatchJobs();
+            RunHotelNight(); // after the staff are in: hotels let the rooms their workers can keep (issue #307)
         }
 
         readonly List<JobLeaver> m_Leavers = new List<JobLeaver>();
@@ -445,6 +494,7 @@ namespace OpenSkylines.Core.Economy
             Services.Households.TakeLeavers(m_Leavers);
             foreach (JobLeaver l in m_Leavers)
             {
+                if (FreeLeftPublicJob(l) || FreeLeftOutsideJob(l)) continue;
                 if (l.FirmId < 0 || l.FirmId >= m_Firms.Count) continue;
                 List<Employee> staff = m_Firms[l.FirmId].Employees;
                 int i = staff.FindIndex(e => e.PersonId == l.PersonId);
@@ -637,6 +687,10 @@ namespace OpenSkylines.Core.Economy
             if (f.Industry.Kind == IndustryKind.Producer && f.Industry.LandUse == "agricultural")
             {
                 factor = factor * WeatherFieldWorkPermille / 1000;
+
+                // And their fields give what the soil, the climate and the year's weather let them (issue #310);
+                // forestry works the woods, not the farm's fields (issue #311).
+                if (f.Industry.Resource == null && m_FarmYields.TryGetValue(f.SiteId, out int yield)) factor = factor * yield / 1000;
             }
 
             bool roomForAny = false;
@@ -647,22 +701,77 @@ namespace OpenSkylines.Core.Economy
 
             if (!roomForAny || factor <= 0) return;
 
+            // A quarry, mine or field of wells makes only what it can take out of the deposits it reaches (issue #134).
+            long[] extractedMu = null;
+            if (f.Industry.Resource != null && !UnlimitedResources && Services.Resources != null)
+            {
+                factor = ExtractOutputs(f, workers, factor, out extractedMu);
+                if (factor <= 0) return;
+            }
+
+            // Building firms use their materials as sites buy the work (SellSiteWork, issue #276).
             foreach (GoodRate r in f.Industry.Inputs)
             {
-                if (Catalog.Goods[r.Good].IsService) continue;
+                if (Catalog.Goods[r.Good].IsService || f.Industry.InputsOnSale) continue;
                 long used = r.MuPerWorkerDay * workers * factor / 1000;
                 f.Stock[r.Good] -= used;
                 m_ThisMonth[r.Good].ConsumedMu += used;
             }
 
-            foreach (GoodRate r in f.Industry.Outputs)
+            for (int k = 0; k < f.Industry.Outputs.Count; k++)
             {
-                long made = r.MuPerWorkerDay * workers * factor / 1000;
+                GoodRate r = f.Industry.Outputs[k];
+                long made = extractedMu != null && extractedMu[k] >= 0 ? extractedMu[k] : r.MuPerWorkerDay * workers * factor / 1000;
                 // A service is today's capacity: what is not sold today is lost.
                 if (Catalog.Goods[r.Good].IsService) f.Stock[r.Good] = made;
                 else f.Stock[r.Good] += made;
                 m_ThisMonth[r.Good].ProducedMu += made;
             }
+        }
+
+        /// <summary>
+        /// An extraction site's day (issue #134, docs/GEOLOGY.md "Extraction
+        /// sites"): each output good comes out of the deposits in reach, at the
+        /// full rate while they hold a year of it, slowing in proportion over
+        /// that last year and stopping under <see cref="EconomyTuning.ExhaustedPermille"/>
+        /// of it (what is left does not pay to dig). Fills what each output made
+        /// (-1 for a service) and returns the factor its inputs are used at:
+        /// the share of the day's tonnes it got.
+        /// </summary>
+        long ExtractOutputs(Firm f, int workers, long factor, out long[] madeMu)
+        {
+            List<GoodRate> outputs = f.Industry.Outputs;
+            madeMu = new long[outputs.Count];
+            double wantedTonnes = 0, gotTonnes = 0;
+            for (int k = 0; k < outputs.Count; k++)
+            {
+                GoodRate r = outputs[k];
+                GoodDef good = Catalog.Goods[r.Good];
+                if (good.IsService)
+                {
+                    madeMu[k] = -1;
+                    continue;
+                }
+
+                long wantedMu = r.MuPerWorkerDay * workers * factor / 1000;
+                double tonnesPerMu = good.MassKgPerUnit / 1_000_000.0;
+                double wanted = wantedMu * tonnesPerMu;
+                if (wanted <= 0) continue;
+                wantedTonnes += wanted;
+                double year = r.MuPerWorkerDay * workers * 365.0 * tonnesPerMu;
+                double left = Services.Resources.RemainingTonnes(f.Industry.Resource, good.Id, f.Position, f.FloorAreaM2);
+                double rate = left >= year ? 1.0 : left / year;
+                if (rate * 1000 < Tuning.ExhaustedPermille) continue;
+                double got = double.IsPositiveInfinity(left)
+                    ? wanted
+                    : Services.Resources.Extract(f.Industry.Resource, good.Id, f.Position, f.FloorAreaM2, wanted * rate);
+                long mu = Math.Min(wantedMu, (long)Math.Floor(got / tonnesPerMu));
+                madeMu[k] = Math.Max(0, mu);
+                gotTonnes += madeMu[k] * tonnesPerMu;
+            }
+
+            if (wantedTonnes <= 0) return factor;
+            return (long)Math.Floor(factor * Math.Min(1.0, gotTonnes / wantedTonnes));
         }
 
         void Restock(Firm f)
@@ -706,6 +815,7 @@ namespace OpenSkylines.Core.Economy
             {
                 Firm bestFirm = null;
                 ExternalLink bestLink = null;
+                ExternalRegion bestRegion = null;
                 long bestCost = long.MaxValue, bestFreight = 0;
 
                 foreach (Firm s in m_Offering[good])
@@ -738,20 +848,27 @@ namespace OpenSkylines.Core.Economy
 
                 foreach (ExternalLink l in m_Links)
                 {
-                    ExternalRegion r = m_Regions[l.View.RegionId];
-                    if (g.IsService || !ModeCarries(l.View.Mode, g) || r.SoldToday[good] >= r.SupplyMuPerDay[good]) continue;
-                    anyOffer = true;
-                    // A link full for today is passed over: the goods come by the next cheapest, or wait for tomorrow.
-                    if (LinkRoomMu(l, g) <= 0) continue;
-                    long freight = FreightPerUnit(g, l.View.Position.DistanceTo(buyer.Position), l.View.Mode);
-                    long cost = r.Price[good] + freight;
-                    if (cost < bestCost)
+                    if (g.IsService || !ModeCarries(l.View.Mode, g)) continue;
+                    long freight = -1;
+                    for (int k = 0; k < l.RegionCount; k++)
                     {
-                        bestCost = cost;
-                        bestFreight = freight;
-                        bestFirm = null;
-                        bestLink = l;
-                        bestRemote = false;
+                        ExternalRegion r = m_Regions[l.RegionAt(k)];
+                        if (r.SoldToday[good] >= r.SupplyMuPerDay[good]) continue;
+                        anyOffer = true;
+                        // A link full for today is passed over: the goods come by the next cheapest, or wait for tomorrow.
+                        if (LinkRoomMu(l, g) <= 0) continue;
+                        if (freight < 0) freight = FreightPerUnit(g, l.View.Position.DistanceTo(buyer.Position), l.View.Mode);
+                        long cost = r.Price[good] + freight;
+                        // At the same price a neighbouring town, nearer than the world market, sells first (issue #304).
+                        if (cost < bestCost || (cost == bestCost && bestLink != null && NearerAtSamePrice(r, bestRegion)))
+                        {
+                            bestCost = cost;
+                            bestFreight = freight;
+                            bestFirm = null;
+                            bestLink = l;
+                            bestRegion = r;
+                            bestRemote = false;
+                        }
                     }
                 }
 
@@ -763,7 +880,7 @@ namespace OpenSkylines.Core.Economy
                 if (bestFirm != null) qty = Math.Min(qty, bestFirm.Stock[good]);
                 else if (bestLink != null)
                 {
-                    ExternalRegion r = m_Regions[bestLink.View.RegionId];
+                    ExternalRegion r = bestRegion;
                     qty = Math.Min(qty, r.SupplyMuPerDay[good] - r.SoldToday[good]);
                     if (!g.IsService) qty = Math.Min(qty, LinkRoomMu(bestLink, g));
                 }
@@ -796,7 +913,7 @@ namespace OpenSkylines.Core.Economy
                     else
                     {
                         buyer.InTransit[good] += qty;
-                        Ship(good, qty, bestFirm.Position, buyer.Position, bestFirm.Id, buyer.Id, -1, TransportMode.Road);
+                        Ship(good, qty, bestFirm.Position, buyer.Position, bestFirm.Id, buyer.Id, -1, TransportMode.Road, buyer, freightCost);
                     }
                 }
                 else if (bestRemote)
@@ -807,13 +924,13 @@ namespace OpenSkylines.Core.Economy
                 }
                 else
                 {
-                    ExternalRegion r = m_Regions[bestLink.View.RegionId];
+                    ExternalRegion r = bestRegion;
                     r.SoldToday[good] += qty;
                     m_ThisMonth[good].ImportedMu += qty;
                     m_ThisMonth[good].ImportValueCents += value;
                     bestLink.UsedKgToday += EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit);
                     buyer.InTransit[good] += qty;
-                    Ship(good, qty, bestLink.View.Position, buyer.Position, -1, buyer.Id, bestLink.Id, bestLink.View.Mode);
+                    Ship(good, qty, bestLink.View.Position, buyer.Position, -1, buyer.Id, bestLink.Id, bestLink.View.Mode, buyer, freightCost);
                 }
 
                 need -= qty;
@@ -851,21 +968,29 @@ namespace OpenSkylines.Core.Economy
                 for (int round = 0; round < 3 && surplus > 0; round++)
                 {
                     ExternalLink best = null;
+                    ExternalRegion to = null;
                     long bestNet = 0;
                     foreach (ExternalLink l in m_Links)
                     {
-                        ExternalRegion region = m_Regions[l.View.RegionId];
-                        if (!ModeCarries(l.View.Mode, g) || region.BoughtToday[r.Good] >= region.DemandMuPerDay[r.Good] || LinkRoomMu(l, g) <= 0) continue;
-                        long net = region.Price[r.Good] - FreightPerUnit(g, l.View.Position.DistanceTo(f.Position), l.View.Mode);
-                        if (net > bestNet)
+                        if (!ModeCarries(l.View.Mode, g) || LinkRoomMu(l, g) <= 0) continue;
+                        long linkFreight = -1;
+                        for (int k = 0; k < l.RegionCount; k++)
                         {
-                            bestNet = net;
-                            best = l;
+                            ExternalRegion region = m_Regions[l.RegionAt(k)];
+                            if (region.BoughtToday[r.Good] >= region.DemandMuPerDay[r.Good]) continue;
+                            if (linkFreight < 0) linkFreight = FreightPerUnit(g, l.View.Position.DistanceTo(f.Position), l.View.Mode);
+                            long net = region.Price[r.Good] - linkFreight;
+                            // At the same price a neighbouring town, nearer than the world market, buys first (issue #304).
+                            if (net > bestNet || (net == bestNet && best != null && NearerAtSamePrice(region, to)))
+                            {
+                                bestNet = net;
+                                best = l;
+                                to = region;
+                            }
                         }
                     }
 
                     if (best == null) break;
-                    ExternalRegion to = m_Regions[best.View.RegionId];
                     long qty = Math.Min(surplus, to.DemandMuPerDay[r.Good] - to.BoughtToday[r.Good]);
                     qty = Math.Min(qty, LinkRoomMu(best, g));
                     if (qty <= 0) break;
@@ -879,7 +1004,7 @@ namespace OpenSkylines.Core.Economy
                     to.BoughtToday[r.Good] += qty;
                     best.UsedKgToday += EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit);
                     m_ThisMonth[r.Good].ExportedMu += qty;
-                    Ship(r.Good, qty, f.Position, best.View.Position, f.Id, -1, best.Id, best.View.Mode);
+                    Ship(r.Good, qty, f.Position, best.View.Position, f.Id, -1, best.Id, best.View.Mode, f, freight);
                     surplus -= qty;
                 }
             }
@@ -928,9 +1053,10 @@ namespace OpenSkylines.Core.Economy
                 if (rng.Range(1000) < micro % 1000) qty++;
                 if (qty <= 0) continue;
 
-                Firm shop = null;
+                // At the shop today's shopping trip goes to, if it sells the good (issue #303); else the best within reach.
+                Firm shop = TripShop(h.Id, g);
                 long bestScore = long.MaxValue;
-                foreach (Firm s in m_Offering[g.Index])
+                foreach (Firm s in shop != null ? s_NoFirms : m_Offering[g.Index])
                 {
                     if (s.Industry.Kind != IndustryKind.Retail && s.Industry.Kind != IndustryKind.Service || s.Stock[g.Index] <= 0) continue;
                     if (s.WorkPermille == 0) continue; // shut by an outage
@@ -1047,6 +1173,10 @@ namespace OpenSkylines.Core.Economy
                 return best;
             }
 
+            public bool IsTaken(int i) => m_Taken[i];
+
+            public void Take(int i) => m_Taken[i] = true;
+
             public int Free()
             {
                 int n = 0;
@@ -1064,6 +1194,7 @@ namespace OpenSkylines.Core.Economy
 
         void MatchJobs()
         {
+            CheckOutsideJobs(); // before the seekers: anyone who lost a job outside looks again today
             m_Seekers.Clear();
             Services.Households.GetJobSeekers(m_Seekers);
             var grids = new SeekerGrid[GoodDef.SkillCount];
@@ -1071,6 +1202,9 @@ namespace OpenSkylines.Core.Economy
             long maxM = (long)Tuning.MaxCommuteSeconds * 8; // about 30 km/h door to door
             var vacancies = new int[GoodDef.SkillCount];
             CountLinkCommuters();
+
+            // Public services hire first (issue #299): steady posts at the going wage.
+            HirePublicStaff(grids, maxM, vacancies);
 
             int count = m_Firms.Count;
             int start = count == 0 ? 0 : (int)(GameCalendar.DayNumber(NowMs) % count);
@@ -1091,6 +1225,9 @@ namespace OpenSkylines.Core.Economy
                 }
             }
 
+            // Residents still looking take work in the regions (issue #302).
+            HireOutCommuters(grids);
+
             for (int s = 0; s < GoodDef.SkillCount; s++)
             {
                 Labour[s].Vacancies = vacancies[s];
@@ -1100,23 +1237,27 @@ namespace OpenSkylines.Core.Economy
             CountEmployed();
         }
 
-        bool Hire(Firm f, SkillLevel skill, SeekerGrid[] grids, long maxM)
+        bool Hire(Firm f, SkillLevel skill, SeekerGrid[] grids, long maxM) => HireAt(f.Position, f.Employees, skill, grids, maxM, f, null);
+
+        /// <summary>Hires one person of <paramref name="skill"/> into <paramref name="staff"/> at a workplace: a firm's, or a public service building's (<paramref name="employer"/>).</summary>
+        bool HireAt(MapPoint at, List<Employee> staff, SkillLevel skill, SeekerGrid[] grids, long maxM, Firm f, PublicEmployer employer)
         {
             long wage = Labour[(int)skill].WageCents;
             Func<JobSeeker, bool> reachable = j =>
             {
-                int t = Services.Travel.CommuteSeconds(j.Home, f.Position);
+                int t = Services.Travel.CommuteSeconds(j.Home, at);
                 return t >= 0 && t <= Tuning.MaxCommuteSeconds;
             };
 
             // A local person of that skill, else one a level above (paid for the job).
             for (int s = (int)skill; s <= Math.Min((int)skill + 1, GoodDef.SkillCount - 1); s++)
             {
-                int i = grids[s].TakeNearest(f.Position, maxM, reachable);
+                int i = grids[s].TakeNearest(at, maxM, reachable);
                 if (i < 0) continue;
                 JobSeeker j = m_Seekers[i];
-                f.Employees.Add(new Employee { PersonId = j.PersonId, HouseholdId = j.HouseholdId, Skill = skill, MonthlyWageCents = wage, RegionId = -1 });
-                Employ(j.PersonId, f, wage);
+                staff.Add(new Employee { PersonId = j.PersonId, HouseholdId = j.HouseholdId, Skill = skill, MonthlyWageCents = wage, RegionId = -1 });
+                if (f != null) Employ(j.PersonId, f, wage);
+                else EmployPublic(j.PersonId, employer, wage);
                 return true;
             }
 
@@ -1126,15 +1267,18 @@ namespace OpenSkylines.Core.Economy
             foreach (ExternalLink l in m_Links)
             {
                 if (!l.CarriesCommuters) continue;
-                ExternalRegion r = m_Regions[l.View.RegionId];
-                if (r.CommutersAvailable[(int)skill] <= 0 || r.WageCents[(int)skill] > wage) continue;
-                if (!l.HasCommuterRoom || CommuterLink(l.View.RegionId, f.Position) != l) continue;
-                int t = Services.Travel.CommuteSeconds(l.View.Position, f.Position);
-                if (t < 0 || t > Tuning.MaxCommuteSeconds) continue;
-                r.CommutersAvailable[(int)skill]--;
-                l.Commuters++;
-                f.Employees.Add(new Employee { PersonId = -(m_NextInCommuterId++), HouseholdId = -1, Skill = skill, MonthlyWageCents = wage, RegionId = r.Id });
-                return true;
+                for (int k = 0; k < l.RegionCount; k++)
+                {
+                    ExternalRegion r = m_Regions[l.RegionAt(k)];
+                    if (r.CommutersAvailable[(int)skill] <= 0 || r.WageCents[(int)skill] > wage) continue;
+                    if (!l.HasCommuterRoom || CommuterLink(r.Id, at) != l) continue;
+                    int t = Services.Travel.CommuteSeconds(l.View.Position, at);
+                    if (t < 0 || t > Tuning.MaxCommuteSeconds) continue;
+                    r.CommutersAvailable[(int)skill]--;
+                    l.Commuters++;
+                    staff.Add(new Employee { PersonId = -(m_NextInCommuterId++), HouseholdId = -1, Skill = skill, MonthlyWageCents = wage, RegionId = r.Id });
+                    return true;
+                }
             }
 
             return false;
@@ -1179,6 +1323,9 @@ namespace OpenSkylines.Core.Economy
                     else Labour[(int)e.Skill].InCommuters++;
                 }
             }
+
+            CountPublicEmployed();
+            CountOutCommuters();
         }
 
         // ---------------- The month ----------------
@@ -1200,20 +1347,7 @@ namespace OpenSkylines.Core.Economy
                 {
                     f.Cash -= e.MonthlyWageCents;
                     f.ThisMonth.Wages += e.MonthlyWageCents;
-                    if (e.HouseholdId < 0) continue;
-                    long tax = 0;
-                    foreach (TaxRate t in incomeTaxes)
-                    {
-                        long due = Budget.Rules.TaxDue(t.Id, e.MonthlyWageCents, t.RateBp);
-                        tax += due;
-                        ReceiveShare(t, due);
-                    }
-
-                    // A share of the state's income tax (Portugal's IRS participation) is paid by the state, not the worker.
-                    long stateIncomeTax = EconomyMath.ApplyBp(e.MonthlyWageCents, Budget.Rules.StateIncomeTaxBp);
-                    foreach (TaxRate t in incomeShares) Budget.Receive("tax:" + t.Id, Budget.Rules.TaxDue(t.Id, stateIncomeTax, t.RateBp));
-
-                    Services.Households.Credit(e.HouseholdId, e.MonthlyWageCents - tax, MoneyReason.Wage);
+                    CreditWage(e, incomeTaxes, incomeShares);
                 }
 
                 bool relieved = f.TaxReliefBp > 0 && NowMs < f.TaxReliefUntilMs;
@@ -1226,6 +1360,14 @@ namespace OpenSkylines.Core.Economy
                         long subsidy = EconomyMath.ApplyBp(rent, inc.RentSubsidyBp);
                         Budget.Pay("incentive:rent", subsidy);
                         rent -= subsidy;
+                    }
+
+                    // Cheap or free municipal land (issue #312): the budget pays the discount.
+                    long land = Budget.Programmes.LandDiscountCents(f.Id, rent, NowMs);
+                    if (land > 0)
+                    {
+                        Budget.Pay(IncentiveProgrammes.LandLine, land);
+                        rent -= land;
                     }
 
                     f.Cash -= rent;
@@ -1256,6 +1398,8 @@ namespace OpenSkylines.Core.Economy
                 f.ThisMonth = default;
             }
 
+            PayPublicStaff(incomeTaxes, incomeShares);
+            PayOutCommuters(incomeTaxes, incomeShares);
             ChargeHouseholds();
             ClearPremisesWanted(); // counted again by the moves and foundings below
             foreach (Firm f in m_Firms)
@@ -1266,9 +1410,14 @@ namespace OpenSkylines.Core.Economy
             UpdateWages();
             FoundFirms(ref rng);
 
-            var grants = new EconomyRandom(Seed, StreamGrants, m_LastHour);
+            // Training courses and land leases that ran out (issue #312).
+            Budget.Programmes.RunTraining(Services.Households, Budget);
+            Budget.Programmes.ExpireLeases(NowMs, id => id >= 0 && id < m_Firms.Count && m_Firms[id].State == FirmState.Active);
+
+            var grants =new EconomyRandom(Seed, StreamGrants, m_LastHour);
             Budget.CloseMonth(NowMs, Services.Households.Population, bp => grants.Chance(bp));
 
+            PrivateUse.CloseMonth(); // last month's days served give the private services' effects (issue #298)
             Array.Copy(m_ThisMonth, m_LastMonth, m_ThisMonth.Length);
             Array.Clear(m_ThisMonth, 0, m_ThisMonth.Length);
             m_OfferingDirty = true;
@@ -1279,6 +1428,25 @@ namespace OpenSkylines.Core.Economy
             {
                 (service as IEconomyMonthListener)?.OnEconomyMonthClosed(NowMs);
             }
+        }
+
+        /// <summary>A month's wage reaches a resident's household net of the local income tax; in-commuters take theirs home.</summary>
+        void CreditWage(Employee e, List<TaxRate> incomeTaxes, List<TaxRate> incomeShares)
+        {
+            if (e.HouseholdId < 0) return;
+            long tax = 0;
+            foreach (TaxRate t in incomeTaxes)
+            {
+                long due = Budget.Rules.TaxDue(t.Id, e.MonthlyWageCents, t.RateBp);
+                tax += due;
+                ReceiveShare(t, due);
+            }
+
+            // A share of the state's income tax (Portugal's IRS participation) is paid by the state, not the worker.
+            long stateIncomeTax = EconomyMath.ApplyBp(e.MonthlyWageCents, Budget.Rules.StateIncomeTaxBp);
+            foreach (TaxRate t in incomeShares) Budget.Receive("tax:" + t.Id, Budget.Rules.TaxDue(t.Id, stateIncomeTax, t.RateBp));
+
+            Services.Households.Credit(e.HouseholdId, e.MonthlyWageCents - tax, MoneyReason.Wage);
         }
 
         void ChargeBusinessTax(Firm f, TaxRate tax, long baseCents, bool relieved)
@@ -1433,7 +1601,8 @@ namespace OpenSkylines.Core.Economy
 
             Services.Sites.Vacate(f.SiteId);
             Services.Sites.Occupy(site.Id, f.Id);
-            long moving = (long)f.FloorAreaM2 * 50_00; // about 50 per square metre to move
+            Budget.Programmes.EndLease(f.Id); // it leaves the cheap land it was founded on (issue #312)
+            long moving =(long)f.FloorAreaM2 * 50_00; // about 50 per square metre to move
             f.Cash -= moving;
             f.ThisMonth.Rent += moving;
             f.SiteId = site.Id;
@@ -1487,6 +1656,9 @@ namespace OpenSkylines.Core.Economy
                     if (e.HouseholdId >= 0) Employ(e.PersonId, f, market);
                 }
             }
+
+            RaisePublicWages();
+            CloseOutsideJobsMonth();
         }
 
         // ---------------- New firms ----------------
@@ -1512,14 +1684,14 @@ namespace OpenSkylines.Core.Economy
             return perDay * 30 > wage * 125 / 100;
         }
 
-        /// <summary>Whether job seekers (or in-commuters) could staff a new firm of the industry twice over.</summary>
+        /// <summary>Whether job seekers (or residents working outside, who come back for work in the city, or in-commuters) could staff a new firm of the industry twice over.</summary>
         bool WorkersAvailableFor(IndustryDef i)
         {
             for (int s = 0; s < GoodDef.SkillCount; s++)
             {
                 int need = (i.StartWorkers * i.SkillMixMilli[s] + 999) / 1000 * 2;
                 if (need == 0) continue;
-                int have = Labour[s].Seekers;
+                int have = Labour[s].Seekers + Labour[s].OutCommuters;
                 if (m_Links.Count > 0)
                 {
                     foreach (ExternalRegion r in m_Regions) have += r.CommutersAvailable[s];
@@ -1535,7 +1707,7 @@ namespace OpenSkylines.Core.Economy
         {
             int population = Services.Households.Population;
             int budget = Tuning.FoundingsBase + population / Math.Max(1, Tuning.ResidentsPerFounding);
-            bool anyWorkers = m_Seekers.Count > 0 || m_Regions.Any(r => r.CommutersAvailable.Any(c => c > 0)) && m_Links.Count > 0;
+            bool anyWorkers = m_Seekers.Count > 0 || OutsideJobs.Count > 0 || m_Regions.Any(r => r.CommutersAvailable.Any(c => c > 0)) && m_Links.Count > 0;
 
             foreach (IndustryDef i in Catalog.Industries)
             {
@@ -1555,6 +1727,7 @@ namespace OpenSkylines.Core.Economy
 
                 Incentive incentive = Budget.IncentiveFor(i.Id);
                 if (incentive != null) chanceBp += EconomyMath.ApplyBp(chanceBp, incentive.TaxReliefBp + incentive.RentSubsidyBp);
+                chanceBp += EconomyMath.ApplyBp(chanceBp, Budget.Programmes.FoundingBoostBp(i.LandUse)); // cheap land (issue #312)
                 if (!rng.Chance(chanceBp)) continue;
 
                 MapPoint near = PlaceFor(i, ref rng);
@@ -1618,6 +1791,7 @@ namespace OpenSkylines.Core.Economy
             }
 
             Services.Sites.Occupy(site.Id, f.Id);
+            Budget.Programmes.TakeUpLand(f.Id, site.LandUse, NowMs);
             m_Firms.Add(f);
             m_OfferingDirty = true;
             Founded++;

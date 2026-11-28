@@ -65,7 +65,7 @@ namespace OpenSkylines.Simulation.People
     /// Main thread only. Household and person lookups use indexes rebuilt
     /// whenever an id is not where the index says.
     /// </summary>
-    public sealed class HouseholdDirectory : IHouseholdDirectory, IWorkShifts
+    public sealed class HouseholdDirectory : IHouseholdDirectory, IWorkShifts, IShoppingTrips, ISkillTraining
     {
         readonly World m_World;
         readonly Dictionary<uint, Entity> m_Households = new Dictionary<uint, Entity>();
@@ -105,12 +105,45 @@ namespace OpenSkylines.Simulation.People
                     Id = (int)h.Id,
                     Home = ToMapPoint(h.HomePosition),
                     Persons = Em.GetBuffer<Person>(e, true).Length,
+                    Pupils = CountPupils(Em.GetBuffer<Person>(e, true)),
                     CashCents = h.CashCents,
                     MonthlyIncomeCents = h.MonthlyIncomeCents,
                     // Homes are rented (zoned buildings or stand-in flats); the landlord pays property tax.
                     HomeAssessedValueCents = 0,
                 });
             }
+        }
+
+        /// <summary>
+        /// The day's planned shopping trips of the city's households (issue
+        /// #303), from the saved schedule in departure order: the shop each
+        /// goes to, so the economy sells there (<c>TripDestinations</c> sent
+        /// it to a firm's shop; a trip to the stand-in shops the economy
+        /// passes over). Visitors from outside are left out.
+        /// </summary>
+        public void GetShoppingTrips(List<ShoppingTrip> into)
+        {
+            using EntityQuery q = Em.CreateEntityQuery(typeof(PeopleSingleton));
+            if (!q.TryGetSingletonEntity<PeopleSingleton>(out Entity e) || !Em.HasBuffer<ScheduledTrip>(e)) return;
+            DynamicBuffer<ScheduledTrip> schedule = Em.GetBuffer<ScheduledTrip>(e, true);
+            for (int i = 0; i < schedule.Length; i++)
+            {
+                TripRequest t = schedule[i].Trip;
+                if (t.Purpose != TripPurpose.Shopping || t.To.Kind != PlaceKind.Shops || OutsideVisitors.IsOutsideTrip(t.HouseholdId, t.PersonId)) continue;
+                into.Add(new ShoppingTrip { HouseholdId = (int)t.HouseholdId, FirmId = t.To.Id, Shop = ToMapPoint(t.To.Position) });
+            }
+        }
+
+        /// <summary>Members at primary or secondary school: a private school's clients (issue #298).</summary>
+        static int CountPupils(DynamicBuffer<Person> members)
+        {
+            int n = 0;
+            for (int i = 0; i < members.Length; i++)
+            {
+                if (members[i].Activity == Activity.Pupil) n++;
+            }
+
+            return n;
         }
 
         public void GetJobSeekers(List<JobSeeker> into)
@@ -202,7 +235,9 @@ namespace OpenSkylines.Simulation.People
                 p.Activity = Activity.Working;
                 p.JobId = firmId;
                 p.MonthlyWageCents = (int)math.min(monthlyWageCents, int.MaxValue);
-                p.Work = new PlaceRef(PlaceKind.Work, firmId, new float3(workplace.X, 0f, workplace.Z));
+                // A job in the regions (issue #302): the workplace is the road or railway they leave the map by.
+                PlaceKind kind = OutsideJobs.IsJob(firmId) ? PlaceKind.Outside : PlaceKind.Work;
+                p.Work = new PlaceRef(kind, firmId, new float3(workplace.X, 0f, workplace.Z));
                 // Shifts start between 7:30 and 9:30, spread by person, until the economy
                 // sets them from the firm's opening hours (SetShiftStart, issue #272).
                 p.ShiftStartMinute = (short)(7 * 60 + 30 + (int)(p.Id % 9) * 15);
@@ -224,6 +259,30 @@ namespace OpenSkylines.Simulation.People
             p.ShiftStartMinute = (short)minuteOfDay;
             members[index] = p;
         }
+
+        /// <summary>
+        /// A municipal training course (issue #312): an unskilled job seeker
+        /// gets a vocational qualification (secondary level) and the course
+        /// counts as three years' experience, so they are skilled from now on
+        /// (<see cref="Demography.SkillFor"/>, which the month recomputes from both).
+        /// </summary>
+        public bool Train(long personId)
+        {
+            if (!TryFindPerson((ulong)personId, out Entity e, out int index)) return false;
+            DynamicBuffer<Person> members = Em.GetBuffer<Person>(e);
+            Person p = members[index];
+            if (p.Activity != Activity.JobSeeking || p.Skill >= SkillLevel.Skilled) return false;
+            p.Education = TrainedEducation(p.Education);
+            p.DaysWorked = math.max(p.DaysWorked, TrainingExperienceDays);
+            p.Skill = Demography.SkillFor(p.Education, p.DaysWorked);
+            members[index] = p;
+            return true;
+        }
+
+        /// <summary>The experience a training course counts as, days: enough for a secondary qualification to make someone skilled.</summary>
+        public const int TrainingExperienceDays = 3 * 365;
+
+        static Education TrainedEducation(Education e) => e == Education.Tertiary ? e : Education.Secondary;
 
         bool TryFindHousehold(uint id, out Entity e)
         {

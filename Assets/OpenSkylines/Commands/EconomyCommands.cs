@@ -142,7 +142,8 @@ namespace OpenSkylines.Commands
         protected override string Run(EconomyWorld world)
         {
             MunicipalBudget budget = world.Budget;
-            bool allowed = AmountCents > 0 && Years >= 1 && Years <= budget.Rules.Debt.MaxYears && budget.DebtCents + AmountCents <= budget.DebtLimitCents;
+            bool allowed = AmountCents > 0 && Years >= 1 && Years <= budget.Rules.Debt.MaxYears && budget.DebtCents + AmountCents <= budget.DebtLimitCents
+                && !budget.UnderOversight;
             if (!Approved && allowed && PoliticsSession.Current != null && !PoliticalGate.Loan(this))
             {
                 Proposed = true;
@@ -218,7 +219,83 @@ namespace OpenSkylines.Commands
             if (IndustryId != "*" && world.Catalog.Industry(IndustryId) == null) return Translations.T("There is no industry '{0}'.", IndustryId);
             if (TaxReliefBp < 0 || TaxReliefBp > 10_000 || RentSubsidyBp < 0 || RentSubsidyBp > 10_000) return Translations.T("Relief and subsidy run from 0 to 100 %.");
             if (Years < 0 || Years > 20) return Translations.T("Incentives last up to 20 years.");
+            if (world.Budget.UnderOversight && (TaxReliefBp > 0 || RentSubsidyBp > 0))
+                return Translations.T("Under the state's recovery programme there are no new incentives.");
             world.Budget.SetIncentive(new Incentive { IndustryId = IndustryId, TaxReliefBp = TaxReliefBp, Years = Years, RentSubsidyBp = RentSubsidyBp });
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Offers (or, with a zero discount, withdraws) cheap or free municipal
+    /// land to new firms on premises of a land-use group: the budget pays
+    /// that share of their rent for the years given (issue #312).
+    /// </summary>
+    public sealed class SetLandIncentiveCommand : EconomyCommand
+    {
+        public readonly string LandUse;
+        public readonly int DiscountBp;
+        public readonly int Years;
+
+        public SetLandIncentiveCommand(string landUse, int discountBp, int years)
+        {
+            LandUse = landUse;
+            DiscountBp = discountBp;
+            Years = years;
+        }
+
+        protected override string Run(EconomyWorld world)
+        {
+            bool known = false;
+            foreach (IndustryDef i in world.Catalog.Industries) known |= i.LandUse == LandUse;
+            if (!known) return Translations.T("No industry uses '{0}' land.", LandUse ?? string.Empty);
+            if (DiscountBp < 0 || DiscountBp > 10_000) return Translations.T("The discount runs from 0 to 100 %.");
+            if (Years < 0 || Years > IncentiveProgrammes.MaxYears || DiscountBp > 0 && Years == 0) return Translations.T("Land offers last 1 to 20 years.");
+            world.Budget.Programmes.SetLandOffer(LandUse, DiscountBp, Years);
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Runs (or, with no seats, stops) the municipality's training courses:
+    /// each month up to <see cref="Seats"/> unskilled job seekers are trained
+    /// one skill level up at <see cref="CostCents"/> each (issue #312).
+    /// </summary>
+    public sealed class SetTrainingProgrammeCommand : EconomyCommand
+    {
+        public readonly int Seats;
+        public readonly long CostCents;
+
+        public SetTrainingProgrammeCommand(int seats, long costCents)
+        {
+            Seats = seats;
+            CostCents = costCents;
+        }
+
+        protected override string Run(EconomyWorld world)
+        {
+            if (Seats < 0 || Seats > IncentiveProgrammes.MaxTrainingSeats) return Translations.T("Train 0 to {0} people a month.", IncentiveProgrammes.MaxTrainingSeats);
+            if (CostCents < 0 || CostCents > IncentiveProgrammes.MaxTrainingCostCents)
+                return Translations.T("A course may cost up to {0}.", MunicipalBudget.Money(IncentiveProgrammes.MaxTrainingCostCents));
+            world.Budget.Programmes.SetTraining(Seats, CostCents);
+            return null;
+        }
+    }
+
+    /// <summary>Sets the share of private owners' renovations the municipality pays (0 for no grant; issue #312).</summary>
+    public sealed class SetRenovationGrantCommand : EconomyCommand
+    {
+        public readonly int GrantBp;
+
+        public SetRenovationGrantCommand(int grantBp)
+        {
+            GrantBp = grantBp;
+        }
+
+        protected override string Run(EconomyWorld world)
+        {
+            if (GrantBp < 0 || GrantBp > 10_000) return Translations.T("The grant runs from 0 to 100 % of the cost.");
+            world.Budget.Programmes.SetRenovationGrant(GrantBp);
             return null;
         }
     }

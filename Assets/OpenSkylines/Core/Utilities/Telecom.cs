@@ -171,6 +171,15 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>It has a telephone (a copper line, or a mobile signal).</summary>
         public bool Telephone;
+
+        /// <summary>Mobile phones in the street around it at the busy hour (<see cref="TelecomPremises.StreetPeople"/> who carry one).</summary>
+        public long StreetPhones;
+
+        /// <summary>The generation those phones get (None: no signal in the street).</summary>
+        public TelecomTechnology StreetMobile;
+
+        /// <summary>What each of those phones gets at the busy hour, kbit/s (0 with no signal, or voice only).</summary>
+        public long StreetKbps;
     }
 
     /// <summary>What the buildings of the city get from the telecommunications network, after a solve.</summary>
@@ -197,6 +206,15 @@ namespace OpenSkylines.Core.Utilities
 
         public readonly long AverageKbps => Buildings == 0 ? 0 : TotalKbps / Buildings;
 
+        /// <summary>Mobile phones in the street at the busy hour, and how many of them have no signal.</summary>
+        public long StreetPhones, StreetNoSignal;
+
+        /// <summary>Sum over the phones in the street of what each gets, kbit/s, for the average.</summary>
+        public long StreetTotalKbps;
+
+        /// <summary>What a phone in the street gets on average at the busy hour, kbit/s (no signal counts as nothing).</summary>
+        public readonly long AverageStreetKbps => StreetPhones == 0 ? 0 : StreetTotalKbps / StreetPhones;
+
         public void Add(in TelecomAccess a, bool shortOfBroadband, bool noTelevision)
         {
             TelecomTechnologySpec spec = Telecom.SpecOf(a.Data);
@@ -217,6 +235,9 @@ namespace OpenSkylines.Core.Utilities
             }
 
             TotalKbps += a.DataKbps;
+            StreetPhones += a.StreetPhones;
+            if (a.StreetMobile == TelecomTechnology.None) StreetNoSignal += a.StreetPhones;
+            StreetTotalKbps += a.StreetPhones * a.StreetKbps;
         }
     }
 
@@ -251,6 +272,12 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Its cable television line is lit (connected to a working headend).</summary>
         public bool Coax;
+
+        /// <summary>
+        /// People out in the street around it at the busy hour (<see cref="Telecom.StreetPeople"/>):
+        /// those who carry a phone load the best cell in reach, whatever the building's own line.
+        /// </summary>
+        public long StreetPeople;
     }
 
     /// <summary>
@@ -265,6 +292,13 @@ namespace OpenSkylines.Core.Utilities
     {
         /// <summary>Share of premises on line at the busy hour, thousandths: what a mobile cell is divided by.</summary>
         public const int BusyHourPermille = 100;
+
+        /// <summary>
+        /// Share of the phones in the street using data at the busy hour,
+        /// thousandths: fewer than the homes on a mobile line (<see cref="BusyHourPermille"/>),
+        /// but enough to fill a busy cell.
+        /// </summary>
+        public const int StreetBusyHourPermille = 50;
 
         /// <summary>How far a small cell reaches, metres, whatever it carries.</summary>
         public const int SmallCellRangeM = 250;
@@ -289,8 +323,8 @@ namespace OpenSkylines.Core.Utilities
             Spec(TelecomTechnology.AnalogTv, TelecomMedium.Air, Translations.Mark("Analogue television"), "analog_tv", 1936, 2012, 0, 0, 60_000, tv: true),
             Spec(TelecomTechnology.DigitalTv, TelecomMedium.Air, Translations.Mark("Digital terrestrial television (DVB-T)"), "dvb_t", 2009, 0, 0, 0, 40_000, tv: true),
             Spec(TelecomTechnology.Iptv, TelecomMedium.Fibre, Translations.Mark("Television over broadband"), "iptv", 2006, 0, 0, 0, 0, tv: true),
-            Spec(TelecomTechnology.Gsm, TelecomMedium.Air, Translations.Mark("2G (GSM)"), "gsm", 1991, 0, 40, 200, 8_000),
-            Spec(TelecomTechnology.Umts, TelecomMedium.Air, Translations.Mark("3G (UMTS)"), "umts", 2001, 0, 7_000, 21_000, 3_000),
+            Spec(TelecomTechnology.Gsm, TelecomMedium.Air, Translations.Mark("2G (GSM)"), "gsm", 1991, 2030, 40, 200, 8_000),
+            Spec(TelecomTechnology.Umts, TelecomMedium.Air, Translations.Mark("3G (UMTS)"), "umts", 2001, 2025, 7_000, 21_000, 3_000),
             Spec(TelecomTechnology.Lte, TelecomMedium.Air, Translations.Mark("4G (LTE)"), "lte", 2009, 0, 75_000, 300_000, 2_000),
             Spec(TelecomTechnology.Nr, TelecomMedium.Air, Translations.Mark("5G (NR)"), "nr", 2019, 0, 1_000_000, 3_000_000, 800),
             Spec(TelecomTechnology.CableTv, TelecomMedium.Coax, Translations.Mark("Cable television"), "cable_tv", 1980, 0, 0, 0, 0, tv: true),
@@ -461,14 +495,18 @@ namespace OpenSkylines.Core.Utilities
                 }
             }
 
-            // Mobile: each premises picks its best cell (mast, technology), if it beats the line.
+            // Mobile: each premises picks its best cell (mast, technology), if it beats the line; the phones in the
+            // street around it take their best cell whatever the line. A cell's users at the busy hour, in thousandths.
             var cell = new (int mast, TelecomTechnology tech)[premises.Count];
+            var street = new (int mast, TelecomTechnology tech)[premises.Count];
             var users = new Dictionary<(int, TelecomTechnology), long>();
+            int phonePermille = PhonePermille(year, eras);
             for (int i = 0; i < premises.Count; i++)
             {
                 cell[i] = (-1, TelecomTechnology.None);
+                street[i] = (-1, TelecomTechnology.None);
                 TelecomPremises p = premises[i];
-                long bestPeak = 0;
+                long bestPeak = -1;
                 for (int m = 0; m < masts.Count; m++)
                 {
                     float dx = masts[m].X - p.X, dz = masts[m].Z - p.Z;
@@ -491,6 +529,15 @@ namespace OpenSkylines.Core.Utilities
                     }
                 }
 
+                street[i] = cell[i];
+                result[i].StreetPhones = p.StreetPeople <= 0 ? 0 : p.StreetPeople * phonePermille / 1000;
+                result[i].StreetMobile = street[i].tech;
+                if (street[i].mast >= 0 && bestPeak > 0 && result[i].StreetPhones > 0)
+                {
+                    users.TryGetValue(street[i], out long su);
+                    users[street[i]] = su + result[i].StreetPhones * StreetBusyHourPermille;
+                }
+
                 if (cell[i].mast >= 0)
                 {
                     if (bestPeak <= result[i].DataKbps)
@@ -500,29 +547,39 @@ namespace OpenSkylines.Core.Utilities
                     }
 
                     users.TryGetValue(cell[i], out long u);
-                    users[cell[i]] = u + Math.Max(1, p.Lines);
+                    users[cell[i]] = u + Math.Max(1, p.Lines) * BusyHourPermille;
                 }
+            }
+
+            long CellShare((int mast, TelecomTechnology tech) c)
+            {
+                long capacity = SpecOf(c.tech).CellKbps;
+                if (masts[c.mast].SmallCell)
+                {
+                    capacity = capacity * SmallCellCapacityPermille / 1000;
+                }
+
+                users.TryGetValue(c, out long u);
+                long active = Math.Max(1, (u + 999) / 1000);
+                return Math.Min(MobilePeakKbps(c.tech, year), capacity / active);
             }
 
             for (int i = 0; i < premises.Count; i++)
             {
+                if (street[i].mast >= 0 && result[i].StreetPhones > 0)
+                {
+                    result[i].StreetKbps = CellShare(street[i]);
+                }
+
                 if (cell[i].mast < 0)
                 {
                     continue;
                 }
 
-                TelecomTechnology t = cell[i].tech;
-                long capacity = SpecOf(t).CellKbps;
-                if (masts[cell[i].mast].SmallCell)
-                {
-                    capacity = capacity * SmallCellCapacityPermille / 1000;
-                }
-
-                long active = Math.Max(1, (users[cell[i]] * BusyHourPermille + 999) / 1000);
-                long share = Math.Min(MobilePeakKbps(t, year), capacity / active);
+                long share = CellShare(cell[i]);
                 if (share > result[i].DataKbps)
                 {
-                    result[i].Data = t;
+                    result[i].Data = cell[i].tech;
                     result[i].DataKbps = share;
                 }
             }
@@ -615,6 +672,54 @@ namespace OpenSkylines.Core.Utilities
             }
 
             return result;
+        }
+
+        /// <summary>
+        /// People out in the street around a building at the busy hour, by what
+        /// it is: half a person per home (of some 2.4 people, those out nearby),
+        /// three per shop or office job (the workers and their customers), one per
+        /// factory job, two per public job (pupils, patients, visitors).
+        /// </summary>
+        public static long StreetPeople(ConsumerCategory category, int units) =>
+            units <= 0 ? 0 : category switch
+            {
+                ConsumerCategory.Residential => (units + 1) / 2,
+                ConsumerCategory.Commercial => units * 3L,
+                ConsumerCategory.Industrial => units,
+                _ => units * 2L,
+            };
+
+        /// <summary>
+        /// Share of people who carry a mobile phone, thousandths, by the years
+        /// since the first network (GSM): a few at first, most within ten
+        /// years, everyone after twenty.
+        /// </summary>
+        public static int PhonePermille(int year, TelecomEras eras = null)
+        {
+            eras ??= TelecomEras.Current;
+            int since = year - eras.From(TelecomTechnology.Gsm);
+            return since < 0 ? 0 : since < 4 ? 50 : since < 8 ? 300 : since < 12 ? 700 : since < 20 ? 900 : 1000;
+        }
+
+        /// <summary>
+        /// The mobile generations switched off by a year (2G and 3G by default,
+        /// see <see cref="TelecomEras"/>), oldest first: masts stop carrying them,
+        /// and phones and premises that had only them lose their signal.
+        /// </summary>
+        public static List<TelecomTechnology> MobileSwitchedOff(int year, TelecomEras eras = null)
+        {
+            eras ??= TelecomEras.Current;
+            var off = new List<TelecomTechnology>();
+            foreach (TelecomTechnology t in Mobile)
+            {
+                int until = eras.Until(t);
+                if (until != 0 && year >= until)
+                {
+                    off.Add(t);
+                }
+            }
+
+            return off;
         }
 
         /// <summary>A mobile technology's peak in a year: GSM carries no data before GPRS (2000), 3G is faster once HSPA comes (2006).</summary>

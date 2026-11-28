@@ -56,6 +56,7 @@ return {
     annexation           = { by = "assembly", majority = "two_thirds", referendum_allowed = true },
     merger               = { by = "referendum" },
     heritage_demolition  = { by = "assembly", consultation_days = 30 },
+    bankruptcy           = { by = "assembly" },
   },
 
   -- Taxes ------------------------------------------------------------------
@@ -71,6 +72,10 @@ return {
       default_rate = 0.03, min_rate = 0, max_rate = 0.15 },
     { id = "sales", name = "Local sales tax", base = "sale_price", period = "transaction",
       default_rate = 0.01, min_rate = 0, max_rate = 0.05 },
+    -- Paid by hotel guests on top of the room price each night (as Berlin's
+    -- city tax or Amsterdam's toeristenbelasting).
+    { id = "tourist", name = "Tourist tax", base = "room_price", period = "transaction",
+      default_rate = 0.03, min_rate = 0, max_rate = 0.125 },
     { id = "property_transfer", name = "Property transfer tax", base = "sale_price", period = "transaction",
       default_rate = 0.02, min_rate = 0, max_rate = 0.08 },
   },
@@ -227,7 +232,7 @@ return {
   telecom = {
     telephone = 1880, dial_up = 1991, adsl = 1999, adsl2 = 2004, vdsl = 2008, fibre = 2007,
     analog_tv = 1936, analog_tv_until = 2012, dvb_t = 2009, iptv = 2006,
-    gsm = 1991, umts = 2001, lte = 2009, nr = 2019,
+    gsm = 1991, gsm_until = 2030, umts = 2001, umts_until = 2025, lte = 2009, nr = 2019,   -- 2G and 3G switched off
     cable_tv = 1980, docsis = 1998,
     satellite_tv = 1989, satellite_broadband = 2011, leo_broadband = 2021,   -- Astra, KA-SAT, low-orbit constellations
   },

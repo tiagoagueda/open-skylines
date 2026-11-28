@@ -150,16 +150,26 @@ namespace OpenSkylines.Presentation.Utilities
         public static CatalogAsset ModelOf(FacilityType type) =>
             AssetCatalog.Current.Find(ModelPackage + "/" + type.Id.Replace('.', '-').Replace('_', '-'));
 
-        public static float OverheadHeight(ushort rating) => rating >= 600 ? 22f : rating >= 100 ? 11f : 7f;
+        /// <summary>Height of an overhead line's supports, by voltage (taller pylons at 150, 220 and 400 kV, issue #249).</summary>
+        public static float OverheadHeight(ushort rating) => OverheadSpans.SupportHeight(rating);
 
         public static float FacilityHeight(FacilityType type) => type.Id switch
         {
             "power.grid_hv" => 12f,
             "power.substation" => 8f,
+            "power.grid_150" or "power.substation_150" => 16f,     // the gantries of a 150 kV yard (issue #249)
+            "power.grid_220" or "power.substation_220" => 20f,
+            "power.grid_400" or "power.substation_400" or "power.substation_400_220" or "power.substation_400_150" => 26f,
             "power.transformer" => 2.6f,
             "power.solar" => 2.5f,
             "power.waste_to_energy" => 30f,
             "power.small_hydro" => 10f,
+            "power.gas_ccgt" => 30f,
+            "power.gas_peaker" => 12f,
+            "power.coal" => 45f,
+            "power.nuclear" => 40f,
+            "power.biomass" => 25f,
+            "power.large_hydro" => 20f,
             "power.wind_substation" => 8f,
             "power.wind_substation_mv" => 6f,
             "water.tower" => 35f,
@@ -169,6 +179,7 @@ namespace OpenSkylines.Presentation.Utilities
             "water.treatment_works" => 9f,
             "water.river_intake" => 4f,
             "water.lake_intake" => 8f,
+            "water.reservoir_intake" => 14f,
             "water.pump" => 5f,
             "water.wellfield" => 4f,
             "sewage.treatment_small" => 8f,
@@ -508,15 +519,15 @@ namespace OpenSkylines.Presentation.Utilities
         public static void AddOverheadLine(UtilityMeshBuilder builder, int poleBucket, float3 a, float3 b, ushort rating, float height,
             int wireBucket, float wireHalfWidth, bool crossed)
         {
-            float spacing = rating >= 600 ? 300f : rating >= 100 ? 80f : 40f;
-            float width = rating >= 600 ? 8f : 0.4f;
+            float spacing = OverheadSpans.SupportSpacing(rating);
+            float width = OverheadSpans.SupportWidth(rating);
             float yaw = math.atan2(b.x - a.x, b.z - a.z);
             float tautness = OverheadSpans.PowerTautness(rating);
             List<NVector3> poles = OverheadSpans.Poles(N(a), N(b), spacing, height, OverheadSpans.PowerClearance(rating), tautness,
                 xz => MapSession.GroundHeight(xz.X, xz.Y));
             for (int i = 0; i < poles.Count; i++)
             {
-                builder.AddBox(poleBucket, F(poles[i]), yaw, new float3(width, height + 0.5f, width * (rating >= 600 ? 0.5f : 1f)));
+                builder.AddBox(poleBucket, F(poles[i]), yaw, new float3(width, height + 0.5f, width * (OverheadSpans.OnPylons(rating) ? 0.5f : 1f)));
                 if (i == 0)
                 {
                     continue;

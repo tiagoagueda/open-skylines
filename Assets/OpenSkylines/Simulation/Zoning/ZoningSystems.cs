@@ -517,6 +517,13 @@ namespace OpenSkylines.Simulation.Zoning
                 DelayForWeather(EntityManager, clock, weather.State, hoursPassed);
             }
 
+            // Each day private sites buy their work from builders, who need workers and materials (issue #276).
+            if (clock.StartedNewDay)
+            {
+                CompleteDependency();
+                PrivateConstructionWork.Day(EntityManager, clock);
+            }
+
             if (!clock.StartedNewDay && clock.Tick % SimConstants.TicksPerSecond != 0)
             {
                 return;
@@ -689,6 +696,8 @@ namespace OpenSkylines.Simulation.Zoning
 
                 // Contaminated ground (issue #113) puts off developers of homes and farms, less those of shops and offices.
                 chance = chance * GroundContaminationSystem.DevelopmentPermille(map, zone, plots[i].Area.Centre) / 1000f;
+                // Farmers want fertile soil (issue #120).
+                chance = chance * SoilFertilitySystem.DevelopmentPermille(map, zone, plots[i].Area.Centre) / 1000f;
 
                 if (random.NextFloat() < chance) drawn.Add((i, chance));
             }

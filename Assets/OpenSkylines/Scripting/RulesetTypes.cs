@@ -72,7 +72,7 @@ namespace OpenSkylines.Scripting
         public GovernmentLevel SetBy { get; internal set; }
         /// <summary>Share of the revenue that reaches the municipal budget, in basis points.</summary>
         public int MunicipalShareBp { get; internal set; }
-        /// <summary>What the rate applies to, for the economy: "assessed_value", "taxable_income", "taxable_profit", "sale_price", "income_tax_collected", ...</summary>
+        /// <summary>What the rate applies to, for the economy: "assessed_value", "taxable_income", "taxable_profit", "sale_price", "income_tax_collected", "room_price" (the tourist tax), ...</summary>
         public string Base { get; internal set; }
         /// <summary>How often it is charged: "year", "month" or "transaction".</summary>
         public string Period { get; internal set; }
@@ -238,10 +238,13 @@ namespace OpenSkylines.Scripting
         public const string Merger = "merger";
         public const string HeritageDemolition = "heritage_demolition";
 
+        /// <summary>Declaring the insolvent municipality bankrupt (issue #306).</summary>
+        public const string Bankruptcy = "bankruptcy";
+
         public static readonly string[] All =
         {
             Budget, TaxRate, Fees, Loan, LandUsePlanChange, Expropriation, ContestedProject, Works,
-            ServiceLevel, TransitLine, SellLand, Concession, Annexation, Merger, HeritageDemolition,
+            ServiceLevel, TransitLine, SellLand, Concession, Annexation, Merger, HeritageDemolition, Bankruptcy,
         };
     }
 
@@ -269,6 +272,11 @@ namespace OpenSkylines.Scripting
         public int SpeedLimitKmh { get; internal set; }
         /// <summary>Limit for heavy goods vehicles and buses; equal to <see cref="SpeedLimitKmh"/> when the ruleset gives none.</summary>
         public int HeavySpeedLimitKmh { get; internal set; }
+        /// <summary>
+        /// With this many driving lanes or more one way, lorries keep out of the overtaking lane
+        /// (the leftmost where traffic keeps right), from `lorry_offside_ban_from`; 0 for never (issue #166).
+        /// </summary>
+        public int LorryOffsideBanFrom { get; internal set; }
         public int DesignSpeedKmh { get; internal set; }
         /// <summary>Steepest grade, in basis points (700 = 7 %).</summary>
         public int MaxGradeBp { get; internal set; }
@@ -339,6 +347,13 @@ namespace OpenSkylines.Scripting
         /// <summary>Blood alcohol limit in milligrams per litre of blood (0.5 g/l = 500).</summary>
         public int BloodAlcoholLimitMgPerL { get; internal set; }
         public int NoviceBloodAlcoholLimitMgPerL { get; internal set; }
+
+        /// <summary>
+        /// <c>lorry_delivery_window = { from = 7, to = 11 }</c> (hours, decimals for minutes): the hours
+        /// a district's delivery window for lorries takes when the players turn it on without giving
+        /// hours (issue #182). Null when the ruleset gives none (07:00 to 11:00).
+        /// </summary>
+        public Core.Transport.DeliveryWindow? LorryDeliveryWindow { get; internal set; }
         public IReadOnlyList<RoadClassRule> RoadClasses { get; internal set; }
     }
 

@@ -114,6 +114,16 @@ broken promise. A big one lets the opposition table a motion of no
 confidence when it holds the seats; if it passes, the largest party that
 voted for it takes the office.
 
+**Bankruptcy** (issue #306). When the municipality has been insolvent for
+three months and the player has not accepted bankruptcy, the largest party
+outside the government with seats moves to declare it (an AI mayor's
+office does when the player is in opposition), at most once a year
+(`PoliticsWorld.BankruptcyMover`, `PlayerRequests.Bankruptcy`, kind
+`bankruptcy`). It is decided under the ruleset's `bankruptcy` approvals;
+where the ruleset has none, the mayor's body votes on a motion from outside
+the mayor's side. Enacted, the state takes over the finances (see
+[ECONOMY.md](ECONOMY.md), "Insolvency and bankruptcy").
+
 **Elections.** On the ruleset's election day each household turns out
 (more often when it feels strongly, is older or better educated) and votes
 for the party it likes best: closeness, trust, the mayor's record for the

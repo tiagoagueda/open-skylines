@@ -649,14 +649,39 @@ namespace OpenSkylines.UI
                     }
 
                     FreightStats st = carrier.Stats;
-                    return Translations.T("{0} on the road · sent {1} vans, {2} rigid lorries, {3} articulated · handled at the kerb {4}, in yards {5}, at docks {6} · {7} at loading zones, {8} with none near · {9} double-parked · {10:0} min queuing for bays · {11} delivered, {12} by estimate",
+                    string road = Translations.T("{0} on the road · sent {1} vans, {2} rigid lorries, {3} articulated · handled at the kerb {4}, in yards {5}, at docks {6} · {7} at loading zones, {8} with none near · {9} double-parked · {10:0} min queuing for bays · {11} delivered, {12} by estimate",
                         carrier.TrucksOnTheRoad, st.Vehicles[0], st.Vehicles[1], st.Vehicles[2], st.Handled[0], st.Handled[1], st.Handled[2], st.AtLoadingZones, st.NoLoadingZone, st.DoubleParked,
                         st.BayWaitSeconds / 60.0, st.Delivered, st.Estimated);
+                    if (st.KerbStands > 0 || st.WindowWaits > 0)
+                    {
+                        road += "\n" + Translations.T("Kerbside: {0} vans and lorries stood in the traffic lane to load (no loading bay free), {1:0.0} vehicle-hours in all · {2} lorries waited for a delivery window, {3:0.0} hours in all",
+                            st.KerbStands, st.KerbStandSeconds / 3600.0, st.WindowWaits, st.WindowWaitSeconds / 3600.0);
+                    }
+
+                    Core.Transit.RailFreightStats rail = carrier.Rail.Stats;
+                    long waitingKg = 0;
+                    foreach (Core.Transit.Consignment c in carrier.Rail.Waiting) waitingKg += c.MassKg;
+                    return road + "\n" + Translations.T("Freight trains: {0} services · {1} shipments by train · {2} loadings, {3:0} t carried · {4:0} t waiting · {5} loads split between trains · {6} handed on when their service went",
+                        carrier.Rail.Routes.Count, rail.Shipments, rail.Loadings, rail.KgCarried / 1000.0, waitingKg / 1000.0, rail.Splits, rail.Released)
+                        + "\n" + FreightYardsLine(carrier);
                 }
 
                 default:
                     return Translations.T("Use: transit, transit yesterday, transit freight or transit import.");
             }
+        }
+
+        /// <summary>The freight yards' line of <c>transit freight</c> (#208): services at a yard or a station, trains in sidings.</summary>
+        static string FreightYardsLine(TrafficFreightCarrier carrier)
+        {
+            int atYards = 0;
+            foreach (Core.Transit.FreightRoute route in carrier.Rail.Routes)
+            {
+                if (route.LorryGates > 0) atYards++;
+            }
+
+            int inSidings = TransportSystem.Of(World)?.Buses.TrainsInSidings() ?? 0;
+            return Translations.T("Freight yards: {0} services at a freight yard, {1} at a rail station · {2} trains in sidings now", atYards, carrier.Rail.Routes.Count - atYards, inSidings);
         }
 
         static string Place(string typeId, int levels)

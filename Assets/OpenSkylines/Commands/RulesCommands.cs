@@ -183,6 +183,14 @@ namespace OpenSkylines.Commands
                 return;
             }
 
+            // Under the state's recovery programme after a bankruptcy, municipal taxes stay at their maximum (issue #306).
+            if (Core.Economy.EconomySession.Current?.Budget is Core.Economy.MunicipalBudget budget && RateBp < budget.TaxFloorBp(TaxId))
+            {
+                NotificationFeed.Post(RulesCommandUtil.CalendarMs(em), NotificationArea.Finance, Importance.Warning, Translations.T("Not done"),
+                    Translations.T("Under the state's recovery programme municipal taxes stay at their maximum."), null, "finance");
+                return;
+            }
+
             if (!Approved && PoliticsSession.Current != null && !PoliticalGate.TaxRate(em, this))
             {
                 return;

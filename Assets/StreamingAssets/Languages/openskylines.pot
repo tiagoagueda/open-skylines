@@ -429,7 +429,23 @@ msgstr ""
 msgid "Not your office's to do"
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs
+#: Assets/OpenSkylines/Commands/BankruptcyCommands.cs Assets/OpenSkylines/Commands/EconomyCommands.cs
+msgid "The economy has not started yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/BankruptcyCommands.cs Assets/OpenSkylines/Commands/EconomyCommands.cs Assets/OpenSkylines/Commands/GovernanceCommands.cs Assets/OpenSkylines/Commands/RulesCommands.cs
+msgid "Not done"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/BankruptcyCommands.cs
+msgid "Bankruptcy ends the scenario"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/BankruptcyCommands.cs
+msgid "Play goes on in sandbox: everything is unlocked."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/OpenPitCommands.cs Assets/OpenSkylines/Commands/ResourceSurveyCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs
 msgid "That is off the map."
 msgstr ""
 
@@ -437,8 +453,36 @@ msgstr ""
 msgid "The ground here is clean."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/FunicularCommands.cs Assets/OpenSkylines/Commands/GalleryCommands.cs Assets/OpenSkylines/Commands/HubCommands.cs Assets/OpenSkylines/Commands/MallCommands.cs Assets/OpenSkylines/Commands/RopewayCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/Commands/StreetLiftCommands.cs Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
+#: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/FunicularCommands.cs Assets/OpenSkylines/Commands/GalleryCommands.cs Assets/OpenSkylines/Commands/HubCommands.cs Assets/OpenSkylines/Commands/MallCommands.cs Assets/OpenSkylines/Commands/OpenPitCommands.cs Assets/OpenSkylines/Commands/ResourceSurveyCommands.cs Assets/OpenSkylines/Commands/RopewayCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/Commands/StreetLiftCommands.cs Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/Commands/UtilityCommands.cs Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "The city cannot afford it."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/DamCommands.cs
+msgid "Proposed: a contested project, the dam is built once it is approved."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/DamCommands.cs Assets/OpenSkylines/Commands/ReservoirWaterCommands.cs Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs
+msgid "No dam there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/DamCommands.cs
+msgid "Give each purpose once: drinking water, minimum flow, irrigation, power."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/DamCommands.cs
+msgid "A month is 1 to 12."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/DamSafetyCommands.cs
+msgid "No finished dam there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/DamSafetyCommands.cs
+msgid "No dam there, or it is not finished yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/DamSafetyCommands.cs
+msgid "A spillway is sized for the 100, 1000 or 10000 year flood."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/DiseaseCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
@@ -447,14 +491,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/DiseaseCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
 msgid "The state runs this service."
-msgstr ""
-
-#: Assets/OpenSkylines/Commands/EconomyCommands.cs
-msgid "The economy has not started yet."
-msgstr ""
-
-#: Assets/OpenSkylines/Commands/EconomyCommands.cs Assets/OpenSkylines/Commands/GovernanceCommands.cs
-msgid "Not done"
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/EconomyCommands.cs
@@ -468,6 +504,37 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/EconomyCommands.cs
 msgid "Incentives last up to 20 years."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+msgid "Under the state's recovery programme there are no new incentives."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+#, csharp-format
+msgid "No industry uses '{0}' land."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+msgid "The discount runs from 0 to 100 %."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+msgid "Land offers last 1 to 20 years."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+#, csharp-format
+msgid "Train 0 to {0} people a month."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+#, csharp-format
+msgid "A course may cost up to {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EconomyCommands.cs
+msgid "The grant runs from 0 to 100 % of the cost."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/EconomyCommands.cs
@@ -506,6 +573,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/HubCommands.cs
 msgid "It is in no hub."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/IrrigationCommands.cs
+msgid "No irrigation scheme there."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/JunctionCommands.cs Assets/OpenSkylines/Commands/LaneConnectorCommands.cs
@@ -592,6 +663,10 @@ msgstr ""
 msgid "A road would be reached from nowhere: make it one-way instead."
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/OpenPitCommands.cs
+msgid "A quarry still works this pit: it can be restored once it closes."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/ParallelCommands.cs
 msgid "Nothing to build."
 msgstr ""
@@ -652,6 +727,14 @@ msgstr ""
 msgid "A motion cannot be tabled now"
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/ReservoirWaterCommands.cs
+msgid "The intake must lie between the bed and the full level."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ReservoirWaterCommands.cs
+msgid "No drinking water intake draws on this dam yet."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/RoadCommands.cs
 msgid "The city cannot afford this road."
 msgstr ""
@@ -662,6 +745,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/RoadCommands.cs
 msgid "The city cannot afford this roundabout."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/RooftopSolarCommands.cs
+msgid "The subsidy runs from 0 to 100 % of the cost, with a cap of 0 (none) or more."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/RulesCommands.cs
@@ -675,6 +762,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/RulesCommands.cs
 msgid "Playing on under the scenario's rules."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/RulesCommands.cs
+msgid "Under the state's recovery programme municipal taxes stay at their maximum."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/SocialHousingCommands.cs Assets/OpenSkylines/UI/Console/HousingConsole.cs
@@ -768,6 +859,22 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/UtilityCommands.cs
 msgid "A solar power plant is built by drawing its site."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/UtilityCommands.cs
+msgid "The city cannot afford to buy out the concession."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/UtilityTradeCommands.cs Assets/OpenSkylines/Core/Utilities/UtilityTrade.cs
+msgid "There is no such neighbour to trade with."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/UtilityTradeCommands.cs
+msgid "No interconnector of the city's own network reaches that neighbour."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/UtilityTradeCommands.cs
+msgid "There is no trade contract with that number."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/ZoningCommands.cs
@@ -1247,7 +1354,7 @@ msgstr ""
 
 #. two sentences of a check result, joined.
 #. a month and its year in a chart's tooltip: {0} month name, {1} year.
-#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
 #, csharp-format
 msgid "{0} {1}"
 msgstr ""
@@ -1679,6 +1786,52 @@ msgstr ""
 msgid "'{0}' points outside the model's folder; export as .glb or keep its files next to it."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+msgid "The municipality is already under the state's recovery programme."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+msgid "Only an insolvent municipality can go bankrupt: long overdrawn or long over the legal debt limit."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+msgid "Bankruptcy declared"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+msgid "Bankruptcy accepted"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+#, csharp-format
+msgid "The state takes over the finances: {0} of debt is rolled into one loan of {1} a month, taxes go to their maximum, no new loans, and one-off spending is held to {2} a month."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+msgid "The recovery programme ends"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+msgid "The finances are sound again: the municipality sets its own taxes, borrows and spends without the state's ceiling."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+msgid "The municipality is insolvent"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+#, csharp-format
+msgid "It cannot pay its way: {0} overdrawn, debt {1} against a limit of {2}. Accept bankruptcy and the state takes over the finances, or put them right; the assembly may declare it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+msgid "No longer insolvent"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
+msgid "The balance and the debt are back within bounds; bankruptcy is off the table."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Roads"
 msgstr ""
@@ -1777,6 +1930,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
 #, csharp-format
+msgid "{0}: under the state's recovery programme it stays at {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+#, csharp-format
 msgid "There is no tax '{0}' in these rules."
 msgstr ""
 
@@ -1792,6 +1950,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
 msgid "The amount must be above zero."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
+msgid "Under the state's recovery programme the municipality cannot borrow."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
@@ -1884,6 +2046,42 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/MunicipalBudget.cs
 msgid "The bank charges overdraft interest every month. Raise revenue, cut costs or take a loan."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Farming/Crops.cs
+msgid "Fallow"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Farming/Crops.cs
+msgid "Winter wheat"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Farming/Crops.cs
+msgid "Spring barley"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Farming/Crops.cs
+msgid "Maize"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Farming/Crops.cs
+msgid "Potatoes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Farming/Crops.cs
+msgid "Sorghum"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Farming/Crops.cs
+msgid "Vegetables"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Farming/Crops.cs Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
+msgid "Grass"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Farming/Crops.cs
+msgid "Clover ley"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Geology/Excavation.cs
@@ -2044,6 +2242,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Geology/GroundMaterial.cs
 msgid "Rock salt"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/OpenPits.cs
+msgid "There is no pit here."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Geology/OpenPits.cs
+msgid "The pit's floor is above the water table: it would not hold a lake."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Modding/GitSources.cs
@@ -3204,6 +3410,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Proposal.cs
 #, csharp-format
+msgid "Declare the municipality bankrupt, with debts of {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Proposal.cs
+#, csharp-format
 msgid "Raise {0} to {1} a month"
 msgstr ""
 
@@ -3401,10 +3612,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
 msgid "Block pavers"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
-msgid "Grass"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Roads/Lanes/LaneStripChoices.cs
@@ -3880,6 +4087,285 @@ msgctxt "unit"
 msgid "{0}%"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Terrain/DamLosses.cs
+msgid "The reservoir would flood protected heritage: only the state that protects it can agree."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamLosses.cs
+msgid "The reservoir would flood a protected nature area: only the state that protects it can agree."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamLosses.cs
+#, csharp-format
+msgid "A {0} m dam flooding {1} ha and {2} homes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamLosses.cs
+#, csharp-format
+msgid "A {0} m dam flooding {1} ha"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+msgid "a flood went over the crest"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+msgid "old age and poor upkeep"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+msgid "an earthquake"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+msgid "a landslide into the reservoir"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+msgid "unknown causes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+#, csharp-format
+msgid "Water goes over the whole crest; the bottom outlet passes {0} m³/s."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+#, csharp-format
+msgid "Spillway sized for the 1 in {0} year flood: {1} m³/s; the bottom outlet passes {2} m³/s."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+msgid "not yet inspected"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+#, csharp-format
+msgid "last inspected in {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+#, csharp-format
+msgid "Condition {0}; {1}, every {2} years."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+msgid "Inspections are stopped: the wall ages faster."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+msgid "No warning sirens or evacuation plan for the valley below."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+#, csharp-format
+msgid "Flood: the water stands {0} above the full level."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+#, csharp-format
+msgid "Overtopping: water {0} deep goes over the crest."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+#, csharp-format
+msgid "The embankment is wearing away: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+#, csharp-format
+msgid "The highest flood came in at {0} m³/s and went on at {1} m³/s."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/DamSafety.cs
+#, csharp-format
+msgid "A break would send a wave {0} deep down {1} of the valley."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Embankment dam"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Concrete gravity dam"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Arch dam"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Weir"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Leading the river round the site"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Digging the foundations"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "The wall is rising"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Filling"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs Assets/OpenSkylines/UI/Inspect/HouseholdFacts.cs
+msgid "Working"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Emptying"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs Assets/OpenSkylines/Core/Terrain/Import/OsmDams.cs Assets/OpenSkylines/Simulation/Utilities/DamSession.cs
+msgid "Draw the wall from one bank to the other."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "The wall is too short."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "The wall is too long: at most 3 km."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Raise the crest: it must stand above the river bed."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "The crest is too high: at most 250 m above the river bed."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Draw the wall from bank to bank: both ends must reach ground above the crest."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Arch dams come in the 1930s."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Not built yet in this year."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "A weir stands at most 6 m above the river bed."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "A concrete dam needs sound rock under it, and here it lies too deep."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "An arch dam needs hard rock under it and on both sides."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "An arch dam needs a narrow gorge: the valley is too wide for its height."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "No type of dam suits this site."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "No valley to hold water behind this wall."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Water would run round the ends of the wall: draw it from bank to bank, higher up the valley sides."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "saving water"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "keeping flood space"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "manual release"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "automatic (rule curve)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "drinking water"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "minimum river flow"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "irrigation"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "pumping"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "power"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#, csharp-format
+msgid "{0} {1}: {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#, csharp-format
+msgid "Level {0} (full {1}); {2} held of {3}, {4} full (target {5}); operated: {6}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#, csharp-format
+msgid "In, m³/s: river {0}, rain {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#, csharp-format
+msgid "Out, m³/s: minimum flow {0} of {1}, drinking water and irrigation {2}, turbines {3}, released {4}, spilled {5}, evaporation {6}, seepage {7}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#, csharp-format
+msgid "The river below carries {0} m³/s."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "The reservoir is not going down."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#, csharp-format
+msgid "{0} days of water left at this use."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+msgid "Drought: the reservoir is far below its target."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#, csharp-format
+msgid "The river below went short of its minimum flow on {0} days of the past year."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Dams.cs
+#, csharp-format
+msgid "The past year, a month apart: {0}."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Terrain/Layers/GroundContamination.cs
 msgid "Slightly contaminated"
 msgstr ""
@@ -3930,6 +4416,26 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Terrain/Layers/ProtectedKinds.cs
 msgid "Flood plain: no public buildings here."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Layers/SoilFertility.cs
+msgid "Prime farmland"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Layers/SoilFertility.cs
+msgid "Good soil"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Layers/SoilFertility.cs
+msgid "Moderate soil"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Layers/SoilFertility.cs
+msgid "Poor soil"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Layers/SoilFertility.cs
+msgid "No soil to farm"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Traffic/BeforeAfter.cs
@@ -4089,7 +4595,15 @@ msgid "Funicular"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/LineKinds.cs
+msgid "Freight train service"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/LineKinds.cs
 msgid "Cable car line"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transit/RailFreight.cs
+msgid "Container freight train"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Transit/Ropeways.cs
@@ -4312,6 +4826,14 @@ msgstr ""
 msgid "Train depot, 6 trains"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
+msgid "Freight sidings, 4 roads of 120 m"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Transport/TransportCatalog.cs
+msgid "Goods shed, 3 lorry doors"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Underground/DigPlanner.cs
 msgid "No route."
 msgstr ""
@@ -4500,6 +5022,46 @@ msgstr ""
 msgid "Too big for this gallery."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Utilities/HydroPower.cs
+msgid "Kaplan"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/HydroPower.cs
+msgid "Francis"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/HydroPower.cs
+msgid "Pelton"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs
+msgid "restrictions (no garden watering)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs
+msgid "severe restrictions (lower pressure at night)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs
+msgid "none"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs
+msgid "never"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs
+msgid "restrictions always"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs
+msgid "severe restrictions always"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs
+msgid "automatic"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Utilities/SolarFarm.cs
 msgid "Draw at least three corners."
 msgstr ""
@@ -4613,6 +5175,26 @@ msgid "High-voltage cable, 60 kV"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Transmission line, 150 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Transmission cable, 150 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Transmission line, 220 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Transmission cable, 220 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Transmission line, 400 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 #, csharp-format
 msgid "Gas main, {0} mm"
 msgstr ""
@@ -4656,6 +5238,41 @@ msgstr ""
 msgid "National grid connection, 60 kV"
 msgstr ""
 
+#. name of the asset core.europe-utilities/power-grid-150.
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-150/asset.toml
+msgid "National grid connection, 150 kV"
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-grid-220.
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-220/asset.toml
+msgid "National grid connection, 220 kV"
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-grid-400.
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-400/asset.toml
+msgid "National grid connection, 400 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Substation, 150/60 kV, 2 × 63 MVA"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Substation, 220/60 kV, 2 × 126 MVA"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Substation, 400/60 kV, 2 × 170 MVA"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Autotransformer substation, 400/220 kV, 450 MVA"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Autotransformer substation, 400/150 kV, 450 MVA"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Distribution feeder connection, 15 kV"
 msgstr ""
@@ -4682,6 +5299,38 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Small hydro plant, 2 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Combined-cycle gas plant, 50 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Gas turbine peaking plant, 20 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Coal-fired power plant, 50 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Small modular reactor, 60 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Biomass power plant, 10 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Hydroelectric power station, 40 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Battery storage, 20 MW / 40 MWh"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Pumped-storage hydro station, 40 MW / 320 MWh"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
@@ -4715,6 +5364,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Lake intake tower, raw water, 200 L/s"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Reservoir intake tower, raw water, 500 L/s"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
@@ -4813,6 +5466,10 @@ msgid "Biomass heating plant, 10 MW"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+msgid "Waste heat exchanger, 20 MW"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
 msgid "Homes (100 households, stand-in)"
 msgstr ""
 
@@ -4848,6 +5505,18 @@ msgstr ""
 msgid "Rising main, {0} mm"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Utilities/UtilityTrade.cs
+msgid "A contract runs for 6 to 120 months."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityTrade.cs
+msgid "A contract needs a capacity above nothing."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Utilities/UtilityTrade.cs
+msgid "The neighbour will not contract for that much."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Utilities/WindFarms.cs
 msgid "An offshore turbine stands in the sea: use an onshore model on land."
 msgstr ""
@@ -4862,6 +5531,30 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/WindFarms.cs
 msgid "Too close to another wind turbine: each would steal the other's wind."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs
+msgid "a landlord"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs
+msgid "the firm using it"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs
+msgid "the households living in it"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
+msgid "the municipality"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
+msgid "the state"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Zoning/BuildingOwnership.cs
+msgid "not decided yet"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Zoning/Zoning.cs
@@ -5559,7 +6252,7 @@ msgstr ""
 msgid "A stop stands beside a road."
 msgstr ""
 
-#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs Assets/OpenSkylines/Simulation/Transport/RopewayEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs Assets/OpenSkylines/UI/Hud/ServicesHud.cs
+#: Assets/OpenSkylines/Presentation/Transport/TransportTool.cs Assets/OpenSkylines/Simulation/Transport/RopewayEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs Assets/OpenSkylines/Simulation/Utilities/DamSession.cs Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs Assets/OpenSkylines/UI/Hud/ServicesHud.cs
 msgid "Not unlocked yet in this scenario."
 msgstr ""
 
@@ -5687,6 +6380,90 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Underground/UndergroundView.cs
 msgid "Seeing through the ground. K cuts it away, U changes the view."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+#, csharp-format
+msgid "Building has started: {0} days."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "The reservoir empties through the bottom outlet; then the wall comes down."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "M changes how it is operated."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "Click a dam's wall to remove it: a finished dam empties its reservoir first."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "Click the wall's line across the valley, from one bank to the other."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "Click to bend the wall, or press Enter to fix its line. Esc takes the last point back."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "Page Up and Page Down set the crest (Shift: 5 m), T the type; Enter builds, Esc redraws the line."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+#, csharp-format
+msgid "Crest {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "(the cheapest that fits)"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+#, csharp-format
+msgid "{0}: {1} long, {2} above the river bed, {3} of material."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+#, csharp-format
+msgid "Reservoir at full level ({0}): {1}, holding {2}, reaching {3} upstream."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "It may reach further than shown."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+#, csharp-format
+msgid "Cost {0}; {1} days to build; about {2} days to fill at the river's mean flow of {3} m³/s."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+#, csharp-format
+msgid "It would drown {0} buildings ({1} households, {2} people; {3} businesses, {4} jobs), {5} roads, {6} railways, {7} utility facilities."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+#, csharp-format
+msgid "Land lost: {0} of farmland, {1} of forest and open land, {2} of protected nature, {3} of heritage."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+#, csharp-format
+msgid "Land and buildings bought {0}, roads and lines moved {1}, resettlement grants {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "A contested project: it goes to the assembly's vote before it is built."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "The reservoir fills only once everyone below it has been rehoused."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/DamTool.cs
+msgid "A large dam: the state's to build here; the municipality may build weirs and small dams."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
@@ -6024,6 +6801,10 @@ msgid "A tram depot's gate must face a street with tram track."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
+msgid "Its lorry gates, on the side away from the railway, must face a road."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
 msgid "A line starts from a bus or tram depot."
 msgstr ""
 
@@ -6269,6 +7050,104 @@ msgstr ""
 msgid "The utility gallery is full."
 msgstr ""
 
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+msgid "The wall of the dam stands: the land below its reservoir is being cleared."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+#, csharp-format
+msgid "{0} buildings come down and {1} households ({2} people) are resettled before the water rises. {3} roads, {4} railways and {5} utility facilities will be lost when the water reaches them: move them above the water or onto a bridge."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+#, csharp-format
+msgid "The reservoir starts to fill although {0} resettled households have still found no home."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+#, csharp-format
+msgid "They were paid and given notice; the filling waited {0} months for them."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+msgid "Everyone below the reservoir has been resettled: it starts to fill."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+#, csharp-format
+msgid "{0} households were resettled; {1} buildings came down."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+msgid "Its land is cleared once the wall stands; the reservoir fills after that."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+#, csharp-format
+msgid "Clearing the land below the reservoir: {0} households resettled, {1} buildings down. It fills once everyone has been rehoused."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamClearing.cs
+#, csharp-format
+msgid "Drowned: {0} buildings, {1} roads and railways, {2} utility facilities; {3} households resettled."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Dam overtopping"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+#, csharp-format
+msgid "{0}: the flood is larger than its spillway and goes over the crest. An embankment can wash away: be ready to warn the valley below."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+#, csharp-format
+msgid "{0}: the flood is larger than its spillway and goes over the crest."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+#, csharp-format
+msgid "{0} has broken ({1}). A flood wave {2} deep is going down {3} of the valley below."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "The sirens have sounded: evacuate the valley below now."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "There was no warning plan: the valley below had no warning."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Dam break"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Dam inspected"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+#, csharp-format
+msgid "{0} was inspected and repaired for {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSession.cs
+msgid "Another reservoir already reaches here."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSession.cs
+msgid "Too close to another dam."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSession.cs
+msgid "Buildings stand where the wall would go."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/DamSession.cs
+msgid "Dams: upkeep"
+msgstr ""
+
 #: Assets/OpenSkylines/Simulation/Utilities/GroundwaterWorksSession.cs
 msgid "Basements flooding"
 msgstr ""
@@ -6303,6 +7182,30 @@ msgstr ""
 #: Assets/OpenSkylines/Simulation/Utilities/GroundwaterWorksSession.cs
 #, csharp-format
 msgid "{0} new digs are pumped dry while they are built, lowering the water table around them."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/HydroSession.cs
+#, csharp-format
+msgid "Power: {0} MW now from {1} m of head and {2} m³/s through {3} turbines; {4} MWh this year ({5} MWh last year), {6} released for power."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/HydroSession.cs
+#, csharp-format
+msgid "Pumping: {0} MW now lifting {1} m³/s; {2} MWh taken this year."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/ReservoirWaterSession.cs
+#, csharp-format
+msgid "Drinking water: {0} intakes ask {1} m³/s, got {2} m³/s; lowest offtake {3} m, drawing at {4}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/ReservoirWaterSession.cs
+msgid "none (below the intake)"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/ReservoirWaterSession.cs
+#, csharp-format
+msgid "It can keep up {0} m³/s through a dry year. Restrictions: {1} ({2})."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/SolarPlants.cs
@@ -6346,8 +7249,16 @@ msgstr ""
 msgid "Utilities bought in: electricity, water and gas"
 msgstr ""
 
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityCostSystem.cs
+msgid "Electricity and water bought from neighbours"
+msgstr ""
+
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Too close to another facility."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Must stand at a dam's reservoir."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -6513,6 +7424,40 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.cs
 msgid "Water is back everywhere"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs Assets/OpenSkylines/UI/Console/ContaminationConsole.cs Assets/OpenSkylines/UI/Console/DamConsole.cs Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs Assets/OpenSkylines/UI/Console/GeologyConsole.cs Assets/OpenSkylines/UI/Console/OpenPitConsole.cs Assets/OpenSkylines/UI/Console/ProtectedAreaConsole.cs Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "No map is open."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs
+msgid "An intake must be on a river."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs
+msgid "Draw the canal from the outlet to the fields."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs
+msgid "That canal is too long."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs
+msgid "Irrigation: upkeep"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs
+#, csharp-format
+msgid "from dam {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs
+msgid "from a river intake"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs
+#, csharp-format
+msgid "Irrigation {0} {1}: canal {2}, {3} fields on {4}; asks {5} m³ a day, got {6}; {7} m³ delivered in all."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Camera/CameraHud.cs
@@ -6865,7 +7810,7 @@ msgstr ""
 msgid "Pedestrian"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Camera/CityCameraTargets.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
+#: Assets/OpenSkylines/UI/Camera/CityCameraTargets.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
 msgid "Building"
 msgstr ""
 
@@ -7293,7 +8238,7 @@ msgstr ""
 msgid "Shows the calendar date and the simulation tick."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Console/HousingConsole.cs Assets/OpenSkylines/UI/Console/PeopleConsole.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Console/HousingConsole.cs Assets/OpenSkylines/UI/Console/PeopleConsole.cs Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 msgid "No game is running."
 msgstr ""
 
@@ -7336,10 +8281,6 @@ msgstr ""
 msgid "Shows the ground contamination over the map or at a point and what cleaning it up costs; cleans it up within a radius (metres, 50 by default); or, in the scenario editor, lays old contamination under the land-use plan's industry."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/ContaminationConsole.cs Assets/OpenSkylines/UI/Console/GeologyConsole.cs Assets/OpenSkylines/UI/Console/ProtectedAreaConsole.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
-msgid "No map is open."
-msgstr ""
-
 #: Assets/OpenSkylines/UI/Console/ContaminationConsole.cs
 msgid "Old contamination can only be laid in the scenario editor."
 msgstr ""
@@ -7372,6 +8313,66 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/ContaminationConsole.cs
 #, csharp-format
 msgid "{0} ({1} × the intervention value). Cleaning up {2} m around costs {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamConsole.cs
+msgid "Lists the dams with how full each is; one dam's water account (level, volume, inflow and each outflow, days of supply, the past year); or sets how it is operated: the mode (manual with its release), a month's target level, the order of purposes when short (drinking, minimum, irrigation, power), the share of power made below the target."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamConsole.cs Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs
+msgid "No dams."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamConsole.cs
+#, csharp-format
+msgid "{0}: {1}, {2}, {3} full; in {4} m³/s, out {5} m³/s."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamConsole.cs
+msgid "Drought."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamConsole.cs Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
+#, csharp-format
+msgid "No dam {0}. Try 'dam' for the list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamConsole.cs Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
+#, csharp-format
+msgid "Dam {0}: the new rules apply from the next step."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs
+msgid "Lists the dams with their condition and the flood each spillway is sized for; one dam's safety (spillway, outlet, condition, inspections, the flood standing in it, what a break would flood); or sizes its spillway for a rarer flood (the difference is paid), stops or restarts its inspections and its warning plan, or breaks it (god mode)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs
+#, csharp-format
+msgid "{0}: {1}, {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs
+#, csharp-format
+msgid "{0}: {1}, condition {2}, spillway for the 1 in {3} year flood."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs
+msgid "Overtopping."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs
+#, csharp-format
+msgid "Dam {0} is not finished yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs
+#, csharp-format
+msgid "Dam {0} breaks at the next step."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs
+#, csharp-format
+msgid "Dam {0}: changed from the next step."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
@@ -7631,6 +8632,29 @@ msgstr ""
 msgid "Upkeep a month: {0}. The municipality pays {1} of costs."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/IrrigationConsole.cs
+msgid "Lists the irrigation schemes (canal, fields served, water asked and given); one scheme; builds one: an outlet at a dam, or an intake on a river at the first point, with its main canal through the points (metres east and north) watering the farm fields within reach of it (300 m unless given); or removes one."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/IrrigationConsole.cs
+msgid "No irrigation schemes."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/IrrigationConsole.cs
+#, csharp-format
+msgid "Removing irrigation scheme {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/IrrigationConsole.cs
+#, csharp-format
+msgid "Building an irrigation canal of {0} for {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/IrrigationConsole.cs
+#, csharp-format
+msgid "No irrigation scheme {0}."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
 msgid "Lists the underground shopping malls, builds one under where the camera looks (its levels, and the heading of its main entrance in degrees), or fills in the one there."
 msgstr ""
@@ -7667,6 +8691,25 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/MallConsoleCommands.cs
 msgid "No underground malls yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/OpenPitConsole.cs
+msgid "Shows what restoring the worked-out quarry or clay pit within a radius (metres, 150 by default) of a map point would cost: backfilled, landscaped or flooded as a lake; or restores it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/OpenPitConsole.cs
+#, csharp-format
+msgid "Restoring the pit within {0} m."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/OpenPitConsole.cs
+#, csharp-format
+msgid "Pit floor at {0} m. Backfilling it ({1} m³) costs {2}; landscaping it ({3} m³) {4}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/OpenPitConsole.cs
+#, csharp-format
+msgid "A lake at {0} m costs {1}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ParallelConsoleCommands.cs
@@ -7909,16 +8952,8 @@ msgstr ""
 msgid "'{0}' is not a kind, number of tracks, electrification, power system, gauge or preset."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
-msgid "the municipality"
-msgstr ""
-
 #: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
 msgid "the metropolitan authority"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
-msgid "the state"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
@@ -7947,6 +8982,90 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RailConsoleCommands.cs
 msgid "Fenced, no level crossings."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
+msgid "Shows the drinking water restrictions in force and the policy; or sets the policy: automatic as the reservoirs run low, never, restrictions always (no garden watering), or severe restrictions always (lower pressure at night)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
+msgid "Sets the lowest offtake of the drinking water intakes on a dam, metres above sea level (lowest: down to the dead storage); they draw nothing from below it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
+#, csharp-format
+msgid "Restrictions: {0} (policy: {1}); buildings use {2} of their usual water."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
+#, csharp-format
+msgid "Drought policy: {0}, from the next solve."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+msgid "Lists the resource surveys under way; quotes or commissions a survey of a disc of ground (geophysics: cheap and rough, up to 2 km; boreholes: dear and close, up to 500 m); or shows what surveys know of each resource at a point."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+msgid "This map has no geology."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+#, csharp-format
+msgid "Surveying {0} m around by {1}: {2} cells, {3}, {4} days, ± {5} %."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+#, csharp-format
+msgid "Commissioning a survey by {0} of {1} m around: {2}, {3} days."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+msgid "boreholes"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+msgid "geophysics"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+#, csharp-format
+msgid "No surveys under way ({0} finished)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+#, csharp-format
+msgid "Surveys under way: {0} ({1} finished)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+#, csharp-format
+msgid "#{0} {1}, {2} m around ({3}, {4}): {5} of {6} cells, done on day {7}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+#, csharp-format
+msgid "What surveys know at ({0}, {1}):"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+#, csharp-format
+msgid "{0}: not surveyed."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+#, csharp-format
+msgid "{0} MWh"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+#, csharp-format
+msgid "{0} t"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
+#, csharp-format
+msgid "{0}: about {1} left (± {2} %)."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -8109,6 +9228,55 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/RoadWearConsole.cs
 #, csharp-format
 msgid "Roads: {0} worn, worst at {1} condition · {2} slow their traffic · {3} due for repair, {4} being repaired, {5} waiting for money · resurfacing paid so far {6}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+msgid "Shows the homes with rooftop solar, what panels cost this year and the subsidies; subsidy sets the share of the cost the city pays medium- and low-income households, up to a yearly cap (0 for none)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+msgid "Use: rooftop_solar, or rooftop_solar subsidy <percent> [yearly cap in euros]."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+msgid "Ending the rooftop solar subsidy."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+#, csharp-format
+msgid "The city will pay {0} of rooftop solar for medium- and low-income households, up to {1} a year."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+msgid "no cap"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+#, csharp-format
+msgid "Rooftop solar: {0} homes in {1} buildings, {2} of panels. Households put them up from {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+#, csharp-format
+msgid "A home's panels and heat pump cost {0} this year ({1} of panels)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+#, csharp-format
+msgid "The state pays {0} of the cost for medium- and low-income households."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+msgid "The state pays no subsidy."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+#, csharp-format
+msgid "The city pays {0}, up to {1} a year; this year {2} for {3} homes."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs
+msgid "The city pays no subsidy."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
@@ -8285,7 +9453,7 @@ msgid "No street lifts yet."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
-msgid "Shows the governed municipality, its neighbours and which one is where the camera looks (or at a map point); or redraws the boundary in the scenario editor (1 the governed municipality, 2 to 254 a neighbour, 0 none)."
+msgid "Shows the governed municipality, its neighbours and which one is where the camera looks (or at a map point); or redraws the boundary in the scenario editor (1 the governed municipality, 2 to 254 a neighbour, 0 none); or takes a neighbour over, simulating it in full, or sums it again."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
@@ -8307,6 +9475,10 @@ msgid "Neighbouring municipality"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
+msgid "(governed, simulated in full)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
 msgid "no municipality"
 msgstr ""
 
@@ -8322,6 +9494,21 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
 #, csharp-format
 msgid "Redrawing the boundary within {0} m of {1}, {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
+#, csharp-format
+msgid "There is no neighbour {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
+#, csharp-format
+msgid "{0} will be governed and simulated in full."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
+#, csharp-format
+msgid "{0} will be summed again."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TrafficConsoleCommands.cs
@@ -8704,7 +9891,22 @@ msgid "{0} on the road · sent {1} vans, {2} rigid lorries, {3} articulated · h
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Kerbside: {0} vans and lorries stood in the traffic lane to load (no loading bay free), {1:0.0} vehicle-hours in all · {2} lorries waited for a delivery window, {3:0.0} hours in all"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Freight trains: {0} services · {1} shipments by train · {2} loadings, {3:0} t carried · {4:0} t waiting · {5} loads split between trains · {6} handed on when their service went"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "Use: transit, transit yesterday, transit freight or transit import."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+#, csharp-format
+msgid "Freight yards: {0} services at a freight yard, {1} at a rail station · {2} trains in sidings now"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
@@ -9158,6 +10360,71 @@ msgstr ""
 msgid "Lowest land value {0}% of clean and dry."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "Lists the contracts to buy or sell electricity and water with neighbouring municipalities and what they carried at the last check of the networks; shows what each neighbour offers through the interconnectors that reach it; signs a contract (capacity in MW or L/s, 6 to 120 months); or ends one early."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+#, csharp-format
+msgid "Contract {0} ends from the next tick."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "No trade contracts with the neighbours. See 'trade offers'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+#, csharp-format
+msgid "{0}: {1} {2} {3}, up to {4} at {5} a {6}, {7} months left"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+#, csharp-format
+msgid "A month at the last check: bought {0} kWh of electricity and {1} m³ of water for {2}; sold {3} kWh and {4} m³ for {5}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+#, csharp-format
+msgid "{0} ({1}), {2} interconnectors of {3}: sells up to {4} at {5} a {6}, buys up to {7} at {8} a {6} (a year's contract)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "No electricity or water connection of the city's own networks reaches a neighbour."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "The contract is signed from the next tick, unless the neighbour refuses; see 'trade'."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+#, csharp-format
+msgid "Neighbouring municipality {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "electricity"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "water"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "sells the city"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "buys from the city"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "MWh"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
+msgid "m³"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
 msgid "Shows the municipal balance, last month's income and spending, and debt."
 msgstr ""
@@ -9179,7 +10446,23 @@ msgid "Lists the grants the rules offer, or applies for one."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Shows whether the municipality is insolvent or bankrupt, or accepts bankruptcy."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
 msgid "Offers new firms a business tax break and part of their rent."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Lists the cheap land offers, or offers new firms on a land use part (or all) of their rent."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Shows the training courses, or trains up to that many unskilled job seekers a month at that cost each."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Shows the renovation grant, or sets the share of private renovations the municipality pays."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
@@ -9212,7 +10495,7 @@ msgstr ""
 msgid "{0}: income {1}, spending {2}"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
 msgid "Last month"
 msgstr ""
 
@@ -9297,6 +10580,33 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Accepting bankruptcy: the state takes over the finances from the next tick."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Use: bankruptcy, or bankruptcy accept"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Overdrawn {0} months running, over the debt limit {1} months running."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Insolvent for {0} months. Type 'bankruptcy accept' to hand the finances to the state."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Bankrupt: under the state's recovery programme for {0} months; targets met {1} months running. One-off spending this month {2} of {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "The finances are sound."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
 #, csharp-format
 msgid "Applying for {0}."
 msgstr ""
@@ -9312,6 +10622,57 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
 #, csharp-format
 msgid "Incentive for {0} from the next tick."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "{0}: {1} off the rent for {2} years"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "No cheap land on offer."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "{0} firm on cheap land."
+msgid_plural "{0} firms on cheap land."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Use: landoffer industrial 100 10 (free land on industrial premises for 10 years)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Land offer for {0} from the next tick."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "Up to {0} courses a month at {1} each; {2} trained last month, {3} in all."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Use: training 20 1500 (up to 20 people a month, 1500 each)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Training from the next tick."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+#, csharp-format
+msgid "The municipality pays {0} of private renovations; {1} funded so far."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Use: renovationgrant 30"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
+msgid "Renovation grant from the next tick."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyConsole.cs
@@ -9355,6 +10716,18 @@ msgid "Close"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Utility concessions: rent"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Utility concessions: penalties"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Utility concessions bought out"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 #, csharp-format
 msgid "Grant clawed back: {0}"
 msgstr ""
@@ -9391,6 +10764,10 @@ msgid "Rent paid for new firms (incentive)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Rooftop solar subsidies"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "Overdraft interest"
 msgstr ""
 
@@ -9412,6 +10789,18 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "Sports events: tickets and running costs"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Attractions: tickets bought by hotel guests"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Electricity and water sold to neighbours"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Fines: the river below a dam kept under its minimum flow"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
@@ -9457,6 +10846,37 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "District heating bills"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Insolvent: overdrawn {0} months running, over the debt limit {1} months running."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Accepting bankruptcy hands the finances to the state: debts rolled into one long loan, taxes at their maximum, no new loans, a monthly ceiling on one-off spending. A scenario is lost and goes on as a sandbox."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Accept bankruptcy"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Insolvent"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "Bankrupt: the state runs the finances. One-off spending this month {0} of {1} allowed."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "The programme ends after {0} months once the balance is positive and the debt within the limit for {1} months running ({2} so far)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+msgid "Under the state's recovery programme"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
@@ -9880,35 +11300,35 @@ msgstr ""
 msgid "Last hour: traffic {0} %, industry {1} %, power {2} %, heating {3} %."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "north"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs
+#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "north-east"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs
+#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "east"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs
+#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "south-east"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "south"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs
+#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "south-west"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs
+#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "west"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs
+#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "north-west"
 msgstr ""
 
@@ -9994,6 +11414,18 @@ msgstr ""
 msgid "Crimes recorded last month: {0}. Mean index at home: {1}. Police stations bring it down."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/DamHud.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+msgid "Water"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DamHud.cs
+msgid "Dam and reservoir"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DamHud.cs
+msgid "Remove a dam"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
 msgid "Districts"
 msgstr ""
@@ -10036,6 +11468,23 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
 msgid "Colour on the map"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#, csharp-format
+msgid "Lorries load and unload here {0} only"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Lorries load and unload here at any time"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Let lorries load and unload at any time"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+msgid "Keep lorries to a delivery window (vans may come at any time)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
@@ -10173,37 +11622,37 @@ msgctxt "month"
 msgid "December"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/GameDates.cs
+#: Assets/OpenSkylines/UI/Hud/GameDates.cs Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
 msgctxt "weekday"
 msgid "Mon"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/GameDates.cs
+#: Assets/OpenSkylines/UI/Hud/GameDates.cs Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
 msgctxt "weekday"
 msgid "Tue"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/GameDates.cs
+#: Assets/OpenSkylines/UI/Hud/GameDates.cs Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
 msgctxt "weekday"
 msgid "Wed"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/GameDates.cs
+#: Assets/OpenSkylines/UI/Hud/GameDates.cs Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
 msgctxt "weekday"
 msgid "Thu"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/GameDates.cs
+#: Assets/OpenSkylines/UI/Hud/GameDates.cs Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
 msgctxt "weekday"
 msgid "Fri"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/GameDates.cs
+#: Assets/OpenSkylines/UI/Hud/GameDates.cs Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
 msgctxt "weekday"
 msgid "Sat"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/GameDates.cs
+#: Assets/OpenSkylines/UI/Hud/GameDates.cs Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
 msgctxt "weekday"
 msgid "Sun"
 msgstr ""
@@ -11337,7 +12786,7 @@ msgstr ""
 msgid "Rural: hourly on weekdays, every two hours on Saturdays, none on Sundays"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
 msgid "Monday to Friday"
 msgstr ""
 
@@ -12010,6 +13459,54 @@ msgstr ""
 msgid "{0} props and trees placed by hand, of {1} kinds."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+msgid "Resource amounts"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+msgid "Only what surveys have found"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+#, csharp-format
+msgid "Survey by boreholes where the camera looks ({0} m around)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+#, csharp-format
+msgid "Survey by geophysics where the camera looks ({0} m around)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+#, csharp-format
+msgid "Geophysics here: {0}, {1} days, ± {2} %. Boreholes: {3}, {4} days, ± {5} %."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+#, csharp-format
+msgid "Surveys under way: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+#, csharp-format
+msgid "{0} where the camera looks: not surveyed."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+#, csharp-format
+msgid "{0} where the camera looks, in {1} m: about {2} left (± {3} %)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+#, csharp-format
+msgid "{0} where the camera looks: none."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ResourceAmountsOverlay.cs
+#, csharp-format
+msgid "{0} where the camera looks, in {1} m: {2} left of {3}, from {4} m to {5} m deep."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/RoadSpeedOptions.cs
 msgid "Lower the speed limit of the chosen road"
 msgstr ""
@@ -12266,6 +13763,25 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/ServicesHud.cs
 msgid "Face the nearest road (O)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/SoilFertilityOverlay.cs
+msgid "Soil fertility"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/SoilFertilityOverlay.cs
+#, csharp-format
+msgid "{0} out of 100: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/SoilFertilityOverlay.cs
+#, csharp-format
+msgid "Where the camera looks: {0} ({1} out of 100; {2} by nature)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/SoilFertilityOverlay.cs
+#, csharp-format
+msgid "Farming has worn out {0} points; left fallow, the soil wins back half in {1} years."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.Compare.cs
@@ -12744,6 +14260,16 @@ msgstr ""
 msgid "Train depot"
 msgstr ""
 
+#. name of the asset core.europe-railways/freight-sidings.
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-railways/assets/freight-sidings/asset.toml
+msgid "Freight sidings"
+msgstr ""
+
+#. name of the asset core.europe-railways/goods-shed.
+#: Assets/OpenSkylines/UI/Hud/TransportHud.cs Assets/StreamingAssets/Packages/core.europe-railways/assets/goods-shed/asset.toml
+msgid "Goods shed"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "Automatic kind of line: the depot's, or what its track takes"
 msgstr ""
@@ -12794,10 +14320,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 msgid "Electricity"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
-msgid "Water"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -12978,6 +14500,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
+msgid "Rooftop solar: {0} homes in {1} buildings, {2} of panels making {3} now, {4} of it fed back into the grid."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
 msgid "Utilities a month: {0} upkeep, {1} staff, {2} energy, {3} fuel, {4} bought in; {5} in all. The city pays for {6} lines and works; {7} are another level's or a concessionaire's."
 msgstr ""
 
@@ -13004,6 +14531,16 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 #, csharp-format
 msgid "Telecommunications in {0}: people expect {1}; {2} of {3} buildings fall short. On fibre {4}, on a telephone line {5}, on cable {6}, on a mobile cell {7}, on a satellite dish {8}; average {9}. Telephone lines: {10} pairs in use of {11} the exchanges have, {12} over capacity. Television: {13} analogue, {14} digital, {15} over broadband, {16} on cable, {17} by satellite, {18} without."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Mobile phones in the street at the busy hour: {0}, {1} without a signal; average {2} each."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+#, csharp-format
+msgid "Switched off: {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
@@ -13450,7 +14987,7 @@ msgstr ""
 msgid "Held back today: flood repairs"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
+#: Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
 msgid "Held back today"
 msgstr ""
 
@@ -13589,6 +15126,21 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 #, csharp-format
+msgid "Owner: landlord no. {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Owner: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "Rents {0} a month, upkeep {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
 msgid "Floor area: {0}"
 msgstr ""
 
@@ -13637,7 +15189,7 @@ msgstr ""
 msgid "Municipal homes, let to households under the income ceiling at a rent from their income"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
 #, csharp-format
 msgid "{0} job"
 msgid_plural "{0} jobs"
@@ -13660,16 +15212,16 @@ msgstr ""
 msgid "Firm"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
 msgid "Closed"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 #, csharp-format
-msgid "Founded on {0}"
+msgid "Founded on {0}. Click to look at the firm."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
 #, csharp-format
 msgid "{0} of {1} workers"
 msgstr ""
@@ -13689,7 +15241,7 @@ msgstr ""
 msgid "Sales {0}, wages {1}, rent {2}, taxes {3}"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
 #, csharp-format
 msgid "Doing {0} of its usual work"
 msgstr ""
@@ -13781,16 +15333,379 @@ msgstr ""
 msgid "Noise and air pollution are not simulated yet."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Makes goods"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Shop"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Serves customers who come in"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Office: services for other firms"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+#, csharp-format
+msgid "Nobody works here: {1} jobs open"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+#, csharp-format
+msgid "{0} of {1} workers: hiring"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "every day"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Monday to Saturday"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "weekends"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "No set hours"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Open around the clock"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+#, csharp-format
+msgid "Open {0} (past midnight), {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+#, csharp-format
+msgid "Open {0}, {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Closed for good"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Shut today by an outage"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Open now"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Closed now: outside its hours"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Idle: no sales or no workers"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Close to bankruptcy: losing money and in debt"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "In debt"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Losing money"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Doing well"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "No power at its premises"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "No water at its premises"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Broadband slower than businesses expect"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+msgid "Flood repairs at its premises"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0} · founded on {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Premises: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Click to look at the building"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Its staff come half an hour before it opens"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Its staff start within an hour and a half of opening"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Idle {0} month in a row; a firm closes after four"
+msgid_plural "Idle {0} months in a row; a firm closes after four"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Lost money {0} month in a row; three months of losses with no cash close it"
+msgid_plural "Lost money {0} months in a row; three months of losses with no cash close it"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "It grows when it sells well and is fully staffed, and shrinks when it loses money"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Shut today: it cannot work at all"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Checked each morning from the utilities at its premises"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "On its own this shuts it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "On its own this leaves {0} of its usual work"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Short of {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Less than a day's worth in stock: it makes only what its inputs allow until deliveries arrive"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0} living in the city, {1} commuting in from outside. Its premises hold up to {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Wages: {0} a month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0} a month per worker on average"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0}: {1} of {2}, {3} a month each"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0}: {1} of {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0} job open"
+msgid_plural "{0} jobs open"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Accounts"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "This month so far"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
+#, csharp-format
+msgid "Debt: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Cash: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Tax relief: {0} off its business taxes"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Granted when it was founded, until {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Premises: {0}, rent {1} a month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Assessed at {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0}: {1} loss"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0}: {1} profit"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid ""
+"Sales {0}, exports {1}\n"
+"Inputs {2}, freight {3}, wages {4}, rent {5}, taxes {6}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "On the shelves"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0}: {1} in stock, sold at {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Sold yesterday: {0}; on order: {1}; {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Makes"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "A service: what is not sold the same day is lost. Sold yesterday: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0} in stock; sold yesterday: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0}: up to {1} a day, at {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Uses"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0}: {1} a day"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "A service, bought each day where it is offered"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0}: {1} in stock, {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Uses {0} a day; on order: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Deliveries on the way"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "Nothing on the way to or from it now. Services are bought and sold without deliveries."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0} {1} from {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "{0} {1} to {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "Sent on {0}, {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "and {0} more delivery coming in"
+msgid_plural "and {0} more deliveries coming in"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "and {0} more delivery going out"
+msgid_plural "and {0} more deliveries going out"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "outside the city"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+msgid "none used lately"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#, csharp-format
+msgid "enough for {0} days"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Inspect/HouseholdFacts.cs
 msgid "At school"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/HouseholdFacts.cs
 msgid "At university"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Inspect/HouseholdFacts.cs
-msgid "Working"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/HouseholdFacts.cs
@@ -14005,11 +15920,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
 msgid "Food, clothes and bills"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
-#, csharp-format
-msgid "Debt: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
@@ -14354,11 +16264,11 @@ msgstr ""
 msgid "{0}: {1} points"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "Pull it down"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "Pull down"
 msgstr ""
 
@@ -14530,7 +16440,7 @@ msgstr ""
 msgid "Facing the equator, tilted for the latitude, with the rows far enough apart not to shade each other at noon in midwinter."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 #, csharp-format
 msgid "Built for {0}; upkeep {1} a year"
 msgstr ""
@@ -14694,6 +16604,20 @@ msgid "On its way for {0} min"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/VehicleInspector.cs
+msgid "Freight train"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/VehicleInspector.cs
+#, csharp-format
+msgid "{0} t of goods on board, room for {1} t"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/VehicleInspector.cs
+#, csharp-format
+msgid "{0} container wagons; it runs between its yard in town and the railway out of the map"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/VehicleInspector.cs
 #, csharp-format
 msgid "Out of the depot to stop {0}, empty"
 msgstr ""
@@ -14808,6 +16732,122 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/VehicleInspector.cs
 msgid "Follow"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Hub {0} up, rotor {1} across"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Now: {0}, of {1} in this wind"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Rated {0}. The power solver takes what the grid needs, up to what the wind at the hub gives."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "Not yet solved: its wind shows after the next power solve."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Wind at the hub: {0}, from the {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "The hour's mean wind at the height of its hub: nothing below {0}, full output from {1}, stopped from {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "The turbines upwind take {0} % of its wind"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "Each turbine leaves a wake of slower air downwind; space them further apart along the wind to lose less."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "At sea: the wind blows a fifth stronger than on land"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Stands {0} above the ground round it: {1} % more wind"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Measured against the mean of the ground within {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Stands {0} below the ground round it: {1} % less wind"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "Stopped: the wind is too strong."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "Too little wind to turn."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "Not cabled to a wind farm substation: draw a 30 kV array cable to one."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "In a wind farm of {0} turbines: {1} now of {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "It gives nothing to the grid: its farm's substation is not joined to a line, or nothing needs the power."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Wind farm of {0} turbines"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "The wind lets the farm give {0} % of its rating now"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Wind: {0}, from the {1}, measured 10 m above the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Its turbines together are rated above its {0}: build another substation, or fewer turbines."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "Tripped: more passed through it than it can carry."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "No turbines are cabled to it yet: draw 30 kV array cables from the turbines to it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "It gives nothing to the grid: join it to a {0} line, or nothing needs the power."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#, csharp-format
+msgid "Turbines are cabled to its 30 kV side; its other side takes a {0} line to the grid."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs Assets/OpenSkylines/UI/Menu/MainMenu.cs
@@ -18554,19 +20594,9 @@ msgstr ""
 msgid "A steel footbridge over two electrified tracks, its deck 7 m up behind lattice sides, with a stair at each end."
 msgstr ""
 
-#. name of the asset core.europe-railways/freight-sidings.
-#: Assets/StreamingAssets/Packages/core.europe-railways/assets/freight-sidings/asset.toml
-msgid "Freight sidings"
-msgstr ""
-
 #. description of the asset core.europe-railways/freight-sidings.
 #: Assets/StreamingAssets/Packages/core.europe-railways/assets/freight-sidings/asset.toml
 msgid "Four sidings 120 m long, 4.75 m apart, for sorting and holding goods wagons, each ending at a buffer stop, with a floodlight mast to work them at night."
-msgstr ""
-
-#. name of the asset core.europe-railways/goods-shed.
-#: Assets/StreamingAssets/Packages/core.europe-railways/assets/goods-shed/asset.toml
-msgid "Goods shed"
 msgstr ""
 
 #. description of the asset core.europe-railways/goods-shed.
@@ -19816,6 +21846,81 @@ msgstr ""
 msgid "A 30 MW gas-fired plant heating the town's water: the boiler house, a 35 m chimney, the heat store tank and the pumps that send it round."
 msgstr ""
 
+#. name of the asset core.europe-utilities/heat-waste-heat-exchanger.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/heat-waste-heat-exchanger/asset.toml
+msgid "Waste heat exchanger"
+msgstr ""
+
+#. description of the asset core.europe-utilities/heat-waste-heat-exchanger.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/heat-waste-heat-exchanger/asset.toml
+msgid "Plate heat exchangers and pumps in a small hall, taking the heat a power plant or the factories next door would throw away into the town's district heating."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-battery.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-battery/asset.toml
+msgid "Battery storage"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-battery.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-battery/asset.toml
+msgid "A 20 MW, 40 MWh battery park: rows of lithium-ion containers with their cooling units, the inverter skids, the 15 kV transformer and switchgear, fenced."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-biomass.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-biomass/asset.toml
+msgid "Biomass power plant"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-biomass.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-biomass/asset.toml
+msgid "A 10 MW plant burning forest residues and wood chips: the log yard, the chip store and conveyor, the boiler house, its 55 m chimney, air-cooled condensers and the switchyard."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-coal.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-coal/asset.toml
+msgid "Coal-fired power plant"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-coal.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-coal/asset.toml
+msgid "A 50 MW coal-fired plant by the water: the coal yard with its heaps and conveyor, the boiler house, the turbine hall, flue-gas cleaning, a 100 m chimney, a cooling tower and the switchyard."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-gas-ccgt.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-gas-ccgt/asset.toml
+msgid "Combined-cycle gas plant"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-gas-ccgt.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-gas-ccgt/asset.toml
+msgid "A 50 MW combined-cycle plant: the gas turbine and steam turbine hall, the heat-recovery boiler and its 50 m stack, air-cooled condensers on their deck, the gas receiving station and the switchyard."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-gas-peaker.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-gas-peaker/asset.toml
+msgid "Gas turbine peaking plant"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-gas-peaker.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-gas-peaker/asset.toml
+msgid "A 20 MW peaking plant that starts in minutes: two aero-derivative gas turbines in their acoustic enclosures, their exhaust stacks, the gas station and the transformer."
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-grid-150.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-150/asset.toml
+msgid "A 150 kV switching yard where the national grid reaches the map: gantries, breakers, two transformers and a control building, fenced."
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-grid-220.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-220/asset.toml
+msgid "A 220 kV switching yard where the national grid reaches the map: tall gantries, breakers, two transformers and a control building, fenced."
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-grid-400.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-400/asset.toml
+msgid "A 400 kV switching yard where the national grid reaches the map: very tall gantries over wide bays, breakers, two large transformers and a control building, fenced."
+msgstr ""
+
 #. name of the asset core.europe-utilities/power-grid-hv.
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-hv/asset.toml
 msgid "National grid connection"
@@ -19834,6 +21939,36 @@ msgstr ""
 #. description of the asset core.europe-utilities/power-grid-mv.
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-grid-mv/asset.toml
 msgid "A small fenced switchgear building where a 15 kV feeder from the regional network comes in."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-large-hydro.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-large-hydro/asset.toml
+msgid "Hydroelectric power station"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-large-hydro.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-large-hydro/asset.toml
+msgid "The 40 MW powerhouse of a hydro scheme at the foot of a dam: three penstocks coming down to the turbine hall, the tailrace back to the river and the switchyard on the deck."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-nuclear.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-nuclear/asset.toml
+msgid "Small modular reactor"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-nuclear.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-nuclear/asset.toml
+msgid "A 60 MW small modular reactor by the water: the round containment building, the reactor auxiliary and turbine halls, mechanical-draught cooling towers, a double security fence and the switchyard."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-pumped-storage.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-pumped-storage/asset.toml
+msgid "Pumped-storage hydro station"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-pumped-storage.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-pumped-storage/asset.toml
+msgid "A 40 MW pumped-storage station: two reversible pump-turbines in their hall, the penstocks from the upper reservoir, the surge tower, the tailrace to the lower reservoir and the switchyard."
 msgstr ""
 
 #. name of the asset core.europe-utilities/power-small-hydro.
@@ -19859,6 +21994,56 @@ msgstr ""
 #. description of the asset core.europe-utilities/power-substation.
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation/asset.toml
 msgid "A 60/15 kV substation: two transformers of 20 MVA, the incoming gantry, switchgear and a control building, fenced."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-substation-150.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation-150/asset.toml
+msgid "Substation, 150/60 kV"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-substation-150.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation-150/asset.toml
+msgid "A 150/60 kV substation of the national grid: two transformers of 63 MVA, the incoming gantries, breakers and a control building, fenced."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-substation-220.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation-220/asset.toml
+msgid "Substation, 220/60 kV"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-substation-220.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation-220/asset.toml
+msgid "A 220/60 kV substation of the national grid: two transformers of 126 MVA, tall gantries, breakers and a control building, fenced."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-substation-400.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation-400/asset.toml
+msgid "Substation, 400/60 kV"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-substation-400.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation-400/asset.toml
+msgid "A 400/60 kV substation of the national grid: two transformers of 170 MVA, very tall gantries, breakers and a control building, fenced."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-substation-400-150.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation-400-150/asset.toml
+msgid "Autotransformer substation, 400/150 kV"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-substation-400-150.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation-400-150/asset.toml
+msgid "A 400/150 kV substation of the national grid: a bank of three single-phase autotransformers of 450 MVA, gantries at both voltages, breakers and a control building, fenced."
+msgstr ""
+
+#. name of the asset core.europe-utilities/power-substation-400-220.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation-400-220/asset.toml
+msgid "Autotransformer substation, 400/220 kV"
+msgstr ""
+
+#. description of the asset core.europe-utilities/power-substation-400-220.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/power-substation-400-220/asset.toml
+msgid "A 400/220 kV substation of the national grid: a bank of three single-phase autotransformers of 450 MVA, gantries at both voltages, breakers and a control building, fenced."
 msgstr ""
 
 #. name of the asset core.europe-utilities/power-transformer.
@@ -20039,6 +22224,16 @@ msgstr ""
 #. description of the asset core.europe-utilities/water-reservoir.
 #: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-reservoir/asset.toml
 msgid "A 5 000 m³ concrete reservoir, grassed over, with its valve house and vents."
+msgstr ""
+
+#. name of the asset core.europe-utilities/water-reservoir-intake.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-reservoir-intake/asset.toml
+msgid "Reservoir intake tower"
+msgstr ""
+
+#. description of the asset core.europe-utilities/water-reservoir-intake.
+#: Assets/StreamingAssets/Packages/core.europe-utilities/assets/water-reservoir-intake/asset.toml
+msgid "Drinking water drawn from a dam's reservoir: a tall concrete tower with offtake gates every few metres of depth, its access bridge, the gate house on top and the control house on the shore."
 msgstr ""
 
 #. name of the asset core.europe-utilities/water-river-intake.

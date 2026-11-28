@@ -64,6 +64,15 @@ namespace OpenSkylines.Core.Territory
         /// <summary>People moved here (positive) or away (negative) by other systems this month (<see cref="NeighbourSet.RecordMigration"/>).</summary>
         public int MigrationThisMonth;
 
+        /// <summary>
+        /// Whether a player or AI mayor governs it (issue #305): its land is
+        /// then simulated in full like the governed municipality's (agents on
+        /// its roads, its buildings' households and firms), and this record
+        /// stands still, keeping its figures from the day it was taken over,
+        /// until it is summed again (<see cref="NeighbourSet.Release"/>).
+        /// </summary>
+        public bool Governed;
+
         /// <summary>The part of a person carried from month to month, in 1/12 000ths of a person, so small towns still change.</summary>
         internal long Remainder;
 
@@ -95,12 +104,16 @@ namespace OpenSkylines.Core.Territory
     /// population, any other with one drawn from the world seed. Read by the
     /// systems that compare the city with its surroundings (migration, #271;
     /// traffic summed outside the governed municipality, #158) and saved in
-    /// <c>territory.neighbours</c>. Pure: no Unity.
+    /// <c>territory.neighbours</c>. A neighbour a player or AI mayor comes to
+    /// govern (<see cref="Govern"/>, issue #305) leaves the summed model: it
+    /// is left out of <see cref="Summed"/>, the totals and averages and what
+    /// migrants compare with, and stops advancing, while its land is
+    /// simulated in full (<see cref="IsGoverned"/>). Pure: no Unity.
     /// </summary>
     public sealed class NeighbourSet : INeighbourOutlooks
     {
-        /// <summary>Layout of <see cref="Write"/>.</summary>
-        public const int SaveVersion = 1;
+        /// <summary>Layout of <see cref="Write"/>: 2 adds which neighbours are governed (issue #305).</summary>
+        public const int SaveVersion = 2;
 
         /// <summary>People in the labour market per thousand residents.</summary>
         public const int LabourForcePerThousand = 480;
@@ -131,50 +144,129 @@ namespace OpenSkylines.Core.Territory
         /// <summary>Months advanced since seeding.</summary>
         public int Months { get; private set; }
 
+        /// <summary>
+        /// Goes up whenever a neighbour is taken over or summed again
+        /// (<see cref="Govern"/>, <see cref="Release"/>), so the systems that
+        /// read the territory see the change. Not saved: a loaded game's set is
+        /// a new object, which they notice anyway.
+        /// </summary>
+        public int GovernanceRevision { get; private set; }
+
+        /// <summary>Every neighbour, summed or governed.</summary>
         public int Count => m_ByNumber.Count;
 
-        /// <summary>Every neighbour, by number.</summary>
+        /// <summary>Every neighbour, summed or governed, by number.</summary>
         public IEnumerable<NeighbourMunicipality> All => m_ByNumber.Values;
+
+        /// <summary>The neighbours simulated coarsely (not governed), by number.</summary>
+        public IReadOnlyList<NeighbourMunicipality> Summed => m_Summed;
 
         public NeighbourMunicipality Find(byte number) => m_ByNumber.TryGetValue(number, out NeighbourMunicipality n) ? n : null;
 
         readonly List<NeighbourMunicipality> m_Ordered = new List<NeighbourMunicipality>();
+        readonly List<NeighbourMunicipality> m_Summed = new List<NeighbourMunicipality>();
 
-        /// <summary>The neighbour at a place in number order (0 to <see cref="Count"/> - 1).</summary>
+        /// <summary>The neighbour at a place in number order (0 to <see cref="Count"/> - 1), summed or governed.</summary>
         public NeighbourMunicipality At(int index) => m_Ordered[index];
 
-        /// <summary>What migrants see of the neighbour at <paramref name="index"/> (issue #271), in number order.</summary>
+        /// <summary>Summed neighbours: what migrants compare with (issue #271). A governed one's people are the city's own.</summary>
+        int INeighbourOutlooks.Count => m_Summed.Count;
+
+        /// <summary>What migrants see of the summed neighbour at <paramref name="index"/> (issue #271), in number order (0 to <see cref="Summed"/>.Count - 1).</summary>
         public NeighbourOutlook Get(int index)
         {
-            NeighbourMunicipality n = m_Ordered[index];
+            NeighbourMunicipality n = m_Summed[index];
             return new NeighbourOutlook { Population = n.Population, UnemploymentPermille = n.UnemploymentPermille, QualityOfLife = n.QualityOfLife };
         }
 
         void Put(NeighbourMunicipality n)
         {
             m_ByNumber[n.Number] = n;
-            m_Ordered.Clear();
-            m_Ordered.AddRange(m_ByNumber.Values);
+            Reorder();
         }
 
-        /// <summary>Residents of every neighbour together.</summary>
+        void Reorder()
+        {
+            m_Ordered.Clear();
+            m_Ordered.AddRange(m_ByNumber.Values);
+            m_Summed.Clear();
+            foreach (NeighbourMunicipality n in m_Ordered)
+            {
+                if (!n.Governed) m_Summed.Add(n);
+            }
+        }
+
+        /// <summary>
+        /// Whether a territory layer value is governed land, simulated in full:
+        /// the governed municipality's (<see cref="TerritorySet.Governed"/>) or
+        /// a neighbour's that a player or AI mayor governs (issue #305).
+        /// </summary>
+        public bool IsGoverned(byte territory) =>
+            territory == TerritorySet.Governed || (m_ByNumber.TryGetValue(territory, out NeighbourMunicipality n) && n.Governed);
+
+        /// <summary>Whether any neighbour is governed.</summary>
+        public bool AnyGoverned => m_Summed.Count != m_Ordered.Count;
+
+        /// <summary>
+        /// A player or AI mayor takes over a neighbour (issue #305): its land is
+        /// simulated in full from now on (its roads carry agents, it can be
+        /// planned and zoned, its trade region is retired), and its record stops
+        /// advancing, keeping its residents and jobs as they were today. False
+        /// for an unknown neighbour or one already governed.
+        /// </summary>
+        public bool Govern(byte number)
+        {
+            NeighbourMunicipality n = Find(number);
+            if (n == null || n.Governed) return false;
+            n.Governed = true;
+            n.MigrationThisMonth = 0;
+            Reorder();
+            GovernanceRevision++;
+            return true;
+        }
+
+        /// <summary>
+        /// Sums a governed neighbour again (it goes back to a mayor the game
+        /// does not simulate). Its residents and jobs become
+        /// <paramref name="population"/> and <paramref name="jobs"/> when given
+        /// (what the full simulation counted on its land), else stay as they
+        /// were when it was taken over; its unemployment and attractiveness
+        /// follow. False for an unknown neighbour or one not governed.
+        /// </summary>
+        public bool Release(byte number, int population = -1, int jobs = -1)
+        {
+            NeighbourMunicipality n = Find(number);
+            if (n == null || !n.Governed) return false;
+            n.Governed = false;
+            if (population >= 0) n.Population = population;
+            if (jobs >= 0) n.Jobs = jobs;
+            n.Remainder = 0;
+            n.MigrationThisMonth = 0;
+            n.UnemploymentPermille = TargetUnemployment(n);
+            n.Attractiveness = Attraction(n.UnemploymentPermille, n.QualityOfLife, 0, 0);
+            Reorder();
+            GovernanceRevision++;
+            return true;
+        }
+
+        /// <summary>Residents of every summed neighbour together.</summary>
         public long TotalPopulation
         {
             get
             {
                 long total = 0;
-                foreach (NeighbourMunicipality n in m_ByNumber.Values) total += n.Population;
+                foreach (NeighbourMunicipality n in m_Summed) total += n.Population;
                 return total;
             }
         }
 
-        /// <summary>Jobs in every neighbour together.</summary>
+        /// <summary>Jobs in every summed neighbour together.</summary>
         public long TotalJobs
         {
             get
             {
                 long total = 0;
-                foreach (NeighbourMunicipality n in m_ByNumber.Values) total += n.Jobs;
+                foreach (NeighbourMunicipality n in m_Summed) total += n.Jobs;
                 return total;
             }
         }
@@ -191,7 +283,7 @@ namespace OpenSkylines.Core.Territory
         int Weighted(Func<NeighbourMunicipality, int> value, int fallback)
         {
             long sum = 0, weight = 0;
-            foreach (NeighbourMunicipality n in m_ByNumber.Values)
+            foreach (NeighbourMunicipality n in m_Summed)
             {
                 sum += (long)value(n) * n.Population;
                 weight += n.Population;
@@ -297,9 +389,9 @@ namespace OpenSkylines.Core.Territory
         /// </summary>
         public void AdvanceMonth(uint worldSeed, long month, int governedAttractiveness = -1, int governedPopulation = 0)
         {
-            // The region's average attractiveness, as it stood before this month.
+            // The region's average attractiveness, as it stood before this month (governed neighbours are the city's own).
             long sum = 0, weight = 0;
-            foreach (NeighbourMunicipality n in m_ByNumber.Values)
+            foreach (NeighbourMunicipality n in m_Summed)
             {
                 sum += (long)n.Attractiveness * n.Population;
                 weight += n.Population;
@@ -313,7 +405,8 @@ namespace OpenSkylines.Core.Territory
 
             int regional = weight > 0 ? (int)(sum / weight) : 40;
 
-            foreach (NeighbourMunicipality n in m_ByNumber.Values)
+            // Governed neighbours stand still: the full simulation runs their land.
+            foreach (NeighbourMunicipality n in m_Summed)
             {
                 CensusRandom random = CensusRandom.ForKey(worldSeed, StreamKey ^ ((ulong)month << 8) ^ n.Number ^ 0x8000_0000UL);
 
@@ -386,6 +479,7 @@ namespace OpenSkylines.Core.Territory
                 w.Write(n.Remainder);
                 w.Write(n.History.Count);
                 foreach (int p in n.History) w.Write(p);
+                w.Write(n.Governed);
             }
         }
 
@@ -415,6 +509,7 @@ namespace OpenSkylines.Core.Territory
                 };
                 int history = r.ReadInt32();
                 for (int k = 0; k < history; k++) n.History.Add(r.ReadInt32());
+                n.Governed = version >= 2 && r.ReadBoolean();
                 set.Put(n);
             }
 
@@ -451,6 +546,18 @@ namespace OpenSkylines.Core.Territory
 
         /// <summary>The neighbours if they belong to <paramref name="owner"/> (the open map), else null; never seeds.</summary>
         public static NeighbourSet Of(object owner) => Current != null && ReferenceEquals(s_Owner, owner) ? Current : null;
+
+        /// <summary>
+        /// Whether a territory layer value of <paramref name="owner"/>'s map is
+        /// governed land (<see cref="NeighbourSet.IsGoverned"/>): the governed
+        /// municipality, or a neighbour a player or AI mayor governs (issue #305).
+        /// </summary>
+        public static bool IsGoverned(object owner, byte territory)
+        {
+            if (territory == TerritorySet.Governed) return true;
+            NeighbourSet set = Of(owner);
+            return set != null && set.IsGoverned(territory);
+        }
 
         /// <summary>Puts a game's neighbours in place (loading a save).</summary>
         public static void Set(object owner, NeighbourSet neighbours)

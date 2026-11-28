@@ -13,6 +13,15 @@
 --   necessity  order households give things up when money is short (low = last)
 --   cargo      bulk, liquid, gas, general, refrigerated, vehicles (none for services)
 --   icon       Lucide icon name (https://lucide.dev)
+--   private    a private alternative to a public service (services only; issue #298), a table:
+--                effect       school (a pupil's school quality), healthcare (access) or
+--                             safety (share of the crime penalty taken away)
+--                points       0 to 100 for a household served the whole month
+--                clients      persons, pupils or household: who in a household it is for
+--                use          units each client uses a day
+--                income       income per person, times the reference, below which nobody subscribes
+--                full_income  income per person from which "share" of households subscribe
+--                share        most households that subscribe (0 to 1); between, in a straight line
 --
 -- Industries (rates are units per worker per day)
 --   kind       producer, retail, service (households come in), office (sells to firms)
@@ -22,11 +31,16 @@
 --              oil_gas, forest, fish (sites come from the map's deposits)
 --   skills     share of jobs per skill level: basic, skilled, professional, expert
 --   floor_area_per_worker  square metres of premises per worker
+--   inputs_on_sale  true: inputs are used as the output is sold, not as it is made
+--              (building firms' materials; the stock still limits the day's work)
 --   hours      opening hours: open and close as hours of the day (8.5 is 08:30;
 --              a close at or before the open is after midnight), days "daily",
 --              "weekdays", "mon-sat", "fri,sat"... Without it: shops 9-20
 --              Monday to Saturday, services 10-23 daily, offices 8-19 and
 --              works 7-19 on weekdays. Workers' shifts follow them.
+--   fleet      hauliers only (issue #301): vans, rigid lorries and articulated lorries
+--              per worker ({ van = 0.25, rigid_lorry = 0.3, articulated_lorry = 0.25 });
+--              they carry other firms' road shipments and sell haulage by the tonne-km
 
 return {
   goods = {
@@ -73,6 +87,22 @@ return {
     { id = "business_services", name = "Business services", sector = "service", unit = "h", price = 60, icon = "briefcase" },
     { id = "personal_services", name = "Personal services", sector = "service", unit = "h", price = 30, icon = "scissors",
       household = 0.12, elasticity = 1.4, necessity = 60 },
+    -- A hotel room for a night, let to guests from beyond the neighbours
+    -- (issue #307); households don't buy it.
+    { id = "lodging", name = "Hotel nights", sector = "service", unit = "night", price = 90, icon = "key-round" },
+    -- Hours of building work, bought by developers' building sites (issue #276).
+    { id = "construction", name = "Construction work", sector = "service", unit = "h", price = 45, icon = "construction" },
+    -- Road haulage, by the thousand tonne-km: what hauliers sell for carrying a firm's
+    -- shipment (issue #301); the outside rate is the road freight rate, 0.12 a tonne-km.
+    { id = "haulage", name = "Road haulage", sector = "service", unit = "1000 tkm", price = 120, icon = "truck" },
+    -- Private alternatives to public services (issue #298): households subscribe by income and
+    -- pay by the day; a subscriber served all last month gets the effect's points (see "private").
+    { id = "private_schooling", name = "Private schooling", sector = "service", unit = "h", price = 4, icon = "graduation-cap",
+      necessity = 45, private = { effect = "school", points = 85, clients = "pupils", use = 4, income = 1.4, full_income = 3, share = 0.6 } },
+    { id = "private_healthcare", name = "Private health plans", sector = "service", unit = "h", price = 20, icon = "hospital",
+      necessity = 35, private = { effect = "healthcare", points = 80, clients = "persons", use = 0.1, income = 1.2, full_income = 2.5, share = 0.7 } },
+    { id = "private_security", name = "Private security", sector = "service", unit = "h", price = 20, icon = "shield-check",
+      necessity = 55, private = { effect = "safety", points = 60, clients = "household", use = 0.2, income = 1.8, full_income = 3.5, share = 0.5 } },
   },
 
   industries = {
@@ -91,7 +121,9 @@ return {
       skills = { basic = 0.5, skilled = 0.5 },
       inputs = { fuel = 0.05 }, outputs = { fish = 0.06 }, workers = { min = 2, max = 120, start = 4 },
       hours = { open = 4, close = 16, days = "mon-sat" } },
-    { id = "forestry", name = "Forestry", resource = "forest", land_use = "natural", floor_area_per_worker = 300,
+    -- Forestry works from a yard on rural (agricultural) premises and fells the
+    -- mature woods within 2.5 km of it, replanting them (issue #311).
+    { id = "forestry", name = "Forestry", resource = "forest", land_use = "agricultural", floor_area_per_worker = 300,
       skills = { basic = 0.5, skilled = 0.5 },
       inputs = { fuel = 0.03, machinery = 0.002 }, outputs = { logs = 3 }, workers = { min = 1, max = 60, start = 3 } },
     { id = "quarry", name = "Quarry", resource = "aggregates", land_use = "industrial", pollution = 2, floor_area_per_worker = 1000,
@@ -194,8 +226,47 @@ return {
       skills = { basic = 0.7, skilled = 0.3 },
       inputs = { beverages = 0.03, food = 0.003 }, outputs = { personal_services = 4 }, workers = { min = 2, max = 60, start = 4 },
       hours = { open = 21, close = 4, days = "wed-sat" } },
+    -- Hotels (issue #307): a worker keeps about 2.4 rooms (a 60-room city
+    -- hotel has some 25 staff), 100 m² of hotel a worker. Any industry
+    -- making lodging is a hotel: its guests come from outside, book a day
+    -- ahead, stay one to five nights and pay the tourist tax on top.
+    { id = "hotel", name = "Hotel", kind = "service", land_use = "commercial", floor_area_per_worker = 100,
+      skills = { basic = 0.55, skilled = 0.35, professional = 0.1 },
+      inputs = { food = 0.004, beverages = 0.002, consumer_goods = 0.003, business_services = 0.2 }, outputs = { lodging = 2.4 },
+      workers = { min = 3, max = 300, start = 8 }, hours = { open = 0, close = 24, days = "daily" } },
+    -- Private schools, clinics and security firms (issue #298): sell subscriptions to households.
+    { id = "private_school", name = "Private school", kind = "service", land_use = "commercial", floor_area_per_worker = 60,
+      skills = { basic = 0.15, skilled = 0.15, professional = 0.65, expert = 0.05 },
+      inputs = { paper = 0.001, electronics = 0.00005, business_services = 0.2 }, outputs = { private_schooling = 50 },
+      workers = { min = 4, max = 200, start = 6 }, hours = { open = 8, close = 18, days = "weekdays" } },
+    { id = "private_clinic", name = "Private clinic", kind = "service", land_use = "commercial", floor_area_per_worker = 40,
+      skills = { basic = 0.15, skilled = 0.3, professional = 0.4, expert = 0.15 },
+      inputs = { medicines = 0.0002, business_services = 0.3 }, outputs = { private_healthcare = 25 },
+      workers = { min = 3, max = 400, start = 5 }, hours = { open = 8, close = 20, days = "mon-sat" } },
+    { id = "security_firm", name = "Security firm", kind = "service", land_use = "commercial", floor_area_per_worker = 20,
+      skills = { basic = 0.6, skilled = 0.35, professional = 0.05 },
+      inputs = { fuel = 0.002, electronics = 0.00002, business_services = 0.1 }, outputs = { private_security = 15 },
+      workers = { min = 2, max = 300, start = 4 }, hours = { open = 0, close = 24 } },
     { id = "office", name = "Office", kind = "office", land_use = "commercial", floor_area_per_worker = 12,
       skills = { skilled = 0.35, professional = 0.5, expert = 0.15 },
       inputs = { paper = 0.002, electronics = 0.0002 }, outputs = { business_services = 3.5 }, workers = { min = 2, max = 2000, start = 5 } },
+
+    -- Building firms (issue #276): sell hours of work to private building sites and use their
+    -- materials as the work is done: about 1.9 t of building materials, 75 kg of steel and
+    -- 55 kg of timber a square metre at 15 hours a square metre.
+    { id = "builder", name = "Building firm", kind = "office", land_use = "industrial", pollution = 1, floor_area_per_worker = 40,
+      skills = { basic = 0.45, skilled = 0.45, professional = 0.1 },
+      inputs = { building_materials = 1, metals = 0.04, lumber = 0.03 }, inputs_on_sale = true,
+      outputs = { construction = 8 }, workers = { min = 3, max = 2000, start = 6 },
+      hours = { open = 7, close = 18, days = "mon-sat" } },
+
+    -- Hauliers (issue #301): a depot with a fleet that carries other firms' road shipments,
+    -- priced by the tonne-km. About 2 000 tonne-km a worker a day across drivers and office
+    -- staff; diesel at about 30 l per 100 km, tyres and parts, dispatch and accounts.
+    { id = "haulier", name = "Haulier", kind = "office", land_use = "industrial", pollution = 1, floor_area_per_worker = 150,
+      skills = { basic = 0.2, skilled = 0.7, professional = 0.1 },
+      inputs = { fuel = 0.04, machinery = 0.002, business_services = 0.2 }, outputs = { haulage = 2 },
+      fleet = { van = 0.25, rigid_lorry = 0.3, articulated_lorry = 0.25 },
+      workers = { min = 2, max = 1500, start = 4 }, hours = { open = 5, close = 22, days = "mon-sat" } },
   },
 }

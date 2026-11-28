@@ -212,7 +212,8 @@ namespace OpenSkylines.Core.Transit
                 if (t.Id == id) return t;
             }
 
-            return null;
+            // The freight train (#207) runs only the freight services, so lines are never offered it.
+            return id == RailFreight.TypeId ? RailFreight.Train : null;
         }
 
         /// <summary>The first vehicle type of a mode, the one a new line gets.</summary>

@@ -46,6 +46,9 @@ namespace OpenSkylines.Simulation.Transport
 
         /// <summary>Where vehicles and people go in and out: the middle of the front edge.</summary>
         public readonly float2 Entrance(TransportFacilityType type) => Position.xz + Forward * (type.Depth * 0.5f);
+
+        /// <summary>Freight yards (#208): where lorries go in and out, the middle of the back edge (the front faces the railway).</summary>
+        public readonly float2 LorryGate(TransportFacilityType type) => Position.xz - Forward * (type.Depth * 0.5f);
     }
 
     /// <summary>

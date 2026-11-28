@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
@@ -19,7 +20,8 @@ namespace OpenSkylines.Simulation.Services
     /// <item>at the start of each month, before households take stock
     /// (<see cref="HouseholdMonthSystem"/>), staffs the buildings from the
     /// services department's service level times each category's
-    /// (<see cref="ServiceLevels"/>) and shares their capacity out
+    /// (<see cref="ServiceLevels"/>), as far as the economy's labour market
+    /// filled their posts (<see cref="PostStaff"/>, issue #299), and shares their capacity out
     /// between the homes (<see cref="ServiceCoverageMap.Assign"/>).</item>
     /// </list>
     /// </summary>
@@ -30,7 +32,12 @@ namespace OpenSkylines.Simulation.Services
     {
         uint m_UpkeepVersion = uint.MaxValue;
         int m_UpkeepRegistry = -1;
+        int m_UpkeepStaff = -1;
         MunicipalBudget m_Budget;
+        EconomyWorld m_PostsEconomy;
+        uint m_PostsVersion = uint.MaxValue;
+        int m_PostsRegistry = -1;
+        int m_PostsLevelBp = -1;
         readonly HashSet<string> m_Booked = new HashSet<string>();
 
         protected override void OnCreate() => RequireForUpdate<SimClock>();
@@ -61,26 +68,87 @@ namespace OpenSkylines.Simulation.Services
 
         void BookUpkeep()
         {
-            MunicipalBudget budget = EconomySession.Current?.Budget;
+            EconomyWorld economy = EconomySession.Current;
+            MunicipalBudget budget = economy?.Budget;
             uint version = ServiceBuildings.Version(EntityManager);
             int registry = ServiceRegistry.Current.Version;
-            if (budget == null || (budget == m_Budget && version == m_UpkeepVersion && registry == m_UpkeepRegistry)) return;
+            if (economy != null)
+            {
+                // The posts follow the buildings, the registry and the services department's level (issue #299).
+                int levelBp = budget.ServiceLevelBp(Departments.Services);
+                if (economy != m_PostsEconomy || version != m_PostsVersion || registry != m_PostsRegistry || levelBp != m_PostsLevelBp)
+                {
+                    PostStaff(EntityManager, economy);
+                    m_PostsEconomy = economy;
+                    m_PostsVersion = version;
+                    m_PostsRegistry = registry;
+                    m_PostsLevelBp = levelBp;
+                }
+            }
+
+            int staff = economy?.PublicStaff.Version ?? 0;
+            if (budget == null || (budget == m_Budget && version == m_UpkeepVersion && registry == m_UpkeepRegistry && staff == m_UpkeepStaff)) return;
             if (budget != m_Budget) m_Booked.Clear();
             m_Budget = budget;
             m_UpkeepVersion = version;
             m_UpkeepRegistry = registry;
-            Book(budget, ServiceBuildings.Points(EntityManager), m_Booked, ServiceLevelStore.Of(EntityManager));
+            m_UpkeepStaff = staff;
+            Book(budget, ServiceBuildings.Points(EntityManager), m_Booked, ServiceLevelStore.Of(EntityManager), economy.PublicStaff);
+        }
+
+        /// <summary>
+        /// Hands every service building's posts to the economy's labour market
+        /// (issue #299): its type's staff at its service level, by skill; none
+        /// when it is closed. Buildings that went lay their staff off.
+        /// </summary>
+        public static void PostStaff(EntityManager em, EconomyWorld economy)
+        {
+            if (economy == null) return;
+            int levelBp = economy.Budget.ServiceLevelBp(Departments.Services);
+            ServiceLevels levels = ServiceLevelStore.Of(em);
+            var posts = new List<PublicPost>();
+            foreach (ServiceBuilding b in ServiceBuildings.All(em))
+            {
+                ServiceType type = ServiceRegistry.Current.Find(b.TypeKey);
+                posts.Add(ServiceStaffing.Post(b.Id, b.Position.x, b.Position.y, type, b.Open, levels.StaffingBp(type?.CategoryId, levelBp)));
+            }
+
+            economy.SetPublicPosts(posts);
+        }
+
+        /// <summary>
+        /// Staffs a building at a service level: with a running economy, by the
+        /// people it actually employs (at most the level; issue #299), else as
+        /// if fully hired at the level. Closed buildings have nobody.
+        /// </summary>
+        public static void Staff(ref ServiceBuilding b, ServiceType type, int levelBp, EconomyWorld economy)
+        {
+            int level = b.Open ? levelBp : 0;
+            if (economy != null && b.Open && type != null && type.Staff > 0)
+            {
+                int workers = economy.PublicStaff.Workers(b.Id);
+                b.StaffingBp = ServiceStaffing.StaffingBp(type, level, workers);
+                b.Staffed = workers;
+            }
+            else
+            {
+                b.StaffingBp = level;
+                b.Staffed = ServiceUpkeep.Staffed(type, level);
+            }
         }
 
         /// <summary>
         /// Sets each category's monthly upkeep on the budget, and clears the
         /// costs of categories booked before that are no longer in the registry.
         /// Each category's upkeep is at its service level (<paramref name="levels"/>, issue #282).
+        /// With <paramref name="staff"/> (issue #299), the wage share of the
+        /// upkeep is replaced by the wages of the staff actually employed.
         /// </summary>
-        public static void Book(MunicipalBudget budget, IReadOnlyList<ServicePoint> points, HashSet<string> booked, ServiceLevels levels = null)
+        public static void Book(MunicipalBudget budget, IReadOnlyList<ServicePoint> points, HashSet<string> booked, ServiceLevels levels = null, PublicStaff staff = null)
         {
             var now = new HashSet<string>();
-            foreach ((ServiceCategory category, long cents) in ServiceUpkeep.MonthlyByCategory(ServiceRegistry.Current, points, levels, cityShareOnly: true))
+            Func<int, long> wages = staff == null ? null : (Func<int, long>)staff.MonthlyWagesCents;
+            foreach ((ServiceCategory category, long cents) in ServiceUpkeep.MonthlyByCategory(ServiceRegistry.Current, points, levels, cityShareOnly: true, staffWages: wages))
             {
                 budget.SetRecurring(category.CostId, category.Name, cents);
                 if (cents > 0) now.Add(category.CostId);
@@ -98,8 +166,10 @@ namespace OpenSkylines.Simulation.Services
         /// <summary>One month of services: staffing, then who is served by what. Public so tests and commands can run it.</summary>
         public static ServiceCoverageMap RunMonth(EntityManager em)
         {
-            int levelBp = EconomySession.Current?.Budget.ServiceLevelBp(Departments.Services) ?? EconomyMath.BasisPoints;
+            EconomyWorld economy = EconomySession.Current;
+            int levelBp = economy?.Budget.ServiceLevelBp(Departments.Services) ?? EconomyMath.BasisPoints;
             ServiceLevels levels = ServiceLevelStore.Of(em);
+            PostStaff(em, economy);
             using (EntityQuery q = em.CreateEntityQuery(typeof(ServiceBuilding)))
             using (NativeArray<Entity> entities = q.ToEntityArray(Allocator.Temp))
             {
@@ -107,8 +177,7 @@ namespace OpenSkylines.Simulation.Services
                 {
                     ServiceBuilding b = em.GetComponentData<ServiceBuilding>(e);
                     ServiceType type = ServiceRegistry.Current.Find(b.TypeKey);
-                    b.StaffingBp = b.Open ? levels.StaffingBp(type?.CategoryId, levelBp) : 0;
-                    b.Staffed = ServiceUpkeep.Staffed(type, b.StaffingBp);
+                    Staff(ref b, type, levels.StaffingBp(type?.CategoryId, levelBp), economy);
                     em.SetComponentData(e, b);
                 }
             }

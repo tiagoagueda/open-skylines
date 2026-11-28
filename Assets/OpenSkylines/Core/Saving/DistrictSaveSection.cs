@@ -4,7 +4,8 @@ using OpenSkylines.Core.Terrain;
 namespace OpenSkylines.Core.Saving
 {
     /// <summary>
-    /// The districts' names and colours (<see cref="DistrictSet"/>). Where
+    /// The districts' names and colours (<see cref="DistrictSet"/>), and since
+    /// version 2 their delivery windows (issue #182; version 1 saves have none). Where
     /// they are is the map's district layer, saved with the other layer
     /// changes in <c>core.map</c>; this is read right after it. A save made
     /// before districts existed opens with none.
@@ -13,7 +14,7 @@ namespace OpenSkylines.Core.Saving
     public sealed class DistrictSaveSection : SaveSection
     {
         public override string Id => "core.districts";
-        public override int Version => 1;
+        public override int Version => 2;
         public override int Order => 5;
 
         public override void Write(SaveWriter w)
@@ -31,7 +32,7 @@ namespace OpenSkylines.Core.Saving
         public override void Read(SaveReader r)
         {
             DistrictSet districts = MapSession.HasMap ? MapSession.Current.Districts : new DistrictSet();
-            districts.Read(r.In);
+            districts.Read(r.In, r.Version);
             if (MapSession.HasMap) MapSession.Current.DistrictCells.Touch();
         }
 

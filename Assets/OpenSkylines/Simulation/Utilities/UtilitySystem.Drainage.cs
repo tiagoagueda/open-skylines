@@ -1008,7 +1008,8 @@ namespace OpenSkylines.Simulation.Utilities
 
                 if (raw > 0)
                 {
-                    spills.Add(new WaterSpill(f.Data.Position.x, f.Data.Position.z, raw));
+                    // Diluted by the river it goes into (issue #393), where there is a river line.
+                    spills.Add(new WaterSpill(f.Data.Position.x, f.Data.Position.z, raw, DilutionAt(f.Data.Position.x, f.Data.Position.z)));
                 }
             }
 

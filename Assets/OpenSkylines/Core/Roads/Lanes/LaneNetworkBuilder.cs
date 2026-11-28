@@ -84,6 +84,7 @@ namespace OpenSkylines.Core.Roads.Lanes
 
                     bool backward = spec.Direction == LaneDirection.Backward;
                     Bezier3 curve = backward ? centre.Reversed().Offset(-offset) : centre.Offset(offset);
+                    int fromOffside = FromOffside(seg.Section.Lanes, i, input.Side, out int lanesThatWay);
                     lanes.Add(new NetLane
                     {
                         Segment = s,
@@ -92,7 +93,9 @@ namespace OpenSkylines.Core.Roads.Lanes
                         Type = spec.Type,
                         Direction = spec.Direction,
                         Surface = spec.Surface,
-                        Allowed = Core.Traffic.BikeRules.AllowedOn(spec.Type, seg.Section.Class),
+                        // Bicycles off motorways; lorries out of the overtaking lane where the rules say (issue #166).
+                        Allowed = Core.Traffic.LorryRules.AllowedOn(Core.Traffic.BikeRules.AllowedOn(spec.Type, seg.Section.Class),
+                            spec.Type, seg.Section.Class, fromOffside, lanesThatWay),
                         Turns = spec.Turns,
                         Kerb = spec.Type == LaneType.Parking ? seg.Section.Kerb : default,
                         Overhead = seg.Section.Overhead,
@@ -339,6 +342,42 @@ namespace OpenSkylines.Core.Roads.Lanes
         static bool IsIncoming(in NetLane lane, int node) => lane.ToJunction == node && lane.Direction != LaneDirection.Both;
 
         static bool IsOutgoing(in NetLane lane, int node) => lane.FromJunction == node && lane.Direction != LaneDirection.Both;
+
+        /// <summary>
+        /// For a driving lane of a cross-section: its place among the driving lanes going its way,
+        /// counted from the drivers' offside (the overtaking side: left where traffic keeps right),
+        /// and how many those are (<paramref name="lanesThatWay"/>). Lanes are listed left to right
+        /// looking from the segment's start, so a forward lane's left is a lower index. Other
+        /// lanes give 0 and 0 (<see cref="Core.Traffic.LorryRules"/>, issue #166).
+        /// </summary>
+        static int FromOffside(IReadOnlyList<LaneSpec> lanes, int index, TrafficSide side, out int lanesThatWay)
+        {
+            lanesThatWay = 0;
+            LaneSpec lane = lanes[index];
+            if (lane.Type != LaneType.Driving || lane.Direction == LaneDirection.Both)
+            {
+                return 0;
+            }
+
+            // Offside is to the left for a forward lane where traffic keeps right; each flip mirrors it.
+            bool offsideIsLowerIndex = (lane.Direction == LaneDirection.Forward) == (side == TrafficSide.Right);
+            int before = 0;
+            for (int i = 0; i < lanes.Count; i++)
+            {
+                if (lanes[i].Type != LaneType.Driving || lanes[i].Direction != lane.Direction)
+                {
+                    continue;
+                }
+
+                lanesThatWay++;
+                if (offsideIsLowerIndex ? i < index : i > index)
+                {
+                    before++;
+                }
+            }
+
+            return before;
+        }
 
         /// <summary>A single or reversible railway track: one lane that trains run either way (the traffic gets a lane each way).</summary>
         public static bool IsTwoWayTrack(in NetLane lane) => lane.Type == LaneType.Rail && lane.Direction == LaneDirection.Both && lane.FromJunction != lane.ToJunction;

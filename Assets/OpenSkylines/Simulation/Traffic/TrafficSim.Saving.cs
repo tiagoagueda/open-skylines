@@ -118,7 +118,7 @@ namespace OpenSkylines.Simulation.Traffic
                     using var bytes = new MemoryStream();
                     using (var bw = new BinaryWriter(bytes, System.Text.Encoding.UTF8, leaveOpen: true))
                     {
-                        WriteProfile(bw, agent.Profile);
+                        WriteProfile(bw, agent.Profile, agentLayout);
                     }
 
                     values = bytes.ToArray();
@@ -389,10 +389,30 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 CommuteCongestion.Write(w, l => m_Network.Lanes[l].RoadId);
             }
+
+            // Since version 10 (issue #182): vans and lorries standing in their lane to load at the kerb, by id, and until when.
+            if (agentLayout >= 10)
+            {
+                var standing = new List<TrafficAgent>();
+                foreach (TrafficAgent a in m_Agents.KeptAgents())
+                {
+                    if (a.Standing)
+                    {
+                        standing.Add(a);
+                    }
+                }
+
+                w.Write(standing.Count);
+                foreach (TrafficAgent a in standing)
+                {
+                    w.Write(a.Id);
+                    w.Write(a.StandingUntil);
+                }
+            }
         }
 
         /// <summary>The section version whose layout <see cref="WriteState"/> writes (see <see cref="TrafficSaveSection"/>).</summary>
-        public const int StateVersion = 8;
+        public const int StateVersion = 10;
 
         /// <summary>Top bit of the saved detail mode: the players' views (<see cref="Views"/>) follow the detail area.</summary>
         const byte ViewsSavedFlag = 0x80;
@@ -434,7 +454,8 @@ namespace OpenSkylines.Simulation.Traffic
         /// every agent ever was saved, finished ones without their finish tick (those are forgotten
         /// on loading, TrafficSim.Agents.cs); before version 6 nobody was beyond the municipality and nothing was
         /// counted there (TrafficSim.Outside.cs); before version 7 nobody had cycled (the cycling totals start at nought); before version 8 there was no
-        /// congestion commuters expect (it starts as the measured lane speeds, issue #179).
+        /// congestion commuters expect (it starts as the measured lane speeds, issue #179); before version 9 profiles had no
+        /// vehicle class (lorries are told by length, issue #166); before version 10 nobody stood at the kerb to load (issue #182).
         /// </summary>
         public static TrafficSim ReadState(BinaryReader r, TrafficNetwork network, int version = StateVersion)
         {
@@ -457,7 +478,7 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 int index = r.ReadInt32();
                 shared[i] = index >= 0 && index < builtIn.Length;
-                profiles[i] = index >= 0 ? (index < builtIn.Length ? builtIn[index] : AgentProfile.Car) : ReadProfile(r);
+                profiles[i] = index >= 0 ? (index < builtIn.Length ? builtIn[index] : AgentProfile.Car) : ReadProfile(r, version);
             }
 
             // Version 5 saves the ids handed out and the agents kept, by id; older ones every agent
@@ -624,6 +645,21 @@ namespace OpenSkylines.Simulation.Traffic
             // Version 8: the congestion commuters expect. Older saves start it from the measured lane speeds.
             LaneCongestion.Saved commuteCongestion = version >= 8 ? LaneCongestion.Read(r) : congestion;
 
+            // Version 10: vans and lorries standing at the kerb to load (issue #182). Older saves had none standing.
+            if (version >= 10)
+            {
+                int standing = r.ReadInt32();
+                for (int i = 0; i < standing; i++)
+                {
+                    int id = r.ReadInt32();
+                    ulong until = r.ReadUInt64();
+                    if (byId.TryGetValue(id, out TrafficAgent standingAgent) && !standingAgent.Finished)
+                    {
+                        standingAgent.StandingUntil = until;
+                    }
+                }
+            }
+
             var sim = new TrafficSim(network) { Tick = tick, Stats = stats, Gridlocks = gridlocks };
             sim.SetWeather(speedFactor, headwayFactor);
             if (views != null)
@@ -708,6 +744,7 @@ namespace OpenSkylines.Simulation.Traffic
                     Finished = true,
                     Arrived = saved.Arrived,
                     FinishTick = saved.Finished ? saved.FinishTick : tick,
+                    StandingUntil = saved.StandingUntil,
                 };
                 sim.m_Agents.Put(agent);
                 if (saved.Finished)
@@ -769,7 +806,7 @@ namespace OpenSkylines.Simulation.Traffic
             return ids;
         }
 
-        static void WriteProfile(BinaryWriter w, AgentProfile p)
+        static void WriteProfile(BinaryWriter w, AgentProfile p, int layout)
         {
             w.Write(p.Length);
             w.Write(p.MaxSpeed);
@@ -785,22 +822,35 @@ namespace OpenSkylines.Simulation.Traffic
             w.Write(p.EndCars);
             w.Write(p.MiddleAssetKey != null);
             if (p.MiddleAssetKey != null) w.Write(p.MiddleAssetKey);
+            // Since version 9 (issue #166): the vehicle class (a lorry, a van), none to tell by length.
+            if (layout >= 9) w.Write((byte)p.Class);
         }
 
-        static AgentProfile ReadProfile(BinaryReader r) => new AgentProfile
+        static AgentProfile ReadProfile(BinaryReader r, int version)
         {
-            Length = r.ReadSingle(),
-            MaxSpeed = r.ReadSingle(),
-            Accel = r.ReadSingle(),
-            Decel = r.ReadSingle(),
-            MinGap = r.ReadSingle(),
-            Headway = r.ReadSingle(),
-            AssetKey = r.ReadBoolean() ? r.ReadString() : null,
-            Role = r.ReadBoolean() ? r.ReadString() : null,
-            Cars = r.ReadInt32(),
-            EndCars = r.ReadInt32(),
-            MiddleAssetKey = r.ReadBoolean() ? r.ReadString() : null,
-        };
+            var p = new AgentProfile
+            {
+                Length = r.ReadSingle(),
+                MaxSpeed = r.ReadSingle(),
+                Accel = r.ReadSingle(),
+                Decel = r.ReadSingle(),
+                MinGap = r.ReadSingle(),
+                Headway = r.ReadSingle(),
+                AssetKey = r.ReadBoolean() ? r.ReadString() : null,
+                Role = r.ReadBoolean() ? r.ReadString() : null,
+                Cars = r.ReadInt32(),
+                EndCars = r.ReadInt32(),
+                MiddleAssetKey = r.ReadBoolean() ? r.ReadString() : null,
+            };
+
+            // Version 9 (issue #166): the vehicle class. Older saves tell lorries by length, as they did.
+            if (version >= 9)
+            {
+                p.Class = (VehicleClasses)r.ReadByte();
+            }
+
+            return p;
+        }
 
         static void WriteStats(BinaryWriter w, TrafficStats s)
         {

@@ -26,6 +26,8 @@ namespace OpenSkylines.Core.Utilities
         public PowerService[] Consumer;
         /// <summary>Watts each source supplies.</summary>
         public long[] SourceOutput;
+        /// <summary>Watts each storage source takes in to charge (issue #248); 0 for every other source.</summary>
+        public long[] SourceCharge;
         public long TotalDemand;
         public long TotalServed;
         public long TotalCapacity;
@@ -55,6 +57,18 @@ namespace OpenSkylines.Core.Utilities
     /// that changes every period (rolling blackouts), lowest priority first,
     /// until what is left fits.</item>
     /// </list>
+    ///
+    /// Sources are drawn on in merit order (<see cref="UtilitySource.Merit"/>,
+    /// issue #247): the flow is pushed from the cheapest sources first, then
+    /// the next dearer ones only for what is still wanted. Flow already sent
+    /// from a source is never taken back by a later, dearer one, so a plant
+    /// further up the order runs only for what the cheaper ones (and the lines
+    /// from them) cannot give.
+    ///
+    /// Storage plants (issue #248, <see cref="PowerStorage"/>) give back at
+    /// their own place in the order, like any source; once every consumer is
+    /// served (and nobody is in a rota cut) they charge from what the sources
+    /// cheaper than their threshold have spare (<see cref="PowerResult.SourceCharge"/>).
     /// </summary>
     public static class PowerSolver
     {
@@ -68,6 +82,7 @@ namespace OpenSkylines.Core.Utilities
                 LinkTripped = new bool[links],
                 Consumer = new PowerService[consumers],
                 SourceOutput = new long[graph.Sources.Count],
+                SourceCharge = new long[graph.Sources.Count],
                 TotalDemand = graph.Consumers.Sum(c => c.Demand),
                 TotalCapacity = graph.Sources.Sum(s => s.Capacity),
             };
@@ -85,7 +100,7 @@ namespace OpenSkylines.Core.Utilities
             for (int round = 0; round <= links + consumers + 1; round++)
             {
                 Built b = Build(graph, active, result.LinkTripped);
-                long served = b.Net.Augment(b.S, b.T);
+                long served = Supply(graph, b);
                 long wanted = 0;
                 for (int i = 0; i < consumers; i++)
                 {
@@ -97,6 +112,12 @@ namespace OpenSkylines.Core.Utilities
 
                 if (served >= wanted)
                 {
+                    // Storage charges from what cheap sources have spare, never while a rota cut is on.
+                    if (Array.IndexOf(result.Consumer, PowerService.Shed) < 0)
+                    {
+                        Charge(graph, b, result);
+                    }
+
                     Finish(graph, b, active, result);
                     return result;
                 }
@@ -303,9 +324,16 @@ namespace OpenSkylines.Core.Utilities
                 b.LinkArc[i] = tripped[i] ? -1 : net.AddArc(b.Node[l.A], b.Node[l.B], l.Capacity, l.Capacity);
             }
 
+            // The cheapest sources now, the others in merit order by Supply.
+            long first = long.MaxValue;
+            foreach (UtilitySource s in graph.Sources)
+            {
+                first = Math.Min(first, s.Merit);
+            }
+
             for (int i = 0; i < graph.Sources.Count; i++)
             {
-                b.SourceArc[i] = net.AddArc(b.S, b.Node[graph.Sources[i].Node], graph.Sources[i].Capacity);
+                b.SourceArc[i] = graph.Sources[i].Merit == first ? net.AddArc(b.S, b.Node[graph.Sources[i].Node], graph.Sources[i].Capacity) : -1;
             }
 
             for (int i = 0; i < graph.Consumers.Count; i++)
@@ -314,6 +342,127 @@ namespace OpenSkylines.Core.Utilities
             }
 
             return b;
+        }
+
+        /// <summary>
+        /// Pushes the flow from the sources already in the network, then adds
+        /// the dearer ones a merit at a time, each pushing only what is still
+        /// wanted. With every source of one merit this is a single max flow.
+        /// </summary>
+        static long Supply(UtilityGraph graph, Built b)
+        {
+            long served = b.Net.Augment(b.S, b.T);
+            while (true)
+            {
+                long next = long.MaxValue;
+                for (int i = 0; i < graph.Sources.Count; i++)
+                {
+                    if (b.SourceArc[i] < 0)
+                    {
+                        next = Math.Min(next, graph.Sources[i].Merit);
+                    }
+                }
+
+                if (next == long.MaxValue)
+                {
+                    return served;
+                }
+
+                for (int i = 0; i < graph.Sources.Count; i++)
+                {
+                    if (b.SourceArc[i] < 0 && graph.Sources[i].Merit == next)
+                    {
+                        b.SourceArc[i] = b.Net.AddArc(b.S, b.Node[graph.Sources[i].Node], graph.Sources[i].Capacity);
+                    }
+                }
+
+                served += b.Net.Augment(b.S, b.T);
+            }
+        }
+
+        /// <summary>
+        /// Charges the storage plants (issue #248, <see cref="PowerStorage"/>)
+        /// once every consumer is served: each takes what the sources cheaper
+        /// than its <see cref="UtilitySource.ChargeBelowMerit"/> have spare, as
+        /// far as the lines allow. Dearer sources and other storage are held at
+        /// what they already give, so a plant never runs to fill a battery and
+        /// one battery never fills another. The pickiest storage (the lowest
+        /// threshold) charges first. A storage plant that gave power at this
+        /// solve does not also charge.
+        /// </summary>
+        static void Charge(UtilityGraph graph, Built b, PowerResult result)
+        {
+            int sources = graph.Sources.Count;
+            var storage = new List<int>();
+            for (int i = 0; i < sources; i++)
+            {
+                UtilitySource s = graph.Sources[i];
+                if (s.Storage && s.ChargeCapacity > 0 && b.SourceArc[i] >= 0 && b.Net.Flow(b.SourceArc[i]) == 0)
+                {
+                    storage.Add(i);
+                }
+            }
+
+            if (storage.Count == 0)
+            {
+                return;
+            }
+
+            storage.Sort((x, y) =>
+            {
+                int c = graph.Sources[x].ChargeBelowMerit.CompareTo(graph.Sources[y].ChargeBelowMerit);
+                return c != 0 ? c : x.CompareTo(y);
+            });
+
+            var held = new long[sources];
+            var chargeArc = new int[sources];
+            int k = 0;
+            while (k < storage.Count)
+            {
+                long below = graph.Sources[storage[k]].ChargeBelowMerit;
+                for (int j = 0; j < sources; j++)
+                {
+                    int arc = b.SourceArc[j];
+                    if (arc < 0)
+                    {
+                        continue;
+                    }
+
+                    bool may = !graph.Sources[j].Storage && graph.Sources[j].Merit < below;
+                    if (may && held[j] > 0)
+                    {
+                        b.Net.AddCapacity(arc, held[j]);
+                        held[j] = 0;
+                    }
+                    else if (!may && b.Net.Residual(arc) > 0)
+                    {
+                        long spare = b.Net.Residual(arc);
+                        b.Net.AddCapacity(arc, -spare);
+                        held[j] += spare;
+                    }
+                }
+
+                for (; k < storage.Count && graph.Sources[storage[k]].ChargeBelowMerit == below; k++)
+                {
+                    int s = storage[k];
+                    chargeArc[s] = b.Net.AddArc(b.Node[graph.Sources[s].Node], b.T, graph.Sources[s].ChargeCapacity);
+                }
+
+                b.Net.Augment(b.S, b.T);
+            }
+
+            for (int j = 0; j < sources; j++)
+            {
+                if (held[j] > 0)
+                {
+                    b.Net.AddCapacity(b.SourceArc[j], held[j]);
+                }
+            }
+
+            foreach (int s in storage)
+            {
+                result.SourceCharge[s] = b.Net.Flow(chargeArc[s]);
+            }
         }
 
         static void Finish(UtilityGraph graph, Built b, bool[] active, PowerResult result)

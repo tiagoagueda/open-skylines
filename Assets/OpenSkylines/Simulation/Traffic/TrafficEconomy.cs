@@ -5,6 +5,10 @@ using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Core.Transport;
 using Unity.Mathematics;
+using Consignment = OpenSkylines.Core.Transit.Consignment;
+using FreightRoute = OpenSkylines.Core.Transit.FreightRoute;
+using FreightUnloaded = OpenSkylines.Core.Transit.FreightUnloaded;
+using RailFreightBook = OpenSkylines.Core.Transit.RailFreightBook;
 
 namespace OpenSkylines.Simulation.Traffic
 {
@@ -27,6 +31,17 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Seconds vehicles queued for a free bay, all together.</summary>
         public double BayWaitSeconds;
 
+        /// <summary>
+        /// Vehicles that stood in the traffic lane to load or unload at the kerb (no loading bay
+        /// near, or it was taken: issue #182), and their seconds standing there, all together.
+        /// </summary>
+        public int KerbStands;
+        public double KerbStandSeconds;
+
+        /// <summary>Lorries that waited for a district's delivery window to open (issue #182), and their seconds waiting, all together.</summary>
+        public int WindowWaits;
+        public double WindowWaitSeconds;
+
         /// <summary>Shipments delivered, and those that went by an estimate (no road, or another mode).</summary>
         public int Delivered;
         public int Estimated;
@@ -39,10 +54,19 @@ namespace OpenSkylines.Simulation.Traffic
     /// loaded at the seller's bays, drives, and is unloaded at the buyer's,
     /// queuing when the bays are busy (a firm's bays come from what it does and
     /// its floor area; small shops unload at the kerb and double-park when the
-    /// loading zone is taken). The goods are delivered when the last vehicle is
-    /// unloaded. Shipments the network can't carry (no network yet, no route,
-    /// or rail, sea, air and pipelines) arrive after an estimate. Times run on
-    /// the movement clock, like the vehicles.
+    /// loading zone is taken). A vehicle unloading at the kerb with no loading bay
+    /// (none near, or all taken) stands in the traffic lane while it does, and the
+    /// traffic behind queues or changes lanes round it (issue #182,
+    /// <see cref="TrafficSim.StandAtEnd"/>). Lorries keep to the delivery windows of
+    /// the districts they load and unload in: they set off to arrive when the window
+    /// opens, and wait off the street when they get there with it shut. The goods
+    /// are delivered when the last vehicle is unloaded. Rail shipments go by freight train (issue #207, <see cref="Rail"/>):
+    /// an import waits at the railway's end at the map edge for the next train
+    /// of its freight service, comes off at the yard and goes on by lorry to
+    /// the buyer; an export goes by lorry to the yard and out on the next
+    /// train. Shipments the networks can't carry (no network yet, no route, a
+    /// railway with no freight service, or sea, air and pipelines) arrive
+    /// after an estimate. Times run on the movement clock, like the vehicles.
     /// </summary>
     public sealed class TrafficFreightCarrier : IFreightCarrier
     {
@@ -55,8 +79,11 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Furthest a kerbside delivery walks its goods from a loading zone, in metres.</summary>
         public const float LoadingZoneMetres = 80f;
 
-        public static readonly AgentProfile Van = new() { Length = 6f, MaxSpeed = 25f, Accel = 1.2f, Decel = 2.5f, MinGap = 2f, Headway = 1.3f };
-        public static readonly AgentProfile Articulated = new() { Length = 16.5f, MaxSpeed = 22.2f, Accel = 0.6f, Decel = 2f, MinGap = 3f, Headway = 1.8f };
+        /// <summary>A 3.5 t panel van: drives as a car (<see cref="VehicleClasses.Car"/>).</summary>
+        public static readonly AgentProfile Van = new() { Length = 6f, MaxSpeed = 25f, Accel = 1.2f, Decel = 2.5f, MinGap = 2f, Headway = 1.3f, Class = VehicleClasses.Car };
+
+        /// <summary>A 40 t articulated lorry (<see cref="VehicleClasses.Lorry"/>, issue #166).</summary>
+        public static readonly AgentProfile Articulated = new() { Length = 16.5f, MaxSpeed = 22.2f, Accel = 0.6f, Decel = 2f, MinGap = 3f, Headway = 1.8f, Class = VehicleClasses.Lorry };
 
         public static AgentProfile ProfileOf(DeliveryVehicle v) => v switch
         {
@@ -86,6 +113,11 @@ namespace OpenSkylines.Simulation.Traffic
         TrafficSim m_Bound;
         LaneLocator m_Locator;
         long m_Sequence;
+
+        // The vehicle whose unloading was just booked as it reached its destination, and when it is
+        // done: its trip ends in the same call when it does not stand in the lane, so never saved.
+        int m_HandledAgent = -1;
+        ulong m_HandledDone;
 
         /// <summary>Loaded games: the zone bookings were those of the kerbs as saved, so the first kerbs seen take them over.</summary>
         bool m_AdoptZones;
@@ -153,11 +185,84 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         public Func<ParkingSupply> Parking { get; set; }
 
+        /// <summary>
+        /// The delivery window where a vehicle loads or unloads (issue #182): the district's
+        /// (<see cref="Core.Districts.District.LorryWindow"/>). Null: none anywhere.
+        /// </summary>
+        public Func<MapPoint, DeliveryWindow> WindowAt { get; set; }
+
+        /// <summary>
+        /// The calendar as of a movement-clock tick, for delivery windows: that tick, the calendar
+        /// time then and how far the calendar moves each tick. Null: no windows are kept.
+        /// </summary>
+        public Func<(ulong tick, long calendarMs, int msPerTick)> Calendar { get; set; }
+
+        /// <summary>
+        /// Movement-clock ticks a vehicle of this kind at <paramref name="at"/> on <paramref name="tick"/>
+        /// waits for the delivery window there to open: 0 for vans, with no window, or when it is open.
+        /// </summary>
+        public ulong WindowWaitTicks(DeliveryVehicle vehicle, MapPoint at, ulong tick)
+        {
+            if (WindowAt == null || Calendar == null || !DeliveryWindow.Applies(vehicle))
+            {
+                return 0;
+            }
+
+            DeliveryWindow window = WindowAt(at);
+            if (!window.Limited)
+            {
+                return 0;
+            }
+
+            (ulong clockTick, long calendarMs, int msPerTick) = Calendar();
+            if (msPerTick <= 0)
+            {
+                return 0;
+            }
+
+            long then = calendarMs + ((long)tick - (long)clockTick) * msPerTick;
+            long waitMs = window.WaitMs(vehicle, then);
+            return waitMs <= 0 ? 0 : (ulong)((waitMs + msPerTick - 1) / msPerTick);
+        }
+
+        /// <summary>When a lorry may start loading or unloading at <paramref name="at"/>, arriving at <paramref name="arrive"/>: then, or when the window opens (counted).</summary>
+        ulong InWindow(DeliveryVehicle vehicle, MapPoint at, ulong arrive)
+        {
+            ulong wait = WindowWaitTicks(vehicle, at, arrive);
+            if (wait > 0)
+            {
+                Stats.WindowWaits++;
+                Stats.WindowWaitSeconds += wait / (double)SimConstants.TicksPerSecond;
+            }
+
+            return arrive + wait;
+        }
+
+        /// <summary>When a loaded vehicle sets off: once ready, or later so as to reach a district with a delivery window when it opens (by the door-to-door estimate; counted).</summary>
+        ulong DepartFor(DeliveryVehicle vehicle, MapPoint from, MapPoint to, ulong ready)
+        {
+            ulong drive = (ulong)math.ceil(EstimateSeconds(from, to, TransportMode.Road) * SimConstants.TicksPerSecond);
+            ulong wait = WindowWaitTicks(vehicle, to, ready + drive);
+            if (wait > 0)
+            {
+                Stats.WindowWaits++;
+                Stats.WindowWaitSeconds += wait / (double)SimConstants.TicksPerSecond;
+            }
+
+            return ready + wait;
+        }
+
         public void Dispatch(in Shipment shipment)
         {
             Bind();
             ulong now = m_Tick();
             CargoClass cargo = CargoOf(shipment.Good);
+            if (shipment.Mode == TransportMode.Rail && Rail.TryRoute(shipment.FromFirm < 0 ? shipment.From : shipment.To, out FreightRoute route))
+            {
+                DispatchByRail(shipment, route, cargo, now);
+                return;
+            }
+
             List<DeliveryLoad> loads = Deliveries.Split(shipment.MassKg);
             m_Remaining[shipment.Id] = loads.Count;
             foreach (DeliveryLoad load in loads)
@@ -175,8 +280,8 @@ namespace OpenSkylines.Simulation.Traffic
                     var agents = new List<int>();
                     foreach (DeliveryLoad load in loads)
                     {
-                        ulong loaded = Handle(SiteOf(shipment.FromFirm, shipment.LinkId, shipment.From), shipment.From, load, cargo, now);
-                        int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, loaded, ProfileOf(load.Vehicle));
+                        ulong loaded = Handle(SiteOf(shipment.FromFirm, shipment.LinkId, shipment.From), shipment.From, load, cargo, InWindow(load.Vehicle, shipment.From, now), out _);
+                        int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, shipment.From, shipment.To, loaded), ProfileOf(load.Vehicle));
                         if (agent < 0)
                         {
                             break;
@@ -220,10 +325,175 @@ namespace OpenSkylines.Simulation.Traffic
             m_Arrivals.Add((now + (ulong)math.ceil(seconds * SimConstants.TicksPerSecond), m_Sequence++, shipment.Id));
         }
 
+        // ---------------------------------------------------------------- freight trains (#207)
+
+        /// <summary>
+        /// The goods waiting for and aboard freight trains, the freight services
+        /// they go by (from the lines, BusService.Freight.cs) and what the trains
+        /// have done. Saved with the transit runs (TransitRunsSaveSection, version 4).
+        /// </summary>
+        public RailFreightBook Rail { get; } = new RailFreightBook();
+
+        readonly List<FreightUnloaded> m_RailOff = new();
+        readonly List<long> m_RailSplits = new();
+
+        /// <summary>
+        /// A rail shipment by its freight service: an import is handed in at the
+        /// railway's end at the map edge for the next train in, to the yard; an
+        /// export goes by lorry from the seller to the yard, each load handed in
+        /// there for the next train out as its lorry is unloaded.
+        /// </summary>
+        void DispatchByRail(in Shipment shipment, FreightRoute route, CargoClass cargo, ulong now)
+        {
+            Rail.Stats.Shipments++;
+            var goods = new Consignment
+            {
+                Shipment = shipment.Id,
+                MassKg = math.max(1L, shipment.MassKg),
+                Cargo = cargo,
+                ToFirm = shipment.ToFirm,
+                LinkId = shipment.LinkId,
+                To = shipment.To,
+                Yard = route.Yard,
+                Line = route.Line,
+                ReadyTick = now,
+            };
+
+            if (shipment.FromFirm < 0)
+            {
+                m_Remaining[shipment.Id] = 1;
+                goods.BoardKey = route.EdgeKey;
+                goods.AlightKey = route.YardKey;
+                Rail.Consign(goods);
+                return;
+            }
+
+            goods.ToFirm = -1;
+            goods.BoardKey = route.YardKey;
+            goods.AlightKey = route.EdgeKey;
+            m_Remaining[shipment.Id] = Drive(shipment.Id, shipment.From, shipment.FromFirm, shipment.LinkId, route.Yard, -1, shipment.LinkId, cargo, goods.MassKg, now, goods);
+        }
+
+        /// <summary>
+        /// Goods by van and lorry from <paramref name="from"/> (a firm's, or the link's
+        /// yard when <paramref name="fromFirm"/> is -1) to <paramref name="to"/>: loaded
+        /// there from <paramref name="start"/>, driven, unloaded at the end; by an
+        /// estimate when there is no road. With <paramref name="thenByRail"/>, each
+        /// vehicle's load is handed to the freight trains when unloaded at the yard,
+        /// instead of being delivered. Returns the vehicles sent.
+        /// </summary>
+        int Drive(long id, MapPoint from, int fromFirm, int fromLink, MapPoint to, int toFirm, int toLink, CargoClass cargo, long massKg, ulong start, Consignment? thenByRail)
+        {
+            List<DeliveryLoad> loads = Deliveries.Split(massKg);
+            foreach (DeliveryLoad load in loads)
+            {
+                Stats.Vehicles[(int)load.Vehicle]++;
+            }
+
+            int sent = 0;
+            if (m_Bound != null && m_Locator != null
+                && m_Locator.TryNearest(new float2(from.X, from.Z), TravelMode.Car, MaxAccessMetres, out int fromLane, out float fromAlong, out _)
+                && m_Locator.TryNearest(new float2(to.X, to.Z), TravelMode.Car, MaxAccessMetres, out int toLane, out float toAlong, out _))
+            {
+                foreach (DeliveryLoad load in loads)
+                {
+                    ulong loaded = Handle(SiteOf(fromFirm, fromLink, from), from, load, cargo, InWindow(load.Vehicle, from, start), out _);
+                    int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, from, to, loaded), ProfileOf(load.Vehicle));
+                    if (agent < 0)
+                    {
+                        break;
+                    }
+
+                    m_InTransit[agent] = new Vehicle { Shipment = id, Load = load, Cargo = cargo, ToFirm = toFirm, LinkId = toLink, To = to };
+                    if (thenByRail.HasValue)
+                    {
+                        Rail.AddLorry(agent, Part(thenByRail.Value, load.MassKg));
+                    }
+
+                    sent++;
+                }
+            }
+
+            for (int i = sent; i < loads.Count; i++)
+            {
+                Stats.Estimated++;
+                float seconds = EstimateSeconds(from, to, TransportMode.Road)
+                    + Deliveries.HandlingSeconds(loads[i], cargo, BayKindOf(fromFirm, fromLink)) + Deliveries.HandlingSeconds(loads[i], cargo, BayKindOf(toFirm, toLink));
+                ulong at = start + (ulong)math.ceil(seconds * SimConstants.TicksPerSecond);
+                Finish(id, thenByRail.HasValue ? Part(thenByRail.Value, loads[i].MassKg) : (Consignment?)null, at);
+            }
+
+            return loads.Count;
+        }
+
+        static Consignment Part(Consignment goods, long massKg)
+        {
+            goods.MassKg = massKg;
+            return goods;
+        }
+
+        /// <summary>A vehicle's goods are unloaded at <paramref name="tick"/>: delivered, or handed to the freight trains at the yard.</summary>
+        void Finish(long shipment, Consignment? thenByRail, ulong tick)
+        {
+            if (thenByRail.HasValue)
+            {
+                Consignment goods = thenByRail.Value;
+                goods.ReadyTick = tick;
+                Rail.Consign(goods);
+                return;
+            }
+
+            m_Arrivals.Add((tick, m_Sequence++, shipment));
+        }
+
+        Consignment? LorryGoods(int agent) => Rail.TakeLorry(agent, out Consignment goods) ? goods : (Consignment?)null;
+
+        /// <summary>
+        /// What came off the freight trains: exports at the map edge are delivered
+        /// (they left the map), imports at the yard go on by lorry to the buyer,
+        /// and goods whose service went are delivered now. A load split between
+        /// two trains arrives in one more part.
+        /// </summary>
+        void TakeFromTrains(ulong now)
+        {
+            m_RailOff.Clear();
+            m_RailSplits.Clear();
+            Rail.TakeUnloaded(m_RailOff, m_RailSplits);
+            foreach (long id in m_RailSplits)
+            {
+                m_Remaining[id] = (m_Remaining.TryGetValue(id, out int left) ? left : 1) + 1;
+            }
+
+            foreach (FreightUnloaded off in m_RailOff)
+            {
+                Consignment goods = off.Goods;
+                if (off.Released || !goods.IsImport)
+                {
+                    m_Arrivals.Add((off.Released ? now : off.Tick, m_Sequence++, goods.Shipment));
+                    continue;
+                }
+
+                int left = m_Remaining.TryGetValue(goods.Shipment, out int l) ? l : 1;
+                int vehicles = Drive(goods.Shipment, goods.Yard, -1, goods.LinkId, goods.To, goods.ToFirm, goods.LinkId, goods.Cargo, goods.MassKg, math.max(now, off.Tick), null);
+                m_Remaining[goods.Shipment] = left + vehicles - 1;
+            }
+        }
+
+        /// <summary>Writes the freight trains' goods (TransitRunsSaveSection, after the lines in motion).</summary>
+        internal void WriteRail(System.IO.BinaryWriter w) => Rail.Write(w);
+
+        /// <summary>Reads what <see cref="WriteRail"/> wrote; lorries to a yard the traffic no longer has already delivered their goods.</summary>
+        internal void ReadRail(System.IO.BinaryReader r)
+        {
+            Rail.Read(r);
+            Rail.KeepLorries(agent => m_InTransit.ContainsKey(agent));
+        }
+
         public void CollectDelivered(long calendarMs, List<long> deliveredIds)
         {
             Bind();
             ulong now = m_Tick();
+            TakeFromTrains(now);
             m_Arrivals.Sort((a, b) => a.tick != b.tick ? a.tick.CompareTo(b.tick) : a.sequence.CompareTo(b.sequence));
             int count = 0;
             while (count < m_Arrivals.Count && m_Arrivals[count].tick <= now)
@@ -246,13 +516,20 @@ namespace OpenSkylines.Simulation.Traffic
             m_Arrivals.RemoveRange(0, count);
         }
 
-        /// <summary>Books a bay at a site for a vehicle arriving at <paramref name="arrive"/>; returns when it is loaded or unloaded.</summary>
-        ulong Handle(long site, MapPoint at, DeliveryLoad load, CargoClass cargo, ulong arrive)
+        /// <summary>
+        /// Books a bay at a site for a vehicle arriving at <paramref name="arrive"/>; returns when it is
+        /// loaded or unloaded. <paramref name="inLane"/>: it does so standing in the traffic lane, at
+        /// the kerb with no loading bay near or double-parked by a full one (issue #182).
+        /// </summary>
+        ulong Handle(long site, MapPoint at, DeliveryLoad load, CargoClass cargo, ulong arrive, out bool inLane)
         {
-            BaySchedule bays = BaysAt(site);
+            BaySchedule bays = YardGatesAt(site, at) ?? BaysAt(site);
+            bool atZone = false;
             if (bays.Kind == BayKind.Kerbside)
             {
-                bays = LoadingZoneAt(at) ?? bays;
+                BaySchedule zone = LoadingZoneAt(at);
+                atZone = zone != null;
+                bays = zone ?? bays;
             }
 
             ulong ticks = (ulong)math.ceil(Deliveries.HandlingSeconds(load, cargo, bays.Kind) * SimConstants.TicksPerSecond);
@@ -264,12 +541,40 @@ namespace OpenSkylines.Simulation.Traffic
                 Stats.DoubleParked++;
             }
 
+            inLane = Deliveries.StandsInLane(bays.Kind, atZone, doubleParked);
             return done;
         }
 
         /// <summary>A firm's site is its id; an external link's is below zero; anything else a place on the map.</summary>
         static long SiteOf(int firm, int link, MapPoint at) =>
             firm >= 0 ? firm : link >= 0 ? -1 - link : long.MinValue + ((long)at.X << 24) + at.Z;
+
+        /// <summary>
+        /// A lorry at a freight yard's gate (#208): the link's goods handled there
+        /// at the yard's own gates, as many at once as it has (<see cref="FreightRoute.LorryGates"/>),
+        /// booked as a site of their own (the gate's place). Null anywhere else.
+        /// </summary>
+        BaySchedule YardGatesAt(long site, MapPoint at)
+        {
+            if (site >= 0 || site <= long.MinValue / 2)
+            {
+                return null;
+            }
+
+            int gates = Rail.LorryGatesAt(at);
+            if (gates <= 0)
+            {
+                return null;
+            }
+
+            long key = SiteOf(-1, -1, at);
+            if (!m_Bays.TryGetValue(key, out BaySchedule bays) || bays.Kind != BayKind.Dock || bays.Bays != gates)
+            {
+                m_Bays[key] = bays = new BaySchedule(BayKind.Dock, gates);
+            }
+
+            return bays;
+        }
 
         BaySchedule BaysAt(long site)
         {
@@ -370,7 +675,7 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 if (m_Bound != null)
                 {
-                    m_Bound.TripEnded -= OnTripEnded;
+                    Detach(m_Bound);
                 }
 
                 bool followed = sim != null && (m_Stale ? sim == m_FollowTo : sim.Predecessor == m_Bound);
@@ -385,7 +690,7 @@ namespace OpenSkylines.Simulation.Traffic
                         continue;
                     }
 
-                    m_Arrivals.Add((now, m_Sequence++, m_InTransit[agent].Shipment));
+                    Finish(m_InTransit[agent].Shipment, LorryGoods(agent), now);
                     m_InTransit.Remove(agent);
                 }
 
@@ -399,18 +704,73 @@ namespace OpenSkylines.Simulation.Traffic
             m_Locator = sim == null ? null : new LaneLocator(sim.Network);
             if (sim != null)
             {
-                sim.TripEnded += OnTripEnded;
+                Attach(sim);
             }
         }
 
-        // A vehicle taken off in a gridlock still delivers: goods never vanish. Arrivals are unloaded at the buyer's bays.
+        // A vehicle taken off in a gridlock still delivers: goods never vanish. Arrivals are unloaded at the buyer's bays:
+        // booked as they got there (StandAt), or now, once a delivery window that was shut opens.
         void OnTripEnded(TrafficAgent agent)
         {
+            bool handled = m_HandledAgent == agent.Id;
+            m_HandledAgent = -1;
             if (m_InTransit.TryGetValue(agent.Id, out Vehicle v))
             {
                 m_InTransit.Remove(agent.Id);
-                ulong done = agent.Arrived ? Handle(SiteOf(v.ToFirm, v.LinkId, v.To), v.To, v.Load, v.Cargo, m_Bound.Tick) : m_Bound.Tick;
-                m_Arrivals.Add((done, m_Sequence++, v.Shipment));
+                ulong now = m_Bound.Tick;
+                ulong done = agent.StandingUntil != 0 ? math.max(agent.StandingUntil, now) // stood in the lane while it unloaded
+                    : handled ? m_HandledDone
+                    : agent.Arrived ? Handle(SiteOf(v.ToFirm, v.LinkId, v.To), v.To, v.Load, v.Cargo, InWindow(v.Load.Vehicle, v.To, now), out _)
+                    : now;
+                Finish(v.Shipment, LorryGoods(agent.Id), done);
+            }
+        }
+
+        /// <summary>
+        /// A van or lorry of a shipment reaching its destination (<see cref="TrafficSim.StandAtEnd"/>):
+        /// its unloading is booked now, and with no loading bay to use it stands in its lane till it
+        /// is done (issue #182). A lorry finding the delivery window shut waits off the street
+        /// instead, and is booked when its trip ends.
+        /// </summary>
+        ulong StandAt(TrafficAgent agent)
+        {
+            m_HandledAgent = -1;
+            if (m_Bound == null || !m_InTransit.TryGetValue(agent.Id, out Vehicle v))
+            {
+                return 0;
+            }
+
+            ulong now = m_Bound.Tick;
+            if (WindowWaitTicks(v.Load.Vehicle, v.To, now) > 0)
+            {
+                return 0;
+            }
+
+            ulong done = Handle(SiteOf(v.ToFirm, v.LinkId, v.To), v.To, v.Load, v.Cargo, now, out bool inLane);
+            m_HandledAgent = agent.Id;
+            m_HandledDone = done;
+            if (!inLane || done <= now)
+            {
+                return 0;
+            }
+
+            Stats.KerbStands++;
+            Stats.KerbStandSeconds += (done - now) / (double)SimConstants.TicksPerSecond;
+            return done;
+        }
+
+        void Attach(TrafficSim sim)
+        {
+            sim.TripEnded += OnTripEnded;
+            sim.StandAtEnd = StandAt;
+        }
+
+        void Detach(TrafficSim sim)
+        {
+            sim.TripEnded -= OnTripEnded;
+            if (sim.StandAtEnd == (Func<TrafficAgent, ulong>)StandAt)
+            {
+                sim.StandAtEnd = null;
             }
         }
 
@@ -478,6 +838,12 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 WriteBays(w, m_Zones);
             }
+
+            // Since traffic.agents version 10 (issue #182): standing at the kerb and waiting for delivery windows.
+            w.Write(Stats.KerbStands);
+            w.Write(Stats.KerbStandSeconds);
+            w.Write(Stats.WindowWaits);
+            w.Write(Stats.WindowWaitSeconds);
         }
 
         static void WriteBays(System.IO.BinaryWriter w, Dictionary<long, BaySchedule> bays)
@@ -514,11 +880,11 @@ namespace OpenSkylines.Simulation.Traffic
         /// (null when none was saved or could be put back). Vehicles the traffic no longer has
         /// deliver their goods now, as after a road edit.
         /// </summary>
-        internal void ReadState(System.IO.BinaryReader r, TrafficSim sim)
+        internal void ReadState(System.IO.BinaryReader r, TrafficSim sim, int version = TrafficSim.StateVersion)
         {
             if (m_Bound != null)
             {
-                m_Bound.TripEnded -= OnTripEnded;
+                Detach(m_Bound);
             }
 
             m_Bound = null;
@@ -578,6 +944,12 @@ namespace OpenSkylines.Simulation.Traffic
                 ReadBays(r, m_Zones);
             }
 
+            // Version 10 (issue #182): nobody stood at the kerb or waited for a window in older saves.
+            Stats.KerbStands = version >= 10 ? r.ReadInt32() : 0;
+            Stats.KerbStandSeconds = version >= 10 ? r.ReadDouble() : 0;
+            Stats.WindowWaits = version >= 10 ? r.ReadInt32() : 0;
+            Stats.WindowWaitSeconds = version >= 10 ? r.ReadDouble() : 0;
+
             if (binding == 1 && sim != null)
             {
                 // Following the loaded traffic from its first step, as the saved carrier was.
@@ -595,7 +967,7 @@ namespace OpenSkylines.Simulation.Traffic
 
                 m_Bound = sim;
                 m_Locator = new LaneLocator(sim.Network);
-                sim.TripEnded += OnTripEnded;
+                Attach(sim);
                 m_Stale = false;
                 m_FollowTo = null;
             }

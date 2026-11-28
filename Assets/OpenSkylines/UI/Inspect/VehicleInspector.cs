@@ -291,7 +291,7 @@ namespace OpenSkylines.UI
                 return VehicleKind.ElectricCar;
             }
 
-            return agent.Profile.Length >= AgentProfile.HeavyFromLength ? VehicleKind.Lorry : VehicleKind.Car;
+            return agent.Profile.ClassFor(agent.Mode) == VehicleClasses.Lorry ? VehicleKind.Lorry : VehicleKind.Car;
         }
 
         public void Fill(EntityManager em, in InspectTarget target, InspectView view)
@@ -310,7 +310,7 @@ namespace OpenSkylines.UI
             OnTheWay(spot, view);
             if (spot.Line != null)
             {
-                Transit(spot, view);
+                Transit(world, spot, view);
             }
             else if (kind == VehicleKind.Van || kind == VehicleKind.Lorry || kind == VehicleKind.ArticulatedLorry)
             {
@@ -412,10 +412,20 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>A line's vehicle: the line, the next stop and the terminus it heads for, the load, a trolleybus's battery.</summary>
-        static void Transit(in Spot spot, InspectView view)
+        static void Transit(World world, in Spot spot, InspectView view)
         {
             BusService.Line line = spot.Line;
             BusService.Run run = spot.Run;
+            if (line.Freight)
+            {
+                // A freight train (#207): the goods it carries, not a line's passengers.
+                long kg = TransportSystem.Of(world)?.Buses?.FreightAboardKg(line, run) ?? 0;
+                view.Section(IconKind.Freight, Translations.T("Freight train"));
+                view.Row(IconKind.Box, Translations.T("{0} t of goods on board, room for {1} t", DisplayUnits.Number(kg / 1000.0, "0.#"), DisplayUnits.Number(RailFreight.TrainKg / 1000.0, "0.#")),
+                    Translations.T("{0} container wagons; it runs between its yard in town and the railway out of the map", RailFreight.Wagons));
+                return;
+            }
+
             string label = string.IsNullOrEmpty(line.Def?.Label) ? line.Number.ToString(Translations.Culture) : line.Def.Label;
             view.Section(IconKind.BusLine, Translations.T("Line {0}", label));
             if (line.Operator != null)

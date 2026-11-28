@@ -217,6 +217,15 @@ namespace OpenSkylines.Simulation.Traffic
         public event Action<TrafficAgent> TripEnded;
 
         /// <summary>
+        /// Asked once when a vehicle reaches its destination (issue #182): the tick until which it
+        /// stands there in its lane, a standing obstacle, or 0 (or a tick not after now) to end its
+        /// trip at once. Freight answers for vans and lorries loading at the kerb where there is no
+        /// loading bay (or it is taken). Not saved: the freight carrier sets it again when it binds;
+        /// what a standing vehicle waits for is saved with it (<see cref="TrafficAgent.StandingUntil"/>).
+        /// </summary>
+        public Func<TrafficAgent, ulong> StandAtEnd { get; set; }
+
+        /// <summary>
         /// Every agent by id (<see cref="Count"/> is the number of ids handed out). Finished agents
         /// are forgotten <see cref="FinishedKeptTicks"/> after their trip ended; a forgotten id reads
         /// as a bare finished agent (TrafficSim.Agents.cs).
@@ -530,6 +539,7 @@ namespace OpenSkylines.Simulation.Traffic
                     Finished = true,
                     Arrived = previous.Arrived,
                     FinishTick = previous.Finished ? previous.FinishTick : old.Tick,
+                    StandingUntil = previous.StandingUntil, // still loading at the kerb: it stands again once put back
                 };
                 sim.m_Agents.Put(agent);
                 if (previous.Finished)
@@ -823,6 +833,42 @@ namespace OpenSkylines.Simulation.Traffic
             Schedule(front, Tick + (ulong)math.max(1, (int)math.ceil(catchUp / Dt)));
         }
 
+        /// <summary>
+        /// A vehicle at its destination: it ends its trip, or (issue #182) stands in its lane while it
+        /// loads at the kerb, until <see cref="TrafficAgent.StandingUntil"/>. Standing, it keeps its
+        /// place in the lane's queue, so those behind queue at it or change lanes round it.
+        /// </summary>
+        void ArriveOrStand(TrafficAgent agent)
+        {
+            if (agent.StandingUntil == 0 && agent.IsVehicle && StandAtEnd != null)
+            {
+                ulong until = StandAtEnd(agent);
+                if (until > Tick)
+                {
+                    agent.StandingUntil = until;
+                }
+            }
+
+            if (agent.StandingUntil == 0 || Tick >= agent.StandingUntil)
+            {
+                Arrive(agent);
+                return;
+            }
+
+            agent.Speed = 0f;
+            agent.LastProgressTick = Tick;
+            if (agent.StoppedSince == ulong.MaxValue)
+            {
+                agent.StoppedSince = Tick;
+            }
+
+            if (!agent.Ticked)
+            {
+                agent.Queued = true;
+                Schedule(agent, agent.StandingUntil);
+            }
+        }
+
         void Arrive(TrafficAgent agent)
         {
             if (agent.Mode == TravelMode.Bike)
@@ -949,7 +995,7 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 // Vehicles park at their destination even if others are queued ahead of it.
                 agent.Distance = Target(agent);
-                Arrive(agent);
+                ArriveOrStand(agent);
                 return;
             }
 
@@ -1147,7 +1193,7 @@ namespace OpenSkylines.Simulation.Traffic
                 {
                     if (agent.Distance >= agent.Route.EndOffset - 0.01f)
                     {
-                        Arrive(agent);
+                        ArriveOrStand(agent);
                     }
 
                     return;
@@ -2011,7 +2057,7 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 TrafficAgent agent = m_Agents[id];
                 bool still = agent.Ticked || agent.Queued; // an event-mode agent on its free run is moving
-                if (!agent.Finished && still && Tick - agent.LastProgressTick > (ulong)StuckTicks)
+                if (!agent.Finished && still && !agent.Standing && Tick - agent.LastProgressTick > (ulong)StuckTicks) // loading at the kerb is not stuck
                 {
                     Remove(agent);
                     Stats.StuckRemovals++;

@@ -311,6 +311,26 @@ namespace OpenSkylines.Core.Terrain
             return tile.Fill[c];
         }
 
+        /// <summary>
+        /// Every sample a body covers when full, with its fill level, tile by
+        /// tile in a fixed order: what a reservoir would drown, how far it
+        /// reaches (issues #394, #399). Empty for an unknown id.
+        /// </summary>
+        public IEnumerable<(int i, int j, float fill)> CellsOf(int id)
+        {
+            WaterBody body = Get(id);
+            if (body == null) yield break;
+            foreach (long key in body.TileKeys)
+            {
+                if (!m_Tiles.TryGetValue(key, out Tile tile)) continue;
+                int tx = (int)(uint)key, tz = (int)(key >> 32);
+                for (int c = 0; c < tile.Owner.Length; c++)
+                {
+                    if (tile.Owner[c] == id) yield return ((tx << TileShift) + (c & TileMask), (tz << TileShift) + (c >> TileShift), tile.Fill[c]);
+                }
+            }
+        }
+
         bool TryCell(int i, int j, out Tile tile, out int c)
         {
             tile = null;

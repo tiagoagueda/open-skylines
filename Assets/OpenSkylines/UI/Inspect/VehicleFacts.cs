@@ -76,7 +76,7 @@ namespace OpenSkylines.UI
             TransitMode.Trolleybus => VehicleKind.Trolleybus,
             TransitMode.Coach => VehicleKind.Coach,
             TransitMode.Tram or TransitMode.LightRail => VehicleKind.Tram,
-            TransitMode.Metro or TransitMode.CommuterRail or TransitMode.HeavyRail or TransitMode.HighSpeedRail => VehicleKind.Train,
+            TransitMode.Metro or TransitMode.CommuterRail or TransitMode.HeavyRail or TransitMode.HighSpeedRail or TransitMode.Freight => VehicleKind.Train,
             _ => VehicleKind.Bus,
         };
 

@@ -49,6 +49,33 @@ governs it.
   bankruptcy, which the player accepts or the municipality declares
   through politics (see Decisions in the roadmap).
 
+## Bankruptcy (built 28 November 2026, issue #306)
+
+- **Insolvency** comes first and is never bankruptcy by itself: six months
+  in a row overdrawn, twelve in a row over the legal debt limit, or an
+  overdraft deeper than half a year's revenue. Putting the finances right
+  takes it away again.
+- **The player accepts it** (budget panel, `bankruptcy accept`), or
+  **politics declares it**: after three months of insolvency the largest
+  opposition party (or an AI mayor) moves it, at most once a year, and it
+  is decided under the ruleset's `bankruptcy` approvals (Portugal: the
+  assembleia, with the FAM's opinion; France: the state, the préfet's
+  tutelle; the default ruleset: the assembly). A ruleset without a rule
+  has the mayor's body vote on a motion from outside the mayor's side.
+- **The state takes over the finances**, like Portugal's Fundo de Apoio
+  Municipal or a French commune under tutelle: every loan and the overdraft
+  become one restructuring loan at the bank's base rate over at least 20
+  years; municipal taxes go to their maximum and cannot be cut; no new
+  loans or incentives; one-off spending is held to a tenth of the operating
+  budget a month. A scenario still running is lost and play goes on as a
+  sandbox.
+- **Recovery**: the programme lasts at least three years and ends once the
+  balance has been positive and the debt within the limit for twelve months
+  in a row. The restructuring loan is then repaid like any other.
+- Not yet: the state ordering municipal assets sold (land, social homes),
+  fees raised to cost, and the programmes of issue #312 (cheap land,
+  training, renovation grants) are not held back under oversight.
+
 ## Land (decided 19 November 2026)
 
 - The municipality zones land (within the land-use plan); private owners
@@ -60,7 +87,8 @@ governs it.
 ## Housing (decided 19 November 2026)
 
 - Every building has an owner: a landlord, a firm, an owner-occupier
-  household, or the municipality.
+  household, or the municipality. Done in issue #274 (with the state for
+  state-run social housing): see "Owners" in [LAND.md](LAND.md).
 - Rents and prices follow the market (demand, land value, building
   quality). Households move when they cannot afford their home or find a
   better one.

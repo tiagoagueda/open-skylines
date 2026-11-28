@@ -98,6 +98,9 @@ namespace OpenSkylines.Tests
             Assert.That(a["power-waste-to-energy"].HeightMetres, Is.InRange(60, 90), "with its stack");
             Assert.That(a["power-transformer"].HeightMetres, Is.InRange(2.0, 3.0), "a kiosk");
             Assert.That(a["power-solar"].HeightMetres, Is.LessThan(4), "panels at a few metres");
+            Assert.That(a["power-coal"].HeightMetres, Is.EqualTo(100).Within(0.5), "with its 100 m chimney (issue #247)");
+            Assert.That(a["power-gas-ccgt"].HeightMetres, Is.EqualTo(50).Within(0.5), "with its 50 m stack");
+            Assert.That(a["power-nuclear"].HeightMetres, Is.InRange(40, 60), "the containment dome");
             Assert.That(a["power-wind-turbine"].HeightMetres, Is.EqualTo(130).Within(0.5), "an 80 m hub and 50 m blades");
             Assert.That(a["power-wind-turbine-offshore"].HeightMetres, Is.EqualTo(192).Within(0.5), "a 110 m hub above the sea and 82 m blades");
         }

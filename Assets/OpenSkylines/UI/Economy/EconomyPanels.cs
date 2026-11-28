@@ -182,6 +182,7 @@ namespace OpenSkylines.UI.Economy
                 "tax" => IconKind.Tax,
                 "fee" => IconKind.Money,
                 "tariff" => IconKind.Utilities,
+                "concession" => IconKind.Handshake,
                 "transfer" => IconKind.Politics,
                 "grant" => IconKind.Grant,
                 "clawback" => IconKind.Critical,
@@ -207,6 +208,8 @@ namespace OpenSkylines.UI.Economy
                 case "tax": return Translations.T(rules.Taxes.FirstOrDefault(t => t.Id == id).Name ?? id);
                 case "fee": return Translations.T(rules.Fees.FirstOrDefault(f => f.Id == id).Name ?? id);
                 case "tariff": return TariffName(id);
+                case "concession": return id == "rent" ? Translations.T("Utility concessions: rent") : id == "penalties" ? Translations.T("Utility concessions: penalties")
+                    : id == "compensation" ? Translations.T("Utility concessions bought out") : line;
                 case "transfer": return Translations.T(rules.Transfers.FirstOrDefault(t => t.Id == id).Name ?? id);
                 case "grant": return Translations.T(rules.Grants.FirstOrDefault(g => g.Id == id).Name ?? id);
                 case "clawback": return Translations.T("Grant clawed back: {0}", Translations.T(rules.Grants.FirstOrDefault(g => g.Id == id).Name ?? id));
@@ -218,10 +221,14 @@ namespace OpenSkylines.UI.Economy
                 case "disposal": return DisposalName(id);
                 case "sales": return id == "recycling" ? Translations.T("Recycled materials sold") : id == "composting" ? Translations.T("Compost sold") : line;
                 case "incentive": return Translations.T("Rent paid for new firms (incentive)");
+                case "subsidy": return id == "rooftop_solar" ? Translations.T("Rooftop solar subsidies") : line;
                 case "overdraft": return Translations.T("Overdraft interest");
                 case "repairs": return id == "bridges" ? Translations.T("Bridge inspections and repairs") : Translations.T("Road resurfacing");
                 case "flood": return id == "roads" ? Translations.T("Flood repairs: streets") : Translations.T("Flood repairs: public buildings");
                 case "events": return Translations.T("Sports events: tickets and running costs");
+                case "attractions": return Translations.T("Attractions: tickets bought by hotel guests");
+                case "trade": return Translations.T("Electricity and water sold to neighbours");
+                case "fines": return id == "river_flow" ? Translations.T("Fines: the river below a dam kept under its minimum flow") : line;
                 case "backlog": return Translations.T("Maintenance put off, now done: {0}", Translations.T(Departments.All.FirstOrDefault(d => d.Id == id)?.Name ?? id));
                 default: return line;
             }
@@ -248,6 +255,25 @@ namespace OpenSkylines.UI.Economy
             _ => id,
         };
 
+        /// <summary>Insolvency and the state's recovery programme (issue #306): the player may accept bankruptcy here.</summary>
+        void BuildStanding(MunicipalBudget b)
+        {
+            if (b.Insolvent)
+            {
+                string tip = Translations.T("Insolvent: overdrawn {0} months running, over the debt limit {1} months running.", b.OverdrawnMonths, b.OverLimitMonths)
+                    + "\n" + Translations.T("Accepting bankruptcy hands the finances to the state: debts rolled into one long loan, taxes at their maximum, no new loans, a monthly ceiling on one-off spending. A scenario is lost and goes on as a sandbox.");
+                Button accept = Small(IconKind.Critical, "Accept bankruptcy", () => CommandQueue.Enqueue(new DeclareBankruptcyCommand()));
+                m_Body.Add(Line(new Icon(IconKind.Critical), tip, Cell(Translations.T("Insolvent"), "os-econ-strong", "os-econ-bad"), Ui.Box("os-grow"), accept));
+            }
+            else if (b.UnderOversight)
+            {
+                string tip = Translations.T("Bankrupt: the state runs the finances. One-off spending this month {0} of {1} allowed.", Money(b.OneOffSpentThisMonthCents), Money(b.OversightSpendingCapCents))
+                    + "\n" + Translations.T("The programme ends after {0} months once the balance is positive and the debt within the limit for {1} months running ({2} so far).",
+                        MunicipalBudget.MinOversightMonths, MunicipalBudget.RecoveryMonthsNeeded, b.RecoveryMonths);
+                m_Body.Add(Line(new Icon(IconKind.Politics), tip, Cell(Translations.T("Under the state's recovery programme"), "os-econ-strong", "os-econ-bad")));
+            }
+        }
+
         // ---------- Budget ----------
 
         void BuildBudget(EconomyWorld world)
@@ -262,6 +288,7 @@ namespace OpenSkylines.UI.Economy
             top.Add(Stat(IconKind.Expense, Money(month.TotalExpenses), last == null ? "Spending this month so far" : "Spending last month"));
             top.Add(Stat(IconKind.Loan, Money(b.DebtCents) + " / " + Money(b.DebtLimitCents), "Debt and the legal limit", b.OverDebtLimit ? "os-econ-bad" : null));
             m_Body.Add(top);
+            BuildStanding(b);
 
             // Taxes and fees, each with - and + inside the ruleset's range.
             m_Body.Add(Section(IconKind.Tax, "Taxes"));
@@ -344,7 +371,7 @@ namespace OpenSkylines.UI.Economy
                 Button take = Ui.Button(string.Empty, () => CommandQueue.Enqueue(new TakeLoanCommand(a, 20)), "os-econ-offer");
                 take.Add(new Icon(IconKind.Plus));
                 take.Add(Ui.Raw(Money(a)));
-                take.SetEnabled(b.DebtCents + a <= b.DebtLimitCents);
+                take.SetEnabled(b.DebtCents + a <= b.DebtLimitCents && !b.UnderOversight);
                 take.tooltip = Translations.T("Borrow {0} over 20 years at {1} a year", Money(a), Percent(rate));
                 offers.Add(take);
             }

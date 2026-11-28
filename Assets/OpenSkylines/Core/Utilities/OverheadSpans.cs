@@ -30,16 +30,36 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>
         /// Minimum height of a power wire above the ground, metres, by voltage
         /// (rating in units of 100 V): 5.5 m for low voltage, 6 m for medium,
-        /// 7 m from 60 kV up.
+        /// 7 m at 60 kV, 7.5 m at 150 kV, 8 m at 220 kV and 9 m at 400 kV (issue #249).
         /// </summary>
-        public static float PowerClearance(ushort rating) => rating >= 600 ? 7.0f : rating >= 100 ? 6.0f : 5.5f;
+        public static float PowerClearance(ushort rating) =>
+            rating >= 4000 ? 9.0f : rating >= 2200 ? 8.0f : rating >= 1500 ? 7.5f : rating >= 600 ? 7.0f : rating >= 100 ? 6.0f : 5.5f;
+
+        /// <summary>
+        /// Height of a line's supports where the wire hangs, metres: wooden
+        /// poles for low voltage, concrete for medium, lattice pylons from
+        /// 60 kV, taller the higher the voltage (22, 32, 40 and 50 m).
+        /// </summary>
+        public static float SupportHeight(ushort rating) =>
+            rating >= 4000 ? 50f : rating >= 2200 ? 40f : rating >= 1500 ? 32f : rating >= 600 ? 22f : rating >= 100 ? 11f : 7f;
+
+        /// <summary>Usual distance between a line's supports, metres: longer spans on taller pylons.</summary>
+        public static float SupportSpacing(ushort rating) =>
+            rating >= 4000 ? 450f : rating >= 2200 ? 400f : rating >= 1500 ? 350f : rating >= 600 ? 300f : rating >= 100 ? 80f : 40f;
+
+        /// <summary>Width of a support's base across the line, metres (a pole's thickness below 60 kV).</summary>
+        public static float SupportWidth(ushort rating) =>
+            rating >= 4000 ? 14f : rating >= 2200 ? 11f : rating >= 1500 ? 9.5f : rating >= 600 ? 8f : 0.4f;
+
+        /// <summary>Whether a line stands on lattice pylons (60 kV and up) rather than poles.</summary>
+        public static bool OnPylons(ushort rating) => rating >= 600;
 
         /// <summary>
         /// The catenary constant (horizontal tension over weight per metre),
         /// metres: the larger it is, the tauter the wire. Low-voltage
         /// conductors are strung slack, high-voltage ones taut.
         /// </summary>
-        public static float PowerTautness(ushort rating) => rating >= 600 ? 1500f : rating >= 100 ? 800f : 500f;
+        public static float PowerTautness(ushort rating) => rating >= 1500 ? 2000f : rating >= 600 ? 1500f : rating >= 100 ? 800f : 500f;
 
         /// <summary>Tram and trolleybus wires: a tensioned contact wire, nearly level.</summary>
         public const float TractionTautness = 2500f;

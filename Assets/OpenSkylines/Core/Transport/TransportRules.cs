@@ -94,7 +94,7 @@ namespace OpenSkylines.Core.Transport
         {
             TransportFacilityKind.BusDepot or TransportFacilityKind.BusStop or TransportFacilityKind.CoachTerminal => BusOwner,
             TransportFacilityKind.TramDepot => TramOwner,
-            TransportFacilityKind.RailDepot or TransportFacilityKind.RailStation => RailOwner,
+            TransportFacilityKind.RailDepot or TransportFacilityKind.RailStation or TransportFacilityKind.FreightYard => RailOwner,
             _ => ParkingOwner,
         };
 
@@ -103,7 +103,7 @@ namespace OpenSkylines.Core.Transport
         {
             TransportFacilityKind.BusDepot or TransportFacilityKind.BusStop or TransportFacilityKind.CoachTerminal => ("transit", "bus"),
             TransportFacilityKind.TramDepot => ("rail", "tram"),
-            TransportFacilityKind.RailDepot or TransportFacilityKind.RailStation => ("rail", "commuter"),
+            TransportFacilityKind.RailDepot or TransportFacilityKind.RailStation or TransportFacilityKind.FreightYard => ("rail", "commuter"),
             _ => ("parking", "off_street"),
         };
 
@@ -154,7 +154,7 @@ namespace OpenSkylines.Core.Transport
         /// in a lay-by, the kerb built out round the bay), €600 000 a three-bay
         /// bus interchange, €450 000 a lay-by terminus with a 450 kW bus charger,
         /// a coach terminal €1.5 million and €50 000 for each
-        /// coach it keeps; €1 an hour
+        /// coach it keeps; freight sidings €6.5 million, a goods shed €2.8 million; €1 an hour
         /// in a municipal car park.
         /// </summary>
         public static TransportRules Default()
@@ -176,6 +176,9 @@ namespace OpenSkylines.Core.Transport
             r.SetCost("bus_interchange", new TransportCost { FixedCents = 60_000_000, UpkeepFixedCents = 1_500_000 });
             // A lay-by shelter with a 450 kW pantograph mast and its grid connection (#189).
             r.SetCost("bus_charger", new TransportCost { FixedCents = 45_000_000, UpkeepFixedCents = 900_000 });
+            // Freight yards (#208): four 120 m sidings with their points, the hardstanding along them and a floodlight mast; a goods shed with its siding.
+            r.SetCost("freight_sidings", new TransportCost { FixedCents = 650_000_000, UpkeepFixedCents = 12_000_000 });
+            r.SetCost("goods_shed", new TransportCost { FixedCents = 280_000_000, UpkeepFixedCents = 5_000_000 });
             r.SetCost("coach_terminal", new TransportCost { FixedCents = 150_000_000, PerBayCents = 5_000_000, UpkeepFixedCents = 4_000_000, UpkeepPerBayCents = 200_000 });
             return r;
         }

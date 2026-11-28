@@ -1,0 +1,244 @@
+using System.Collections.Generic;
+using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Saving;
+using OpenSkylines.Core.Terrain;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Simulation.Utilities
+{
+    /// <summary>
+    /// The safety of the game's dams (issue #401, <see cref="DamSafetyWorks"/>),
+    /// run by <see cref="DamSession.Step"/> around the reservoirs' water
+    /// account: each dam's spillway sized for its design flood, floods routed
+    /// through the reservoir, overtopping, ageing and inspections (paid
+    /// monthly on the budget line <see cref="InspectionLine"/> for the
+    /// municipality's dams), and dam breaks: the dam and its reservoir go, the
+    /// breach's outflow goes down the river (<see cref="RiverFlow.SetRelease"/>
+    /// on the stretch below) and a wave of <see cref="WaterBodyKind.Flood"/>
+    /// bodies down the valley, which flood damage reads (<see cref="WaveSurfaceAt"/>).
+    /// Notices for overtopping and breaks (with the evacuation warning).
+    /// Saved by <see cref="DamSafetySaveSection"/>. Main thread.
+    /// </summary>
+    public static class DamSafetySession
+    {
+        /// <summary>The budget line of inspections, repairs and the warning plans of the municipality's dams.</summary>
+        public const string InspectionLine = "dams:inspections";
+
+        static DamSafetyWorks s_Works;
+        static TerrainMap s_Map;
+        static long s_CostMonth = long.MinValue;
+        static readonly Dictionary<int, (uint revision, DamBreakWave wave)> s_Previews = new Dictionary<int, (uint, DamBreakWave)>();
+
+        /// <summary>The dams' safety on the open map; null without a map.</summary>
+        public static DamSafetyWorks Current
+        {
+            get
+            {
+                TerrainMap map = MapSession.Current;
+                if (map == null) return null;
+                if (s_Works == null || s_Map != map)
+                {
+                    s_Works = new DamSafetyWorks();
+                    s_Map = map;
+                    s_Previews.Clear();
+                }
+
+                return s_Works;
+            }
+        }
+
+        /// <summary>Adds to a plan's cost the spillway for its default design flood above the 100-year one every dam has (#401).</summary>
+        public static void PriceSpillway(DamPlan plan, double catchmentM2)
+        {
+            if (plan == null || plan.Reason != null) return;
+            plan.CostCents += DamFloodDesign.ExtraCostCents(plan.MeanInflowM3s, catchmentM2, DamFloodDesign.DefaultReturnYears(plan.Type, plan.Large));
+        }
+
+        /// <summary>Links the dams to their safety before the water account (<see cref="DamSession.Step"/>).</summary>
+        internal static void BeforeStep(DamWorks works)
+        {
+            DamSafetyWorks safety = Current;
+            if (safety == null || works == null) return;
+            RiverFlow flow = RiverFlowSession.Current;
+            safety.Attach(works, d =>
+            {
+                int r = DamSession.ReachOf(d, flow);
+                if (r < 0) return (d.StandInMeanM3s, 0d);
+                RiverReach reach = flow.Reach(r);
+                return (reach.YearlyMeanM3s, reach.UpstreamM2);
+            });
+        }
+
+        /// <summary>After the water account: ageing, inspections, overtopping, breaks, the waves; the notices; the month's costs.</summary>
+        internal static void AfterStep(DamWorks works, long nowMs, long elapsedMs)
+        {
+            DamSafetyWorks safety = Current;
+            TerrainMap map = MapSession.Current;
+            if (safety == null || works == null || map == null) return;
+
+            RiverFlow flow = RiverFlowSession.Current;
+            safety.Step(works, nowMs, elapsedMs / 1000d, map.PlayWater, Ground(map), DamSession.ReleasedDam, (wave, m3s) => Surge(flow, wave, m3s));
+            Notify(nowMs, safety.TakeEvents());
+
+            // Inspections and repairs, paid once a month for the municipality's dams.
+            long month = OpenSkylines.Core.Calendar.GameCalendar.MonthNumber(nowMs);
+            if (s_CostMonth == long.MinValue) s_CostMonth = month;
+            if (month != s_CostMonth)
+            {
+                s_CostMonth = month;
+                long cents = safety.TakeCosts(id =>
+                {
+                    Dam d = works.Get(id);
+                    return d == null || !DamSession.StateOwned(d);
+                });
+                if (cents > 0) EconomySession.Current?.Budget?.Pay(InspectionLine, cents);
+            }
+        }
+
+        static System.Func<int, int, float> Ground(TerrainMap map) => (i, j) => map.Sample(0, i, j);
+
+        static void Surge(RiverFlow flow, DamBreakWave wave, double m3s)
+        {
+            if (flow == null) return;
+            int r = flow.ReachAt(wave.X, wave.Z, 120f);
+            if (r < 0) return;
+            if (double.IsNaN(m3s)) flow.ClearRelease(r);
+            else flow.SetRelease(r, m3s + flow.Reach(r).InflowM3s);   // the breach on top of the river itself
+        }
+
+        static void Notify(long nowMs, List<DamSafetyEvent> events)
+        {
+            foreach (DamSafetyEvent e in events)
+            {
+                var where = new float3(e.X, 0f, e.Z);
+                string name = Translations.T("{0} {1}", Translations.T(DamDesign.Name(e.Type)), e.DamId);
+                switch (e.Kind)
+                {
+                    case DamSafetyEventKind.Overtopping:
+                        NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("Dam overtopping"),
+                            e.Type == DamType.Embankment
+                                ? Translations.T("{0}: the flood is larger than its spillway and goes over the crest. An embankment can wash away: be ready to warn the valley below.", name)
+                                : Translations.T("{0}: the flood is larger than its spillway and goes over the crest.", name),
+                            where);
+                        break;
+                    case DamSafetyEventKind.Broke:
+                        DamBreakWave w = e.Wave;
+                        string body = Translations.T("{0} has broken ({1}). A flood wave {2} deep is going down {3} of the valley below.", name,
+                            Translations.T(DamSafetyReadout.CauseName(w.Cause)), Core.Setup.DisplayUnits.Height(w.Stations.Count > 0 ? w.Stations[0].DepthM : 0),
+                            Core.Setup.DisplayUnits.Length(w.LengthM));
+                        body += " " + (w.Warned
+                            ? Translations.T("The sirens have sounded: evacuate the valley below now.")
+                            : Translations.T("There was no warning plan: the valley below had no warning."));
+                        NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("Dam break"), body, where);
+                        break;
+                    case DamSafetyEventKind.Inspected:
+                        NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Info, Translations.T("Dam inspected"),
+                            Translations.T("{0} was inspected and repaired for {1}.", name, Core.Setup.DisplayUnits.Money(e.Cents / 100.0)), where);
+                        break;
+                }
+            }
+        }
+
+        /// <summary>The surface of a dam break's flood at a point, metres; NaN where none stands.</summary>
+        public static float WaveSurfaceAt(float x, float z)
+        {
+            if (s_Works == null || s_Works.Waves.Count == 0) return float.NaN;
+            TerrainMap map = MapSession.Current;
+            if (map == null) return float.NaN;
+            PlayWater water = map.PlayWater;
+            return DamSafetyWorks.WaveSurfaceAt(water, water.CellX(x), water.CellZ(z));
+        }
+
+        /// <summary>Breaks a dam now (god mode, a scenario, the disasters of M9). The wave, or null when there is no such built dam.</summary>
+        public static DamBreakWave Break(int damId, DamFailureCause cause, long nowMs)
+        {
+            DamWorks works = DamSession.Current;
+            DamSafetyWorks safety = Current;
+            TerrainMap map = MapSession.Current;
+            if (works == null || safety == null || map == null) return null;
+            BeforeStep(works);
+            DamBreakWave wave = safety.Break(works, works.Get(damId), cause, nowMs, map.PlayWater, Ground(map), DamSession.ReleasedDam);
+            Notify(nowMs, safety.TakeEvents());
+            return wave;
+        }
+
+        /// <summary>A dam's safety in words, with what a break would flood now.</summary>
+        public static string Describe(Dam d)
+        {
+            DamSafetyWorks safety = Current;
+            TerrainMap map = MapSession.Current;
+            if (d == null || safety == null || map == null) return string.Empty;
+            DamSafety s = d.Safety ?? safety.Of(d.Id);
+            if (s == null) return string.Empty;
+            return DamSafetyReadout.Describe(d, s, BreakArea(d));
+        }
+
+        /// <summary>What a break of a dam would flood (the map of the area below), worked out again when the dams change.</summary>
+        public static DamBreakWave BreakArea(Dam d)
+        {
+            TerrainMap map = MapSession.Current;
+            DamWorks works = DamSession.Current;
+            if (d == null || map == null || works == null) return null;
+            uint revision = works.Revision;
+            if (s_Previews.TryGetValue(d.Id, out (uint revision, DamBreakWave wave) cached) && cached.revision == revision) return cached.wave;
+            DamBreakWave wave = DamSafetyWorks.Preview(d, map.PlayWater, Ground(map));
+            s_Previews[d.Id] = (revision, wave);
+            return wave;
+        }
+
+        // ------------------------------------------------------------------ saving
+
+        public static void Write(System.IO.BinaryWriter w)
+        {
+            DamSafetyWorks works = Current ?? new DamSafetyWorks();
+            works.Write(w);
+            w.Write(s_CostMonth);
+        }
+
+        public static void Read(System.IO.BinaryReader r)
+        {
+            Reset();
+            DamSafetyWorks works = Current ?? new DamSafetyWorks();
+            works.Read(r);
+            s_CostMonth = r.ReadInt64();
+        }
+
+        /// <summary>Forget the dams' safety (a new game, tests).</summary>
+        public static void Reset()
+        {
+            s_Works = null;
+            s_Map = null;
+            s_CostMonth = long.MinValue;
+            s_Previews.Clear();
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Reset();
+    }
+
+    /// <summary>
+    /// The dams' safety (issue #401, <see cref="DamSafetySession"/>): each
+    /// dam's spillway as sized, the wall's condition and inspections, the
+    /// flood standing in it, and the waves of dams that broke (their flood
+    /// bodies are in <c>core.play-water</c>). After the dams. A save without
+    /// it (older games) sizes every dam's spillway for its default design
+    /// flood, as new, at the next step.
+    /// </summary>
+    [SaveSection]
+    public sealed class DamSafetySaveSection : SaveSection
+    {
+        public override string Id => "utilities.dam-safety";
+        public override int Version => 1;
+
+        /// <summary>After the dams (158).</summary>
+        public override int Order => 159;
+
+        public override void Write(SaveWriter w) => DamSafetySession.Write(w.Out);
+
+        public override void Read(SaveReader r) => DamSafetySession.Read(r.In);
+
+        public override void ReadMissing(SaveReader r) => DamSafetySession.Reset();
+    }
+}

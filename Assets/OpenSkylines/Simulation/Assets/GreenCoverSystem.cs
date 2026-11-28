@@ -14,7 +14,8 @@ namespace OpenSkylines.Simulation.Assets
     /// tree or green prop is placed or removed (<see cref="PlacedAssets.Version"/>),
     /// the land-use plan changes, the asset packages change or another map
     /// opens, and whenever a public service building (a park, issue #294) is
-    /// put up or pulled down or the service types change. Derived, never saved: a loaded game rebuilds them from its
+    /// put up or pulled down or the service types change, and when the forest
+    /// stands grow or are laid out again (issue #311). Derived, never saved: a loaded game rebuilds them from its
     /// placed assets and plan. Consumers (heat island, land value, wellbeing)
     /// call <see cref="Update"/> first, or read them after <see cref="GreenCoverSystem"/>.
     /// </summary>
@@ -27,6 +28,8 @@ namespace OpenSkylines.Simulation.Assets
         static int s_ServiceTypesVersion = int.MinValue;
         static uint s_PlanRevision;
         static int s_CatalogGeneration = int.MinValue;
+        static Core.Forestry.ForestStands s_Forest;
+        static uint s_ForestRevision;
 
         /// <summary>Changes whenever the layers are rebuilt.</summary>
         public static uint Revision { get; private set; }
@@ -43,7 +46,9 @@ namespace OpenSkylines.Simulation.Assets
             uint servicesVersion = Services.ServiceBuildings.Version(em);
             ServiceRegistry services = ServiceRegistry.Current;
             int serviceTypesVersion = services?.Version ?? 0;
-            if (map == s_Map && trees == s_Trees && green == s_Green && version == s_AssetsVersion
+            Core.Forestry.ForestStands forest = Zoning.ForestrySession.Current;
+            uint forestRevision = forest?.Revision ?? 0u;
+            if (map == s_Map && forest == s_Forest && forestRevision == s_ForestRevision && trees == s_Trees && green == s_Green && version == s_AssetsVersion
                 && servicesVersion == s_ServicesVersion && serviceTypesVersion == s_ServiceTypesVersion
                 && plan.Revision == s_PlanRevision && AssetCatalog.Generation == s_CatalogGeneration)
             {
@@ -58,6 +63,8 @@ namespace OpenSkylines.Simulation.Assets
             s_ServiceTypesVersion = serviceTypesVersion;
             s_PlanRevision = plan.Revision;
             s_CatalogGeneration = AssetCatalog.Generation;
+            s_Forest = forest;
+            s_ForestRevision = forestRevision;
 
             // By id, so every machine adds them in the same order.
             List<PlacedAsset> placed = PlacedAssets.All(em);
@@ -79,7 +86,8 @@ namespace OpenSkylines.Simulation.Assets
                 if (s.HasValue) sources.Add(s.Value);
             }
 
-            GreenCover.Rebuild(trees, green, (x, z) => plan.At(new float2(x, z)), sources);
+            // The forest stands' canopy on natural and protected land, as the trees grow and are felled (issue #311).
+            GreenCover.Rebuild(trees, green, (x, z) => plan.At(new float2(x, z)), sources, forest != null && forest.Seeded ? forest.CanopyAt : null);
             Revision++;
             return true;
         }
@@ -96,6 +104,8 @@ namespace OpenSkylines.Simulation.Assets
             s_ServiceTypesVersion = int.MinValue;
             s_PlanRevision = 0;
             s_CatalogGeneration = int.MinValue;
+            s_Forest = null;
+            s_ForestRevision = 0;
         }
     }
 

@@ -13,15 +13,15 @@ namespace OpenSkylines.UI
     /// <summary>The <c>territory</c> console command: the governed municipality and its neighbours, and redrawing the boundary in the scenario editor (see docs/COMMANDS.md).</summary>
     static class TerritoryConsole
     {
-        const string UsageText = "Usage: territory [<x> <z>] | paint <number> <x> <z> [radius]";
+        const string UsageText = "Usage: territory [<x> <z>] | paint <number> <x> <z> [radius] | govern <number> | release <number> [residents jobs]";
 
         internal static void Register()
         {
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "territory",
-                Usage = "[<x> <z>] | paint <number> <x> <z> [radius]",
-                Help = "Shows the governed municipality, its neighbours and which one is where the camera looks (or at a map point); or redraws the boundary in the scenario editor (1 the governed municipality, 2 to 254 a neighbour, 0 none).",
+                Usage = "[<x> <z>] | paint <number> <x> <z> [radius] | govern <number> | release <number> [residents jobs]",
+                Help = "Shows the governed municipality, its neighbours and which one is where the camera looks (or at a map point); or redraws the boundary in the scenario editor (1 the governed municipality, 2 to 254 a neighbour, 0 none); or takes a neighbour over, simulating it in full, or sums it again.",
                 Run = Run,
             });
         }
@@ -39,6 +39,11 @@ namespace OpenSkylines.UI
             if (args.Length > 0 && args[0].ToLowerInvariant() == "paint")
             {
                 return Paint(args);
+            }
+
+            if (args.Length > 0 && (args[0].ToLowerInvariant() == "govern" || args[0].ToLowerInvariant() == "release"))
+            {
+                return Govern(map, args);
             }
 
             float2 at;
@@ -73,11 +78,13 @@ namespace OpenSkylines.UI
                     break;
             }
 
+            NeighbourSet neighbours = NeighbourSession.Of(map);
             foreach (Municipality m in territory.All)
             {
                 if (m.Number == TerritorySet.Governed) continue;
                 sb.Append('\n').Append("  ").Append(m.Number.ToString(Inv)).Append(": ")
                     .Append(string.IsNullOrEmpty(m.Name) ? Translations.T("Neighbouring municipality") : m.Name);
+                if (neighbours != null && neighbours.IsGoverned(m.Number)) sb.Append(' ').Append(Translations.T("(governed, simulated in full)"));
             }
 
             byte here = TerritoryLayer.At(map, at);
@@ -114,6 +121,34 @@ namespace OpenSkylines.UI
 
             CommandQueue.Enqueue(new PaintTerritoryCommand(new float2(x, z), radius, value));
             return Translations.T("Redrawing the boundary within {0} m of {1}, {2}.", radius.ToString("0", Inv), x.ToString("0", Inv), z.ToString("0", Inv));
+        }
+
+        /// <summary>Takes a neighbour over (simulated in full) or sums it again (issue #305).</summary>
+        static string Govern(TerrainMap map, string[] args)
+        {
+            if (args.Length < 2 || !byte.TryParse(args[1], NumberStyles.Integer, Inv, out byte number) || !TerritorySet.IsNeighbour(number))
+            {
+                return UsageText;
+            }
+
+            bool govern = args[0].ToLowerInvariant() == "govern";
+            int residents = -1, jobs = -1;
+            if (!govern && args.Length >= 4 &&
+                (!int.TryParse(args[2], NumberStyles.Integer, Inv, out residents) || !int.TryParse(args[3], NumberStyles.Integer, Inv, out jobs) || residents < 0 || jobs < 0))
+            {
+                return UsageText;
+            }
+
+            if (map.Territory.Find(number) == null)
+            {
+                return Translations.T("There is no neighbour {0}.", number.ToString(Inv));
+            }
+
+            CommandQueue.Enqueue(new GovernNeighbourCommand(number, govern, residents, jobs));
+            string name = TerritoryLayer.NameOf(map, number) ?? Translations.T("Neighbouring municipality");
+            return govern
+                ? Translations.T("{0} will be governed and simulated in full.", name)
+                : Translations.T("{0} will be summed again.", name);
         }
 
         /// <summary>Where the camera looks, on the terrain.</summary>

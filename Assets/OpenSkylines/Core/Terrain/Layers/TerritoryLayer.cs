@@ -19,8 +19,12 @@ namespace OpenSkylines.Core.Terrain.Layers
         /// <summary>The territory layer value at a world position.</summary>
         public static byte At(TerrainMap map, float2 xz) => map.TerritoryCells.At(xz);
 
-        /// <summary>Whether a world position is in the governed municipality.</summary>
-        public static bool IsGoverned(TerrainMap map, float2 xz) => map.TerritoryCells.At(xz) == TerritorySet.Governed;
+        /// <summary>
+        /// Whether a world position is governed land: in the governed
+        /// municipality, or in a neighbour a player or AI mayor governs
+        /// (<see cref="NeighbourSet.Govern"/>, issue #305).
+        /// </summary>
+        public static bool IsGoverned(TerrainMap map, float2 xz) => NeighbourSession.IsGoverned(map, map.TerritoryCells.At(xz));
 
         /// <summary>
         /// Whether players may plan at a position: zone it, put it in a

@@ -309,6 +309,7 @@ namespace OpenSkylines.Core.Terrain.Import
             if (water != null)
             {
                 MapStorage.WriteWaterLines(outputFolder, water.Lines);
+                WriteDams(osmWaterFile, outputFolder, definition, elevation);
             }
 
             LandUseFeatures hints = null;
@@ -363,6 +364,29 @@ namespace OpenSkylines.Core.Terrain.Import
             }
 
             return outputFolder;
+        }
+
+        /// <summary>
+        /// The real dams in the water's Overpass answer joined to the water
+        /// they hold back, at its level as the water was carved (issue #400),
+        /// kept with the map (<see cref="OsmDams.FileName"/>); the game makes
+        /// working dams of them. Dams with no water behind them are logged and
+        /// left as they are.
+        /// </summary>
+        static void WriteDams(string osmWaterFile, string outputFolder, MapDefinition definition, IElevation elevation)
+        {
+            OsmDams dams;
+            using (FileStream stream = File.OpenRead(osmWaterFile))
+            {
+                dams = OsmDams.Read(stream, definition.CentreLatitude, definition.CentreLongitude);
+            }
+
+            dams.ComputeLevels((x, z) => elevation.HeightAt(definition, new float2(x, z)), definition.CellSize, definition.SeaLevel);
+            var log = new List<string>();
+            List<MapDamSite> sites = dams.Join(log);
+            foreach (string line in log) UnityEngine.Debug.Log("OpenSkylines: " + line);
+            UnityEngine.Debug.Log($"OpenSkylines: {sites.Count} of {dams.Dams.Count} dams, weirs and dykes hold back water");
+            OsmDams.Write(outputFolder, sites);
         }
 
         /// <summary>The municipalities in an Overpass answer (<see cref="Territory.AdminBoundaries.OverpassQuery"/>) for a map, or null when it has none.</summary>

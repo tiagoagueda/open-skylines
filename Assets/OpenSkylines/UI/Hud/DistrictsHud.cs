@@ -197,7 +197,7 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            // The district picked: rename, colour, paint, erase, delete.
+            // The district picked: rename, colour, delivery window, paint, erase, delete.
             byte selected = picked.Id;
             var rename = Ui.Box("os-row", "os-district-row");
             s_Rename = new TextField { value = picked.Name, maxLength = DistrictSet.MaxNameLength };
@@ -229,6 +229,18 @@ namespace OpenSkylines.UI
 
             colours.SetEnabled(may);
             s_Body.Add(colours);
+
+            // Its delivery window (issue #182): lorries load and unload in it only at the ruleset's hours, or at any time.
+            var window = Ui.Box("os-row", "os-district-row");
+            bool limited = picked.LorryWindow.Limited;
+            window.Add(Ui.Raw(limited
+                ? Translations.T("Lorries load and unload here {0} only", picked.LorryWindow.ToString())
+                : Translations.T("Lorries load and unload here at any time"), "os-note", "os-grow"));
+            window.Add(limited
+                ? Ui.IconButton(IconKind.Clock, "Let lorries load and unload at any time", () => CommandQueue.Enqueue(new SetDistrictDeliveryWindowCommand(selected, false)))
+                : Ui.IconButton(IconKind.Clock, "Keep lorries to a delivery window (vans may come at any time)", () => CommandQueue.Enqueue(new SetDistrictDeliveryWindowCommand(selected, true))));
+            window.SetEnabled(may);
+            s_Body.Add(window);
 
             var tools = Ui.Box("os-row", "os-district-row");
             Button paint = Ui.IconButton(IconKind.Paint, "Paint the district on the map", () => s_Tool.Toggle(DistrictTool.Mode.Paint), "os-district-mode");

@@ -110,6 +110,32 @@ jobs:
             Get-Content (Join-Path $dir 'Logs\ci-build-windows.log') -Tail 80 -ErrorAction SilentlyContinue
             exit $code
           }
+          # The player must carry the shortcut-launch fix (issue #1): Unity's own
+          # executable hangs when started from a .lnk, which the smoke test below
+          # (batchmode, no shortcut) cannot see. WindowsPlayerExecutable only
+          # warns when it cannot compile the fix (no Visual Studio C++ x64 tools).
+          $buildLog = Join-Path $dir 'Logs\ci-build-windows.log'
+          if (-not (Select-String -Path $buildLog -Pattern 'replaced with the shortcut-launch fix' -SimpleMatch -Quiet)) {
+            'The player executable was not replaced with the shortcut-launch fix (issue #1); it would hang when started from a shortcut.'
+            Select-String -Path $buildLog -Pattern 'shortcut' -SimpleMatch | Select-Object -First 5 | ForEach-Object { $_.Line }
+            exit 1
+          }
+          # Smoke test: the player must start and stay up for 40 s. A type the
+          # player's Mono cannot load crashes it before any scene, which the
+          # edit-mode tests (run in the editor) do not see.
+          $exe = Join-Path $dir 'Build\StandaloneWindows64\OpenSkylines.exe'
+          $smoke = Join-Path $dir 'Logs\ci-player-smoke.log'
+          Remove-Item $smoke -ErrorAction SilentlyContinue
+          $p = Start-Process $exe -ArgumentList '-batchmode', '-nographics', '-logFile', $smoke -PassThru
+          Start-Sleep -Seconds 40
+          $alive = -not $p.HasExited
+          if ($alive) { Stop-Process -Id $p.Id -Force }
+          if (-not $alive -or (Select-String -Path $smoke -Pattern 'Crash!!!' -Quiet)) {
+            'The built player crashed at start-up. Last lines of its log:'
+            Get-Content $smoke -Tail 60 -ErrorAction SilentlyContinue
+            exit 1
+          }
+          'The built player starts.'
           $builds = Join-Path $env:USERPROFILE 'forgejo-ci\builds'
           New-Item -ItemType Directory -Force -Path $builds | Out-Null
           $short = '${{ github.sha }}'.Substring(0, 8)

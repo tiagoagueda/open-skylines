@@ -118,6 +118,17 @@ namespace OpenSkylines.Core.Roads.Lanes
                     builder.SetNoBikes(trafficLane[i]);
                 }
 
+                // Lorries keep out of lanes the road's rules close to them (a motorway's overtaking lane, LorryRules, issue #166).
+                // Bicycles keep to NoBikes above, so their routes still use the route hierarchy.
+                if (kind == LaneKind.Driving || kind == LaneKind.Bus)
+                {
+                    VehicleClasses closed = ClassesOf(lane.Type.Allowed() & ~lane.Allowed) & ~VehicleClasses.Bike;
+                    if (closed != VehicleClasses.None)
+                    {
+                        builder.SetLaneClosedTo(trafficLane[i], closed);
+                    }
+                }
+
                 // Lorries and buses keep to the road class's lower limit for them, slowed by the surface like the rest.
                 if ((kind == LaneKind.Driving || kind == LaneKind.Bus) && lane.HeavySpeedLimit > 0f)
                 {

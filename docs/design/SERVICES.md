@@ -60,6 +60,12 @@ return {
   `leisure` and `worship` (`ServiceEffects`); any other name (`safety`,
   `fire`, `waste`, `post`...) is kept and can be read by the service that
   needs it (`ServiceCoverageMap.Score`, `ServiceCityLife.Score`).
+- **Attraction** (issue #308, optional): `attraction = { kind = "museum",
+  points = 60, capacity = 1500, hours = { open = 10, close = 18, days =
+  "tue-sun" }, ticket = 8, stay = 120 }` makes its open, staffed buildings
+  a sight hotel guests spend their days at, and their points bring more
+  leisure guests to the hotels (see docs/ECONOMY.md "Tourists and
+  attractions").
 - C# mods may also call `ServiceRegistry.Current.Register(...)` after the
   packages are loaded and before the city opens.
 
@@ -162,12 +168,33 @@ shape rather than overlapping rings, and an upgrade or relocate action.
   the state's and private ones, all with a `municipal_option`). So a
   state-run category costs the city nothing, in god mode too, and the
   same share applies to a new building's build cost.
-- **Staff**: each month a building's `StaffingBp` is the services
-  department's service level (`MunicipalBudget.ServiceLevelBp("services")`);
-  `Staffed` is its type's staff times that. Staffing scales both its
-  capacity and its effects. The department overspends rather than cuts
-  today, so buildings are fully staffed; a ruleset or a later issue that
-  gives it `CutService` makes budget cuts bite at once.
+- **Staff** (issue #299): a building's staff are real jobs, filled from
+  the economy's labour market. Its **posts** are its type's staff times its
+  service level (the services department's `MunicipalBudget.ServiceLevelBp("services")`
+  times its category's), split by skill level by the type's
+  `staff_skills` (basic, skilled, professional, expert; default 0.2, 0.4,
+  0.3, 0.1; `ServiceStaffing.Posts`). `ServiceMonthSystem.PostStaff` hands
+  them to `EconomyWorld.SetPublicPosts` whenever the buildings, the registry
+  or the level change (a closed or pulled-down building has none, and its
+  staff are let go); each morning the economy fills them before the firms'
+  vacancies, from residents of that skill (or one above) within the commute
+  (issue #179), else in-commuters (docs/ECONOMY.md, "Labour"). Each month a
+  building's `Staffed` is the people working there and its `StaffingBp`
+  that over its type's staff, at most its level
+  (`ServiceStaffing.StaffingBp`): a building that could not hire runs
+  short, and staffing scales both its capacity and its effects. Without a
+  running economy (tests, tools) it is staffed at its level as before. The
+  department overspends rather than cuts today; a ruleset or a later issue
+  that gives it `CutService` makes budget cuts bite at once.
+- **Wages on the budget**: with the labour market, a category's monthly
+  cost `services.<category>` is its buildings' running costs apart from
+  wages (the upkeep less its `staff_share`, default 0.7;
+  `ServiceStaffing.RunningCostCents`) at the service level, plus the wages
+  of the staff actually employed (`PublicStaff.MonthlyWagesCents`), booked
+  again whenever staff are hired, leave or get a rise. Understaffed
+  buildings cost less; the city's share (`ServiceOwnership.CityCost`)
+  applies to the whole. The workers are paid their wage, net of income
+  tax, by the economy at the month's end.
 - **Service level per category** (issue #282): `SetServiceLevelCommand`
   sets the share of a category's staff the city pays for, 0 to 100 %
   (`ServiceLevels`, full by default, saved in `services.levels`). The
@@ -176,9 +203,10 @@ shape rather than overlapping rings, and an upgrade or relocate action.
   every month after. 0 % keeps the buildings standing but serving nobody.
   No panel sets it yet (the budget panel's services rows are the natural
   place).
-- **Not yet**: staff are not hired from the job market. The jobs exist only
-  as a number; hiring them through `IJobMarket` (so a service needs workers
-  of the right skill, and gives jobs) is left for a later issue.
+- **Not yet**: the base game's services declare no `staff_skills` of
+  their own yet (all use the default mix); a new building is counted fully
+  staffed until the first month's staffing; the inspector shows the
+  staff at work but not their wages or the posts left open.
 
 ## Coverage
 
@@ -373,8 +401,7 @@ demand). The pure rules are `Core/Services/Schooling.cs`:
 
 Not yet: overcrowding beyond the places (a full school turns the further
 homes away whole, as every service does, rather than taking them at a
-lower quality); day care has no outcome of its own; school
-staff are not hired from the job market; the promise "Build a school"
+lower quality); day care has no outcome of its own; the promise "Build a school"
 (`PoliticsWorld.ReportBuilt("school")`) is not reported by the placement
 command.
 
@@ -1165,7 +1192,7 @@ apart from hospitals (no model); health centres have no waiting lists
 (their capacity refuses whole homes, as every service); the homeless have
 no emergencies; the floors are constants; outcomes do not yet raise
 health above the person's level (treatment restores, it does not cure
-chronic illness); staff are not hired from the job market.
+chronic illness).
 
 ## Disease (#290)
 
@@ -1293,6 +1320,7 @@ heat-related illness beyond #289's emergencies.
 | #282 permissions | Done: `services.build`, `services.level`, `state.services` by owner (`ServiceOwnership`); levels per category (`ServiceLevels`). A per-category permission (`services.build.health`) would go in `ServiceOwnership.BuildPermission` |
 | #295 sports venues and events | Done: "Sports venues and events" above. A venue type lists `events`; `SportsEventSystem` adds their crowds to the day's trips. Left: visitors from outside as traffic, fixtures and prices set by the player, a pool model |
 | Other services (parks, education, police, courts and prisons, post, garbage, fire, deathcare, health: done, above) | Ship a `services/*.lua` in their package with categories and types; read their own effect names with `Score`; add systems for what is beyond coverage (vehicles, collections, crime, fires). Education (done, #292, above) reads the place by level and its quality (`ISchoolPlaces`); higher education (done, #293, above) the same for students |
+| #298 private alternatives | Done: private schools, clinics and security firms are firms of the economy households subscribe to by income; their effects sit alongside the public services' (docs/ECONOMY.md, "Private services") |
 | Staff from the job market | Turn `Staffed` into real jobs through `IJobMarket`; `StaffingBp` becomes filled jobs over staff |
 | Rulesets | Change baselines and weights (`ServiceCityLife.QualityWeightPercent`) per ruleset; the services department's overrun rule |
 

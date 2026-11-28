@@ -56,6 +56,8 @@ namespace OpenSkylines.Commands
             { typeof(BulldozeRoadCommand), Permissions.RoadsDemolish },
             { typeof(TerraformCommand), Permissions.TerrainShape },
             { typeof(CleanUpContaminationCommand), Permissions.TerrainShape },
+            { typeof(CommissionSurveyCommand), Permissions.TerrainShape },
+            { typeof(RestorePitCommand), Permissions.TerrainShape }, // issue #135
 
             // Planning and buildings.
             { typeof(PaintZoneCommand), Permissions.PlanningZone },
@@ -66,6 +68,7 @@ namespace OpenSkylines.Commands
             { typeof(SetDistrictColourCommand), Permissions.PlanningDistricts },
             { typeof(DeleteDistrictCommand), Permissions.PlanningDistricts },
             { typeof(PaintDistrictCommand), Permissions.PlanningDistricts },
+            { typeof(SetDistrictDeliveryWindowCommand), Permissions.PlanningDistricts }, // issue #182
             { typeof(PlaceBuildingCommand), Permissions.BuildingsPlace },
             { typeof(DemolishBuildingCommand), Permissions.BuildingsDemolish },
             { typeof(PlaceUndergroundMallCommand), Permissions.BuildingsPlace },
@@ -92,6 +95,9 @@ namespace OpenSkylines.Commands
             { typeof(SetUtilityOperatorCommand), Permissions.UtilitiesOperator },
             { typeof(BuildUtilityGalleryCommand), Permissions.UtilitiesBuild },
             { typeof(RemoveUtilityGalleryCommand), Permissions.UtilitiesRemove },
+            // Buying and selling power and water with neighbours (issue #245): the network's operator.
+            { typeof(SignTradeContractCommand), Permissions.UtilitiesOperator },
+            { typeof(EndTradeContractCommand), Permissions.UtilitiesOperator },
 
             // Transport.
             { typeof(PlaceTransportFacilityCommand), Permissions.TransportFacilities },
@@ -115,7 +121,12 @@ namespace OpenSkylines.Commands
             { typeof(RepayLoanCommand), Permissions.FinanceLoans },
             { typeof(ApplyForGrantCommand), Permissions.FinanceGrants },
             { typeof(SetIncentiveCommand), Permissions.FinanceIncentives },
+            { typeof(SetLandIncentiveCommand), Permissions.FinanceIncentives },
+            { typeof(SetTrainingProgrammeCommand), Permissions.FinanceIncentives },
+            { typeof(SetRenovationGrantCommand), Permissions.FinanceIncentives },
+            { typeof(SetRooftopSolarSubsidyCommand), Permissions.FinanceIncentives }, // issue #36
             { typeof(SetBudgetSharesCommand), Permissions.FinanceBudget },
+            { typeof(DeclareBankruptcyCommand), Permissions.FinanceBudget }, // accepting bankruptcy (issue #306); politics' copy comes from the rules
 
             // Politics.
             { typeof(SetPartyVoteCommand), Permissions.PoliticsVote },
@@ -184,6 +195,8 @@ namespace OpenSkylines.Commands
             // Asset date overrides come from policies once enacted (their proposal is what is governed) or the scenario.
             "SetAssetDateOverridesCommand", "RemoveAssetDateOverridesCommand",
             "AppointCommand", "DismissCommand", "DelegateCommand", "ResignCommand",
+            // Until annexation, mergers (M7) and multiplayer, only the scenario editor and the console take a neighbour over (issue #305).
+            "GovernNeighbourCommand",
         };
 
         /// <summary>Every command type the table governs, with its permission, for docs and tests.</summary>

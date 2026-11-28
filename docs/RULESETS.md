@@ -137,7 +137,10 @@ The kinds of decision the game asks about are `budget`, `tax_rate`,
 `fees`, `loan`, `land_use_plan_change`, `expropriation`,
 `contested_project`, `works`, `service_level`, `transit_line`,
 `sell_land`, `concession`, `annexation`, `merger`,
-`heritage_demolition`, and `office_appointment` and `office_dismissal`
+`heritage_demolition`, `bankruptcy` (declaring the insolvent municipality
+bankrupt, issue #306: left out, the mayor's body votes on a motion from
+outside the mayor's side, and the mayor's own needs nothing more), and
+`office_appointment` and `office_dismissal`
 for offices of the hierarchy marked `appointment_vote` or
 `dismissal_vote` (see [GOVERNANCE.md](GOVERNANCE.md)). A kind the ruleset leaves out is the mayor's alone.
 Mods may add new kinds.
@@ -159,7 +162,12 @@ taxes = {
   budget (1 for local taxes, 0 for state taxes unless given).
 - `base`: what the rate applies to, for the economy: `assessed_value`,
   `taxable_income`, `taxable_profit`, `sale_price`,
-  `income_tax_collected`, ...
+  `income_tax_collected`, `room_price` (the tourist tax on hotel rooms,
+  paid by the guests each night), ... A `sale_price` tax whose id has
+  `transfer` or `mutation` in it, or Portugal's `imt`, is the property
+  transfer tax: the buyer of a home pays it on the price (issue #275), and
+  the hook's `details` say `use = "own_home"` and `own_home = true` for a
+  home bought to live in.
 - `period`: `year` (default), `month` or `transaction`.
 
 Without a hook, the tax owed is `base * rate`. A `tax_due` hook can add
@@ -277,6 +285,40 @@ stops), `parking` (`off_street`: public car parks; `street`: kerbside
 parking). The player builds car parks when `parking.off_street` is the
 municipality's, bus depots and stops when `transit.bus` is, and tram depots
 when `rail.tram` is.
+
+#### Rivers below dams
+
+```lua
+rivers = {
+  minimum_flow = 0.1,        -- share of the river's mean flow a dam must let through (never more than comes in)
+  minimum_flow_fine = 0.05,  -- euros for each cubic metre the river below went without, charged monthly
+},
+```
+
+The minimum (ecological) flow below dams (issue #395, see "The reservoir
+as a water account" in [design/DAMS.md](design/DAMS.md)). Fines fall on the
+municipality's dams, not those the state keeps. Both keys are optional; the
+values above are the game's defaults.
+
+#### Utility concessions
+
+```lua
+concessions = {
+  term_years = 25,         -- how long a contract runs
+  rent = 0.05,             -- share of what the concessionaire bills its customers, paid to the city each month
+  service_target = 0.95,   -- least share of its connected customers it must keep served
+  penalty = 0.10,          -- a month below the target: this share of that month's billing
+  compensation = 0.10,     -- taking the layer back early: this share of a month's billing for each month left
+  default_months = 6,      -- months in a row below the target that put it in default (0: never)
+  renew = true,            -- renewed for another term at the end (never when in default); false: the layer returns to the city
+},
+```
+
+The terms of a contract handing a municipal utility layer to a
+concessionaire (`utility operator <layer> concession`, issue #243). A
+contract keeps the terms it was signed under for its whole term. All keys
+are optional; the values above are the game's defaults. See "Concession
+contracts" in [design/NETWORKS.md](design/NETWORKS.md).
 
 ### Car parks, depots and stops
 
@@ -445,15 +487,36 @@ telecom = {
   telephone = 1882, dial_up = 1995, adsl = 2001, adsl2 = 2005, vdsl = 2008, fibre = 2009, iptv = 2008,
   analog_tv = 1957, analog_tv_until = 2012, dvb_t = 2009,
   gsm = 1992, umts = 2004, lte = 2012, nr = 2021,
-  -- umts_until = 2024,   -- switch 3G off
+  umts_until = 2024,      -- switch 3G off (default 2025); 0 keeps it on
 }
 ```
 
 Defaults: `telephone` 1880, `dial_up` 1991, `adsl` 1999, `adsl2` 2004,
 `vdsl` 2008, `fibre` 2007, `analog_tv` 1936 until 2012, `dvb_t` 2009,
-`iptv` 2006, `gsm` 1991, `umts` 2001, `lte` 2009, `nr` 2019, `cable_tv`
+`iptv` 2006, `gsm` 1991 until 2030, `umts` 2001 until 2025, `lte` 2009, `nr` 2019, `cable_tv`
 1980, `docsis` 1998, `satellite_tv` 1989, `satellite_broadband` 2011 and
 `leo_broadband` 2021.
+
+### Rooftop solar
+
+The `rooftop_solar` table (issue #36) says from which year households put
+panels on their roofs, and the state's subsidy for medium- and low-income
+households: a share of the install cost, optionally only between two years
+(inclusive). The city's own subsidy is a policy the player sets in the game
+(see "Rooftop solar for households" in docs/design/NETWORKS.md). Every key
+is optional; an unknown key is an error.
+
+```lua
+rooftop_solar = {
+  from = 2000,                 -- first year (default 2000)
+  state_subsidy = 0.5,         -- the state pays half the cost (default 0: none)
+  state_subsidy_from = 2020,   -- from this year (default 0: always)
+  state_subsidy_until = 2023,  -- until this year (default 0: no end)
+}
+```
+
+The Portuguese ruleset gives Programa de Apoio a Edifícios Mais Sustentáveis
+(2020 to 2023) as half the cost.
 
 ### Railways
 
@@ -540,11 +603,12 @@ traffic = {
   emergency_signal_preemption = true,  -- emergency vehicles turn signals green for their approach (default true)
   min_driving_age = 18,
   blood_alcohol_limit = 0.5, novice_blood_alcohol_limit = 0.2,
+  lorry_delivery_window = { from = 7, to = 11 },   -- hours a district's delivery window takes when turned on (issue #182)
   min_curve_radius = { [40] = 55, [60] = 130, [120] = 700 },   -- design speed (km/h) = metres
   road_classes = {
     { id = "autoestrada", name = "Autoestrada", owner = "state", urban = false, game_class = "motorway",
       speed_limit = 120, heavy_speed_limit = 90, design_speed = 120,
-      max_grade = 0.04, min_clearance = 5.0 },
+      max_grade = 0.04, min_clearance = 5.0, lorry_offside_ban_from = 3 },
   },
 }
 ```
@@ -560,7 +624,10 @@ ruleset without a `traffic` table (France, for now) never allows it.
 `emergency_signal_preemption` (default true) lets emergency vehicles turn
 signals green for their approach; turned off, they still go through red
 with care and others still give way to them (design/TRAFFIC.md
-"Junctions"). A road class without `min_curve_radius` takes
+"Junctions"). `lorry_delivery_window` (hours, decimals for minutes; `to`
+before `from` runs past midnight) is the window a district gets when the
+players keep lorries to delivery hours there without giving their own
+(docs/TRANSIT.md, "Freight"); left out, 07:00 to 11:00. A road class without `min_curve_radius` takes
 it from the table at its design speed (or the next faster speed listed);
 with neither, the standard R = V² / (127 (e + f)) with e = 0.07 and side
 friction f falling from 0.16 at 40 km/h to 0.09 at 120 km/h. For a class
@@ -587,6 +654,12 @@ coaches keep to `heavy_speed_limit` where it is lower than the road's
 limit (it defaults to `speed_limit`); a road signed lower holds for
 everyone. Footways never take a class's limit. `design_speed` (defaulting
 to `speed_limit`) does not change the signs: it sets the least curve radius.
+`lorry_offside_ban_from` (2 to 8; left out or 0 for none) keeps lorries
+(goods vehicles over 3.5 t) out of the overtaking lane of a road of that kind
+with at least that many driving lanes one way: the leftmost where traffic
+keeps right (Portugal's `autoestrada` and France's `autoroute`: 3). Routes and
+lane changes for lorries then leave that lane alone (issue #166, see
+design/TRAFFIC.md, "Lorries").
 
 ### Bridges
 

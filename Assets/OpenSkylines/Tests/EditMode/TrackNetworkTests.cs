@@ -211,6 +211,46 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void AFreightTrainTakesGoodsFromTheYardOutOfTheMap()
+        {
+            // Issue #207: a freight service from a yard at x = -150 to the railway's end at x = +300.
+            TrafficNetwork network = StraightRailway();
+            var sim = new TrafficSim(network);
+            int number = RailFreight.LineNumberBase;
+            long edge = CoachLinks.EdgeKey(number);
+            var line = new BusLineInput
+            {
+                Number = number, Shape = LineShape.TwoWay, Timetable = RailFreight.Timetable(), VehicleType = RailFreight.TypeId, Operator = "freight",
+                Depot = (2, new float2(-150, 6)), Buses = 1, Powered = true, Outside = (edge, new float2(295, 6)), OutsideKm = RailFreight.OutsideKm,
+            };
+            line.Stops.Add((2, new float2(-150, 6)));
+            Assert.That(BusService.Reachable(sim, line, out long from, out long to), Is.True, $"cut from {from} to {to}");
+
+            var book = new RailFreightBook();
+            var trains = new BusService { FreightBook = book };
+            trains.Rebuild(sim, new[] { line }, 0);
+            Assert.That(trains.Lines[0].Freight, Is.True);
+            Assert.That(book.Routes.Count, Is.EqualTo(1), "the service is published to the goods");
+            Assert.That(trains.Graph.Lines, Is.Empty, "nobody plans a journey on a freight train");
+            book.Consign(new Consignment { Shipment = 9, MassKg = 50_000, ToFirm = -1, Line = number, BoardKey = 2, AlightKey = edge });
+
+            var off = new System.Collections.Generic.List<FreightUnloaded>();
+            ulong tick = 0;
+            for (int i = 0; i < 40 * 60 * SimConstants.TicksPerSecond && off.Count == 0; i++)
+            {
+                sim.Step(++tick);
+                trains.Update(tick, GameCalendar.ToMilliseconds(2027, 4, 14, 3));
+                book.TakeUnloaded(off, null);
+            }
+
+            Assert.That(trains.Stats.NoRoute, Is.Zero);
+            Assert.That(off.Count, Is.EqualTo(1), "loaded at the yard, unloaded at the map edge, at night too");
+            Assert.That(off[0].Goods.Shipment, Is.EqualTo(9));
+            Assert.That(off[0].Released, Is.False);
+            Assert.That(book.Stats.KgCarried, Is.EqualTo(50_000));
+        }
+
+        [Test]
         public void TrainsKeepToABlockEachAndNeverShareAPlatform()
         {
             TrafficNetwork network = StraightRailway();

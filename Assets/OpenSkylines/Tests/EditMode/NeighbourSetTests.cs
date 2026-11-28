@@ -195,6 +195,115 @@ namespace OpenSkylines.Tests
             }
         }
 
+        [Test]
+        public void AGovernedNeighbourLeavesTheSummedModelAndComesBack()
+        {
+            NeighbourSet set = NeighbourSet.Seed(RealTerritory(), 6);
+            set.AdvanceMonth(6, 0);
+            NeighbourMunicipality lisboa = set.Find(2);
+            int population = lisboa.Population, jobs = lisboa.Jobs;
+            long summedBefore = set.TotalPopulation;
+
+            Assert.That(set.IsGoverned(TerritorySet.Governed), Is.True);
+            Assert.That(set.IsGoverned(2), Is.False);
+            Assert.That(set.Govern(2), Is.True);
+            Assert.That(set.Govern(2), Is.False, "already governed");
+            Assert.That(set.Govern(99), Is.False, "no such neighbour");
+            Assert.That(set.GovernanceRevision, Is.EqualTo(1));
+            Assert.That(set.IsGoverned(2) && set.AnyGoverned, Is.True);
+            Assert.That(set.IsGoverned(3), Is.False);
+            Assert.That(set.IsGoverned(TerritorySet.Outside), Is.False);
+
+            // Out of the summed model: the totals, what migrants compare with, and the months.
+            Assert.That(set.Count, Is.EqualTo(3));
+            Assert.That(set.Summed.Select(n => n.Number).ToArray(), Is.EqualTo(new byte[] { 3, 4 }));
+            Assert.That(set.TotalPopulation, Is.EqualTo(summedBefore - population));
+            INeighbourOutlooks outlooks = set;
+            Assert.That(outlooks.Count, Is.EqualTo(2));
+            Assert.That(outlooks.Get(0).Population, Is.EqualTo(set.Find(3).Population));
+            for (int m = 1; m < 25; m++) set.AdvanceMonth(6, m);
+            Assert.That(lisboa.Population, Is.EqualTo(population), "a governed neighbour's record stands still");
+            Assert.That(lisboa.Jobs, Is.EqualTo(jobs));
+
+            // Saved and read back governed; carrying on alike.
+            NeighbourSet read;
+            using (var r = new BinaryReader(new MemoryStream(Bytes(set)))) read = NeighbourSet.Read(r);
+            Assert.That(read.Find(2).Governed, Is.True);
+            Assert.That(read.Summed.Count, Is.EqualTo(2));
+            Assert.That(Bytes(read), Is.EqualTo(Bytes(set)));
+
+            // Summed again, from what the full simulation counted there.
+            Assert.That(set.Release(3), Is.False, "not governed");
+            Assert.That(set.Release(2, 1_000, 400), Is.True);
+            Assert.That(set.GovernanceRevision, Is.EqualTo(2));
+            Assert.That(set.IsGoverned(2), Is.False);
+            Assert.That(lisboa.Population, Is.EqualTo(1_000));
+            Assert.That(lisboa.Jobs, Is.EqualTo(400));
+            Assert.That(set.Summed.Count, Is.EqualTo(3));
+            set.AdvanceMonth(6, 25);
+            Assert.That(set.Summed, Has.Member(lisboa), "it advances again");
+
+            // Without figures it resumes from those it had when taken over.
+            read.Release(2);
+            Assert.That(read.Find(2).Population, Is.EqualTo(population));
+        }
+
+        [Test]
+        public void SessionTellsGovernedLandApart()
+        {
+            var map = new object();
+            try
+            {
+                Assert.That(NeighbourSession.IsGoverned(map, TerritorySet.Governed), Is.True);
+                Assert.That(NeighbourSession.IsGoverned(map, 2), Is.False, "no neighbours yet: only the governed municipality");
+                NeighbourSession.For(map, RealTerritory(), 1).Govern(3);
+                Assert.That(NeighbourSession.IsGoverned(map, 3), Is.True);
+                Assert.That(NeighbourSession.IsGoverned(map, 2), Is.False);
+                Assert.That(NeighbourSession.IsGoverned(new object(), 3), Is.False, "another map's neighbours");
+            }
+            finally
+            {
+                NeighbourSession.Clear();
+            }
+        }
+
+        [Test]
+        public void ReadsLayoutOneAsSummed()
+        {
+            NeighbourSet set = NeighbourSet.Seed(RealTerritory(), 8);
+            set.AdvanceMonth(8, 0);
+            using var ms = new MemoryStream();
+            using (var w = new BinaryWriter(ms))
+            {
+                // Layout 1: as now, without the governed flag.
+                w.Write(set.Months);
+                w.Write(set.Count);
+                foreach (NeighbourMunicipality n in set.All)
+                {
+                    w.Write(n.Number);
+                    w.Write(n.Name);
+                    w.Write(n.OsmId);
+                    w.Write((byte)n.Seed);
+                    w.Write(n.Population);
+                    w.Write(n.Jobs);
+                    w.Write(n.JobsPerThousand);
+                    w.Write(n.UnemploymentPermille);
+                    w.Write(n.QualityOfLife);
+                    w.Write(n.Attractiveness);
+                    w.Write(n.GrowthPermillePerYear);
+                    w.Write(n.MigrationThisMonth);
+                    w.Write(n.Remainder);
+                    w.Write(n.History.Count);
+                    foreach (int p in n.History) w.Write(p);
+                }
+            }
+
+            NeighbourSet read;
+            using (var r = new BinaryReader(new MemoryStream(ms.ToArray()))) read = NeighbourSet.Read(r, 1);
+            Assert.That(read.AnyGoverned, Is.False);
+            Assert.That(Bytes(read), Is.EqualTo(Bytes(set)));
+        }
+
         static byte[] Bytes(NeighbourSet set)
         {
             using (var ms = new MemoryStream())

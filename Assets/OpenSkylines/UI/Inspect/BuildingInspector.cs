@@ -194,6 +194,21 @@ namespace OpenSkylines.UI
                         break;
                 }
             }
+
+            OwnerRow(em, e, view);
+        }
+
+        /// <summary>Who owns it and what it brings them and costs them a month (issue #274).</summary>
+        static void OwnerRow(EntityManager em, Entity e, InspectView view)
+        {
+            if (!em.HasComponent<Simulation.Zoning.BuildingOwner>(e)) return;
+            Simulation.Zoning.BuildingOwner owner = em.GetComponentData<Simulation.Zoning.BuildingOwner>(e);
+            string who = owner.Kind == OwnerKind.Landlord && owner.OwnerId > 0
+                ? Translations.T("Owner: landlord no. {0}", owner.OwnerId)
+                : Translations.T("Owner: {0}", Translations.T(BuildingOwnership.Describe(owner.Kind)));
+            string detail = Translations.T("Rents {0} a month, upkeep {1}", MunicipalBudget.Money(owner.RentCents + owner.PremisesRentCents),
+                MunicipalBudget.Money(owner.CostsCents));
+            view.Row(IconKind.Building, who, detail);
         }
 
         static void Floors(in Building b, InspectView view)
@@ -262,9 +277,13 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            view.Row(IconKind.Briefcase, firm.Industry != null ? Translations.T(firm.Industry.Name) : Translations.T("Firm"),
-                firm.State == FirmState.Closed ? Translations.T("Closed") : Translations.T("Founded on {0}", GameDates.Day(firm.FoundedMs)),
+            // A link to the firm's own panel (issue #91).
+            int firmId = firm.Id;
+            UnityEngine.UIElements.VisualElement firmRow = view.Row(IconKind.Briefcase, firm.Industry != null ? Translations.T(firm.Industry.Name) : Translations.T("Firm"),
+                firm.State == FirmState.Closed ? Translations.T("Closed") : Translations.T("Founded on {0}. Click to look at the firm.", GameDates.Day(firm.FoundedMs)),
                 firm.State == FirmState.Closed ? FactTone.Bad : FactTone.Normal);
+            firmRow.Add(new Icon(IconKind.Next).Classes("os-lead-sm"));
+            firmRow.RegisterCallback<UnityEngine.UIElements.ClickEvent>(_ => FirmInspector.Open(e, firmId));
 
             int residents = 0, commuters = 0;
             foreach (Employee employee in firm.Employees)

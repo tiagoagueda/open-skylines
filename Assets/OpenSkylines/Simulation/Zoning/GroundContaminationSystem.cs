@@ -136,6 +136,14 @@ namespace OpenSkylines.Simulation.Zoning
                 case "gas.city_gate":
                     (kind, radius, perYear) = (ContaminationSourceKind.Fuel, 25f, GroundContamination.FuelPerYear);
                     return true;
+                case "power.coal":   // the coal yard and the ash (issue #247)
+                    (kind, radius, perYear) = (ContaminationSourceKind.Fuel, 100f, GroundContamination.FuelPerYear * 2f);
+                    return true;
+                case "power.gas_ccgt":
+                case "power.gas_peaker":
+                    (kind, radius, perYear) = (ContaminationSourceKind.Fuel, 25f, GroundContamination.FuelPerYear * 0.5f);
+                    return true;
+                case "power.biomass":
                 case "heat.biomass_plant":
                     (kind, radius, perYear) = (ContaminationSourceKind.Fuel, 25f, GroundContamination.FuelPerYear * 0.5f);
                     return true;

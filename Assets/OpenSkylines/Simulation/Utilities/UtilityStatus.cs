@@ -26,6 +26,18 @@ namespace OpenSkylines.Simulation.Utilities
         public bool NoFall;
     }
 
+    /// <summary>A wind turbine at the last solve (issue #246): its wind and its farm.</summary>
+    public struct WindTurbineStatus
+    {
+        /// <summary>The farm substation its array cables reach, or Entity.Null.</summary>
+        public Entity Farm;
+
+        public WindTurbineReading Reading;
+
+        /// <summary>Its site's height above the ground round it, metres (0 offshore); see <see cref="WindFarms.Relief"/>.</summary>
+        public float ReliefMetres;
+    }
+
     /// <summary>How a facility did at the last solve.</summary>
     public struct FacilityStatus
     {
@@ -99,6 +111,9 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>Consumers with a problem (see the per-kind counts in <see cref="UtilityStatus"/>).</summary>
         public int Problems;
         public int NotConnected;
+
+        /// <summary>Power: what the lines lose carrying it, watts, lower the higher their voltage (<see cref="Core.Utilities.Transmission"/>, issue #249).</summary>
+        public long Losses;
     }
 
     /// <summary>
@@ -117,6 +132,12 @@ namespace OpenSkylines.Simulation.Utilities
 
         /// <summary>Wind farms by their substation (issue #43): the turbines its array cables reach and what they give now.</summary>
         public static readonly Dictionary<Entity, WindFarmSummary> WindFarms = new Dictionary<Entity, WindFarmSummary>();
+
+        /// <summary>Wind turbines (issue #246): their wind this hour and the farm substation their array cables reach (Entity.Null for none).</summary>
+        public static readonly Dictionary<Entity, WindTurbineStatus> WindTurbines = new Dictionary<Entity, WindTurbineStatus>();
+
+        /// <summary>The wind the turbines were solved with: the hour's mean wind, or the stand-in without a sky.</summary>
+        public static OpenSkylines.Core.Sky.WeatherState Wind;
 
         public static UtilityTotals Power;
         public static UtilityTotals Water;
@@ -146,6 +167,9 @@ namespace OpenSkylines.Simulation.Utilities
 
         /// <summary>Buildings whose gas or district heat is cut while it is cold enough to need it.</summary>
         public static int HeatCut;
+
+        /// <summary>Heat the district heating pipes lost to the ground at the last solve, watts (issue #251).</summary>
+        public static long HeatLoss;
 
         public static UtilityTotals Sewage;
         public static UtilityTotals Storm;
@@ -179,6 +203,9 @@ namespace OpenSkylines.Simulation.Utilities
 
         public static WeatherSample Weather;
         public static int SolarPermille;
+
+        /// <summary>Homes with rooftop solar and what their panels made at the last solve (issue #36).</summary>
+        public static RooftopSolarTotals Rooftop;
         public static int RiverPermille;
 
         /// <summary>Calendar time of the last solve; 0 before the first.</summary>
@@ -193,6 +220,8 @@ namespace OpenSkylines.Simulation.Utilities
             Modules.Clear();
             Facilities.Clear();
             WindFarms.Clear();
+            WindTurbines.Clear();
+            Wind = default;
             Power = default;
             Water = default;
             Chargers = default;
@@ -202,6 +231,7 @@ namespace OpenSkylines.Simulation.Utilities
             Gas = Heat = Fibre = Copper = Coax = default;
             Telecom = default;
             HeatCut = 0;
+            HeatLoss = 0;
             SewageBackedUp = SewageNoOutlet = FloodedBuildings = 0;
             SewageTreated = SewageOverflow = SewageLeaking = StormRunoff = StormBackedUp = 0;
             WellsLow = WellsPolluted = WellsClosed = WellsDry = 0;

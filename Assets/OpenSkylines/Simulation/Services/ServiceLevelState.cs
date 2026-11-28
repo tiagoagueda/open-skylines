@@ -40,8 +40,7 @@ namespace OpenSkylines.Simulation.Services
                     ServiceBuilding b = em.GetComponentData<ServiceBuilding>(e);
                     ServiceType type = ServiceRegistry.Current.Find(b.TypeKey);
                     if (!b.Open || type == null || type.CategoryId != categoryId) continue;
-                    b.StaffingBp = levels.StaffingBp(categoryId, departmentBp);
-                    b.Staffed = ServiceUpkeep.Staffed(type, b.StaffingBp);
+                    ServiceMonthSystem.Staff(ref b, type, levels.StaffingBp(categoryId, departmentBp), EconomySession.Current);
                     em.SetComponentData(e, b);
                 }
             }

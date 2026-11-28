@@ -148,7 +148,10 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   the calendar: `base_days + days_per_basement_level × levels +
   days_per_floor × floors + days_per_100m2 × floor area / 100`. Defaults
   give about 7 months for a house, a year or more for a block, two to
-  three years for a tower.
+  three years for a tower. Each day a site buys its day of building work
+  from building firms, who hire workers and buy materials, and the share
+  nobody could do holds it up (issue #276, `PrivateConstructionWork`; see
+  "Private construction" in [ECONOMY.md](../ECONOMY.md)).
 - **Demolition** is ordered at once and takes real time as well
   (`UnderDemolition`): the building is emptied straight away (it loses its
   firm premises and no longer counts for homes or jobs), comes down over
@@ -228,7 +231,9 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   **worn**, and its owner may **renovate** it when that pays (land value at
   least 500, some demand for the space): 1.5 % a month just worn, up to
   4.5 % at the bottom, scaled by the land value and the municipality's
-  incentive (`BuildingAgeingSystem.IncentivePermille`, 1000 for none);
+  incentive (`BuildingAgeingSystem.IncentivePermille`, 1000 for none) and,
+  for private owners, the municipality's renovation grant (issue #312; see
+  ECONOMY.md, "Incentives"), which also pays its share of the cost;
   renovation makes it as new at once. Below 300 it is **derelict**. A
   derelict building with nobody in it, or any below 100, is **abandoned**:
   its homes leave the housing market (households living there are evicted
@@ -289,6 +294,111 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   contaminated ground lowering it, heritage and landmarks raising it,
   demand by district and by use, developers choosing what to build by it,
   property tax from it, and its history.
+- **Rents and prices** (issue #273, `Core.Economy.RentMarket`,
+  `RentMarketSession`). Every asking rent is a base on an ordinary plot for
+  a new building (homes: the stand-in rent by bedrooms; premises: a rate per
+  m² by use) times the plot's value, the building's quality and its
+  segment's **rent index**. Quality is from the condition
+  (`BuildingAgeing.HomeQuality`, 70 new to 30 derelict): a new building pays
+  in full, a derelict one 20 % less. There is an index for homes and one for
+  each business use (shops, offices, industry, farming), 1000 at the start,
+  between 500 and 3000. On the first day of each month (`RentMarketSystem`,
+  after the housing market counts its homes and before households pay) each
+  index moves with its vacancy against a natural one (homes 5 %, shops and
+  offices 8 %, industry and farming 10 %; homes counted by the housing
+  market without the social stock, premises by floor area, empty when no
+  firm is in them): half the gap, at most 2 % a month either way, and not
+  at all within 1 point of it, so rents are sticky. Sitting tenants and
+  firms pay the month's asking rent (social tenants at most it). **Prices**
+  for sales are months of rent (`RentMarket.PriceMonths`: homes 200, shops
+  125, offices and industry 150, farming 200); a premises' assessed value,
+  and so its business tax, is its price. Asking rents and prices:
+  `ZonedHousingMarket.AskingRent`/`AskingPrice` per home number,
+  `FirmSite.MonthlyRentCents`/`AssessedValueCents` per premises, or
+  `RentMarket.Rent`/`Price` for anything else (owners, #274; home sales,
+  #275). The indices are saved (`economy.rents`). **Later:** indices by
+  district, rents fixed for a lease and raised at renewal (now every tenant
+  pays the asking rent), underground mall units following the shops index,
+  owners setting rents (#274), and sales (#275).
+- **Owners** (issue #274, `Core/Zoning/BuildingOwnership.cs`,
+  `Simulation/Zoning/BuildingOwnershipSystem.cs`). Every finished building
+  has an owner (`BuildingOwner`, saved with it): a **landlord** (a private
+  landlord or property firm, numbered 1 to 40, so one owns many buildings),
+  the **firm** that uses its premises, the **households living in it**
+  (owner-occupiers, each owning its home), the **municipality** (its social
+  housing stock, #267) or the **state** (social housing a ruleset gives the
+  state). Whenever the buildings or the stock change, a building without one
+  gets one from what it is, never from who is in it, so a loaded game
+  chooses the same (`BuildingOwnership.Choose`, a hash of the world seed and
+  its persistent id): social housing is public; houses (one or two homes)
+  are owner-occupied 75 % of the time, blocks of flats 45 %, else let by a
+  landlord; industrial and farm works are their firm's half of the time
+  (the first firm to move in; when it leaves they are sold to a landlord),
+  everything else is let. A building taken into social housing becomes the
+  municipality's at the stock's price; one given back is sold to a
+  landlord, its tenants staying. **Money:** tenants' rents (the month's
+  rent, #273) go to the owner, social tenants' to the budget as before;
+  owner-occupiers pay no rent but their own costs, the home's upkeep (to the
+  building) and a mortgage, 40 % of the market rent, which leaves the city
+  (`BuildingOwnership.OwnerOccupierCostCents`), so owning is cheaper than
+  renting and owners move for cost less often. Once a month firms renting
+  premises pay their owner (the municipality's take goes to the budget's
+  `property:rents`; a firm owning its works still pays the economy's
+  premises rent, booked nowhere, as before), and owners pay the upkeep (40 €
+  a home, 0.20 € a m² of business floor area; the social homes' upkeep stays
+  the budget's own line). Private owners keep an account per building
+  (`BalanceCents`, negative when they borrowed). **Renovation** (#269) is
+  the owner's: it pays (250 € a m², from the account, or the municipality's
+  share from the budget's `social_housing:renovation`), and how ready it is
+  scales the chance: a landlord or firm with the money fully, one that must
+  borrow half; owner-occupiers, who must agree, 80 %; the municipality only
+  when its budget can pay. The building inspector shows the owner and last
+  month's rents and upkeep. The record holds the day the owner got it and
+  the price paid; a change of owner sets `Kind`/`OwnerId`, `SinceDay` and
+  `PriceCents` and starts a fresh account.
+- **Home sales** (issue #275, `HomeSales`, `HomeSaleRules` and
+  `PropertyTransferTax` in `Core/Zoning/BuildingOwnership.cs`,
+  `HomeSalesOps` in `Simulation/Zoning/BuildingOwnershipSystem.cs`). The
+  homes of owner-occupied buildings (not social ones) are sold flat by
+  flat: each household has its own deed (`Household.Tenure`, `HomePriceCents`,
+  `MortgageCents`, `MortgagePaymentCents`, saved with it). A household
+  moving into one (a newcomer, someone leaving home, a household moving or
+  rehoused within the city) buys it at the asking price
+  (`ZonedHousingMarket.AskingPrice`, 200 months' rent) when its savings,
+  less a month's income kept back, cover a 10 % deposit and the property
+  transfer tax, and the mortgage instalment (3.5 %, 30 years, an annuity)
+  is at most 35 % of its income; it puts all its savings above that into
+  the deposit. Otherwise it rents the flat from its owner, the rent going
+  to the building's account like a landlord's. The buyer pays the transfer
+  tax of the ruleset (`TaxBase.PropertyTransfer`: Portugal's IMT, with its
+  own-home brackets through the `tax_due` hook; France's droits de mutation,
+  the commune's 1.2 %; the default ruleset's 2 %), whose municipal share
+  reaches the budget's `tax:<id>` line. An owner then pays each month its
+  home's upkeep (to the building) and the instalment, which pays the
+  mortgage down, until it is paid off. A household moving within the city
+  sells first, at the asking price of the day, and keeps the price less
+  what it still owes (the seller pays no tax); a partner moving in with
+  someone sells theirs and the couple keeps the proceeds. A household that
+  leaves the city or dies out sells outside the game; one whose building
+  is pulled down loses the deed with it (its value and mortgage settled
+  outside the city), and one whose building is taken into social housing
+  is bought out at what it paid less its mortgage and rents from then on.
+  The population a game starts with (and a census settlement) bought before
+  the game: it owns where the building is owner-occupied, with half the
+  price owed over 15 years, and paid no tax. Households from older saves
+  have no deed (`HomeTenure.Unknown`) and own exactly when their building
+  is owner-occupied, paying as before (40 % of the market rent) until they
+  next move. A building finished so lately it has no owner yet counts as
+  what `BuildingOwnership.Choose` will make it. Deterministic: main thread,
+  household id order, integer and decimal arithmetic.
+  **Later:** landlords as real firms with
+  accounts across their buildings, owners setting rents and choosing
+  tenants, ruleset-tunable shares and costs (and deposit, mortgage and
+  affordability rules), whole buildings sold between landlords and firms
+  (with the transfer tax on other urban property), buyers searching by
+  price rather than rent, buy-to-let in landlord buildings, the deed and
+  sales shown in the inspector, and the state's buildings besides social
+  housing.
 - **Look.** Stylised boxes at true size: walls in a palette colour, shop
   fronts, window bands, gable roofs on houses, flat roofs elsewhere; building
   and demolition sites go through the stages in [ASSETS.md](../ASSETS.md),
@@ -378,6 +488,6 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
 **Open:** land value deciding what developers build; real plots in their
 own outline and those that touch no street (OSM and cadastre plots are
 otherwise laid, see "Real plots" above);
-heritage protection; the municipality's renovation incentives and
-requirements, and blight spreading to the land value around derelict
+heritage protection; renovation requirements from the ruleset (the
+grants are in, issue #312), and blight spreading to the land value around derelict
 buildings (see "Ageing, renovation, dereliction and abandonment").

@@ -11,7 +11,8 @@ Hybrid, as decided. Inside the governed municipality every firm is an agent
 with its own stock, prices, workers and cash, and every household earns and
 shops. Outside it, **regions** (the outside world, and neighbouring districts)
 are summed markets: each buys and sells every good at its own price up to a
-daily limit, and lends workers who commute in. They trade with the city only
+daily limit, lends workers who commute in and employs residents who commute
+out. They trade with the city only
 through **external links**: roads (and later rail lines, ports and airports)
 that leave the map.
 
@@ -26,6 +27,7 @@ flowchart LR
   F1 -- exports via link --> X[Regions]
   X -- imports via link --> F1
   X -- in-commuters --> F1
+  HH -- out-commuters --> X
   F1 & HH -- taxes, fees --> B[Municipal budget]
   G[Higher government] -- transfers, grants --> B
   K[Banks] -- loans --> B
@@ -75,8 +77,9 @@ Content, not code: package `core.economy` lists `economy = ["economy/goods.lua"]
 in its manifest, and mods add goods and industries the same way (their own
 `economy` files, loaded in package order; an id defined twice is an error).
 The format is documented at the top of that file and in
-`GoodsContentReader`. The base game has 28 goods (11 primary, 15
-manufactured, 2 services) and 32 industries:
+`GoodsContentReader`. The base game has 34 goods (11 primary, 15
+manufactured, 8 services, 3 of them private alternatives to public services)
+and 38 industries:
 
 - **Producers** turn inputs into outputs at a rate per worker and day;
   primary producers need a natural **resource** at their site (aggregates,
@@ -84,10 +87,12 @@ manufactured, 2 services) and 32 industries:
 - **Retail** buys goods in and sells them to households with a markup, up to
   what its staff can handle in a day.
 - **Services** (restaurants, salons) make hours of service households come in
-  for; **offices** make business services firms buy. Services are never
+  for; private schools, clinics and security firms are services households
+  subscribe to (see "Private services"); **offices** make business services firms buy. Services are never
   stored or shipped: what does not sell today is lost. **Bars and clubs**
   (`nightlife`) are the night venues: a service open 21:00 to 04:00 from
-  Wednesday to Saturday night.
+  Wednesday to Saturday night. **Hotels** are services too: they let rooms
+  (`lodging`, a night) to guests from outside (see "Hotels and tourism").
 
 Recipes are calibrated so the value a worker adds in a day (outputs minus
 inputs at world prices) is near the real figure for the sector (about 100 in
@@ -100,7 +105,8 @@ A buyer takes the cheapest **delivered** offer: a local firm's price plus
 freight from its site, or a region's price plus freight from the link the
 goods come in by. Freight costs a handling charge plus a rate per tonne and
 kilometre by mode (road 0.12, rail 0.05, sea 0.02, air 1.50, pipeline 0.02),
-over the straight distance times 1.3. Air carries only goods worth 20 or more
+over the straight distance times 1.3. These are the outside carriers' rates;
+on the road a local haulier may carry the goods for less (see "Hauliers"). Air carries only goods worth 20 or more
 a kilogram; pipelines only liquids and gas. Business services from outside
 need no link (remote work).
 
@@ -116,6 +122,99 @@ short they give things up in order of necessity. What no local shop has is
 bought outside (a neighbouring town, online) at a markup: the money leaves,
 and the purchase shows as room for a local shop.
 
+A household whose shopping trip goes to a shop today buys there
+(issue #303): every good that shop offers and has in stock, at its price, so the
+sale, the stock taken and the revenue land on the firm the person went to;
+goods it does not sell are bought as above. Each hour, before the slice
+shops, the economy reads the planned shopping trips from the people model
+(`IShoppingTrips`, an optional interface of the household directory beside
+`IWorkShifts`; `HouseholdDirectory` reads the day's saved schedule, leaving
+out visitors from outside) and keeps the first per household whose
+destination is that firm's premises (a trip to the household's stand-in
+shops is passed over). The trips are saved with the schedule, so nothing new
+is saved and a loaded game buys where the one never saved did. A household
+without a trip today (no shopping trip planned, kept in by the weather or
+illness, or not in the trip sample at faster paces, see
+[PEOPLE.md](PEOPLE.md)) buys at the economy's own pick; a city without shops,
+or a directory without trips (the stand-ins, tests), is unchanged. Code:
+`EconomyWorld.ReadShoppingTrips` and `TripShop` (`Core/Economy/TripVenues.cs`).
+
+### Hauliers (issue #301)
+
+Freight firms are agents too. An industry with a `fleet` in the content (the
+base game's `haulier`: a depot with 0.25 vans, 0.3 rigid lorries and 0.25
+articulated lorries per worker, `Core/Economy/Hauliers.cs`) runs that many
+vehicles (rounded, at least one) and sells `haulage`, a service by the
+thousand tonne-km (world price 120: the outside road rate of 0.12 a tonne-km).
+
+- **Jobs.** Each road shipment a city firm pays for (a local purchase, or
+  the leg between a road link and the firm) goes to the local haulier that
+  quotes least, handling plus its price per tonne-km over the route, at no
+  more than the outside rate, and whose vans and lorries can be at the
+  seller's door within 12 hours; at the same price, the one there first.
+  The shipment is split into vehicle loads as the traffic splits it
+  (`Deliveries.Split`), and each load goes on the vehicle free soonest that
+  takes it (the smallest on a tie): out from the depot to the pickup,
+  loaded to the delivery (30 minutes of loading plus the trip), and back to
+  the depot, at 40 km/h over the straight distance times 1.3.
+- **Delays.** The goods leave when the last vehicle is at the door (in the
+  economy's hour in which it arrives before the half hour); until then the
+  shipment waits, sold and counted as on its way. A busy or distant fleet
+  makes deliveries late; one booked 12 hours ahead turns the job down.
+- **Money.** The payer is charged the haulier's quote (and gets back what
+  it saves on the outside rate); the haulier takes it as sales, and the
+  tonne-km count as its haulage sold, so its price moves with how much of a
+  day's capacity (2 000 tonne-km a worker) sold, and it grows, shrinks or
+  closes like any office. When no local haulier takes a job, outside
+  hauliers carry it at the outside rate: the money leaves the city and
+  counts as haulage bought outside, which is room for a new haulier.
+- **Reading.** `EconomyWorld.FleetOf(firm)` gives a haulier's vehicles, when
+  each is free, and its jobs, loads, tonne-km and waiting; `IsWaitingForVehicles`
+  and `ShipmentsWaitingForVehicles` the shipments not yet collected;
+  `HaulsByLocalHauliers` and `HaulsByOutsideHauliers` the totals.
+
+### Neighbouring municipalities (issue #304)
+
+Each neighbouring municipality around the governed one (the coarse
+neighbours of issue #334, `NeighbourSet`) is a trade region of its own,
+next to region 0, the outside world. `EconomySystem` hands their figures to
+`EconomyWorld.SyncNeighbours` whenever they move on (once a game month),
+the territory changes, or a game starts or loads; nothing until the
+neighbours are first seeded. Per region:
+
+- **Limits from its size.** Per good, a person's daily need (as for the
+  demo's neighbouring town: at least 1 milli-unit) times *residents + 2 x
+  jobs* is what it buys from the city a day, and times *2 x jobs* what it
+  sells: its households and firms buy, its firms sell. It lends 1.2 %, 1.4 %,
+  0.7 % and 0.2 % of its residents as in-commuters by skill level (those
+  already working in the city stay counted when its size changes), asking
+  the city's going wage less 0.1 % per tenth of a percent of unemployment
+  above 6.5 % (up to 10 % less, or more where work is plentiful). It buys
+  and sells at world prices.
+- **Links nearest it.** Where it lies is its anchor
+  (`NeighbourAnchors.Find`): the middle of its land along the map edge,
+  sampled every 50 m just inside the edge on the territory layer, or the
+  middle of its land on the map if it does not reach the edge. Every road
+  and railway to the outside world also leads to the neighbour whose anchor
+  is nearest it; a neighbour nearest to none still trades through the road
+  or railway nearest its anchor (`ExternalLink.Regions`). Ports, airports
+  and pipelines lead only to the world. A link's freight and commuter
+  capacity is shared by everyone it leads to.
+- **Nearer than the world.** At the same delivered price, a neighbour sells
+  to and buys from the city before the world market does; past its daily
+  limits, trade goes to the world.
+
+Region ids never move: a neighbour gets its region the first time it is
+seen and keeps it. A region whose municipality is no longer in the summed
+set (one a player or AI mayor came to govern, issue #305) keeps its id, so
+in-commuters saved with it still point at it, but its limits and commuters
+drop to nought, it offers no jobs to out-commuters (those working there are
+laid off from the last hired) and no link leads to it any more; its land is
+then simulated in full (see "Governed neighbours" in
+[PEOPLE.md](PEOPLE.md)). Summed again, it gets the same region back, scaled
+from its figures. Syncing the same figures changes nothing, so a loaded game
+trades exactly as the saved one.
+
 ## Weather
 
 Farms make less in downpours, snow, hard frost, storms and great heat, and
@@ -124,6 +223,13 @@ weather: `EconomySystem` sets `EconomyWorld.WeatherFieldWorkPermille` and
 `WeatherSpendingPermille` from the hour's simulated weather before each step
 (issue #339; see [SKY.md](SKY.md#weather-in-peoples-days-building-sites-and-the-economy-issue-339)).
 Not saved: they follow the saved weather.
+
+Farms' output also follows their fields' harvests: `FarmingSystem` sets each
+farm site's yield (`EconomyWorld.SetFarmYields`, thousandths of a farm on
+prime farmland in a good year, from the soil, the climate and the season's
+weather) every day, and agricultural producers there make that share
+(issue #310; see [design/FARMING.md](design/FARMING.md)). Not saved here:
+it follows the saved fields.
 
 ## Firms
 
@@ -134,7 +240,8 @@ Not saved: they follow the saved weather.
   in-commuters) could staff it twice over, and only on a site zoning offers:
   the nearest free one, weighed by its broadband (offices strongly, shops
   less; see design/NETWORKS.md, "Broadband draws offices and shops").
-  Incentives raise the chance.
+  Incentives raise the chance, cheap land on the industry's land use too
+  (see "Incentives" under "Player actions").
 - **Grow** by a tenth when staffed, profitable (margin above 5 %) and selling
   out; **shrink** when losing money or overstocked, laying off the newest
   workers; **move** to bigger premises when they outgrow theirs.
@@ -181,15 +288,308 @@ Not saved: they follow the saved weather.
   after. Sales are still reckoned by the day, not by the hour.
 - **Natural resources.** A quarry, clay pit, mine, oil and gas field,
   forestry or fishery (`IndustryDef.Resource`) needs a site that reaches
-  its deposit; until the map's deposits feed the sites, none does.
+  its deposit. The deposits are counted per 32 m cell and used up
+  (`ResourceDeposits`, issue #121, see [GEOLOGY.md](GEOLOGY.md#resource-amounts);
+  `ForIndustryResource` maps a resource to its deposit kinds). Issue #134
+  (`EconomyServices.Resources`, `INaturalResources`, the map's
+  `ExtractionSites`; see [GEOLOGY.md](GEOLOGY.md#extraction-sites)): a
+  quarry, clay pit, mine or field opens only on industrial premises where
+  a survey shows a deposit within reach, takes each day's output out of
+  the deposits there (by the goods' mass), slows over its last year of
+  them and stops below 5 % of its rate (`EconomyTuning.ExhaustedPermille`);
+  its inputs are used only for what it made. Forestry (issue #311, see
+  [design/FORESTRY.md](design/FORESTRY.md)) works from a yard on
+  agricultural premises and fells the mature woods within 2.5 km of it
+  (`ForestResources`, the map's `ForestStands`), which are replanted and
+  grow back. Fish are not on the map yet, so fisheries still open only
+  under the cheat.
+  With `Resources` null (the stand-in) nothing runs out.
   **The unlimited-resources cheat** (`Cheats.UnlimitedResources`, decided
   27 November 2026) covers natural resources only: every site reaches
   every deposit (`EconomyWorld.UnlimitedResources`, `ResourceNeeded`, set
   each tick from the game's setup, so loaded games keep it), and pumping
-  never lowers the groundwater table. When extraction uses deposits up,
-  they will not run down under the cheat either. Money is the separate
+  never lowers the groundwater table, and extraction takes nothing out of
+  the deposits (sites make their full rate). Money is the separate
   unlimited-money cheat; goods made from the resources (aggregates, logs,
   ore) are still produced, shipped and bought as usual.
+
+## Private services
+
+Private schools, clinics and security firms (issue #298) are ordinary
+**service firms** (`private_school`, `private_clinic`, `security_firm` in
+`core.economy`), founded, staffed, priced, grown and closed like any other.
+What they sell is a service good with a `private` table (format at the top
+of `goods.lua`; `PrivateServiceDef`, `Core/Economy/PrivateServices.cs`), and
+households do not shop for it: they **subscribe by income**.
+
+| Good | Clients | Use a day | Fee a month (world price) | Who subscribes (income per person, times the reference) | Effect |
+| --- | --- | --- | --- | --- | --- |
+| `private_schooling` | pupils (primary and secondary) | 4 h each, at 4 | about 480 a pupil | from 1.4, up to 60 % of households at 3 | the pupil's school quality is at least 85 |
+| `private_healthcare` | everyone in the household | 0.1 h each, at 20 | about 60 a person | from 1.2, up to 70 % at 2.5 | healthcare access is at least 80 |
+| `private_security` | the household | 0.2 h, at 20 | about 120 | from 1.8, up to 50 % at 3.5 | 60 % of the crime penalty on the home's quality of life is taken away |
+
+- **Who**: each morning (`EconomyWorld.PlanPrivateServices`, after the
+  households are read) a household subscribes when its own draw for the
+  good (`PrivateServices.Draw`: the world seed, the household id and the
+  good, the same every day) is below the take-up at its income: none below
+  `income`, rising in a straight line to `share` at `full_income`. So a
+  household keeps its school or plan while its income holds, and the richer
+  subscribe first. Clients are counted from the household
+  (`HouseholdView.Pupils`, filled by the people model).
+- **Paying and capacity**: in its shopping slice the household buys the
+  day's use (clients times `use`) from one firm with room for **all** of it
+  (its service capacity left today), the cheapest within the shopping
+  distance counting 5 % a kilometre, and pays its price (no sales tax:
+  education and health care are exempt). With no such firm it is not
+  served; the fee it would have paid counts as unmet demand and as room for
+  a local firm (`ImportValueCents`), which is what founds schools, clinics
+  and security firms where the better-off live. A full school's price rises
+  as it sells out and its owner hires, as for any service.
+- **Effects**: last month's days served (`PrivateServiceUse`, rolled when the
+  month closes) give the points: all of them from 28 days, in proportion
+  below (`PrivateServices.PointsFor`). They sit **alongside** the public
+  services, never below them: health takes the better of the public access
+  and the plan (`HealthcareFor`, in `HouseholdMonthSystem`), a pupil the
+  better of the public school place and the private school
+  (`SchoolQualityFor`, in `HouseholdOps.UsePlaces`, so it moves the chance of
+  finishing school), and the security firm takes its share off the crime
+  penalty (`CrimePenaltyFor`). A month paid for is felt the month after.
+- **Saved** in `economy.private-services` (`PrivateServicesSaveSection`,
+  Order 401, right after the economy): per household and good, the clients
+  planned today and the days served this month and last, goods by id.
+- **Not yet**: pupils travel to their public (or stand-in) school place,
+  not to the private one; day care and universities have no private
+  alternative; private clinics do not take emergencies or hospital
+  patients (#289's hospitals stay public); security does not lower crime
+  itself, only how much it spoils subscribers' lives; the stand-in
+  households (the demo) report no pupils; no panel lists subscribers yet
+  (`PrivateServiceUse.SubscribersLastMonth`).
+
+## Private construction
+
+Developers' building sites (issue #276; the sites themselves are zoning's,
+see design/LAND.md) buy **hours of building work**, the service good
+`construction` (45 an hour), once a calendar day: `PrivateConstructionWork`
+(Simulation/Zoning, run by `ConstructionSystem` on the first tick of each
+day) hands every site under way, in persistent-id order, to
+`EconomyWorld.WorkSites` (Core/Economy/PrivateConstruction.cs). A site
+wants its floor area (basements included) times 15 hours a square metre
+(`EconomyTuning.ConstructionMilliHoursPerM2`), spread over its planned
+build time, so a 1000 m² block built in 120 days wants 125 hours a day.
+
+- **Building firms** (`builder`, kind office, on industrial land) are
+  firms like any other: founded when sites buy work from outside or go
+  short, they hire from the labour market (mostly basic and skilled
+  workers), grow when they sell out, pay wages, rent and taxes. Each
+  worker offers 8 hours a day. They buy building materials (a tonne a
+  worker-day), metals (40 kg) and lumber (30 kg) like any firm's inputs,
+  from local plants or imports, but use them only as the work is sold
+  (`IndustryDef.InputsOnSale`, content key `inputs_on_sale = true`): about
+  1.9 t of materials, 75 kg of steel and 55 kg of timber a square metre.
+  What they hold limits the work they can offer that day.
+- Sites buy from local building firms first, cheapest (then nearest)
+  first; then from **builders outside** the municipality, at a quarter
+  over the outside price, up to 8000 hours a day in all
+  (`OutsideBuildersMuPerDay`, `OutsideBuildersMarkupBp`). That work is an
+  import, and a signal for founding a local building firm.
+- **Shortages slow sites.** The share of a site's day nobody could do (no
+  builder with room, materials short) pauses it for that share of a day:
+  its start and end both move on, as the weather's delays do (issue
+  #339), so it finishes later. It shows in the goods figures as unmet
+  demand for `construction`, which also draws building firms.
+- **Developers pay** the builders what the work costs, from outside the
+  city's accounts (they are not agents yet); the builders' takings are
+  their sales. `EconomyWorld.LastConstructionDay` has the last day's
+  figures (sites, hours wanted, done locally and from outside, short, paid;
+  not saved).
+
+Deterministic and saved without a new save section: the delays are in the
+sites' saved times, the firms, their stock and the goods figures in the
+economy's. Without an economy, without a `construction` good (a mod that
+drops it), or with the instant-construction cheat, sites are not held up.
+Not yet: the player's own projects (roads, services) still pay the budget
+and need no builders; developers do not weigh the cost of building (only
+the ground, issue #232); repairs and renovation buy no work.
+
+## Hotels and tourism
+
+Issue #307 (`Core/Economy/Hotels.cs`). A **hotel** is a firm of any industry
+that makes `lodging` (a room for a night; the base game's `hotel`, a
+round-the-clock service on commercial land, 100 m² and about 2.4 rooms a
+worker, so a 60-room city hotel has some 25 staff). Its **rooms** tonight are
+its lodging rate times its workers, as far as outages let it work
+(`EconomyWorld.HotelRooms`). Households never buy lodging: the guests come
+from beyond the neighbours (day visitors from the neighbours are #212's).
+
+Each morning, after prices and hiring (`RunHotelNight`):
+
+1. Parties that left before today are dropped (today's leavers stay listed
+   for their trips); a hotel that closed sends its guests away.
+2. **Tonight's guests pay** the room price they booked, for each room: the
+   hotel's exports (the money comes from outside), counted as sold
+   (`SoldToday`), so occupancy drives its price (above 90 % it rises 2 % a
+   day, under 50 % it falls) and its staff (it grows above 85 %, shrinks
+   under 40 %) as for any service. On top they pay the sales taxes and the
+   ruleset's **tourist tax** (`base = "room_price"`; the default ruleset's
+   `tourist` 3 %, France's `taxe_sejour`, Portugal's `taxa_turistica`, none
+   until the assembleia creates it), through the ruleset's `tax_due` hook.
+3. **Tomorrow's arrivals book.** Business parties: 30 a day per 10 000 jobs
+   in town arriving Sunday to Wednesday, 15 on Thursday, 3 to 4 at
+   weekends; one guest, one to three nights, paying up to 1.3 to 1.9 times
+   the world price of a night (90). Leisure parties: 7 a day per 10 000
+   residents, 10 on Thursday, 22 on Friday, 14 on Saturday, 6 on Sunday,
+   raised by `TourismAttractionPermille` (what draws visitors, set by the
+   simulation: issue #308) and scaled by `TourismSeasonPermille` (issue
+   #309, see "Seasons of tourism"; business parties by
+   `TourismBusinessSeasonPermille`); one to four guests two to a room, one
+   to five nights, paying up to 0.7 to 1.6 times the world price. Each
+   party takes a hotel with the rooms free on its first night whose price
+   with taxes is within its budget, drawn by free rooms times what the
+   budget leaves over; since every later booking checks its own first
+   night, no night is overbooked. A party that finds none stays in another
+   town: its room-nights count as unmet and as room for a local hotel, so
+   hotels are founded where guests are turned away. No way in (no link off
+   the map), no guests.
+
+`EconomyWorld.HotelGuestMoves(day)` lists the parties arriving and leaving
+on a day, the same before and after the economy's morning since they book
+a day ahead; `OutsideVisitorSystem` turns them into trips from and to the
+ways in (`OutsideVisitors.PlanHotelGuests`, see
+[PEOPLE.md](PEOPLE.md) "People from outside"). `LastHotelNight` has the
+city's figures (hotels, rooms, occupancy, guests, booked, turned away,
+revenue, tourist tax). Draws are keyed by seed and day, stays kept in
+booking order: deterministic, and saved (version 8).
+
+Not yet: hotels take any commercial premises, not the hotel buildings
+(`hotel`, `hotel-small`, `hotel-midrise`) in particular; the firm panel does not show occupancy yet. Guests' days in town are
+below.
+
+## Tourists and attractions
+
+Issue #308 (`Core/People/Tourism.cs`, `Core/Services/Attractions.cs`,
+`Simulation/People/TourismSystem.cs`). Hotel guests are agents: every
+party in town (`Tourism.InTown`: from the day it arrives to the day it
+leaves, at a hotel still open, in booking order) spends its day as one
+group making ordinary trips from and back to its hotel.
+
+**Attractions** are what draws them (`AttractionSpec`): a kind (landmark,
+museum, park, beach, venue, other), **points** (how much it draws, 1 to
+1000), a **capacity** (visitors a day), **opening hours**, a **ticket**
+price and how long a visit lasts, and whether it is open air. They come
+from:
+
+- a service type's `attraction` (`ServiceContentReader`), on its open,
+  staffed buildings:
+
+  ```lua
+  attraction = { kind = "museum", points = 60, capacity = 1500,
+    hours = { open = 10, close = 18, days = "tue-sun" },   -- default 09:00 to 18:00 daily
+    ticket = 8, stay = 120, outdoor = false }              -- euros; minutes; parks, beaches and landmarks are open air
+  ```
+
+  The base game gives one to the town square (12 points) and the town park
+  (25) in `core.europe-parks`, and stadium tours (40, a 15 euro ticket) in
+  `core.europe-landmarks`;
+- landmark assets (`[landmark]`, `BuildingType.Landmark`), placed by hand or
+  as a service building with no `attraction` of its own, read from the
+  asset catalogue by their size (`AttractionSpec.ForLandmark`): 10 points,
+  one more for each 2 m of height and each 2 m of the side of the footprint,
+  half as much again for a real building (one with a real name), up to 250;
+  free, seen from outside 08:00 to 20:00, an hour's visit, a visitor a day
+  for each 2 m² of footprint (at least 300).
+
+The attractions' points together bring more leisure guests: at the start
+of each day, before the economy's morning, `TourismSystem` sets
+`EconomyWorld.TourismAttractionPermille` to `2000 x points / (points +
+1500)` thousandths (a cathedral of 80 points: some 10 % more; 1500
+points: twice as many; never more than three times). The value is kept in
+the tourism log, so a loaded game books as the one never saved.
+
+**A day in town** (`Tourism.PlanDays`, called by `OutsideVisitorSystem`
+each new day, see [PEOPLE.md](PEOPLE.md) "People from outside"):
+
+- A full day on holiday (and on business at weekends): out of the hotel
+  between 09:30 and 11:00 to a sight; lunch at a restaurant nearby; the
+  afternoon at a second sight or the shops (half and half); back to the
+  hotel; dinner between 19:30 and 20:30 (one leisure party in four goes on
+  to a bar), then back.
+- Three parties in ten with a full day go to one of the day's sports
+  events (#295) when it has room: an afternoon event instead of the
+  afternoon's sight (dinner after only if it ends early), an evening one
+  instead of dinner. They are counted among the event's fans from outside,
+  which come in from beyond the map that many fewer; their tickets are the
+  event's.
+- On business on weekdays, and on holiday the evening they arrive, dinner
+  only; the day they leave, nothing (they leave in the morning).
+- A sight is drawn among those open on arrival and through the visit,
+  with room left today (each party's guests count against its capacity),
+  by its points, nearer ones more (`4 km / (4 km + distance)`), open-air
+  ones less in bad weather (the weather's leisure share,
+  `WeatherEffects.LeisureTripPercent`). Restaurants, shops and bars are
+  the economy's venues (`TripVenues`, #297) open then, within 8 km, by
+  size and distance (`1.5 km / (1.5 km + distance)`).
+- Trips are household 0's with the party's guest id
+  (`OutsideVisitors.GuestId`), as one trip a leg, without the car (a party
+  that drove in leaves it at the hotel: they walk, take transit or a taxi):
+  to a shop `Shopping`, back to the hotel `Home` (to a `Leisure` place, the
+  hotel, so the car stays put), else `Leisure`. Sampled at faster paces by
+  party and day; the picks are made for every party and only the sampled
+  trips added, so the attractions' visitors do not depend on the pace.
+- **Tickets** (guests times the ticket) come in on the municipal budget,
+  line `attractions:tickets`, the first time a day is planned.
+
+The tourism log (`TourismLog`, saved as `people.tourism`) keeps the last
+day planned, the attractions' draw, city totals (party-days, visits, meals
+out, guests at events, tickets), the last day's figures and each
+attraction's visitors and tickets (by service building id, or minus one
+minus the placed asset's id). The trips are saved with the day's schedule.
+Draws are keyed by seed, day and party, inputs in id order: deterministic.
+
+Not yet: guests' meals and shopping are trips only, not sales of the
+restaurants and shops (the guests' money is the hotels' and the tickets');
+there is no museum or beach building in the base game yet (a package adds
+one with `attraction`); attractions are not shown in the inspector.
+
+## Seasons of tourism
+
+Issue #309 (`Core/People/TourismSeason.cs`). How many of an average day's
+hotel guests arrive on a day, in thousandths, worked out by `TourismSystem`
+at the start of each day for the next day's arrivals (the ones the
+economy's morning books) and handed to the hotels as
+`EconomyWorld.TourismSeasonPermille` (leisure) and
+`TourismBusinessSeasonPermille` (business):
+
+- **Leisure** = climate x school holidays x festivals, between 200 and
+  3000. The **climate**'s part takes each month of the map's climate
+  normals (`SkySession.Climate`): warmth (1000 at a mean of 24 °C, 40 less
+  a degree away from it, at least 150) times dryness (less half the share
+  of wet days), blended with the next or last month towards a month's
+  ends, over the year's average, so it averages 1000 over the year. A city
+  without beaches feels 40 % of that swing; one whose attraction points
+  are all beaches (`AttractionKind.Beach`) all of it. Without a climate, a
+  temperate curve, six months on south of the equator (the normals of a
+  southern map already have their summer in January). **School holidays**
+  (the ruleset's `school_calendar`, #270) bring 25 % more (families
+  travel). **Festivals**: Good Friday to Easter Monday 20 % more, 30
+  December to 1 January 30 % more, Christmas Eve and Day 40 % fewer.
+  Sports events (#295) bring their own fans and the guests who join them.
+- **Business** travel: 30 % of the usual between 22 December and 2
+  January, 70 % in the Easter week (Thursday to Monday), 60 % in the summer
+  holiday month (August, January in the south) and 85 % the month before.
+
+Hotels follow by themselves: a high season fills them (prices rise above
+90 % occupancy, staff are hired above 85 %), a low one empties them
+(prices fall, staff are let go under 40 %), so the seasonal jobs come and
+go with the guests; guests turned away in the peak show as room for more
+hotels. The values are kept in the tourism log with the day they were
+worked out (version 2), so a loaded game books as the one never saved; a
+save from before works them out on loading. Deterministic: only the day,
+the climate (rounded to tenths of a degree and thousandths), the calendar
+and the attractions built.
+
+Not yet: festivals of the ruleset or of the city (a town's own feast day,
+carnival); the season does not change what tourists do in town (only how
+many come), nor day visitors from the neighbours.
 
 ## Labour
 
@@ -199,17 +599,66 @@ above) whose commute is under 45 minutes (the better of driving at the
 congestion commuters expect and public transport door to door with its waits
 and changes, issue #179: see [design/TRAFFIC.md](design/TRAFFIC.md) "Expected
 congestion and commute times"); failing that, to an in-commuter
-from a region linked by road or rail. Each month the wage of a level moves by
+from a region linked by road or rail (a neighbouring municipality through
+the road or railway nearest it, see "Neighbouring municipalities"). Each month the wage of a level moves by
 up to 3 % with the gap between vacancies and seekers, never below the
 ruleset's minimum wage. Rises reach people already in work; cuts only reach
 new hires.
+
+**Public service staff** (issue #299). Every public service building's
+staff are jobs in the same market: the services post them
+(`EconomyWorld.SetPublicPosts`, from `ServiceStaffing.Posts`: the type's
+staff at its service level, split by its `staff_skills` mix) and each
+morning they are filled before the firms', by the same rules (the nearest
+seeker of the skill or one above within the commute, else an in-commuter),
+at the going wage. Their job ids start at `PublicStaff.JobIdBase` (2^29 plus
+the building's id), so people know where they work and leavers free the
+post. Shifts follow the service: round the clock for those with vehicles,
+beds or inmates, 08:00 to 18:00 on weekdays for schools and day care, office
+hours otherwise. Fewer posts (a cut, a closed or pulled-down building) lay
+off the last hired. Wages are credited at the month's end net of income tax
+like any other; the city pays them through the services' monthly cost
+(design/SERVICES.md, "Staff and upkeep"), and they count in the labour
+figures and wage pressure. Saved with the economy (version 7).
+
+**Commuting out** (issue #302, `Core/Economy/OutsideJobs.cs`). Residents
+the city's employers could not hire that morning take jobs in the regions:
+each region offers the city's residents, per thousand of its jobs, 20 jobs
+with no qualification, 20 vocational, 10 for graduates and 4 for experts
+(`OutsideJobs.PerThousandJobs`; the outside world has no jobs of its own
+and offers none). Each resident still looking, in person-id order, takes
+the best one within reach: at their own skill before one level below, then
+the higher wage (the region's, `ExternalRegion.WageCents`, never under the
+minimum wage), the shorter trip, the lower region id. The trip is the
+commute (as above) from home to the region's road or railway nearest home
+that carries commuters both ways (a one-way road out does not; for a
+neighbouring municipality, those of the outside world's links that lead to
+it), plus 15 minutes beyond the map edge, and must be under an hour
+(`EconomyTuning.OutCommuteBeyondEdgeSeconds`, `MaxOutCommuteSeconds`).
+The people model is told they work at that link (job id
+`OutsideJobs.JobIdBase`, 2^28, plus the region's id; their workplace is a
+`PlaceKind.Outside` place at the link), so they drive or take the train to
+the edge in the morning, starting office hours less the leg beyond, and
+come back in the evening. Their wage is credited at the month's end net of
+the local income tax like any resident's (it counts in the household's
+income and the income tax, but no firm of the city pays it and it raises
+no business tax). They are not in `SkillMarket.Employed` (`OutCommuters`
+counts them) nor among the seekers. A region with fewer jobs than people
+working there (a neighbour shrinking, or one the player came to govern)
+lets the last hired go; one whose road goes is reached by its next nearest,
+or the job is lost. At the month's end a region's pay rises reach those
+working there, and, for each skill with jobs open in the city, as many of
+them (last hired first) give up their job outside to look in the city: the
+next morning the city's employers hire before the regions. They count as
+workers a new firm could hire. Saved with the economy (version 9).
 
 ## Municipal budget
 
 `MunicipalBudget` keeps the balance, a ledger per month (lines named
 `kind:id`: `tax:income`, `fee:waste`, `transfer:general_fund`,
 `grant:urban_mobility`, `loan:3`, `interest:3`, `principal:3`,
-`upkeep:<id>`, `construction:ground`, `incentive:rent`, `overdraft`,
+`upkeep:<id>`, `construction:ground`, `construction:surveys` (resource surveys, issue #133), `incentive:rent`, `incentive:land`,
+`incentive:training`, `incentive:renovation`, `overdraft`,
 `clawback:<id>`, `backlog:<department>`, `tariff:electricity` and the other
 utility bills) and three years of history.
 
@@ -225,9 +674,15 @@ economy reads it every hour. How each tax's `base` is charged:
 | `income_tax_collected` | The state's income tax on residents' wages (wages times the profile's `state_income_tax`); paid by the state, not the worker | Monthly |
 | `taxable_profit` | Firms' monthly profit, when positive | Monthly |
 | `sale_price` | Shop and service sales to households, on top of the price | Each sale |
+| `room_price` | The tourist tax: hotel rooms let to guests from outside, on top of the price (the sales taxes are charged too) | Each night |
 
-Property transfer taxes (`sale_price` on property, such as Portugal's IMT)
-are left to the housing market. Whoever pays a tax pays all of it; only its
+Property transfer taxes (`sale_price` with `transfer` or `mutation` in the
+id, or Portugal's `imt`: France's droits de mutation, the default ruleset's
+property transfer tax) are charged when a household buys a home, on the
+price, paid by the buyer (issue #275; `TaxBase.PropertyTransfer`,
+`Core.Zoning.PropertyTransferTax`; the hook sees `details.use = "own_home"`,
+so IMT applies its own-home brackets). See [design/LAND.md](design/LAND.md),
+"Owners". Whoever pays a tax pays all of it; only its
 `municipal_share` reaches the budget, the rest goes to the state. State-set
 taxes (`set_by = "state"`) are shown in the budget panel but cannot be
 changed, and incentives cannot waive them.
@@ -303,7 +758,12 @@ collection, gas distribution, district heating pipes): the city, as
 `tariff:heating` income, when it runs that layer itself or through an
 intermunicipal company (the rule for bulk supply); a concessionaire or the
 state's companies otherwise, and their part leaves the economy (a
-concessionaire's rent to the city is #243). Tariffs count as revenue for
+concessionaire pays the city a monthly rent on what it bills,
+`concession:rent`, and penalties when it misses its service standard,
+`concession:penalties`; buying a concession out early is the expense
+`concession:compensation`; see "Concession contracts" in
+[design/NETWORKS.md](design/NETWORKS.md), issue #243). Tariffs and the
+concession rent count as revenue for
 the debt limit. A household in a residential building pays its home's share
 of that building's meter (the meter over its homes, issue #257); one
 elsewhere (a stand-in flat, a flat above shops) pays the typical home's bill:
@@ -338,6 +798,47 @@ shares goes through politics under the ruleset's `budget` approvals (the
 assembly by default), like a fee; see [POLITICS.md](POLITICS.md). Transit
 running costs paid as the buses run, and one-off costs, are not shared out.
 
+### Insolvency and bankruptcy
+
+`Core/Economy/Bankruptcy.cs` (issue #306; the design is in
+[design/ECONOMY.md](design/ECONOMY.md), "Bankruptcy"). At each month end,
+after the debt limit, the budget counts the months in a row it has been
+overdrawn and over the limit (`StepStanding`). Its `Standing` is `Sound`,
+`Insolvent` (overdrawn `OverdrawnMonthsToInsolvency` = 6 months, over the
+limit `OverLimitMonthsToInsolvency` = 12 months, or overdrawn by more than
+`DeepOverdraftBp` = half a year's revenue) or `Bankrupt`. Insolvency is
+announced and lifted with notifications; nothing else happens on its own.
+
+`DeclareBankruptcyCommand` (`Commands/BankruptcyCommands.cs`) declares it,
+from the player (budget panel, `bankruptcy accept`) or from politics (the
+approved copy of a `bankruptcy` proposal, kept in saved games). Politics
+moves it in `PoliticsSystem` once the municipality has been insolvent
+`MotionAfterMonths` = 3 months, at most every `MotionEveryDays` = 365 days:
+the sponsor is `PoliticsWorld.BankruptcyMover()`, the largest party outside
+the government with seats in the mayor's body, or an AI mayor's office
+(`PlayerRequests.Bankruptcy`). `MunicipalBudget.DeclareBankruptcy`:
+
+- receives a restructuring loan (`loan:<id>`, `RestructuringLoanId`) of all
+  debt plus the overdraft, at `Debt.BaseInterestBp`, over
+  max(`RestructuringMinYears` = 20, `Debt.MaxYears`) years, and pays every
+  other loan off (`principal:<id>`): the balance ends at 0;
+- sets every municipal tax to its `MaxRateBp`; `TaxFloorBp` keeps it there
+  (`SetTaxRate`, `SyncTaxRate` and `SetTaxRateCommand` refuse to go below);
+  the command also writes the maxima into the rule state;
+- withdraws the incentives and refuses new ones and new loans;
+- under oversight `CanAfford` also needs the month's `construction:` lines
+  plus the cost to stay within `OversightSpendingCapCents` (`OversightSpendingBp`
+  = 10 % of the operating budget). Everything that asks `CanAfford`
+  (repairs, vehicle purchases) waits for the next month once the ceiling is
+  spent.
+
+The command also ends a scenario still running as lost
+(`ScenarioEnd.OutcomeAfterBankruptcy`) and plays on in sandbox (everything
+unlocked, `PlayingOn`). The programme ends after `MinOversightMonths` = 36
+months once `RecoveryMonths` reach `RecoveryMonthsNeeded` = 12 (balance
+positive and debt within the limit). Saved by `economy.bankruptcy`
+([SAVES.md](SAVES.md)).
+
 ## Seams to the other systems
 
 `Core/Economy/Seams.cs` holds the interfaces; `Stubs.cs` the stand-ins the
@@ -355,6 +856,10 @@ economy uses until the real systems plug in through
 | `IUtilityBilling`: a month's utility bill for a household or a site, with the lines the city collects | Utilities (`UtilityBilling`, from each building's `UtilityService.Meter` after the last solve) | `NoUtilityBills`: nobody is billed |
 | `IFiscalRules` | Rules | `RulesetFiscalRules` over the ruleset and its fiscal profile; `FixedFiscalRules` in tests |
 
+A household directory that also implements `IShoppingTrips` (the people
+model's `HouseholdDirectory`) says where today's shopping trips go, and those
+households buy there (issue #303, see "Trade").
+
 A service that also implements `IEconomyMonthListener` hears when a month
 closes. All calls come on the main thread, at a fixed point in the tick, in
 a fixed order.
@@ -363,8 +868,47 @@ a fixed order.
 
 Commands, from the panels and the console: the rules' `SetTaxRateCommand`,
 and in `Commands/EconomyCommands.cs` `SetFeeCommand`, `TakeLoanCommand`, `RepayLoanCommand`,
-`ApplyForGrantCommand`, `SetIncentiveCommand`, `SetBudgetSharesCommand`, and the developer
-`StartEconomyDemoCommand`. A refusal is posted to the timeline.
+`ApplyForGrantCommand`, `SetIncentiveCommand`, `SetLandIncentiveCommand`,
+`SetTrainingProgrammeCommand`, `SetRenovationGrantCommand`, `SetBudgetSharesCommand`, and the developer
+`StartEconomyDemoCommand`; `DeclareBankruptcyCommand` in `Commands/BankruptcyCommands.cs`.
+A refusal is posted to the timeline.
+
+### Incentives
+
+All need the `finance.incentives` permission, are saved with the economy
+(`economy.world` version 10) and cost the budget on their own lines:
+
+- **Tax relief and rent subsidy by industry** (`SetIncentiveCommand`,
+  `Incentive`): firms of the industry (or every industry, `*`) founded while
+  it is on pay a share of their business taxes for its years, and the budget
+  pays a share of their rent then (`incentive:rent`).
+- **Cheap or free land by land use** (`SetLandIncentiveCommand`,
+  `IncentiveProgrammes.LandOffer`, issue #312): a firm founded on premises
+  of the land-use group (`industrial`, `commercial`, `office`...) while the
+  offer is on takes a lease: the budget pays that share of its rent
+  (100 % is free land) for the offer's years (`incentive:land`), until it
+  moves premises or closes. Firms of industries on that land are founded
+  more often, by the discount's share of their chance.
+- **Training** (`SetTrainingProgrammeCommand`, issue #312): each month, up
+  to the seats given, unskilled job seekers (in person-id order) take a
+  course at the given cost (`incentive:training`) and come out skilled. The
+  people model (`ISkillTraining`, `HouseholdDirectory.Train`) gives them a
+  secondary-level vocational qualification and counts the course as three
+  years' experience, so the monthly skill update keeps them skilled. No
+  courses run while the budget cannot pay one. Courses do not make
+  graduates: professional and expert skills still need university.
+- **Renovation grants** (`SetRenovationGrantCommand`, issue #312): the
+  budget pays the share given of private owners' renovations (landlords,
+  firms, owner-occupiers; `incentive:renovation`), which makes them
+  renovate more often: 1000 plus a tenth of the share in basis points,
+  thousandths of the usual chance (half paid is 1.5 times as likely;
+  `IncentiveProgrammes.RenovationChancePermille`, read by
+  `BuildingAgeingSystem` through `BuildingOwners.RenovationGrantPermille`).
+  None are paid while the municipality is overdrawn.
+
+**Open:** proposals through politics where a ruleset wants a vote on them,
+programmes by district, the budget panel's controls (console only now),
+training for employed workers and a cap on renovation grants a month.
 
 ## Panels
 
@@ -400,7 +944,22 @@ each department's backlog (version 3; an older save has no shares), the
 commuter capacity of each link (version 4), and the floor area firms
 looked for and did not find, by use (version 5, `PremisesWantedM2`, the
 demand developers build for: design/LAND.md, "Who builds: demand"; an older
-save starts with none). Goods and industries are written
+save starts with none), and each region's neighbouring municipality
+(territory number), jobs, unemployment and anchor (version 6, issue #304; an
+older save's regions stand for no municipality, a neighbour's jobs half its
+residents, and the neighbours get regions of their own at the next sync), and
+the public services' posts and staff (version 7, `PublicStaff`, issue #299; an
+older save has none, and the services post their jobs again on the first tick), and
+the hotels' guests: every party booked, staying or leaving today, the party
+counter and the last night's figures (version 8, `HotelStays`,
+`LastHotelNight`, issue #307; an older save has no guests, and they book
+again the next morning), and the residents working in the regions (version
+9, `OutsideJobs`, issue #302: each one's person, household, skill, wage,
+region, link and home, in hiring order; an older save has nobody working
+outside, and those looking take jobs there the next morning), and (version 11,
+`Hauliers.cs`, issue #301) the hauliers' fleets (each vehicle's kind and when
+it is free), their totals and the shipments waiting for their vehicles (an
+older save has no fleets and nothing waiting). Goods and industries are written
 by id, so a save opens after a mod adds goods; a firm whose industry is gone
 stays closed. Stand-ins in use (the demo's households, sites, freight and
 links) are saved under their type name and come back on load; real systems
@@ -417,10 +976,24 @@ loops to Burst jobs is the path if cities of hundreds of thousands need it.
 
 ## Not yet
 
-- Commuting out of the city to jobs in regions; regions switching to full
-  agents when someone governs them (M4).
+- Commuting out: out-commuters use no road capacity at the edge (in-commuters
+  fill the morning peak inward, they go the other way); a city post is filled
+  by an in-commuter before a resident working outside is called back, which
+  only happens at the month's end; the Economy panel and statistics do not
+  show out-commuters yet (`SkillMarket.OutCommuters`, `EconomyWorld.OutsideJobs`
+  have the figures); regions' jobs do not move with whom they hire from the city.
+- A governed neighbour (#305) retires its region, but its coarse residents
+  and jobs do not yet become households and firms of their own (see
+  "Governed neighbours" in [PEOPLE.md](PEOPLE.md)); in-commuters it lent
+  before stay hired. Neighbouring regions trade at world prices; their
+  own prices moving with their supply and demand are not modelled.
 - Housing market (rents and prices of homes) is the zoning and people
   threads'; the economy reads the assessed value they report.
-- Freight firms (hauliers) as agents; freight charges leave the city today.
-- Construction buying building materials, and municipal service staff hired
-  from the labour market.
+- Hauliers carry only road shipments (and the in-city leg of road imports and
+  exports); the lorry leg to and from a rail yard, port or airport still goes
+  with outside carriers. Their vehicles' times are straight-line estimates, not
+  the traffic's real trips, and the traffic does not yet drive their empty
+  legs to and from the depot; the buyer still picks a seller by the outside
+  road rate (the haulier's discount comes after).
+- The player's own projects built by building firms (private construction buys work and
+  materials since issue #276, see "Private construction").

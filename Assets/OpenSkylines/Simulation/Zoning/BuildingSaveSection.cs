@@ -16,7 +16,8 @@ namespace OpenSkylines.Simulation.Zoning
     /// for a redevelopment's demolition, the zone the bigger building goes up
     /// under and the floor area it replaces (version 4, <see cref="UnderDemolition.RedevelopZone"/>);
     /// its real outline when it is not a rectangle (version 5, <see cref="FootprintPoint"/>, issue #263);
-    /// its condition, last renovation and whether it is abandoned (version 6, <see cref="BuildingCondition"/>, issue #269).
+    /// its condition, last renovation and whether it is abandoned (version 6, <see cref="BuildingCondition"/>, issue #269);
+    /// its owner, since when, for what price, and the owner's account (version 7, <see cref="BuildingOwner"/>, issue #274).
     /// The registry's version and next site id come back too, so site ids stay
     /// unique and stable. Plots are derived from the buildings and rebuilt; the
     /// utility consumer is derived from the building and added again.
@@ -25,7 +26,7 @@ namespace OpenSkylines.Simulation.Zoning
     public sealed class BuildingSaveSection : SaveSection
     {
         public override string Id => "zoning.buildings";
-        public override int Version => 6;
+        public override int Version => 7;
 
         /// <summary>After the economy (400), whose firms name these buildings' premises by site id.</summary>
         public override int Order => 410;
@@ -129,6 +130,22 @@ namespace OpenSkylines.Simulation.Zoning
                     w.Out.Write(c.ConditionPermille);
                     w.Out.Write(c.RenovatedYear);
                     w.Out.Write(c.Abandoned);
+                }
+
+                // Its owner (version 7, issue #274); a building not yet looked at has none.
+                bool owned = em.HasComponent<BuildingOwner>(e);
+                w.Out.Write(owned);
+                if (owned)
+                {
+                    BuildingOwner o = em.GetComponentData<BuildingOwner>(e);
+                    w.Out.Write((byte)o.Kind);
+                    w.Out.Write(o.OwnerId);
+                    w.Out.Write(o.SinceDay);
+                    w.Out.Write(o.PriceCents);
+                    w.Out.Write(o.BalanceCents);
+                    w.Out.Write(o.RentCents);
+                    w.Out.Write(o.PremisesRentCents);
+                    w.Out.Write(o.CostsCents);
                 }
             }
         }
@@ -305,6 +322,22 @@ namespace OpenSkylines.Simulation.Zoning
                         ConditionPermille = r.In.ReadInt16(),
                         RenovatedYear = r.In.ReadInt16(),
                         Abandoned = r.In.ReadBoolean(),
+                    });
+                }
+
+                // Version 6 and older saves have no owners: the ownership system gives each one from what it is.
+                if (r.Version >= 7 && r.In.ReadBoolean())
+                {
+                    em.AddComponentData(e, new BuildingOwner
+                    {
+                        Kind = (OwnerKind)r.In.ReadByte(),
+                        OwnerId = r.In.ReadInt32(),
+                        SinceDay = r.In.ReadInt32(),
+                        PriceCents = r.In.ReadInt64(),
+                        BalanceCents = r.In.ReadInt64(),
+                        RentCents = r.In.ReadInt64(),
+                        PremisesRentCents = r.In.ReadInt64(),
+                        CostsCents = r.In.ReadInt64(),
                     });
                 }
             }

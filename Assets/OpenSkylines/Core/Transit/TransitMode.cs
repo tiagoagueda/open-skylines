@@ -22,6 +22,8 @@ namespace OpenSkylines.Core.Transit
         CableCar,
         /// <summary>Two counterbalanced cars hauled up a slope on one cable (Core/Transit/Funiculars.cs).</summary>
         Funicular,
+        /// <summary>Freight trains carrying the economy's goods on main-line track (issue #207, Core/Transit/RailFreight.cs); no passengers.</summary>
+        Freight,
     }
 
     /// <summary>What a mode's vehicles run on.</summary>

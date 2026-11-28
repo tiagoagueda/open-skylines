@@ -49,8 +49,28 @@ namespace OpenSkylines.UI.Economy
             });
             ConsoleCommands.Register(new ConsoleCommand
             {
+                Name = "bankruptcy", Usage = "[accept]", Help = "Shows whether the municipality is insolvent or bankrupt, or accepts bankruptcy.",
+                Run = args => WithWorld(w => BankruptcyCommand(w, args)),
+            });
+            ConsoleCommands.Register(new ConsoleCommand
+            {
                 Name = "incentive", Usage = "industry|* relief% years [rent%]", Help = "Offers new firms a business tax break and part of their rent.",
                 Run = args => WithWorld(w => Incentive(w, args)),
+            });
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "landoffer", Usage = "[landuse discount% years]", Help = "Lists the cheap land offers, or offers new firms on a land use part (or all) of their rent.",
+                Run = args => WithWorld(w => LandOfferCommand(w, args)),
+            });
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "training", Usage = "[seats cost]", Help = "Shows the training courses, or trains up to that many unskilled job seekers a month at that cost each.",
+                Run = args => WithWorld(w => TrainingCommand(w, args)),
+            });
+            ConsoleCommands.Register(new ConsoleCommand
+            {
+                Name = "renovationgrant", Usage = "[percent]", Help = "Shows the renovation grant, or sets the share of private renovations the municipality pays.",
+                Run = args => WithWorld(w => RenovationGrantCommand(w, args)),
             });
             ConsoleCommands.Register(new ConsoleCommand
             {
@@ -151,6 +171,30 @@ namespace OpenSkylines.UI.Economy
                 + ", " + Translations.N(l.MonthsLeft, "{0} month to go", "{0} months to go")));
         }
 
+        static string BankruptcyCommand(EconomyWorld w, string[] args)
+        {
+            MunicipalBudget b = w.Budget;
+            if (args.Length >= 1 && args[0] == "accept")
+            {
+                if (b.BankruptcyRefusal() is string refusal) return refusal;
+                CommandQueue.Enqueue(new DeclareBankruptcyCommand());
+                return Translations.T("Accepting bankruptcy: the state takes over the finances from the next tick.");
+            }
+
+            if (args.Length > 0) return Translations.T("Use: bankruptcy, or bankruptcy accept");
+            string counts = Translations.T("Overdrawn {0} months running, over the debt limit {1} months running.", b.OverdrawnMonths, b.OverLimitMonths);
+            switch (b.Standing)
+            {
+                case FiscalStanding.Insolvent:
+                    return Translations.T("Insolvent for {0} months. Type 'bankruptcy accept' to hand the finances to the state.", b.InsolventMonths) + "\n" + counts;
+                case FiscalStanding.Bankrupt:
+                    return Translations.T("Bankrupt: under the state's recovery programme for {0} months; targets met {1} months running. One-off spending this month {2} of {3}.",
+                        b.OversightMonths, b.RecoveryMonths, Money(b.OneOffSpentThisMonthCents), Money(b.OversightSpendingCapCents));
+                default:
+                    return Translations.T("The finances are sound.") + "\n" + counts;
+            }
+        }
+
         static string GrantCommand(EconomyWorld w, string[] args)
         {
             MunicipalBudget b = w.Budget;
@@ -178,6 +222,56 @@ namespace OpenSkylines.UI.Economy
             if (args.Length >= 4 && !TryDecimal(args[3], out rent)) return Translations.T("The rent share must be a number.");
             CommandQueue.Enqueue(new SetIncentiveCommand(args[0], (int)Math.Round(relief * 100m), years, (int)Math.Round(rent * 100m)));
             return Translations.T("Incentive for {0} from the next tick.", args[0]);
+        }
+
+        static string LandOfferCommand(EconomyWorld w, string[] args)
+        {
+            IncentiveProgrammes p = w.Budget.Programmes;
+            if (args.Length == 0)
+            {
+                string offers = string.Join("\n", p.LandOffers.Select(o => Translations.T("{0}: {1} off the rent for {2} years", o.LandUse, Percent(o.DiscountBp), o.Years)));
+                return (offers.Length > 0 ? offers + "\n" : Translations.T("No cheap land on offer.") + "\n")
+                    + Translations.N(p.Leases.Count, "{0} firm on cheap land.", "{0} firms on cheap land.");
+            }
+
+            if (args.Length < 3 || !TryDecimal(args[1], out decimal discount) || !int.TryParse(args[2], NumberStyles.Integer, Inv, out int years))
+            {
+                return Translations.T("Use: landoffer industrial 100 10 (free land on industrial premises for 10 years)");
+            }
+
+            CommandQueue.Enqueue(new SetLandIncentiveCommand(args[0], (int)Math.Round(discount * 100m), years));
+            return Translations.T("Land offer for {0} from the next tick.", args[0]);
+        }
+
+        static string TrainingCommand(EconomyWorld w, string[] args)
+        {
+            IncentiveProgrammes p = w.Budget.Programmes;
+            if (args.Length == 0)
+            {
+                return Translations.T("Up to {0} courses a month at {1} each; {2} trained last month, {3} in all.",
+                    p.TrainingSeats, Money(p.TrainingCostCents), p.TrainedLastMonth, p.TrainedTotal);
+            }
+
+            if (args.Length < 2 || !int.TryParse(args[0], NumberStyles.Integer, Inv, out int seats) || !TryDecimal(args[1], out decimal cost))
+            {
+                return Translations.T("Use: training 20 1500 (up to 20 people a month, 1500 each)");
+            }
+
+            CommandQueue.Enqueue(new SetTrainingProgrammeCommand(seats, (long)Math.Round(cost * 100m)));
+            return Translations.T("Training from the next tick.");
+        }
+
+        static string RenovationGrantCommand(EconomyWorld w, string[] args)
+        {
+            IncentiveProgrammes p = w.Budget.Programmes;
+            if (args.Length == 0)
+            {
+                return Translations.T("The municipality pays {0} of private renovations; {1} funded so far.", Percent(p.RenovationGrantBp), p.RenovationsFunded);
+            }
+
+            if (!TryDecimal(args[0], out decimal share)) return Translations.T("Use: renovationgrant 30");
+            CommandQueue.Enqueue(new SetRenovationGrantCommand((int)Math.Round(share * 100m)));
+            return Translations.T("Renovation grant from the next tick.");
         }
 
         static string Economy(EconomyWorld w, string[] args)

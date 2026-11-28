@@ -138,6 +138,7 @@ namespace OpenSkylines.Core.Transit
             TransitMode.HighSpeedRail => Translations.Mark("High-speed line"),
             TransitMode.Ferry => Translations.Mark("Ferry line"),
             TransitMode.Funicular => Translations.Mark("Funicular"),
+            TransitMode.Freight => Translations.Mark("Freight train service"),
             _ => Translations.Mark("Cable car line"),
         };
 

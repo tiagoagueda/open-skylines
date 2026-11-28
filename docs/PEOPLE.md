@@ -55,6 +55,14 @@ so results are the same on every machine.
 2. **Money.** Income (wages, pensions, benefits), rent and living costs. With
    the economy connected, the economy pays wages and charges shopping during
    the month; the people model only adds pensions and benefits and pays rent.
+   Rent goes to the building's owner (issue #274). The homes of
+   owner-occupied buildings are bought and sold (issue #275): a household
+   moving into one buys it when its savings cover the deposit and the
+   property transfer tax and its income the mortgage, otherwise rents it;
+   an owner pays its home's upkeep and its mortgage instalment instead of
+   rent, and sells when it moves within the city (households from older
+   saves pay 40 % of the market rent as before; see "Owners" and "Home
+   sales" in [design/LAND.md](design/LAND.md)).
 3. **Satisfaction** from work, rent against income, quality of life,
    commute, health, and a place of worship for religious people.
 4. **Leaving.** Unhappy households leave the city; homeless ones mostly
@@ -114,6 +122,40 @@ Each gets 360 to 460 jobs per thousand residents and a quality of life within
   carried over so small towns change too;
 - jobs move a twenty-fourth of the way to what the residents carry, with a
   0.2 % shock either way.
+
+**Governed neighbours** (issue #305). When a player or AI mayor comes to
+govern a neighbour (`NeighbourSet.Govern`; for now the
+`GovernNeighbourCommand`, console `territory govern <number>`, until
+annexation and mergers, M7, and multiplayer bring the real ways), it leaves
+the summed model and its land is simulated in full, like the governed
+municipality's:
+
+- **The record stands still.** It stays in the set (and the save, layout 2:
+  a governed flag per neighbour) with its residents and jobs of the day it
+  was taken over, but is left out of `NeighbourSet.Summed`, the totals and
+  averages, the monthly advance, what migrants compare the city with
+  (`INeighbourOutlooks`), the visitors' region and utility contracts.
+- **Its land is governed** (`NeighbourSet.IsGoverned`,
+  `NeighbourSession.IsGoverned`, `TerritoryLayer.IsGoverned`): it can be
+  zoned, planned and put in districts; its lanes carry agents instead of
+  summed flows and no background traffic (design/TRAFFIC.md, "Beyond the
+  municipality"); its trade region is retired (ECONOMY.md, "Neighbouring
+  municipalities").
+- **People and firms**: buildings on its land were always simulated as
+  households and firms (the people model does not look at territory), so
+  they carry on; empty homes and land there fill as anywhere in the city.
+  First step: its summed residents and jobs are not yet turned into
+  households and firms of their own, and the city's figures (budget, census)
+  are one with it, not kept apart per municipality.
+- **Summed again** (`NeighbourSet.Release`, console `territory release
+  <number> [residents jobs]`): it takes the residents and jobs given (what
+  the full simulation counted there; the console's figures for now) or else
+  those it had when taken over, and advances monthly again; its region and
+  background traffic come back.
+
+Both switches are simulation commands, so every machine makes them on the
+same tick; the systems that read the territory notice them through
+`NeighbourSet.GovernanceRevision`.
 
 What other systems read, from `NeighbourSession.Of(map)` (or
 `NeighbourSession.For`, which seeds): each `NeighbourMunicipality`
@@ -246,8 +288,14 @@ the night) the trip keeps the household's place, so a city without them
 lives as before. Deterministic (candidates in firm order, trips in schedule
 order); nothing new is saved: the picks are in the saved schedule.
 `DayPlanSystem.Venues` holds the day's venues and visits planned to each.
-The economy's purchases are still settled by its own shop choice per good
-(`EconomyWorld.Shop`), not at the shop the trip went to.
+The household then buys at the shop its trip went to (issue #303): the
+economy reads the schedule's shopping trips each hour
+(`HouseholdDirectory.GetShoppingTrips`, `IShoppingTrips`) and sells every
+good that shop has in stock there, so sales, stock and revenue land on that
+firm; other goods, and households with no trip to a firm today (none
+planned, kept in, or not sampled at faster paces), use the economy's own
+choice per good (`EconomyWorld.Shop`). See [ECONOMY.md](ECONOMY.md),
+"Trade".
 
 ### The trip exchange (for traffic)
 
@@ -381,6 +429,22 @@ trips of their own (`Core/People/OutsideVisitors.cs`,
 - **Fans from outside** of the day's sports events (`SportsEventRecord.Visitors`)
   come in the same ways to arrive 30 to 75 minutes before the start, and leave
   within half an hour of the end.
+- **Hotel guests** (issue #307): the economy's parties from beyond the
+  neighbours arriving at and leaving their hotels today
+  (`EconomyWorld.HotelGuestMoves`, booked the day before; see
+  [ECONOMY.md](ECONOMY.md) "Hotels and tourism"). A party travels together,
+  one trip each way: on business arriving 15:00 to 21:00 and leaving 07:00
+  to 09:30, on holiday arriving 11:00 to 18:00 and leaving 09:00 to 12:00;
+  it comes as day visitors do, drawn once for the party so it leaves the way
+  it came (a car parked at the hotel drives out). Person ids carry
+  `OutsideVisitors.GuestBit` over the party's number (`GuestId`).
+- **Hotel guests' days in town** (issue #308): every party in town between
+  arriving and leaving goes out from its hotel to sights, lunch, the shops,
+  the day's events and dinner and back, on foot, by transit or taxi (the
+  car stays at the hotel); on business on weekdays and the evening they
+  arrive, dinner only (`Tourism.PlanDays`, `TourismSystem.PlanDay`; see
+  [ECONOMY.md](ECONOMY.md) "Tourists and attractions"). Guests at an event
+  are among its fans from outside, who come in that many fewer.
 
 Their trips are ordinary `TripRequest`s of household
 `OutsideVisitors.HouseholdId` (0; real households start at 1) and person ids
@@ -399,8 +463,7 @@ a fixed order, so replays plan the same trips.
 
 Not yet: rail commuters appear at the station rather than riding the train in
 (the trains carry their summed outside riders, `OutsideLinks`, besides);
-visitors from the outside world beyond the neighbours (hotels, tourism by
-attractions and landmarks); the summed in-commuters of the economy's labour
+the summed in-commuters of the economy's labour
 market are not checked against how long the trip in takes.
 
 ## Homes, jobs and services (for zoning, economy and services)
@@ -437,7 +500,10 @@ stand-in was there) and refreshes it whenever the buildings change
   flats stay below), one position (the footprint centre at ground level),
   one size and one rent. Bedrooms come from the housing floor area per home,
   about 40 m² a bedroom (1 to 4); rent is the stand-in's for that many
-  bedrooms (350 € plus 200 € a bedroom) until the economy sets rents.
+  bedrooms (350 € plus 200 € a bedroom), scaled by the plot's land value,
+  the building's condition and the housing rent index, which follows the
+  vacancy month by month (issue #273; [LAND.md](design/LAND.md), "Rents and
+  prices").
 - **Moving in.** The smallest home that fits and that the household can
   afford, nearest to `HomeSearch.NearPosition` when the search gives one,
   then the lowest number. The household keeps the number (`HomeId`), the
@@ -655,7 +721,7 @@ own seed. See [SAVES.md](SAVES.md).
 | `Core/People/Demography.cs` | Life tables, `LifeCycle.StepDay` |
 | `Core/People/Households.cs` | `HouseholdRules` (kind, rooms, income, satisfaction), `HouseholdGenerator` |
 | `Core/People/Trips.cs` | `TripRequest`, `TripOutcome`, `TripExchange`, `DayPlanner` |
-| `Core/People/TripDestinations.cs`, `Core/Economy/TripVenues.cs` | Shopping and going out to real, open shops, restaurants and bars (#297) |
+| `Core/People/TripDestinations.cs`, `Core/Economy/TripVenues.cs` | Shopping and going out to real, open shops, restaurants and bars (#297); households buy at the shop their trip goes to (#303) |
 | `Core/People/OutsideVisitors.cs`, `Core/Economy/InCommuterPlaces.cs`, `Simulation/People/OutsideVisitorSystem.cs` | In-commuters, day visitors and fans from outside travelling in town (#212) |
 | `Core/Transport/CarOwnership.cs` | Cars a household wants, the monthly buy/sell/replace rule, electric shares by year |
 | `Core/People/Census.cs` | `CensusProfile` (a census table), `CensusCatalog` (shipped INE figures), `CensusHouseholds` (how many and who, for a starting population) |
@@ -683,8 +749,9 @@ own seed. See [SAVES.md](SAVES.md).
   little over, as drawn for Portugal); a map covering several municipalities
   uses the governed one's figures everywhere; no shipped figures outside
   Portugal (a `census.csv` brings them).
-- Rents set by the economy (zoned homes charge the stand-in's rent by
-  bedrooms), so moving for a cheaper home only downsizes for now. Moving for
+- Rents differ by land value, condition and demand (issue #273), but one
+  index for the whole city, so moving for a cheaper home mostly downsizes or
+  moves to cheaper land. Moving for
   a better neighbourhood (quality of life at the home), and moving costs.
 - Evictions and moves within the city are not in the population statistics
   yet (only `HouseholdMonthSystem.LastMonth`).

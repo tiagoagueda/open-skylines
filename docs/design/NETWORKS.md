@@ -434,7 +434,8 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   itself is short, consumers are shed in a rota that moves every two hours,
   lowest priority first.
 - **Water.** Sources: bulk connections, river intake works (output follows
-  the river's seasonal flow), wells, desalination on the coast; plants and
+  the flow of the river at the site, issue #393: at most 30 % of it,
+  `RiverIntakes`; the stand-in seasonal curve on maps without river lines), wells, desalination on the coast; plants and
   pumps need electricity. Water is routed within pipe capacities (1.5 m/s
   design velocity); service reservoirs and towers cover peaks from storage
   and refill from spare supply. Pressure is the hydraulic head (source,
@@ -476,6 +477,13 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   lake intake by fresh water away from them; maps without water lines take
   any fresh water for either. Networks without raw intakes solve exactly as
   before.
+- **Reservoir intakes** (issue #397). A reservoir intake tower (500 L/s, raw
+  water) stands at a dam's reservoir (by its wall or on ground the reservoir
+  covers when full); it, and a lake intake on a dam's reservoir, draws
+  through the dam's water account instead of a season: what the network asks,
+  up to its capacity and what stands above its lowest offtake, at the
+  reservoir's level for its head (gravity). Drought restrictions cut what
+  buildings ask. See "Drinking water (#397)" in [DAMS.md](DAMS.md).
 - **Demand.** Per household or job, by hour, weekday or weekend, with more
   power below 15 °C and more cooling and water above 24 °C. Temperature and cloud come
   from the sky's weather (`WeatherNow`), with heating and cooling starting
@@ -600,8 +608,10 @@ the steps in `UtilitySystem.cs` / `UtilitySystem.Drainage.cs` (`WaterSpills`,
   need heavy treatment, near black where they shut, with a legend and how much
   untreated sewage goes into the water now.
 
-Simplifications to revisit: river flow is the same reference everywhere (no
-real discharge, no dry-season concentration); no beaches or bathing as such
+Simplifications to revisit: a spill into a river line is diluted by that
+river's flow now (issue #393, `WaterSpill.RiverM3PerS`, at least 0.05 m³/s,
+so a dry-season stream concentrates it); elsewhere (lakes, the sea, maps
+without river lines) by the 5 m³/s reference; no beaches or bathing as such
 (the shore nuisance stands in for leisure); no industrial or farm pollution
 yet; the overlay tints the ground under the water, so deep water may hide it.
 
@@ -701,6 +711,80 @@ trackers, per-row pitch on uneven ground (one pitch per site), panels on
 slopes laid along the ground rather than stepped, the land-use plan's say on
 where a plant may go, ageing of the panels, and batteries.
 
+### Rooftop solar for households (issue #36, 28 November 2026)
+
+Homes put panels on their roofs by themselves; the player only sets the
+city's subsidy. The model is `Core/Utilities/RooftopSolar.cs`, the
+simulation's side `Simulation/Utilities/RooftopSolarOps.cs`.
+
+- **What a home gets.** Photovoltaic panels, solar thermal panels for hot
+  water and a heat pump, together. From then on the home heats on
+  electricity (`HeatSource.Electric`) and burns no gas: a building whose
+  homes all have panels takes neither gas nor district heat; in a block where
+  only some do, its gas and district heat are for the others only.
+- **How many panels.** The usable part of the roof shared among the
+  building's homes: half a flat roof at 4 m² a panel (tilted rows spaced
+  against their shade), 40 % of a pitched roof at 2.3 m² (flush on its sunny
+  side); 8 × 450 W (3.6 kWp) a home at most, none where a home's share is under
+  two panels. Houses get the most, low blocks a few each, towers none. Only
+  buildings whose main use is housing (a block of flats over shops counts as
+  its flats).
+- **Who.** Once a month in `HouseholdMonthSystem`, a housed household whose
+  home has none may put them up. Its class is by monthly income per adult:
+  high from €1 600, medium from €1 000, low below. High-income households pay
+  it all from their savings. Medium- and low-income ones go ahead only with a
+  subsidy: the state's (the ruleset's `rooftop_solar` table, a share of the
+  cost for some years; Portugal's 2020-2023 scheme as half) and the city's (a
+  share of the cost, up to a yearly cap, paid from the budget's
+  "Rooftop solar subsidies" line, `subsidy:rooftop_solar`). Either way the
+  household must have saved its own part. The monthly chance (per ten
+  thousand) grows with the years since panels came (`from`, 2000 by
+  default): 2 at first, 15 after 15 years, 30 after 25, 50 after 35, for a
+  high-income household; a medium-income one is 70 % as keen and a
+  low-income one 45 %, times the share of the cost the subsidies cover
+  (half or more gives the full chance). Draws are a fixed hash of the
+  household and the month, so they do not disturb the household's own
+  random stream.
+- **What it costs.** Panels at €7 a peak watt in 2000, €3.50 in 2010, €1.80
+  in 2015, €1.30 in 2020, €1.10 in 2025 and €0.90 from 2035; the heat pump
+  and solar water heater €9 000 in 2000 down to €6 000 in 2035.
+- **The panels belong to the home.** The building counts its homes with
+  panels (`RooftopPanels`); a household moving out leaves them. Which
+  household's home already has panels is not tracked: a household's chance of
+  finding its home equipped is the building's share of homes with panels,
+  drawn each month.
+- **Power, hour by hour.** The panels' output is the solar plants' model
+  (`SolarFarm.OutputPermille`) for the sun over the map and the cloud of the
+  moment, facing the equator at the best tilt on a flat roof, at a 30° pitch
+  (and 90 % of that, as roofs do not all face the sun) on a pitched one, with
+  no row shading. A building draws (`RooftopSolar.GridWatts`) what its other
+  homes always did, plus its homes with panels without electric heaters but
+  with the heat pump (the hot water the solar thermal panels do not make,
+  60 % of it a year, and the space heating, over a coefficient of 3), less
+  what the panels make now. A surplus goes back into the grid as a small
+  source at the building's connection. Evenings and nights the grid covers
+  it all, the solver working hour by hour as before. Bills follow the
+  building's meter, so the homes of a block share its savings.
+- **Seen.** Panels drawn on the roofs of generated buildings with homes that
+  have them (`RooftopSolarView`): a dark field on the sunny slope of a
+  pitched roof, or tilted on frames over a flat roof, as big as their
+  panels. The electricity summary (`power` in the console) adds a line:
+  homes and buildings with panels, their peak, what they make now and what
+  went back into the grid. `rooftop_solar` in the console shows the costs and
+  subsidies and sets the city's (`rooftop_solar subsidy 40 250000`: 40 % of
+  the cost, at most €250 000 a year; 0 for no cap; `subsidy 0` ends it), as
+  the command `SetRooftopSolarSubsidyCommand`.
+- **Saved** in `utilities.rooftop_solar`: the city's subsidy (share, cap, the
+  year and what it paid and for how many homes that year) and every
+  building's homes with panels, panels per home and roof kind.
+
+Not yet: a panel for the subsidy in the budget window (it is set from the
+console), politics' say on it, panels on firms' and public buildings, a
+household owning (and taking along) its own panels, home batteries,
+feed-in payments to households, panels on package models' roofs and on
+roofs the style draws hipped or gabled to the street, ageing and
+replacement, and a gas grid losing customers' upkeep share.
+
 ### Wind farms, on land and offshore (issue #43, 28 November 2026)
 
 A wind farm is built part by part from the Electricity menu's **Wind farm**
@@ -755,12 +839,201 @@ maths is in `Core/Utilities/WindFarms.cs`.
   turbine is drawn from the sea's surface. The tool's hint shows the farm
   under the cursor (its substation: turbines cabled to it, output now and
   rating) or all farms together (`UtilityStatus.WindFarms`).
+- **Inspected** (issue #246, `UI/Inspect/WindFarmInspector.cs`): a click on
+  a turbine (its tower, or its rotor facing the wind) shows what it gives
+  now against what the wind allows and its rating, the wind at its hub and
+  where from, the share the turbines upwind take, its site's exposure (or
+  the stronger sea wind offshore), when it is becalmed or stopped by a
+  storm, the farm it is cabled to, or a warning that it is cabled to none.
+  A click on a farm substation shows the whole farm: turbines, output now
+  and in this wind, the share of the rating the wind allows, turbines rated
+  above the substation, a trip, no turbines cabled or no line to the grid.
+  Both show the building cost and yearly upkeep (the role's share of it,
+  `UtilityCosts.UpkeepBp`) and a button to pull it down. The solver keeps
+  each turbine's reading for it (`UtilityStatus.WindTurbines`: the free hub
+  wind, the wake share and the output, from `WindFarms.Readings`, and its
+  farm) and the wind it solved with (`UtilityStatus.Wind`); none of it is
+  saved, the next solve rebuilds it.
 
-Not yet: a proper info panel for the farm (the hint carries it for now), a
-dearer price for cables on the sea bed, floating foundations for deep water,
+Issue #246 ("Power: wind plants": a wind turbine facility whose output
+follows the simulated wind) is covered by the above: the turbine types and
+their costs in `UtilityCatalog` (building cost, upkeep by role, staff share
+in `UtilityCosts.Staff`; the economy of facility types lives in the
+catalogue, not the ruleset, for every utility), output by the wind at the
+hub through the power curve, and the panel.
+
+Not yet: a dearer price for cables on the sea bed, floating foundations for deep water,
 visual impact on land value (only the noise counts), a clearance from
 airports (there are none yet), wakes that depend on whether the upwind
 turbine is turning, and turbines that wear and need repair.
+
+### Gas, coal, nuclear, biomass and large hydro plants (issue #247, 28 November 2026)
+
+Plants the grid dispatches, unlike sun, wind and rivers, whose output is
+what the weather gives (`Core/Utilities/PowerPlants.cs`, `OutputProfile.Dispatched`
+and `OutputProfile.Reservoir`). Sized for a town's 60 kV and 15 kV networks:
+
+| Type | Rating | Line | Fuel, efficiency | Min load, ramp | Site |
+|---|---|---|---|---|---|
+| `power.gas_ccgt` combined cycle | 50 MW | 60 kV | gas, 52 % | 40 %, 4 %/min | anywhere (air-cooled) |
+| `power.gas_peaker` gas turbines | 20 MW | 15 kV | gas, 35 % | 30 %, 20 %/min | anywhere |
+| `power.coal` | 50 MW | 60 kV | coal, 36 % | 40 %, 2 %/min | by water (cooling) |
+| `power.nuclear` small modular reactor | 60 MW | 60 kV | uranium, 33 % | 50 %, 1 %/min | by water (cooling) |
+| `power.biomass` | 10 MW | 15 kV | wood chips, 28 % | 40 %, 3 %/min | anywhere |
+| `power.large_hydro` powerhouse | 40 MW | 60 kV | reservoir water | 10 %, 50 %/min | fresh water |
+
+- **Merit order.** Every power source has a place in the order
+  (`UtilitySource.Merit`, cents a MWh): sun, wind, rivers and waste at 0;
+  a plant at its fuel through its efficiency plus EU emission allowances
+  (€80 a tonne of CO₂; gas 202 g and coal 341 g a kWh of fuel, biomass
+  neutral); large hydro at a water value of €15 a MWh; grid connections at
+  the ruleset's bulk electricity price. `PowerSolver` pushes the flow from
+  the cheapest sources first and adds the dearer ones a merit at a time,
+  each only for what is still wanted, as far as the lines allow (a cheap
+  plant behind a small line is made up by a dear one near the load). With
+  the default prices: nuclear, hydro, the grid, biomass, combined cycle,
+  coal, peakers. A plant dearer than the grid runs only when the grid
+  connections are full or absent.
+- **Ramp rates.** A plant can rise only by its ramp from what it gave at
+  the last solve (every 10 game minutes); a cold plant comes on at its
+  minimum stable load at once. It can always drop at once. The minimum
+  load is not enforced while running: the solver may run a plant below it.
+- **Fuel.** Gas plants are consumers on the gas network (within 150 m of
+  their site, any main or the high-pressure pipeline, shed first in a gas
+  shortage); when their gas did not arrive they give nothing at the next
+  solve. Their gas is bought at the city gate with the town's; they pay
+  only their allowances. Coal, uranium (1.5 and 0.2 cents a kWh) and chips
+  (3 cents) are bought in, with the allowances, as fuel costs
+  (`PowerPlants.MonthFuelCents`). Large hydro runs on
+  `PowerPlants.ReservoirWater`: a lake's season until dams have reservoirs;
+  issue #396 replaces it with the reservoir behind the plant's dam.
+- **Emissions.** Fine particles at full output (coal 600 g/h, biomass 150,
+  combined cycle 20, peakers 15) scaled by the plant's output; ground
+  contamination round coal yards and fuel stores; noise from the boiler
+  house and fans (105 dB(A), peakers 108) at 15 m; waste heat for district
+  heating (`WasteHeatPermille`, issue #250).
+- **State.** Each plant's output at the last solve and whether its gas was
+  short (`PowerPlantState`), saved in `utilities.power-plants`.
+
+Not yet: coal and chips delivered by rail and road as goods (they are
+bought in), plants run below their minimum load (unit commitment), start-up
+costs and times, plants derated when their cooling river runs low or warm,
+thermal discharges into rivers, CO₂ shown in a panel, and selling plant
+output to neighbours (#245).
+
+### Battery and pumped-hydro storage (issue #248, 28 November 2026)
+
+Plants that charge from cheap surplus and give it back when power is dear
+or short (`Core/Utilities/PowerStorage.cs`, `OutputProfile.Storage`;
+tested in `PowerStorageTests`):
+
+| Type | Power | Energy | Round trip | Line | Site |
+|---|---|---|---|---|---|
+| `power.battery` lithium-ion containers | 20 MW | 40 MWh (2 h) | 88 % | 15 kV | anywhere |
+| `power.pumped_storage` reversible pump-turbines | 40 MW | 320 MWh (8 h) | 78 % | 60 kV | fresh water |
+
+- **Ratings.** `FacilityType.Capacity` is the power rating, the same
+  charging and discharging; `EnergyWh` what it holds when full (energy it
+  can give back); `RoundTripPermille` what comes back for what went in.
+- **In the merit order.** It gives back at the grid's bulk price plus its
+  wear (€5 a MWh for a battery, €2 for pumped storage;
+  `PowerStorage.DischargeMeritCentsPerMwh`): after the grid connections,
+  before combined cycle, coal and the peakers. So it takes the peaks the
+  grid connections cannot bring in, covers a plant still ramping, and keeps
+  the lights on in a grid cut while its charge lasts. It gives no more than
+  empties it before the next solve (`DischargeAvailable`).
+- **Charging.** Once every consumer is served, the solver lets each storage
+  plant take what the sources cheaper than its threshold have spare
+  (`ChargeBelowCentsPerMwh`: its discharge merit through its round trip,
+  so a cycle never costs more than it saves; €92.40 a MWh for a battery,
+  €79.56 for pumped storage at the default prices): sun, wind, rivers, waste,
+  nuclear and hydro, never the grid, gas or coal. Dearer sources and other
+  storage are held at what they already give, so no plant runs to fill a
+  battery and no battery fills another; the lowest threshold charges first;
+  it goes as far as the lines allow and never trips one. It does not charge
+  during a rota cut, nor at the same solve as it gives power
+  (`PowerSolver.Charge`, `PowerResult.SourceCharge`; `FlowNetwork.AddCapacity`
+  holds the dearer sources back).
+- **State of charge.** Watt-hours that can be given back: charging adds
+  what it takes through its round trip, giving power takes away what it
+  gives, over the time since the last solve, between empty and full
+  (`PowerStorage.Step`). A new plant starts empty. Saved with the plant
+  (`PowerStorageState`: stored energy, what it holds now, what it gave and
+  took at the last solve) in `utilities.power-storage`.
+- **For dams (#396).** Pumped storage is the same facility at a reservoir:
+  `PowerStorage.EnergyRatingWh(x, z, type)` gives what it can hold where it
+  stands: its type's rating away from a dam; at a dam (#396, built) the
+  reservoir's live water across its head, the stored energy follows the
+  water in it and pumping fills it (see "Electricity" in [DAMS.md](DAMS.md)).
+- **Costs.** Building cost and the producers' upkeep (3 % a year), staff
+  (half a visiting technician for a battery, 6 for pumped storage). The
+  energy it charges with is what the town's sources (or connections, if a
+  ruleset makes the grid cheap enough) gave, so it is paid for there.
+
+Not yet: a panel line with the state of charge (it is in `PowerStorageState`
+for the facility panel), a price that varies through the day (with a fixed
+bulk price a battery charges only from the town's own cheap surplus),
+self-discharge, cells that wear out after so many cycles, battery fires,
+storage that holds back charge for an expected peak (it gives whenever it
+is the cheapest left), and selling stored power to neighbours (#245).
+
+### The national grid at 150, 220 and 400 kV (issue #249, 28 November 2026)
+
+Above the town's 60 kV network, the transmission grid ("muito alta tensão"
+in Portugal; `Core/Utilities/Transmission.cs`, tested in `TransmissionTests`):
+
+| Type | Voltage | Rating | Cost |
+|---|---|---|---|
+| `power.vhv_150_overhead` line | 150 kV | 200 MW | €350k/km |
+| `power.vhv_150_cable` cable | 150 kV | 180 MW | €2M/km |
+| `power.vhv_220_overhead` line | 220 kV | 400 MW | €450k/km |
+| `power.vhv_220_cable` cable | 220 kV | 350 MW | €3M/km |
+| `power.vhv_400_overhead` line | 400 kV | 1.5 GW | €800k/km |
+| `power.substation_150` | 150/60 kV | 2 × 63 MVA | €9M |
+| `power.substation_220` | 220/60 kV | 2 × 126 MVA | €14M |
+| `power.substation_400` | 400/60 kV | 2 × 170 MVA | €25M |
+| `power.substation_400_220` autotransformers | 400/220 kV | 450 MVA | €30M |
+| `power.substation_400_150` autotransformers | 400/150 kV | 450 MVA | €28M |
+| `power.grid_150`, `power.grid_220`, `power.grid_400` connections | 150, 220, 400 kV | 200 MW, 400 MW, 1.5 GW | requested |
+
+- **Across levels.** Lines join only points of their own voltage;
+  substations are transformers between two levels, so the solver carries
+  power from a 400 kV connection through a 400/60 kV substation to the
+  60 kV lines like any other link, up to the substation's rating (past it,
+  it trips). Nothing else taps a transmission line (`ServiceConnections`
+  off): buildings and plants hang on 15 kV and below as before.
+- **Losses by voltage.** Every power line has a loss at full load per km
+  (`Transmission.LossPpmPerKm`, held in `LineType.LossMmPerKmAtCapacity`):
+  5 %/km at 400 V, 0.5 %/km at 15 kV, 0.15 % at 60 kV, 0.06 % at 150 kV,
+  0.045 % at 220 kV and 0.02 % at 400 kV, scaling with the square of the
+  load. `Transmission.LossWatts` sums them over a solved network, integer
+  so the same on every machine; the total is `UtilityStatus.Power.Losses`.
+- **The state's.** These lines and substations stand on the
+  `power.transmission` layer, which every shipped ruleset gives the state.
+  The state builds and pays for them (nothing on the city's budget), and
+  only an office holding `state.grid` may ask it to (god mode): the
+  utility tool sends `BuildUtilityLineCommand` and
+  `PlaceUtilityFacilityCommand` with `AsState` when the player's office
+  holds it, and the commands then need `state.grid` instead of
+  `utilities.build` (`IWorldGovernedCommand`). The same holds for any power
+  layer a ruleset gives the state (Portugal's 60 kV and 15 kV), so god mode
+  can build those too; without `AsState` such work is refused as before.
+  Grid connections stay the player's to request where the national grid
+  reaches the map; what they bring in is bought as at 60 kV
+  (`UtilityCosts.SupplyLayer`).
+- **Drawn.** Lattice pylons grow with the voltage (22, 32, 40 and 50 m
+  tall, 300 to 450 m apart, wider bases) and the wires hang tauter and
+  higher above the ground (7, 7.5, 8 and 9 m; `OverheadSpans.SupportHeight`,
+  `SupportSpacing`, `SupportWidth`, `PowerClearance`). The switching yards
+  and substations have models in `core.europe-utilities`
+  (`Tools/assets/europe_utilities.py`).
+- **Saved.** Nothing new: lines and facilities are saved as before, by type id.
+
+Not yet: losses drawing extra supply from the sources and costing the
+buyer (they are reported, not yet added to the demand), double circuits,
+a load flow with voltages and reactive power, N-1 security, the national
+grid's own lines crossing the map from edge to edge, and big plants
+connecting straight at 150 kV and up.
 
 ### Buildings on the networks, and outages felt (24 November 2026)
 
@@ -837,9 +1110,56 @@ map modes; console `gas`, `heating`, `fibre`.
   health, 10 % of land value at worst, within two hours) and **no broadband**
   (no fibre line: 4 points and 6 % of land value, felt over a month; now
   any internet slower than people expect, see Telecommunications below).
+- **Waste heat** (issue #250, `Core/Utilities/WasteHeat.cs`, tested in
+  `WasteHeatTests`): a 20 MW **waste heat exchanger** (`heat.waste_heat_exchanger`,
+  in the District heating menu) feeds the heating network with the heat of what
+  stands within 300 m of its site (edge to edge), up to its rating:
+  - thermal power plants, by what they generate at this solve times their
+    `FacilityType.WasteHeatPermille` (the waste-to-energy plant: 2 W of heat
+    a watt of power; thermal plants of #247 set their own); idle or cut, none;
+  - industry, 40 % of the electricity its powered buildings draw, so it
+    follows the shifts, weekends and outages.
+  The season acts through demand: in winter the buildings take all the
+  exchangers have, in summer only their hot water. Each source's heat goes
+  once, exchangers and sources taken in entity order, plants before industry,
+  so the share is the same on every machine. It is worked out afresh at each
+  solve from the power result, so nothing new is saved (the exchanger is a
+  utility facility like any other). No fuel; half a technician's time.
+  Heating sources are dispatched in merit order (`WasteHeat.HeatMeritCentsPerMwh`,
+  the solver's merit order of #247): waste heat first (free), then biomass
+  (about €35 a MWh of heat), then gas boilers (about €65), so a boiler burns
+  only for what the exchangers cannot give.
+  Not yet: heat pumps for low-grade heat.
+- **Pipe losses and boiler gas** (issue #251, `Core/Utilities/DistrictHeating.cs`,
+  `Simulation/Utilities/UtilitySystem.Heating.cs`, tested in `DistrictHeatingTests`):
+  - Every heating pipe (drawn or under a road) loses heat to the soil by its
+    length, its bore (taken from what it carries: 100 mm 2 MW to 400 mm
+    31 MW) and how much warmer the water is than the ground: a flow and
+    return pair of series-2 pre-insulated pipes loses 0.24 + 0.00125 × bore
+    W/m·K (0.49 for 200 mm). The water runs at 70 °C (return 40 °C) when
+    only hot water is wanted and 4/3 of a degree hotter for each degree below
+    15.5 °C, up to 110 °C (the return rising a quarter as fast); the soil at
+    pipe depth follows the air at a third of its swing about 10 °C. So a
+    kilometre of 200 mm pipe loses about 30 kW at 0 °C and 20 kW in summer:
+    more in winter, but a larger share of the heat sent out in summer.
+  - The losses do not depend on the flow: each pipe the plants reach draws
+    them, half at each end, as a consumer shed after every building. The
+    plants send out what the buildings take plus the losses (the boilers burn
+    for them too); `UtilityStatus.HeatLoss` holds what was lost at the last solve.
+  - The gas boiler plant (`FacilityType.Fuel` gas, 92 % efficient) is a
+    consumer on the gas network within 150 m of its site's edge, for what its
+    heat output takes (shed after the homes' own gas, before public
+    services'). District heating is solved first, then gas; a boiler that no
+    gas main reaches, or that the gas network sheds or cannot feed, is taken
+    out and the heating solved again without it, so waste heat, biomass and
+    boilers that have gas carry the network, and the buildings they cannot
+    reach go cold. Its gas comes through the city gate and is bought there;
+    it pays its CO2 allowances as a gas power plant does.
+  - Worked out afresh at each solve from the weather and the networks:
+    nothing new is saved.
 - **Models** in `core.europe-utilities`: city gate, exchange, boiler plant,
-  biomass plant.
-- Not yet: the boiler plant burns no gas from the network; gas pressure tiers
+  biomass plant, waste heat exchanger.
+- Not yet: gas pressure tiers
   (regulators between the pipeline and the mains) are not modelled; fibre
   needs no power at the exchange; street cabinets and splitters are folded
   into the cables.
@@ -863,7 +1183,8 @@ transmitters and mobile masts; map mode "Internet and television"; console
   averages, the ruleset's `telecom` table moves them, see RULESETS.md): the
   telephone 1880, dial-up 1991, ADSL 1999, ADSL2+ 2004, VDSL 2008, fibre to the
   home 2007, analogue television 1936 until the switch-off in 2012, DVB-T
-  2009, television over broadband 2006, GSM 1991, 3G 2001, 4G 2009, 5G 2019.
+  2009, television over broadband 2006, GSM 1991 until 2030, 3G 2001 until
+  2025, 4G 2009, 5G 2019.
   Lines and facilities whose technology is not in service cannot be built
   (outside the editor): no fibre in 2000, no small cells before 4G. A mast
   carries every mobile generation in service, so it upgrades itself.
@@ -895,9 +1216,30 @@ transmitters and mobile masts; map mode "Internet and television"; console
   of land value, felt within a week). Older saves load with it at zero.
 - **Models** in `core.europe-utilities`: telephone exchange, television
   transmitter, mobile mast, small cell, cable television headend.
-- Not yet: mobile phones in the street (people, not buildings) are not
-  counted; 2G and 3G are never switched off by default (a ruleset can, with
-  `gsm_until`, `umts_until`); the player pays for masts as for any facility.
+- **Phones in the street load the cells** (issue #253). Around each
+  building some people are out at the busy hour (`Telecom.StreetPeople`:
+  half a person per home, three per shop or office job, one per factory job,
+  two per public job), and those who carry a phone (`Telecom.PhonePermille`:
+  5 % in GSM's first years, 30 % after four, 70 % after eight, 90 % after
+  twelve, everyone after twenty) take the best cell in reach whatever the
+  building's own line. A twentieth of them are on line at the busy hour
+  (`Telecom.StreetBusyHourPermille`) and share the cell with the homes on a
+  mobile line, so a busy shopping street slows the mobile internet of the
+  homes around it. What the phones get (`TelecomAccess.StreetMobile`,
+  `StreetKbps`) is summed in `TelecomTotals` (`StreetPhones`,
+  `StreetNoSignal`, `AverageStreetKbps`) and shown by the console `telecom`.
+  Recomputed in every solve from what is built, so nothing new is saved.
+- **2G and 3G switch off by default:** 3G (`umts_until`) in 2025 and 2G
+  (`gsm_until`) in 2030, European averages; a ruleset moves them, or keeps
+  them on with `0`. A mast stops carrying a generation switched off; homes
+  and phones that only it reached lose their signal and fall back on
+  whatever else reaches them (`Telecom.MobileSwitchedOff`; the console
+  `telecom` lists what is off).
+- Not yet: phones count only around buildings, not along the roads between
+  them or on transit; no coverage overlay for the street (map mode "Internet
+  and television" shows the buildings); no wellbeing effect of its own for a
+  phone without a signal (it is felt only through the homes' broadband); the
+  player pays for masts as for any facility.
 
 #### Power, cable television, satellites and ducts under roads (24 November 2026)
 
@@ -997,9 +1339,10 @@ electricity, water and gas"; console `utility costs`).
   visited.
 - **Energy:** what pumps, treatment and desalination drew at the last
   solve, at 15 cents a kWh.
-- **Fuel:** heat from gas boilers (92 % efficient, 6 cents a kWh of gas) and
-  biomass plants (85 %, 3 cents); a waste-to-energy plant burns the city's
-  waste.
+- **Fuel:** heat from biomass plants (85 % efficient, 3 cents a kWh of
+  chips); gas boilers (92 %) burn gas from the network, bought at the city
+  gate, and pay their CO2 allowances (#251); a waste-to-energy plant burns the city's
+  waste, and a waste heat exchanger passes on heat that would be lost (#250).
 
 ### What customers pay (27 November 2026)
 
@@ -1012,6 +1355,100 @@ grid connection (even through an outage). `UtilityBilling` turns the meters
 into a month of bills at `road_costs.tariffs`; the network that reaches the
 customer decides who is paid, as `UtilityCosts.CityBuys` decides who buys
 bulk supply.
+
+### Concession contracts (28 November 2026)
+
+A municipal layer handed to a concessionaire (`utility operator <layer>
+concession`, `SetUtilityOperatorCommand`) runs under a contract
+(issue #243; `Core/Utilities/UtilityConcessions.cs`, pure C#, tested in
+`UtilityConcessionsTests`; run by `UtilityConcessionSystem`).
+
+- **Terms** come from the ruleset's `concessions` table (see
+  [RULESETS.md](../RULESETS.md), "Utility concessions"): term (25 years),
+  rent (5 % of billing), service standard (95 % of connected customers
+  served), penalty (10 % of the month's billing), compensation for an
+  early end (10 % of a month's billing for each month left), months below
+  the standard that make default (6) and whether it renews. A layer's
+  `UtilityLayerRule.ConcessionRentBp` (0 or more) overrides the rent. A
+  contract keeps the terms it was signed under.
+- **Each month**, when the calendar month is over, the contract is
+  settled: the concessionaire's billing is the month of what buildings
+  used at the last solve on the bill line its layer sends (low voltage
+  electricity, water distribution water, sewage collection sewage, gas
+  distribution gas, heating distribution heat; each home of a block its
+  share, firms their premises, as `UtilityBilling` bills). It pays the city
+  its rent (`concession:rent`, counted as revenue for the debt limit) and,
+  when fewer of its network's connected customers are served than the
+  standard asks (power on, water at good pressure, sewage and storm water
+  draining, gas and heat on, broadband as fast as expected), the penalty
+  (`concession:penalties`). Layers that bill nobody (bulk mains, treatment,
+  medium voltage) pay no rent or penalties yet.
+- **End of the term:** renewed for another on the same terms, unless the
+  ruleset says not to or the concessionaire is in default; otherwise the
+  layer returns to direct operation.
+- **Taking it back early** (`utility operator <layer> direct`) pays the
+  concessionaire compensation (`concession:compensation`), refused when the
+  city cannot afford it; nothing when it is in default.
+- **Saved** in `utilities.concessions` (see [SAVES.md](../SAVES.md)). A
+  layer under a concession without a contract (an older save) gets one
+  signed in the month it is next stepped.
+- `utility operator` lists each contract: its end, terms, last month's
+  service, rent and penalties paid, and what buying it out costs now.
+- **Not yet:** the ruleset's `concession` approval (who must approve
+  handing a layer over) is not asked; there is no tender or choice between
+  bidders, no tariff cap separate from the ruleset's tariffs, no
+  notification when a contract renews, ends or is penalised, and no panel
+  beyond the console.
+
+### Trade with the neighbours (issue #245, 28 November 2026)
+
+The city can buy electricity and water from neighbouring municipalities
+(#334, `NeighbourSet`) and sell them its own (`Core/Utilities/UtilityTrade.cs`,
+pure C#, tested in `UtilityTradeTests`; booked by `UtilityCostSystem` and
+`UtilityTradeSystem`).
+
+- **Interconnectors.** Every electricity or water outside connection into a
+  network the city runs itself (`UtilityCosts.CityBuys`) is an
+  interconnector with one neighbour: the one whose land it stands on (an
+  invented map's neighbours lie under the governed municipality's edge),
+  else the one whose boundary is closest (`UtilityTrade.NeighbourAt`). A
+  connection placed at the map edge so reaches the neighbour beyond it. Its
+  capacity is the one agreed with the operator, else the catalogue's.
+- **Contracts** (`trade sign`, `SignTradeContractCommand`): with one
+  neighbour, for electricity or water, to import or export, up to a
+  capacity (W or mL/s), for 6 to 120 months, at the price the neighbour
+  offers when signed, which then holds for the term. There must be an
+  interconnector of that utility towards the neighbour. `trade end` ends one
+  early, with no penalty yet; at the end of its term a contract ends.
+- **Offers** (`UtilityTrade.Offer`): prices follow the ruleset's bulk
+  prices (`road_costs.bulk_supply`). A neighbour pays 85 % of them for what
+  it buys and asks 95 % for what it sells, each neighbour up to 4 % either
+  way (from its number), and each year of term beyond the first is 1 %
+  better for the city, up to 4 %. A neighbour contracts for at most 300 W
+  of electricity or 1 mL/s of water per resident in each direction (about
+  half of what its people use), less what it already has under contract.
+- **What flows.** After each solve, what came in through a neighbour's
+  interconnectors is bought under its import contracts first, in the order
+  signed, each up to its capacity; the rest is bulk supply as before. The
+  city sells its spare (what its own plants, and works that give drinking
+  water, could have given less what they gave; raw-water intakes and
+  connections do not count) under its export contracts in the order signed,
+  each up to its capacity and as far as the interconnectors towards that
+  neighbour have room left by what came in through them.
+- **Money.** What is bought under contract is a monthly cost
+  ("Electricity and water bought from neighbours", `utilities.trade`) and
+  comes off the bulk supply cost it replaces; what is sold is received when
+  each calendar month ends (`trade:utilities`, "Electricity and water sold
+  to neighbours"). Both at the rate of the last solve, as bulk supply is.
+- **Saved** in `utilities.trade` (see [SAVES.md](../SAVES.md)); what the
+  contracts carry is worked out again by the next solve.
+- **Not yet:** exports are worked out after the solve, so they do not load
+  the plants (their energy and fuel costs do not rise) nor the lines between
+  them and the interconnector, and the solver still does not prefer the
+  city's own plants to bulk supply; there is no take-or-pay, early-exit
+  penalty, renewal, or a neighbour proposing contracts or changing its
+  prices with its own supply and demand; gas and heat are not traded;
+  there is no panel beyond the console.
 
 ### Outages at workplaces (24 November 2026)
 

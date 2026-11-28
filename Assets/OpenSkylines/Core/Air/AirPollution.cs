@@ -144,6 +144,11 @@ namespace OpenSkylines.Core.Air
             ["power.waste_to_energy"] = 40f,
             ["heat.boiler_plant"] = 15f,
             ["heat.biomass_plant"] = 120f,
+            // Dispatched power plants (issue #247) at full output, with their filters; scaled by load (PowerPlants.AirGrams).
+            ["power.coal"] = 600f,
+            ["power.biomass"] = 150f,
+            ["power.gas_ccgt"] = 20f,
+            ["power.gas_peaker"] = 15f,
         };
 
         /// <summary>Temperature heating starts below, °C (as <see cref="Utilities.DemandModel.HeatingBelowDeci"/>).</summary>

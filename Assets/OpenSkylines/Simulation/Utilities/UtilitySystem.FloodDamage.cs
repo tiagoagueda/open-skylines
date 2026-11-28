@@ -72,6 +72,19 @@ namespace OpenSkylines.Simulation.Utilities
                     fromStreet = FloodDamage.InsideDepthMm(streetGroundMm, streetMm, floorMm, false) > 0;
                 }
 
+                // A dam break's flood wave (#401): water standing over the doorstep gets in.
+                float wave = DamSafetySession.WaveSurfaceAt(c.Position.x, c.Position.z);
+                if (!float.IsNaN(wave))
+                {
+                    long floorMm = math.max(Millimetres(c.Position), (long)math.round(c.Position.y * 1000f));
+                    long waveIn = (long)math.round(wave * 1000f) - floorMm - FloodDamage.DoorstepMm;
+                    if (waveIn > inside)
+                    {
+                        inside = waveIn;
+                        fromStreet = true;
+                    }
+                }
+
                 bool had = buildings.TryGetValue(e, out FloodDamageRecord record);
                 if (!had && inside <= 0)
                 {
@@ -145,6 +158,8 @@ namespace OpenSkylines.Simulation.Utilities
             {
                 streets.Add(street.Segment);
                 long depthMm = streetDepths.TryGetValue(street.Segment, out long um) ? um / 1000 : 0;
+                float streetWave = DamSafetySession.WaveSurfaceAt(street.Middle.x, street.Middle.z);   // a dam break's wave (#401)
+                if (!float.IsNaN(streetWave)) depthMm = math.max(depthMm, (long)math.round((streetWave - street.Middle.y) * 1000f));
                 bool had = roads.TryGetValue(street.Segment, out FloodDamageRecord record);
                 if (!had && depthMm < FloodDamage.RoadDamageFromMm)
                 {

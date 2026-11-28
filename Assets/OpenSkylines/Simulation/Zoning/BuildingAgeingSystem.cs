@@ -38,8 +38,9 @@ namespace OpenSkylines.Simulation.Zoning
 
         /// <summary>
         /// The municipality's encouragement to renovate, thousandths (1000 none,
-        /// 2000 doubles the chance). Later from the ruleset's tax reductions and
-        /// subsidies (docs/design/LAND.md).
+        /// 2000 doubles the chance). Private owners' chance is raised further by the
+        /// municipality's renovation grant (<see cref="BuildingOwners.RenovationGrantPermille"/>,
+        /// issue #312; docs/design/LAND.md).
         /// </summary>
         public static int IncentivePermille = 1000;
 
@@ -114,7 +115,9 @@ namespace OpenSkylines.Simulation.Zoning
                     OccupiedPermille = OccupiedPermille(em, e, b, residents),
                     LandValuePermille = LandValueSession.PlotPermille(landValue, b.Footprint),
                     DemandPermille = b.Homes > 0 ? housingDemand : businessDemand,
-                    IncentivePermille = IncentivePermille,
+                    // How ready its owner is to pay for it (issue #274): 1000 for one without an owner yet.
+                    // and the municipality's renovation grant (issue #312).
+                    IncentivePermille = IncentivePermille * BuildingOwners.RenovationPermille(em, e, b) / 1000 * BuildingOwners.RenovationGrantPermille(em, e) / 1000,
                     Abandoned = condition.Abandoned,
                 };
 
@@ -124,6 +127,8 @@ namespace OpenSkylines.Simulation.Zoning
                 if (outcome == AgeingOutcome.Renovated || outcome == AgeingOutcome.Rehabilitated)
                 {
                     condition.RenovatedYear = (short)math.clamp(year, 1, short.MaxValue);
+                    // The owner pays for it (issue #274).
+                    BuildingOwners.PayRenovation(em, e, b);
                 }
 
                 em.SetComponentData(e, condition);

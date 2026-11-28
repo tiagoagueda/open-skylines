@@ -115,6 +115,9 @@ namespace OpenSkylines.Core.People
         public const ulong VisitorBit = 1UL << 62;
         public const ulong CrowdBit = 1UL << 61;
 
+        /// <summary>Hotel guests' ids (issue #307) carry <see cref="VisitorBit"/> and this bit, over their party's number.</summary>
+        public const ulong GuestBit = 1UL << 60;
+
         /// <summary>Visitors a day at most (their number fits the low 32 bits of the id).</summary>
         public const int MaxVisitors = 1 << 24;
 
@@ -148,6 +151,12 @@ namespace OpenSkylines.Core.People
         /// <summary>The person id of visitor <paramref name="n"/> of <paramref name="day"/> (<paramref name="crowd"/>: a fan of an event).</summary>
         public static ulong VisitorId(int day, int n, bool crowd) =>
             PersonTag | VisitorBit | (crowd ? CrowdBit : 0UL) | (((ulong)(uint)day & 0x1FFFFFFFUL) << 32) | (uint)n;
+
+        /// <summary>The person id of hotel party <paramref name="partyId"/> (<see cref="HotelStay.PartyId"/>): the same on the day it arrives and the day it leaves.</summary>
+        public static ulong GuestId(long partyId) => PersonTag | VisitorBit | GuestBit | ((ulong)partyId & (GuestBit - 1));
+
+        /// <summary>Whether a person id is a hotel guest's.</summary>
+        public static bool IsHotelGuest(ulong personId) => (personId & (PersonTag | GuestBit)) == (PersonTag | GuestBit);
 
         /// <summary>Monday = 0 ... Sunday = 6 (day 0, 1 January 1970, was a Thursday).</summary>
         public static int DayOfWeek(int day) => (int)(((long)day + 3) % 7 + 7) % 7;
@@ -339,6 +348,71 @@ namespace OpenSkylines.Core.People
             }
 
             return planned;
+        }
+
+        // ------------------------------------------------------------ hotel guests
+
+        /// <summary>
+        /// The trips of hotel guests (issue #307) arriving and leaving today
+        /// (<c>EconomyWorld.HotelGuestMoves</c>). A party travels together, one
+        /// trip each way: on business they arrive between 15:00 and 21:00 and
+        /// leave between 07:00 and 09:30; on holiday they arrive between 11:00
+        /// and 18:00 and leave between 09:00 and 12:00. How they come is drawn
+        /// once for the party (not by day), as day visitors': so a party that
+        /// drove in drives out. Only the sampled ones are added; returns the
+        /// trips made in full.
+        /// </summary>
+        public static int PlanHotelGuests(int day, uint seed, int sampleEvery, IReadOnlyList<GuestMove> moves, IReadOnlyList<Gateway> gateways,
+            List<VisitorTrip> into)
+        {
+            if (moves == null || gateways == null || gateways.Count == 0) return 0;
+            sampleEvery = Math.Max(1, sampleEvery);
+            int planned = 0;
+            foreach (GuestMove m in moves)
+            {
+                ulong person = GuestId(m.PartyId);
+                // Keyed by the party, not the day: the same way in and out.
+                ulong how = Draw(seed, 0, person, 5);
+                GatewayKind kind = PickKind(gateways, how >> 24);
+                Gateway gate;
+                if (kind == GatewayKind.Road ? !TryAny(gateways, kind, how >> 32, out gate) : !TryNearest(gateways, kind, m.Hotel, out gate)) continue;
+                planned++;
+                if (!Sampled(seed, day, person, (int)VisitPurpose.Leisure, sampleEvery)) continue;
+
+                ulong draw = Draw(seed, day, person, 6);
+                bool business = m.Purpose == StayPurpose.Business;
+                bool car = gate.Kind == GatewayKind.Road;
+                int minute;
+                if (m.Arriving)
+                {
+                    int arrive = HotelArrivalMinute(seed, day, person, business);
+                    minute = arrive - TravelSeconds(gate.Position.DistanceTo(m.Hotel), car) / 60;
+                }
+                else
+                {
+                    minute = business ? 7 * 60 + (int)(draw % 151) : 9 * 60 + (int)(draw % 181);
+                }
+
+                into.Add(new VisitorTrip
+                {
+                    PersonId = person, Purpose = m.Arriving ? VisitPurpose.Leisure : VisitPurpose.Home, Gateway = gate, Inbound = m.Arriving,
+                    PlaceId = m.FirmId, Place = m.Hotel, Visit = VisitPurpose.Leisure, DepartMinute = Math.Max(0, Math.Min(24 * 60 - 1, minute)),
+                    Car = car, Weight = sampleEvery,
+                });
+            }
+
+            return planned;
+        }
+
+        /// <summary>
+        /// Minute a hotel party gets to its hotel the day it arrives: on business
+        /// 15:00 to 21:00, on holiday 11:00 to 18:00 (by the party and the day, so
+        /// its day in town, issue #308, starts after it).
+        /// </summary>
+        public static int HotelArrivalMinute(uint seed, int day, ulong person, bool business)
+        {
+            ulong draw = Draw(seed, day, person, 6);
+            return business ? 15 * 60 + (int)(draw % 361) : 11 * 60 + (int)(draw % 421);
         }
 
         // ------------------------------------------------------------ shared

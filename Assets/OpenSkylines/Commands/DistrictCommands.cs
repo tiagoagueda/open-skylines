@@ -1,6 +1,7 @@
 using OpenSkylines.Core.Districts;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Layers;
+using OpenSkylines.Core.Transport;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -80,6 +81,43 @@ namespace OpenSkylines.Commands
             TerrainMap map = MapSession.Current;
             Result = map.Districts.SetColour(District, Colour);
             if (Result == DistrictEdit.Ok) map.DistrictCells.Touch();
+        }
+    }
+
+    /// <summary>
+    /// A district's delivery window (issue #182): lorries load and unload in it only between
+    /// these hours of the day (past midnight when the end is earlier); vans at any time. Off
+    /// takes the window away. On with no hours takes the ruleset's (<see cref="DeliveryWindows.Default"/>).
+    /// </summary>
+    public sealed class SetDistrictDeliveryWindowCommand : ISimCommand
+    {
+        public readonly byte District;
+        public readonly bool On;
+
+        /// <summary>Minutes of the day it opens and closes; negative for the ruleset's.</summary>
+        public readonly int FromMinute;
+        public readonly int ToMinute;
+
+        public DistrictEdit Result { get; private set; } = DistrictEdit.Unknown;
+
+        public SetDistrictDeliveryWindowCommand(byte district, bool on, int fromMinute = -1, int toMinute = -1)
+        {
+            District = district;
+            On = on;
+            FromMinute = fromMinute;
+            ToMinute = toMinute;
+        }
+
+        /// <summary>The window it sets: none when off, the ruleset's when no hours are given.</summary>
+        public DeliveryWindow Window =>
+            !On ? DeliveryWindow.AnyTime
+            : FromMinute < 0 || ToMinute < 0 ? DeliveryWindows.Default
+            : new DeliveryWindow(FromMinute, ToMinute);
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            if (!MapSession.HasMap) return;
+            Result = MapSession.Current.Districts.SetLorryWindow(District, Window);
         }
     }
 

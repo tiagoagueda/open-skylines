@@ -188,6 +188,36 @@ namespace OpenSkylines.Core.Politics
 
         public Proposal Proposal(int id) => m_Proposals.FirstOrDefault(p => p.Id == id);
 
+        /// <summary>
+        /// Who moves to declare an insolvent municipality bankrupt (issue #306):
+        /// an AI mayor's office (-1), or, when the player is mayor, the largest
+        /// party outside the government with seats in the mayor's body (ties to
+        /// the lower id). Null when nobody would (no opposition in the body),
+        /// or while a bankruptcy motion is already open.
+        /// </summary>
+        public int? BankruptcyMover()
+        {
+            if (m_Proposals.Any(p => p.IsOpen && p.Kind == Decisions.Bankruptcy))
+            {
+                return null;
+            }
+
+            if (!PlayerIsMayor)
+            {
+                return -1;
+            }
+
+            IReadOnlyList<int> seats = SeatsIn(m_Rules.MayorFrom);
+            int best = -1;
+            for (int i = 0; i < m_Parties.Count && i < seats.Count; i++)
+            {
+                if (m_Parties[i].IsPlayer || m_Coalition.Contains(i) || seats[i] <= 0) continue;
+                if (best < 0 || seats[i] > seats[best]) best = i;
+            }
+
+            return best < 0 ? (int?)null : best;
+        }
+
         // ------------------------------------------------------------------ the day
 
         /// <summary>
@@ -343,6 +373,12 @@ namespace OpenSkylines.Core.Politics
             if (p.Kind == Decisions.NoConfidence)
             {
                 p.Rule = new ApprovalRule { By = Approver.Body, BodyId = m_Rules.MayorFrom, Majority = VoteMajority.Absolute };
+            }
+
+            // A motion to declare bankruptcy from outside the mayor's side is never the mayor's alone to bury.
+            if (p.Kind == Decisions.Bankruptcy && p.Rule.By == Approver.Mayor && p.SponsorParty >= 0 && p.SponsorParty != MayorPartyId)
+            {
+                p.Rule = new ApprovalRule { By = Approver.Body, BodyId = m_Rules.MayorFrom, Majority = VoteMajority.Simple };
             }
 
             p.Contested |= p.Kind == Decisions.ContestedProject || p.Rule.ConsultationDays > 0;

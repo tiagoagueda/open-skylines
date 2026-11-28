@@ -500,6 +500,7 @@ Invented maps get only the sea, wherever layer 0 is below sea level
 | `waterway=river/canal/stream/ditch/drain` | A line at its real width (`width` tag, else 25 / 8 / 3 / 1.5 / 1.5 m) |
 | `natural=water`, `waterway=riverbank`, `landuse=reservoir/basin` (ways and multipolygons) | An area, holes for islands |
 | `tunnel=*`, `covered=yes`, fountains, reflecting pools | Ignored |
+| `waterway=dam` (lines and areas), `waterway=weir`, `man_made=dyke` | A working dam where it holds back a lake or reservoir (`OsmDams`, issue #400; see "Dams" below) |
 
 Levels come from the elevation: a line's surface follows the lowest ground
 near it and never rises in the direction it flows (OSM ways point
@@ -515,7 +516,7 @@ under two minutes.
 Roads cannot be built on water until there are bridges.
 
 ```
-curl --data-urlencode "data=[timeout:180];(way[natural=water](S,W,N,E);relation[natural=water](S,W,N,E);way[waterway~'^(river|riverbank|canal|stream|ditch|drain)$'](S,W,N,E);relation[waterway=riverbank](S,W,N,E);way[landuse~'^(reservoir|basin)$'](S,W,N,E););out geom;" https://overpass-api.de/api/interpreter -o water.osm
+curl --data-urlencode "data=[timeout:180];(way[natural=water](S,W,N,E);relation[natural=water](S,W,N,E);way[waterway~'^(river|riverbank|canal|stream|ditch|drain)$'](S,W,N,E);relation[waterway=riverbank](S,W,N,E);way[landuse~'^(reservoir|basin)$'](S,W,N,E);way[waterway~'^(dam|weir)$'](S,W,N,E);way[man_made=dyke](S,W,N,E););out geom;" https://overpass-api.de/api/interpreter -o water.osm
 ```
 
 Then add `-osimport-osm water.osm` to the import. OSM data is (c)
@@ -595,6 +596,87 @@ Not yet: nothing in the game makes bodies (dams, #394; basins and
 canals, #38; floods, #344); river lines (`WaterLines`) are still drawn through a
 reservoir that drowns them; derived layers that read the water (heat island,
 land value) see a changed level at their next rebuild.
+
+## River flow
+
+Each stretch of river carries its own flow, from the rain over the land that
+drains to it (issue #393; `Core/Terrain/RiverFlow.cs`, in play
+`Simulation/Utilities/RiverFlowSession.cs`; the plan is in
+[design/DAMS.md](design/DAMS.md)).
+
+- **The network, worked out from the map.** The map's river lines
+  (`TerrainMap.WaterLines`, pointing downstream) are cut into stretches of at
+  most 2 km (`RiverReach`). Each line's last stretch flows into the stretch of
+  another line its end lies on (within 60 m or that river's width), unless
+  that would loop; a line ending nowhere leaves the map or reaches the sea.
+- **Catchments from the ground.** On a grid of at most 256 cells a side (at
+  least 32 m cells), a priority flood from the map's edges and the sea gives
+  every cell a way downhill with no pits (ties by cell index, so the same
+  everywhere). Cells a line runs through are river cells (the widest line
+  wins a shared cell); every other cell drains to the first river cell on its
+  way down. That is each stretch's own land (`CatchmentM2`); adding up
+  upstream gives `UpstreamM2`.
+- **Rivers from beyond the map.** A line that starts within 100 m (or two
+  grid cells) of the edge and that nothing flows into brings a river in, with
+  a mean flow from its width, (width / 4.5 m)² m³/s (25 m wide: 31 m³/s),
+  times the season beyond the map (`StandInClimate.RiverFlowPermille`).
+  `RiverFlow.SetEdgeMean` sets a known real mean instead.
+- **Flow from the weather.** The utility solve adds up the rain and melting
+  snow (`WeatherNow`; the stand-in climate without a sky) and the warmth; every
+  3 game hours each stretch's land goes through a water account: sealed
+  ground (from the heat island layer) sends 90 % straight off, trees (the
+  tree cover layer) catch up to 20 %, the rest soaks into a soil store
+  (120 mm) that runs off more the wetter it is, loses water to evaporation in
+  the warmth and drains above 40 % to groundwater, which seeps back into the
+  river over about 45 days and keeps it running in dry spells. Quick runoff
+  reaches the river over 2 to 48 hours (longer for larger land). Land cover is
+  read again each calendar month.
+- **Passed downstream.** Stretches are visited upstream first; each one's
+  channel holds its water for its travel time (1 m/s). Flows add up where
+  rivers meet. Water intakes on a river (`OutputProfile.RiverFlow`) take what
+  they gave; sewage works, storm outfalls and basins put back what they let
+  out (`RiverExchange`), from the next step.
+- **Who reads it.** River producers read the flow of the stretch within
+  150 m of their edge (`RiverIntakes`): a water intake may take 30 % of it, so
+  `water.river_works` (200 L/s) needs 0.67 m³/s for its full output; a small
+  hydro plant diverts 70 % over 15 m of head, so 2 MW needs about 22 m³/s.
+  Producers with no river line near (and every producer on maps without
+  river lines) keep the stand-in seasonal curve. Sewage spills into a river
+  are diluted by its flow (see water pollution in
+  [design/NETWORKS.md](design/NETWORKS.md)).
+- **Saved** in `utilities.river-flow` (the water account; the network is
+  worked out again from the map). Started warm on a new game or an old save:
+  soil half full, groundwater and channels at the season's flow.
+- **Cost.** The network once per map (one flood over at most 65 536 cells);
+  each step is a few dozen operations per stretch.
+
+Not yet: a river's info panel (flow now, yearly mean, lowest of the year; the
+figures are there as `FlowM3s`, `YearlyMeanM3s`, `LowestM3s`) and a map mode
+colouring rivers by flow; real mean flows in the map definition; lakes on a
+river holding water back (reservoirs come with #395); floods and droughts
+reading high and low flow (#344, #351); the network does not change when the
+player reshapes the ground.
+
+## Dams
+
+The player draws a dam's wall across a valley and picks its crest (the dam
+tool in the water menu, issue #394). The game works the wall and the
+reservoir out from the ground (`Core/Terrain/Dams.cs`, `DamPlanner`): the
+wall's samples become the barrier of a `Reservoir` body in the play-time
+water, its full level a little below the crest; the reservoir fills from
+the river at the wall (`RiverFlow`, above) and the stretch below carries what
+the dam lets out. How it works, and what the later dam issues build on, is in
+[design/DAMS.md](design/DAMS.md), "Building a dam".
+
+Real maps bring their dams (issue #400, `Core/Terrain/Import/OsmDams.cs`):
+the importer reads `waterway=dam`, `waterway=weir` and `man_made=dyke` from
+the water's Overpass answer, joins each to the still water within 50 m of
+its line (a water tagged as a reservoir first), and keeps the joined ones
+in the map folder as `dams.bin` with the water's level as it was carved.
+At the first utility solve of a game the game plans each over the map's
+ground and adds it finished and working, its reservoir full at the mapped
+level. Dams with no water behind them stay as they are, logged. How it
+works is in [design/DAMS.md](design/DAMS.md), "Real maps (#400)".
 
 ## Map layers and the land-use plan
 
@@ -731,7 +813,9 @@ neighbours. Code: `Core/Territory` (`TerritorySet`, `Municipality`,
 - **Neighbours simulated**: each neighbour is simulated coarsely, as summed
   residents, jobs, unemployment, quality of life and attractiveness, seeded
   from the shipped census figures where its name matches (issue #334; see
-  "The neighbouring municipalities" in [PEOPLE.md](PEOPLE.md)).
+  "The neighbouring municipalities" in [PEOPLE.md](PEOPLE.md)); one a
+  player or AI mayor comes to govern counts as governed land and is
+  simulated in full (issue #305, "Governed neighbours" there).
 
 Not built yet: a brush tool for the boundary in the scenario editor (the
 console command stands in), neighbours simulated in full (with buildings
@@ -803,7 +887,7 @@ water; raw 0 means dry) and `water/lines.bin`, and `layers/{name}/` with a `laye
 tiles per level for each category layer (the land-use plan is
 `layers/landuse`; `layer.json` holds the signed cell factor and the
 background a missing tile reads as, see "Cell sizes and sparse layers"). A real place also has `buildings.bin`, its OpenStreetMap
-buildings (see "Buildings" above), `plots.bin`, its land parcels (see "Plots" above), optionally `census.csv` (see "Census"
+buildings (see "Buildings" above), `plots.bin`, its land parcels (see "Plots" above), `dams.bin`, its dams joined to their reservoirs (see "Dams" above), optionally `census.csv` (see "Census"
 above), and `territory.json` with its
 municipalities (the territory layer is `layers/territory`; see "Municipality
 boundary and territory"). `MapStorage.WriteLayer1` / `ReadLayer1` put layer 1 in a save game, and `WriteDetail` / `ReadDetail` the detail layer.

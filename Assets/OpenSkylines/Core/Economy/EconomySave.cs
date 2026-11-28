@@ -29,8 +29,14 @@ namespace OpenSkylines.Core.Economy
         /// 3: the budget shares per department follow the history.
         /// 4: each link's commuter capacity (<see cref="ExternalLinkView.CommutersPerDay"/>) follows the budget shares.
         /// 5: the premises firms wanted and did not find (<see cref="PremisesWantedM2"/>) follow the commuter capacities.
+        /// 6: each region's neighbouring municipality, jobs, unemployment and anchor (issue #304) follow the premises wanted.
+        /// 7: the public services' posts and staff (<see cref="PublicStaff"/>, issue #299) follow the regions.
+        /// 8: the hotels' guests (<see cref="HotelStays"/>, <see cref="LastHotelNight"/>, issue #307) follow the public staff.
+        /// 9: the residents working in the regions (<see cref="OutsideJobs"/>, issue #302) follow the hotels.
+        /// 10: the incentive programmes (<see cref="MunicipalBudget.Programmes"/>: cheap land, training, renovation grants; issue #312) follow the outside jobs.
+        /// 11: the hauliers' fleets and the shipments waiting for their vehicles (Hauliers.cs, issue #301) follow the programmes.
         /// </summary>
-        public const int SaveVersion = 5;
+        public const int SaveVersion = 11;
 
         public void Write(BinaryWriter w)
         {
@@ -165,6 +171,22 @@ namespace OpenSkylines.Core.Economy
             w.Write(m_Links.Count);
             foreach (ExternalLink l in m_Links) w.Write(l.View.CommutersPerDay);
             WritePremisesWanted(w);
+
+            w.Write(m_Regions.Count);
+            foreach (ExternalRegion r in m_Regions)
+            {
+                w.Write(r.Territory);
+                w.Write(r.Jobs);
+                w.Write(r.UnemploymentPermille);
+                w.Write(r.HasAnchor);
+                WritePoint(w, r.Anchor);
+            }
+
+            PublicStaff.Write(w);
+            WriteHotels(w);
+            OutsideJobs.Write(w);
+            Budget.Programmes.Write(w);
+            WriteHauliers(w);
         }
 
         const int ServiceSlots = 5;
@@ -388,7 +410,56 @@ namespace OpenSkylines.Core.Economy
             if (version >= 5) ReadPremisesWanted(r);
             else ClearPremisesWanted();
 
-            CountLinkCommuters();
+            // Saves from before neighbouring regions (version 5 and older): regions stand for no municipality,
+            // and a neighbour's jobs are half its residents, as their limits were worked out.
+            if (version >= 6)
+            {
+                int regionCount = r.ReadInt32();
+                for (int i = 0; i < regionCount; i++)
+                {
+                    byte territory = r.ReadByte();
+                    int jobs = r.ReadInt32();
+                    int unemployment = r.ReadInt32();
+                    bool hasAnchor = r.ReadBoolean();
+                    MapPoint anchor = ReadPoint(r);
+                    if (i >= m_Regions.Count) continue;
+                    m_Regions[i].Territory = territory;
+                    m_Regions[i].Jobs = jobs;
+                    m_Regions[i].UnemploymentPermille = unemployment;
+                    m_Regions[i].HasAnchor = hasAnchor;
+                    m_Regions[i].Anchor = anchor;
+                }
+            }
+            else
+            {
+                foreach (ExternalRegion region in m_Regions)
+                {
+                    if (region.Kind == RegionKind.Neighbour) region.Jobs = Math.Max(region.Population, 0) / 2;
+                }
+            }
+
+            // Saves from before public staff (version 6 and older): no posts yet; the services post them again.
+            if (version >= 7) PublicStaff.Read(r);
+            else PublicStaff.Clear();
+
+            // Saves from before hotels (version 7 and older): no guests booked; they start booking the next morning.
+            if (version >= 8) ReadHotels(r);
+            else ClearHotels();
+
+            // Saves from before commuting out (version 8 and older): nobody works outside; those looking take jobs there the next morning.
+            if (version >= 9) OutsideJobs.Read(r);
+            else OutsideJobs.Clear();
+            CountOutCommuters();
+
+            // Saves from before the incentive programmes (version 9 and older): none run.
+            if (version >= 10) Budget.Programmes.Read(r);
+            else Budget.Programmes.Clear();
+
+            // Saves from before hauliers (version 10 and older): no fleets; outside hauliers carried everything.
+            if (version >= 11) ReadHauliers(r);
+            else ClearHauliers();
+
+            AssignLinkRegions();
 
             m_OfferingDirty = true;
             m_ConsumerGoods = null;

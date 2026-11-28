@@ -40,6 +40,12 @@ namespace OpenSkylines.Simulation.People
     /// who are offered them before any other home, at a rent from their income
     /// (<see cref="RentOf"/>). Newcomers from outside are not let them, and
     /// they are not counted in <see cref="VacantHomes"/>.</para>
+    ///
+    /// <para>Rents and prices (issue #273): a building's homes are let at the
+    /// stand-in's rent for their size, scaled by the plot's land value, the
+    /// building's condition and the housing index of <see cref="RentMarketSession"/>,
+    /// which follows the vacancy month by month (<see cref="AskingRent"/>,
+    /// <see cref="AskingPrice"/>). Tenants pay the asking rent of the month.</para>
     /// </summary>
     public sealed class ZonedHousingMarket : IHousingMarket, IStubHousingFallback
     {
@@ -71,6 +77,7 @@ namespace OpenSkylines.Simulation.People
         uint m_SocialRevision;
         uint m_AgeingRevision;
         uint m_LandValueRevision;
+        uint m_RentRevision;
         bool m_Built;
         int m_Total;
         int m_VacantCount;
@@ -121,6 +128,12 @@ namespace OpenSkylines.Simulation.People
             return IsSocial(homeId) ? SocialHousingRules.Current.Rent(incomeCents, offer.RentCents) : offer.RentCents;
         }
 
+        /// <summary>The market (asking) rent of a home, cents a month, whoever lives there: land value, condition and demand (issue #273).</summary>
+        public int AskingRent(int homeId) => Get(homeId).RentCents;
+
+        /// <summary>The asking price of one home of this number for a sale, cents (<see cref="Core.Economy.RentMarket.Price"/>, issue #273).</summary>
+        public long AskingPrice(int homeId) => Core.Economy.RentMarket.Price(Core.Economy.RentMarket.Housing, AskingRent(homeId));
+
         /// <summary>The month's rent of a home in whatever market the city has (see <see cref="RentOf"/>); <paramref name="social"/> when the municipality collects it.</summary>
         public static int MonthlyRent(IHousingMarket market, int homeId, int incomeCents, out bool social)
         {
@@ -164,7 +177,11 @@ namespace OpenSkylines.Simulation.People
             // Rents follow the land value (issue #109), worked out again when the city changes and each month.
             Core.Terrain.Layers.NumberLayer landValue = LandValueSession.Layer(m_EntityManager);
             uint land = LandValueSession.Revision;
-            if (m_Built && !force && version == m_BuildingsVersion && social == m_SocialRevision && ageing == m_AgeingRevision && land == m_LandValueRevision)
+            // And the housing rent index, which follows vacancy month by month (issue #273).
+            Core.Economy.RentMarket rents = RentMarketSession.Of(m_EntityManager);
+            uint rentRevision = rents.Revision;
+            if (m_Built && !force && version == m_BuildingsVersion && social == m_SocialRevision && ageing == m_AgeingRevision && land == m_LandValueRevision
+                && rentRevision == m_RentRevision)
             {
                 return;
             }
@@ -174,6 +191,7 @@ namespace OpenSkylines.Simulation.People
             m_SocialRevision = social;
             m_AgeingRevision = ageing;
             m_LandValueRevision = land;
+            m_RentRevision = rentRevision;
             Revision++;
             m_Homes.Clear();
             for (int b = 1; b <= 4; b++)
@@ -237,8 +255,11 @@ namespace OpenSkylines.Simulation.People
                             Building = entities[i],
                             Position = new float3(b.Footprint.Centre.x, b.GroundLevel, b.Footprint.Centre.y),
                             Bedrooms = bedrooms,
-                            // The stand-in's rent by size for an ordinary plot, scaled by what the plot is worth (issue #109).
-                            RentCents = (int)Core.Economy.LandValue.Scale(StubHousingMarket.RentFor(bedrooms), LandValueSession.PlotPermille(landValue, b.Footprint)),
+                            // The stand-in's rent by size for an ordinary plot, scaled by what the plot is worth (issue #109),
+                            // the building's state (issue #269) and the housing index from demand (issue #273).
+                            RentCents = (int)rents.Rent(Core.Economy.RentMarket.Housing, StubHousingMarket.RentFor(bedrooms),
+                                LandValueSession.PlotPermille(landValue, b.Footprint),
+                                Core.Economy.RentMarket.QualityPermille(BuildingAgeing.HomeQuality(conditionPermille))),
                             Quality = BuildingAgeing.HomeQuality(conditionPermille),
                         },
                         Social = stock.BinarySearch(homeId) >= 0,

@@ -1054,11 +1054,13 @@ namespace OpenSkylines.Tests
             FreightStats one = DeliverToALoadingZone(1);
             Assert.That(one.AtLoadingZones, Is.EqualTo(3));
             Assert.That(one.NoLoadingZone, Is.EqualTo(3));
-            Assert.That(one.DoubleParked, Is.EqualTo(4));
-
             FreightStats three = DeliverToALoadingZone(3);
             Assert.That(three.AtLoadingZones, Is.EqualTo(3));
             Assert.That(three.DoubleParked, Is.EqualTo(2), "only at the sender's frontage");
+
+            // With one bay, at least one van also double-parks at the shop. How many depends on
+            // when they arrive, which the vans standing in the lane at the sender change (#182).
+            Assert.That(one.DoubleParked, Is.InRange(3, 4));
         }
 
         static FreightStats DeliverToALoadingZone(int bays)

@@ -25,6 +25,8 @@ namespace OpenSkylines.Core.Transport
         RailStation,
         /// <summary>Where long-distance coaches start, call and lay over: a coach line's depot and a stop of its own (issue #185).</summary>
         CoachTerminal,
+        /// <summary>Where freight trains load and unload (issue #208): sidings or a goods shed beside the railway, lorry gates on a road at the back.</summary>
+        FreightYard,
     }
 
     /// <summary>A kind of car park, depot or stop the player places.</summary>
@@ -91,6 +93,25 @@ namespace OpenSkylines.Core.Transport
         /// </summary>
         public bool BelowGround;
 
+        /// <summary>
+        /// Freight yards (issue #208, docs/TRANSIT.md "Freight yards"): the
+        /// sidings beside the running line, and each one's length, metres. A
+        /// freight train that fits in them (<see cref="Transit.FreightYard.TrainsHeld"/>)
+        /// stands there while its wagons are worked, off the track the
+        /// passenger trains need; otherwise it stands on the running line.
+        /// </summary>
+        public int Sidings;
+        public float SidingMetres;
+
+        /// <summary>Freight yards: lorries loaded or unloaded at once, at the gates on the road side.</summary>
+        public int LorryGates;
+
+        /// <summary>Freight yards: seconds each wagon adds to a train's loading or unloading (how the yard is worked: reach stackers, forklifts).</summary>
+        public int SecondsPerWagon;
+
+        /// <summary>A freight yard (<see cref="TransportFacilityKind.FreightYard"/>).</summary>
+        public bool IsFreightYard => Kind == TransportFacilityKind.FreightYard;
+
         /// <summary>A rail station underground (<see cref="BelowGround"/>).</summary>
         public bool IsUndergroundStation => Kind == TransportFacilityKind.RailStation && BelowGround;
 
@@ -107,7 +128,7 @@ namespace OpenSkylines.Core.Transport
         public bool IsStop => Kind == TransportFacilityKind.BusStop || Kind == TransportFacilityKind.RailStation || Kind == TransportFacilityKind.CoachTerminal;
 
         /// <summary>Whether it stands on the railway rather than the road: its gate or platform faces railway track.</summary>
-        public bool IsRail => Kind == TransportFacilityKind.RailDepot || Kind == TransportFacilityKind.RailStation;
+        public bool IsRail => Kind == TransportFacilityKind.RailDepot || Kind == TransportFacilityKind.RailStation || Kind == TransportFacilityKind.FreightYard;
 
         /// <summary>Vehicles of lines it holds: buses (and trolleybuses), trams, trains or coaches.</summary>
         public int LineBays => BusBays + TramBays + TrainBays + CoachBays;
@@ -218,6 +239,18 @@ namespace OpenSkylines.Core.Transport
             {
                 Id = "rail.depot", CostKey = "rail_depot", Name = Translations.Mark("Train depot, 6 trains"), Kind = TransportFacilityKind.RailDepot,
                 AssetId = RailwaysPack + "/train-depot", Width = 136f, Depth = 18f, TrainBays = 6, Jobs = 40,
+            },
+            // Freight yards (issue #208): the sidings hold a whole freight train off the running line, worked by reach stackers.
+            new TransportFacilityType
+            {
+                Id = "rail.freight.sidings", CostKey = "freight_sidings", Name = Translations.Mark("Freight sidings, 4 roads of 120 m"), Kind = TransportFacilityKind.FreightYard,
+                AssetId = RailwaysPack + "/freight-sidings", Width = 120f, Depth = 18.25f, Sidings = 4, SidingMetres = 120f, LorryGates = 4, SecondsPerWagon = 30,
+            },
+            // A goods shed: one short siding at its platform, so a long train stands on the line while forklifts work it through the doors.
+            new TransportFacilityType
+            {
+                Id = "rail.goods.shed", CostKey = "goods_shed", Name = Translations.Mark("Goods shed, 3 lorry doors"), Kind = TransportFacilityKind.FreightYard,
+                AssetId = RailwaysPack + "/goods-shed", Width = 60f, Depth = 22.15f, Sidings = 1, SidingMetres = 60f, LorryGates = 3, SecondsPerWagon = 90, Jobs = 15,
             },
         };
 

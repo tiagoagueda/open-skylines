@@ -33,7 +33,10 @@ namespace OpenSkylines.Tests
         public void BaseGoodsAndIndustriesLoad()
         {
             GoodsCatalog c = BaseCatalog();
-            Assert.That(c.Goods.Count, Is.InRange(20, 30), "the design asks for about 20 to 30 basic goods");
+            Assert.That(c.Goods.Count(g => !g.IsPrivateService && g.Id != EconomyWorld.HaulageGoodId), Is.InRange(20, 30), "the design asks for about 20 to 30 basic goods");
+            Assert.That(c.Industry("haulier").IsHaulier, "hauliers run fleets (issue #301)");
+            Assert.That(c.Goods.Where(g => g.IsPrivateService).Select(g => g.Private.Effect),
+                Is.EquivalentTo(new[] { "school", "healthcare", "safety" }), "private schools, clinics and security (issue #298)");
             Assert.That(c.Industries.Count, Is.GreaterThanOrEqualTo(25));
             Assert.That(c.Goods.Where(g => g.IsConsumer).Select(g => g.Id), Does.Contain("food").And.Contain("personal_services"));
             foreach (GoodDef g in c.Goods)
@@ -77,9 +80,9 @@ namespace OpenSkylines.Tests
             using Ruleset r = DefaultRules();
             var rules = new RulesetFiscalRules(r, FiscalProfile.For(Profiles(), r.FullId), Clock);
             Assert.That(rules.Taxes.All(t => !t.SetByState && t.MunicipalShareBp == 10_000), "the default ruleset sets every tax locally");
-            Assert.That(rules.Taxes.Select(t => t.Base).Distinct(), Is.EquivalentTo(new[] { TaxBase.Property, TaxBase.Income, TaxBase.BusinessProfit, TaxBase.Sales }));
+            Assert.That(rules.Taxes.Select(t => t.Base).Distinct(), Is.EquivalentTo(new[] { TaxBase.Property, TaxBase.Income, TaxBase.BusinessProfit, TaxBase.Sales, TaxBase.RoomPrice, TaxBase.PropertyTransfer }));
             Assert.That(rules.Taxes.Single(t => t.Id == "property_residential").Scope, Is.EqualTo(PropertyScope.Homes));
-            Assert.That(rules.Taxes.Any(t => t.Id == "property_transfer"), Is.False, "property sales are the housing market's");
+            Assert.That(rules.Taxes.Single(t => t.Id == "property_transfer").Base, Is.EqualTo(TaxBase.PropertyTransfer), "charged on home sales (issue #275)");
             Assert.That(rules.Fees.Single().AmountCents, Is.EqualTo(8_00));
             Assert.That(rules.Transfers.Single().PerResidentPerYearCents, Is.EqualTo(150_00));
             Assert.That(rules.Grants.Count, Is.GreaterThanOrEqualTo(1));
@@ -100,7 +103,12 @@ namespace OpenSkylines.Tests
             Assert.That(rules.Taxes.Single(t => t.Id == "irs_participation").Base, Is.EqualTo(TaxBase.IncomeTaxCollected));
             Assert.That(rules.Taxes.Single(t => t.Id == "imi_urban").Scope, Is.EqualTo(PropertyScope.Urban));
             Assert.That(rules.Taxes.Single(t => t.Id == "imi_rural").Scope, Is.EqualTo(PropertyScope.Rural));
-            Assert.That(rules.Taxes.Any(t => t.Id == "imt"), Is.False);
+            TaxRate imt = rules.Taxes.Single(t => t.Id == "imt");
+            Assert.That(imt.Base, Is.EqualTo(TaxBase.PropertyTransfer));
+            Assert.That(imt.SetByState && imt.MunicipalShareBp == 10_000, "the state sets IMT, the municipality receives it in full");
+            // IMT on a 200 000 € own home has its own brackets: 200 000 x 7 % - 10 022.42 = 3 977.58 €; other urban property pays 6.5 %.
+            Assert.That(rules.TransferTaxDue("imt", 20_000_000, imt.RateBp, true), Is.EqualTo(397_758));
+            Assert.That(rules.TransferTaxDue("imt", 20_000_000, imt.RateBp, false), Is.EqualTo(1_300_000));
             Assert.That(rules.StateIncomeTaxBp, Is.GreaterThan(0));
             Assert.That(rules.MinimumWageMonthCents, Is.EqualTo(920_00));
         }

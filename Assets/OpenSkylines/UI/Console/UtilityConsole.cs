@@ -289,7 +289,22 @@ namespace OpenSkylines.UI
                     UtilityOperator op = world != null && world.IsCreated
                         ? UtilityEditor.OperatorOf(world.EntityManager, layer)
                         : r.DefaultOperator;
-                    sb.Append(", run ").Append(op == UtilityOperator.Concession ? $"by a concessionaire (rent {r.ConcessionRentBp / 100.0:0.#} %)" : "directly");
+                    sb.Append(", run ").Append(op == UtilityOperator.Concession ? "by a concessionaire" : "directly");
+                    if (op == UtilityOperator.Concession && world != null && world.IsCreated &&
+                        ConcessionContracts.TryGet(world.EntityManager, layer, out ConcessionContract c))
+                    {
+                        // Contract terms and how it has gone (issue #243).
+                        long now = ConcessionContracts.Now(world.EntityManager) ?? 0;
+                        sb.Append($" until {1970 + c.EndsMonth / 12}-{c.EndsMonth % 12 + 1:00} ({c.TermYears}-year term, renewed {c.Renewals}x, {(c.Renew ? "renews" : "returns to the city")}); ")
+                            .Append($"rent {c.RentBp / 100.0:0.#} % of billing, service standard {c.ServiceTargetBp / 100.0:0.#} % (last {c.LastServedBp / 100.0:0.#} %), ")
+                            .Append($"penalty {c.PenaltyBp / 100.0:0.#} %, {c.BreachMonths} months below{(c.InDefault ? ", IN DEFAULT" : string.Empty)}; ")
+                            .Append($"paid {Core.Economy.MunicipalBudget.Money(c.RentPaidCents)} rent, {Core.Economy.MunicipalBudget.Money(c.PenaltiesPaidCents)} penalties; ")
+                            .Append($"buy-out now {Core.Economy.MunicipalBudget.Money(UtilityConcessions.Compensation(c, now))}");
+                    }
+                    else if (op == UtilityOperator.Concession)
+                    {
+                        sb.Append($" (rent {rules.ConcessionRentFor(layer) / 100.0:0.#} %)");
+                    }
                 }
                 else if (r.MunicipalMayBuild)
                 {

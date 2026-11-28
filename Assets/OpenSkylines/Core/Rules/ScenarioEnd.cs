@@ -61,6 +61,15 @@ namespace OpenSkylines.Core.Rules
         public static UnlockMode ModeAfterPlayingOn(ScenarioOutcome outcome, ScenarioContinuation continuation, UnlockMode current) =>
             outcome == ScenarioOutcome.Lost || continuation == ScenarioContinuation.Sandbox ? UnlockMode.AllUnlocked : current;
 
+        /// <summary>
+        /// The outcome once the municipality goes bankrupt (issue #306): a
+        /// scenario still running is lost (play then goes on in sandbox, see
+        /// docs/ROADMAP.md "Only scenarios can be lost"); a sandbox game, or a
+        /// scenario already won or lost, keeps its outcome.
+        /// </summary>
+        public static ScenarioOutcome OutcomeAfterBankruptcy(ScenarioOutcome outcome, bool scenario) =>
+            scenario && outcome == ScenarioOutcome.Running ? ScenarioOutcome.Lost : outcome;
+
         /// <summary>Reads a scenario's <c>continue_with</c>; null for an unknown word.</summary>
         public static ScenarioContinuation? Parse(string word)
         {

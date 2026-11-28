@@ -305,6 +305,30 @@ the traveller's household with `HouseholdInspector.Open(household, personId)`.
 Not done yet: picking pedestrians, and showing each trip's chosen mode and
 real travel time (the panel estimates it from the distance).
 
+`FirmInspector` (issue #91) shows a firm: `InspectTarget.Id` is the firm's id
+(`EconomyWorld.FirmById`), the entity the building it works in. It opens from
+the firm row of the building panel (a click on the map picks the building,
+so it is not registered for clicks) and links back to the building. It shows
+the industry and what it does, the day it was founded, whether it is open now
+(its hours, an outage that shuts it, or closed for good) and its opening
+hours (`Firm.Hours`, issue #272), how it is doing by the rules that close
+firms (months idle or at a loss, debt), and what holds it back today: the
+share of its usual work it does (`Firm.WorkPermille`), each utility missing
+at its premises with what it would leave on its own (`FirmFacts.Holdbacks`,
+from `FirmOutages`), and inputs with less than a day's worth in stock. Then
+its jobs, workers and open jobs by skill with their average wages and where
+they live; last month's and this month's accounts (sales, exports, inputs,
+freight, wages, rent, taxes, profit), cash or debt and any tax relief; its
+premises, rent and assessed value (`IFirmSites.TryGetSite`); its stock of
+each good it makes, uses or sells, with days of stock, prices and yesterday's
+sales; and the deliveries on their way from its suppliers and to its
+customers (`EconomyWorld.ShipmentsOf`, the economy's shipments in transit).
+Texts and tones are in `FirmFacts` (Unity-free, `FirmInspectTests`). Not
+done yet: the owner (issue #274), a history longer than two months (the
+economy keeps only `LastMonth` and `ThisMonth` per firm), and suppliers and
+customers beyond the deliveries now on the way (the economy does not keep
+who it traded with).
+
 `VehicleInspector` (issue #90) picks vehicles in traffic by a ray against a
 box per vehicle (each car of a train along the way it came,
 `TrafficSim.GetPoseBehind`), plus a line's buses, trams and trains standing

@@ -60,12 +60,15 @@ namespace OpenSkylines.Simulation.People
             uint seed = clock.WorldSeed;
 
             var leaving = new List<Entity>();
+            OpenSkylines.Simulation.Utilities.RooftopSolarOps.BeginMonth(em);
             var movers = new List<(Person person, uint fromHousehold)>();
             var singles = new List<(ulong personId, Entity e, Sex sex)>();
             long qualitySum = 0;
             int qualityCount = 0;
             int departures = 0;
             long socialRents = 0;
+            // What residents paid each building's owner this month (issue #274).
+            var ownerPayments = new Dictionary<Entity, long>();
             // Last month's unemployment, which households compare with the neighbours'.
             int unemploymentPermille = em.GetComponentData<PopulationStats>(singleton).UnemploymentPermille;
             // Shelter beds still free this month (issue #268).
@@ -100,13 +103,17 @@ namespace OpenSkylines.Simulation.People
                     int airPenalty = h.IsHomeless ? 0 : OpenSkylines.Simulation.Air.AirPollutionSession.HealthPenaltyAt(h.HomePosition);
                     // So does living by polluted water: chronic illness (issue #290).
                     if (!h.IsHomeless) airPenalty += OpenSkylines.Simulation.Services.DiseaseSession.ChronicPenaltyAt(h.HomePosition);
-                    Health(members, CityMarkets.Life.HealthcareAccess(h.HomePosition), hazards.HealthPenalty + Homelessness.HealthPenalty(homeless) + airPenalty, ref random, today);
+                    // A health plan with a private clinic (issue #298) is as good as its points.
+                    Health(members, OpenSkylines.Core.Economy.PrivateServices.HealthcareFor((int)h.Id, CityMarkets.Life.HealthcareAccess(h.HomePosition)), hazards.HealthPenalty + Homelessness.HealthPenalty(homeless) + airPenalty, ref random, today);
 
                     // Money.
                     NativeArray<Person> array = members.AsNativeArray();
                     // A social home's rent follows last month's income and goes to the municipality (issue #267).
                     h.MonthlyRentCents = ZonedHousingMarket.MonthlyRent(CityMarkets.Housing, h.HomeId, h.MonthlyIncomeCents, out bool socialTenant);
                     if (socialTenant) socialRents += h.MonthlyRentCents;
+                    // Owner-occupiers pay their own costs instead of rent; tenants' rents reach the building's owner (issue #274).
+                    // Each by its own deed (issue #275): an owner's upkeep and mortgage instalment, a tenant's rent.
+                    h.MonthlyRentCents = OpenSkylines.Simulation.Zoning.BuildingOwners.ResidentPays(em, ref h, h.MonthlyRentCents, socialTenant, ownerPayments);
                     if (PeopleEconomy.External)
                     {
                         // The economy paid wages and charged shopping during the month; pensions and benefits come from here.
@@ -126,7 +133,8 @@ namespace OpenSkylines.Simulation.People
                     // So does traffic noise at the home (issue #110), and crime around it (issue #287).
                     int quality = math.clamp(CityMarkets.Life.QualityOfLife(h.HomePosition) - hazards.QualityPenalty
                         - OpenSkylines.Simulation.Traffic.NoiseSession.QualityPenaltyAt(h.HomePosition)
-                        - CrimeSession.QualityPenaltyAt(h.HomePosition), 0, 100);
+                        // A private security firm (issue #298) takes its share of the crime penalty away.
+                        - OpenSkylines.Core.Economy.PrivateServices.CrimePenaltyFor((int)h.Id, CrimeSession.QualityPenaltyAt(h.HomePosition)), 0, 100);
                     qualitySum += quality;
                     qualityCount++;
                     h.Satisfaction = (byte)HouseholdRules.Satisfaction(array, h, today, quality, CityMarkets.Life.ReligiousServiceNear(h.HomePosition));
@@ -135,6 +143,9 @@ namespace OpenSkylines.Simulation.People
                     // Cars: bought and sold as income and the family change, replaced by electric ones over the years.
                     HouseholdOps.SetCars(ref h, CarOwnership.MonthlyStep(new CarOwnership.Fleet(h.Cars, h.ElectricCars),
                         HouseholdOps.CarTarget(h, array, today), h.CashCents, year, CarOwnership.HouseholdSeed(h.Id), month));
+
+                    // Rooftop solar (issue #36): panels, solar thermal and a heat pump on the home, with any subsidy.
+                    OpenSkylines.Simulation.Utilities.RooftopSolarOps.MonthlyStep(em, ref h, array, today, year, month);
 
                     // Evicted households on notice keep looking here instead of leaving (issue #266); the notice runs down.
                     bool onNotice = h.OnNotice;
@@ -159,8 +170,11 @@ namespace OpenSkylines.Simulation.People
 
             // Social housing tenants' rents are the municipality's income (issue #267).
             EconomySession.Current?.Budget?.Receive(SocialHousingRules.RentLine, socialRents);
+            OpenSkylines.Simulation.Zoning.BuildingOwners.BookResidentPayments(em, ownerPayments);
 
             // Structural changes from here on.
+            // Buildings whose first homes put up rooftop solar this month (issue #36).
+            OpenSkylines.Simulation.Utilities.RooftopSolarOps.EndMonth(em);
             foreach (Entity e in leaving)
             {
                 HouseholdOps.Remove(em, e);
@@ -302,10 +316,15 @@ namespace OpenSkylines.Simulation.People
                 DynamicBuffer<Person> from = em.GetBuffer<Person>(moves);
                 Person mover = from[0];
                 from.Clear();
+                // A home the mover owned is sold; the couple keeps what it fetches (issue #275).
+                Household left = em.GetComponentData<Household>(moves);
+                long equity = OpenSkylines.Simulation.Zoning.HomeSalesOps.Sell(CityMarkets.Housing, ref left, false);
+                em.SetComponentData(moves, left);
                 mover.Role = HouseholdRole.Partner;
                 em.GetBuffer<Person>(stays).Add(mover);
                 Household h = em.GetComponentData<Household>(stays);
                 h.Kind = HouseholdKind.Couple;
+                h.CashCents += equity;
                 em.SetComponentData(stays, h);
             }
         }
@@ -386,7 +405,7 @@ namespace OpenSkylines.Simulation.People
                 }
 
                 market.MoveOut(h.HomeId, h.Id);
-                HouseholdOps.MoveInto(ref h, members, offer, today);
+                HouseholdOps.MoveInto(ref h, members, offer, today, market);
                 em.SetComponentData(e, h);
                 moved++;
             }
@@ -430,7 +449,9 @@ namespace OpenSkylines.Simulation.People
                 {
                     alone.Clear();
                     alone.Add(p);
-                    HouseholdOps.Spawn(em, id, alone, home, 0, today, false, 0, settings);
+                    Entity spawned = HouseholdOps.Spawn(em, id, alone, home, 0, today, false, 0, settings);
+                    // Someone leaving home with no savings rents; the rules decide (issue #275).
+                    OpenSkylines.Simulation.Zoning.HomeSalesOps.Settled(em, spawned, CityMarkets.Housing, true);
                     moved++;
                 }
                 else if (origin.TryGetValue(fromHousehold, out Entity back) && em.Exists(back))

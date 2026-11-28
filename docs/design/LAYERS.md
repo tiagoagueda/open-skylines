@@ -18,8 +18,12 @@ land-use plan"); the rest of this page is about number layers (issue #108).
 Systems that use them: land value (#109), noise (#110), air pollution (#112:
 `air-pollution`, saved, 32 m cells, µg/m³ of fine particles above the
 background, carried by the wind with `Advect`; see ENVIRONMENT.md),
-ground contamination (#113), tree cover (#115), heat island (#116),
-accessibility (#117), wellbeing (#126), crime (#287: `crime`, saved,
+ground contamination (#113), soil fertility (#120: `soil-fertility`, derived,
+32 m, 0 to 1, with the saved `soil-depletion` farming wears), tree cover (#115), heat island (#116),
+accessibility (#117), wellbeing (#126), natural resources (#121:
+`resource-extracted-<kind>`, `resource-survey-<kind>` and
+`resource-uncertainty-<kind>`, saved, 32 m cells, over amounts derived
+from the geology; see GEOLOGY.md "Resource amounts"), crime (#287: `crime`, saved,
 32 m cells, an index 0 to 100), sewage in rivers and the sea
 (#114: `water-pollution`, saved, moved cell to cell down rivers by its owner
 with `HasTile` and `Get`/`Set`; see NETWORKS.md).
@@ -221,7 +225,11 @@ Made from:
   OpenStreetMap's woods, heath, parks and fields) gives each cell a
   background (`GreenCover.LandTreeCover`, `LandGreenSpace`): natural land
   0.45 canopy / 0.9 green, protected reserve 0.55 / 0.95, park 0.25 / 0.85,
-  farmland 0.05 / 0.6, everything else 0.
+  farmland 0.05 / 0.6, everything else 0. Once the forest stands are laid
+  out (#311, [FORESTRY.md](FORESTRY.md)), natural and protected land takes
+  its stand's canopy instead (`ForestStands.CanopyAt`): 0.5 and 0.6 at most,
+  rising as the trees grow, gone where they are felled, bare where land was
+  newly left to nature. Rebuilt whenever the stands grow (every 30 days).
 - **Trees**: every placed prop whose id says `tree` or `palm`, or whose icon
   starts with `tree` (`GreenCover.IsTree`): its crown is the ellipse inside
   its footprint (width x depth, turned to its heading), counted on a 4x4
@@ -394,9 +402,124 @@ Not yet: the ground does not spread contamination to the groundwater
 (`GroundwaterField` has its own sewage pollution) or along it; no landfill
 or fuel station exists in the simulation yet (they plug in through
 `Providers`); clean-up is instant rather than a works site that takes
-months; contamination does not yet harm health, crops or land value
+months; contamination does not yet harm health or land value (it lowers soil
+fertility, #120)
 (#109, #126 can read the layer); new games do not seed old contamination
 automatically (only the scenario editor's command does).
+
+## Soil fertility (#120)
+
+How well the ground grows crops, worn down by farming and pollution and
+won back by rest. Code: `Core/Terrain/Layers/SoilFertility.cs` (Unity-free,
+tested in .NET by `SoilFertilityTests`), kept up to date by
+`Simulation/Zoning/SoilFertilitySystem.cs` (`SoilFertilitySession`,
+`SoilFertilitySystem`), shown by `UI/Hud/SoilFertilityOverlay.cs`.
+
+| Layer | Cells | Kind | Value |
+| --- | --- | --- | --- |
+| `soil-fertility` (`SoilFertility.LayerName`) | 32 m | Derived, 0 to 1 | The fertility now: 0 nothing grows (water, rock, sealed or poisoned ground), 0.5 good soil (`Good`), 0.75 and up prime farmland (`Prime`) |
+| `soil-fertility-natural` (`NaturalLayerName`) | 32 m | Derived, 0 to 1 | What the soil is by nature, before farming and pollution |
+| `soil-depletion` (`DepletionLayerName`) | 32 m | Saved, 0 to 1 | What farming has taken out and not yet got back; absent until something farms |
+
+### Natural fertility
+
+Per cell (`SoilFertility.NaturalAt`), the product of, clamped to 0..1:
+
+- **Parent material** (`ParentMaterial`, the geology unit, #131): alluvium
+  0.9, volcanic 0.85, marl basin 0.7 (also unknown ground), clay vale 0.65,
+  glacial till and coastal marsh 0.6, chalk 0.55, coal measures 0.5,
+  limestone 0.45, salt basin 0.4, sandstone and granite 0.35, schist 0.3,
+  peat bog 0.25, dune sand 0.15.
+- **Slope** (`SlopeFactor`, the original ground's grade over the cell): 1
+  up to 8 %, 0.4 at 30 %, 0.1 from 60 %.
+- **Wetness** (`WetnessFactor`, the geology's water table with the
+  scenario editor's overrides, #132): 0.5 under 0.3 m, 1 from 1 m.
+- **Climate** (`ClimateFactor`, the map's climate normals, #341, colder by
+  6.5 °C a kilometre above the station): temperature 0.2 at 0 °C rising to
+  1 at 8 °C, 1 to 20 °C, 0.7 from 30 °C; precipitation 0.25 under 200 mm
+  rising to 1 at 600 mm, 1 to 1500 mm, 0.8 from 3000 mm (leaching).
+- **Land cover** (`LandCoverFactor`, the land-use plan, seeded on real maps
+  from OpenStreetMap): farmland 1.05, woods, heath, reserves and unplanned
+  land 1, parks 0.9, homes 0.85, shops 0.7, light industry 0.6, transport
+  0.5, heavy industry 0.35.
+- 0 where the map's water stands over the ground.
+
+Rebuilt when another map opens or the geology, its overrides, the plan or
+the climate change. It reads the ground and water as the map made them:
+earthworks and water raised in play do not change it.
+
+### Now: contamination and wear
+
+`soil-fertility` = natural x `ContaminationFactor(contamination)` -
+depletion, at least 0 (`SoilFertility.Combine`). Ground contamination (#113)
+leaves all of it up to the target value, 0.4 at the intervention value, 0.1
+from three times that. Rebuilt when the natural layer, the depletion or the
+contamination change, the first time it is read after.
+
+Wear (`SoilFertilitySystem`, once a calendar month, after the
+contamination): every use of the soil (`SoilUse`, an oriented rectangle
+with a rate a year) adds a twelfth of its rate to `soil-depletion` over the
+cells it covers, by the share of each it covers (an 8x8 grid of points);
+then all depletion recovers by `MonthlyKeep` (half in
+`RecoveryHalfLifeYears`, 6 years): ground left fallow comes back by itself.
+Uses are applied in (id, x, z) order. Today's uses: every finished, not
+abandoned building with farm floor, over its plot, at `FarmWearPerYear`
+(0.025) times the farming share of its floor; against the recovery that
+levels off about 0.22 below the natural value. Anything in
+`SoilFertilitySystem.Providers` adds its own: farm fields (#310,
+[FARMING.md](FARMING.md)) wear at their crops' rates, and their farms' plots
+are then left out (`SoilFertilitySystem.PlotWornByFields`).
+
+Effects: developers of farm zones (`DevelopmentSystem`) multiply a plot's
+daily chance by `SoilFertilitySystem.DevelopmentPermille`: all of it from
+`Good` (0.5) up, falling straight to a quarter on bare ground.
+
+### For farming (#310): the API
+
+```csharp
+// The fertility now at a point or over a field (brought up to date first):
+NumberLayer soil = SoilFertilitySession.Layer(map);      // or Layer() for the open map
+float here = soil.Sample(x, z);
+float field = soil.Mean(new LayerArea(minX, minZ, maxX, maxZ));
+int yield = SoilFertility.YieldPermille(field);           // against prime farmland: 1000 from Prime (0.75) up
+FertilityClass c = SoilFertility.ClassOf(field);          // Unfit, Poor, Moderate, Good, Prime; Label(c) for the UI
+
+// Fields wear (or rest) the soil: register once at start-up.
+SoilFertilitySystem.Providers.Add((em, uses) =>
+{
+    foreach (var f in fieldsByPersistentId)
+        uses.Add(new SoilUse(f.Id, f.X, f.Z, f.ForwardX, f.ForwardZ, f.HalfWidth, f.HalfDepth,
+                             perYear: f.Crop.WearPerYear));   // negative: clover, manure, a cover crop
+});
+```
+
+- A field's rate replaces the building's: a farm whose fields are
+  providers should leave its plot out (or the plot wears too). Rates: about
+  0.025 a year for ordinary cropping; hungry crops (maize, potatoes) more,
+  grass and fallow 0 (they recover through `MonthlyKeep`), legumes or
+  manure negative. The depletion never goes below 0.
+- Read through `SoilFertilitySession.Layer`, which rebuilds what is stale,
+  so the values depend only on saved state and a loaded game reads the
+  same; never write the derived layers. `SoilFertility.Combine`,
+  `NaturalAt` and the factors are plain functions for tests and previews.
+- `SoilFertility.Wear(depletion, use, amount)` (then `Flush`) applies wear
+  at once, for an event (a flood leaving silt: negative; topsoil stripped
+  by building: positive).
+
+Map mode: Overlays › Soil fertility, pale sand to deep green (hidden where
+there is no soil), with a legend whose note gives the soil where the camera
+looks: its class, out of 100, what it is by nature, and how much farming
+has worn out.
+
+Saving: `soil-depletion` is written by `core.number-layers` like any saved
+layer; no section of its own and no version bump. Saves from before #120
+open with unworn soil. The other two layers are derived and never saved.
+
+Not yet: building over the ground does not strip it (only the land-use
+plan's cover counts); irrigation does not lift dry climates; the natural layer's rebuild builds each
+cell's geological column (fine on the map sizes we have; the scenario
+editor's geology brush rebuilds it whole); erosion does not move soil
+downhill; no console command yet.
 
 ## Traffic noise (#110)
 

@@ -211,6 +211,208 @@ overlays). It is derived from the geology and never saved. `geology` in the cons
 the column where the camera looks. The underground view draws the layers
 in section.
 
+### Resource amounts
+
+Issue #121, `ResourceDeposits` (`Core/Geology/ResourceDeposits.cs`, pure,
+tested by `ResourceDepositsTests`): how much of each resource lies in each
+32 m cell, at which depths, how much has been taken out and what surveys
+say. Built on demand: `ResourceDeposits.Of(MapGeology.Current,
+MapSession.Current.NumberLayers)`.
+
+```csharp
+d.CellOf(x, z, out int i, out int j);                 // 32 m cells, the number layers' grid
+d.DepositsAt(kind, i, j)                               // Deposit[] at the cell's centre, shallowest first
+d.Original(kind, i, j) / OriginalBetween(kind, i, j, topY, bottomY)   // before anyone dug
+d.Remaining(kind, i, j) / RemainingBetween(kind, i, j, topY, bottomY) // the truth now
+d.Extract(kind, i, j, amount, floorY)                  // takes out, no deeper than floorY; returns what it got
+d.ExtractAround(kind, x, z, radius, amount, floorY)    // from the cells in a disc, shared by what each has
+d.RecordSurvey(kind, i, j, uncertaintyPermille)        // a survey's estimate; kept only if surer
+d.IsSurveyed / KnownOriginal / KnownRemaining / UncertaintyAt         // what the player knows
+d.RemainingAt(kind, i, j, ResourceView.True | Known)   // either, for display
+ResourceDeposits.ForIndustryResource("aggregates")      // the kinds an industry's resource works
+```
+
+- **The truth** is never stored: the deposits of the geology column at
+  the cell's centre (generated from the seed, or from the imported survey
+  maps through the units), each thickness times the cell's area, the
+  kind's yield per m³ (`YieldPerCubicMetre`: sand and gravel and brick clay
+  1.9 t, limestone 2.5, building stone 2.6, coal 1.35, ore 3, salt 2.1; oil
+  0.04 and gas 0.03 recoverable tonnes; geothermal 0.0035 MWh of heat) and
+  its grade (300 to 1000 per mille). Amounts are tonnes, MWh for geothermal
+  (`UnitOf`).
+- **Extraction** is a saved number layer per kind,
+  `resource-extracted-<id>` (`sand-gravel`, `brick-clay`, `limestone`,
+  `building-stone`, `coal`, `oil`, `natural-gas`, `metal-ore`, `salt`,
+  `geothermal`), what was taken out of each cell. It eats each deposit from
+  its top down, the shallowest first, so a quarry's floor (`floorY`) limits
+  what it can still take and what is left at a depth follows.
+- **What is known** (for surveying, issue #133) is two saved layers per
+  kind: `resource-survey-<id>`, the estimate of the cell's original amount,
+  and `resource-uncertainty-<id>`, how far off it may be in per mille (1000,
+  the baseline, where nobody surveyed). `RecordSurvey` writes the truth off
+  by a deterministic error within the uncertainty (from the map's seed, the
+  kind, the cell and the uncertainty), only when surer than what was
+  there. The known amount left is the estimate less what was taken out, so
+  extraction shows at once.
+- **Saving.** The layers are ordinary `Saved` number layers in
+  `core.number-layers` (no new section or version): saves from before have
+  none, so nothing is taken out and nothing surveyed.
+
+The **Resource amounts** map mode (the pickaxe; `UI/Hud/ResourceAmountsOverlay.cs`)
+shows what is left of one resource per square metre, pale to the
+resource's colour (`ResourceDeposits.Ramp`, `RichPerSquareMetre`). Its
+legend picks the resource and "Only what surveys have found" (the known
+view); the note gives the amounts and depths of the cell where the camera
+looks. Reading every column of a large map is too slow, so it fills the
+derived layer `resource-view` 8 km around the camera and refills it when
+the camera moves 2 km, the resource or view changes, or something is
+taken out or surveyed.
+
+In a game the map mode shows only what surveys have found (the known
+view), so unsurveyed ground is blank; in the scenario editor and with the
+unlimited resources cheat it shows the truth. The legend's toggle switches
+between them.
+
+Quarries and clay pits lower the ground as they take material out (see
+[Open pits](#open-pits)). Not yet: the forest and fish resources (not geological).
+
+### Extraction sites
+
+Issue #134, `ExtractionSites` and `ExtractionReach`
+(`Core/Geology/ExtractionSites.cs`, pure, tested by
+`ExtractionSitesTests`): the economy's `INaturalResources`
+(`EconomyServices.Resources`, set by `FirmSitesHookupSystem` to the open
+map's deposits). An extraction industry (goods.lua `resource`: quarry,
+clay pit, mine, oil and gas field) reaches the 32 m cells whose centres
+lie within its radius, down to a floor below the original ground at the
+site's centre:
+
+| Resource | Radius | Depth |
+| --- | --- | --- |
+| aggregates (quarry) | the premises (a disc of their floor area, at least 16 m) | 80 m |
+| clay (clay pit) | the premises | 20 m |
+| metal_ore, coal, salt (mine) | the premises + 400 m of galleries | 1,000 m (coal, salt 800 m) |
+| oil_gas (wells) | the premises + 1 km | any |
+| geothermal | the premises + 500 m | any |
+
+- **Opening.** `FirmSites.TryFindSite` offers an extraction industry only
+  industrial premises where surveys (#133) show at least 1,000 t
+  (`MinimumKnownTonnes`) of one of its kinds in cells within reach whose
+  deposits begin above the floor; unsurveyed ground never takes one.
+  Underground mall units never do.
+- **Output.** Each day, each output good is taken from its kinds
+  (`ExtractionReach.KindsFor`: crude oil from oil, natural gas from gas,
+  aggregates from sand and gravel, limestone or building stone), its
+  tonnes from the good's mass per unit, shared over the cells by what
+  each truly holds above the floor, kinds and cells in a fixed order, so
+  every machine takes the same. While a year of output is left it works
+  at its full rate; then in proportion to what is left (a year's worth
+  shrinking away), and it stops below 5 % of its rate (what is left does
+  not pay to dig). Its inputs are used only for what it made, so a worked
+  out site makes nothing and its money runs down like any unprofitable
+  firm's.
+- **The unlimited-resources cheat** lets these sites open anywhere and
+  takes nothing out of the deposits.
+- **Saving.** Nothing new: what was taken out is the saved
+  `resource-extracted-<id>` layers.
+
+Not yet: a notification when a site is worked out, the site's reach and
+what is left in its info panel, and fish and forest.
+
+### Open pits
+
+Issue #135, `OpenPits` (`Core/Geology/OpenPits.cs`, pure, tested by
+`OpenPitsTests`), over the map's ground through `IPitGround`
+(`Core/Terrain/TerrainPitGround.cs`: layer 1 of the `TerrainMap`). A
+quarry (aggregates) or clay pit lowers the ground under its premises (the
+disc of `ExtractionReach.Radius`) as it digs:
+
+- **How deep.** The rock dug is what the saved `resource-extracted-*`
+  layers say was taken out of the site's reach, over the yield of a cubic
+  metre (`ResourceDeposits.YieldPerCubicMetre`) at the grade of each cell's
+  shallowest deposit, so poor deposits move more ground. The pit's floor is
+  the depth below the original ground (layer 0) at which a pit of that
+  shape holds that volume, in whole 0.5 m steps (`DepthStep`, so the ground
+  is redrawn now and then, not every day), at most the resource's depth
+  (80 m for a quarry, 20 m for a clay pit).
+- **Its shape.** Benched walls from the rim inwards: 10 m benches at 1:1
+  overall in a quarry, 4 m benches at 2:1 in clay, each bench's face rising
+  over the first half of its width (`WallDepth`). Each layer-1 sample in
+  the disc goes down to the lesser of the floor and the wall, and only
+  ever down; the change is committed (views redrawn, play-time water
+  worked out again) only when a sample moved.
+- **When.** Right after each day's `ExtractionSites.Extract` that took
+  something (`FirmSitesHookupSystem` gives it the open map's ground). The
+  unlimited resources cheat takes nothing out, so digs nothing; mines and
+  wells leave the ground alone.
+- **Saving.** Nothing new: the pit's depth follows from the saved
+  extraction layers, and the ground it lowered is the terrain's saved
+  layer-1 deltas. Digging again what is dug changes nothing, so a loaded
+  game carries on bit for bit.
+
+**Restoring a worked-out pit.** `RestorePitCommand(method, centre,
+radius)` (permission `terrain.shape`; console `pit restore
+<fill|landscape|lake> <x> <z> [radius]`, and `pit <x> <z> [radius]` for the
+quotes) works on the samples in the disc lowered by more than 0.25 m. It is
+refused while an active quarry or clay pit reaches into the disc (it must
+close first), where nothing was dug, or when the city cannot afford it.
+
+| Method | What it does |
+| --- | --- |
+| Fill | Backfills the pit to the original ground |
+| Landscape | Grades the walls back to 1:3 from the disc's edge, leaving a shallow dry hollow |
+| Lake | Grades the banks above the water to 1:3 and lets the pit flood to the water table at the centre (`GroundwaterSession`), kept 1 m below the lowest ground round the disc: a play-time water body (`WaterBodyKind.Basin`, saved in `core.play-water`). Refused when the floor is not at least 1 m below the table |
+
+It costs €25,000 to set up, €12 per cubic metre brought in and €3 per
+square metre graded and planted (above any lake), paid at once (budget
+line `construction:ground`); free in the scenario editor.
+
+Not yet: the premises' buildings still stand on the original ground
+(the pit is dug under their disc), the detail layer's residuals in the
+pit (a pad graded finer than the map's cells) are left as they were,
+pits do not flood by themselves when a site closes (only through the Lake
+restoration), no dust, noise or land-value nuisance of their own beyond
+the industry's, and no map-mode or tool for restoring (console only).
+
+### Surveying
+
+Issue #133, `ResourceSurveys` (`Core/Geology/ResourceSurveys.cs`, pure,
+tested by `ResourceSurveysTests`): deposits are unknown until surveyed. The
+city commissions a survey of a disc of ground (`CommissionSurveyCommand`,
+permission `terrain.shape` like other works on the ground), pays for it at
+once (budget line `construction:surveys`) and the survey works through the
+disc's 32 m cells over its days, by Z then X, in proportion to the days
+gone (`ResourceSurveySystem`, once a calendar day). Each cell is surveyed
+for every kind at once through `RecordSurvey`, so a rougher survey never
+spoils a better one.
+
+| Method | Radius | Uncertainty | Set-up | Per 32 m cell | Days |
+| --- | --- | --- | --- | --- | --- |
+| Geophysics (gravity, magnetics, resistivity, seismic lines) | up to 2 km, 1 km by default | ± 35 % | €15,000 | €40 | 3 + 1 per 400 cells |
+| Boreholes (cored, logged and assayed, about one a hectare) | up to 500 m, 200 m by default | ± 6 % | €40,000 | €600 | 7 + 1 per 25 cells |
+
+At most 365 days. A 1 km geophysics survey (about 3,070 cells) costs about
+€138,000 and takes 11 days; 200 m of boreholes (about 120 cells) about
+€113,000 and 12 days. In the scenario editor a survey is free and done at
+once (a scenario can start with ground already surveyed); with the instant
+construction cheat it is done at once but paid. Refused off the map or when
+the city cannot afford it.
+
+The surveys under way are saved by `geology.surveys` (version 1,
+`Simulation/Economy/ResourceSurveySaveSection.cs`): each one's method, disc,
+start day, days, cost and cells done; what they found is the saved number
+layers above. The map mode's legend commissions either method where the
+camera looks, and its note quotes both. In the console, `survey` lists the
+surveys under way, `survey quote <geophysics|boreholes> <x> <z> [radius]`
+prices one, `survey <geophysics|boreholes> <x> <z> [radius]` commissions it,
+and `survey at <x> <z>` gives what surveys know of each resource at a point.
+
+Not yet: a survey tool to drag the disc (the legend surveys where the camera
+looks), a notification when a survey finishes, cancelling one, survey depth
+(boreholes reach every deposit, however deep), prices that follow the
+ruleset or the era. Extraction sites open only where surveys show a
+deposit (see [Extraction sites](#extraction-sites)).
+
 ### The groundwater layer
 
 The water table is a map layer on the geology's 64 m cells

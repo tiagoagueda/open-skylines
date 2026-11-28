@@ -221,6 +221,72 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TwoGAndThreeGSwitchOffByDefault()
+        {
+            Assert.That(Eras.Available(TelecomTechnology.Umts, 2024), Is.True);
+            Assert.That(Eras.Available(TelecomTechnology.Umts, 2025), Is.False, "3G off in 2025");
+            Assert.That(Eras.Available(TelecomTechnology.Gsm, 2029), Is.True);
+            Assert.That(Eras.Available(TelecomTechnology.Gsm, 2030), Is.False, "2G off in 2030");
+            Assert.That(Eras.Available(TelecomTechnology.Lte, 2040), Is.True, "4G stays");
+            Assert.That(Telecom.MobileSwitchedOff(2024, Eras), Is.Empty);
+            Assert.That(Telecom.MobileSwitchedOff(2026, Eras), Is.EqualTo(new[] { TelecomTechnology.Umts }));
+            Assert.That(Telecom.MobileSwitchedOff(2031, Eras), Is.EqualTo(new[] { TelecomTechnology.Gsm, TelecomTechnology.Umts }));
+
+            // 2.5 km from a mast: beyond 4G, within 3G and 2G.
+            var mast = new[] { new TelecomMast { X = 0, Z = 0 } };
+            TelecomAccess before = Telecom.Solve(2024, new[] { Home(2_500, 0) }, mast, Ground)[0];
+            TelecomAccess after3G = Telecom.Solve(2026, new[] { Home(2_500, 0) }, mast, Ground)[0];
+            TelecomAccess after2G = Telecom.Solve(2031, new[] { Home(2_500, 0) }, mast, Ground)[0];
+            Assert.That(before.Data, Is.EqualTo(TelecomTechnology.Umts));
+            Assert.That(after3G.Data, Is.EqualTo(TelecomTechnology.Gsm), "only 2G left out there");
+            Assert.That(after3G.Telephone, Is.True);
+            Assert.That(after2G.Data, Is.EqualTo(TelecomTechnology.None), "no signal at all once 2G goes");
+            Assert.That(after2G.Telephone, Is.False);
+            Assert.That(Telecom.Solve(2031, new[] { Home(500, 0) }, mast, Ground)[0].Data, Is.EqualTo(TelecomTechnology.Nr), "the mast carries what is left");
+
+            TelecomEras keep = Ground.Clone();
+            keep.Set(TelecomTechnology.Umts, 2001, 0);
+            Assert.That(Telecom.Solve(2031, new[] { Home(2_500, 0) }, mast, keep)[0].Data, Is.EqualTo(TelecomTechnology.Umts), "a ruleset can keep 3G on");
+        }
+
+        [Test]
+        public void PhonesInTheStreetLoadTheCells()
+        {
+            Assert.That(Telecom.PhonePermille(1990, Eras), Is.Zero);
+            Assert.That(Telecom.PhonePermille(1993, Eras), Is.LessThan(Telecom.PhonePermille(2000, Eras)));
+            Assert.That(Telecom.PhonePermille(2015, Eras), Is.EqualTo(1000));
+            Assert.That(Telecom.StreetPeople(ConsumerCategory.Residential, 10), Is.EqualTo(5L));
+            Assert.That(Telecom.StreetPeople(ConsumerCategory.Commercial, 10), Is.EqualTo(30L));
+            Assert.That(Telecom.StreetPeople(ConsumerCategory.Industrial, 0), Is.Zero);
+
+            var mast = new[] { new TelecomMast { X = 0, Z = 0 } };
+            TelecomPremises home = Home(100, 0, 10);
+            var shops = new TelecomPremises { X = 50, Z = 0, Lines = 100, Fibre = true, StreetPeople = 40_000 };
+            TelecomAccess[] quiet = Telecom.Solve(2015, new[] { home }, mast, Ground);
+            TelecomAccess[] busy = Telecom.Solve(2015, new[] { home, shops }, mast, Ground);
+            Assert.That(quiet[0].DataKbps, Is.EqualTo(75_000L), "a quiet cell gives its peak");
+            Assert.That(busy[1].Data, Is.EqualTo(TelecomTechnology.Fibre), "the shops keep their fibre");
+            Assert.That(busy[1].StreetPhones, Is.EqualTo(40_000L));
+            Assert.That(busy[1].StreetMobile, Is.EqualTo(TelecomTechnology.Lte));
+            // 40 000 phones, a twentieth on line (2 000), and the home's 10 premises, a tenth (1): 2 001 sharing 300 Mbit/s.
+            Assert.That(busy[0].DataKbps, Is.EqualTo(300_000L / 2_001), "the street fills the cell the home's internet comes over");
+            Assert.That(busy[1].StreetKbps, Is.EqualTo(300_000L / 2_001));
+
+            TelecomAccess[] again = Telecom.Solve(2015, new[] { home, shops }, mast, Ground);
+            Assert.That(again[0].DataKbps, Is.EqualTo(busy[0].DataKbps), "deterministic");
+
+            var nowhere = new TelecomPremises { X = 50_000, Z = 0, Lines = 1, CopperMetres = long.MaxValue, StreetPeople = 10 };
+            TelecomAccess lost = Telecom.Solve(2015, new[] { nowhere }, mast, Ground)[0];
+            Assert.That((lost.StreetPhones, lost.StreetMobile, lost.StreetKbps), Is.EqualTo((10L, TelecomTechnology.None, 0L)));
+
+            var t = new TelecomTotals();
+            t.Add(busy[1], false, false);
+            t.Add(lost, true, true);
+            Assert.That((t.StreetPhones, t.StreetNoSignal), Is.EqualTo((40_010L, 10L)));
+            Assert.That(t.AverageStreetKbps, Is.EqualTo(40_000L * (300_000L / 2_001) / 40_010));
+        }
+
+        [Test]
         public void TotalsCountWhatBuildingsGet()
         {
             var t = new TelecomTotals { Buildings = 3 };

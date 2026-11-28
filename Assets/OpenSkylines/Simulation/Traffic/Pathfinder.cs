@@ -82,7 +82,7 @@ namespace OpenSkylines.Simulation.Traffic
         int m_Search;
         Func<Lane, bool> m_LaneOk;
 
-        /// <summary>The searching vehicle's class, for turns closed to some (<see cref="Turn.ClosedTo"/>).</summary>
+        /// <summary>The searching vehicle's class, for turns and lanes closed to some (<see cref="Turn.ClosedTo"/>, <see cref="Lane.ClosedTo"/>).</summary>
         VehicleClasses m_Class;
 
         public Pathfinder(TrafficNetwork network)
@@ -120,7 +120,8 @@ namespace OpenSkylines.Simulation.Traffic
         /// <paramref name="laneOk"/>, when given, narrows the lanes it may use
         /// further: under the wire, track of the right gauge, slopes it climbs.
         /// <paramref name="vehicle"/> is the kind of vehicle, for turns banned to some
-        /// (<see cref="Turn.ClosedTo"/>, issue #161); none for the mode's usual one (a lorry
+        /// (<see cref="Turn.ClosedTo"/>, issue #161) and lanes they keep out of (<see cref="Lane.ClosedTo"/>,
+        /// issue #166: never entered by a turn or a lane change); none for the mode's usual one (a lorry
         /// drives as a car: pass <see cref="VehicleClasses.Lorry"/>, <see cref="AgentProfile.ClassFor"/>).
         /// </summary>
         public Route Find(TravelMode mode, float speed, int startLane, float startDist, int endLane, float endDist,
@@ -298,7 +299,7 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 int turnId = turns[i];
                 Turn turn = m_Network.Turns[turnId];
-                if (bannedTurns != null && bannedTurns.Contains(turnId) || !m_Network.Allows(turn, mode) || (turn.ClosedTo & m_Class) != 0)
+                if (bannedTurns != null && bannedTurns.Contains(turnId) || !m_Network.Allows(turn, mode, m_Class))
                 {
                     continue;
                 }
@@ -385,7 +386,7 @@ namespace OpenSkylines.Simulation.Traffic
             for (int side = 0; side < 2; side++)
             {
                 int nextLane = side == 0 ? lane.LeftLane : lane.RightLane;
-                if (!m_Network.MayChange(laneId, nextLane, mode) || leaveCell >= 0 && m_Overlay.CellOf(m_LeaveLevel, nextLane) == leaveCell)
+                if (!m_Network.MayChange(laneId, nextLane, mode, m_Class) || leaveCell >= 0 && m_Overlay.CellOf(m_LeaveLevel, nextLane) == leaveCell)
                 {
                     continue;
                 }

@@ -202,6 +202,36 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheStateBuildsTheNationalGridWithItsOwnPermission()
+        {
+            // Every shipped ruleset gives the 150 to 400 kV grid to the state (issue #249).
+            UtilityRules.Current = UtilityRules.FromOwners((network, part) => part == "transmission" ? UtilityOwner.State : UtilityOwner.Municipal);
+            var mayor = new BuildUtilityLineCommand("power.vhv_400_overhead", new float3(0, 0, 0), new float3(800, 0, 0), editor: false);
+            Assert.That(CommandPermissions.For(mayor, Em), Is.EqualTo(Core.Politics.Permissions.UtilitiesBuild));
+            Apply(mayor);
+            Assert.That(mayor.Built, Is.EqualTo(Entity.Null), "not the municipality's to build");
+            Assert.That(mayor.Reason, Does.Contain("national"));
+
+            GameSession.UtilitySpent = 0;
+            var state = new BuildUtilityLineCommand("power.vhv_400_overhead", new float3(0, 0, 0), new float3(800, 0, 0), editor: false) { AsState = true };
+            Assert.That(CommandPermissions.For(state, Em), Is.EqualTo(Core.Politics.Permissions.StateGrid), "asked of the state: state.grid");
+            Apply(state);
+            Assert.That(state.Built, Is.Not.EqualTo(Entity.Null));
+            Assert.That(state.CostCents, Is.EqualTo(0));
+            var substation = new PlaceUtilityFacilityCommand("power.substation_400", new float3(900, 0, 0), 0f, editor: false) { AsState = true };
+            Assert.That(CommandPermissions.For(substation, Em), Is.EqualTo(Core.Politics.Permissions.StateGrid));
+            Apply(substation);
+            Assert.That(substation.Placed, Is.Not.EqualTo(Entity.Null));
+            Assert.That(GameSession.UtilitySpent, Is.EqualTo(0), "the state pays for its grid");
+
+            // A grid connection stays the player's request; municipal layers stay the municipality's even when asked of the state.
+            var connection = new PlaceUtilityFacilityCommand("power.grid_400", new float3(-300, 0, 0), 0f, editor: false) { AsState = true };
+            Assert.That(CommandPermissions.For(connection, Em), Is.EqualTo(Core.Politics.Permissions.UtilitiesBuild));
+            var mv = new BuildUtilityLineCommand("power.mv_overhead", new float3(0, 0, 300), new float3(400, 0, 300), editor: false) { AsState = true };
+            Assert.That(CommandPermissions.For(mv, Em), Is.EqualTo(Core.Politics.Permissions.UtilitiesBuild));
+        }
+
+        [Test]
         public void ConcessionsPayForTheLayersTheyRun()
         {
             GameSession.UtilitySpent = 0;
@@ -221,6 +251,33 @@ namespace OpenSkylines.Tests
             var refused = new SetUtilityOperatorCommand(UtilityLayer.PowerTransmission, UtilityOperator.Concession);
             Apply(refused);
             Assert.That(refused.Reason, Is.Not.Null);
+        }
+
+        [Test]
+        public void AConcessionRunsUnderAContractThatIsSettledMonthly()
+        {
+            Town();
+            Homes(new float3(-50, 0, -50));
+            m_System.SolveNow();
+            Apply(new SetUtilityOperatorCommand(UtilityLayer.PowerLowVoltage, UtilityOperator.Concession, editor: false));
+            Assert.That(ConcessionContracts.TryGet(Em, UtilityLayer.PowerLowVoltage, out ConcessionContract c), Is.True, "handing a layer over signs a contract");
+            Assert.That(c.SignedMonth, Is.EqualTo(GameCalendar.MonthNumber(GameCalendar.ToMilliseconds(2027, 4, 14))));
+
+            long may = GameCalendar.ToMilliseconds(2027, 5, 1, 1);
+            UtilityConcessionSystem.Step(Em, may);
+            ConcessionContracts.TryGet(Em, UtilityLayer.PowerLowVoltage, out c);
+            Assert.That(c.NextMonth, Is.EqualTo(GameCalendar.MonthNumber(may)), "April was settled");
+            Assert.That(c.LastBillingCents, Is.GreaterThan(0), "the homes were billed for their electricity");
+            Assert.That(c.RentPaidCents, Is.GreaterThan(0));
+            Assert.That(c.BreachMonths, Is.Zero, "the homes have power");
+
+            Apply(new SetUtilityOperatorCommand(UtilityLayer.PowerLowVoltage, UtilityOperator.Direct, editor: false));
+            Assert.That(ConcessionContracts.TryGet(Em, UtilityLayer.PowerLowVoltage, out _), Is.False, "taking it back ends the contract");
+
+            // A layer under concession without a contract (an older save) gets one at the next step.
+            UtilityEditor.SetOperator(Em, UtilityLayer.WaterDistribution, UtilityOperator.Concession);
+            UtilityConcessionSystem.Step(Em, may);
+            Assert.That(ConcessionContracts.TryGet(Em, UtilityLayer.WaterDistribution, out _), Is.True);
         }
 
         [Test]

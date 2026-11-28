@@ -1,5 +1,6 @@
 using System;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Geology;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Core.Zoning;
 using Unity.Collections;
@@ -18,22 +19,28 @@ namespace OpenSkylines.Simulation.Zoning
     /// </summary>
     public sealed class FirmSites : IFirmSites
     {
-        // Cents per m² per month, and assessed value in cents per m², by use.
+        // Cents per m² per month, and assessed value in cents per m², by use, for an ordinary plot, a new building and base
+        // rents. The value is worked out as the rent times RentMarket.PriceMonths, which gives these rates (issue #273).
         public static readonly long[] RentPerM2Cents = { 0, 1200, 1000, 400, 100 };
         public static readonly long[] ValuePerM2Cents = { 0, 150_000, 150_000, 60_000, 20_000 };
 
         readonly EntityManager m_EntityManager;
+        readonly EconomyServices m_Services;
 
-        public FirmSites(EntityManager entityManager) => m_EntityManager = entityManager;
+        /// <param name="services">Whose <see cref="EconomyServices.Resources"/> say which sites reach a natural resource (issue #134); null: none does.</param>
+        public FirmSites(EntityManager entityManager, EconomyServices services = null)
+        {
+            m_EntityManager = entityManager;
+            m_Services = services;
+        }
 
         public bool TryFindSite(string landUse, int pollutionClass, int minFloorAreaM2, string resource, MapPoint near, out FirmSite site)
         {
             site = default;
-            if (resource != null)
-            {
-                // Natural resources (M3) are not on the map yet, so no site reaches one.
-                return false;
-            }
+
+            // An extraction site opens only on premises a survey shows a deposit under (issue #134), forestry within reach of mature woods (#311; fish are not on the map yet).
+            INaturalResources resources = m_Services?.Resources;
+            if (resource != null && resources == null) return false;
 
             using EntityQuery query = Query();
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
@@ -47,6 +54,7 @@ namespace OpenSkylines.Simulation.Zoning
                 ZoneRules zone = ZoneCatalog.FromValue(buildings[i].Zone);
                 if (zone == null || !GroupFits(landUse, zone.Group) || zone.MaxPollutionClass < pollutionClass) continue;
                 if (BusinessArea(buildings[i]) < minFloorAreaM2) continue;
+                if (resource != null && !resources.Reaches(resource, Position(buildings[i]), (int)math.round(BusinessArea(buildings[i])))) continue;
                 // Nearest, weighed by the broadband at the premises: offices seek it out, shops less (BroadbandDemand);
                 // and by crime around them: shops shun it most (issue #287).
                 int factor = BroadbandFactor(entities[i], buildings[i]) * People.CrimeSession.BusinessPermille(buildings[i]) / 1000;
@@ -59,7 +67,7 @@ namespace OpenSkylines.Simulation.Zoning
             }
 
             // Shop units in underground malls compete on the same weighed distance; ties go to the lower site id.
-            if (Underground.UndergroundMallEditor.TryFindUnit(m_EntityManager, landUse, pollutionClass, minFloorAreaM2, near, out FirmSite unit, out long unitDistance) &&
+            if (resource == null && Underground.UndergroundMallEditor.TryFindUnit(m_EntityManager, landUse, pollutionClass, minFloorAreaM2, near, out FirmSite unit, out long unitDistance) &&
                 (bestIndex < 0 || unitDistance < best || (unitDistance == best && unit.Id < slots[bestIndex].Id)))
             {
                 site = unit;
@@ -67,7 +75,7 @@ namespace OpenSkylines.Simulation.Zoning
             }
 
             if (bestIndex < 0) return false;
-            site = View(LandValueSession.Layer(m_EntityManager), buildings[bestIndex], slots[bestIndex]);
+            site = View(entities[bestIndex], buildings[bestIndex], slots[bestIndex]);
             return true;
         }
 
@@ -75,7 +83,16 @@ namespace OpenSkylines.Simulation.Zoning
         {
             site = default;
             if (!Find(siteId, out Entity e)) return Underground.UndergroundMallEditor.TryGetUnit(m_EntityManager, siteId, out site);
-            site = View(LandValueSession.Layer(m_EntityManager), m_EntityManager.GetComponentData<Building>(e), m_EntityManager.GetComponentData<FirmSiteSlot>(e));
+            site = View(e, m_EntityManager.GetComponentData<Building>(e), m_EntityManager.GetComponentData<FirmSiteSlot>(e));
+            return true;
+        }
+
+        /// <summary>A building's premises as the economy sees them (the rent its owner collects, issue #274); false when it has none.</summary>
+        public bool SiteOf(Entity building, out FirmSite site)
+        {
+            site = default;
+            if (!m_EntityManager.HasComponent<FirmSiteSlot>(building) || !m_EntityManager.HasComponent<Building>(building)) return false;
+            site = View(building, m_EntityManager.GetComponentData<Building>(building), m_EntityManager.GetComponentData<FirmSiteSlot>(building));
             return true;
         }
 
@@ -154,21 +171,28 @@ namespace OpenSkylines.Simulation.Zoning
 
         static MapPoint Position(in Building b) => new MapPoint((int)math.round(b.Footprint.Centre.x), (int)math.round(b.Footprint.Centre.y));
 
-        static FirmSite View(Core.Terrain.Layers.NumberLayer landValue, in Building b, in FirmSiteSlot slot)
+        /// <summary>
+        /// The premises' asking rent and assessed value (its price for a sale):
+        /// by use, the rate per m² for an ordinary plot and a new building,
+        /// scaled by what the plot is worth (issue #109: access, services,
+        /// views, nuisances, sewage problems and floods), the building's
+        /// condition and the use's rent index from demand (issue #273).
+        /// </summary>
+        FirmSite View(Entity e, in Building b, in FirmSiteSlot slot)
         {
             ZoneRules zone = ZoneCatalog.FromValue(b.Zone);
+            RentMarket rents = RentMarketSession.Of(m_EntityManager);
+            int worth = LandValueSession.PlotPermille(LandValueSession.Layer(m_EntityManager), b.Footprint);
+            int quality = RentMarketSession.QualityPermille(m_EntityManager, e);
             long rent = 0, value = 0;
             for (int u = 1; u < ZoneRules.UseCount; u++)
             {
                 long area = (long)math.round(b.Area((BuildingUse)u));
-                rent += area * RentPerM2Cents[u];
-                value += area * ValuePerM2Cents[u];
+                if (area <= 0) continue;
+                long useRent = rents.Rent(u, area * RentPerM2Cents[u], worth, quality);
+                rent += useRent;
+                value += RentMarket.Price(u, useRent);
             }
-
-            // What the plot is worth (issue #109): access, services, views, nuisances, and sewage problems and floods.
-            int worth = LandValueSession.PlotPermille(landValue, b.Footprint);
-            rent = rent * worth / 1000;
-            value = value * worth / 1000;
 
             return new FirmSite
             {
@@ -207,8 +231,14 @@ namespace OpenSkylines.Simulation.Zoning
 
             if (services.Sites is VirtualSites || services.Sites == null)
             {
-                services.Sites = new FirmSites(EntityManager);
+                services.Sites = new FirmSites(EntityManager, services);
             }
+
+            // The map's deposits, which extraction sites reach and empty (issue #134).
+            // Quarries and clay pits lower the ground as they dig (issue #135).
+            // And its forests, which forestry fells and replants (issue #311).
+            services.Resources ??= new Core.Forestry.ForestResources(() => ForestrySession.Current,
+                new ExtractionSites(() => Economy.ResourceSurveySession.Deposits, PitGround));
 
             // Outages at their premises slow or shut the firms there.
             if (services.Utilities is AllServices || services.Utilities == null)
@@ -217,6 +247,17 @@ namespace OpenSkylines.Simulation.Zoning
             }
 
             m_HookedUp = services;
+        }
+
+        static Core.Terrain.TerrainPitGround s_PitGround;
+
+        /// <summary>The open map's ground for open pits, or null with no map.</summary>
+        static IPitGround PitGround()
+        {
+            if (!Core.Terrain.MapSession.HasMap) return null;
+            Core.Terrain.TerrainMap map = Core.Terrain.MapSession.Current;
+            if (s_PitGround == null || s_PitGround.Map != map) s_PitGround = new Core.Terrain.TerrainPitGround(map);
+            return s_PitGround;
         }
     }
 }

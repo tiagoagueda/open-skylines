@@ -222,4 +222,85 @@ namespace OpenSkylines.Core.Economy
             }
         }
     }
+
+    /// <summary>A household's planned shopping trip to a shop (issue #303): the firm and where its premises are.</summary>
+    public struct ShoppingTrip
+    {
+        public int HouseholdId;
+        public int FirmId;
+
+        /// <summary>Where the trip goes; it counts only where the firm <see cref="FirmId"/> is (a stand-in shop is not a firm).</summary>
+        public MapPoint Shop;
+    }
+
+    /// <summary>
+    /// The people model's shopping trips (issue #303), offered by the
+    /// household directory beside <see cref="IHouseholdDirectory"/> (as
+    /// <see cref="IWorkShifts"/>). Main thread only.
+    /// </summary>
+    public interface IShoppingTrips
+    {
+        /// <summary>Adds the planned shopping trips of the city's households (not visitors from outside), in schedule order.</summary>
+        void GetShoppingTrips(List<ShoppingTrip> into);
+    }
+
+    // Household purchases at the shop the shopping trip goes to (issue #303, docs/ECONOMY.md "Trade").
+    public sealed partial class EconomyWorld
+    {
+        static readonly List<Firm> s_NoFirms = new List<Firm>();
+        readonly List<ShoppingTrip> m_TripScratch = new List<ShoppingTrip>();
+        readonly Dictionary<int, int> m_TripShops = new Dictionary<int, int>();
+
+        /// <summary>Households whose shopping trip goes to a firm's shop, as read at the last hour's step.</summary>
+        public int TripShopCount => m_TripShops.Count;
+
+        /// <summary>The firm a household's shopping trip goes to, as read at the last hour's step.</summary>
+        public bool TryGetTripShop(int householdId, out int firmId) => m_TripShops.TryGetValue(householdId, out firmId);
+
+        /// <summary>
+        /// Each hour, before the households shop: where the people model's
+        /// planned shopping trips go (<see cref="IShoppingTrips"/>; nothing
+        /// without one). Read from the trips themselves, which are saved, so a
+        /// loaded game buys where the one never saved did. A trip to a place
+        /// that is not a firm's premises (the household's stand-in shops) is
+        /// passed over; a household's first trip in schedule order counts.
+        /// </summary>
+        void ReadShoppingTrips()
+        {
+            m_TripShops.Clear();
+            if (!(Services.Households is IShoppingTrips trips)) return;
+            m_TripScratch.Clear();
+            trips.GetShoppingTrips(m_TripScratch);
+            foreach (ShoppingTrip t in m_TripScratch)
+            {
+                if (m_TripShops.ContainsKey(t.HouseholdId)) continue;
+                Firm f = FirmById(t.FirmId);
+                if (f == null || !f.Position.Equals(t.Shop)) continue;
+                m_TripShops.Add(t.HouseholdId, t.FirmId);
+            }
+
+            m_TripScratch.Clear();
+        }
+
+        /// <summary>
+        /// The shop a household's trip goes to, when it can sell
+        /// <paramref name="g"/> now: open for business (not shut by an
+        /// outage), a shop or service firm that offers the good and has some
+        /// in stock. Null otherwise, and the economy's own choice applies.
+        /// </summary>
+        Firm TripShop(int householdId, GoodDef g)
+        {
+            if (!m_TripShops.TryGetValue(householdId, out int id)) return null;
+            Firm s = FirmById(id);
+            if (s == null || s.State != FirmState.Active || s.WorkPermille == 0 || s.Industry == null) return null;
+            if (s.Industry.Kind != IndustryKind.Retail && s.Industry.Kind != IndustryKind.Service) return null;
+            if (g.Index >= s.Stock.Length || s.Stock[g.Index] <= 0) return null;
+            foreach (int o in s.Industry.Offers())
+            {
+                if (o == g.Index) return s;
+            }
+
+            return null;
+        }
+    }
 }

@@ -16,6 +16,12 @@ namespace OpenSkylines.Core.Districts
 
         /// <summary>Colour on the map, 0xRRGGBB.</summary>
         public uint Colour;
+
+        /// <summary>
+        /// The district's delivery window (issue #182): the hours lorries may load and unload
+        /// in it, a policy the players set; <see cref="Transport.DeliveryWindow.AnyTime"/> for none.
+        /// </summary>
+        public Transport.DeliveryWindow LorryWindow;
     }
 
     /// <summary>Why a change to the districts was refused, or <see cref="Ok"/>.</summary>
@@ -34,7 +40,7 @@ namespace OpenSkylines.Core.Districts
 
     /// <summary>
     /// The named districts of a map: areas inside the municipality that the
-    /// players draw, for statistics (and, later, policies). Where each one is
+    /// players draw, for statistics and policies (a delivery window for lorries, issue #182). Where each one is
     /// lies on the map's district layer (one byte per cell, 0 for no
     /// district); this keeps what the numbers mean. Numbers are handed out
     /// lowest free first, so the same commands always give the same numbers.
@@ -197,7 +203,26 @@ namespace OpenSkylines.Core.Districts
             Revision++;
         }
 
-        /// <summary>Writes the districts in number order, so the same districts always save to the same bytes.</summary>
+        /// <summary>
+        /// Sets a district's delivery window (<see cref="District.LorryWindow"/>), or takes it away
+        /// with <see cref="Transport.DeliveryWindow.AnyTime"/>.
+        /// </summary>
+        public DistrictEdit SetLorryWindow(byte id, Transport.DeliveryWindow window)
+        {
+            District d = Find(id);
+            if (d == null) return DistrictEdit.Unknown;
+            d.LorryWindow = window;
+            Revision++;
+            return DistrictEdit.Ok;
+        }
+
+        /// <summary>The delivery window of a district; none for land in no district or one that has none.</summary>
+        public Transport.DeliveryWindow LorryWindowOf(byte id) => Find(id)?.LorryWindow ?? Transport.DeliveryWindow.AnyTime;
+
+        /// <summary>
+        /// Writes the districts in number order, so the same districts always save to the same bytes;
+        /// then (since core.districts version 2, issue #182) the delivery windows of those that have one.
+        /// </summary>
         public void Write(BinaryWriter w)
         {
             w.Write(m_ById.Count);
@@ -207,10 +232,23 @@ namespace OpenSkylines.Core.Districts
                 w.Write(d.Name ?? string.Empty);
                 w.Write(d.Colour);
             }
+
+            int windows = 0;
+            foreach (District d in m_ById.Values) if (d.LorryWindow.Limited) windows++;
+            w.Write(windows);
+            foreach (District d in m_ById.Values)
+            {
+                if (!d.LorryWindow.Limited) continue;
+                w.Write(d.Id);
+                d.LorryWindow.Write(w);
+            }
         }
 
-        /// <summary>Replaces the districts with those <see cref="Write"/> wrote.</summary>
-        public void Read(BinaryReader r)
+        /// <summary>
+        /// Replaces the districts with those <see cref="Write"/> wrote. <paramref name="version"/> is
+        /// the core.districts section's: version 1 had no delivery windows (none of them has one).
+        /// </summary>
+        public void Read(BinaryReader r, int version = 2)
         {
             int count = r.ReadInt32();
             if (count < 0 || count > MaxDistricts)
@@ -228,6 +266,27 @@ namespace OpenSkylines.Core.Districts
                 }
 
                 read[d.Id] = d;
+            }
+
+            if (version >= 2)
+            {
+                int windows = r.ReadInt32();
+                if (windows < 0 || windows > count)
+                {
+                    throw new InvalidDataException($"The save has {windows} delivery windows for {count} districts.");
+                }
+
+                for (int k = 0; k < windows; k++)
+                {
+                    byte id = r.ReadByte();
+                    Transport.DeliveryWindow window = Transport.DeliveryWindow.Read(r);
+                    if (!read.TryGetValue(id, out District d))
+                    {
+                        throw new InvalidDataException($"The save has a delivery window for district {id}, which it does not have.");
+                    }
+
+                    d.LorryWindow = window;
+                }
             }
 
             m_ById.Clear();

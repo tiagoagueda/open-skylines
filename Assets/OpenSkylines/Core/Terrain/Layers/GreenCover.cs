@@ -154,14 +154,19 @@ namespace OpenSkylines.Core.Terrain.Layers
         /// top (overlaps summed, capped at the whole cell). Green space is the
         /// land's green share, at least the mean tree cover of its cell, plus
         /// the green props. Sources in a fixed order (placed assets by id).
+        /// <paramref name="standCanopyAt"/> (issue #311): the canopy of the forest
+        /// stand at a point, or below 0 where there is none; on natural and
+        /// protected land it stands in for the class's default, so the cover
+        /// follows the trees as they grow and are felled. Null: the defaults.
         /// </summary>
-        public static void Rebuild(NumberLayer treeCover, NumberLayer greenSpace, Func<float, float, byte> landUseAt, IReadOnlyList<Source> sources)
+        public static void Rebuild(NumberLayer treeCover, NumberLayer greenSpace, Func<float, float, byte> landUseAt, IReadOnlyList<Source> sources,
+            Func<float, float, float> standCanopyAt = null)
         {
             if (treeCover == null) throw new ArgumentNullException(nameof(treeCover));
             if (greenSpace == null) throw new ArgumentNullException(nameof(greenSpace));
             sources ??= Array.Empty<Source>();
 
-            if (landUseAt != null) treeCover.Fill((x, z) => LandTreeCover(landUseAt(x, z)));
+            if (landUseAt != null) treeCover.Fill((x, z) => LandCanopy(landUseAt(x, z), x, z, standCanopyAt));
             else treeCover.Clear();
             for (int k = 0; k < sources.Count; k++)
             {
@@ -183,6 +188,18 @@ namespace OpenSkylines.Core.Terrain.Layers
             }
 
             greenSpace.Flush();
+        }
+
+        /// <summary>The canopy of land at a point: the forest stand's on natural and protected land where there is one, else the class's default.</summary>
+        static float LandCanopy(byte landUse, float x, float z, Func<float, float, float> standCanopyAt)
+        {
+            if (standCanopyAt != null && (landUse == Natural || landUse == Protected))
+            {
+                float c = standCanopyAt(x, z);
+                if (c >= 0f) return Math.Min(1f, c);
+            }
+
+            return LandTreeCover(landUse);
         }
 
         /// <summary>Samples per cell side: each cell's share of a footprint is counted on a 4x4 grid.</summary>

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenSkylines.Core.Economy;
 
 namespace OpenSkylines.Core.Services
 {
@@ -21,6 +22,8 @@ namespace OpenSkylines.Core.Services
     ///       assets = { "core.europe-services/health-centre" },   -- placed, these assets are this service
     ///       demand = "residents",            -- residents, households, pupils (primary_pupils, secondary_pupils), infants, students; cases or inmates (courts, prisons: city-wide); graves or cremations (cemeteries, crematoria: city-wide)
     ///       capacity = 8000, staff = 25,     -- served at once; workers at full capacity
+    ///       staff_skills = { basic = 0.1, skilled = 0.3, professional = 0.5, expert = 0.1 },   -- optional (issue #299): hired by skill; default 0.2 / 0.4 / 0.3 / 0.1
+    ///       staff_share = 0.7,               -- optional: share of the upkeep that is wages (paid as the hired staff's wages instead)
     ///       upkeep = 60000, build_cost = 1500000,   -- a month; once
     ///       range = 1500,                    -- metres
     ///       travel = "drive", minutes = 6,   -- optional: walk or drive; catchment in minutes (else from range)
@@ -34,6 +37,8 @@ namespace OpenSkylines.Core.Services
     ///   -- a waste facility (demand = "waste"; capacity in tonnes: in all for a landfill, a day for the others) also has
     ///   -- waste = { kind = "landfill", recovery = 80, fee = 35, price = 60, nuisance = 500 }   -- landfill, recycling, composting,
     ///   -- incinerator or transfer; per cent of its stream recovered; euros a tonne paid, and earned on what it recovers; metres of smell (issue #284)
+    ///   -- an attraction for hotel guests (a museum, a park, a beach) also has attraction = { kind = "museum", points = 60, ... }:
+    ///   -- see ReadAttraction (issue #308)
     ///   },
     /// }
     /// </code>
@@ -89,6 +94,12 @@ namespace OpenSkylines.Core.Services
                 Beds = (int)Number(s, "beds", at, 0, 0, 100_000),
                 Package = package ?? string.Empty,
             };
+
+            type.StaffShareBp = (int)Math.Round(NumberExact(s, "staff_share", at, ServiceStaffing.DefaultStaffShareBp / 10_000.0, 0, 1) * 10_000, MidpointRounding.ToEven);
+            if (s.TryGetValue("staff_skills", out object staffSkills) && staffSkills != null)
+            {
+                type.StaffSkillsMilli = StaffSkills(staffSkills, at);
+            }
 
             if (s.TryGetValue("minutes", out object minutes) && minutes != null)
             {
@@ -151,7 +162,91 @@ namespace OpenSkylines.Core.Services
                 };
             }
 
+            if (s.TryGetValue("attraction", out object attraction) && attraction != null)
+            {
+                type.Attraction = ReadAttraction(attraction, at);
+            }
+
             return type;
+        }
+
+        /// <summary>
+        /// A type's <c>attraction</c> (issue #308, <see cref="AttractionSpec"/>): what draws hotel guests to it.
+        /// <code>
+        /// attraction = { kind = "museum", points = 60, capacity = 1500,   -- landmark, museum, park, beach, venue, other; draw; visitors a day
+        ///   hours = { open = 10, close = 18, days = "tue-sun" },          -- optional; default 09:00 to 18:00 daily
+        ///   ticket = 8, stay = 120, outdoor = false }                     -- euros; minutes; open air
+        /// </code>
+        /// </summary>
+        static AttractionSpec ReadAttraction(object value, string where)
+        {
+            if (!(value is IDictionary<string, object> a)) throw new ContentException($"{where}: 'attraction' must be a table");
+            string at = $"{where}: attraction";
+            string kindText = String(a, "kind", at, "other");
+            if (!AttractionSpec.TryParseKind(kindText, out AttractionKind kind))
+                throw new ContentException($"{at}: kind '{kindText}' must be landmark, museum, park, beach, venue or other");
+            var spec = new AttractionSpec
+            {
+                Kind = kind,
+                Points = (int)Number(a, "points", at, 0, 1, AttractionSpec.MaxPoints),
+                CapacityPerDay = (int)Number(a, "capacity", at, 1000, 1, 1_000_000),
+                TicketCents = Cents(a, "ticket", at),
+                StayMinutes = (int)Number(a, "stay", at, 90, 15, 12 * 60),
+                Outdoor = kind == AttractionKind.Park || kind == AttractionKind.Beach || kind == AttractionKind.Landmark,
+            };
+            if (!a.ContainsKey("points")) throw new ContentException($"{at}: 'points' is needed");
+            if (a.TryGetValue("outdoor", out object outdoor) && outdoor != null)
+            {
+                if (!(outdoor is bool b)) throw new ContentException($"{at}: 'outdoor' must be true or false");
+                spec.Outdoor = b;
+            }
+
+            if (a.TryGetValue("hours", out object hoursValue) && hoursValue != null)
+            {
+                if (!(hoursValue is IDictionary<string, object> h)) throw new ContentException($"{at}: 'hours' must be a table");
+                // Hours of the day, decimals for minutes (8.5 is 08:30); a close at or before the open is after midnight.
+                int open = (int)Math.Round(NumberExact(h, "open", at, 9, 0, 23.99) * 60, MidpointRounding.ToEven);
+                int close = (int)Math.Round(NumberExact(h, "close", at, 18, 0, 24) * 60, MidpointRounding.ToEven);
+                string dayText = String(h, "days", at, "daily");
+                if (!OpeningHours.TryParseDays(dayText, out byte days))
+                    throw new ContentException($"{at}: 'days' must be like \"daily\", \"weekdays\", \"mon-sat\" or \"fri,sat\", not \"{dayText}\"");
+                if (open >= OpeningHours.MinutesPerDay) open = OpeningHours.MinutesPerDay - 1;
+                if ((close == 0 ? OpeningHours.MinutesPerDay : close) == open) throw new ContentException($"{at}: it cannot close when it opens");
+                spec.Hours = new OpeningHours(open, close, days);
+            }
+
+            return spec;
+        }
+
+        static readonly string[] s_StaffSkills = { "basic", "skilled", "professional", "expert" };
+
+        /// <summary>
+        /// A type's <c>staff_skills = { basic = 0.2, skilled = 0.4, professional = 0.3, expert = 0.1 }</c>
+        /// (issue #299): shares of its staff by skill level, adding up to 1;
+        /// levels left out have none. Thousandths, the last rounding put on the largest share.
+        /// </summary>
+        static int[] StaffSkills(object value, string at)
+        {
+            if (!(value is IDictionary<string, object> table)) throw new ContentException($"{at}: 'staff_skills' must be a table of level = share");
+            var mix = new int[s_StaffSkills.Length];
+            foreach (string key in table.Keys)
+            {
+                int level = Array.IndexOf(s_StaffSkills, key);
+                if (level < 0) throw new ContentException($"{at}: '{key}' is not a skill level (basic, skilled, professional, expert)");
+                if (!(table[key] is double d) || double.IsNaN(d) || d < 0 || d > 1) throw new ContentException($"{at}: staff skill '{key}' must be a share from 0 to 1");
+                mix[level] = (int)Math.Round(d * 1000, MidpointRounding.ToEven);
+            }
+
+            int sum = mix.Sum();
+            if (sum < 990 || sum > 1010) throw new ContentException($"{at}: 'staff_skills' must add up to 1");
+            int largest = 0;
+            for (int i = 1; i < mix.Length; i++)
+            {
+                if (mix[i] > mix[largest]) largest = i;
+            }
+
+            mix[largest] += 1000 - sum;
+            return mix;
         }
 
         static readonly string[] s_Weekdays = { "mon", "tue", "wed", "thu", "fri", "sat", "sun" };

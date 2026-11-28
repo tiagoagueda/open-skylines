@@ -1,0 +1,286 @@
+using OpenSkylines.Core;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Politics;
+using OpenSkylines.Core.Setup;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Utilities;
+using OpenSkylines.Simulation.Utilities;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Commands
+{
+    /// <summary>
+    /// Starts building a dam (issue #394): a wall along <see cref="Wall"/>
+    /// (bank to bank) with its crest at <see cref="Crest"/>, of
+    /// <see cref="Type"/> or the cheapest type the site allows. The game
+    /// works the wall and reservoir out from the terrain
+    /// (<see cref="DamSession.Plan"/>, the same plan the tool previews);
+    /// building takes the plan's days (river diverted, foundations, wall),
+    /// then the reservoir fills from the river. Paid from the water sources'
+    /// budget when started. A large dam the ruleset leaves to the state needs
+    /// the state's permission (<see cref="Permissions.StateGrid"/>, god mode)
+    /// and is the state's money; weirs and small dams the municipality's
+    /// <see cref="Permissions.UtilitiesBuild"/>.
+    /// What the reservoir drowns (issue #399, <see cref="DamClearing"/>):
+    /// the land, buildings and moving roads below the full level are bought
+    /// with the dam (<see cref="DamLossRules.UpfrontCents"/>); a municipal
+    /// dam may not flood protected nature or heritage; one that is large or
+    /// drowns homes, buildings or much farmland goes to the assembly as a
+    /// contested project first (<see cref="DamApproval"/>) and is built from
+    /// its approved copy. The state's dams and god mode skip the vote.
+    /// </summary>
+    public sealed class BuildDamCommand : ISimCommand, IWorldGovernedCommand, IProposalPayload
+    {
+        public readonly float2[] Wall;
+        public readonly float Crest;
+        public readonly DamType? Type;
+        public readonly bool Editor;
+
+        /// <summary>Politics approved it (the copy carried out once enacted): no vote again.</summary>
+        public readonly bool Approved;
+
+        /// <summary>Politics took it as a proposal: nothing is built until it is approved.</summary>
+        public bool Proposed { get; private set; }
+
+        /// <summary>What the reservoir would drown, as applied (null in the scenario editor).</summary>
+        public DamLosses Losses { get; private set; }
+
+        /// <summary>The dam started, 0 until applied or when refused.</summary>
+        public int Built { get; private set; }
+
+        public string Reason { get; private set; }
+        public long CostCents { get; private set; }
+
+        /// <summary>The plan as applied, for the tool's message.</summary>
+        public DamPlan Plan { get; private set; }
+
+        public bool Done => Built != 0 || Reason != null;
+
+        DamPlan m_Checked;
+
+        public BuildDamCommand(float2[] wall, float crest, DamType? type = null) : this(wall, crest, type, GameSession.IsScenarioEditor)
+        {
+        }
+
+        public BuildDamCommand(float2[] wall, float crest, DamType? type, bool editor, bool approved = false)
+        {
+            Wall = wall != null ? (float2[])wall.Clone() : null;
+            Crest = crest;
+            Type = type;
+            Editor = editor;
+            Approved = approved;
+        }
+
+        public string PermissionIn(EntityManager em)
+        {
+            m_Checked = DamSession.Plan(em, Wall, Crest, Type, Editor);
+            return DamSession.StateBuilds(m_Checked) ? Permissions.StateGrid : Permissions.UtilitiesBuild;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            DamPlan plan = m_Checked ?? DamSession.Plan(entityManager, Wall, Crest, Type, Editor);
+            m_Checked = null;
+            Plan = plan;
+            if ((Reason = plan.Reason) != null)
+            {
+                return;
+            }
+
+            bool state = DamSession.StateBuilds(plan);
+            bool god = GameSetup.Current.Has(Cheats.GodModeGovernment);
+            DamLosses losses = Editor ? null : DamClearing.Losses(entityManager, plan);
+            Losses = losses;
+            if ((Reason = DamApproval.ProtectionRefusal(losses, state || god)) != null)
+            {
+                return;
+            }
+
+            // The land, the buildings on it and moving the roads and lines below the full level are part of the dam's cost (#399).
+            long total = plan.CostCents + DamLossRules.UpfrontCents(losses);
+            if (!state && (Reason = PlaceUtilityFacilityCommand.CannotAfford(entityManager, UtilityLayer.WaterSources, total, Editor)) != null)
+            {
+                return;
+            }
+
+            if (!Editor && !Approved && !state && !god && DamApproval.NeedsVote(plan.Large, losses))
+            {
+                ProposalRequest request = DamApproval.Request(PoliticsSession.PlayerSponsor, plan.HeightM, plan.AreaM2, losses, total,
+                    plan.BedX, plan.BedZ, (int)math.ceil(math.max(plan.ReachUpstreamM, plan.LengthM)), AsApproved());
+                if (!PoliticsSession.Gate(request, out _))
+                {
+                    Proposed = true;
+                    Reason = Translations.Mark("Proposed: a contested project, the dam is built once it is approved.");
+                    return;
+                }
+            }
+
+            Dam dam = DamSession.Build(entityManager, plan, Editor);
+            if (!Editor) DamClearing.Track(dam);
+            Built = dam.Id;
+            CostCents = state ? 0 : PlaceUtilityFacilityCommand.Charge(entityManager, UtilityLayer.WaterSources, total, Editor);
+        }
+
+        /// <summary>The copy politics carries out once it approves the dam.</summary>
+        public BuildDamCommand AsApproved() => new BuildDamCommand(Wall, Crest, Type, Editor, approved: true);
+
+        // Kept in saved games while its proposal is open.
+        public string PayloadId => "utilities.dam";
+
+        public void WritePayload(System.IO.BinaryWriter o)
+        {
+            o.Write(Wall?.Length ?? 0);
+            if (Wall != null)
+            {
+                foreach (float2 p in Wall)
+                {
+                    o.Write(p.x);
+                    o.Write(p.y);
+                }
+            }
+
+            o.Write(Crest);
+            o.Write(Type.HasValue);
+            o.Write((byte)(Type ?? DamType.Embankment));
+            o.Write(Editor);
+        }
+
+        [ProposalPayloadReader("utilities.dam")]
+        static BuildDamCommand ReadPayload(System.IO.BinaryReader i)
+        {
+            var wall = new float2[i.ReadInt32()];
+            for (int k = 0; k < wall.Length; k++) wall[k] = new float2(i.ReadSingle(), i.ReadSingle());
+            float crest = i.ReadSingle();
+            bool typed = i.ReadBoolean();
+            var type = (DamType)i.ReadByte();
+            return new BuildDamCommand(wall, crest, typed ? type : (DamType?)null, i.ReadBoolean(), approved: true);
+        }
+    }
+
+    /// <summary>
+    /// Removes the dam whose wall passes near <see cref="Point"/> (issue #394):
+    /// one being built goes at once; a finished one first empties its
+    /// reservoir through the bottom outlet, then the wall comes down.
+    /// </summary>
+    public sealed class RemoveDamCommand : ISimCommand, IGovernedCommand
+    {
+        public readonly float2 Point;
+        public readonly float Radius;
+
+        public bool Removed { get; private set; }
+        public string Reason { get; private set; }
+
+        /// <summary>The dam was finished: its reservoir empties first.</summary>
+        public bool Emptying { get; private set; }
+
+        public bool Done => Removed || Reason != null;
+
+        public string Permission => Permissions.UtilitiesRemove;
+
+        public RemoveDamCommand(float2 point, float radius = 30f)
+        {
+            Point = point;
+            Radius = radius;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            if (!DamSession.Remove(Point, Radius, out Dam dam))
+            {
+                Reason = Translations.Mark("No dam there.");
+                return;
+            }
+
+            Removed = true;
+            Emptying = dam.Stage == DamStage.Emptying;
+        }
+    }
+
+    /// <summary>
+    /// Sets how the dam whose wall passes near <see cref="Point"/> is
+    /// operated (issue #395): any of the mode, the manual release, one
+    /// month's target level (or all months'), the order of purposes when
+    /// water is short, and the share of power made below the target. Unset
+    /// fields keep what the dam has. A dam the state keeps needs the state's
+    /// permission (<see cref="Permissions.StateGrid"/>); the municipality's
+    /// <see cref="Permissions.UtilitiesBuild"/>.
+    /// </summary>
+    public sealed class SetDamRulesCommand : ISimCommand, IWorldGovernedCommand
+    {
+        public readonly float2 Point;
+        public readonly float Radius;
+
+        public DamMode? Mode;
+        public double? ManualReleaseM3s;
+
+        /// <summary>The month (1 to 12) whose target to set, 0 for every month; with <see cref="TargetPermille"/>.</summary>
+        public int TargetMonth;
+        public int? TargetPermille;
+
+        public DamPurpose[] Order;
+        public int? PowerBelowTargetPermille;
+
+        public bool Done { get; private set; }
+        public string Reason { get; private set; }
+
+        /// <summary>The dam changed, 0 when refused.</summary>
+        public int DamId { get; private set; }
+
+        /// <summary>The dam by id instead of by its wall (the console), 0 for the wall near <see cref="Point"/>.</summary>
+        public readonly int Id;
+
+        public SetDamRulesCommand(float2 point, float radius = 30f)
+        {
+            Point = point;
+            Radius = radius;
+        }
+
+        public SetDamRulesCommand(int id)
+        {
+            Id = id;
+        }
+
+        Dam Target() => Id != 0 ? DamSession.Current?.Get(Id) : DamSession.At(Point, Radius);
+
+        public string PermissionIn(EntityManager em)
+        {
+            Dam dam = Target();
+            return dam != null && DamSession.StateOwned(dam) ? Permissions.StateGrid : Permissions.UtilitiesBuild;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Done = true;
+            Dam dam = Target();
+            if (dam == null)
+            {
+                Reason = Translations.Mark("No dam there.");
+                return;
+            }
+
+            if (Order != null && !dam.Rules.SetOrder(Order))
+            {
+                Reason = Translations.Mark("Give each purpose once: drinking water, minimum flow, irrigation, power.");
+                return;
+            }
+
+            if (TargetPermille is int target)
+            {
+                if (TargetMonth < 0 || TargetMonth > 12)
+                {
+                    Reason = Translations.Mark("A month is 1 to 12.");
+                    return;
+                }
+
+                if (TargetMonth == 0) dam.Rules.SetTargets(target);
+                else dam.Rules.SetTarget(TargetMonth, target);
+            }
+
+            if (Mode is DamMode mode) dam.Rules.Mode = mode;
+            if (ManualReleaseM3s is double release) dam.Rules.ManualReleaseM3s = math.max(0, release);
+            if (PowerBelowTargetPermille is int power) dam.Rules.PowerBelowTargetPermille = math.clamp(power, 0, 1000);
+            DamId = dam.Id;
+        }
+    }
+}

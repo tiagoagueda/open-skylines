@@ -59,6 +59,29 @@ namespace OpenSkylines.Scripting
             if (!m_World.Started || m_World.Day < clock.DayNumber)
             {
                 m_World.StepDay(clock.CalendarMs);
+                MoveBankruptcy(clock.CalendarMs);
+            }
+        }
+
+        /// <summary>
+        /// An insolvent municipality the player has not taken into bankruptcy:
+        /// after a while the opposition (or an AI mayor) moves to declare it
+        /// (issue #306). The motion goes through politics like any decision; its
+        /// approved copy declares it. Once a year at most.
+        /// </summary>
+        void MoveBankruptcy(long calendarMs)
+        {
+            OpenSkylines.Core.Economy.MunicipalBudget budget = OpenSkylines.Core.Economy.EconomySession.Current?.Budget;
+            if (budget == null || !budget.BankruptcyMotionDue(calendarMs) || !(m_World.BankruptcyMover() is int sponsor))
+            {
+                return;
+            }
+
+            budget.NoteBankruptcyMotion(calendarMs);
+            var declare = new DeclareBankruptcyCommand(byPolitics: true);
+            if (PoliticsSession.Gate(PlayerRequests.Bankruptcy(sponsor, budget.DebtCents, declare), out _))
+            {
+                CommandQueue.EnqueueFromRules(declare);
             }
         }
 
@@ -148,6 +171,12 @@ namespace OpenSkylines.Scripting
             if (p.Effect.Kind == Decisions.Budget && OpenSkylines.Core.Economy.Departments.Parse(p.Effect.Target) is int[] shares)
             {
                 CommandQueue.EnqueueFromRules(new SetBudgetSharesCommand(shares, approved: true));
+            }
+
+            // A bankruptcy motion whose command a save could not bring back.
+            if (p.Effect.Kind == Decisions.Bankruptcy)
+            {
+                CommandQueue.EnqueueFromRules(new DeclareBankruptcyCommand(byPolitics: true));
             }
         }
     }

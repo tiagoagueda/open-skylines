@@ -80,6 +80,7 @@ namespace OpenSkylines.Scripting
             ImposedByScenario = imposedByScenario;
             Core.Utilities.UtilityRules.Current = ruleset == null ? null : UtilityRulesOf(ruleset);
             Core.Utilities.TelecomEras.Current = ruleset?.Telecom?.Clone();
+            Core.Utilities.RooftopSolarRules.Current = ruleset?.RooftopSolar?.Clone();
             // Invented maps build in the style of the ruleset's country (real maps in their place's).
             Core.Zoning.BuildingStyles.RulesetCountry = ruleset?.Country ?? string.Empty;
             Core.Transport.TransportRules.Current = ruleset == null ? null : TransportRulesOf(ruleset);
@@ -92,6 +93,8 @@ namespace OpenSkylines.Scripting
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
             Core.Roads.RoadEngineering.Set(ruleset == null ? null : RoadLimitsOf(ruleset));
             Core.Roads.RoadSpeedRules.Current = ruleset == null ? null : RoadSpeedRulesOf(ruleset);
+            Core.Traffic.LorryRules.Current = ruleset == null ? null : LorryRulesOf(ruleset);
+            Core.Transport.DeliveryWindows.RulesetDefault = ruleset?.Traffic?.LorryDeliveryWindow; // issue #182
             Core.Roads.RoadCurves.Set(ruleset == null ? null : RoadCurvesOf(ruleset));
             Core.Roads.Bridges.BridgeRules.Current = ruleset?.Bridges;
             Core.Traffic.TrafficPriorityRules.Current = ruleset == null ? null : TrafficPriorityRulesOf(ruleset);
@@ -148,6 +151,18 @@ namespace OpenSkylines.Scripting
         });
 
         /// <summary>
+        /// Where lorries may drive per kind of road (issue #166): the lanes one way from which
+        /// they keep out of the overtaking lane, from the ruleset's road classes that name a
+        /// <c>game_class</c> (the first class naming a kind wins).
+        /// </summary>
+        public static Core.Traffic.LorryRules LorryRulesOf(Ruleset ruleset) => Core.Traffic.LorryRules.From(roadClass =>
+        {
+            string wanted = roadClass.ToString();
+            RoadClassRule rule = ruleset.Traffic?.RoadClasses?.FirstOrDefault(c => string.Equals(c.GameClass, wanted, StringComparison.OrdinalIgnoreCase));
+            return rule?.LorryOffsideBanFrom;
+        });
+
+        /// <summary>
         /// Design speed and least curve radius per kind of road, from the ruleset's
         /// road classes that name a <c>game_class</c> (the first wins). The radius
         /// is a hard limit for classes that are not <c>urban</c>; urban streets may
@@ -196,15 +211,20 @@ namespace OpenSkylines.Scripting
             return rules;
         }
 
-        /// <summary>The utility ownership a ruleset's <c>networks</c> table gives.</summary>
-        public static Core.Utilities.UtilityRules UtilityRulesOf(Ruleset ruleset) =>
-            Core.Utilities.UtilityRules.FromOwners((network, part) => ruleset.NetworkOwner(network, part) switch
+        /// <summary>The utility ownership a ruleset's <c>networks</c> table gives, with its <c>concessions</c> terms.</summary>
+        public static Core.Utilities.UtilityRules UtilityRulesOf(Ruleset ruleset)
+        {
+            Core.Utilities.UtilityRules rules = Core.Utilities.UtilityRules.FromOwners((network, part) => ruleset.NetworkOwner(network, part) switch
             {
                 GovernmentLevel.Municipality => Core.Utilities.UtilityOwner.Municipal,
                 GovernmentLevel.Shared => Core.Utilities.UtilityOwner.Municipal,
                 GovernmentLevel.Intermunicipal => Core.Utilities.UtilityOwner.Regional,
                 _ => Core.Utilities.UtilityOwner.State,
             });
+            if (ruleset.Concessions != null) rules.Concessions = ruleset.Concessions.Clone();
+            if (ruleset.Rivers != null) rules.Rivers = ruleset.Rivers.Clone();
+            return rules;
+        }
 
         /// <summary>
         /// Who runs each public service, from the ruleset's <c>services</c>
@@ -309,6 +329,7 @@ namespace OpenSkylines.Scripting
             GodMode = false;
             Core.Utilities.UtilityRules.Current = null;
             Core.Utilities.TelecomEras.Current = null;
+            Core.Utilities.RooftopSolarRules.Current = null;
             Core.Transport.TransportRules.Current = null;
             Core.People.SocialHousingRules.Current = null;
             Core.People.SocialHousingRules.GodMode = false;
@@ -319,6 +340,8 @@ namespace OpenSkylines.Scripting
             Core.Zoning.ZoneCatalog.Clear();
             Core.Roads.RoadEngineering.Reset();
             Core.Roads.RoadSpeedRules.Current = null;
+            Core.Traffic.LorryRules.Current = null;
+            Core.Transport.DeliveryWindows.RulesetDefault = null;
             Core.Traffic.TrafficPriorityRules.Current = null;
             Core.People.SchoolCalendar.UseDefault();
         }

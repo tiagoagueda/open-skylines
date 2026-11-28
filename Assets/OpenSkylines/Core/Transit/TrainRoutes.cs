@@ -24,6 +24,7 @@ namespace OpenSkylines.Core.Transit
             TransitMode.CommuterRail => RailKind.Commuter,
             TransitMode.HeavyRail => RailKind.Heavy,
             TransitMode.HighSpeedRail => RailKind.HighSpeed,
+            TransitMode.Freight => RailKind.Heavy, // freight trains run on main-line and commuter track (#207)
             _ => null,
         };
 

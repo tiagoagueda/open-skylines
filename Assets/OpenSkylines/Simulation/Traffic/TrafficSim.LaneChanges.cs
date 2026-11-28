@@ -43,7 +43,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// </summary>
         public int LaneChangeTarget(TrafficAgent agent)
         {
-            if (!m_Network.HasLaneChanges || !agent.IsVehicle || !agent.Spawned || agent.Finished ||
+            if (!m_Network.HasLaneChanges || !agent.IsVehicle || !agent.Spawned || agent.Finished || agent.Standing ||
                 !TrafficNetwork.ChangesLanes(agent.Mode))
             {
                 return -1;
@@ -58,7 +58,7 @@ namespace OpenSkylines.Simulation.Traffic
             if (agent.OnLastStep)
             {
                 int end = agent.EndLane;
-                return end >= 0 && end != lane && m_Network.ChangeToward(lane, end, agent.Mode) >= 0 ? end : -1;
+                return end >= 0 && end != lane && m_Network.ChangeToward(lane, end, agent.Mode, agent.Profile.ClassFor(agent.Mode)) >= 0 ? end : -1;
             }
 
             int next = agent.Route.Steps[agent.Step + 1].Traversable;
@@ -89,7 +89,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return false;
             }
 
-            if (m_Network.ChangeToward(agent.CurrentStep.Traversable, target, agent.Mode) < 0)
+            if (m_Network.ChangeToward(agent.CurrentStep.Traversable, target, agent.Mode, agent.Profile.ClassFor(agent.Mode)) < 0)
             {
                 KeepToLane(agent);
                 if (LaneChangeTarget(agent) < 0)
@@ -122,9 +122,9 @@ namespace OpenSkylines.Simulation.Traffic
             for (int i = 0; i < m_Active.Count; i++)
             {
                 TrafficAgent agent = m_Agents[m_Active[i]];
-                if (agent.Finished || !agent.Ticked || !agent.IsVehicle || agent.RequestedTurn >= 0 || !TrafficNetwork.ChangesLanes(agent.Mode))
+                if (agent.Finished || !agent.Ticked || !agent.IsVehicle || agent.RequestedTurn >= 0 || agent.Standing || !TrafficNetwork.ChangesLanes(agent.Mode))
                 {
-                    continue;
+                    continue; // (a van or lorry standing at the kerb to load stays put, issue #182)
                 }
 
                 int lane = agent.CurrentStep.Traversable;
@@ -149,7 +149,7 @@ namespace OpenSkylines.Simulation.Traffic
         void MustChange(TrafficAgent agent, int target, float left)
         {
             int lane = agent.CurrentStep.Traversable;
-            int next = m_Network.ChangeToward(lane, target, agent.Mode);
+            int next = m_Network.ChangeToward(lane, target, agent.Mode, agent.Profile.ClassFor(agent.Mode));
             if (next < 0)
             {
                 if (!agent.OnLastStep)
@@ -226,7 +226,7 @@ namespace OpenSkylines.Simulation.Traffic
             for (int side = 0; side < 2; side++)
             {
                 int to = side == 0 ? m_Network.Lanes[lane].LeftLane : m_Network.Lanes[lane].RightLane;
-                if (!m_Network.MayChange(lane, to, agent.Mode) || p.LaneFilter != null && !p.LaneFilter(m_Network.Lanes[to]) ||
+                if (!m_Network.MayChange(lane, to, agent.Mode, p.ClassFor(agent.Mode)) || p.LaneFilter != null && !p.LaneFilter(m_Network.Lanes[to]) ||
                     m_Network.WetLanes > 0 && m_Network.IsFloodedFor(to, agent.Mode) || !RoomOn(agent, to))
                 {
                     continue;
@@ -509,7 +509,7 @@ namespace OpenSkylines.Simulation.Traffic
 
                     int target = LaneChangeTarget(other);
                     float left = (other.OnLastStep ? other.Route.EndOffset : m_Network.LengthOf(beside)) - other.Distance;
-                    if (target >= 0 && left <= LaneChangeRules.MandatoryLookahead && m_Network.ChangeToward(beside, target, other.Mode) == lane)
+                    if (target >= 0 && left <= LaneChangeRules.MandatoryLookahead && m_Network.ChangeToward(beside, target, other.Mode, other.Profile.ClassFor(other.Mode)) == lane)
                     {
                         nearest = other;
                         nearestGap = gap;
@@ -557,7 +557,7 @@ namespace OpenSkylines.Simulation.Traffic
                 }
 
                 int otherTarget = LaneChangeTarget(other);
-                if (otherTarget < 0 || m_Network.ChangeToward(to, otherTarget, other.Mode) != from || !m_Network.MayChange(to, from, other.Mode))
+                if (otherTarget < 0 || m_Network.ChangeToward(to, otherTarget, other.Mode, other.Profile.ClassFor(other.Mode)) != from || !m_Network.MayChange(to, from, other.Mode, other.Profile.ClassFor(other.Mode)))
                 {
                     continue;
                 }
@@ -615,7 +615,7 @@ namespace OpenSkylines.Simulation.Traffic
             while (target >= 0)
             {
                 int lane = agent.CurrentStep.Traversable;
-                int next = m_Network.ChangeToward(lane, target, agent.Mode);
+                int next = m_Network.ChangeToward(lane, target, agent.Mode, agent.Profile.ClassFor(agent.Mode));
                 if (next < 0 || !RoomOn(agent, next))
                 {
                     break;
@@ -647,7 +647,7 @@ namespace OpenSkylines.Simulation.Traffic
                 return;
             }
 
-            int toward = m_Network.ChangeToward(agent.CurrentStep.Traversable, target, agent.Mode);
+            int toward = m_Network.ChangeToward(agent.CurrentStep.Traversable, target, agent.Mode, agent.Profile.ClassFor(agent.Mode));
             bool outOfReach = toward < 0;
             if (!outOfReach && SwapWithNeighbour(agent, toward))
             {

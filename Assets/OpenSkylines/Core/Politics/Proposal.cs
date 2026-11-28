@@ -128,6 +128,31 @@ namespace OpenSkylines.Core.Politics
             };
         }
 
+        /// <summary>
+        /// Declaring the insolvent municipality bankrupt (decision kind
+        /// <c>bankruptcy</c>, issue #306): the state takes over the finances,
+        /// taxes go to their maximum, borrowing and spending are held down.
+        /// Effect: the kind only, with the debt in cents. <paramref name="payload"/>
+        /// is the command that declares it once enacted.
+        /// </summary>
+        public static ProposalRequest Bankruptcy(int sponsor, long debtCents, object payload)
+        {
+            var city = new int[Topics.Count];
+            city[(int)Topic.Taxes] = -1_500; // taxes at their maximum
+            city[(int)Topic.Services] = 500; // the bills get paid again
+            return new ProposalRequest
+            {
+                Kind = Decisions.Bankruptcy,
+                Title = "Declare the municipality bankrupt, with debts of {0}",
+                TitleArgs = new object[] { MunicipalBudget.Money(debtCents) },
+                SponsorParty = sponsor,
+                Stance = new Ideology(30, 0, -20, 0),
+                CityImpactBp = city,
+                Effect = new ProposalEffect { Kind = Decisions.Bankruptcy, Value = debtCents },
+                Payload = payload,
+            };
+        }
+
         /// <summary>A new amount for a municipal fee. Effect: the fee id and the new amount.</summary>
         public static ProposalRequest Fee(int sponsor, string feeId, string feeName, long nowCents, long cents, object payload)
         {

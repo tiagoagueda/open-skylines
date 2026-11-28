@@ -996,6 +996,16 @@ namespace OpenSkylines.Simulation.Roads
             return true;
         }
 
+        /// <summary>Removes one segment (a reservoir's water reaching it, issue #399). Nodes left with no road are removed too. False when it is gone already.</summary>
+        public static bool Bulldoze(EntityManager em, Entity segment)
+        {
+            if (segment == Entity.Null || !em.Exists(segment) || !em.HasComponent<RoadSegment>(segment)) return false;
+            var touched = new HashSet<Entity>();
+            RemoveSegment(em, segment, touched, removeOrphanNodes: true);
+            Commit(em, touched);
+            return true;
+        }
+
         /// <summary>
         /// The node at p: an existing node within <paramref name="radius"/>, or a new one
         /// splitting the nearest segment there (both pieces keep its cross-section).

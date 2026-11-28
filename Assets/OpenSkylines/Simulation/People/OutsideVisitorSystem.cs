@@ -24,6 +24,13 @@ namespace OpenSkylines.Simulation.People
         public int VisitorTrips;
         public int FanTrips;
 
+        /// <summary>Hotel guests arriving and leaving (issue #307), one trip a party.</summary>
+        public int GuestTrips;
+
+        /// <summary>Hotel guests' days in town (issue #308): trips planned in full, one a party a leg, and the parties in town.</summary>
+        public int TouristTrips;
+        public int TouristParties;
+
         /// <summary>Ways in: roads off the map, stations and coach stops of lines that leave it.</summary>
         public int Roads;
         public int Stations;
@@ -45,6 +52,10 @@ namespace OpenSkylines.Simulation.People
     /// residents, <see cref="NeighbourSet"/>) go to the shops, restaurants and
     /// bars; the fans from outside of the day's sports events go to them
     /// (<see cref="OutsideVisitors"/>);</item>
+    /// <item>the hotel guests in town spend their day out, from the hotel to
+    /// sights, restaurants, shops and events and back (issue #308,
+    /// <see cref="TourismSystem.PlanDay"/>); those at an event are among its
+    /// fans from outside;</item>
     /// <item>their trips go into the day's schedule as ordinary trips of
     /// household <see cref="OutsideVisitors.HouseholdId"/>: mode choice, traffic
     /// (cars come in at the edge and leave by it, <see cref="HouseholdTraffic"/>),
@@ -91,6 +102,25 @@ namespace OpenSkylines.Simulation.People
             TripExchange exchange = em.GetComponentData<TripExchange>(people);
             int sampleEvery = math.max(1, exchange.SampleEvery);
             var trips = new List<VisitorTrip>();
+            List<OutsideCrowd> crowds = Crowds(em, day);
+            List<VisitorVenue> venues = null;
+            long capacity = 0;
+            TourismPlan tour = null;
+            if (economy != null)
+            {
+                // Hotel guests spend the day in town (issue #308); those going to one of today's events are among its fans from outside.
+                venues = Venues(economy, out capacity);
+                tour = TourismSystem.PlanDay(em, clock, sampleEvery, economy, venues, crowds);
+                summary.TouristTrips = tour.PlannedTrips;
+                summary.TouristParties = tour.Parties;
+                for (int i = 0; i < crowds.Count && i < tour.EventGuests.Length; i++)
+                {
+                    OutsideCrowd c = crowds[i];
+                    c.People = math.max(0, c.People - tour.EventGuests[i]);
+                    crowds[i] = c;
+                }
+            }
+
             if (gateways.Count > 0)
             {
                 if (economy != null)
@@ -99,20 +129,31 @@ namespace OpenSkylines.Simulation.People
                     economy.InCommuterPlaces(commuters);
                     summary.CommuterTrips = OutsideVisitors.PlanCommuters(day, clock.WorldSeed, sampleEvery, commuters, gateways, trips);
 
-                    List<VisitorVenue> venues = Venues(economy, out long capacity);
                     int visitors = OutsideVisitors.DayVisitors(RegionPopulation(), OutsideVisitors.DayOfWeek(day), capacity);
                     summary.VisitorTrips = OutsideVisitors.PlanDayVisitors(day, clock.WorldSeed, sampleEvery, visitors, venues, gateways, trips);
+
+                    // Hotel guests from beyond the neighbours check in and out (issue #307); booked the day before, so
+                    // the same whether the economy's morning ran before this or not.
+                    var moves = new List<GuestMove>();
+                    economy.HotelGuestMoves(day, moves);
+                    summary.GuestTrips = OutsideVisitors.PlanHotelGuests(day, clock.WorldSeed, sampleEvery, moves, gateways, trips);
                 }
 
-                summary.FanTrips = OutsideVisitors.PlanCrowds(day, clock.WorldSeed, sampleEvery, Crowds(em, day), gateways, trips);
+                summary.FanTrips = OutsideVisitors.PlanCrowds(day, clock.WorldSeed, sampleEvery, crowds, gateways, trips);
             }
 
             Today = summary;
-            if (trips.Count == 0) return 0;
+            int touristTrips = tour?.Trips.Count ?? 0;
+            if (trips.Count + touristTrips == 0) return 0;
 
             long dayStart = (long)day * GameCalendar.MsPerDay;
-            var added = new List<TripRequest>(trips.Count);
+            var added = new List<TripRequest>(trips.Count + touristTrips);
             foreach (VisitorTrip t in trips) added.Add(ToRequest(t, dayStart));
+            if (tour != null)
+            {
+                foreach (TouristTrip t in tour.Trips) added.Add(TourismSystem.ToRequest(t, dayStart));
+            }
+
             Merge(em, people, added, day);
             return added.Count;
         }
@@ -203,7 +244,7 @@ namespace OpenSkylines.Simulation.People
             NeighbourSet neighbours = Core.Terrain.MapSession.Current == null ? null : NeighbourSession.Of(Core.Terrain.MapSession.Current);
             if (neighbours == null || neighbours.Count == 0) return OutsideVisitors.DefaultRegionPopulation;
             long sum = 0;
-            foreach (NeighbourMunicipality n in neighbours.All) sum += math.max(0, n.Population);
+            foreach (NeighbourMunicipality n in neighbours.Summed) sum += math.max(0, n.Population); // a governed neighbour's people are the city's (issue #305)
             return sum;
         }
 

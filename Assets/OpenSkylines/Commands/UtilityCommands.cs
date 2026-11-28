@@ -2,6 +2,7 @@ using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Simulation.Utilities;
 using Unity.Entities;
@@ -14,9 +15,12 @@ namespace OpenSkylines.Commands
     /// an outside connection (a request to the national or regional operator,
     /// which builds it). Refused, with <see cref="Reason"/>, where the ruleset
     /// does not let the municipality build that layer, off the map, on another
-    /// facility, or away from the water an intake needs.
+    /// facility, or away from the water an intake needs. A substation or
+    /// line of a power layer the ruleset gives the state (the 150 to 400 kV
+    /// grid, issue #249) is built by the state when <see cref="AsState"/>:
+    /// that needs <c>state.grid</c> (god mode) and costs the city nothing.
     /// </summary>
-    public sealed class PlaceUtilityFacilityCommand : ISimCommand
+    public sealed class PlaceUtilityFacilityCommand : ISimCommand, IWorldGovernedCommand
     {
         public readonly string Type;
         public readonly float3 Position;
@@ -27,6 +31,21 @@ namespace OpenSkylines.Commands
         public Entity Placed { get; private set; }
         public string Reason { get; private set; }
         public long CostCents { get; private set; }
+
+        /// <summary>
+        /// Asked of the state (issue #249): where the ruleset gives the layer to
+        /// the state (<see cref="Transmission.StateBuilds(UtilityRules, FacilityType)"/>),
+        /// the state builds and pays, and the issuer needs <c>state.grid</c>.
+        /// Without it such work is refused, as the municipality's to build it is not.
+        /// </summary>
+        public bool AsState { get; set; }
+
+        /// <summary>Whether this is the state's work: asked of the state, on a power layer the ruleset gives it.</summary>
+        internal static bool StateWork(bool asState, bool editor, FacilityType type) =>
+            asState && !editor && Transmission.StateBuilds(UtilityRules.Current, type);
+
+        public string PermissionIn(EntityManager em) =>
+            StateWork(AsState, Editor, UtilityCatalog.Facility(Type)) ? Permissions.StateGrid : Permissions.UtilitiesBuild;
 
         public PlaceUtilityFacilityCommand(string type, float3 position, float yaw = 0f, long capacityOverride = 0)
             : this(type, position, yaw, GameSession.IsScenarioEditor, capacityOverride)
@@ -57,16 +76,18 @@ namespace OpenSkylines.Commands
                 return;
             }
 
-            if (type != null && (Reason = CannotAfford(entityManager, type.Layer, type.CostCents, Editor)) != null)
+            // The state's work skips the municipality's checks and budget, like the editor's.
+            bool free = Editor || StateWork(AsState, Editor, type);
+            if (type != null && (Reason = CannotAfford(entityManager, type.Layer, type.CostCents, free)) != null)
             {
                 return;
             }
 
-            Placed = UtilityEditor.PlaceFacility(entityManager, type, Position, Yaw, Editor, CapacityOverride, out string reason, out long cost);
+            Placed = UtilityEditor.PlaceFacility(entityManager, type, Position, Yaw, free, CapacityOverride, out string reason, out long cost);
             Reason = reason;
             if (Placed != Entity.Null)
             {
-                CostCents = Charge(entityManager, type.Layer, cost, Editor);
+                CostCents = Charge(entityManager, type.Layer, cost, free);
             }
         }
 
@@ -112,9 +133,11 @@ namespace OpenSkylines.Commands
     /// Draws a power line, cable or water main from one point to another. Each
     /// end joins an existing point of the same network within the snap radius
     /// (same voltage for power), or a road junction, or becomes a new pole or
-    /// joint.
+    /// joint. A line of a power layer the ruleset gives the state (150 to
+    /// 400 kV, issue #249) is the state's to build when <see cref="AsState"/>,
+    /// with <c>state.grid</c>, at no cost to the city.
     /// </summary>
-    public sealed class BuildUtilityLineCommand : ISimCommand
+    public sealed class BuildUtilityLineCommand : ISimCommand, IWorldGovernedCommand
     {
         public readonly string Type;
         public readonly float3 From;
@@ -124,6 +147,13 @@ namespace OpenSkylines.Commands
         public Entity Built { get; private set; }
         public string Reason { get; private set; }
         public long CostCents { get; private set; }
+
+        /// <summary>Asked of the state (see <see cref="PlaceUtilityFacilityCommand.AsState"/>).</summary>
+        public bool AsState { get; set; }
+
+        bool StateWork(LineType type) => AsState && !Editor && Transmission.StateBuilds(UtilityRules.Current, type);
+
+        public string PermissionIn(EntityManager em) => StateWork(UtilityCatalog.Line(Type)) ? Permissions.StateGrid : Permissions.UtilitiesBuild;
 
         public BuildUtilityLineCommand(string type, float3 from, float3 to) : this(type, from, to, GameSession.IsScenarioEditor)
         {
@@ -140,17 +170,18 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             LineType type = UtilityCatalog.Line(Type);
+            bool free = Editor || StateWork(type);
             long estimate = UtilityEditor.LineCostCents(type, From, To);
-            if (type != null && (Reason = PlaceUtilityFacilityCommand.CannotAfford(entityManager, type.Layer, estimate, Editor)) != null)
+            if (type != null && (Reason = PlaceUtilityFacilityCommand.CannotAfford(entityManager, type.Layer, estimate, free)) != null)
             {
                 return;
             }
 
-            Built = UtilityEditor.BuildLine(entityManager, type, From, To, Editor, out string reason, out long cost);
+            Built = UtilityEditor.BuildLine(entityManager, type, From, To, free, out string reason, out long cost);
             Reason = reason;
             if (Built != Entity.Null)
             {
-                CostCents = PlaceUtilityFacilityCommand.Charge(entityManager, type.Layer, cost, Editor);
+                CostCents = PlaceUtilityFacilityCommand.Charge(entityManager, type.Layer, cost, free);
             }
         }
     }
@@ -215,20 +246,68 @@ namespace OpenSkylines.Commands
         }
     }
 
-    /// <summary>Runs a municipal utility layer directly or hands it to a concessionaire, as the ruleset allows.</summary>
+    /// <summary>
+    /// Runs a municipal utility layer directly or hands it to a concessionaire,
+    /// as the ruleset allows. Handing it over signs a contract under the
+    /// ruleset's terms; taking it back before the term ends pays the
+    /// concessionaire compensation, unless it is in default (issue #243).
+    /// </summary>
     public sealed class SetUtilityOperatorCommand : ISimCommand
     {
         public readonly UtilityLayer Layer;
         public readonly UtilityOperator Operator;
+        public readonly bool Editor;
 
         public string Reason { get; private set; }
 
-        public SetUtilityOperatorCommand(UtilityLayer layer, UtilityOperator op)
+        /// <summary>What the city paid to end a contract early, cents.</summary>
+        public long CompensationCents { get; private set; }
+
+        public SetUtilityOperatorCommand(UtilityLayer layer, UtilityOperator op) : this(layer, op, GameSession.IsScenarioEditor)
+        {
+        }
+
+        public SetUtilityOperatorCommand(UtilityLayer layer, UtilityOperator op, bool editor)
         {
             Layer = layer;
             Operator = op;
+            Editor = editor;
         }
 
-        public void Apply(EntityManager entityManager, ulong tick) => Reason = UtilityEditor.SetOperator(entityManager, Layer, Operator);
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            UtilityOperator before = UtilityEditor.OperatorOf(entityManager, Layer);
+            long? now = ConcessionContracts.Now(entityManager);
+            long due = 0;
+            MunicipalBudget budget = Editor ? null : EconomySession.Current?.Budget;
+            if (before == UtilityOperator.Concession && Operator == UtilityOperator.Direct && now.HasValue && budget != null)
+            {
+                due = ConcessionContracts.CompensationDue(entityManager, Layer, now.Value);
+                if (due > 0 && !budget.CanAfford(due))
+                {
+                    Reason = Translations.Mark("The city cannot afford to buy out the concession.");
+                    return;
+                }
+            }
+
+            Reason = UtilityEditor.SetOperator(entityManager, Layer, Operator);
+            if (Reason != null || before == Operator)
+            {
+                return;
+            }
+
+            if (Operator == UtilityOperator.Concession)
+            {
+                if (now.HasValue) ConcessionContracts.Sign(entityManager, Layer, now.Value);
+                return;
+            }
+
+            ConcessionContracts.End(entityManager, Layer);
+            if (due > 0)
+            {
+                budget.Pay(UtilityConcessionSystem.CompensationLine, due);
+                CompensationCents = due;
+            }
+        }
     }
 }

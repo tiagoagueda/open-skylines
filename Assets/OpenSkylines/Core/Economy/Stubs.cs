@@ -25,7 +25,7 @@ namespace OpenSkylines.Core.Economy
     /// tests and benchmarks until the people model exists. Each person of
     /// working age has a skill; the rest get a pension or benefit each month.
     /// </summary>
-    public sealed partial class SyntheticHouseholds : IHouseholdDirectory, IEconomyMonthListener
+    public sealed partial class SyntheticHouseholds : IHouseholdDirectory, IEconomyMonthListener, ISkillTraining
     {
         sealed class Person
         {
@@ -148,6 +148,14 @@ namespace OpenSkylines.Core.Economy
         }
 
         public int Employed => m_People.Values.Count(p => p.Works);
+
+        /// <summary>A course (issue #312): an unskilled job seeker becomes skilled.</summary>
+        public bool Train(long personId)
+        {
+            if (!m_People.TryGetValue(personId, out Person p) || p.Works || p.Skill >= SkillLevel.Skilled) return false;
+            p.Skill = SkillLevel.Skilled;
+            return true;
+        }
 
         /// <summary>Made-up people never leave their jobs.</summary>
         public void TakeLeavers(List<JobLeaver> into) { }

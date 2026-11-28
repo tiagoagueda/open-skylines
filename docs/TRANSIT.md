@@ -617,8 +617,8 @@ the screen").
 **Later.** In-commuters and visitors from outside as people of their own on
 the networks (#212), so the economy's in-commuters by rail are the riders on
 the trains; a line passing through the map (in by one edge, out by
-another); freight trains as vehicles on the track instead of the economy's
-summed capacity; outside demand scaled by the size of the city and the far
+another); freight trains that run to the economy's summed capacity (they run on
+the track since #207, see "Freight trains", but to a fixed headway); outside demand scaled by the size of the city and the far
 town.
 
 ## Underground stations
@@ -1014,7 +1014,9 @@ their yearly maintenance (growing with age) and €3 000 insurance each (see
 ## Freight: loading and unloading
 
 Road shipments of the economy become vehicles (`Deliveries`,
-`TrafficFreightCarrier`):
+`TrafficFreightCarrier`). A shipment a local haulier carries (issue #301,
+[ECONOMY.md](ECONOMY.md), "Hauliers") reaches the carrier only once the
+haulier's vehicles are at the seller's door, so a busy fleet delays it:
 
 - **Vehicles by weight**: full 25 t articulated lorries while the goods fill
   them, then the smallest that takes the rest: a van (1.4 t), a rigid lorry
@@ -1028,17 +1030,144 @@ Road shipments of the economy become vehicles (`Deliveries`,
   pallet truck in a yard, 1.5 t with a forklift at a dock; bulk tips, liquids
   pump, cold chain is a fifth slower.
 - Vehicles **queue** for a free bay; at the kerb, a vehicle that finds the
-  loading zone taken double-parks instead (counted; blocking the lane comes
-  with kerbside detail in traffic).
+  loading zone taken double-parks instead (counted).
 - **Loading zones** are the kerb bays reserved for loading (`road bays loading
   <per 100 m>`, or the loading pictogram). A kerbside delivery uses the nearest
   zone within 80 m of the door, as many vehicles at once as the zone has bays,
   shared by every shop around it; when they are all taken, it double-parks.
   With no zone near, it stops at the shop's own frontage (one vehicle at a
   time; the next one double-parks).
+- **Kerbside loading blocks a lane** (issue #182). A van or lorry unloading
+  at the kerb with no loading bay to use (none near, or all taken: it stops
+  at the frontage or double-parks) stands in its traffic lane at the door
+  for its whole handling time (`TrafficSim.StandAtEnd`,
+  `TrafficAgent.StandingUntil`, `Deliveries.StandsInLane`). It keeps its
+  place in the lane's queue, so the traffic behind queues at it, or changes
+  lanes round it where the street has another lane the same way (moved
+  every tick: MOBIL sees a stopped vehicle ahead); a vehicle standing to
+  load is never taken off as stuck, though the traffic held behind it can
+  be. Yards, docks and a free loading bay keep it out of the traffic, which
+  is what loading bays are for. Loading at the seller's kerb does not stand
+  in the lane yet (the vehicle joins the traffic once loaded; sellers are
+  mostly producers, with docks). Saved with the traffic (traffic.agents 10).
+- **Delivery windows** (issue #182). A district can keep lorries (over
+  3.5 t; vans may come at any time) to delivery hours: the district panel's
+  clock button, or `SetDistrictDeliveryWindowCommand` (planning districts
+  permission), with the ruleset's hours (`traffic.lorry_delivery_window`,
+  07:00 to 11:00 when it gives none) or the command's own; past midnight
+  when the end comes first (night deliveries). Hours are the calendar's. A
+  lorry loading in such a district starts when the window opens; one bound
+  for such a district sets off so as to arrive when it opens (by the
+  door-to-door estimate), and one that gets there with it shut (slower than
+  the estimate) waits off the street and unloads when it opens again. The
+  windows are saved with the districts (core.districts 2).
 - Goods are delivered when the last vehicle of the shipment is unloaded.
 
-`transit freight` shows the vehicles, bays, loading zones used (and deliveries with none near), double-parking and queuing.
+`transit freight` shows the vehicles, bays, loading zones used (and deliveries with none near), double-parking and queuing, the vehicles that stood in the lane at the kerb and the lorries that waited for a delivery window.
+
+## Freight trains
+
+The economy's rail shipments (imports and exports by a railway leaving the
+map, #211) go by train on the track (issue #207; `Core/Transit/RailFreight.cs`,
+`Simulation/Transport/BusService.Freight.cs`, the carrier's side in
+`TrafficFreightCarrier`):
+
+- **Freight services.** Each railway end at the map edge
+  (`TransportEditor.MapEdgeEnds`, in id order) gets a freight service when
+  freight trains can run from it to a yard in town and back: the freight yard
+  (see "Freight yards" below) nearest that railway end, of the first six tried
+  (`TransportSystem.AddFreightServices`); with none in reach, the rail station
+  nearest the middle of the map of the first six tried stands in as the yard.
+  A service is a line of the transit service like any other (line numbers from
+  `RailFreight.LineNumberBase` = 2^24, one per railway end), so its trains
+  hold blocks, wait at signals and passing places, and close level crossings
+  with the passenger trains; it is not the city's fleet, takes no passengers,
+  is in no journey plan or accessibility graph, and costs the city nothing
+  (the freight operator pays). It depends only on the network and the
+  stations, so a loaded game builds the same services.
+- **The trains** (`RailFreight.Train`, `freight.container`): an electric
+  locomotive and 16 container wagons of core.europe-vehicles, 334 m, 960 t of
+  goods, 100 km/h at most and 0.3 m/s² (slower than the passenger trains), a
+  diesel engine for track without wires; main-line and commuter track only.
+  Two trains a service, a train from each end at most every 30 minutes, day
+  and night; beyond the map they run 40 km out to a far yard and back at
+  70 km/h with half an hour there.
+- **Goods** (`RailFreightBook`): an import waits at the railway end for the
+  next train in, comes off at the yard and goes on by lorry to the buyer
+  (loaded at the yard's docks); an export goes by lorry to the yard and is
+  handed in there as each lorry is unloaded, then out on the next train.
+  Trains load first come first served up to 960 t; what does not fit is split
+  and the rest waits for the next train (the shipment arrives in one more
+  part). Goods handed in while a train stands at a terminus go with it when
+  it leaves.
+- **Handling**: 5 minutes to stop, uncouple and do the paperwork, then the
+  yard's seconds a wagon used (30 at a station standing in for a yard: reach
+  stackers working along the train), to unload and again to load; the train
+  stands that long (at least its layover), in the yard's sidings when they
+  hold it, else on the track the passenger trains also need.
+- **No service** (no rail station, or no main-line track from the railway end
+  to one): the shipment arrives after the rail estimate, as before. Goods of a
+  service that goes (the railway cut, the station removed, a train fewer) are
+  handed on at once, never lost.
+- **Saved** in `transport.runs` version 4 (the goods waiting, aboard each
+  train, unloaded and on lorries to a yard); the services are rebuilt.
+
+`transit freight` adds the freight trains' line: services, shipments by
+train, loadings, tonnes carried and waiting, splits and goods handed on. The
+vehicle panel shows a freight train's goods on board.
+
+**Later**: goods by commodity in the right wagons (tank and
+hopper wagons are in the pack); trains run to demand rather than to a fixed
+headway; freight trains through the map (in by one edge, out by another);
+freight paths given way by passenger trains in timetables.
+
+## Freight yards
+
+Where freight trains load and unload (issue #208; `TransportCatalog`,
+`Core/Transit/RailFreight.cs` `FreightYard`, `BusService.Freight.cs`). A
+freight yard is a transport facility (`TransportFacilityKind.FreightYard`)
+the player places beside the railway, from the transport tools, priced in the
+ruleset's `transport_facilities` table and built by whoever builds rail
+stations (`rail.commuter` in the ruleset's networks):
+
+| Type | Model | Sidings | Trains held | Seconds a wagon | Lorry gates | Cost, upkeep a year |
+|---|---|---|---|---|---|---|
+| `rail.freight.sidings` | `freight-sidings` | 4 × 120 m | 1 | 30 (reach stackers) | 4 | €6.5 M, €120 000 |
+| `rail.goods.shed` | `goods-shed` | 1 × 60 m | 0 | 90 (forklifts through the doors) | 3 | €2.8 M, €50 000 |
+
+- **Placing**: its front (the sidings' side) faces railway track, like a
+  station's platform side; its back, the lorry gates, must face a road within
+  40 m.
+- **Which yard**: each railway end's freight service goes to the yard
+  nearest that end that its trains can reach and come back from
+  (`RailFreight.NearestFirst`: whole metres, then the lower key); several
+  services may share one. With no yard in reach, a rail station stands in as
+  before (#207), worked at 30 s a wagon, the lorries at the rail link's docks.
+- **Sidings**: a yard holds as many whole trains as fit in its sidings
+  together, the train split over the roads, 10 m of each road lost to the buffer
+  stop and the points (`FreightYard.Hold`; a 334 m train in four 120 m roads:
+  one). A train that pulls in at its yard and finds room runs into the
+  sidings: it lets go of the track it held (`Run.InSiding`), so passenger
+  trains pass and call while it is worked and while it waits for its next
+  departure; it claims its way back onto the line when it leaves, waiting at
+  the signal if a train holds it. A goods shed's siding is too short for the
+  train, which stands on the line while it is worked, as at a station.
+- **Lorry gates**: lorries to and from a yard drive to the middle of its back
+  edge and are loaded or unloaded there, as many at once as it has gates
+  (docks, booked as a site of their own; the rest queue).
+- **Saved**: the yards are transport facilities (`transport.facilities`, by
+  type id, nothing new); a train in the sidings is a freight train standing at
+  its yard that holds no track in `transport.runs` (its held blocks are saved),
+  so a loaded game puts it back there; the gates' bookings are saved with the
+  freight carrier's bays. No section version changed; older saves have no
+  yards and run as before.
+- `transit freight` adds how many services run to a freight yard or a
+  station, and the trains in sidings now.
+
+**Later**: the trains drawn on the sidings rather than on the running line
+beside them; sidings as real track (points and roads the trains drive into,
+and sorting wagons between trains); yards that handle some cargo only (bulk,
+tanks); jobs at the sidings (the model has none).
 
 ## Funiculars
 
@@ -1329,7 +1458,12 @@ between stops; ferries and cable cars are left out.
   has been laid for them.
 - Car trips through traffic instead of the stand-in. (Vehicles on their
   rounds, riders aboard and people waiting are saved: `transport.runs`.)
-- Kerbside loading blocking a lane in traffic; delivery time windows.
+- Kerbside loading at the seller's end standing in the lane too; vehicles
+  squeezing past a standing van by the oncoming lane on a street of one lane
+  each way (today they wait, or change lanes where there is another the same
+  way); a lorry that misses its delivery window going round the block or
+  parking up nearby as a vehicle (today it waits off the network);
+  delivery windows by zone kind or by street, and for vans.
 - Coaches (#185): riders to and from the far town as people of their own
   (#212; today summed groups, "Lines beyond the map"), a coach line leaving by one edge and coming in
   by another or calling at towns on the way, and a terminal model of its

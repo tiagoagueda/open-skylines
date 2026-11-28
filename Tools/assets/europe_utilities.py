@@ -6,7 +6,8 @@
 core.europe-utilities: a model for every utility facility the game builds
 (Core/Utilities/UtilityCatalog.cs), so the network is drawn as real works
 instead of boxes: grid connections, substations and transformer kiosks, a
-solar farm, a waste-to-energy plant and a small hydro plant, wind turbines on
+solar farm, a waste-to-energy plant and a small hydro plant, the dispatched
+plants (gas, coal, nuclear, biomass, large hydro), wind turbines on
 land and at sea with their farms' substations (each turbine fills its site
 across only: its rotor's span); water intakes,
 wells, a desalination plant, reservoirs, a water tower and pumping
@@ -222,6 +223,65 @@ def substation(m, h):
     building(m, 0.0, 17.0, 20.0, 8.0, 4.2, wall="concrete_light", rows=[1.2])
 
 
+# The national grid (issue #249): switching yards and substations at 150, 220 and 400 kV, scaled with the voltage:
+# taller gantries, wider bays, bigger transformers. Each fills its site (UtilityCatalog Size).
+
+def vhv_yard(m, h, gantry_h, bays, transformers, s, building_w, building_d, building_h=4.5):
+    """A very-high-voltage yard: two rows of gantries over the busbars, a breaker per bay, the transformers and a control building."""
+    yard(m, h)
+    span = h - 6.0
+    for z in (-h * 0.62, -h * 0.30):
+        gantry(m, -span, span, z, gantry_h)
+    for k in range(bays):
+        x = -span + 2.0 + (2 * span - 4.0) * (k + 0.5) / bays
+        breaker(m, x, -h * 0.46)
+        breaker(m, x, -h * 0.14)
+    for k in range(transformers):
+        x = -span + 4.0 * s + (2 * span - 8.0 * s) * (k + 0.5) / transformers
+        transformer(m, x, h * 0.18, s)
+    building(m, h - building_w / 2 - 4.0, h - building_d / 2 - 4.0, building_w, building_d, building_h, wall="concrete_light", rows=[1.2])
+
+
+@works("power.grid_150", "National grid connection, 150 kV", "A 150 kV switching yard where the national grid reaches the map: gantries, breakers, two transformers and a control building, fenced.", 70.0, jobs=2, basement_levels=1, depth_m=4.5, icon="zap")
+def grid_150(m, h):
+    vhv_yard(m, h, 18.0, 5, 2, 1.3, 14.0, 9.0)
+
+
+@works("power.grid_220", "National grid connection, 220 kV", "A 220 kV switching yard where the national grid reaches the map: tall gantries, breakers, two transformers and a control building, fenced.", 90.0, jobs=3, basement_levels=1, depth_m=4.5, icon="zap")
+def grid_220(m, h):
+    vhv_yard(m, h, 22.0, 6, 2, 1.6, 16.0, 10.0)
+
+
+@works("power.grid_400", "National grid connection, 400 kV", "A 400 kV switching yard where the national grid reaches the map: very tall gantries over wide bays, breakers, two large transformers and a control building, fenced.", 120.0, jobs=4, basement_levels=1, depth_m=4.5, icon="zap")
+def grid_400(m, h):
+    vhv_yard(m, h, 28.0, 6, 2, 2.0, 20.0, 12.0)
+
+
+@works("power.substation_150", "Substation, 150/60 kV", "A 150/60 kV substation of the national grid: two transformers of 63 MVA, the incoming gantries, breakers and a control building, fenced.", 70.0, jobs=2, basement_levels=1, depth_m=4.5, icon="zap")
+def substation_150(m, h):
+    vhv_yard(m, h, 18.0, 4, 2, 1.3, 16.0, 8.0)
+
+
+@works("power.substation_220", "Substation, 220/60 kV", "A 220/60 kV substation of the national grid: two transformers of 126 MVA, tall gantries, breakers and a control building, fenced.", 90.0, jobs=3, basement_levels=1, depth_m=4.5, icon="zap")
+def substation_220(m, h):
+    vhv_yard(m, h, 22.0, 5, 2, 1.6, 18.0, 9.0)
+
+
+@works("power.substation_400", "Substation, 400/60 kV", "A 400/60 kV substation of the national grid: two transformers of 170 MVA, very tall gantries, breakers and a control building, fenced.", 110.0, jobs=3, basement_levels=1, depth_m=4.5, icon="zap")
+def substation_400(m, h):
+    vhv_yard(m, h, 28.0, 5, 2, 1.9, 20.0, 10.0)
+
+
+@works("power.substation_400_220", "Autotransformer substation, 400/220 kV", "A 400/220 kV substation of the national grid: a bank of three single-phase autotransformers of 450 MVA, gantries at both voltages, breakers and a control building, fenced.", 120.0, jobs=4, basement_levels=1, depth_m=4.5, icon="zap")
+def substation_400_220(m, h):
+    vhv_yard(m, h, 28.0, 6, 3, 1.7, 20.0, 12.0)
+
+
+@works("power.substation_400_150", "Autotransformer substation, 400/150 kV", "A 400/150 kV substation of the national grid: a bank of three single-phase autotransformers of 450 MVA, gantries at both voltages, breakers and a control building, fenced.", 120.0, jobs=4, basement_levels=1, depth_m=4.5, icon="zap")
+def substation_400_150(m, h):
+    vhv_yard(m, h, 28.0, 5, 3, 1.7, 20.0, 12.0)
+
+
 @works("power.transformer", "Transformer kiosk", "A kiosk transformer stepping 15 kV down to the street's 400 V, on its slab.", 4.0, depth_m=1.2, icon="zap")
 def transformer_kiosk(m, h):
     m.box("concrete", -h, h, 0.0, 0.1, -h, h)
@@ -281,6 +341,172 @@ def small_hydro(m, h):
     m.box("concrete", 3.5, h - 0.5, 0.0, 1.5, h - 7.0, h - 0.5)
     m.box("water", -3.5, 3.5, 0.0, 0.9, 3.0, h - 0.3)
     m.cbox("concrete", 0.0, 3.4, 7.0, 0.8, 0.0, 1.5)
+
+
+# Dispatched power plants (issue #247): gas, coal, nuclear, biomass and large hydro, sized for a town's 60 kV
+# and 15 kV networks. Each has its switchyard with the step-up transformer and the gantry its line leaves from.
+
+def switchyard(m, cx, cz, w=24.0, s=1.0):
+    """A plant's switchyard: the step-up transformer, a breaker bay and the outgoing gantry, on gravel."""
+    m.cbox("gravel", cx, cz, w, w * 0.8, 0.08, 0.12)
+    transformer(m, cx - w / 4, cz, s=s)
+    breaker(m, cx + w / 8, cz)
+    gantry(m, cx - w / 2 + 1.0, cx + w / 2 - 1.0, cz - w * 0.3, h=12.0 * s)
+
+
+def cooling_tower(m, cx, cz, r, height):
+    """A natural-draught cooling tower: the hyperbolic shell narrowing to its throat and flaring at the top, on legs."""
+    throat = height * 0.75
+    m.frustum("concrete_light", cx, cz, r, r * 0.62, 3.0, throat, seg=24)
+    m.frustum("concrete_light", cx, cz, r * 0.62, r * 0.68, throat, height, seg=24)
+    m.frustum("water", cx, cz, r * 0.98, r * 0.98, 0.0, 1.0, seg=24)        # the pond under it
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        m.cbox("concrete", cx + r * 0.95 * math.cos(a), cz + r * 0.95 * math.sin(a), 0.8, 0.8, 0.0, 3.0)
+
+
+@works("power.gas_ccgt", "Combined-cycle gas plant", "A 50 MW combined-cycle plant: the gas turbine and steam turbine hall, the heat-recovery boiler and its 50 m stack, air-cooled condensers on their deck, the gas receiving station and the switchyard.", 160.0, jobs=25, basement_levels=1, depth_m=6.0, icon="flame")
+def gas_ccgt(m, h):
+    yard(m, h, mat="concrete", gate=10.0)
+    building(m, -22.0, -8.0, 56.0, 28.0, 22.0, wall="paint_grey", roof="concrete_dark", rows=[3.0, 12.0])   # turbine hall
+    m.cbox("steel", 22.0, -8.0, 16.0, 30.0, 0.0, 30.0)                                  # heat-recovery steam generator
+    m.cbox("paint_grey", 22.0, -8.0, 16.6, 30.6, 30.0, 31.0)
+    pipe(m, (6.0, 12.0, -8.0), (14.0, 12.0, -8.0), r=2.5, mat="paint_grey")          # exhaust duct from the gas turbine
+    m.frustum("steel", 40.0, -8.0, 3.2, 2.8, 0.0, 50.0, seg=16)                         # stack
+    m.frustum("red_paint", 40.0, -8.0, 2.85, 2.8, 46.0, 48.0, seg=16)
+    m.cbox("concrete_dark", -5.0, 48.0, 70.0, 26.0, 18.0, 20.0)                         # air-cooled condenser deck
+    for x in range(-35, 31, 13):
+        for z in (40.0, 56.0):
+            m.box("steel", x - 0.4, x + 0.4, 0.0, 18.0, z - 0.4, z + 0.4)
+    for x in (-30.0, -17.0, -4.0, 9.0, 22.0):
+        for z in (42.0, 54.0):
+            m.frustum("paint_grey", x, z, 4.5, 4.5, 20.0, 23.0, seg=12)                 # fan stacks
+    for x in (-62.0, -56.0):                                                            # gas receiving station
+        pipe(m, (x, 1.2, -h + 1.0), (x, 1.2, -50.0), r=0.5, mat="yellow_paint")
+    m.cbox("concrete_light", -59.0, -46.0, 12.0, 8.0, 0.0, 4.0)
+    switchyard(m, 50.0, 52.0, w=30.0)
+    building(m, -60.0, 60.0, 22.0, 14.0, 8.0, rows=[1.2, 4.8])                         # control and offices
+
+
+@works("power.gas_peaker", "Gas turbine peaking plant", "A 20 MW peaking plant that starts in minutes: two aero-derivative gas turbines in their acoustic enclosures, their exhaust stacks, the gas station and the transformer.", 60.0, jobs=3, depth_m=3.0, icon="flame")
+def gas_peaker(m, h):
+    yard(m, h, mat="concrete", gate=6.0)
+    for x in (-10.0, 10.0):
+        m.cbox("paint_grey", x, 2.0, 8.0, 18.0, 0.0, 7.0)                              # turbine enclosure
+        m.cbox("paint_grey", x, 14.0, 6.0, 6.0, 0.0, 9.0)                              # air intake filter house
+        m.cbox("steel", x, -11.0, 5.0, 5.0, 0.0, 6.0)                                   # exhaust silencer
+        m.frustum("steel", x, -11.0, 2.0, 1.8, 6.0, 22.0, seg=12)                       # stack
+    pipe(m, (-h + 1.0, 1.0, 22.0), (-14.0, 1.0, 22.0), r=0.3, mat="yellow_paint")
+    transformer(m, 21.0, 20.0, s=0.8)
+    kiosk(m, -22.0, -22.0, 8.0, 6.0, 3.5)
+
+
+@works("power.coal", "Coal-fired power plant", "A 50 MW coal-fired plant by the water: the coal yard with its heaps and conveyor, the boiler house, the turbine hall, flue-gas cleaning, a 100 m chimney, a cooling tower and the switchyard.", 220.0, jobs=60, basement_levels=1, depth_m=8.0, icon="factory")
+def coal(m, h):
+    yard(m, h, mat="concrete", gate=12.0)
+    for x, z, r, ht in ((-70.0, 60.0, 22.0, 12.0), (-30.0, 70.0, 18.0, 10.0), (-75.0, 15.0, 16.0, 9.0)):
+        m.frustum("asphalt", x, z, r, 3.0, 0.08, ht, seg=14)                          # coal heaps
+    m.beam("paint_grey", (-45.0, 2.0, 45.0), (-20.0, 34.0, -10.0), 2.5)                # conveyor up to the bunkers
+    building(m, -10.0, -25.0, 36.0, 30.0, 48.0, wall="concrete_light", rows=[4.0, 20.0, 36.0])   # boiler house
+    building(m, 28.0, -25.0, 34.0, 26.0, 24.0, wall="brick_red", rows=[3.0, 13.0])     # turbine hall
+    m.cbox("steel", -10.0, -60.0, 26.0, 16.0, 0.0, 22.0)                                # precipitator and desulphurisation
+    m.frustum("concrete_light", -10.0, -85.0, 5.0, 3.4, 0.0, 100.0, seg=16)            # chimney
+    m.frustum("red_paint", -10.0, -85.0, 3.5, 3.4, 92.0, 96.0, seg=16)
+    pipe(m, (-10.0, 16.0, -68.0), (-10.0, 16.0, -80.0), r=2.2)
+    cooling_tower(m, 65.0, 50.0, 30.0, 60.0)
+    switchyard(m, 75.0, -70.0, w=34.0)
+    building(m, 70.0, -25.0, 24.0, 16.0, 9.0, rows=[1.2, 5.0])                         # control and offices
+
+
+@works("power.nuclear", "Small modular reactor", "A 60 MW small modular reactor by the water: the round containment building, the reactor auxiliary and turbine halls, mechanical-draught cooling towers, a double security fence and the switchyard.", 200.0, jobs=90, basement_levels=3, depth_m=25.0, icon="zap")
+def nuclear(m, h):
+    yard(m, h, mat="grass", gate=10.0, fence_h=3.5)
+    e = h - 12.0                                                                        # the inner security fence
+    for (x0, x1, z0, z1) in ((-e, e, -e, -e + 0.1), (-e, e, e - 0.1, e), (-e, -e + 0.1, -e, e), (e - 0.1, e, -e, e)):
+        m.box("fence", x0, x1, 0.0, 3.0, z0, z1)
+    m.cbox("concrete", 0.0, 0.0, 2 * e - 4.0, 2 * e - 4.0, 0.08, 0.12)
+    m.frustum("concrete_light", -20.0, -15.0, 16.0, 16.0, 0.0, 36.0, seg=24)           # containment
+    m.ellipsoid("concrete_light", -20.0, 36.0, -15.0, 16.0, 11.0, 16.0, seg=24, rings=8)
+    building(m, -20.0, 14.0, 34.0, 20.0, 20.0, rows=[3.0, 11.0])                       # reactor auxiliary building
+    building(m, 20.0, -15.0, 30.0, 26.0, 22.0, wall="paint_grey", rows=[3.0, 12.0])     # turbine hall
+    for z in (-60.0, -46.0):                                                            # mechanical-draught cooling towers
+        m.cbox("concrete", 20.0, z, 60.0, 12.0, 0.0, 14.0)
+        for x in (-2.0, 13.0, 28.0, 43.0):
+            m.frustum("concrete_light", x, z, 4.6, 4.2, 14.0, 18.0, seg=12)
+    switchyard(m, 55.0, 30.0, w=30.0)
+    building(m, -55.0, 55.0, 24.0, 16.0, 10.0, rows=[1.2, 5.5])                        # offices and visitors
+    kiosk(m, 0.0, h - 18.0, 8.0, 5.0, 3.5)                                              # gatehouse
+
+
+@works("power.biomass", "Biomass power plant", "A 10 MW plant burning forest residues and wood chips: the log yard, the chip store and conveyor, the boiler house, its 55 m chimney, air-cooled condensers and the switchyard.", 110.0, jobs=20, basement_levels=1, depth_m=6.0, icon="trees")
+def biomass(m, h):
+    yard(m, h, mat="concrete", gate=10.0)
+    for z in (24.0, 32.0, 40.0):                                                        # stacks of logs
+        m.cbox("timber", -38.0, z, 22.0, 5.0, 0.08, 4.0)
+    m.cbox("timber", -10.0, 30.0, 30.0, 24.0, 0.0, 12.0)                               # chip store
+    m.cbox("zinc", -10.0, 30.0, 31.0, 25.0, 12.0, 13.0)
+    m.beam("paint_grey", (-10.0, 6.0, 18.0), (2.0, 22.0, 2.0), 2.0)                    # conveyor to the boiler
+    building(m, 8.0, -8.0, 26.0, 20.0, 30.0, wall="render_cream", rows=[3.0, 14.0, 24.0])  # boiler house
+    building(m, -22.0, -14.0, 22.0, 16.0, 14.0, wall="paint_grey", rows=[3.0, 9.0])     # turbine hall
+    m.cbox("steel", 30.0, -10.0, 10.0, 12.0, 0.0, 14.0)                                 # flue-gas filters
+    m.frustum("concrete_light", 40.0, -30.0, 2.4, 1.8, 0.0, 55.0, seg=14)              # chimney
+    m.cbox("concrete_dark", 30.0, 30.0, 28.0, 20.0, 12.0, 14.0)                         # air-cooled condenser deck
+    for x in (20.0, 40.0):
+        for z in (22.0, 38.0):
+            m.box("steel", x - 0.3, x + 0.3, 0.0, 12.0, z - 0.3, z + 0.3)
+    switchyard(m, -36.0, -40.0, w=22.0, s=0.8)
+
+
+@works("power.large_hydro", "Hydroelectric power station", "The 40 MW powerhouse of a hydro scheme at the foot of a dam: three penstocks coming down to the turbine hall, the tailrace back to the river and the switchyard on the deck.", 70.0, jobs=6, basement_levels=3, depth_m=20.0, icon="waves")
+def large_hydro(m, h):
+    yard(m, h, mat="concrete", gate=6.0)
+    building(m, 0.0, -6.0, 46.0, 20.0, 18.0, wall="concrete_light", rows=[2.0, 9.0])   # turbine hall
+    for x in (-14.0, 0.0, 14.0):                                                        # penstocks from the dam
+        m.tube("steel", (x, 14.0, -h + 3.0), (x, 3.0, -16.0), 2.2, 2.2, seg=12)
+        m.cbox("concrete", x, -h + 3.0, 6.0, 5.0, 0.0, 14.0)                            # anchor blocks
+    m.box("concrete", -h + 0.5, -26.0, 0.0, 3.0, 4.0, h - 0.5)                          # tailrace walls
+    m.box("concrete", 26.0, h - 0.5, 0.0, 3.0, 4.0, h - 0.5)
+    m.box("water", -26.0, 26.0, 0.0, 1.2, 6.0, h - 0.3)
+    m.cbox("concrete_dark", 0.0, 10.0, 52.0, 8.0, 3.0, 4.0)                             # the deck over the draft tubes
+    transformer(m, -16.0, 10.0, s=0.9)
+    transformer(m, 16.0, 10.0, s=0.9)
+    gantry(m, -24.0, 24.0, 14.5, h=14.0)
+
+
+# Storage (issue #248): a battery park and a pumped-storage station, charging from cheap surplus and giving it back.
+
+@works("power.battery", "Battery storage", "A 20 MW, 40 MWh battery park: rows of lithium-ion containers with their cooling units, the inverter skids, the 15 kV transformer and switchgear, fenced.", 40.0, jobs=1, depth_m=1.5, icon="battery-charging")
+def battery(m, h):
+    yard(m, h, gate=5.0)
+    for x in (-8.0, 6.0):
+        for z in (-14.0, -10.0, -6.0, -2.0, 2.0, 6.0):
+            m.cbox("concrete", x, z, 12.6, 2.8, 0.08, 0.35)                              # the plinth
+            m.cbox("paint_grey", x, z, 12.2, 2.44, 0.35, 3.25)                          # a battery container
+            for k in (-4.0, 0.0, 4.0):
+                m.cbox("trim_white", x + k, z, 1.4, 1.6, 3.25, 3.75)                    # its cooling units
+    for z in (-12.0, -4.0, 4.0):
+        m.cbox("concrete", 15.5, z, 3.2, 3.2, 0.08, 0.3)
+        m.cbox("trim_white", 15.5, z, 2.6, 2.6, 0.3, 2.6)                               # inverter skids
+    transformer(m, 15.0, 13.0, s=0.6)
+    kiosk(m, -10.0, 14.0, 7.0, 4.0, 3.2, doors=2)                                       # 15 kV switchgear
+
+
+@works("power.pumped_storage", "Pumped-storage hydro station", "A 40 MW pumped-storage station: two reversible pump-turbines in their hall, the penstocks from the upper reservoir, the surge tower, the tailrace to the lower reservoir and the switchyard.", 70.0, jobs=6, basement_levels=3, depth_m=25.0, icon="waves")
+def pumped_storage(m, h):
+    yard(m, h, mat="concrete", gate=6.0)
+    building(m, 0.0, -4.0, 40.0, 22.0, 20.0, wall="concrete_light", rows=[2.0, 10.0])   # pump-turbine hall
+    for x in (-9.0, 9.0):                                                               # penstocks from the upper reservoir
+        m.tube("steel", (x, 16.0, -h + 3.0), (x, 3.0, -15.0), 2.6, 2.6, seg=12)
+        m.cbox("concrete", x, -h + 3.0, 7.0, 5.0, 0.0, 16.0)                            # anchor blocks
+    m.frustum("concrete", -24.0, -24.0, 5.0, 4.4, 0.0, 26.0, seg=16)                   # surge tower
+    m.frustum("concrete_dark", -24.0, -24.0, 4.6, 4.6, 26.0, 27.0, seg=16)
+    m.box("concrete", -h + 0.5, -22.0, 0.0, 3.0, 8.0, h - 0.5)                          # tailrace walls
+    m.box("concrete", 22.0, h - 0.5, 0.0, 3.0, 8.0, h - 0.5)
+    m.box("water", -22.0, 22.0, 0.0, 1.2, 10.0, h - 0.3)
+    m.cbox("concrete_dark", 0.0, 12.0, 46.0, 6.0, 3.0, 4.0)                             # the deck over the draft tubes
+    transformer(m, -12.0, 12.0, s=0.9)
+    transformer(m, 12.0, 12.0, s=0.9)
+    gantry(m, -20.0, 20.0, 16.0, h=14.0)
 
 
 # ================================================================= water
@@ -382,6 +608,20 @@ def lake_intake(m, h):
     m.box("concrete_light", -0.9, 0.9, 6.0, 6.4, -2.0, h - 6.8)             # access bridge
     building(m, 0.0, -5.0, 8.0, 6.0, 4.5, wall="concrete_light", rows=[2.0], gable=True)
     pipe(m, (-4.0, 0.5, -5.0), (-h + 0.4, 0.5, -5.0), r=0.4, mat="steel")
+
+
+@works("water.reservoir_intake", "Reservoir intake tower", "Drinking water drawn from a dam's reservoir: a tall concrete tower with offtake gates every few metres of depth, its access bridge, the gate house on top and the control house on the shore.", 20.0, jobs=1, basement_levels=1, depth_m=30.0, icon="droplet")
+def reservoir_intake(m, h):
+    yard(m, h, mat="grass", gate=3.0)
+    m.frustum("concrete", 0.0, h - 4.5, 3.6, 3.0, 0.0, 14.0, seg=16)        # the tower, standing out in the water
+    for y in (2.0, 5.5, 9.0):                                                # offtake gates at several depths
+        m.box("steel", -1.0, 1.0, y, y + 1.4, h - 1.5, h - 1.1)
+    m.frustum("concrete_dark", 0.0, h - 4.5, 4.0, 4.0, 14.0, 14.6, seg=16)
+    m.box("concrete_light", -2.2, 2.2, 14.6, 17.2, h - 6.7, h - 2.3)        # gate house on top
+    m.box("concrete_dark", -2.5, 2.5, 17.2, 17.6, h - 7.0, h - 2.0)
+    m.box("concrete_light", -0.9, 0.9, 13.4, 13.9, -3.0, h - 7.6)           # access bridge at the crest
+    building(m, 0.0, -6.0, 7.0, 5.0, 4.0, wall="concrete_light", rows=[2.0], gable=True)
+    pipe(m, (-3.5, 0.5, -6.0), (-h + 0.4, 0.5, -6.0), r=0.5, mat="steel")
 
 
 @works("water.treatment_works", "Water treatment works", "Raw water made drinkable: the inlet works, flocculation and settling tanks, the filter house, chemical tanks, the clear-water tank and the pumps that send it into the mains.", 130.0, jobs=10, basement_levels=1, depth_m=6.0, icon="droplet")
@@ -654,6 +894,19 @@ def heat_biomass_plant(m, h):
     m.frustum("concrete_light", 20.0, -18.0, 1.5, 1.1, 0.0, 32.0, seg=14)          # chimney
     tank(m, 16.0, 14.0, 4.5, 15.0, mat="steel", roof="paint_grey")                 # heat store
     pipe(m, (-2.0, 3.0, 8.0), (2.0, 3.0, -2.0), r=0.6, mat="paint_grey")            # chip conveyor
+
+
+@works("heat.waste_heat_exchanger", "Waste heat exchanger", "Plate heat exchangers and pumps in a small hall, taking the heat a power plant or the factories next door would throw away into the town's district heating.", 20.0, jobs=0, basement_levels=1, depth_m=4.0, icon="heater")
+def heat_waste_heat_exchanger(m, h):
+    yard(m, h, mat="concrete", gate=4.0)
+    building(m, -2.0, -2.0, 12.0, 9.0, 6.0, wall="concrete_light", rows=[2.5])                  # exchanger hall
+    for k in range(3):                                                             # plate exchangers in the yard
+        m.cbox("paint_grey", 5.5, -5.5 + k * 2.6, 1.6, 1.0, 0.0, 2.4)
+        m.cbox("steel", 5.5, -5.5 + k * 2.6, 1.8, 0.2, 0.0, 2.6)
+    pipe(m, (-h + 0.5, 1.2, -6.0), (-8.0, 1.2, -6.0), r=0.35, mat="red_paint")     # hot side, from the plant
+    pipe(m, (-h + 0.5, 1.2, -4.5), (-8.0, 1.2, -4.5), r=0.35, mat="paint_grey")
+    pipe(m, (4.0, 1.0, 5.0), (h - 0.5, 1.0, 5.0), r=0.3, mat="paint_grey")           # flow and return to town
+    pipe(m, (4.0, 1.0, 6.5), (h - 0.5, 1.0, 6.5), r=0.3, mat="paint_grey")
 
 
 # ---------------------------------------------------------------- writing

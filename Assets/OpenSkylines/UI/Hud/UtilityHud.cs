@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Rules;
@@ -62,6 +63,7 @@ namespace OpenSkylines.UI
             Family("power.plant", power, 30, Translations.Mark("Municipal power plant"), IconKind.Sun, null, UtilityTool.Plants);
             InspectPanel.Register(SolarPlantInspector.Instance);   // a click on a drawn solar plant's site (issue #42)
             Family("power.wind", power, 30, Translations.Mark("Wind farm: turbines, substation, array cables"), IconKind.Wind, null, UtilityTool.WindFarmParts);
+            InspectPanel.Register(WindFarmInspector.Instance);     // a click on a wind turbine or a farm substation (issue #246)
             Family("power.gallery", power, 30, Translations.Mark("Utility gallery"), IconKind.Underground, null, UtilityTool.Galleries);
 
             Family("water.main", water, 31, Translations.Mark("Water main"), IconKind.Water, "0", UtilityTool.Mains);
@@ -203,8 +205,17 @@ namespace OpenSkylines.UI
         public static string PowerSummary()
         {
             UtilityTotals p = UtilityStatus.Power;
-            return Translations.T("Electricity: {0} used of {1} available; {2} of {3} buildings powered, {4} tripped, {5} shed, {6} not connected.",
+            string line = Translations.T("Electricity: {0} used of {1} available; {2} of {3} buildings powered, {4} tripped, {5} shed, {6} not connected.",
                 Watts(p.Served), Watts(p.Capacity), p.Ok, p.Consumers, UtilityStatus.Tripped, UtilityStatus.Shed, p.NotConnected);
+            RooftopSolarTotals r = UtilityStatus.Rooftop;
+            if (r.Homes > 0)
+            {
+                // Rooftop solar (issue #36).
+                line += "\n" + Translations.T("Rooftop solar: {0} homes in {1} buildings, {2} of panels making {3} now, {4} of it fed back into the grid.",
+                    r.Homes, r.Buildings, Watts(r.PeakWatts), Watts(r.OutputWatts), Watts(r.ExportWatts));
+            }
+
+            return line;
         }
 
         /// <summary>What the utilities cost the city a month (<see cref="UtilityCosts"/>), as booked on the budget.</summary>
@@ -247,7 +258,28 @@ namespace OpenSkylines.UI
             UtilityTotals c = UtilityStatus.Copper;
             return Translations.T("Telecommunications in {0}: people expect {1}; {2} of {3} buildings fall short. On fibre {4}, on a telephone line {5}, on cable {6}, on a mobile cell {7}, on a satellite dish {8}; average {9}. Telephone lines: {10} pairs in use of {11} the exchanges have, {12} over capacity. Television: {13} analogue, {14} digital, {15} over broadband, {16} on cable, {17} by satellite, {18} without.",
                 t.Year, Speed(t.ExpectedKbps), t.Short, t.Buildings, t.OnFibre, t.OnCopper, t.OnCable, t.OnMobile, t.OnSatellite, Speed(t.AverageKbps),
-                c.Served, c.Capacity, c.Problems, t.AnalogTv, t.DigitalTv, t.Iptv, t.CableTv, t.SatelliteTv, t.NoTelevision);
+                c.Served, c.Capacity, c.Problems, t.AnalogTv, t.DigitalTv, t.Iptv, t.CableTv, t.SatelliteTv, t.NoTelevision)
+                + "\n" + MobileSummary(t);
+        }
+
+        /// <summary>Phones in the street at the busy hour, their signal and speed, and the mobile generations switched off (issue #253).</summary>
+        static string MobileSummary(TelecomTotals t)
+        {
+            string line = Translations.T("Mobile phones in the street at the busy hour: {0}, {1} without a signal; average {2} each.",
+                t.StreetPhones, t.StreetNoSignal, Speed(t.AverageStreetKbps));
+            List<TelecomTechnology> off = Telecom.MobileSwitchedOff(t.Year);
+            if (off.Count > 0)
+            {
+                var names = new List<string>();
+                foreach (TelecomTechnology tech in off)
+                {
+                    names.Add(Translations.T(Telecom.SpecOf(tech).Name));
+                }
+
+                line += " " + Translations.T("Switched off: {0}.", string.Join(", ", names));
+            }
+
+            return line;
         }
 
         /// <summary>A data speed: kbit/s, Mbit/s or Gbit/s.</summary>

@@ -242,7 +242,13 @@ namespace OpenSkylines.Simulation.Utilities
                 }
             }
 
-            if (type.Site != SiteRequirement.Anywhere && type.Site != SiteRequirement.OpenSea && MapSession.HasMap && !HasWaterNearby(position, type.Size * 0.5f + WaterReach, type.Site))
+            // A reservoir intake tower (issue #397): by a dam's wall or on ground its reservoir covers when full.
+            if (type.Site == SiteRequirement.Reservoir && MapSession.HasMap && ReservoirWaterSession.DamAt(position.xz, type.Size * 0.5f + ReservoirIntakes.SiteReachM) == null)
+            {
+                return Translations.Mark("Must stand at a dam's reservoir.");
+            }
+
+            if (type.Site != SiteRequirement.Anywhere && type.Site != SiteRequirement.OpenSea && type.Site != SiteRequirement.Reservoir && MapSession.HasMap && !HasWaterNearby(position, type.Size * 0.5f + WaterReach, type.Site))
             {
                 return type.Site switch
                 {

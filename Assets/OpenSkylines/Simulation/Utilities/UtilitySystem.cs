@@ -304,6 +304,10 @@ namespace OpenSkylines.Simulation.Utilities
             long elapsedMs = m_LastSolveMs == long.MinValue ? SolveIntervalMs : math.clamp(now - m_LastSolveMs, 0, SolveIntervalMs * 6);
             m_LastSolveMs = now;
 
+            // What the reservoirs drown (issue #399): land cleared and people resettled before filling, then what the
+            // rising water reaches. Before the solve reads the networks, since it removes roads and facilities.
+            DamClearing.Step(em, now);
+
             Weather(clock, out WeatherSample weather, out int solar);
             int river = StandInClimate.RiverFlowPermille(now);
             Dictionary<Entity, long> solarPlants = SolarPlants.Available(em, now, weather.CloudPermille);
@@ -317,6 +321,8 @@ namespace OpenSkylines.Simulation.Utilities
             using NativeArray<Entity> consumerEntities = m_Consumers.ToEntityArray(Allocator.Temp);
             using NativeArray<UtilityConsumer> consumers = m_Consumers.ToComponentDataArray<UtilityConsumer>(Allocator.Temp);
             WeatherSample[] felt = FeltWeather(em, weather, consumers);
+            // Rooftop solar (issue #36): homes with panels heat on a heat pump, burn no gas, and draw less by day.
+            RooftopSolarOps.Snapshot rooftop = RooftopSolarOps.Now(em, consumerEntities, now, weather.CloudPermille);
             using NativeArray<Entity> segmentEntities = m_Segments.ToEntityArray(Allocator.Temp);
             using NativeArray<RoadSegment> segments = m_Segments.ToComponentDataArray<RoadSegment>(Allocator.Temp);
 
@@ -329,6 +335,12 @@ namespace OpenSkylines.Simulation.Utilities
                     facilities.Add(new FacilityRef { Entity = facilityEntities[i], Data = facilityData[i], Type = type });
                 }
             }
+
+            // Rivers (issue #393): the weather moves them on; river producers read the flow at their own site.
+            AdvanceRivers(em, now, elapsedMs, weather);
+            Dictionary<Entity, int> riverAt = RiverPermilles(facilities);
+            // Hydropower at dams (issue #396): plants linked to the dam that feeds them.
+            PrepareHydro(facilities, riverAt);
 
             var pointIndex = new Dictionary<Entity, int>();
             for (int i = 0; i < pointEntities.Length; i++)
@@ -440,19 +452,28 @@ namespace OpenSkylines.Simulation.Utilities
                 {
                     case FacilityRole.OutsideConnection:
                         powerSource[f.Entity] = power.Graph.AddSource(na, f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity, 0, f.Entity.Index);
+                        // In the merit order at the bulk price (issue #247): plants cheaper than buying in run first.
+                        power.Graph.SetMerit(powerSource[f.Entity], PowerPlants.ImportMeritCentsPerMwh(RoadCostRules.Current));
                         break;
                     case FacilityRole.Producer:
                         int permille = f.Type.Output switch
                         {
                             OutputProfile.Solar => solar,
-                            OutputProfile.RiverFlow => math.min(1000, river),
+                            OutputProfile.RiverFlow => riverAt.TryGetValue(f.Entity, out int rp) ? rp : math.min(1000, river),
                             OutputProfile.Wind => windPermille.TryGetValue(f.Entity, out int wp) ? wp : 0,
                             _ => 1000,
                         };
                         long cap = f.Type.Capacity * permille / 1000;
                         // A drawn solar plant (issue #42): its panels in the sun and cloud of the moment.
                         if (solarPlants.TryGetValue(f.Entity, out long solarWatts)) cap = solarWatts;
+                        // A dispatched plant (issue #247): as far as its ramp, fuel or reservoir allow, at its place in the merit order.
+                        if (PowerPlants.IsDispatched(f.Type)) cap = DispatchedCapacity(em, f, elapsedMs, river);
                         powerSource[f.Entity] = power.Graph.AddSource(na, cap, 0, f.Entity.Index);
+                        power.Graph.SetMerit(powerSource[f.Entity], PowerPlants.MeritCentsPerMwh(f.Type, RoadCostRules.Current));
+                        // Large hydro at a dam (issue #396): its water is worth more as the reservoir falls below its target.
+                        if (HydroSession.TryMerit(f.Data.Position.x, f.Data.Position.z, out long waterValue)) power.Graph.SetMerit(powerSource[f.Entity], waterValue);
+                        // A battery or pumped-storage plant (issue #248): gives back as far as its charge allows, charges from cheap surplus.
+                        if (PowerStorage.IsStorage(f.Type)) SetUpStorage(em, f, power.Graph, powerSource[f.Entity], elapsedMs);
                         break;
                     case FacilityRole.Transformer when Point(f.Data.PointB, pointIndex, out int pb):
                         int nb = power.NodeOf(f.Data.PointB, points[pb]);
@@ -473,7 +494,8 @@ namespace OpenSkylines.Simulation.Utilities
                     continue;
                 }
 
-                if (f.Type.PowerWatts > 0)
+                // Waste heat exchangers (issue #250) and powered sites join once the power is solved.
+                if (f.Type.PowerWatts > 0 || f.Type.HeatRecovery)
                 {
                     poweredSources.Add((f, pa));
                     continue;
@@ -482,6 +504,8 @@ namespace OpenSkylines.Simulation.Utilities
                 Builder b = flows[f.Type.Kind];
                 long cap = f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity;
                 flowSource[f.Entity] = (f.Type.Kind, b.Graph.AddSource(b.NodeOf(f.Data.PointA, points[pa]), cap, 0, f.Entity.Index));
+                // Heating plants burn fuel: waste heat (merit 0) is drawn on first, they make up the rest (issue #250).
+                if (f.Type.Kind == UtilityKind.Heating) b.Graph.SetMerit(flowSource[f.Entity].source, WasteHeat.HeatMeritCentsPerMwh(f.Type));
             }
 
             // What heats each building: district heating where its pipes reach, else gas, else electricity.
@@ -495,14 +519,17 @@ namespace OpenSkylines.Simulation.Utilities
             for (int i = 0; i < consumers.Length; i++)
             {
                 UtilityConsumer c = consumers[i];
-                int heatNode = flows[UtilityKind.Heating].Attach(c.ServicePoint, ServiceReach, e => e.Taps);
-                int gasNode = flows[UtilityKind.Gas].Attach(c.ServicePoint, ServiceReach, e => e.Taps);
+                // Homes with rooftop solar heat on a heat pump and take neither gas nor district heat (issue #36).
+                bool allSolar = rooftop.AllHomes(i, c);
+                int heatUnits = rooftop.OtherUnits(i, c);
+                int heatNode = allSolar ? -1 : flows[UtilityKind.Heating].Attach(c.ServicePoint, ServiceReach, e => e.Taps);
+                int gasNode = allSolar ? -1 : flows[UtilityKind.Gas].Attach(c.ServicePoint, ServiceReach, e => e.Taps);
                 int fibreNode = flows[UtilityKind.Fibre].Attach(c.ServicePoint, ServiceReach, e => e.Taps);
                 heatedBy[i] = heatNode >= 0 ? HeatSource.District : gasNode >= 0 ? HeatSource.Gas : HeatSource.Electric;
                 heatConsumer[i] = heatNode < 0 ? -1 : flows[UtilityKind.Heating].Graph.AddConsumer(heatNode,
-                    math.max(1, DemandModel.HeatWatts(c.Category, c.Units, felt[i])), c.Priority, tag: consumerEntities[i].Index);
+                    math.max(1, DemandModel.HeatWatts(c.Category, heatUnits, felt[i])), c.Priority, tag: consumerEntities[i].Index);
                 gasConsumer[i] = gasNode < 0 ? -1 : flows[UtilityKind.Gas].Graph.AddConsumer(gasNode,
-                    math.max(1, DemandModel.GasWatts(c.Category, c.Units, felt[i], heatedBy[i] == HeatSource.Gas)), c.Priority, tag: consumerEntities[i].Index);
+                    math.max(1, DemandModel.GasWatts(c.Category, heatUnits, felt[i], heatedBy[i] == HeatSource.Gas)), c.Priority, tag: consumerEntities[i].Index);
                 fibreConsumer[i] = fibreNode < 0 ? -1 : flows[UtilityKind.Fibre].Graph.AddConsumer(fibreNode,
                     math.max(1, DemandModel.FibrePremises(c.Category, c.Units)), c.Priority, tag: consumerEntities[i].Index);
                 // A telephone pair per premises, like fibre.
@@ -522,9 +549,15 @@ namespace OpenSkylines.Simulation.Utilities
             {
                 UtilityConsumer c = consumers[i];
                 int node = power.Attach(c.ServicePoint, ServiceReach, e => e.Rating == ServiceRating && !e.Enclosed);
-                WeatherSample meter = heatedBy[i] == HeatSource.Electric ? felt[i] : DemandModel.WithoutElectricHeating(felt[i]);
-                powerConsumer[i] = node < 0 ? -1 : power.Graph.AddConsumer(node,
-                    DemandModel.Demand(UtilityKind.Power, c.Category, c.Units, now, meter), c.Priority, tag: consumerEntities[i].Index);
+                // Homes with rooftop solar (issue #36) draw their heat pump, less what their panels make now; any surplus goes back into the grid.
+                long draw = RooftopSolar.GridWatts(c.Category, c.Units, rooftop.Homes[i], rooftop.PanelsPerHome[i], rooftop.OutputPermille[i],
+                    now, felt[i], heatedBy[i] == HeatSource.Electric, out long export);
+                powerConsumer[i] = node < 0 ? -1 : power.Graph.AddConsumer(node, draw, c.Priority, tag: consumerEntities[i].Index);
+                if (node >= 0 && export > 0)
+                {
+                    power.Graph.AddSource(node, export);
+                    rooftop.Totals.ExportWatts += export;
+                }
             }
 
             // Intakes on rivers, lakes and the sea: the sewage in the water there, from the last step (issue #114).
@@ -650,17 +683,28 @@ namespace OpenSkylines.Simulation.Utilities
 
             PowerResult pr = PowerSolver.Solve(power.Graph, (int)GameCalendar.FloorDiv(now, RotaMs));
 
+            // Gas plants burn their gas from the gas network (issue #247).
+            Dictionary<Entity, int> plantGas = AddPlantGas(facilities, powerSource, pr, flows[UtilityKind.Gas]);
+
+            // Waste heat exchangers (issue #250): what the plants and industry around them give off now.
+            Dictionary<Entity, long> wasteHeat = WasteHeatAvailable(facilities, powerSource, pr, power.Graph, consumers, consumerEntities, powerConsumer);
+
             // Exchanges and headends supply only while they have power; in a cut their lines go dead.
             foreach ((FacilityRef f, int pa) in poweredSources)
             {
                 Builder b = flows[f.Type.Kind];
-                long cap = !Powered(f.Entity) ? 0 : f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity;
+                long cap = f.Type.HeatRecovery ? (wasteHeat.TryGetValue(f.Entity, out long heat) ? heat : 0)
+                    : !Powered(f.Entity) ? 0 : f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity;
                 flowSource[f.Entity] = (f.Type.Kind, b.Graph.AddSource(b.NodeOf(f.Data.PointA, points[pa]), cap, 0, f.Entity.Index));
             }
 
             var flowResult = new Dictionary<UtilityKind, PowerResult>();
+            // District heating first, with its pipes' losses; then gas, with what the boilers burn (issue #251).
+            SolveHeatAndGas(facilities, flowSource, flows[UtilityKind.Heating], flows[UtilityKind.Gas], (int)GameCalendar.FloorDiv(now, RotaMs),
+                weather.TemperatureDeci, flowResult);
             foreach (KeyValuePair<UtilityKind, Builder> kv in flows)
             {
+                if (kv.Key == UtilityKind.Heating || kv.Key == UtilityKind.Gas) continue;
                 flowResult[kv.Key] = PowerSolver.Solve(kv.Value.Graph, (int)GameCalendar.FloorDiv(now, RotaMs));
             }
 
@@ -680,6 +724,7 @@ namespace OpenSkylines.Simulation.Utilities
                     Copper = FlowService(UtilityKind.Copper, copperConsumer[i]) == PowerService.On,
                     CopperMetres = copperNode[i] < 0 ? long.MaxValue : copperMetres[copperNode[i]],
                     Coax = FlowService(UtilityKind.Coax, coaxConsumer[i]) == PowerService.On,
+                    StreetPeople = Telecom.StreetPeople(c.Category, c.Units),
                 };
             }
 
@@ -741,7 +786,17 @@ namespace OpenSkylines.Simulation.Utilities
                     case FacilityRole.Producer:
                     {
                         // Abstraction licences shrink in the dry season; lakes far less than rivers.
-                        long cap = f.Type.Capacity * UtilityCatalog.SeasonalPermille(f.Type.Output, river) / 1000;
+                        // On a river line, a share of the flow at the site (issue #393): a stream gives less than a river.
+                        long cap = f.Type.Capacity * (riverAt.TryGetValue(f.Entity, out int rp)
+                            ? rp : UtilityCatalog.SeasonalPermille(f.Type.Output, river)) / 1000;
+
+                        // At a dam's reservoir (issue #397): what stands above the intake's lowest offtake, by gravity from the reservoir's level.
+                        long head = ground + f.Type.HeadAboveGroundMm;
+                        if (ReservoirWaterSession.Supply(f.Type, f.Data.Position, f.Type.Capacity, SolveIntervalMs / 1000d, out long fromDam, out long damHead))
+                        {
+                            cap = fromDam;
+                            if (damHead != long.MinValue) head = math.max(head, damHead);
+                        }
 
                         if (f.Type.WellDepthM > 0)
                         {
@@ -768,7 +823,7 @@ namespace OpenSkylines.Simulation.Utilities
                         }
 
                         available[f.Entity] = cap;
-                        waterSource[f.Entity] = water.Graph.AddSource(na, cap, ground + f.Type.HeadAboveGroundMm, f.Entity.Index, f.Type.RawWater);
+                        waterSource[f.Entity] = water.Graph.AddSource(na, cap, head, f.Entity.Index, f.Type.RawWater);
                         break;
                     }
                     case FacilityRole.WaterTreatment when Point(f.Data.PointB, pointIndex, out int pb):
@@ -802,12 +857,14 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             var waterConsumer = new int[consumers.Length];
+            // Drought restrictions (issue #397): no garden watering, lower pressure at night.
+            long rationed = ReservoirWaterSession.DemandPermille;
             for (int i = 0; i < consumers.Length; i++)
             {
                 UtilityConsumer c = consumers[i];
                 int node = water.Attach(c.ServicePoint, ServiceReach, e => e.Taps);
                 waterConsumer[i] = node < 0 ? -1 : water.Graph.AddConsumer(node,
-                    DemandModel.Demand(UtilityKind.Water, c.Category, c.Units, now, felt[i]), c.Priority,
+                    DemandModel.Demand(UtilityKind.Water, c.Category, c.Units, now, felt[i]) * rationed / 1000, c.Priority,
                     rules.MinPressureKpa(c.Floors), rules.MaxPressureKpa, consumerEntities[i].Index);
             }
 
@@ -822,6 +879,13 @@ namespace OpenSkylines.Simulation.Utilities
 
             DrainageOutcome drainage = SolveDrainage(em, facilities, pointEntities, points, pointIndex, lineEntities, lines,
                 segmentEntities, segments, consumers, wastewater, weather, elapsedMs, Powered);
+
+            // What intakes took from the rivers and works and outfalls put in, for the rivers' next step (issue #393).
+            // What the hydro plants gave and pumped becomes their dams' draws (issue #396), before the pumps' take from the rivers.
+            KeepHydro(facilities, powerSource, pr, now, elapsedMs);
+            SetRiverExchanges(facilities, waterSource, wr.SourceOutput, drainage);
+            // What reservoir intakes gave becomes their draw on the dams' water account (issue #397).
+            SetReservoirDraws(facilities, waterSource, wr.SourceOutput);
 
             var pumping = new List<GroundwaterFlux>();
             int wellsLow = 0, wellsPolluted = 0, wellsClosed = 0, wellsDry = 0;
@@ -911,7 +975,11 @@ namespace OpenSkylines.Simulation.Utilities
 
             // ---- write back: consumers
             int tripped = 0, shed = 0, dry = 0, low = 0, high = 0, shortWater = 0;
-            var powerTotals = new UtilityTotals { Demand = pr.TotalDemand, Served = pr.TotalServed, Capacity = pr.TotalCapacity, Consumers = consumers.Length };
+            var powerTotals = new UtilityTotals
+            {
+                Demand = pr.TotalDemand, Served = pr.TotalServed, Capacity = pr.TotalCapacity, Consumers = consumers.Length,
+                Losses = Transmission.LossWatts(power.Graph, pr),   // by voltage (issue #249)
+            };
             var waterTotals = new UtilityTotals { Demand = wr.TotalDemand, Served = wr.TotalServed, Capacity = wr.TotalCapacity, Consumers = consumers.Length };
             float3? firstDark = null, firstDry = null;
             UtilityTotals gasTotals = FlowTotals(flowResult[UtilityKind.Gas], consumers.Length),
@@ -1109,6 +1177,7 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.Short = shortWater;
             UtilityStatus.Weather = weather;
             UtilityStatus.SolarPermille = solar;
+            UtilityStatus.Rooftop = rooftop.Totals;
             UtilityStatus.RiverPermille = river;
             UtilityStatus.SolvedAtMs = now;
             UtilityStatus.Revision++;
@@ -1116,6 +1185,11 @@ namespace OpenSkylines.Simulation.Utilities
             Notify(now, tripped, shed, dry + shortWater, firstDark, firstDry);
             NotifyDrainage(now, drainage, wellsClosed, wellsDry, wellAt);
             NotifyIntakes(now, intakesPolluted, intakeAt);
+
+            // What each dispatched plant gave and whether its gas came, for the next solve (issue #247); last, as it may add components.
+            KeepPlantStates(em, facilities, powerSource, pr, plantGas, flowResult[UtilityKind.Gas]);
+            // What each storage plant gave and took moves its charge (issue #248).
+            KeepStorageStates(em, facilities, powerSource, pr, elapsedMs);
         }
 
         /// <summary>
@@ -1175,6 +1249,72 @@ namespace OpenSkylines.Simulation.Utilities
         }
 
         /// <summary>
+        /// The heat each waste heat exchanger can give the district heating
+        /// network now, watts (issue #250, <see cref="WasteHeat"/>): the
+        /// thermal plants around it by what they generate at this solve, and
+        /// the industry around it by the electricity it draws, if it has any.
+        /// Exchangers and sources go in entity order, so the sharing is the
+        /// same on every machine whatever order the queries give.
+        /// </summary>
+        static Dictionary<Entity, long> WasteHeatAvailable(List<FacilityRef> facilities, Dictionary<Entity, int> powerSource, PowerResult pr, UtilityGraph powerGraph,
+            NativeArray<UtilityConsumer> consumers, NativeArray<Entity> consumerEntities, int[] powerConsumer)
+        {
+            var result = new Dictionary<Entity, long>();
+            var exchangerRefs = new List<FacilityRef>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (f.Type.HeatRecovery) exchangerRefs.Add(f);
+            }
+
+            if (exchangerRefs.Count == 0)
+            {
+                return result;
+            }
+
+            exchangerRefs.Sort((a, b) => a.Entity.Index != b.Entity.Index ? a.Entity.Index.CompareTo(b.Entity.Index) : a.Entity.Version.CompareTo(b.Entity.Version));
+            var keyed = new List<(int group, int index, int version, WasteHeatSource source)>();
+            foreach (FacilityRef f in facilities)
+            {
+                if (f.Type.WasteHeatPermille > 0 && powerSource.TryGetValue(f.Entity, out int ps))
+                {
+                    long heat = WasteHeat.FromPlant(f.Type, pr.SourceOutput[ps]);
+                    if (heat > 0) keyed.Add((0, f.Entity.Index, f.Entity.Version, new WasteHeatSource(f.Data.Position.x, f.Data.Position.z, f.Type.Size * 0.5f, heat)));
+                }
+            }
+
+            for (int i = 0; i < consumers.Length; i++)
+            {
+                int pc = powerConsumer[i];
+                if (consumers[i].Category != ConsumerCategory.Industrial || pc < 0 || pr.Consumer[pc] != PowerService.On)
+                {
+                    continue;
+                }
+
+                long heat = WasteHeat.FromIndustry(powerGraph.Consumers[pc].Demand);
+                // Industry comes after the plants (a big plant's heat is taken first), by entity among itself.
+                if (heat > 0) keyed.Add((1, consumerEntities[i].Index, consumerEntities[i].Version, new WasteHeatSource(consumers[i].Position.x, consumers[i].Position.z, 0f, heat)));
+            }
+
+            keyed.Sort((a, b) => a.group != b.group ? a.group.CompareTo(b.group) : a.index != b.index ? a.index.CompareTo(b.index) : a.version.CompareTo(b.version));
+            var sources = new List<WasteHeatSource>(keyed.Count);
+            foreach (var k in keyed) sources.Add(k.source);
+            var exchangers = new List<WasteHeatExchanger>(exchangerRefs.Count);
+            foreach (FacilityRef f in exchangerRefs)
+            {
+                exchangers.Add(new WasteHeatExchanger(f.Data.Position.x, f.Data.Position.z, f.Type.Size * 0.5f,
+                    f.Data.CapacityOverride > 0 ? f.Data.CapacityOverride : f.Type.Capacity));
+            }
+
+            long[] available = WasteHeat.Available(exchangers, sources);
+            for (int i = 0; i < exchangerRefs.Count; i++)
+            {
+                result[exchangerRefs[i].Entity] = available[i];
+            }
+
+            return result;
+        }
+
+        /// <summary>
         /// Each wind turbine's output this hour, thousandths of its rating
         /// (issue #43, <see cref="WindFarms"/>): the hour's wind (saved with
         /// the weather; the stand-in wind without a sky), each site's relief on
@@ -1184,6 +1324,7 @@ namespace OpenSkylines.Simulation.Utilities
         Dictionary<Entity, int> WindOutputs(List<FacilityRef> facilities)
         {
             var result = new Dictionary<Entity, int>();
+            UtilityStatus.WindTurbines.Clear();
             var turbines = new List<FacilityRef>();
             foreach (FacilityRef f in facilities)
             {
@@ -1216,10 +1357,13 @@ namespace OpenSkylines.Simulation.Utilities
                 reliefs.Add(WindFarms.IsOffshore(f.Type) ? 0f : WindFarms.Relief(ground, p.x, p.z));
             }
 
-            int[] permille = WindFarms.OutputsPermille(w, types, sites, reliefs);
+            WindTurbineReading[] readings = WindFarms.Readings(w, types, sites, reliefs);
+            UtilityStatus.Wind = w;
             for (int i = 0; i < turbines.Count; i++)
             {
-                result[turbines[i].Entity] = permille[i];
+                result[turbines[i].Entity] = readings[i].OutputPermille;
+                // For the wind farm panel (issue #246); the farm is filled in by SummariseWindFarms.
+                UtilityStatus.WindTurbines[turbines[i].Entity] = new WindTurbineStatus { Reading = readings[i], ReliefMetres = reliefs[i] };
             }
 
             return result;
@@ -1270,6 +1414,12 @@ namespace OpenSkylines.Simulation.Utilities
                 if (!WindFarms.IsTurbine(f.Type) || !Point(f.Data.PointA, pointIndex, out int pa) || !farmOf.TryGetValue(roots[pa], out Entity farm))
                 {
                     continue;
+                }
+
+                if (UtilityStatus.WindTurbines.TryGetValue(f.Entity, out WindTurbineStatus ts))
+                {
+                    ts.Farm = farm;
+                    UtilityStatus.WindTurbines[f.Entity] = ts;
                 }
 
                 WindFarmSummary s = UtilityStatus.WindFarms[farm];

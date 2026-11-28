@@ -106,8 +106,16 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Lucide icon name for the panels.</summary>
         public string Icon { get; set; } = "package";
 
+        /// <summary>
+        /// A private alternative to a public service (issue #298): a school,
+        /// a health plan or a security firm households subscribe to by
+        /// income (<see cref="PrivateServices"/>); null for an ordinary good.
+        /// </summary>
+        public PrivateServiceDef Private { get; set; }
+
         public bool IsService => Sector == GoodSector.Service;
         public bool IsConsumer => HouseholdMicroPerPersonDay > 0;
+        public bool IsPrivateService => Private != null;
 
         public override string ToString() => Id;
     }
@@ -170,6 +178,23 @@ namespace OpenSkylines.Core.Economy
 
         /// <summary>Workers a newly founded firm starts with.</summary>
         public int StartWorkers { get; set; } = 3;
+
+        /// <summary>
+        /// Its inputs are used as its service is sold, not as it is made
+        /// (building firms use materials as sites buy their work, issue #276).
+        /// The stock of inputs still limits what it can offer in a day.
+        /// </summary>
+        public bool InputsOnSale { get; set; }
+
+        /// <summary>
+        /// Hauliers only (issue #301): the vans, rigid lorries and articulated
+        /// lorries it runs per worker, in thousandths, by
+        /// <see cref="Transport.DeliveryVehicle"/>; null for any other industry.
+        /// </summary>
+        public int[] FleetPerWorkerMilli { get; set; }
+
+        /// <summary>Whether its firms are hauliers: they run a fleet and carry other firms' shipments (issue #301).</summary>
+        public bool IsHaulier => FleetPerWorkerMilli != null;
 
         OpeningHours m_Hours;
 

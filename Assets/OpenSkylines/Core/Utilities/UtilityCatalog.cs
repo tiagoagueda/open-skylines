@@ -92,6 +92,12 @@ namespace OpenSkylines.Core.Utilities
         LakeLevel,
         /// <summary>A wind turbine: follows the wind at its hub, its site's exposure and the wakes of the turbines upwind (see <see cref="WindFarms"/>, issue #43).</summary>
         Wind,
+        /// <summary>A fuel-burning plant the grid dispatches: merit order, ramp rates and fuel (see <see cref="PowerPlants"/>, issue #247).</summary>
+        Dispatched,
+        /// <summary>Large hydro at a dam: dispatched like a fuel-burning plant, within the water its reservoir gives (<see cref="PowerPlants.ReservoirWater"/>).</summary>
+        Reservoir,
+        /// <summary>A battery or pumped-storage plant: charges from cheap surplus, gives it back when power is dear or short (see <see cref="PowerStorage"/>, issue #248).</summary>
+        Storage,
     }
 
     /// <summary>Where a facility may stand.</summary>
@@ -110,6 +116,8 @@ namespace OpenSkylines.Core.Utilities
         Lake,
         /// <summary>Standing in the sea itself, on the sea bed no deeper than <see cref="FacilityType.MaxWaterDepthM"/> (offshore wind turbines).</summary>
         OpenSea,
+        /// <summary>At a dam's reservoir: by its wall or on ground the reservoir covers when full (issue #397, <see cref="ReservoirIntakes"/>).</summary>
+        Reservoir,
     }
 
     /// <summary>A kind of power line, cable or water pipe the player can lay.</summary>
@@ -131,7 +139,11 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Watts, or millilitres per second. Sewers and storm drains: flowing full on a 1 % fall (see <see cref="UtilityCatalog.GravityCapacityMlPerS"/>).</summary>
         public long Capacity;
 
-        /// <summary>Water: head lost per km at full capacity, in millimetres.</summary>
+        /// <summary>
+        /// Water: head lost per km at full capacity, in millimetres. Power:
+        /// share of the power lost per km at full capacity, parts per million,
+        /// by voltage (<see cref="Transmission.LossPpmPerKm"/>, issue #249).
+        /// </summary>
         public long LossMmPerKmAtCapacity;
 
         public bool Overhead;
@@ -199,6 +211,18 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Basins: how fast the basin empties while it holds water, millilitres per second.</summary>
         public long DrainMlPerS;
 
+        /// <summary>
+        /// Thermal power plants: heat a heat exchanger nearby can recover for
+        /// each watt generated, thousandths (0: none). See <see cref="WasteHeat"/> (issue #250).
+        /// </summary>
+        public int WasteHeatPermille;
+
+        /// <summary>
+        /// District heating: a heat exchanger that feeds the network with the
+        /// waste heat of the plants and industry around it, not with fuel of its own (<see cref="WasteHeat"/>).
+        /// </summary>
+        public bool HeatRecovery;
+
         /// <summary>Side of the square footprint, metres.</summary>
         public float Size;
 
@@ -233,6 +257,24 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Offshore wind turbines: deepest water its foundation stands in, metres.</summary>
         public float MaxWaterDepthM;
+
+        /// <summary>Dispatched power plants (issue #247, <see cref="PowerPlants"/>): what it burns or runs on.</summary>
+        public PlantFuel Fuel;
+
+        /// <summary>Dispatched power plants: electricity out for fuel in, thousandths.</summary>
+        public int EfficiencyPermille;
+
+        /// <summary>Dispatched power plants: least stable output, thousandths of its rating; a cold plant comes on at this at once.</summary>
+        public int MinLoadPermille;
+
+        /// <summary>Dispatched power plants: how fast it can raise its output, thousandths of its rating a minute.</summary>
+        public int RampPermillePerMinute;
+
+        /// <summary>Power storage (issue #248, <see cref="PowerStorage"/>): energy it holds when full, watt-hours (what it can give back). <see cref="Capacity"/> is its power rating, charging or discharging.</summary>
+        public long EnergyWh;
+
+        /// <summary>Power storage: energy given back for energy taken in, thousandths (the losses of a full cycle).</summary>
+        public int RoundTripPermille;
     }
 
     /// <summary>
@@ -275,6 +317,13 @@ namespace OpenSkylines.Core.Utilities
                 Power("power.mv_overhead", Translations.Mark("Medium-voltage overhead line, 15 kV"), UtilityLayer.PowerMediumVoltage, 150, 8_000_000, true, 4_500_000),
                 Power("power.hv_overhead", Translations.Mark("High-voltage overhead line, 60 kV"), UtilityLayer.PowerHighVoltage, 600, 60_000_000, true, 20_000_000),
                 Power("power.hv_cable", Translations.Mark("High-voltage cable, 60 kV"), UtilityLayer.PowerHighVoltage, 600, 50_000_000, false, 90_000_000),
+                // The national grid (issue #249): 150, 220 and 400 kV, the state's in every shipped ruleset. Single circuits on
+                // lattice pylons (cables at 150 and 220 kV, under towns); nothing taps them on the way, only substations.
+                VhvLine("power.vhv_150_overhead", Translations.Mark("Transmission line, 150 kV"), Transmission.Kv150, 200_000_000, true, 35_000_000),
+                VhvLine("power.vhv_150_cable", Translations.Mark("Transmission cable, 150 kV"), Transmission.Kv150, 180_000_000, false, 200_000_000),
+                VhvLine("power.vhv_220_overhead", Translations.Mark("Transmission line, 220 kV"), Transmission.Kv220, 400_000_000, true, 45_000_000),
+                VhvLine("power.vhv_220_cable", Translations.Mark("Transmission cable, 220 kV"), Transmission.Kv220, 350_000_000, false, 300_000_000),
+                VhvLine("power.vhv_400_overhead", Translations.Mark("Transmission line, 400 kV"), Transmission.Kv400, 1_500_000_000, true, 80_000_000),
                 // A wind farm's array cable (issue #43): buried on land, laid on the sea bed offshore, joining the turbines to the farm's substation only.
                 WindArray(),
             };
@@ -338,6 +387,24 @@ namespace OpenSkylines.Core.Utilities
             {
                 new FacilityType { Id = "power.grid_hv", Name = Translations.Mark("National grid connection, 60 kV"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerTransmission,
                     Role = FacilityRole.OutsideConnection, Rating = 600, Capacity = 60_000_000, Size = 60 },
+                // Where the national grid's 150, 220 and 400 kV lines reach the map (issue #249): requested by the player like the
+                // 60 kV one; the state's substations (below) step them down to 60 kV.
+                new FacilityType { Id = "power.grid_150", Name = Translations.Mark("National grid connection, 150 kV"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerTransmission,
+                    Role = FacilityRole.OutsideConnection, Rating = Transmission.Kv150, Capacity = 200_000_000, Size = 70 },
+                new FacilityType { Id = "power.grid_220", Name = Translations.Mark("National grid connection, 220 kV"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerTransmission,
+                    Role = FacilityRole.OutsideConnection, Rating = Transmission.Kv220, Capacity = 400_000_000, Size = 90 },
+                new FacilityType { Id = "power.grid_400", Name = Translations.Mark("National grid connection, 400 kV"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerTransmission,
+                    Role = FacilityRole.OutsideConnection, Rating = Transmission.Kv400, Capacity = 1_500_000_000, Size = 120 },
+                new FacilityType { Id = "power.substation_150", Name = Translations.Mark("Substation, 150/60 kV, 2 × 63 MVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerTransmission,
+                    Role = FacilityRole.Transformer, Rating = Transmission.Kv150, LowRating = 600, Capacity = 126_000_000, Size = 70, CostCents = 900_000_000 },
+                new FacilityType { Id = "power.substation_220", Name = Translations.Mark("Substation, 220/60 kV, 2 × 126 MVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerTransmission,
+                    Role = FacilityRole.Transformer, Rating = Transmission.Kv220, LowRating = 600, Capacity = 252_000_000, Size = 90, CostCents = 1_400_000_000 },
+                new FacilityType { Id = "power.substation_400", Name = Translations.Mark("Substation, 400/60 kV, 2 × 170 MVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerTransmission,
+                    Role = FacilityRole.Transformer, Rating = Transmission.Kv400, LowRating = 600, Capacity = 340_000_000, Size = 110, CostCents = 2_500_000_000 },
+                new FacilityType { Id = "power.substation_400_220", Name = Translations.Mark("Autotransformer substation, 400/220 kV, 450 MVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerTransmission,
+                    Role = FacilityRole.Transformer, Rating = Transmission.Kv400, LowRating = Transmission.Kv220, Capacity = 450_000_000, Size = 120, CostCents = 3_000_000_000 },
+                new FacilityType { Id = "power.substation_400_150", Name = Translations.Mark("Autotransformer substation, 400/150 kV, 450 MVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerTransmission,
+                    Role = FacilityRole.Transformer, Rating = Transmission.Kv400, LowRating = Transmission.Kv150, Capacity = 450_000_000, Size = 120, CostCents = 2_800_000_000 },
                 new FacilityType { Id = "power.grid_mv", Name = Translations.Mark("Distribution feeder connection, 15 kV"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerMediumVoltage,
                     Role = FacilityRole.OutsideConnection, Rating = 150, Capacity = 10_000_000, Size = 12 },
                 new FacilityType { Id = "power.substation", Name = Translations.Mark("Substation, 60/15 kV, 2 × 20 MVA"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerHighVoltage,
@@ -351,9 +418,40 @@ namespace OpenSkylines.Core.Utilities
                 new FacilityType { Id = SolarFarm.FacilityTypeId, Name = Translations.Mark("Solar power plant"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
                     Role = FacilityRole.Producer, Rating = 150, Capacity = 0, Output = OutputProfile.Solar, Size = 16, CostCents = SolarFarm.ServiceCostCents, SolarSite = true },
                 new FacilityType { Id = "power.waste_to_energy", Name = Translations.Mark("Waste-to-energy plant, 10 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
-                    Role = FacilityRole.Producer, Rating = 150, Capacity = 10_000_000, Size = 120, CostCents = 9_000_000_000 },
+                    Role = FacilityRole.Producer, Rating = 150, Capacity = 10_000_000, Size = 120, CostCents = 9_000_000_000,
+                    WasteHeatPermille = 2_000 },   // about 22 % electric, two of heat for one of power as combined heat and power (issue #250)
                 new FacilityType { Id = "power.small_hydro", Name = Translations.Mark("Small hydro plant, 2 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
                     Role = FacilityRole.Producer, Rating = 150, Capacity = 2_000_000, Output = OutputProfile.RiverFlow, Site = SiteRequirement.FreshWater, Size = 30, CostCents = 600_000_000 },
+                // Dispatched plants (issue #247, PowerPlants): merit order, ramp rates, fuel and emissions. Sized for a
+                // town's 60 kV and 15 kV networks; coal and nuclear plants need cooling water, the others are air-cooled.
+                new FacilityType { Id = "power.gas_ccgt", Name = Translations.Mark("Combined-cycle gas plant, 50 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = 600, Capacity = 50_000_000, Output = OutputProfile.Dispatched, Fuel = PlantFuel.Gas,
+                    EfficiencyPermille = 520, MinLoadPermille = 400, RampPermillePerMinute = 40, WasteHeatPermille = 600, Size = 160, CostCents = 4_500_000_000 },
+                new FacilityType { Id = "power.gas_peaker", Name = Translations.Mark("Gas turbine peaking plant, 20 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = 150, Capacity = 20_000_000, Output = OutputProfile.Dispatched, Fuel = PlantFuel.Gas,
+                    EfficiencyPermille = 350, MinLoadPermille = 300, RampPermillePerMinute = 200, WasteHeatPermille = 1_200, Size = 60, CostCents = 1_200_000_000 },
+                new FacilityType { Id = "power.coal", Name = Translations.Mark("Coal-fired power plant, 50 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = 600, Capacity = 50_000_000, Output = OutputProfile.Dispatched, Fuel = PlantFuel.Coal, Site = SiteRequirement.AnyWater,
+                    EfficiencyPermille = 360, MinLoadPermille = 400, RampPermillePerMinute = 20, WasteHeatPermille = 1_400, Size = 220, CostCents = 10_000_000_000 },
+                new FacilityType { Id = "power.nuclear", Name = Translations.Mark("Small modular reactor, 60 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = 600, Capacity = 60_000_000, Output = OutputProfile.Dispatched, Fuel = PlantFuel.Uranium, Site = SiteRequirement.AnyWater,
+                    EfficiencyPermille = 330, MinLoadPermille = 500, RampPermillePerMinute = 10, Size = 200, CostCents = 48_000_000_000 },
+                new FacilityType { Id = "power.biomass", Name = Translations.Mark("Biomass power plant, 10 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = 150, Capacity = 10_000_000, Output = OutputProfile.Dispatched, Fuel = PlantFuel.Biomass,
+                    EfficiencyPermille = 280, MinLoadPermille = 400, RampPermillePerMinute = 30, WasteHeatPermille = 2_000, Size = 110, CostCents = 3_500_000_000 },
+                // The powerhouse of a large hydro scheme; the dam and its reservoir come with issues #394 to #396.
+                new FacilityType { Id = "power.large_hydro", Name = Translations.Mark("Hydroelectric power station, 40 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = 600, Capacity = 40_000_000, Output = OutputProfile.Reservoir, Fuel = PlantFuel.Water, Site = SiteRequirement.FreshWater,
+                    MinLoadPermille = 100, RampPermillePerMinute = 500, Size = 70, CostCents = 10_000_000_000 },
+                // Storage (issue #248, PowerStorage): charges from cheap surplus, gives it back when power is dear or short.
+                // Lithium-ion containers with their inverters and a 15 kV transformer: two hours at full power.
+                new FacilityType { Id = PowerStorage.BatteryTypeId, Name = Translations.Mark("Battery storage, 20 MW / 40 MWh"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = 150, Capacity = 20_000_000, Output = OutputProfile.Storage,
+                    EnergyWh = 40_000_000, RoundTripPermille = 880, Size = 40, CostCents = 1_400_000_000 },
+                // A reversible pump-turbine between two reservoirs, eight hours at full power; issue #396 gives it the reservoir behind a dam.
+                new FacilityType { Id = PowerStorage.PumpedTypeId, Name = Translations.Mark("Pumped-storage hydro station, 40 MW / 320 MWh"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
+                    Role = FacilityRole.Producer, Rating = 600, Capacity = 40_000_000, Output = OutputProfile.Storage, Fuel = PlantFuel.Water, Site = SiteRequirement.FreshWater,
+                    EnergyWh = 320_000_000, RoundTripPermille = 780, Size = 70, CostCents = 9_000_000_000 },
                 // Wind farms (issue #43): turbines placed one by one, joined by array cables to the farm's substation (see WindFarms).
                 // Size is the rotor's span across, so the site keeps the blades clear of anything else.
                 new FacilityType { Id = "power.wind_turbine", Name = Translations.Mark("Wind turbine, 3 MW"), Kind = UtilityKind.Power, Layer = UtilityLayer.PowerGeneration,
@@ -378,6 +476,9 @@ namespace OpenSkylines.Core.Utilities
                 new FacilityType { Id = "water.lake_intake", Name = Translations.Mark("Lake intake tower, raw water, 200 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 200_000, Output = OutputProfile.LakeLevel, HeadAboveGroundMm = 30_000, WhPerM3 = 150, RawWater = true,
                     Site = SiteRequirement.Lake, Size = 20, CostCents = 350_000_000 },
+                new FacilityType { Id = "water.reservoir_intake", Name = Translations.Mark("Reservoir intake tower, raw water, 500 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                    Role = FacilityRole.Producer, Capacity = 500_000, Output = OutputProfile.Constant, HeadAboveGroundMm = 10_000, WhPerM3 = 60, RawWater = true,
+                    Site = SiteRequirement.Reservoir, Size = 20, CostCents = 600_000_000 },
                 new FacilityType { Id = "water.treatment_works", Name = Translations.Mark("Water treatment works, 300 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.WaterTreatment, Capacity = 300_000, HeadAboveGroundMm = 60_000, WhPerM3 = 400, Size = 130, CostCents = 2_200_000_000 },
                 new FacilityType { Id = "water.well", Name = Translations.Mark("Borehole well, 15 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
@@ -427,9 +528,13 @@ namespace OpenSkylines.Core.Utilities
                     Role = FacilityRole.Transmitter, Size = 2, CostCents = 2_000_000, PowerWatts = 300, SmallCell = true,
                     Technologies = new[] { TelecomTechnology.Lte, TelecomTechnology.Nr } },
                 new FacilityType { Id = "heat.boiler_plant", Name = Translations.Mark("District heating boiler plant, 30 MW"), Kind = UtilityKind.Heating, Layer = UtilityLayer.HeatingProduction,
-                    Role = FacilityRole.Producer, Capacity = 30_000_000, Size = 40, CostCents = 600_000_000 },
+                    // It burns gas from the gas network, 92 % efficient (issue #251, DistrictHeating).
+                    Role = FacilityRole.Producer, Capacity = 30_000_000, Size = 40, CostCents = 600_000_000, Fuel = PlantFuel.Gas, EfficiencyPermille = 920 },
                 new FacilityType { Id = "heat.biomass_plant", Name = Translations.Mark("Biomass heating plant, 10 MW"), Kind = UtilityKind.Heating, Layer = UtilityLayer.HeatingProduction,
                     Role = FacilityRole.Producer, Capacity = 10_000_000, Size = 50, CostCents = 1_200_000_000 },
+                // Waste heat (issue #250): plate exchangers and pumps taking the heat of the plants and industry around it.
+                new FacilityType { Id = WasteHeat.ExchangerTypeId, Name = Translations.Mark("Waste heat exchanger, 20 MW"), Kind = UtilityKind.Heating, Layer = UtilityLayer.HeatingProduction,
+                    Role = FacilityRole.Producer, Capacity = 20_000_000, Size = 20, CostCents = 250_000_000, HeatRecovery = true },
                 new FacilityType { Id = "demand.homes", Name = Translations.Mark("Homes (100 households, stand-in)"), Kind = UtilityKind.None, Layer = UtilityLayer.WaterDistribution,
                     Role = FacilityRole.Consumer, Category = ConsumerCategory.Residential, Units = 100, Floors = 4, Size = 40 },
                 new FacilityType { Id = "demand.shops", Name = Translations.Mark("Shops and offices (200 jobs, stand-in)"), Kind = UtilityKind.None, Layer = UtilityLayer.WaterDistribution,
@@ -440,7 +545,19 @@ namespace OpenSkylines.Core.Utilities
         }
 
         static LineType Power(string id, string name, UtilityLayer layer, ushort rating, long watts, bool overhead, long centsPerKm) =>
-            new LineType { Id = id, Name = name, Kind = UtilityKind.Power, Layer = layer, Rating = rating, Capacity = watts, Overhead = overhead, CostCentsPerKm = centsPerKm };
+            new LineType
+            {
+                Id = id, Name = name, Kind = UtilityKind.Power, Layer = layer, Rating = rating, Capacity = watts, Overhead = overhead, CostCentsPerKm = centsPerKm,
+                LossMmPerKmAtCapacity = Transmission.LossPpmPerKm(rating),
+            };
+
+        /// <summary>A line of the national grid (issue #249): on the transmission layer, and nothing taps it but a substation.</summary>
+        static LineType VhvLine(string id, string name, ushort rating, long watts, bool overhead, long centsPerKm)
+        {
+            LineType l = Power(id, name, UtilityLayer.PowerTransmission, rating, watts, overhead, centsPerKm);
+            l.ServiceConnections = false;
+            return l;
+        }
 
         /// <summary>The 30 kV array cable of a wind farm: about €300k/km in a trench (more on the sea bed, not modelled), nothing taps it on the way.</summary>
         static LineType WindArray()

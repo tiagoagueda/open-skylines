@@ -190,6 +190,20 @@ namespace OpenSkylines.Core.Services
         /// <summary>Running cost a month, in cents, at full staff: wages, energy, supplies, repairs.</summary>
         public long UpkeepCentsPerMonth;
 
+        /// <summary>
+        /// Its staff by skill level (basic, skilled, professional, expert;
+        /// <c>Core.Economy.SkillLevel</c>), in thousandths adding up to 1000:
+        /// the posts it fills from the labour market (issue #299, <see cref="ServiceStaffing"/>).
+        /// </summary>
+        public int[] StaffSkillsMilli = (int[])ServiceStaffing.DefaultSkillsMilli.Clone();
+
+        /// <summary>
+        /// Share of <see cref="UpkeepCentsPerMonth"/> that is staff wages, 0 to
+        /// 10 000: the city pays the rest as running costs and, instead of this
+        /// share, the wages of the staff it actually hired (<see cref="ServiceStaffing.RunningCostCents"/>).
+        /// </summary>
+        public int StaffShareBp = ServiceStaffing.DefaultStaffShareBp;
+
         /// <summary>Cost to build, in cents (for the placement tool, issue #278).</summary>
         public long BuildCostCents;
 
@@ -235,6 +249,9 @@ namespace OpenSkylines.Core.Services
         /// <summary>What it does with waste (a landfill, recycling, composting, a transfer station, issue #284: <see cref="WasteFacilities"/>); null for none.</summary>
         public WasteFacilitySpec Waste;
 
+        /// <summary>What draws visitors from beyond the neighbours to its buildings (a museum, a park, a beach, issue #308: <see cref="AttractionSpec"/>); null for none.</summary>
+        public AttractionSpec Attraction;
+
         /// <summary>The package that declared it, for messages; empty for code.</summary>
         public string Package = string.Empty;
 
@@ -275,11 +292,15 @@ namespace OpenSkylines.Core.Services
             if (Beds < 0) return $"service '{Id}': beds must not be negative";
             if (Staff < 0) return $"service '{Id}': staff must not be negative";
             if (UpkeepCentsPerMonth < 0 || BuildCostCents < 0) return $"service '{Id}': costs must not be negative";
+            string staffing = ServiceStaffing.Check(this);
+            if (staffing != null) return staffing;
             if (RangeMetres <= 0 || RangeMetres > 100_000) return $"service '{Id}': range must be 1 m to 100 km";
             string vehicles = Vehicles?.Check(Id);
             if (vehicles != null) return vehicles;
             string waste = Waste?.Check(Id);
             if (waste != null) return waste;
+            string attraction = Attraction?.Check($"service '{Id}'");
+            if (attraction != null) return attraction;
             foreach (SportsEventSpec ev in Events)
             {
                 string bad = ev == null ? $"service '{Id}': an event is missing" : ev.Check(Id);

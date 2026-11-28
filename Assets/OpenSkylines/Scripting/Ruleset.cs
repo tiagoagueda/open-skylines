@@ -66,6 +66,15 @@ namespace OpenSkylines.Scripting
         /// <summary>When each telecommunications technology comes into service and is switched off, from the <c>telecom</c> table (see docs/RULESETS.md).</summary>
         public Core.Utilities.TelecomEras Telecom { get; private set; }
 
+        /// <summary>When households put up rooftop solar and the state's subsidy for it, from the <c>rooftop_solar</c> table (issue #36, see docs/RULESETS.md).</summary>
+        public Core.Utilities.RooftopSolarRules RooftopSolar { get; private set; }
+
+        /// <summary>Terms of utility concession contracts from the <c>concessions</c> table (issue #243, see docs/RULESETS.md).</summary>
+        public Core.Utilities.ConcessionTerms Concessions { get; private set; }
+
+        /// <summary>The minimum flow below dams and its fines, from the <c>rivers</c> table (issue #395, see docs/RULESETS.md).</summary>
+        public Core.Utilities.RiverRules Rivers { get; private set; }
+
         /// <summary>Road building, upkeep and demolition prices from the <c>road_costs</c> table; owners are added by Rules.RoadCostRulesOf.</summary>
         public Core.Roads.RoadCostRules RoadCosts { get; private set; }
         /// <summary>What bridges can span and cost, from the <c>bridges</c> table (the game's European defaults where it says nothing).</summary>
@@ -214,11 +223,14 @@ namespace OpenSkylines.Scripting
                 r.ReadApprovals(reader);
                 r.Services = ReadServices(reader);
                 r.ReadNetworks(reader);
+                r.Concessions = ReadConcessions(reader);
+                r.Rivers = ReadRivers(reader);
                 r.Traffic = ReadTraffic(reader);
                 r.Debt = ReadDebt(reader);
                 r.TransportFacilities = ReadTransportFacilities(reader);
                 r.Rail = ReadRail(reader);
                 r.Telecom = ReadTelecom(reader);
+                r.RooftopSolar = ReadRooftopSolar(reader);
                 r.RoadCosts = ReadRoadCosts(reader);
                 r.Bridges = ReadBridges(reader);
                 r.Tunnels = ReadTunnels(reader);
@@ -569,6 +581,15 @@ namespace OpenSkylines.Scripting
             };
             rules.NoviceBloodAlcoholLimitMgPerL = (int)t.Fixed("novice_blood_alcohol_limit", 1000, rules.BloodAlcoholLimitMgPerL, 0, 5000);
 
+            // The hours a district's delivery window for lorries takes when turned on without hours (issue #182).
+            LuaTableReader window = t.Table("lorry_delivery_window");
+            if (window != null)
+            {
+                int from = (int)window.Fixed("from", 60, 7 * 60, 0, 24 * 60);
+                int to = (int)window.Fixed("to", 60, 11 * 60, 0, 24 * 60);
+                rules.LorryDeliveryWindow = new Core.Transport.DeliveryWindow(from, to);
+            }
+
             TrafficSides sides = TrafficSides.Default;
             LuaTableReader s = t.Table("sides");
             if (s != null)
@@ -617,6 +638,7 @@ namespace OpenSkylines.Scripting
                 rc.Name = c.String("name", rc.Id);
                 rc.GameClass = c.String("game_class", string.Empty);
                 rc.HeavySpeedLimitKmh = (int)c.Integer("heavy_speed_limit", rc.SpeedLimitKmh, 5, rc.SpeedLimitKmh);
+                rc.LorryOffsideBanFrom = (int)c.Integer("lorry_offside_ban_from", 0, 0, 8);
                 rc.DesignSpeedKmh = (int)c.Integer("design_speed", rc.SpeedLimitKmh, 5, 300);
                 if (c.Has("min_curve_radius"))
                 {
@@ -634,6 +656,49 @@ namespace OpenSkylines.Scripting
 
             RejectDuplicates(classes.Select(c => c.Id), "road class", t.Where);
             rules.RoadClasses = classes;
+            return rules;
+        }
+
+        /// <summary>
+        /// The <c>concessions</c> table: the terms of a contract handing a
+        /// municipal utility layer to a concessionaire. Shares are fractions
+        /// (0.05 for 5 %); what is left out keeps the game's defaults.
+        /// </summary>
+        static Core.Utilities.ConcessionTerms ReadConcessions(LuaTableReader root)
+        {
+            var terms = new Core.Utilities.ConcessionTerms();
+            LuaTableReader c = root.Table("concessions");
+            if (c == null)
+            {
+                return terms;
+            }
+
+            terms.TermYears = (int)c.Integer("term_years", terms.TermYears, 1, 99);
+            terms.RentBp = (int)c.Fixed("rent", 10_000, terms.RentBp, 0, 10_000);
+            terms.ServiceTargetBp = (int)c.Fixed("service_target", 10_000, terms.ServiceTargetBp, 0, 10_000);
+            terms.PenaltyBp = (int)c.Fixed("penalty", 10_000, terms.PenaltyBp, 0, 10_000);
+            terms.CompensationBp = (int)c.Fixed("compensation", 10_000, terms.CompensationBp, 0, 10_000);
+            terms.DefaultMonths = (int)c.Integer("default_months", terms.DefaultMonths, 0, 120);
+            terms.Renew = c.Bool("renew", terms.Renew);
+            return terms;
+        }
+
+        /// <summary>
+        /// The <c>rivers</c> table (issue #395): <c>minimum_flow</c>, the share
+        /// of the mean flow a dam must let through (0.1 for a tenth), and
+        /// <c>minimum_flow_fine</c>, euros for each cubic metre below it.
+        /// </summary>
+        static Core.Utilities.RiverRules ReadRivers(LuaTableReader root)
+        {
+            var rules = new Core.Utilities.RiverRules();
+            LuaTableReader t = root.Table("rivers");
+            if (t == null)
+            {
+                return rules;
+            }
+
+            rules.MinimumFlowPermille = (int)t.Fixed("minimum_flow", 1000, rules.MinimumFlowPermille, 0, 1000);
+            rules.FineCentsPerM3 = t.Fixed("minimum_flow_fine", 100, rules.FineCentsPerM3, 0, 100_000);
             return rules;
         }
 
@@ -1277,6 +1342,42 @@ namespace OpenSkylines.Scripting
             }
 
             return eras;
+        }
+
+        /// <summary>
+        /// The <c>rooftop_solar</c> table (issue #36): the year households
+        /// start putting panels up (<c>from = 2000</c>) and the state's subsidy
+        /// for medium- and low-income households, a share of the cost
+        /// (<c>state_subsidy = 0.5</c>) in force between two years
+        /// (<c>state_subsidy_from</c>, <c>state_subsidy_until</c>, both optional).
+        /// </summary>
+        static Core.Utilities.RooftopSolarRules ReadRooftopSolar(LuaTableReader root)
+        {
+            Core.Utilities.RooftopSolarRules rules = Core.Utilities.RooftopSolarRules.Default();
+            LuaTableReader t = root.Table("rooftop_solar");
+            if (t == null)
+            {
+                return rules;
+            }
+
+            rules.FromYear = (int)t.Integer("from", rules.FromYear, 1950, 2300);
+            rules.StateSubsidyBp = (int)t.Fixed("state_subsidy", 10_000, 0, 0, 10_000);
+            rules.StateSubsidyFromYear = (int)t.Integer("state_subsidy_from", 0, 0, 2300);
+            rules.StateSubsidyUntilYear = (int)t.Integer("state_subsidy_until", 0, 0, 2300);
+            if (rules.StateSubsidyUntilYear != 0 && rules.StateSubsidyUntilYear < rules.StateSubsidyFromYear)
+            {
+                throw t.Error("'state_subsidy_until' must not come before 'state_subsidy_from'");
+            }
+
+            foreach (var (key, _) in t.Entries())
+            {
+                if (key != "from" && key != "state_subsidy" && key != "state_subsidy_from" && key != "state_subsidy_until")
+                {
+                    throw t.Error($"'{key}' is not a rooftop_solar setting; known: from, state_subsidy, state_subsidy_from, state_subsidy_until");
+                }
+            }
+
+            return rules;
         }
 
         static Core.Rail.RailRules ReadRail(LuaTableReader root)

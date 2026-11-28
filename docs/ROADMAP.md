@@ -187,7 +187,7 @@ pieces that make it up. Names in **bold** are other systems in this list.
   | Geology (rock and soil) | category | 64 m | stored | survey data is far coarser |
   | Natural resources (aggregates, clay, ore, timber) | number per resource | 32 m | stored, used up by extraction | deposits are large |
   | Groundwater table | number | 64 m | stored sparsely, on the geology grid (exists: `GroundwaterField`, see GEOLOGY.md) | moves slowly, over large areas |
-  | Soil fertility | number | 32 m | stored, worn down by farming and pollution | field-sized |
+  | Soil fertility | number | 32 m | worked out from geology, slope, water table, climate, land cover and contamination; what farming wore out stored (exists: `SoilFertility`, see design/LAYERS.md) | field-sized |
   | Surface water (sea, rivers, lakes) | category and depth | 8 m | stored | must match the terrain |
   | Land-use plan | category | 16 m | stored (exists) | a planning instrument, drawn broadly |
   | Zoning | category | 8 m | stored (exists) | plots are 10 to 20 m |
@@ -300,7 +300,9 @@ underground. One shared network framework, many utility types.
   medium- or low-income ones with a subsidy the city or the state funds, put
   panels on their roofs: less electricity from the grid by day, and no
   heating demand at all (no gas, no district heat, no electric heating).
-  Spreads from the 2000s as panels get cheaper (#36).
+  Spreads from the 2000s as panels get cheaper (#36). First version built
+  28 November 2026: see "Rooftop solar for households" in
+  [design/NETWORKS.md](design/NETWORKS.md), with what is not yet done.
 - **Solar power plants (noted 24 November 2026).** The player draws the site
   as a polygon; a service building on a road or service road holds the
   transformer that links it to the grid. Rows of panels are laid out from the

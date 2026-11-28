@@ -88,36 +88,37 @@ namespace OpenSkylines.Core.People
             }
         }
 
-        static SchoolCalendar? s_Current;
+        // The calendar in force lives in a separate static class, not in a
+        // `static SchoolCalendar?` field here: a struct holding a static
+        // Nullable of itself cannot be laid out by the runtime (TypeLoadException
+        // in .NET, a crash at start-up in the player's Mono).
 
         /// <summary>The calendar in force: the ruleset's, else <see cref="Default"/>. Set when a ruleset activates.</summary>
         public static SchoolCalendar Current
         {
-            get => s_Current ?? Default;
-            set => s_Current = value;
+            get => SchoolCalendarInForce.Set ? SchoolCalendarInForce.Value : Default;
+            set
+            {
+                SchoolCalendarInForce.Value = value;
+                SchoolCalendarInForce.Set = true;
+            }
         }
 
         /// <summary>Back to <see cref="Default"/> (no ruleset, or one without a calendar).</summary>
-        public static void UseDefault() => s_Current = null;
+        public static void UseDefault()
+        {
+            SchoolCalendarInForce.Set = false;
+            SchoolCalendarInForce.Value = default;
+        }
 
         /// <summary>Easter Sunday of the Gregorian <paramref name="year"/>, as a day number (anonymous Gregorian algorithm).</summary>
-        public static int EasterSunday(int year)
-        {
-            int a = year % 19;
-            int b = year / 100;
-            int c = year % 100;
-            int d = b / 4;
-            int e = b % 4;
-            int f = (b + 8) / 25;
-            int g = (b - f + 1) / 3;
-            int h = (19 * a + b - d - g + 15) % 30;
-            int i = c / 4;
-            int k = c % 4;
-            int l = (32 + 2 * e + 2 * i - h - k) % 7;
-            int m = (a + 11 * h + 22 * l) / 451;
-            int month = (h + l - 7 * m + 114) / 31;
-            int dom = (h + l - 7 * m + 114) % 31 + 1;
-            return (int)GameCalendar.DaysFromCivil(year, month, dom);
-        }
+        public static int EasterSunday(int year) => GameCalendar.EasterSunday(year);
+    }
+
+    /// <summary>The calendar a ruleset set for <see cref="SchoolCalendar.Current"/>; kept out of the struct itself (see there).</summary>
+    static class SchoolCalendarInForce
+    {
+        internal static bool Set;
+        internal static SchoolCalendar Value;
     }
 }

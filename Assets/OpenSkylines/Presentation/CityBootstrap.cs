@@ -58,9 +58,12 @@ namespace OpenSkylines.Presentation
             AddIfMissing<DistrictTool>(city);
             AddIfMissing<UtilityView>(city);
             AddIfMissing<SolarPlantView>(city);
+            AddIfMissing<RooftopSolarView>(city);
             AddIfMissing<Underground.UndergroundView>(city);
             AddIfMissing<Underground.TunnelPresenter>(city);
             AddIfMissing<UtilityTool>(city);
+            AddIfMissing<DamView>(city);   // dams and the dam tool's preview (#394)
+            AddIfMissing<DamTool>(city);
             AddIfMissing<TransportView>(city);
             AddIfMissing<FunicularView>(city);
             AddIfMissing<StreetLiftView>(city);
@@ -69,6 +72,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<RopewayTool>(city);
             AddIfMissing<ZoningTool>(city);
             AddIfMissing<Buildings.BuildingPresenter>(city);
+            AddIfMissing<Buildings.FieldPresenter>(city);   // farm fields and their crops (#310)
             AddIfMissing<Assets.PlacedAssetPresenter>(city);
             AddIfMissing<Assets.ServiceBuildingPresenter>(city);
             AddIfMissing<PropTool>(city);

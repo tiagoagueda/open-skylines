@@ -97,18 +97,28 @@ namespace OpenSkylines.Presentation.Utilities
             }
         }
 
+        /// <summary>
+        /// The state's lines and substations (issue #249) are asked of the
+        /// state when the player's office may build the national grid
+        /// (<c>state.grid</c>, god mode); otherwise they are refused as not the municipality's.
+        /// </summary>
+        static bool AsState => Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateGrid);
+
         // ------------------------------------------------------------------ families ([ and ] pick within one)
 
-        public static readonly string[] OverheadLines = { "power.lv_overhead", "power.mv_overhead", "power.hv_overhead" };
-        public static readonly string[] Cables = { "power.lv_cable", "power.mv_cable", "power.hv_cable" };
-        public static readonly string[] Transformers = { "power.transformer", "power.substation" };
-        public static readonly string[] Connections = { "power.grid_mv", "power.grid_hv" };
-        public static readonly string[] Plants = { SolarFarm.FacilityTypeId, "power.waste_to_energy", "power.small_hydro" };
+        // 150, 220 and 400 kV (issue #249): the state's lines and substations, which need state.grid (god mode) where the ruleset gives them to the state.
+        public static readonly string[] OverheadLines = { "power.lv_overhead", "power.mv_overhead", "power.hv_overhead", "power.vhv_150_overhead", "power.vhv_220_overhead", "power.vhv_400_overhead" };
+        public static readonly string[] Cables = { "power.lv_cable", "power.mv_cable", "power.hv_cable", "power.vhv_150_cable", "power.vhv_220_cable" };
+        public static readonly string[] Transformers = { "power.transformer", "power.substation", "power.substation_150", "power.substation_220", "power.substation_400",
+            "power.substation_400_220", "power.substation_400_150" };
+        public static readonly string[] Connections = { "power.grid_mv", "power.grid_hv", "power.grid_150", "power.grid_220", "power.grid_400" };
+        public static readonly string[] Plants = { SolarFarm.FacilityTypeId, "power.waste_to_energy", "power.small_hydro",
+            "power.gas_ccgt", "power.gas_peaker", "power.coal", "power.nuclear", "power.biomass", "power.large_hydro" };
 
         /// <summary>A wind farm's parts (issue #43): turbines one by one, the substation, and the array cables between them.</summary>
         public static readonly string[] WindFarmParts = { "power.wind_turbine", "power.wind_turbine_offshore", "power.wind_substation", "power.wind_substation_mv", WindFarms.ArrayCableId };
         public static readonly string[] Mains = { "water.pipe_100", "water.pipe_150", "water.pipe_200", "water.pipe_300", "water.pipe_400", "water.pipe_600", "water.pipe_800" };
-        public static readonly string[] WaterSources = { "water.bulk_connection", "water.river_works", "water.river_intake", "water.lake_intake", "water.well", "water.wellfield", "water.desalination" };
+        public static readonly string[] WaterSources = { "water.bulk_connection", "water.river_works", "water.river_intake", "water.lake_intake", "water.reservoir_intake", "water.well", "water.wellfield", "water.desalination" };
         public static readonly string[] WaterTreatment = { "water.treatment_works" };
         public static readonly string[] Storage = { "water.reservoir", "water.tower" };
         public static readonly string[] Pumps = { "water.pump" };
@@ -133,7 +143,7 @@ namespace OpenSkylines.Presentation.Utilities
         public static readonly string[] TvTransmitters = { "radio.tv_transmitter" };
         public static readonly string[] MobileMasts = { "radio.cell_mast", "radio.small_cell" };
         public static readonly string[] HeatPipes = { "heat.pipe_100", "heat.pipe_200", "heat.pipe_300", "heat.pipe_400" };
-        public static readonly string[] HeatPlants = { "heat.boiler_plant", "heat.biomass_plant" };
+        public static readonly string[] HeatPlants = { "heat.boiler_plant", "heat.biomass_plant", WasteHeat.ExchangerTypeId };
         public static readonly ushort[] GasModules = { 110, 63, 200 };
         public static readonly ushort[] FibreModules = { 1, 288 };
         public static readonly ushort[] CopperModules = { 100, 600 };
@@ -362,7 +372,7 @@ namespace OpenSkylines.Presentation.Utilities
                         }
                         else if (m_Valid)
                         {
-                            Send(new BuildUtilityLineCommand(TypeId, m_Start, m_Hover));
+                            Send(new BuildUtilityLineCommand(TypeId, m_Start, m_Hover) { AsState = AsState });
                             m_Start = m_Hover;   // keep drawing from here
                         }
                     }
@@ -389,7 +399,7 @@ namespace OpenSkylines.Presentation.Utilities
                     m_Valid = m_Reason == null;
                     if (mouse.leftButton.wasPressedThisFrame && m_Valid)
                     {
-                        Send(new PlaceUtilityFacilityCommand(TypeId, ground, m_Yaw));
+                        Send(new PlaceUtilityFacilityCommand(TypeId, ground, m_Yaw) { AsState = AsState });
                     }
 
                     break;

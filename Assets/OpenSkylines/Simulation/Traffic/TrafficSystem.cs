@@ -90,6 +90,33 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Movement-clock tick of the last update.</summary>
         public ulong Tick { get; private set; }
 
+        EntityQuery m_ClockQuery;
+
+        /// <summary>The clock as it is now, for delivery windows: its tick, the calendar time and the calendar's pace.</summary>
+        (ulong tick, long calendarMs, int msPerTick) CalendarNow()
+        {
+            if (m_ClockQuery.IsEmptyIgnoreFilter)
+            {
+                return (0, 0, 0);
+            }
+
+            SimClock clock = m_ClockQuery.GetSingleton<SimClock>();
+            return (clock.Tick, clock.CalendarMs, clock.CalendarMsPerTick);
+        }
+
+        /// <summary>The delivery window of the district a place is in (none outside districts, or with no map).</summary>
+        static Core.Transport.DeliveryWindow DeliveryWindowAt(MapPoint at)
+        {
+            if (!Core.Terrain.MapSession.HasMap)
+            {
+                return Core.Transport.DeliveryWindow.AnyTime;
+            }
+
+            Core.Terrain.TerrainMap map = Core.Terrain.MapSession.Current;
+            byte district = Core.Terrain.Layers.DistrictLayer.At(map, new Unity.Mathematics.float2(at.X, at.Z));
+            return map.Districts.LorryWindowOf(district);
+        }
+
         /// <summary>For EconomySession.Services: shipments by truck over the traffic network.</summary>
         public TrafficFreightCarrier Freight { get; private set; }
 
@@ -102,7 +129,13 @@ namespace OpenSkylines.Simulation.Traffic
         protected override void OnCreate()
         {
             RequireForUpdate<SimClock>();
-            Freight = new TrafficFreightCarrier(() => Sim, () => Tick);
+            Freight = new TrafficFreightCarrier(() => Sim, () => Tick)
+            {
+                // Delivery windows (issue #182): the district's, by the calendar of the clock.
+                WindowAt = DeliveryWindowAt,
+                Calendar = CalendarNow,
+            };
+            m_ClockQuery = GetEntityQuery(typeof(SimClock));
             TravelTimes = new TrafficTravelTimes(() => Sim)
             {
                 // Commutes by public transport too (issue #179): the route graph of the lines in play.
@@ -507,7 +540,7 @@ namespace OpenSkylines.Simulation.Traffic
                 }
             }
 
-            Freight.ReadState(r, Sim);
+            Freight.ReadState(r, Sim, version);
         }
 
         static Entity[] LaneSegments(LaneNetworkSingleton singleton, TrafficNetworkAdapter.Result built)

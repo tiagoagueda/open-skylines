@@ -80,6 +80,9 @@ namespace OpenSkylines.Core.Terrain.Import
                    $"way[\"natural\"=\"water\"]{box};relation[\"natural\"=\"water\"]{box};" +
                    $"way[\"waterway\"~\"^(river|riverbank|canal|stream|ditch|drain)$\"]{box};relation[\"waterway\"=\"riverbank\"]{box};" +
                    $"way[\"landuse\"~\"^(reservoir|basin)$\"]{box};way[\"natural\"=\"coastline\"]{box};" +
+                   // Dams, weirs and dykes, and the hydro plants beside them (issue #400, OsmDams).
+                   $"way[\"waterway\"~\"^(dam|weir)$\"]{box};way[\"man_made\"=\"dyke\"]{box};" +
+                   $"nwr[\"power\"=\"plant\"][\"plant:source\"=\"hydro\"]{box};node[\"power\"=\"generator\"][\"generator:source\"=\"hydro\"]{box};" +
                    ");out geom;";
         }
 
@@ -139,7 +142,7 @@ namespace OpenSkylines.Core.Terrain.Import
             {
                 string waterFolder = Path.Combine(CacheFolder, "osm");
                 Directory.CreateDirectory(waterFolder);
-                string key = string.Format(CultureInfo.InvariantCulture, "water2_{0:0.0000}_{1:0.0000}_{2:0.0000}_{3:0.0000}.osm",
+                string key = string.Format(CultureInfo.InvariantCulture, "water3_{0:0.0000}_{1:0.0000}_{2:0.0000}_{3:0.0000}.osm",
                     bounds.x, bounds.y, bounds.z, bounds.w);
                 osm = Path.Combine(waterFolder, key);
                 if (!File.Exists(osm))

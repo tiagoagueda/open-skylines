@@ -17,6 +17,9 @@ namespace OpenSkylines.Core.Economy
         public MapPoint Home;
         public int Persons;
 
+        /// <summary>Members at primary or secondary school (clients of a private school, issue #298); 0 where the directory does not say.</summary>
+        public int Pupils;
+
         /// <summary>Money the household holds, in cents.</summary>
         public long CashCents;
 
@@ -135,6 +138,35 @@ namespace OpenSkylines.Core.Economy
 
         void Occupy(int siteId, int firmId);
         void Vacate(int siteId);
+    }
+
+    /// <summary>
+    /// The natural resources under the map (issue #134), owned by the
+    /// geology: what an extraction site (a quarry, clay pit, mine or field of
+    /// wells) can still take out of the deposits it reaches. Amounts are
+    /// tonnes (MWh for geothermal). Null in <see cref="EconomyServices"/>:
+    /// resources never run out (the stand-in, and developer demos).
+    /// </summary>
+    public interface INaturalResources
+    {
+        /// <summary>
+        /// Whether a survey shows a deposit of <paramref name="resource"/> (an
+        /// industry's <c>resource</c>) within reach of premises at
+        /// <paramref name="at"/> with that floor area: an extraction site opens
+        /// only there.
+        /// </summary>
+        bool Reaches(string resource, MapPoint at, int floorAreaM2);
+
+        /// <summary>
+        /// What is left of the deposits that make <paramref name="good"/>
+        /// (crude oil and natural gas come from different ones) within reach
+        /// and depth of the premises; <see cref="double.PositiveInfinity"/> for
+        /// a resource that is not underground (fish, forest).
+        /// </summary>
+        double RemainingTonnes(string resource, string good, MapPoint at, int floorAreaM2);
+
+        /// <summary>Takes up to <paramref name="tonnes"/> out of those deposits; returns what it got.</summary>
+        double Extract(string resource, string good, MapPoint at, int floorAreaM2, double tonnes);
     }
 
     /// <summary>The utilities at a firm's premises now.</summary>
@@ -287,6 +319,16 @@ namespace OpenSkylines.Core.Economy
         IncomeTaxCollected,
         /// <summary>Shop and service sales to households ("sale_price"), paid by the customer on top of the price.</summary>
         Sales,
+
+        /// <summary>The tourist tax: hotel rooms let to guests from outside ("room_price"), paid by the guests on top of the price each night (issue #307).</summary>
+        RoomPrice,
+
+        /// <summary>
+        /// The property transfer tax ("sale_price" with a "transaction" period
+        /// on property: Portugal's IMT, France's droits de mutation), paid by
+        /// whoever buys a home on its price (issue #275, <c>Core.Zoning.PropertyTransferTax</c>).
+        /// </summary>
+        PropertyTransfer,
     }
 
     /// <summary>Which property a property tax applies to, from its id (residential, business, urban, rural).</summary>
@@ -369,6 +411,17 @@ namespace OpenSkylines.Core.Economy
     /// the minimum wage from the economy's fiscal profile for that ruleset.
     /// The scripting layer implements it over both.
     /// </summary>
+    /// <summary>
+    /// Fiscal rules that tell the property transfer tax on a home bought to
+    /// live in from other sales (Portugal's IMT has its own brackets for an
+    /// own permanent home). Rules without it charge <see cref="IFiscalRules.TaxDue"/> (issue #275).
+    /// </summary>
+    public interface IPropertyTransferRules
+    {
+        /// <summary>The transfer tax owed on a sale at <paramref name="priceCents"/>, cents; <paramref name="ownHome"/> when the buyer will live in it.</summary>
+        long TransferTaxDue(string taxId, long priceCents, int rateBp, bool ownHome);
+    }
+
     public interface IFiscalRules
     {
         string Id { get; }

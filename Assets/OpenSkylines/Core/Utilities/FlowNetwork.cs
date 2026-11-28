@@ -81,6 +81,23 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Capacity left on an arc in its forward direction.</summary>
         public long Residual(int arc) => m_Cap[arc];
 
+        /// <summary>
+        /// Raises (or, with a negative <paramref name="delta"/>, lowers) an arc's
+        /// capacity without changing the flow on it: the power solver holds back
+        /// what dear sources have left while storage charges (issue #248).
+        /// Lowered at most to the flow it already carries.
+        /// </summary>
+        public void AddCapacity(int arc, long delta)
+        {
+            if (m_Cap[arc] + delta < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(delta), "an arc's capacity cannot go below its flow");
+            }
+
+            m_Cap[arc] += delta;
+            m_Original[arc] += delta;
+        }
+
         /// <summary>Pushes as much more flow as fits from source to sink; returns the extra amount.</summary>
         public long Augment(int source, int sink)
         {

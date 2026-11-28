@@ -171,7 +171,10 @@ namespace OpenSkylines.Core.Economy
     /// A summed market outside the governed municipality: a neighbouring
     /// district or the world. It buys and sells every good at its own price,
     /// up to what it can absorb or supply in a day, and lends and borrows
-    /// workers. It switches to full agents when someone governs it (later).
+    /// workers. Neighbouring municipalities each get one, scaled by their
+    /// residents and jobs (issue #304, <see cref="EconomyWorld.SyncNeighbours"/>);
+    /// one stops trading when someone governs it and it switches to full
+    /// agents (issue #305).
     /// </summary>
     public sealed class ExternalRegion
     {
@@ -179,6 +182,19 @@ namespace OpenSkylines.Core.Economy
         public string Name { get; set; }
         public RegionKind Kind { get; set; }
         public int Population { get; set; }
+
+        /// <summary>Jobs in the region: its firms buy inputs and sell what they make. 0 when not given: half its residents.</summary>
+        public int Jobs { get; set; }
+
+        /// <summary>The neighbouring municipality it stands for (its territory number, 2 to 254), or 0.</summary>
+        public byte Territory { get; set; }
+
+        /// <summary>A neighbouring municipality's unemployment when last synced, in tenths of a percent (its commuters' wage asks follow it).</summary>
+        public int UnemploymentPermille { get; internal set; }
+
+        /// <summary>Where it lies as seen from the map, for the links it trades through; false when it has no land on the map.</summary>
+        public bool HasAnchor { get; internal set; }
+        public MapPoint Anchor { get; internal set; }
 
         /// <summary>Price per good at the region, cents per unit.</summary>
         public long[] Price { get; internal set; }
@@ -212,6 +228,21 @@ namespace OpenSkylines.Core.Economy
         /// jobs before each day's hiring, so it is not saved.
         /// </summary>
         public int Commuters;
+
+        /// <summary>
+        /// The regions it leads to: its own (<see cref="ExternalLinkView.RegionId"/>) first, then the
+        /// neighbouring municipalities that trade through it (issue #304). Worked out from the links
+        /// and the regions, so it is not saved.
+        /// </summary>
+        public int[] Regions = Array.Empty<int>();
+
+        /// <summary>How many regions it leads to (<see cref="RegionAt"/>); without <see cref="Regions"/>, just its own.</summary>
+        public int RegionCount => Regions.Length == 0 ? 1 : Regions.Length;
+
+        public int RegionAt(int index) => Regions.Length == 0 ? View.RegionId : Regions[index];
+
+        /// <summary>Whether it leads to a region.</summary>
+        public bool Serves(int regionId) => Regions.Length == 0 ? View.RegionId == regionId : Array.IndexOf(Regions, regionId) >= 0;
 
         public int Id => View.Id;
         public bool HasRoom(long kg) => View.CapacityKgPerDay == 0 || (View.CapacityKgPerDay > 0 && UsedKgToday + kg <= View.CapacityKgPerDay);
@@ -257,5 +288,8 @@ namespace OpenSkylines.Core.Economy
         public int InCommuters;
         public int Vacancies;
         public int Seekers;
+
+        /// <summary>Residents working in the regions (issue #302); not in <see cref="Employed"/>. Counted from <see cref="EconomyWorld.OutsideJobs"/>, not saved.</summary>
+        public int OutCommuters;
     }
 }

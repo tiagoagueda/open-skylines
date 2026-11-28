@@ -151,7 +151,7 @@ namespace OpenSkylines.Scripting
     /// force, the rest from the fiscal profile for it, starting money from the
     /// scenario when it gives one.
     /// </summary>
-    public sealed class RulesetFiscalRules : IFiscalRules
+    public sealed class RulesetFiscalRules : IFiscalRules, IPropertyTransferRules
     {
         readonly Ruleset m_Ruleset;
         readonly FiscalProfile m_Profile;
@@ -183,8 +183,8 @@ namespace OpenSkylines.Scripting
 
         /// <summary>
         /// The economy's reading of a tax's base. Property transfer taxes
-        /// (sale_price with a "transaction" period on property) belong to the
-        /// housing market and are left to it.
+        /// (sale_price on property: an id with "transfer" or "mutation", or
+        /// Portugal's "imt") are charged on home sales (issue #275).
         /// </summary>
         public static bool TryMapBase(TaxRule t, out TaxBase taxBase)
         {
@@ -197,9 +197,9 @@ namespace OpenSkylines.Scripting
                 case "income_tax_collected": taxBase = TaxBase.IncomeTaxCollected; return true;
                 case "taxable_profit": taxBase = TaxBase.BusinessProfit; return true;
                 case "sale_price":
-                    if (id.Contains("transfer") || id == "imt") return false;
-                    taxBase = TaxBase.Sales;
+                    taxBase = id.Contains("transfer") || id.Contains("mutation") || id == "imt" ? TaxBase.PropertyTransfer : TaxBase.Sales;
                     return true;
+                case "room_price": taxBase = TaxBase.RoomPrice; return true; // the tourist tax on hotel rooms (issue #307)
                 default: return false;
             }
         }
@@ -241,6 +241,25 @@ namespace OpenSkylines.Scripting
                 // A broken hook must not stop the city: report it and charge the plain rate.
                 UnityEngine.Debug.LogError(e.Message);
                 return Math.Max(0, EconomyMath.ApplyBp(baseCents, rateBp));
+            }
+        }
+
+        /// <summary>
+        /// The property transfer tax on a sale (issue #275): the ruleset's
+        /// tax_due hook sees the price and details.use ("own_home" for a home
+        /// bought to live in, else "other_urban") and details.own_home.
+        /// </summary>
+        public long TransferTaxDue(string taxId, long priceCents, int rateBp, bool ownHome)
+        {
+            var details = new Dictionary<string, object> { ["use"] = ownHome ? "own_home" : "other_urban", ["own_home"] = ownHome };
+            try
+            {
+                return m_Ruleset.TaxDue(taxId, priceCents, rateBp, m_Clock, details);
+            }
+            catch (ScriptException e)
+            {
+                UnityEngine.Debug.LogError(e.Message);
+                return Math.Max(0, EconomyMath.ApplyBp(priceCents, rateBp));
             }
         }
     }

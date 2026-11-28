@@ -115,6 +115,7 @@ return {
     annexation           = { by = "state" },                            -- municipal boundaries are set by Parliament
     merger               = { by = "state" },
     heritage_demolition  = { by = "camara", state_opinion = true },     -- Património Cultural must agree for classified buildings
+    bankruptcy           = { by = "assembleia", state_opinion = true }, -- Lei 53/2014: joining the FAM's ajustamento municipal; the fund's opinion
   },
 
   -- Taxes ------------------------------------------------------------------
@@ -135,6 +136,12 @@ return {
       set_by = "state", default_rate = 0.20 },                                       -- 2025
     { id = "iva", name = "IVA, value added tax", base = "sale_price", period = "transaction",
       set_by = "state", default_rate = 0.23 },
+    -- Taxa municipal turística, a taxa set by the assembleia by regulation
+    -- (RGTAL, Lei 53-E/2006): a flat 1 to 4 € a guest a night where it is
+    -- levied (Lisboa 4 €, Porto 3 €), here as a share of the room price;
+    -- none until the municipality creates it.
+    { id = "taxa_turistica", name = "Taxa turística", base = "room_price", period = "transaction",
+      default_rate = 0, min_rate = 0, max_rate = 0.05 },
   },
 
   -- IMT brackets and IMI familiar. The game passes details it knows, such
@@ -259,6 +266,12 @@ return {
     cable_tv = 1994, docsis = 1999,   -- TV Cabo from 1994, cable internet (Netcabo) from 1999
     satellite_tv = 1989, satellite_broadband = 2011, leo_broadband = 2021,
   },
+
+  -- Rooftop solar (issue #36): small producers from the 2000s, and the
+  -- state's Programa de Apoio a Edifícios Mais Sustentáveis (2020 to 2023),
+  -- which paid back a large share of panels, heat pumps and solar water
+  -- heaters (taken here as half the cost, for medium- and low-income homes).
+  rooftop_solar = { from = 2000, state_subsidy = 0.5, state_subsidy_from = 2020, state_subsidy_until = 2023 },
 
   rail = {
     -- Metre gauge survives on the Linha do Vouga (Espinho - Oliveira de
@@ -418,7 +431,8 @@ return {
       { id = "em",         name = "Estrada municipal",       owner = "municipality", game_class = "rural", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 60,  max_grade = 0.08 },
       { id = "en",         name = "Estrada nacional",        owner = "state",        game_class = "trunk", speed_limit = 90,  heavy_speed_limit = 80, design_speed = 80,  max_grade = 0.07 },
       { id = "ic",         name = "Itinerário complementar", owner = "state",        speed_limit = 100, heavy_speed_limit = 80, design_speed = 100, max_grade = 0.05 },
-      { id = "autoestrada", name = "Autoestrada",            owner = "state",        game_class = "motorway",        speed_limit = 120, heavy_speed_limit = 90, design_speed = 120, max_grade = 0.04, min_clearance = 5.0 },
+      { id = "autoestrada", name = "Autoestrada",            owner = "state",        game_class = "motorway",        speed_limit = 120, heavy_speed_limit = 90, design_speed = 120, max_grade = 0.04, min_clearance = 5.0,
+        lorry_offside_ban_from = 3 },   -- pesados de mercadorias keep out of the leftmost lane with three or more each way
     },
   },
 

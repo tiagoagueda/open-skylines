@@ -63,6 +63,24 @@ namespace OpenSkylines.Core.Utilities
         public bool Raw;
 
         public int Tag;
+
+        /// <summary>
+        /// Power: its place in the merit order, the cost of a megawatt-hour
+        /// from it in euro cents (issue #247, <see cref="PowerPlants"/>). The
+        /// solver takes the cheapest first, as far as the lines allow; sources
+        /// of equal merit share as the flow finds them. 0 for everything that
+        /// is not dispatched (sun, wind, rivers, waste).
+        /// </summary>
+        public long Merit;
+
+        /// <summary>Power: a battery or pumped-storage plant (issue #248, <see cref="PowerStorage"/>): <see cref="Capacity"/> is what it can give back now, at its <see cref="Merit"/>.</summary>
+        public bool Storage;
+
+        /// <summary>Storage: most it can take in to charge now, watts (0 when full).</summary>
+        public long ChargeCapacity;
+
+        /// <summary>Storage: it charges only from sources whose merit is below this, cents a MWh (from cheap surplus, never from dearer plants).</summary>
+        public long ChargeBelowMerit;
     }
 
     /// <summary>A building or block that uses the utility.</summary>
@@ -167,6 +185,32 @@ namespace OpenSkylines.Core.Utilities
             CheckNode(node);
             Sources.Add(new UtilitySource { Node = node, Capacity = Math.Max(0, capacity), HeadMm = headMm, Raw = raw, Tag = tag });
             return Sources.Count - 1;
+        }
+
+        /// <summary>Sets a source's place in the merit order (see <see cref="UtilitySource.Merit"/>).</summary>
+        public void SetMerit(int source, long merit)
+        {
+            UtilitySource s = Sources[source];
+            s.Merit = merit;
+            Sources[source] = s;
+        }
+
+        /// <summary>
+        /// Makes a power source a storage plant (issue #248, <see cref="PowerStorage"/>):
+        /// it gives back up to <paramref name="dischargeCapacity"/> at
+        /// <paramref name="merit"/> in the merit order, and takes up to
+        /// <paramref name="chargeCapacity"/> from sources cheaper than
+        /// <paramref name="chargeBelowMerit"/> once every consumer is served.
+        /// </summary>
+        public void SetStorage(int source, long dischargeCapacity, long chargeCapacity, long merit, long chargeBelowMerit)
+        {
+            UtilitySource s = Sources[source];
+            s.Storage = true;
+            s.Capacity = Math.Max(0, dischargeCapacity);
+            s.ChargeCapacity = Math.Max(0, chargeCapacity);
+            s.Merit = merit;
+            s.ChargeBelowMerit = chargeBelowMerit;
+            Sources[source] = s;
         }
 
         public int AddConsumer(int node, long demand, int priority = 0, int minPressureKpa = 0, int maxPressureKpa = int.MaxValue, int tag = -1)

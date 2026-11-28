@@ -114,7 +114,9 @@ namespace OpenSkylines.Commands
                     uint id = HouseholdOps.NextHouseholdId(entityManager);
                     Unity.Mathematics.Random random = SimRandom.ForKey(clock.WorldSeed, StreamId, 0, key);
                     long wealth = HouseholdGenerator.FromCensus(id, today, members, settings, ref random, people);
-                    HouseholdOps.Spawn(entityManager, id, people, home, wealth, today, true, (ushort)people.Count, settings);
+                    Entity settled = HouseholdOps.Spawn(entityManager, id, people, home, wealth, today, true, (ushort)people.Count, settings);
+                    // The census's people bought their homes before the game began (issue #275).
+                    Simulation.Zoning.HomeSalesOps.Settled(entityManager, settled, market, false);
                     HouseholdsSettled++;
                     PeopleSettled += people.Count;
                 }

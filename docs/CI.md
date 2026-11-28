@@ -144,6 +144,12 @@ How the Unity jobs work, and why:
 - **Players:** the artifact `OpenSkylines-windows` (a zip, kept 14 days; the
   build log as `build-log-windows` when a build fails), also kept on pegasus
   in `%USERPROFILE%\forgejo-ci\builds\`, the ten newest.
+- **Checks on the player:** the build fails unless the executable was
+  replaced with the shortcut-launch fix (issue #1; Unity's own executable
+  hangs when started from a shortcut), which needs the **Visual Studio 2022
+  Build Tools with the C++ x64 workload** (installed with winget on
+  28 November 2026). Then the player is started in batch mode and must stay
+  up for 40 s, which catches types the player's Mono cannot load.
 - **One job at a time:** the runner takes one job at a time, and a newer push
   to the same branch cancels the older run. The workflow's Unity and a manual
   Unity run on pegasus (`unity-ci`) can overlap; they use separate clones.

@@ -163,6 +163,8 @@ namespace OpenSkylines.Simulation.People
                 // Students count their university the same way (issue #293, HigherEducation.DegreeChancePercent).
                 if (attend && (p.Activity == Activity.Pupil || p.Activity == Activity.Student))
                 {
+                    // A pupil at a private school the household pays for (issue #298) learns at its quality, if better.
+                    if (p.Activity == Activity.Pupil) quality = Core.Economy.PrivateServices.SchoolQualityFor((int)household.Id, quality);
                     Core.Services.Schooling.Attend(ref p.SchoolMonths, ref p.SchoolQuality, quality);
                 }
 
@@ -257,6 +259,8 @@ namespace OpenSkylines.Simulation.People
         public static bool LoseHome(EntityManager em, Entity e, IHousingMarket market)
         {
             Household h = em.GetComponentData<Household>(e);
+            // A home it owned goes with the building; its value and mortgage are settled outside the city (issue #275).
+            Zoning.HomeSalesOps.EndDeed(ref h, Core.Zoning.HomeTenure.Tenant);
             h.HomeId = -1;
             h.HomeBuilding = Entity.Null;
             h.MonthlyRentCents = 0;
@@ -301,7 +305,7 @@ namespace OpenSkylines.Simulation.People
                 return false;
             }
 
-            MoveInto(ref h, members, home, today);
+            MoveInto(ref h, members, home, today, market);
             em.SetComponentData(e, h);
             return true;
         }
@@ -310,10 +314,15 @@ namespace OpenSkylines.Simulation.People
         /// The household moves into <paramref name="home"/> (already reserved
         /// from the housing market; the old home, if any, given back by the
         /// caller): its home, building, position, rent and moving day, and the
-        /// shops, leisure and schools near the new home.
+        /// shops, leisure and schools near the new home. A home it owned is
+        /// sold and the new one bought if it is for sale and the household can
+        /// (issue #275, <see cref="Zoning.HomeSalesOps"/>), in
+        /// <paramref name="market"/> (the city's by default).
         /// </summary>
-        public static void MoveInto(ref Household h, DynamicBuffer<Person> members, in HomeOffer home, int today)
+        public static void MoveInto(ref Household h, DynamicBuffer<Person> members, in HomeOffer home, int today, IHousingMarket market = null)
         {
+            market ??= CityMarkets.Housing;
+            Zoning.HomeSalesOps.Sell(market, ref h, true);
             h.HomeId = home.HomeId;
             h.HomeBuilding = home.Building;
             h.HomePosition = home.Position;
@@ -322,6 +331,7 @@ namespace OpenSkylines.Simulation.People
             h.NoticeMonths = 0;
             h.HomelessMonths = 0;
             h.Sheltered = false;
+            Zoning.HomeSalesOps.Buy(market, ref h);
             UsePlaces(ref h, members, today);
         }
 
@@ -443,7 +453,9 @@ namespace OpenSkylines.Simulation.People
                 failures = 0;
                 ids.NextHouseholdId++;
                 em.SetComponentData(singleton, ids);
-                Spawn(em, id, people, home, wealth, today, true, (ushort)people.Count, settings);
+                Entity settled = Spawn(em, id, people, home, wealth, today, true, (ushort)people.Count, settings);
+                // Newcomers buy a home for sale if they can; a starting population bought before the game (issue #275).
+                Zoning.HomeSalesOps.Settled(em, settled, CityMarkets.Housing, migrants);
                 arrived += people.Count;
                 households++;
             }

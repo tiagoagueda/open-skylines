@@ -45,7 +45,9 @@ Once a game hour, in this fixed order:
    - industry: active firms, workers x a rate by the industry's pollution
      class (0, 0.05, 0.3, 1.5 g per worker for classes 0 to 3), by firm id;
    - burning plants (`AirPollution.FacilityGramsPerHour`, mods may add):
-     waste to energy 40 g; heating plants (gas boiler 15 g, biomass 120 g)
+     waste to energy 40 g; dispatched power plants at full output, scaled
+     by their output at the last solve (coal 600 g, biomass 150 g, combined
+     cycle 20 g, gas peakers 15 g; issue #247); heating plants (gas boiler 15 g, biomass 120 g)
      at a hot-water share all year plus the rest with the heating load
      (0 at 15.5 °C, full 20 °C colder), by persistent id;
    - homes' own heating: 0.04 g x the heating load per household, by household id.

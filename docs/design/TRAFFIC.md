@@ -100,7 +100,8 @@ the plain search). A vehicle trip uses it when the network has at least
 `HierarchyMinMetres` (3 km) apart; everything near the ends (the start
 lane's own lane changes included) is the plain lane A*. Trips with banned
 turns or a lane filter (trams, trains, trolleybuses), vehicles of a class
-some turn is closed to (a turn ban for lorries, issue #161: `Turn.ClosedTo`,
+some turn or lane is closed to (a turn ban for lorries, issue #161: `Turn.ClosedTo`;
+a lane lorries keep out of, issue #166: `Lane.ClosedTo`; both in
 `TrafficNetwork.ClosedClasses`) and people on foot keep the plain search. A
 turn ban for every vehicle takes the turn out of the network, so the layer
 follows it. Whether the layer is used depends only on the query, so
@@ -191,6 +192,43 @@ every 5 minutes for the congestion) or past 200 000 pairs. **Open:** whether a
 job seeker has a car (the commute assumes the better of both); the time of day
 of the trip (one expectation for all hours); accessibility and land value
 still use the free-flow travel graphs (#117).
+
+### Lorries (issue #166)
+
+Lorries (goods vehicles over 3.5 t) drive in the car lanes and turns
+(`TravelMode.Car`) as a class of their own, `VehicleClasses.Lorry`. The class
+comes from the vehicle's profile: `AgentProfile.Class` names it (the rigid
+`AgentProfile.Truck` and the articulated `TrafficFreightCarrier.Articulated`
+are lorries, the delivery `Van` a car); a profile without one is a lorry when
+it is at least 7.5 m long (`AgentProfile.HeavyFromLength`), as before.
+`AgentProfile.ClassFor` gives it to everything that asks:
+
+- **Routes and lanes.** The pathfinder takes the class on every search, first
+  or rerouted. It never leads a lorry through a turn closed to it (turn bans
+  for lorries, issue #161) nor onto a lane closed to it (`Lane.ClosedTo`), by a
+  turn or a lane change; `TrafficNetwork.Allows(Lane, TravelMode,
+  VehicleClasses)` is the lane check, `MayChange` and `ChangeToward` take the
+  class too, so a lorry on the road never changes into a closed lane to
+  overtake or to let others in. A lorry that starts on a closed lane may drive
+  off it.
+- **Which lanes.** The road class can keep lorries out of the overtaking lane:
+  with `lorry_offside_ban_from` driving lanes or more one way (Portugal's and
+  France's motorways: 3), the lane on the drivers' offside (the leftmost where
+  traffic keeps right, mirrored where it keeps left) loses `VehicleMask.Lorry`
+  in the lane graph (`Core/Traffic/LorryRules.cs`, `LaneNetworkBuilder`), and
+  the traffic adapter closes its traffic lane to lorries.
+- **Driving.** Their own size, acceleration and headway from the profile; the
+  road class's `heavy_speed_limit` (`Lane.HeavySpeedLimit`); heavy for road
+  wear (#154), air pollution and noise (#110) through `AgentProfile.IsHeavy`.
+- **Saved.** The class is saved with each profile (`traffic.agents` version 9);
+  older saves tell lorries by length.
+
+**Open:** lorry bans on a road or area (heavy-traffic policies, M7), weight
+limits on bridges and hauliers as agents (#301). Kerbside loading (#182): a
+van or lorry unloading at the kerb with no loading bay stands in its lane
+(`TrafficAgent.StandingUntil`, asked of `TrafficSim.StandAtEnd` when it
+reaches its destination), and lorries keep to districts' delivery windows;
+see docs/TRANSIT.md, "Freight".
 
 ### Cyclists (28 November 2026)
 
@@ -640,9 +678,11 @@ colouring whole road segments instead of lanes when zoomed out.
 - **`Freight`** (`IFreightCarrier`): a road shipment becomes a truck
   (10 m, 80 km/h) from the driving lane nearest the seller to the one
   nearest the buyer, and is delivered when the truck arrives, or is taken
-  off in a gridlock (goods never vanish). Without a network or a route, and
-  for rail, sea, air and pipelines until they exist, a shipment arrives after
-  1.3 times the straight line at a typical speed per mode. Times are on the
+  off in a gridlock (goods never vanish). A rail shipment goes by freight
+  train when its railway has a freight service (#207, docs/TRANSIT.md,
+  "Freight trains"). Without a network or a route, and for sea, air and
+  pipelines until they exist, a shipment arrives after 1.3 times the
+  straight line at a typical speed per mode. Times are on the
   movement clock, like the trucks.
 - **`TravelTimes`** (`ITravelTimes`): the better of driving (walk to the
   nearest driving lane, the quickest drive at the congestion commuters
@@ -707,9 +747,11 @@ tested in `RailLinksTests`):
   double-track main line: 60 000 t a day). A link that carries no freight
   has a capacity below 0 (`ExternalLinkView.CapacityKgPerDay`; 0 still means
   no limit), so the economy passes it over for trade. Rail freight costs
-  less a tonne-km than road freight (`EconomyWorld.FreightPerUnit`) and
-  reaches its buyer after the rail estimate (`TrafficFreightCarrier`), not as
-  vehicles on the track yet.
+  less a tonne-km than road freight (`EconomyWorld.FreightPerUnit`) and goes
+  by freight train on the track between the railway end and a yard in town,
+  and by lorry between the yard and the firm (issue #207, docs/TRANSIT.md,
+  "Freight trains"); a railway with no freight service delivers after the
+  rail estimate (`TrafficFreightCarrier`).
 - **In-commuters** each weekday morning (6 to 10): the places of the trains
   of the passenger lines that leave the map by it (docs/TRANSIT.md, "Lines
   beyond the map"), from their timetables; none without such a line.
@@ -771,6 +813,13 @@ in `OutsideFlowsTests`), `Simulation/Traffic/TrafficSim.Outside.cs` and
   (`OutsideFlows.SetNeighbourBackground`), set again each game month. With no
   neighbours there is no background. `OutsideFlows.FlowIn(territory)` gives
   a model of a neighbour the vehicles an hour on its lanes.
+- **Governed neighbours (issue #305).** A neighbour a player or AI mayor
+  comes to govern (`NeighbourSet.Govern`) counts as the governed
+  municipality: `TrafficSystem` hands the traffic its lanes as governed
+  (territory 1) and puts no background on them, so vehicles there are agents;
+  it does so again whenever `NeighbourSet.GovernanceRevision` moves, and back
+  the other way when the neighbour is summed again. Vehicles already handed
+  over on its lanes come back at their next governed lane as usual.
 - **Route costs and the map.** At each congestion measure every outside lane
   with a flow counts as one measure at its share of free speed, so routes go
   round busy outside roads. The Traffic map mode colours outside lanes by the
@@ -788,8 +837,8 @@ battery use) sees only the part after the boundary; the traffic map legend
 counts each summed lane as one vehicle; the neighbours' background is a flat
 rate, not their commuters to and from the city; trips that start and end
 outside without crossing in (through traffic) are only background, not trips;
-and a neighbour that becomes governed should turn its summed flows back into
-agents (with multiplayer, M8).
+and a governed neighbour's lanes become agents at once but its summed flows
+there are not turned into trips of its own.
 
 ## Parking (21 November 2026)
 

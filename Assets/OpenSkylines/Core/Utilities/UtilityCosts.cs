@@ -18,6 +18,9 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>What it cost to build when that is not its type's cost (a drawn solar plant's panels, issue #42), cents; 0 for the type's.</summary>
         public long BuiltCents;
+
+        /// <summary>The most it could have given at the last solve (after sun, river flow and power): what it could still sell to a neighbour is this less <see cref="Output"/> (issue #245).</summary>
+        public long Available;
     }
 
     /// <summary>A month of the utilities the municipality pays for, in euro cents.</summary>
@@ -65,8 +68,11 @@ namespace OpenSkylines.Core.Utilities
     /// building cost (1 %, as for mains under roads); facilities a share by role (<see cref="UpkeepBp"/>).</item>
     /// <item>Staff: people on the works (<see cref="Staff"/>) at <see cref="StaffCentsPerYear"/> each.</item>
     /// <item>Energy: what pumps, treatment and desalination draw, at <see cref="ElectricityCentsPerKwh"/>.</item>
-    /// <item>Fuel: heat from gas boilers and biomass plants, through their efficiency. A waste-to-energy
-    /// plant burns the city's waste, which costs it nothing more.</item>
+    /// <item>Fuel: heat from biomass plants, through their efficiency; a gas boiler plant's CO2 allowances (its gas
+    /// comes through the city gate, issue #251); a dispatched power
+    /// plant's coal, uranium or chips and its CO2 allowances (<see cref="PowerPlants.MonthFuelCents"/>). A waste-to-energy
+    /// plant burns the city's waste, which costs it nothing more, and a waste heat exchanger
+    /// (<see cref="WasteHeat"/>) passes on heat that would be thrown away, for nothing.</item>
     /// <item>Bulk supply: what came in through the connections at the last solve, a kWh of electricity, a m³
     /// of water and a kWh of gas, at the ruleset's <c>road_costs.bulk_supply</c> prices.</item>
     /// </list>
@@ -82,7 +88,7 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Electricity bought by the utilities, a kWh.</summary>
         public const long ElectricityCentsPerKwh = 15;
 
-        /// <summary>Natural gas for heating plants, a kWh of fuel.</summary>
+        /// <summary>Natural gas for heating plants, a kWh of fuel: their place in the merit order (the gas itself is bought at the city gate, issue #251).</summary>
         public const long GasCentsPerKwh = 6;
 
         /// <summary>Wood chips for biomass plants, a kWh of fuel.</summary>
@@ -113,12 +119,20 @@ namespace OpenSkylines.Core.Utilities
             "power.waste_to_energy" => 25,
             "power.solar" or SolarFarm.FacilityTypeId => 1,
             "power.small_hydro" => 2,
+            "power.gas_ccgt" => 25,                    // dispatched plants (issue #247)
+            "power.gas_peaker" => 3,
+            "power.coal" => 60,
+            "power.nuclear" => 90,
+            "power.biomass" => 20,
+            "power.large_hydro" => 6,
+            PowerStorage.BatteryTypeId => 0.5,         // storage (issue #248): a battery is run remotely and visited
+            PowerStorage.PumpedTypeId => 6,
             "power.wind_turbine" => 0.05,              // a visiting technician's share (issue #43)
             "power.wind_turbine_offshore" => 0.15,     // by boat, more often
             "power.wind_substation" or "power.wind_substation_mv" => 1,
             "water.river_works" => 8,
             "water.treatment_works" => 7,
-            "water.river_intake" or "water.lake_intake" => 0.5,
+            "water.river_intake" or "water.lake_intake" or "water.reservoir_intake" => 0.5,
             "water.desalination" => 10,
             "water.well" => 0.2,
             "water.wellfield" => 0.5,
@@ -126,6 +140,7 @@ namespace OpenSkylines.Core.Utilities
             "sewage.treatment_large" => 15,
             "heat.boiler_plant" => 6,
             "heat.biomass_plant" => 5,
+            WasteHeat.ExchangerTypeId => 0.5,       // visited, like a pumping station (issue #250)
             "fibre.exchange" or "copper.exchange" => 2,
             "gas.city_gate" => 1,
             _ => f.Role switch
@@ -233,8 +248,12 @@ namespace OpenSkylines.Core.Utilities
             double kwh(long watts) => Math.Max(0, watts) / 1000.0 * HoursPerMonth;
             double fuel = f.Id switch
             {
-                "heat.boiler_plant" => kwh(run.Output) / GasBoilerEfficiency * GasCentsPerKwh,
+                // A boiler plant's gas comes through the city gate like a gas plant's (issue #251): only its allowances here.
+                _ when DistrictHeating.BurnsNetworkGas(f) => PowerPlants.MonthFuelCents(f, run.Output, HoursPerMonth),
                 "heat.biomass_plant" => kwh(run.Output) / BiomassEfficiency * BiomassCentsPerKwh,
+                // Dispatched power plants (issue #247): coal, uranium and chips bought in, and the allowances for their CO2;
+                // a gas plant's gas comes through the city gate and is bought there with the town's.
+                _ when PowerPlants.IsDispatched(f) => PowerPlants.MonthFuelCents(f, run.Output, HoursPerMonth),
                 _ => 0,
             };
 

@@ -233,6 +233,14 @@ namespace OpenSkylines.Simulation.Air
             {
                 UtilityFacility f = EntityManager.GetComponentData<UtilityFacility>(e);
                 float grams = AirPollution.FacilityGrams(f.Type.ToString(), temperature, out AirSourceKind kind);
+                // A dispatched power plant (issue #247) burns as hard as it runs: by its output at the last solve.
+                FacilityType type = UtilityCatalog.Facility(f.Type.ToString());
+                if (grams > 0f && PowerPlants.IsDispatched(type))
+                {
+                    long output = EntityManager.HasComponent<OpenSkylines.Simulation.Utilities.PowerPlantState>(e) ? EntityManager.GetComponentData<OpenSkylines.Simulation.Utilities.PowerPlantState>(e).OutputW : 0;
+                    grams = PowerPlants.AirGrams(type, grams, output);
+                }
+
                 if (grams > 0f)
                 {
                     burning.Add((PersistentIds.Of(EntityManager, e), f.Position.x, f.Position.z, grams, kind));

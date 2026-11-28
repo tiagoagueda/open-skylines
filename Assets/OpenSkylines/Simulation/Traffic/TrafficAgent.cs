@@ -47,11 +47,21 @@ namespace OpenSkylines.Simulation.Traffic
         public int EndCars = 2;
         public string MiddleAssetKey;
 
+        /// <summary>
+        /// The kind of road vehicle it is (issue #166): <see cref="VehicleClasses.Lorry"/> for a goods
+        /// vehicle over 3.5 t, <see cref="VehicleClasses.Car"/> for a car or van; none to tell by the
+        /// travel mode and, driving as a car, by length (<see cref="HeavyFromLength"/>). Lorries keep to
+        /// the lanes and turns open to lorries, the heavy-vehicle speed limits, and count as heavy for
+        /// road wear and noise. Saved with the profile (traffic.agents version 9).
+        /// </summary>
+        public VehicleClasses Class;
+
         /// <summary>A copy to change for one line's vehicles.</summary>
         public AgentProfile Clone() => (AgentProfile)MemberwiseClone();
 
         public static readonly AgentProfile Car = new() { Length = 4.5f, MaxSpeed = 16.7f, Accel = 1.5f, Decel = 2.5f, MinGap = 2f, Headway = 1.2f };
-        public static readonly AgentProfile Truck = new() { Length = 10f, MaxSpeed = 22.2f, Accel = 0.8f, Decel = 2f, MinGap = 2.5f, Headway = 1.6f };
+        /// <summary>An 18 t rigid lorry.</summary>
+        public static readonly AgentProfile Truck = new() { Length = 10f, MaxSpeed = 22.2f, Accel = 0.8f, Decel = 2f, MinGap = 2.5f, Headway = 1.6f, Class = VehicleClasses.Lorry };
         public static readonly AgentProfile Bus = new() { Length = 12f, MaxSpeed = 13.9f, Accel = 1f, Decel = 2f, MinGap = 2.5f, Headway = 1.5f };
         /// <summary>A 30 m low-floor tram.</summary>
         public static readonly AgentProfile Tram = new() { Length = 30f, MaxSpeed = 19.4f, Accel = 1.2f, Decel = 1.2f, MinGap = 3f, Headway = 2f, Role = "tram" };
@@ -79,17 +89,22 @@ namespace OpenSkylines.Simulation.Traffic
         public const float HeavyFromLength = 7.5f;
 
         /// <summary>
-        /// Whether it keeps to the road class's lower limit for heavy vehicles: buses,
-        /// trolleybuses and coaches, and lorries (by length, so saved profiles agree).
+        /// Whether it keeps to the road class's lower limit for heavy vehicles and counts as
+        /// heavy for road wear and noise: buses, trolleybuses and coaches, and lorries
+        /// (<see cref="ClassFor"/>).
         /// </summary>
-        public bool IsHeavy(TravelMode mode) => mode == TravelMode.Bus || (mode == TravelMode.Car && Length >= HeavyFromLength);
+        public bool IsHeavy(TravelMode mode) => mode == TravelMode.Bus || ClassFor(mode) == VehicleClasses.Lorry;
 
         /// <summary>
-        /// The kind of vehicle it is for turn bans (issue #161, <see cref="Turn.ClosedTo"/>):
-        /// a lorry when it drives as a car and is heavy, else the mode's usual class.
+        /// The kind of vehicle it is for turn bans and lanes closed to some (issues #161 and #166,
+        /// <see cref="Turn.ClosedTo"/>, <see cref="Lane.ClosedTo"/>): driving as a car, its
+        /// <see cref="Class"/> when set, else a lorry when it is at least <see cref="HeavyFromLength"/>
+        /// long; otherwise the mode's usual class.
         /// </summary>
         public VehicleClasses ClassFor(TravelMode mode) =>
-            mode == TravelMode.Car && Length >= HeavyFromLength ? VehicleClasses.Lorry : TrafficNetwork.ClassOf(mode);
+            mode != TravelMode.Car ? TrafficNetwork.ClassOf(mode)
+            : Class != VehicleClasses.None ? Class
+            : Length >= HeavyFromLength ? VehicleClasses.Lorry : VehicleClasses.Car;
     }
 
     /// <summary>Why an agent waiting at a junction has not been let through.</summary>
@@ -171,6 +186,17 @@ namespace OpenSkylines.Simulation.Traffic
         /// governed lane after the stretch, or arrives there if its trip ends outside.
         /// </summary>
         public bool Beyond { get; internal set; }
+
+        /// <summary>
+        /// A van or lorry loading at the kerb with no bay (issue #182): the tick until which it stands
+        /// in its lane at its destination, a standing obstacle the traffic behind queues at or changes
+        /// lanes round (<see cref="TrafficSim.StandAtEnd"/>); its trip ends then. 0 when it does not
+        /// stand. Saved (traffic.agents version 10).
+        /// </summary>
+        public ulong StandingUntil { get; internal set; }
+
+        /// <summary>Standing in its lane at its destination (<see cref="StandingUntil"/>).</summary>
+        public bool Standing => StandingUntil != 0 && !Finished;
 
         /// <summary>Times it was handed over to the summed flows beyond the municipality on this trip.</summary>
         public int HandOvers { get; internal set; }

@@ -22,6 +22,29 @@ namespace OpenSkylines.Core.Utilities
         }
     }
 
+    /// <summary>One turbine's wind this hour, for the wind farm panel (issue #246): the free wind at its hub, what the wakes upwind leave of it, and its output.</summary>
+    public readonly struct WindTurbineReading
+    {
+        /// <summary>The free wind at the hub before any wake, m/s (<see cref="WindFarms.HubSpeed"/>).</summary>
+        public readonly float FreeSpeed;
+
+        /// <summary>The share of the free wind left by the wakes of the turbines upwind, thousandths (1000: none).</summary>
+        public readonly int WakePermille;
+
+        /// <summary>Output, thousandths of its rating (<see cref="WindFarms.OutputPermille"/>).</summary>
+        public readonly int OutputPermille;
+
+        public WindTurbineReading(float freeSpeed, int wakePermille, int outputPermille)
+        {
+            FreeSpeed = freeSpeed;
+            WakePermille = wakePermille;
+            OutputPermille = outputPermille;
+        }
+
+        /// <summary>The wind the rotor meets, wakes and all, m/s.</summary>
+        public float Speed => WakePermille < 1000 ? FreeSpeed * Math.Max(0, WakePermille) / 1000f : FreeSpeed;
+    }
+
     /// <summary>A wind farm at the last solve: what its substation has behind it on the array cables.</summary>
     public struct WindFarmSummary
     {
@@ -306,14 +329,28 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Every turbine's output this hour, thousandths of its rating, wakes and all; the lists run in parallel.</summary>
         public static int[] OutputsPermille(in WeatherState w, IReadOnlyList<FacilityType> types, IReadOnlyList<WindTurbineSite> sites, IReadOnlyList<float> reliefs)
         {
-            var permille = new int[sites.Count];
-            for (int i = 0; i < sites.Count; i++)
+            WindTurbineReading[] readings = Readings(w, types, sites, reliefs);
+            var permille = new int[readings.Length];
+            for (int i = 0; i < readings.Length; i++)
             {
-                int wake = WakePermille(sites, i, w.WindFrom);
-                permille[i] = OutputPermille(w, types[i], reliefs != null && i < reliefs.Count ? reliefs[i] : 0f, wake);
+                permille[i] = readings[i].OutputPermille;
             }
 
             return permille;
+        }
+
+        /// <summary>Every turbine's free hub wind, wake share and output this hour (issue #246); the lists run in parallel, as for <see cref="OutputsPermille"/>.</summary>
+        public static WindTurbineReading[] Readings(in WeatherState w, IReadOnlyList<FacilityType> types, IReadOnlyList<WindTurbineSite> sites, IReadOnlyList<float> reliefs)
+        {
+            var readings = new WindTurbineReading[sites.Count];
+            for (int i = 0; i < sites.Count; i++)
+            {
+                float relief = reliefs != null && i < reliefs.Count ? reliefs[i] : 0f;
+                int wake = WakePermille(sites, i, w.WindFrom);
+                readings[i] = new WindTurbineReading(HubSpeed(w, types[i], relief), wake, OutputPermille(w, types[i], relief, wake));
+            }
+
+            return readings;
         }
 
         // ---------------------------------------------------------------- farms

@@ -303,7 +303,12 @@ namespace OpenSkylines.UI
             CameraCommands.Register();
             CinematicCommands.Register();
             UtilityConsole.Register();
+            UtilityTradeConsole.Register();
             GeologyConsole.Register();
+            DamConsole.Register();
+            DamSafetyConsole.Register();
+            IrrigationConsole.Register();
+            ReservoirWaterConsole.Register();
             TerritoryConsole.Register();
             ProtectedAreaConsole.Register();
             GovernanceConsole.Register();

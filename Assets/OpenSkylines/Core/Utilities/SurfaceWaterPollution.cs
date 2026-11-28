@@ -13,11 +13,15 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Millilitres per second, as raw sewage (treated effluent and storm water count as a small share of their flow).</summary>
         public readonly long MlPerS;
 
-        public WaterSpill(float x, float z, long mlPerS)
+        /// <summary>The flow of the river it goes into, m³/s (issue #393); 0 where not known: the model's <see cref="SurfaceWaterPollution.ReferenceFlowM3PerS"/>.</summary>
+        public readonly float RiverM3PerS;
+
+        public WaterSpill(float x, float z, long mlPerS, float riverM3PerS = 0f)
         {
             X = x;
             Z = z;
             MlPerS = mlPerS;
+            RiverM3PerS = riverM3PerS;
         }
     }
 
@@ -57,8 +61,15 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>Most iterations in one step (a long pause between solves).</summary>
         public const int MaxIterations = 24;
 
-        /// <summary>A river's flow that dilutes a spill at the outfall, m³/s.</summary>
+        /// <summary>A river's flow that dilutes a spill at the outfall where the river's own flow is not known, m³/s.</summary>
         public const float ReferenceFlowM3PerS = 5f;
+
+        /// <summary>Least flow a spill is diluted by, m³/s: a dry stream bed still has some water to mix into.</summary>
+        public const float MinDilutionM3PerS = 0.05f;
+
+        /// <summary>The flow that dilutes a spill: its river's (issue #393) when known, else the reference flow.</summary>
+        public static float DilutionFlow(in WaterSpill s) =>
+            s.RiverM3PerS > 0f ? Math.Max(MinDilutionM3PerS, s.RiverM3PerS) : ReferenceFlowM3PerS;
 
         /// <summary>Share of a flowing cell's load carried one cell downstream per iteration.</summary>
         public const float MoveShare = 0.5f;
@@ -256,14 +267,14 @@ namespace OpenSkylines.Core.Utilities
             if (seconds <= 0) return;
             int iterations = (int)Math.Min(MaxIterations, Math.Max(1, (seconds + IterationSeconds / 2) / IterationSeconds));
 
-            // Each spill goes into its water cell, scaled so a river's outfall cell settles at the spill over the reference flow.
+            // Each spill goes into its water cell, scaled so a river's outfall cell settles at the spill over the river's flow.
             var inject = new List<(int cell, float ppm)>();
             if (spills != null)
             {
                 foreach (WaterSpill s in spills)
                 {
                     if (s.MlPerS <= 0 || !TryWaterCell(s.X, s.Z, ReachM, out int i, out int j)) continue;
-                    inject.Add((Index(i, j), s.MlPerS / ReferenceFlowM3PerS * InjectScale));
+                    inject.Add((Index(i, j), s.MlPerS / DilutionFlow(s) * InjectScale));
                 }
             }
 

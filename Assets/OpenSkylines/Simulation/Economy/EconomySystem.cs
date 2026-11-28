@@ -101,6 +101,9 @@ namespace OpenSkylines.Simulation.Economy
                 }
             }
 
+            // The neighbouring municipalities trade as regions, scaled by their figures (issue #304).
+            SyncNeighbours(world);
+
             world.Step(clock.CalendarMs);
 
             if (world.PendingEvents.Count > 0)

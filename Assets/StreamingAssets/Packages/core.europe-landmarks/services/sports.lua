@@ -68,6 +68,9 @@ return {
       demand = "residents", capacity = 0, staff = 150,
       upkeep = 120000, build_cost = 90000000,
       range = 5000,
+      -- Stadium tours for hotel guests between matches (issue #308).
+      attraction = { kind = "venue", points = 40, capacity = 1500, ticket = 15, stay = 75,
+                     hours = { open = 10, close = 18, days = "daily" } },
       events = {
         { kind = "match", name = "Home match", days = { "sun" }, every = 2, start = "17:00", duration = 115,
           seats = 30000, draw = 40, visitors = 40, ticket = 20, cost = 60000,

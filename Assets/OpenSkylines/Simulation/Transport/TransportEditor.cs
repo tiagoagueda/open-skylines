@@ -523,6 +523,16 @@ namespace OpenSkylines.Simulation.Transport
                     return Translations.Mark("A tram depot's gate must face a street with tram track.");
                 }
 
+                if (type.IsFreightYard)
+                {
+                    // Its lorry gates are on the back, the side away from the railway (#208).
+                    float2 back = facility.LorryGate(type);
+                    if (RoadNetworkEditor.FindSegment(em, new float3(back.x, position.y, back.y), EntranceReach, out _, TrackNetwork.Road) == Entity.Null)
+                    {
+                        return Translations.Mark("Its lorry gates, on the side away from the railway, must face a road.");
+                    }
+                }
+
                 if (type.IsUnderground)
                 {
                     return UndergroundClash(em, type, position, yaw, levels, out _);

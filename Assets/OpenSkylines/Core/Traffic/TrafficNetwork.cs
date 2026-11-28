@@ -42,9 +42,12 @@ namespace OpenSkylines.Core.Traffic
     }
 
     /// <summary>
-    /// Kinds of road vehicle a turn can be closed to (a turn ban for some vehicles,
-    /// issue #161). Lorries and vans over 3.5 t drive as <see cref="TravelMode.Car"/>,
-    /// told apart by length; taxis route as cars.
+    /// Kinds of road vehicle a turn or a lane can be closed to (a turn ban for some
+    /// vehicles, issue #161; lanes lorries keep out of, issue #166). Lorries (goods
+    /// vehicles over 3.5 t) drive in <see cref="TravelMode.Car"/>'s lanes and turns
+    /// with the class <see cref="Lorry"/>, which routing, lane changes and lane and
+    /// turn permissions follow (their profile names it, or their length tells);
+    /// taxis route as cars.
     /// </summary>
     [Flags]
     public enum VehicleClasses : byte
@@ -187,6 +190,15 @@ namespace OpenSkylines.Core.Traffic
         /// carriageway, <see cref="BikeRules.BikesBarred"/>). Set by the road code.
         /// </summary>
         public bool NoBikes { get; internal set; }
+
+        /// <summary>
+        /// Road vehicles kept off this lane although its kind lets their mode on (issue #166):
+        /// lorries out of a motorway's overtaking lane (<see cref="LorryRules"/>). Bicycles
+        /// keep to <see cref="NoBikes"/>. Routes never lead a vehicle of these classes onto
+        /// the lane, by a turn or a lane change, and it does not change into it; one that
+        /// starts on it may drive off it. Set by the road code.
+        /// </summary>
+        public VehicleClasses ClosedTo { get; internal set; }
 
         /// <summary>
         /// Time gap road vehicles keep on this lane against the open road (1; longer in
@@ -815,6 +827,14 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>Whether <paramref name="mode"/> may travel along this very lane: its kind allows it and no rule of the road keeps the mode off (<see cref="Lane.NoBikes"/>).</summary>
         public static bool Allows(Lane lane, TravelMode mode) => Allows(lane.Kind, mode) && !(mode == TravelMode.Bike && lane.NoBikes);
 
+        /// <summary>
+        /// Whether a vehicle of <paramref name="mode"/> and <paramref name="vehicle"/> class may
+        /// travel along this lane: <see cref="Allows(Lane, TravelMode)"/>, and the lane is not
+        /// closed to the class (<see cref="Lane.ClosedTo"/>; none: the mode's usual class).
+        /// </summary>
+        public static bool Allows(Lane lane, TravelMode mode, VehicleClasses vehicle) =>
+            Allows(lane, mode) && (lane.ClosedTo & ClassOf(mode, vehicle)) == 0;
+
         /// <summary>Whether any lane has a neighbour to change into (else traffic skips lane changing).</summary>
         public bool HasLaneChanges { get; internal set; }
 
@@ -824,9 +844,10 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>
         /// Whether a vehicle of <paramref name="mode"/> may change from lane <paramref name="from"/>
         /// straight into <paramref name="to"/>: they are neighbours, neither forbids changing,
-        /// and the mode may use the lane it goes to.
+        /// and the mode may use the lane it goes to (and the <paramref name="vehicle"/> class,
+        /// <see cref="Lane.ClosedTo"/>; none: the mode's usual class).
         /// </summary>
-        public bool MayChange(int from, int to, TravelMode mode)
+        public bool MayChange(int from, int to, TravelMode mode, VehicleClasses vehicle = VehicleClasses.None)
         {
             if (from < 0 || to < 0 || !ChangesLanes(mode))
             {
@@ -835,15 +856,16 @@ namespace OpenSkylines.Core.Traffic
 
             Lane a = LaneList[from];
             Lane b = LaneList[to];
-            return (a.LeftLane == to || a.RightLane == to) && !a.NoLaneChange && !b.NoLaneChange && Allows(b, mode);
+            return (a.LeftLane == to || a.RightLane == to) && !a.NoLaneChange && !b.NoLaneChange && Allows(b, mode, vehicle);
         }
 
         /// <summary>
         /// The neighbour of <paramref name="from"/> to change into on the way to <paramref name="to"/>,
         /// a lane of the same carriageway, or -1 when <paramref name="to"/> cannot be reached by
-        /// changing lanes (another carriageway, a lane in between the mode may not use, a solid line).
+        /// changing lanes (another carriageway, a lane in between the mode, or the
+        /// <paramref name="vehicle"/> class, may not use, a solid line).
         /// </summary>
-        public int ChangeToward(int from, int to, TravelMode mode)
+        public int ChangeToward(int from, int to, TravelMode mode, VehicleClasses vehicle = VehicleClasses.None)
         {
             if (from == to)
             {
@@ -857,7 +879,7 @@ namespace OpenSkylines.Core.Traffic
                 for (int hops = 0; hops < 16; hops++)
                 {
                     int next = side == 0 ? LaneList[at].LeftLane : LaneList[at].RightLane;
-                    if (!MayChange(at, next, mode))
+                    if (!MayChange(at, next, mode, vehicle))
                     {
                         break;
                     }
@@ -893,10 +915,14 @@ namespace OpenSkylines.Core.Traffic
         /// <summary>
         /// Whether a vehicle of <paramref name="mode"/> and <paramref name="vehicle"/> class may
         /// use <paramref name="turn"/>: <see cref="Allows(Turn, TravelMode)"/>, and the turn is not
-        /// closed to the class (<see cref="Turn.ClosedTo"/>; none: the mode's usual class).
+        /// closed to the class (<see cref="Turn.ClosedTo"/>; none: the mode's usual class), nor is
+        /// the lane it leads onto (<see cref="Lane.ClosedTo"/>).
         /// </summary>
-        public bool Allows(Turn turn, TravelMode mode, VehicleClasses vehicle) =>
-            Allows(turn, mode) && (turn.ClosedTo & ClassOf(mode, vehicle)) == 0;
+        public bool Allows(Turn turn, TravelMode mode, VehicleClasses vehicle)
+        {
+            VehicleClasses c = ClassOf(mode, vehicle);
+            return Allows(turn, mode) && (turn.ClosedTo & c) == 0 && (LaneList[turn.ToLane].ClosedTo & c) == 0;
+        }
 
         /// <summary>The class a vehicle counts as: <paramref name="vehicle"/> when given, else the mode's usual one.</summary>
         public static VehicleClasses ClassOf(TravelMode mode, VehicleClasses vehicle = VehicleClasses.None) =>
@@ -908,7 +934,10 @@ namespace OpenSkylines.Core.Traffic
                 _ => VehicleClasses.None,
             };
 
-        /// <summary>Every class some turn is closed to (<see cref="Turn.ClosedTo"/>); none on most networks.</summary>
+        /// <summary>
+        /// Every class some turn or lane is closed to (<see cref="Turn.ClosedTo"/>, <see cref="Lane.ClosedTo"/>);
+        /// none on most networks. Routes for these classes skip the route hierarchy, which is built for everyone.
+        /// </summary>
         public VehicleClasses ClosedClasses { get; internal set; }
     }
 
@@ -1005,6 +1034,13 @@ namespace OpenSkylines.Core.Traffic
         public void SetTurnClosedTo(int turn, VehicleClasses closedTo)
         {
             m_Network.TurnList[turn].ClosedTo = closedTo;
+            m_Network.ClosedClasses |= closedTo;
+        }
+
+        /// <summary>Keeps some road vehicles off a lane (<see cref="Lane.ClosedTo"/>, issue #166).</summary>
+        public void SetLaneClosedTo(int lane, VehicleClasses closedTo)
+        {
+            m_Network.LaneList[lane].ClosedTo = closedTo;
             m_Network.ClosedClasses |= closedTo;
         }
 

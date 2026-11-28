@@ -414,7 +414,8 @@ namespace OpenSkylines.Simulation.Traffic
         /// The wind turbines (issue #43), as sources of their own: the whirr of
         /// the blades at the hub (<see cref="Core.Utilities.WindFarms.NoiseOf"/>),
         /// so homes near a wind farm hear it and lose land value like those by
-        /// a busy road. In a fixed order (by position), so a load builds the same layers.
+        /// a busy road; with them the dispatched power plants (issue #247,
+        /// <see cref="Core.Utilities.PowerPlants.NoiseOf"/>). In a fixed order (by position), so a load builds the same layers.
         /// </summary>
         void AddWindTurbines(List<NoiseLine> lines, TerrainMap map)
         {
@@ -424,7 +425,9 @@ namespace OpenSkylines.Simulation.Traffic
             {
                 // Offshore, the hub stands above the sea's surface, not the sea bed.
                 float baseY = map.IsWater(new float2(x, z)) ? math.max(y, map.WaterSurfaceAt(new float2(x, z))) : y;
-                lines.Add(Core.Utilities.WindFarms.NoiseOf(type, x, baseY, z));
+                // Dispatched power plants (issue #247) hum at their boiler house and fans; turbines whirr at the hub.
+                lines.Add(Core.Utilities.PowerPlants.IsDispatched(type) ? Core.Utilities.PowerPlants.NoiseOf(type, x, y, z)
+                    : Core.Utilities.WindFarms.NoiseOf(type, x, baseY, z));
             }
         }
 
@@ -453,7 +456,7 @@ namespace OpenSkylines.Simulation.Traffic
             foreach (Core.Utilities.UtilityFacility f in all)
             {
                 Core.Utilities.FacilityType type = Core.Utilities.UtilityCatalog.Facility(f.Type.ToString());
-                if (Core.Utilities.WindFarms.IsTurbine(type))
+                if (Core.Utilities.WindFarms.IsTurbine(type) || Core.Utilities.PowerPlants.IsDispatched(type))
                 {
                     turbines.Add((f.Position.x, f.Position.z, type, f.Position.y));
                 }

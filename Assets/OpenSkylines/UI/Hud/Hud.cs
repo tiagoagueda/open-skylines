@@ -591,6 +591,7 @@ namespace OpenSkylines.UI
 
             DistrictsHud.Register(FindAnyObjectByType<DistrictTool>());
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
+            DamHud.Register(FindAnyObjectByType<Presentation.Utilities.DamTool>()); // dams (#394)
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
             RopewayHud.Register(FindAnyObjectByType<Presentation.Transport.RopewayTool>()); // cable cars (#196)
             UndergroundHud.Register();
@@ -607,6 +608,8 @@ namespace OpenSkylines.UI
             OpinionOverlay.Register();
             AccessibilityOverlay.Register(); // jobs within 30 minutes by mode, and walkability (#117)
             ContaminationOverlay.Register();
+            SoilFertilityOverlay.Register(); // how well the ground grows crops, worn by farming (#120)
+            ResourceAmountsOverlay.Register(); // what is left of each natural resource (#121)
             WaterPollutionOverlay.Register();
             GreenCoverOverlay.Register();
             HeatIslandOverlay.Register(); // degrees warmer than the country (#116)

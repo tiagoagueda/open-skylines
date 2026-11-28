@@ -43,9 +43,13 @@ namespace OpenSkylines.Simulation.People
         /// household's months homeless and whether it is sheltered, one byte
         /// each after the notice. 7: each person's months at school in the
         /// current level and the mean quality of their school places (issue
-        /// #292), a byte and a ushort after the months seeking work.
+        /// #292), a byte and a ushort after the months seeking work. 8: whether
+        /// the household owns or rents its home, what it paid and its mortgage
+        /// (issue #275: <see cref="Household.Tenure"/>, a byte, then the price
+        /// and the mortgage owed, longs, and the instalment, an int), after
+        /// whether it is sheltered; older saves read <see cref="Core.Zoning.HomeTenure.Unknown"/>.
         /// </summary>
-        public override int Version => 7;
+        public override int Version => 8;
 
         /// <summary>After the buildings (400 to 449) that homes will be.</summary>
         public override int Order => 450;
@@ -100,6 +104,10 @@ namespace OpenSkylines.Simulation.People
                 o.Write(household.NoticeMonths);
                 o.Write(household.HomelessMonths);
                 o.Write(household.Sheltered);
+                o.Write((byte)household.Tenure);
+                o.Write(household.HomePriceCents);
+                o.Write(household.MortgageCents);
+                o.Write(household.MortgagePaymentCents);
                 DynamicBuffer<Person> members = em.GetBuffer<Person>(e, true);
                 o.Write(members.Length);
                 for (int i = 0; i < members.Length; i++) WritePerson(o, members[i]);
@@ -179,6 +187,14 @@ namespace OpenSkylines.Simulation.People
                 // Before version 6 nobody counted months homeless or had a shelter bed (issue #268).
                 h.HomelessMonths = r.Version >= 6 ? i.ReadByte() : (byte)0;
                 h.Sheltered = r.Version >= 6 && i.ReadBoolean();
+                // Before version 8 no household had a deed (issue #275): Unknown, it owns when its building is owner-occupied.
+                if (r.Version >= 8)
+                {
+                    h.Tenure = (Core.Zoning.HomeTenure)i.ReadByte();
+                    h.HomePriceCents = i.ReadInt64();
+                    h.MortgageCents = i.ReadInt64();
+                    h.MortgagePaymentCents = i.ReadInt32();
+                }
                 int people = i.ReadInt32();
                 var members = new Person[people];
                 for (int p = 0; p < people; p++) members[p] = ReadPerson(i, r.Version);

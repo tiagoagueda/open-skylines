@@ -89,6 +89,30 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ReadingsShowTheHubWindTheWakeAndTheSameOutput()
+        {
+            // Issue #246: the wind farm panel reads what the solver used, so the readings agree with the outputs.
+            WeatherState w = Wind(7f, 270f);
+            var row = new List<WindTurbineSite> { new WindTurbineSite(0f, 0f, 100f, false), new WindTurbineSite(500f, 0f, 100f, false) };
+            var types = new List<FacilityType> { Onshore, Onshore };
+            var reliefs = new List<float> { 0f, 50f };
+            WindTurbineReading[] readings = WindFarms.Readings(w, types, row, reliefs);
+            int[] outputs = WindFarms.OutputsPermille(w, types, row, reliefs);
+            for (int i = 0; i < row.Count; i++)
+            {
+                Assert.That(readings[i].OutputPermille, Is.EqualTo(outputs[i]));
+                Assert.That(readings[i].FreeSpeed, Is.EqualTo(WindFarms.HubSpeed(w, Onshore, reliefs[i])).Within(1e-5f));
+                Assert.That(readings[i].WakePermille, Is.EqualTo(WindFarms.WakePermille(row, i, 270f)));
+            }
+
+            Assert.That(readings[0].WakePermille, Is.EqualTo(1000));
+            Assert.That(readings[0].Speed, Is.EqualTo(readings[0].FreeSpeed), "no wake, the free wind");
+            Assert.That(readings[1].WakePermille, Is.LessThan(1000));
+            Assert.That(readings[1].Speed, Is.EqualTo(readings[1].FreeSpeed * readings[1].WakePermille / 1000f).Within(1e-4f));
+            Assert.That(readings[1].FreeSpeed, Is.GreaterThan(readings[0].FreeSpeed), "the second stands on a rise");
+        }
+
+        [Test]
         public void ATurbineDownwindOfAnotherCatchesLessWind()
         {
             // The wind from the west (270°): the turbine at x = 0 is upwind of the one 500 m east of it.

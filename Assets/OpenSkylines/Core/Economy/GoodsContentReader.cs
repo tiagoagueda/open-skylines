@@ -27,6 +27,10 @@ namespace OpenSkylines.Core.Economy
     ///     { id = "supermarket", kind = "retail", land_use = "commercial", sells = { "food", "beverages" },
     ///       sales_per_worker_day = 600, markup = 0.25, ...,
     ///       hours = { open = 8, close = 21, days = "daily" } },        -- optional; close at or before open: after midnight
+    ///     { id = "builder", kind = "office", outputs = { construction = 8 }, inputs = { building_materials = 1 },
+    ///       inputs_on_sale = true },                                -- inputs used as the work is sold (issue #276)
+    ///     { id = "haulier", kind = "office", outputs = { haulage = 2 },  -- thousand tonne-km a worker sells a day
+    ///       fleet = { van = 0.25, rigid_lorry = 0.3, articulated_lorry = 0.25 } }, -- vehicles per worker (issue #301)
     ///   },
     /// }
     /// </code>
@@ -158,6 +162,29 @@ namespace OpenSkylines.Core.Economy
             g.Name = t.String("name", g.Id);
             if (g.Sector == GoodSector.Service) g.Cargo = CargoClass.None;
             else if (g.Cargo == CargoClass.None) throw new ContentException($"{t.Where}: only services have cargo 'none'");
+
+            // A private alternative to a public service (issue #298): households subscribe by income.
+            Table p = t.Child("private");
+            if (p != null)
+            {
+                if (g.Sector != GoodSector.Service) throw new ContentException($"{p.Where}: only services can be private alternatives");
+                string effect = p.String("effect");
+                if (Array.IndexOf(PrivateServices.Effects, effect) < 0)
+                    throw new ContentException($"{p.Where}: 'effect' must be one of {string.Join(", ", PrivateServices.Effects)}");
+                g.Private = new PrivateServiceDef
+                {
+                    Effect = effect,
+                    Points = (int)p.Fixed("points", 1, 70, 0, 100),
+                    Clients = p.Enum("clients", PrivateClients.Persons),
+                    MuPerClientDay = p.Fixed("use", 1000, 1000, 1, 1_000_000_000L),
+                    FromIncomeMilli = (int)p.Fixed("income", 1000, 1500, 0, 4000),
+                    FullIncomeMilli = (int)p.Fixed("full_income", 1000, 3000, 0, 4000),
+                    MaxSharePermille = (int)p.Fixed("share", 1000, 1000, 0, 1000),
+                };
+                if (g.Private.FullIncomeMilli <= g.Private.FromIncomeMilli)
+                    throw new ContentException($"{p.Where}: 'full_income' must be above 'income'");
+            }
+
             catalog.Add(g);
         }
 
@@ -190,9 +217,32 @@ namespace OpenSkylines.Core.Economy
             }
 
             i.SkillMixMilli = mix;
+            i.InputsOnSale = t.Bool("inputs_on_sale", false);
             AddRates(catalog, t.Child("inputs"), i.Inputs);
             AddRates(catalog, t.Child("outputs"), i.Outputs);
             foreach (object o in t.Strings("sells")) i.Sells.Add(catalog.GoodIndex((string)o, t.Where));
+
+            // Hauliers (issue #301): vehicles per worker by kind.
+            Table fleet = t.Child("fleet");
+            if (fleet != null)
+            {
+                var perWorker = new int[3];
+                foreach (string key in fleet.Keys)
+                {
+                    int kind = key switch
+                    {
+                        "van" => (int)Transport.DeliveryVehicle.Van,
+                        "rigid_lorry" => (int)Transport.DeliveryVehicle.RigidLorry,
+                        "articulated_lorry" => (int)Transport.DeliveryVehicle.ArticulatedLorry,
+                        _ => throw new ContentException($"{fleet.Where}: '{key}' is not a vehicle (van, rigid_lorry, articulated_lorry)"),
+                    };
+                    perWorker[kind] = (int)fleet.Fixed(key, 1000, 0, 0, 10_000);
+                }
+
+                if (perWorker[0] + perWorker[1] + perWorker[2] == 0)
+                    throw new ContentException($"{fleet.Where}: a haulier needs some vehicles");
+                i.FleetPerWorkerMilli = perWorker;
+            }
 
             Table workers = t.Child("workers");
             if (workers != null)
@@ -264,6 +314,12 @@ namespace OpenSkylines.Core.Economy
             }
 
             public string String(string key, string fallback) => m_Data.TryGetValue(key, out object v) && v != null ? String(key) : fallback;
+
+            public bool Bool(string key, bool fallback)
+            {
+                if (!m_Data.TryGetValue(key, out object v) || v == null) return fallback;
+                return v is bool b ? b : throw new ContentException($"{Where}: '{key}' must be true or false");
+            }
 
             public long Fixed(string key, long scale, long fallback, long min, long max)
             {

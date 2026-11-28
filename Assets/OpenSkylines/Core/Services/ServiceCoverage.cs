@@ -460,24 +460,39 @@ namespace OpenSkylines.Core.Services
         /// With <paramref name="cityShareOnly"/>, only what the city pays
         /// (<see cref="ServiceOwnership.CityCost"/>): nothing for a state-run
         /// or private service, the municipal share of a shared one.
+        /// With <paramref name="staffWages"/> (issue #299: staff hired from the
+        /// labour market), a building costs its running costs apart from wages
+        /// (<see cref="ServiceStaffing.RunningCostCents"/>, at the service level)
+        /// plus the wages of the people it employs, a month, by building id.
         /// </summary>
-        public static List<(ServiceCategory category, long cents)> MonthlyByCategory(ServiceRegistry registry, IEnumerable<ServicePoint> points, ServiceLevels levels = null, bool cityShareOnly = false)
+        public static List<(ServiceCategory category, long cents)> MonthlyByCategory(ServiceRegistry registry, IEnumerable<ServicePoint> points, ServiceLevels levels = null, bool cityShareOnly = false,
+            Func<int, long> staffWages = null)
         {
             registry ??= ServiceRegistry.Current;
             var sums = new long[registry.Categories.Count];
+            var wages = new long[registry.Categories.Count];
             foreach (ServicePoint p in points)
             {
                 ServiceType t = registry.Find(p.TypeKey);
                 if (t == null || !p.Open) continue;
                 int c = registry.CategoryIndex(t.CategoryId);
-                if (c >= 0) sums[c] += t.UpkeepCentsPerMonth;
+                if (c < 0) continue;
+                if (staffWages == null)
+                {
+                    sums[c] += t.UpkeepCentsPerMonth;
+                }
+                else
+                {
+                    sums[c] += ServiceStaffing.RunningCostCents(t);
+                    wages[c] += Math.Max(0, staffWages(p.Id));
+                }
             }
 
             var list = new List<(ServiceCategory, long)>(sums.Length);
             for (int c = 0; c < sums.Length; c++)
             {
                 ServiceCategory category = registry.Categories[c];
-                long cents = levels == null ? sums[c] : levels.Upkeep(category.Id, sums[c]);
+                long cents = (levels == null ? sums[c] : levels.Upkeep(category.Id, sums[c])) + wages[c];
                 list.Add((category, cityShareOnly ? ServiceOwnership.CityCost(category.Id, cents) : cents));
             }
 
