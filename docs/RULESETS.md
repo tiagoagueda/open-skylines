@@ -62,6 +62,7 @@ return {
   networks = { ... },
   traffic = { ... },
   school_calendar = { ... },
+  disasters = { ... },
   on_new_day = function(date) end,
   on_new_month = function(date) end,
   on_new_year = function(date) end,
@@ -646,6 +647,17 @@ tunnels = {
   one_way_speed_limit = 100, two_way_speed_limit = 80,   -- km/h inside
   no_lane_changes = true,                   -- solid lines: traffic keeps its lane in road tunnels
   headway = 1.2,                            -- time gap in road tunnels against the open road (1 to 3)
+  -- Dangerous goods (ADR categories A to E) of tunnels the traffic office has not set (issue #235)
+  adr_under_water = "E", adr_very_long_from = 5000, adr_very_long = "D",
+  adr_long_from = 1000, adr_long = "C", adr_short = "A",
+  car_fires = 1.5, lorry_fires = 8,         -- fires a hundred million vehicle-km of cars, of lorries and buses
+  major_fire_share = 0.03,                  -- of lorry fires, the share that become major (A to C)
+  major_fire_share_restricted = 0.01,       -- the same in tunnels closed to goods that burn fiercely (D, E)
+  car_fire_closure_hours = 2, lorry_fire_closure_hours = 8,
+  major_fire_damage = 200,                  -- metres of lining a major fire damages (twice without jet fans)
+  fire_repair_days = 30, fire_repair_days_per_metre = 0.2, fire_repair_per_metre = 30000,
+  maintenance_interval_days = 365,          -- 0: no maintenance closures
+  maintenance_days_per_km = 1,              -- closed this long a km (at least a day)
 }
 ```
 
@@ -783,6 +795,51 @@ Gregorian one. The day planner reads it as `SchoolCalendar.Current`
 `on_new_day`, `on_new_month` and `on_new_year` get a `date` table
 (`year`, `month`, `day`) and run on the main thread at the start of each
 calendar day, after player commands. They act through `game.command`.
+
+### Disasters
+
+How often disasters happen under the ruleset (issue #342, see
+[design/DISASTERS.md](design/DISASTERS.md)), on top of the frequency the
+player chose when the game started (off, or 0.1 to 5 times the realistic
+rate):
+
+```lua
+disasters = {
+  frequency = 1.0,                                       -- times the new-game frequency, 0 to 100
+  kinds = { earthquake = 2.0, ["flood.river"] = 0.5 },   -- per disaster kind id, 0 to 100; 0 stops one
+},
+```
+
+Both default to 1. Disasters set off by hand in god mode
+(`Cheats.GodModeDisasters`) ignore them.
+
+### Earthquakes
+
+The country's seismic hazard and building codes (issue #346, see
+"Earthquake" in [design/DISASTERS.md](design/DISASTERS.md)):
+
+```lua
+earthquakes = {
+  reference_pga = 0.15,   -- g: the 475-year shaking on rock of the national seismic code (10 % in 50 years); sets how often quakes come
+  max_magnitude = 8.7,    -- the largest quake the region's faults make (4 to 9.5)
+  b_value = 1.0,          -- Gutenberg-Richter: each magnitude up is this power of ten rarer (0.5 to 2)
+  region_km = 300,        -- quakes are counted this far from the map (10 to 1000)
+  depth_km = 15,          -- typical focal depth (1 to 100)
+  codes = {               -- the building codes by the year they came into force, in year order
+    { from = 1958, code = "low" },        -- "pre_code", "low", "moderate", "high"
+    { from = 1983, code = "moderate" },
+    { from = 2019, code = "high" },
+  },
+},
+```
+
+Every key is optional; without the table a game uses 0.10 g, magnitude
+7.0, b = 1, 150 km, 10 km and the codes low from 1960, moderate from 1985
+and high (Eurocode 8) from 2010. Buildings and bridges built (or last
+renovated) before the first code have none. `core.rules-portugal` has
+Lisbon's hazard and the RSCCS (1958), RSA and REBAP (1983) and Eurocode 8
+(2019); `core.rules-france` metropolitan France's moderate zone and PS 69,
+PS 92 and Eurocode 8 (2011).
 
 ### God mode
 
@@ -1055,6 +1112,7 @@ saved game through `RulesStateAccess` (`Core/Rules/RulesState.cs`).
 | Traffic | `Traffic.Sides`, `JunctionPriority`, `RoundaboutPriority`, `TurnOnRed`, `RoadClass(id).SpeedLimitCmPerS`, `MaxGradeBp`, `MinCurveRadiusCm` |
 | Zoning | `LandUse(id)` |
 | Any tool or building | `RulesStateAccess.IsUnlocked(entityManager, Features.Police)` |
+| Disasters | `Ruleset.DisasterFrequency`, `DisasterKindFactor(id)`; the game reads `Core.Disasters.DisasterRules.Current` |
 | Owners of statistics | `RuleStats.Register("population", () => count)` in `OnCreate`, `Unregister` in `OnDestroy` |
 
 A scenario starts with `GameContent.StartScenario(requests, "package/id",

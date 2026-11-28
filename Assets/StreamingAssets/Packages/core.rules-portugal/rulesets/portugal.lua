@@ -421,6 +421,19 @@ return {
     upkeep_per_metre = 120,
   },
 
+  -- Earthquakes (issue #346): the Lisbon region's 475-year shaking on rock
+  -- under the national annex of Eurocode 8 (NP EN 1998-1, about 1.5 m/s²),
+  -- the offshore faults that made the 1755 quake, and the codes: the
+  -- RSCCS of 1958, the RSA and REBAP of 1983, Eurocode 8 since 2019.
+  earthquakes = {
+    reference_pga = 0.15, max_magnitude = 8.7, region_km = 300, depth_km = 15,
+    codes = {
+      { from = 1958, code = "low" },
+      { from = 1983, code = "moderate" },
+      { from = 2019, code = "high" },
+    },
+  },
+
   -- School calendar (Despacho do calendário escolar, 2025/26 as the model):
   -- Christmas from about 20 December to 2 January, Carnival Monday to
   -- Wednesday, the fortnight around Easter, and summer from late June to

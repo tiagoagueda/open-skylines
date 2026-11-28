@@ -3,6 +3,7 @@ using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.People;
+using OpenSkylines.Core.Terrain.Layers;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Core.Zoning;
 using Unity.Collections;
@@ -44,6 +45,10 @@ namespace OpenSkylines.Simulation.Utilities
             float3? where = null;
             Dictionary<Entity, List<int>> householdsByHome = null;
             MunicipalBudget budget = EconomySession.Current?.Budget;
+            NumberLayer floodDepth = FloodDepthSession.Update();   // flood water on the ground (#123)
+
+            // A coastal flood's warning (issue #345): people warned in time saved part of what was in their buildings.
+            int savedPermille = OpenSkylines.Simulation.Disasters.CoastalFloodSession.SavedPermille();
 
             // ---- buildings
             var seen = new HashSet<Entity>();
@@ -72,8 +77,11 @@ namespace OpenSkylines.Simulation.Utilities
                     fromStreet = FloodDamage.InsideDepthMm(streetGroundMm, streetMm, floorMm, false) > 0;
                 }
 
-                // A dam break's flood wave (#401): water standing over the doorstep gets in.
+                // Flood water standing over the doorstep gets in: the flood depth raster (#123: river floods #344,
+                // high waters, coastal floods) and a dam break's flood wave (#401).
                 float wave = DamSafetySession.WaveSurfaceAt(c.Position.x, c.Position.z);
+                float raster = FloodDepthSession.SurfaceAt(floodDepth, c.Position.x, c.Position.z);
+                if (float.IsNaN(wave) || raster > wave) wave = raster;
                 if (!float.IsNaN(wave))
                 {
                     long floorMm = math.max(Millimetres(c.Position), (long)math.round(c.Position.y * 1000f));
@@ -96,7 +104,7 @@ namespace OpenSkylines.Simulation.Utilities
                 long area = isBuilding ? (long)math.max(1f, b.Footprint.Area) : RoofAreaM2(c);
                 bool first = record.ChargedDepthMm == 0;
                 DamageUse use = UseOf(c.Category);
-                FloodCharge charge = FloodDamage.Step(ref record, use, area, inside, now, isBuilding ? b.ParkingUnderground : 0, fromStreet);
+                FloodCharge charge = FloodDamage.Step(ref record, use, area, inside, now, isBuilding ? b.ParkingUnderground : 0, fromStreet, savedPermille);
                 if (FloodDamage.Keep(record, now))
                 {
                     buildings[e] = record;
@@ -160,6 +168,7 @@ namespace OpenSkylines.Simulation.Utilities
                 long depthMm = streetDepths.TryGetValue(street.Segment, out long um) ? um / 1000 : 0;
                 float streetWave = DamSafetySession.WaveSurfaceAt(street.Middle.x, street.Middle.z);   // a dam break's wave (#401)
                 if (!float.IsNaN(streetWave)) depthMm = math.max(depthMm, (long)math.round((streetWave - street.Middle.y) * 1000f));
+                depthMm = math.max(depthMm, FloodDepthSession.DepthOverMm(floodDepth, street.Middle));   // the flood depth raster (#123)
                 bool had = roads.TryGetValue(street.Segment, out FloodDamageRecord record);
                 if (!had && depthMm < FloodDamage.RoadDamageFromMm)
                 {
@@ -207,6 +216,53 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             NotifyFloodDamage(now, step, wet, where);
+        }
+
+        /// <summary>
+        /// The flood depth raster and the streets (issue #123): the rain the
+        /// drains left on each street goes into the raster along its line, and
+        /// the raster's flood water over each street's carriageway and each
+        /// junction goes to <see cref="StreetWater.SetFlood"/>, so traffic
+        /// slows and closes lanes under a river flood, a high water or a dam
+        /// break's wave as under the rain. Water under a bridge's deck stays off it.
+        /// </summary>
+        static void SetStreetFlood(EntityManager em, DrainageOutcome d, Dictionary<Entity, long> streetDepths)
+        {
+            var rain = new List<(float3 a, float3 b, float depthM)>();
+            foreach (StreetRain street in d.Streets)
+            {
+                if (!streetDepths.TryGetValue(street.Segment, out long um) || um < StreetFlooding.DampMm * 1000L) continue;
+                if (!em.HasComponent<OpenSkylines.Core.Roads.RoadNode>(street.Start) || !em.HasComponent<OpenSkylines.Core.Roads.RoadNode>(street.End)) continue;
+                rain.Add((em.GetComponentData<OpenSkylines.Core.Roads.RoadNode>(street.Start).Position,
+                    em.GetComponentData<OpenSkylines.Core.Roads.RoadNode>(street.End).Position, um / 1e6f));
+            }
+
+            FloodDepthSession.Rain.Set(rain);
+            NumberLayer layer = FloodDepthSession.Update();
+            if (layer == null || layer.IsEmpty)
+            {
+                StreetWater.SetFlood(null, null);
+                return;
+            }
+
+            var segments = new Dictionary<Entity, int>();
+            var junctions = new Dictionary<Entity, int>();
+            void Junction(Entity node)
+            {
+                if (junctions.ContainsKey(node) || !em.HasComponent<OpenSkylines.Core.Roads.RoadNode>(node)) return;
+                long mm = FloodDepthSession.DepthOverMm(layer, em.GetComponentData<OpenSkylines.Core.Roads.RoadNode>(node).Position);
+                junctions[node] = (int)math.min(int.MaxValue, mm);
+            }
+
+            foreach (StreetRain street in d.Streets)
+            {
+                long mm = FloodDepthSession.DepthOverMm(layer, street.Middle);
+                if (mm > 0) segments[street.Segment] = (int)math.min(int.MaxValue, mm);
+                Junction(street.Start);
+                Junction(street.End);
+            }
+
+            StreetWater.SetFlood(segments, junctions);
         }
 
         static DamageUse UseOf(ConsumerCategory category) => category switch

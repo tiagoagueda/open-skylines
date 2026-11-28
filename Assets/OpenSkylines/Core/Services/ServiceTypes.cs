@@ -56,6 +56,13 @@ namespace OpenSkylines.Core.Services
         /// others' tonnes a day (<see cref="ServiceType.Waste"/>, <see cref="WasteFacilities"/>).
         /// </summary>
         Waste,
+
+        /// <summary>
+        /// People taken in when an area is evacuated (an emergency shelter,
+        /// issue #358): city-wide like <see cref="Cases"/>, no home is a
+        /// client; the evacuation (<c>Core.People.EvacuationLedger</c>) fills its places.
+        /// </summary>
+        Evacuees,
     }
 
     /// <summary>
@@ -243,6 +250,14 @@ namespace OpenSkylines.Core.Services
         /// </summary>
         public int Beds;
 
+        /// <summary>
+        /// People each of its open buildings takes in when an area is
+        /// evacuated (issue #358): a school or a sports hall opened as an
+        /// emergency shelter; 0 for none. An emergency shelter's own type
+        /// (<see cref="ServiceDemand.Evacuees"/>) counts its <see cref="Capacity"/>.
+        /// </summary>
+        public int Shelter;
+
         /// <summary>The events its buildings hold (sports venues, issue #295: <see cref="SportsEvents"/>); empty for none.</summary>
         public List<SportsEventSpec> Events = new List<SportsEventSpec>();
 
@@ -254,6 +269,9 @@ namespace OpenSkylines.Core.Services
 
         /// <summary>The cruise ships' berths of its buildings (a cruise terminal, issue #217: <see cref="CruiseBerthSpec"/>); null for none.</summary>
         public CruiseBerthSpec Cruise;
+
+        /// <summary>What its buildings do to warn of disasters (sensors, sirens, a civil protection centre, issue #357: <see cref="WarningSpec"/>); null for none.</summary>
+        public WarningSpec Warning;
 
         /// <summary>The package that declared it, for messages; empty for code.</summary>
         public string Package = string.Empty;
@@ -293,6 +311,7 @@ namespace OpenSkylines.Core.Services
             if (registry != null && registry.FindCategory(CategoryId) == null) return $"service '{Id}': no category '{CategoryId}'";
             if (Capacity < 0) return $"service '{Id}': capacity must not be negative";
             if (Beds < 0) return $"service '{Id}': beds must not be negative";
+            if (Shelter < 0) return $"service '{Id}': shelter places must not be negative";
             if (Staff < 0) return $"service '{Id}': staff must not be negative";
             if (UpkeepCentsPerMonth < 0 || BuildCostCents < 0) return $"service '{Id}': costs must not be negative";
             string staffing = ServiceStaffing.Check(this);
@@ -306,6 +325,8 @@ namespace OpenSkylines.Core.Services
             if (attraction != null) return attraction;
             string cruise = Cruise?.Check($"service '{Id}'");
             if (cruise != null) return cruise;
+            string warning = Warning?.Check($"service '{Id}'");
+            if (warning != null) return warning;
             foreach (SportsEventSpec ev in Events)
             {
                 string bad = ev == null ? $"service '{Id}': an event is missing" : ev.Check(Id);

@@ -31,7 +31,7 @@ namespace OpenSkylines.Core.Sky
         public static string ZoneId { get { Resolve(); return s_ZoneId; } }
         public static Climate Climate { get { Resolve(); return s_ClimateOverride ?? s_Climate; } }
 
-        /// <summary>Climate change and its base year, from the game's setup.</summary>
+        /// <summary>Climate change and its base year, from the game's setup; a drought's dry spell (issue #351).</summary>
         public static ClimateSettings Settings
         {
             get
@@ -39,6 +39,7 @@ namespace OpenSkylines.Core.Sky
                 ClimateSettings s = ClimateSettings.Default;
                 s.ClimateChange = GameSetup.Current.ClimateChange;
                 s.BaseYear = Calendar.GameCalendar.YearOf(GameSetup.Current.StartCalendarMs);
+                Disasters.DroughtSession.Current.Apply(ref s);
                 return s;
             }
         }

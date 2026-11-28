@@ -16,6 +16,11 @@
 --   starting_cash      what a new municipality starts with (a scenario can override it)
 --   state_income_tax   effective rate of the state's income tax on wages, for taxes
 --                      whose base is "income_tax_collected"
+--   recovery           the state's help after a disaster (issue #360): id, name,
+--                      min_loss (least loss of the event for a calamity to be declared),
+--                      public_share (of the city's repairs refunded), private_aid
+--                      (of owners' repairs paid them), delay_days (to the first payment);
+--                      without it, half the city's repairs for losses of a million, after 60 days
 
 return {
   {
@@ -38,6 +43,8 @@ return {
     minimum_wage_month = 870,
     starting_cash = 5000000,
     state_income_tax = 0,
+    recovery = { id = "disaster_recovery", name = "Disaster recovery fund", min_loss = 1000000,
+                 public_share = 0.5, private_aid = 0.0, delay_days = 60 },
   },
 
   -- Portugal (core.rules-portugal/portugal). Figures for 2026, rounded.
@@ -66,5 +73,10 @@ return {
     starting_cash = 3000000,
     -- IRS actually collected is about 13 % of gross wages on average.
     state_income_tax = 0.13,
+    -- After a calamity the state's Fundo de Emergência Municipal (Decreto-Lei 225/2009)
+    -- co-funds rebuilding the municipality's own works, and the government has opened
+    -- support lines for families' homes after the great fires and storms. Rounded game values.
+    recovery = { id = "fem", name = "Municipal emergency fund (FEM)", min_loss = 500000,
+                 public_share = 0.6, private_aid = 0.2, delay_days = 90 },
   },
 }

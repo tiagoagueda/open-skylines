@@ -1024,6 +1024,20 @@ other packs (checks without warnings, sizes, the `.osmod` reads back).
 
 Each has a review page and tests like the other packs.
 
+## The base game's creatures
+
+`core.creatures` (`Tools/assets/creatures.py`) holds the giant monsters of
+god mode's monster attack (issue #356, see "Giant-monster attack" in
+[DISASTERS.md](design/DISASTERS.md)): for now one, the **Lodomar**
+(`creature-lodomar`), the game's own original creature, a beast of
+estuary mud 41 m tall and 127 m long with a ridge of basalt columns, four
+barbels and three eyes that glow at night (`light_` material). It is a
+`prop`, but props whose id starts with `creature-` are left out of the
+props menu: the disaster draws them. Its front legs are `arm-l`/`arm-r`
+and its hind legs `leg-l`/`leg-r` (Moving parts), swung at its own stride.
+Symmetric across X, so the game's mirrored X does not change it. Tests:
+`MonsterAttackTests`.
+
 ## The base game's landmarks
 
 `core.landmarks-portugal` holds the first unique landmarks, each at its
@@ -1232,17 +1246,49 @@ Wind-driven parts (`vane`, `windsock`, flags, turbine rotors, windmill
 sails) move when an asset declares them with the `wind` driver: see
 "Wind-driven parts" below.
 
-**Degradation**: what happens to an asset. Ageing and neglect are drawn
-(issue #389); fire and flood are planned.
+**Degradation**: what happens to an asset. Ageing and neglect (issue
+#389), fire and flood (issue #391) are drawn.
 
-- **Fire:** smoke and flames while a fire burns (from the fire service and
-  disaster systems), then scorch marks, and a burnt-out shell if it is
-  lost; repair or demolition removes them. The simulation side is done
-  (issue #288, docs/design/SERVICES.md "Fire"): `BuildingFire` on the
-  building, `State` burning (with `IntensityPercent`), damaged or burnt
-  out, cleared once renovated or rebuilt; not drawn yet.
-- **Flood:** the water line on walls while flooded, then stains and mud
-  until cleaned (from the water and disaster systems).
+- **Fire:** smoke and flames while a fire burns, then scorch marks, and a
+  burnt-out shell if it is lost; renovation or rebuilding removes them.
+  Done (`Core/Assets/DamageMarks.cs`, `Presentation/Buildings/DamageView.cs`,
+  `Presentation/Assets/WeatheredMaterials.cs`, shader
+  `Resources/Shaders/Flame.shader`), from the fire service's record
+  (issue #288, docs/design/SERVICES.md "Fire": `BuildingFire`, its `State`
+  and, while burning, `IntensityPercent`). While it burns, upright tongues
+  of flame (additive, so they glow by day and night) flicker over its roof
+  from one point on a house to five on a big block, taller and brighter the
+  fiercer the fire, and thick dark smoke (`DamageMarks.FireSmoke`, drawn
+  by the plume view like chimney smoke) rises and drifts on the wind.
+  Once the fire has done a quarter of its damage, and after it is out,
+  every material is blackened towards soot and dulled (scorched); a
+  burnt-out shell is charred nearly black, its glass black (empty
+  window holes), with no lit windows, lamps or signs. Like wear, the
+  marks are copies of the materials, so alike buildings still draw in
+  one batch. The flames follow the movement clock and the fire's
+  intensity, never chance.
+- **Flood:** from the flood damage record (issue #241,
+  `FloodDamageSession`, `FloodDamageRecord`): while water stands in the
+  building its walls are dark and wet up to the water line; once it has
+  gone, mud and stains up to a darker tide line stay until the repair
+  ends. The line stands at the deepest water the flood reached inside
+  plus the doorstep (`FloodDamage.DoorstepMm`), never above the walls'
+  top. Drawn as a band round the footprint's rectangle, a few centimetres
+  proud of the walls (on a model narrower than its footprint, or a
+  building with a cut outline, the band follows the rectangle).
+- **Disasters (#360):** a building with a damage record
+  (`CityDamage`, docs/design/DISASTERS.md "Damage") shows it until it is
+  repaired: fire among the causes scorches it (a shell once destroyed),
+  water leaves stains and a tide line higher the worse the damage
+  (`DamageMarks.WithDisaster`); the worse of these and the building's
+  own fire and flood marks shows. The view reads the records through
+  `DamageView.Disasters` (by default `DisasterDamage.City`).
+- An asset without `fire` in its `degradation` list is never scorched,
+  without `flood` never stained; the flames and smoke of a fire burning
+  now always show, since they are the event, not a mark.
+  **Later:** a model's own `state:burnt` meshes, collapsed roofs and
+  floors, smouldering after the fire, embers at night, firefighters'
+  water jets, and mud on the pavement round a flooded building.
 - **Ageing and weathering:** dirt and faded paint growing with the
   building's condition (`BuildingCondition`, which falls with age, vacancy
   and poor land; docs/design/LAND.md); renovation resets it. Done
@@ -1486,10 +1532,11 @@ the game is paused and hurry at high speed.
 
 A model may also carry glTF animations or extra meshes named after a
 state (`state:burnt`, `state:derelict`) for makers who want their own; the
-game would use the generic effect where an asset has none. The simulation
-side needs per-building state: a fire record (`BuildingFire`, issue
-#288), a flood record, an age and condition value, and vacancy. Those come with the fire
-service, disasters, upkeep and the housing market on the roadmap.
+game would use the generic effect where an asset has none (not read
+yet). The generic effects read per-building state that the simulation
+keeps: the fire record (`BuildingFire`, issue #288), the flood damage
+record (issue #241), disaster damage records (#360), the condition and
+vacancy (`BuildingCondition`).
 
 ### Seasonal looks
 

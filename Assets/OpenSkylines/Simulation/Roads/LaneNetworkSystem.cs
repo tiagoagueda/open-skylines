@@ -305,6 +305,8 @@ namespace OpenSkylines.Simulation.Roads
             // Segments closed for works (roads and tunnels being built, the roads over a cut and cover trench,
             // rebuilds and repairs, all or half at a time) keep their lanes as roadworks.
             Dictionary<Entity, bool[]> closed = RoadWorksSystem.Closures(em);
+            // Road tunnels' dangerous-goods categories (issue #235): their lanes keep out the loads each forbids.
+            Dictionary<Entity, Core.Underground.TunnelAdr> dangerousGoods = Underground.TunnelOperationsSystem.Categories(em);
             foreach (Entity segment in segmentEntities)
             {
                 RoadSegment data = em.GetComponentData<RoadSegment>(segment);
@@ -323,6 +325,7 @@ namespace OpenSkylines.Simulation.Roads
                     Tunnel = data.Vertical.Tunnels(),
                     // Heavy-traffic bans on the road or its district (issue #167).
                     Lorries = LorryBanOf(em, segment, section),
+                    DangerousGoods = dangerousGoods.TryGetValue(segment, out Core.Underground.TunnelAdr adr) ? adr : Core.Underground.TunnelAdr.Auto,
                     FilterAtStart = filterAtStart,
                     FilterAtEnd = filterAtEnd,
                 });

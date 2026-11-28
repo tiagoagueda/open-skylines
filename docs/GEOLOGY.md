@@ -607,6 +607,12 @@ their own power (`TunnelPower`); no console command.
 
 ## Where it is used
 
+- Landslides (issues #124, #350): the column under each 16 m cell of a
+  slope gives the plane it would slide on (the weakest soft layer above hard
+  rock, down to 8 m), its weight and the water table; each material's
+  cohesion and friction (`LandslideRisk.StrengthOf`) make the
+  `landslide-risk` layer and decide which slopes rain and earthquakes bring
+  down. See "Landslide risk" in [design/LAYERS.md](design/LAYERS.md).
 - Underground car parks: `TransportEditor.GroundFactorBp` prices the ground
   from the column at the site.
 - Foundations and basements of buildings (issue #232, `Groundworks`, used

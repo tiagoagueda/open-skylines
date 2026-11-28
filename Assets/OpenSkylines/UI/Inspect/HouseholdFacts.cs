@@ -66,6 +66,7 @@ namespace OpenSkylines.UI
             1 => Translations.Mark("To school"),
             2 => Translations.Mark("Shopping"),
             3 => Translations.Mark("Going out"),
+            6 => Translations.Mark("Evacuating"),
             _ => Translations.Mark("Back home"),
         };
 

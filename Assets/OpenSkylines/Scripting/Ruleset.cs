@@ -84,6 +84,18 @@ namespace OpenSkylines.Scripting
         /// <summary>School holidays and day care closures from the <c>school_calendar</c> table, or null for the game's default calendar.</summary>
         public Core.People.SchoolCalendar? SchoolCalendar { get; private set; }
 
+        /// <summary>Factors on the disasters' frequency, overall and per kind, from the <c>disasters</c> table (issue #342); 1 where it says nothing.</summary>
+        public Core.Disasters.DisasterRules Disasters { get; private set; } = new Core.Disasters.DisasterRules();
+
+        /// <summary>The region's seismic hazard and building codes from the <c>earthquakes</c> table (issue #346, docs/RULESETS.md "Earthquakes"); null for the defaults.</summary>
+        public Core.Disasters.EarthquakeRules Earthquakes { get; private set; }
+
+        /// <summary>The <c>disasters.frequency</c> factor.</summary>
+        public double DisasterFrequency => Disasters.Frequency;
+
+        /// <summary>The <c>disasters.kinds[id]</c> factor (1 for a kind left out).</summary>
+        public double DisasterKindFactor(string kindId) => Disasters.KindFactor(kindId);
+
         public bool HasTaxHook => m_TaxDue.Type == LuaValueType.Function;
 
         readonly LuaSandbox m_Sandbox;
@@ -245,6 +257,8 @@ namespace OpenSkylines.Scripting
                 r.Tunnels = ReadTunnels(reader);
                 r.Transit = ReadTransit(reader);
                 r.SchoolCalendar = ReadSchoolCalendar(reader);
+                r.Disasters = ReadDisasters(reader);
+                r.Earthquakes = ReadEarthquakes(reader);
                 r.m_TaxDue = reader.Function("tax_due");
                 r.m_Hooks = new CalendarHooks(reader);
                 return r;
@@ -1123,6 +1137,92 @@ namespace OpenSkylines.Scripting
             return rules;
         }
         /// <summary>
+        /// The <c>disasters</c> table (issue #342, docs/RULESETS.md
+        /// "Disasters"): <c>frequency</c>, a factor on the new-game frequency
+        /// (0 to 100), and <c>kinds</c>, a factor per disaster kind id (0 to 100).
+        /// </summary>
+        static Core.Disasters.DisasterRules ReadDisasters(LuaTableReader root)
+        {
+            var rules = new Core.Disasters.DisasterRules();
+            LuaTableReader t = root.Table("disasters");
+            if (t == null)
+            {
+                return rules;
+            }
+
+            rules.Frequency = t.Fixed("frequency", 1000, 1000, 0, 100_000) / 1000d;
+            foreach ((string id, LuaValue value) in t.Entries("kinds"))
+            {
+                if (!value.TryRead(out double factor) || double.IsNaN(factor) || factor < 0 || factor > 100)
+                {
+                    throw t.Error($"'kinds.{id}' must be a number from 0 to 100");
+                }
+
+                rules.Kinds[id] = factor;
+            }
+
+            return rules;
+        }
+
+        /// <summary>
+        /// The <c>earthquakes</c> table (issue #346, docs/RULESETS.md
+        /// "Earthquakes"): <c>reference_pga</c> (g, the code's 475-year
+        /// shaking on rock), <c>max_magnitude</c>, <c>b_value</c>,
+        /// <c>region_km</c>, <c>depth_km</c>, and <c>codes</c>, a list of
+        /// <c>{ from = year, code = "low" | "moderate" | "high" | "pre_code" }</c>
+        /// in year order. Null when the table is left out (the defaults).
+        /// </summary>
+        static Core.Disasters.EarthquakeRules ReadEarthquakes(LuaTableReader root)
+        {
+            LuaTableReader t = root.Table("earthquakes");
+            if (t == null)
+            {
+                return null;
+            }
+
+            var known = new HashSet<string>(StringComparer.Ordinal) { "reference_pga", "max_magnitude", "b_value", "region_km", "depth_km", "codes" };
+            foreach (var (key, _) in t.Entries())
+            {
+                if (!known.Contains(key))
+                {
+                    throw t.Error($"unknown entry '{key}' (expected {string.Join(", ", known.OrderBy(k => k, StringComparer.Ordinal))})");
+                }
+            }
+
+            var rules = new Core.Disasters.EarthquakeRules();
+            rules.ReferencePgaG = t.Fixed("reference_pga", 1000, (long)Math.Round(rules.ReferencePgaG * 1000), 0, 2000) / 1000d;
+            rules.MaxMagnitude = t.Fixed("max_magnitude", 10, (long)Math.Round(rules.MaxMagnitude * 10), 40, 95) / 10d;
+            rules.BValue = t.Fixed("b_value", 100, (long)Math.Round(rules.BValue * 100), 50, 200) / 100d;
+            rules.RegionKm = t.Integer("region_km", (long)rules.RegionKm, 10, 1000);
+            rules.DepthKm = t.Integer("depth_km", (long)rules.DepthKm, 1, 100);
+            if (t.Has("codes"))
+            {
+                rules.Codes.Clear();
+                int last = int.MinValue;
+                foreach (LuaTableReader c in t.List("codes"))
+                {
+                    int from = (int)c.Integer("from", 0, 1800, 2300);
+                    string name = c.String("code");
+                    Core.Disasters.SeismicCode? code = Core.Disasters.EarthquakeRules.ParseCode(name);
+                    if (code == null)
+                    {
+                        throw c.Error($"'code' must be pre_code, low, moderate or high, not '{name}'");
+                    }
+
+                    if (from <= last)
+                    {
+                        throw c.Error("the codes must be in year order");
+                    }
+
+                    last = from;
+                    rules.Codes.Add((from, code.Value));
+                }
+            }
+
+            return rules;
+        }
+
+        /// <summary>
         /// The <c>school_calendar</c> table: <c>holidays</c> and
         /// <c>day_care_closed</c>, each a list of periods, either
         /// <c>{ from = "MM-DD", to = "MM-DD" }</c> (inclusive, may run over the
@@ -1329,6 +1429,41 @@ namespace OpenSkylines.Scripting
             rules.TwoWaySpeedLimitKmh = Kmh(K("two_way_speed_limit"), rules.TwoWaySpeedLimitKmh);
             rules.NoLaneChanges = t.Bool(K("no_lane_changes"), rules.NoLaneChanges);
             rules.HeadwayBp = (int)t.Fixed(K("headway"), 10_000, rules.HeadwayBp, 10_000, 30_000);
+
+            // Dangerous goods, fires and maintenance (issue #235).
+            Core.Underground.TunnelAdr Adr(string key, Core.Underground.TunnelAdr fallback)
+            {
+                if (!t.Has(key)) return fallback;
+                string letter = t.String(key);
+                if (!Core.Underground.TunnelDangerousGoods.TryParse(letter, out Core.Underground.TunnelAdr adr) || adr == Core.Underground.TunnelAdr.Auto)
+                {
+                    throw t.Error($"'{key}' must be a tunnel category A to E, not '{letter}'");
+                }
+
+                return adr;
+            }
+
+            double PerHundredMillion(string key, double fallback) => t.Fixed(key, 1000, (long)Math.Round(fallback * 1000.0), 0, 1_000_000) / 1000.0;
+            float Hours(string key, float fallback) => t.Fixed(key, 1000, (long)Math.Round(fallback * 1000.0), 0, 24_000_000) / 1000f;
+
+            rules.AdrUnderWater = Adr(K("adr_under_water"), rules.AdrUnderWater);
+            rules.AdrVeryLongFrom = Metres(K("adr_very_long_from"), rules.AdrVeryLongFrom, 200_000f);
+            rules.AdrVeryLong = Adr(K("adr_very_long"), rules.AdrVeryLong);
+            rules.AdrLongFrom = Metres(K("adr_long_from"), rules.AdrLongFrom, 200_000f);
+            rules.AdrLong = Adr(K("adr_long"), rules.AdrLong);
+            rules.AdrShort = Adr(K("adr_short"), rules.AdrShort);
+            rules.CarFiresPer100MVehicleKm = PerHundredMillion(K("car_fires"), rules.CarFiresPer100MVehicleKm);
+            rules.LorryFiresPer100MVehicleKm = PerHundredMillion(K("lorry_fires"), rules.LorryFiresPer100MVehicleKm);
+            rules.MajorFireShareBp = (int)t.Fixed(K("major_fire_share"), 10_000, rules.MajorFireShareBp, 0, 10_000);
+            rules.MajorFireShareRestrictedBp = (int)t.Fixed(K("major_fire_share_restricted"), 10_000, rules.MajorFireShareRestrictedBp, 0, 10_000);
+            rules.CarFireClosureHours = Hours(K("car_fire_closure_hours"), rules.CarFireClosureHours);
+            rules.LorryFireClosureHours = Hours(K("lorry_fire_closure_hours"), rules.LorryFireClosureHours);
+            rules.MajorFireDamage = Metres(K("major_fire_damage"), rules.MajorFireDamage, 10_000f);
+            rules.MajorFireRepairDays = (int)t.Integer(K("fire_repair_days"), rules.MajorFireRepairDays, 0, 3_650);
+            rules.MajorFireRepairDaysPerMetre = t.Fixed(K("fire_repair_days_per_metre"), 1000, (long)Math.Round(rules.MajorFireRepairDaysPerMetre * 1000.0), 0, 100_000) / 1000f;
+            rules.MajorFireRepairPerMetreCents = Cents(K("fire_repair_per_metre"), rules.MajorFireRepairPerMetreCents);
+            rules.MaintenanceIntervalDays = (int)t.Integer(K("maintenance_interval_days"), rules.MaintenanceIntervalDays, 0, 36_500);
+            rules.MaintenanceDaysPerKm = t.Fixed(K("maintenance_days_per_km"), 1000, (long)Math.Round(rules.MaintenanceDaysPerKm * 1000.0), 0, 365_000) / 1000f;
 
             foreach (var (key, _) in t.Entries())
             {

@@ -37,7 +37,12 @@ namespace OpenSkylines.Simulation.Utilities
             // Dams (issues #394, #395): building stages, the reservoirs' water account, what each chain lets out below.
             DamSession.Step(now, elapsedMs, new DamWeather(rainOnWater, weather.TemperatureC, humidity, wind));
 
+            // River floods (issue #344): rivers over their banks once they have moved on, before the walls are checked against the water.
+            RiverFloodSession.Step(now);
+
             // Waterworks (issue #38): high waters rise and fall with the tide; flood walls and levees overtopped or breached.
+            // Coastal floods coming (issue #345): forecasts, warnings, gates closed, shelter; before the high waters move.
+            OpenSkylines.Simulation.Disasters.CoastalFloodSession.Step(em, now);
             WaterworksSession.Step(now, elapsedMs);
         }
 
@@ -92,6 +97,7 @@ namespace OpenSkylines.Simulation.Utilities
 
             Zoning.IrrigationSession.AddRiverTakes(exchanges);   // irrigation intakes (#398)
             HydroSession.AddPumpExchanges(exchanges, flow);   // pumped storage lifts its water from the river at the dam (#396)
+            RiverFloodSession.AddExchanges(exchanges);   // floods coming down from beyond the map (#344)
             RiverFlowSession.SetExchanges(exchanges);
         }
 

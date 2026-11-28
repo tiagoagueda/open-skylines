@@ -420,7 +420,8 @@ namespace OpenSkylines.Presentation.Traffic
         public static string[] RoleFor(AgentProfile profile) =>
             profile.Role != null ? new[] { profile.Role }
             : profile == AgentProfile.Bus ? new[] { "bus" }
-            : profile == AgentProfile.Truck ? new[] { "lorry", "van" }
+            // Lorries by their class too: a copy of a profile (dangerous goods, issue #235; a loaded game's) is not the same object.
+            : profile == AgentProfile.Truck || (profile.Class & VehicleClasses.Lorry) != 0 ? new[] { "lorry", "van" }
             : profile == AgentProfile.Bike ? new[] { "bicycle" }
             : new[] { "car" };
 

@@ -24,6 +24,7 @@
     <Compile Include="$(OsDir)Core\Assets\**\*.cs" />
     <Compile Include="$(OsDir)Core\Calendar\**\*.cs" />
     <Compile Include="$(OsDir)Core\Districts\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Disasters\**\*.cs" />
     <Compile Include="$(OsDir)Core\Territory\**\*.cs" />
     <Compile Include="$(OsDir)Core\Economy\**\*.cs" />
     <Compile Include="$(OsDir)Core\Services\**\*.cs" />
@@ -72,6 +73,8 @@
     <Compile Include="$(OsDir)Core\People\HomeMoving.cs" />
     <Compile Include="$(OsDir)Core\People\SocialHousing.cs" />
     <Compile Include="$(OsDir)Core\People\Homelessness.cs" />
+    <Compile Include="$(OsDir)Core\People\Evacuation.cs" />
+    <Compile Include="$(OsDir)Core\People\EvacuationWarnings.cs" />
     <Compile Include="$(OsDir)Core\People\Crime.cs" />
     <Compile Include="$(OsDir)Core\People\Wellbeing.cs" />
     <Compile Include="$(OsDir)Core\People\NeighbourMigration.cs" />
@@ -110,6 +113,8 @@
     <Compile Include="$(OsDir)Core\Terrain\Dams.cs" />
     <Compile Include="$(OsDir)Core\Terrain\DamSafety.cs" />
     <Compile Include="$(OsDir)Core\Terrain\DamLosses.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\RiverFloods.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Layers\FloodDepth.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\NumberLayer.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\NumberLayerSet.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\NumberRamp.cs" />
@@ -118,10 +123,12 @@
     <Compile Include="$(OsDir)Core\Air\**\*.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\GreenCover.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\HeatIsland.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Layers\FireRisk.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\ProtectedKinds.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\GroundContamination.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\HeightLimits.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Layers\SoilFertility.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Layers\LandslideRisk.cs" />
     <Compile Include="$(OsDir)Core\Farming\**\*.cs" />
     <Compile Include="$(OsDir)Core\Forestry\**\*.cs" />
     <Compile Include="$(OsDir)Core\Fishing\**\*.cs" />

@@ -31,6 +31,7 @@ return {
       demand = "primary_pupils", capacity = 300, staff = 30,
       upkeep = 70000, build_cost = 4500000,
       range = 1000,
+      shelter = 150,                     -- opened as an emergency shelter (issue #358)
       effects = { school = 75, quality = 3 } },
 
     { id = "education.secondary", name = "Secondary school", category = "education.secondary",
@@ -38,6 +39,7 @@ return {
       demand = "secondary_pupils", capacity = 900, staff = 90,
       upkeep = 200000, build_cost = 14000000,
       range = 2000,
+      shelter = 300,                     -- its gym and classrooms opened as an emergency shelter (issue #358)
       effects = { school = 75, quality = 3 } },
   },
 }

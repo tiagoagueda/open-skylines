@@ -212,6 +212,13 @@ on it or climbing away) and the hour's mean wind blows more than 2.5 m/s
 from behind, it is turned round. Departures leave by, and arrivals come in
 from, one of the airport's air routes, by chance.
 
+**Shut airports.** `AirTraffic.Shut` (an airport id to whether it is shut
+now; not saved, worked out from saved state) closes an airport: no new
+arrivals, parked planes stay at their stands, planes at the holding point
+wait; planes already on the approach still land. Volcanic ash shuts the
+airports it reaches (issue #354, "Volcanic eruption" in
+[design/DISASTERS.md](design/DISASTERS.md)).
+
 **The agent.** `FlyingAgent` (a distance along the current path and a
 speed) is shared with what else flies: each step it speeds up towards a
 cruising speed and slows in time to reach the end of its path at the speed

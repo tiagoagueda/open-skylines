@@ -45,7 +45,34 @@ namespace OpenSkylines.Simulation.Underground
         public long WorksStartMs;
         public int WorksDays;
 
+        /// <summary>
+        /// The tunnel's dangerous-goods category as set by the traffic office (issue #235,
+        /// <see cref="TunnelDangerousGoods"/>); <see cref="TunnelAdr.Auto"/> to follow the
+        /// tunnel rules by length and water (<see cref="TunnelOperationsSystem.CategoryOf"/>).
+        /// The same on every segment of a tunnel. Saved in <c>core.tunnels</c> v5.
+        /// </summary>
+        public TunnelAdr Adr;
+
+        /// <summary>
+        /// A fire that closed the tunnel for hours (issue #235, <see cref="TunnelFires"/>): what
+        /// it was, and the calendar time it opens again; 0 when open. A major fire closes it
+        /// for repairs as road works instead (<c>RoadWorksKind.TunnelFireRepair</c>).
+        /// Saved in <c>core.tunnels</c> v5.
+        /// </summary>
+        public TunnelFireKind Fire;
+        public long ClosedUntilMs;
+
+        /// <summary>
+        /// The calendar day the tunnel's next maintenance closure is due
+        /// (<see cref="TunnelMaintenance"/>, issue #235); 0 until the first is scheduled.
+        /// Saved in <c>core.tunnels</c> v5.
+        /// </summary>
+        public long NextMaintenanceDay;
+
         /// <summary>Whether the tunnel is still being built (closed to traffic).</summary>
         public readonly bool UnderConstruction => WorksDays > 0;
+
+        /// <summary>Whether a fire has closed it (for hours; a major fire's repairs are road works).</summary>
+        public readonly bool ClosedByFire => ClosedUntilMs > 0;
     }
 }

@@ -136,6 +136,13 @@ namespace OpenSkylines.Commands
             // Buying and selling power and water with neighbours (issue #245): the network's operator.
             { typeof(SignTradeContractCommand), Permissions.UtilitiesOperator },
             { typeof(EndTradeContractCommand), Permissions.UtilitiesOperator },
+            // Storm readiness (issue #348): trimming trees back from the lines, line crews on standby; the grid's operator.
+            { typeof(SetStormReadinessCommand), Permissions.UtilitiesOperator },
+            // Evacuating the low coast before a storm surge (issue #345): civil protection, a municipal service.
+            { typeof(EvacuateCoastCommand), Permissions.ServicesLevel },
+            // Ordering and lifting an evacuation (issue #358): the mayor as head of the municipal civil protection.
+            { typeof(OrderEvacuationCommand), Permissions.ServicesLevel },
+            { typeof(LiftEvacuationCommand), Permissions.ServicesLevel },
 
             // Transport.
             { typeof(PlaceTransportFacilityCommand), Permissions.TransportFacilities },
@@ -298,6 +305,14 @@ namespace OpenSkylines.Commands
             "GovernNeighbourCommand",
             // A storm surge or river flood (issue #38) is the scenario's or the console's event, like an outbreak.
             "StartHighWaterCommand",
+            // A fire in a road tunnel (issue #235): the scenario's or the console's event too.
+            "StartTunnelFireCommand",
+            // How big storm surges get on the map's sea (issue #345): the scenario's or the console's setting.
+            "SetSurgeClimateCommand",
+            // An epidemic of a chosen type (issue #353): the console's and the scenario's, like an outbreak.
+            "StartEpidemicCommand",
+            // God mode's disasters (issues #342, #343): the GodModeDisasters cheat is the permission (or a scenario's script).
+            "TriggerDisasterCommand", "EndDisasterCommand",
         };
 
         /// <summary>Every command type the table governs, with its permission, for docs and tests.</summary>

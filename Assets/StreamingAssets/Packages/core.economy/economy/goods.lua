@@ -15,6 +15,9 @@
 --   icon       Lucide icon name (https://lucide.dev)
 --   pipeline   the oil pipelines that carry it (liquids and gases only; issue #255):
 --              "crude" (crude oil lines) or "products" (refined fuel lines)
+--   adr        dangerous goods by road (issue #235): the load's tunnel restriction code,
+--              "B" to "E" (ADR 8.6.4); lorries carrying it keep out of tunnels of that
+--              category and stricter. Leave it out for goods that are not dangerous.
 --   private    a private alternative to a public service (services only; issue #298), a table:
 --                effect       school (a pupil's school quality), healthcare (access) or
 --                             safety (share of the crime penalty taken away)
@@ -57,8 +60,8 @@ return {
     { id = "aggregates",       name = "Sand and gravel",    sector = "primary", cargo = "bulk",         unit = "t",   price = 12,    mass = 1000, icon = "mountain" },
     { id = "clay",             name = "Clay",               sector = "primary", cargo = "bulk",         unit = "t",   price = 15,    mass = 1000, icon = "shovel" },
     { id = "metal_ore",        name = "Metal ore",          sector = "primary", cargo = "bulk",         unit = "t",   price = 120,   mass = 1000, icon = "pickaxe" },
-    { id = "crude_oil",        name = "Crude oil",          sector = "primary", cargo = "liquid",       unit = "t",   price = 550,   mass = 1000, icon = "droplet", pipeline = "crude" },
-    { id = "natural_gas",      name = "Natural gas",        sector = "primary", cargo = "gas",          unit = "MWh", price = 35,    mass = 70,   icon = "flame" },
+    { id = "crude_oil",        name = "Crude oil",          sector = "primary", cargo = "liquid",       unit = "t",   price = 550,   mass = 1000, icon = "droplet", pipeline = "crude", adr = "D" },
+    { id = "natural_gas",      name = "Natural gas",        sector = "primary", cargo = "gas",          unit = "MWh", price = 35,    mass = 70,   icon = "flame", adr = "B" },
 
     -- Manufactured.
     { id = "food",             name = "Food",               cargo = "refrigerated", unit = "t",    price = 3000,  mass = 1000, icon = "utensils",
@@ -69,9 +72,9 @@ return {
     { id = "paper",            name = "Paper",              cargo = "general",      unit = "t",    price = 900,   mass = 1000, icon = "scroll-text" },
     { id = "building_materials", name = "Building materials", cargo = "bulk",       unit = "t",    price = 100,   mass = 1000, icon = "brick-wall" },
     { id = "metals",           name = "Metals",             cargo = "general",      unit = "t",    price = 900,   mass = 1000, icon = "anvil" },
-    { id = "fuel",             name = "Fuel",               cargo = "liquid",       unit = "t",    price = 1000,  mass = 1000, icon = "fuel", pipeline = "products",
+    { id = "fuel",             name = "Fuel",               cargo = "liquid",       unit = "t",    price = 1000,  mass = 1000, icon = "fuel", pipeline = "products", adr = "D",
       household = 0.0008, elasticity = 0.6, necessity = 15 },
-    { id = "chemicals",        name = "Chemicals and plastics", cargo = "liquid",   unit = "t",    price = 1500,  mass = 1000, icon = "flask-conical" },
+    { id = "chemicals",        name = "Chemicals and plastics", cargo = "liquid",   unit = "t",    price = 1500,  mass = 1000, icon = "flask-conical", adr = "C" },
     { id = "textiles",         name = "Textiles",           cargo = "general",      unit = "t",    price = 6000,  mass = 1000, icon = "shirt" },
     { id = "machinery",        name = "Machinery",          cargo = "general",      unit = "t",    price = 12000, mass = 1000, icon = "cog" },
     { id = "electronics",      name = "Electronics",        cargo = "general",      unit = "t",    price = 40000, mass = 1000, icon = "cpu",

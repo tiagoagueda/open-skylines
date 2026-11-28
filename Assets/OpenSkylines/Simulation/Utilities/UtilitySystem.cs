@@ -322,7 +322,7 @@ namespace OpenSkylines.Simulation.Utilities
             DamClearing.Step(em, now);
 
             Weather(clock, out WeatherSample weather, out int solar);
-            int river = StandInClimate.RiverFlowPermille(now);
+            int river = RiverFlowSession.EdgePermille(now);   // the season, less in a drought (issue #351)
             Dictionary<Entity, long> solarPlants = SolarPlants.Available(em, now, weather.CloudPermille);
 
             using NativeArray<Entity> pointEntities = m_Points.ToEntityArray(Allocator.Temp);
@@ -381,7 +381,10 @@ namespace OpenSkylines.Simulation.Utilities
             {
                 UtilityLine line = lines[i];
                 LineType type = UtilityCatalog.Line(line.Type.ToString());
-                if (type == null || UtilityCatalog.IsGravity(type.Kind) || !pointIndex.TryGetValue(line.A, out int ia) || !pointIndex.TryGetValue(line.B, out int ib))
+                if (type == null || UtilityCatalog.IsGravity(type.Kind) || !pointIndex.TryGetValue(line.A, out int ia) || !pointIndex.TryGetValue(line.B, out int ib)
+                    || OpenSkylines.Simulation.Disasters.DisasterDamage.IsCut(lineEntities[i])   // brought down or broken by a disaster (#360)
+                    || (OpenSkylines.Simulation.Disasters.StormSession.Lines.Count > 0
+                        && OpenSkylines.Simulation.Disasters.StormSession.IsLineDown(OpenSkylines.Core.Saving.PersistentIds.Of(em, lineEntities[i]))))   // blown down by a storm, until a crew mends it (#348)
                 {
                     continue;
                 }
@@ -995,6 +998,7 @@ namespace OpenSkylines.Simulation.Utilities
             WaterPollutionSession.AddShores(sanitation);
             SanitationSession.Field.Step(sanitation, elapsedMs / 1000);
             StreetWater.Set(streetDepths, drainage.JunctionDepths);
+            SetStreetFlood(em, drainage, streetDepths);   // the flood depth raster and the streets, both ways (issue #123)
 
             // What the water did to buildings and streets, charged to who owns them (issue #241).
             StepFloodDamage(em, now, consumerEntities, consumers, drainage, streetDepths);

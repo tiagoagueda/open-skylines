@@ -18,6 +18,7 @@ namespace OpenSkylines.Core.Economy
     ///     { id = "food", ..., household = 0.0012,                   -- units a person buys a day
     ///       elasticity = 0.3, necessity = 10 },                     -- demand vs income; lower = given up last
     ///     { id = "crude_oil", ..., cargo = "liquid", pipeline = "crude" }, -- oil pipelines that carry it (issue #255)
+    ///     { id = "fuel", ..., adr = "D" },                          -- dangerous goods: tunnel restriction code B to E (issue #235)
     ///   },
     ///   industries = {
     ///     { id = "arable_farm", name = "Arable farm", kind = "producer", land_use = "agricultural",
@@ -127,6 +128,23 @@ namespace OpenSkylines.Core.Economy
                     };
                 }
 
+                // The state's recovery fund after a calamity (issue #360).
+                Table recovery = t.Child("recovery");
+                if (recovery != null)
+                {
+                    Disasters.RecoveryRule fallback = Disasters.RecoveryRule.Default;
+                    string id = recovery.String("id", fallback.Id);
+                    p.Recovery = new Disasters.RecoveryRule
+                    {
+                        Id = id,
+                        Name = recovery.String("name", id),
+                        MinLossCents = recovery.Fixed("min_loss", 100, fallback.MinLossCents, 0, 1_000_000_000_000_00),
+                        PublicShareBp = (int)recovery.Fixed("public_share", 10_000, fallback.PublicShareBp, 0, 10_000),
+                        PrivateAidBp = (int)recovery.Fixed("private_aid", 10_000, fallback.PrivateAidBp, 0, 10_000),
+                        DelayDays = (int)recovery.Fixed("delay_days", 1, fallback.DelayDays, 0, 3_650),
+                    };
+                }
+
                 Unique(p.Fees.ConvertAll(x => x.Id), "fee", t.Where);
                 Unique(p.Transfers.ConvertAll(x => x.Id), "transfer", t.Where);
                 Unique(p.Grants.ConvertAll(x => x.Id), "grant", t.Where);
@@ -166,6 +184,17 @@ namespace OpenSkylines.Core.Economy
             else if (g.Cargo == CargoClass.None) throw new ContentException($"{t.Where}: only services have cargo 'none'");
             if (g.Pipeline != null && g.Cargo != CargoClass.Liquid && g.Cargo != CargoClass.Gas)
                 throw new ContentException($"{t.Where}: only liquids and gases go by pipeline");
+
+            // Dangerous goods by road (issue #235): the load's tunnel restriction code, a letter B to E.
+            string adr = t.String("adr", null);
+            if (adr != null)
+            {
+                if (!Underground.TunnelDangerousGoods.TryParseCode(adr, out Underground.AdrTunnelCode code))
+                    throw new ContentException($"{t.Where}: adr must be a tunnel restriction code B, C, D or E, not '{adr}'");
+                if (code != Underground.AdrTunnelCode.None && g.Cargo == CargoClass.None)
+                    throw new ContentException($"{t.Where}: a service carries no dangerous goods");
+                g.Adr = code;
+            }
 
             // A private alternative to a public service (issue #298): households subscribe by income.
             Table p = t.Child("private");

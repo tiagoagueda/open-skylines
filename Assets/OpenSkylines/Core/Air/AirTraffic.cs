@@ -876,6 +876,17 @@ namespace OpenSkylines.Core.Air
         /// <summary>Mixed into every chance (the world seed).</summary>
         public uint Seed;
 
+        /// <summary>
+        /// Whether an airport (by id) is shut now, or null for none: no
+        /// arrivals come in, parked planes stay at their stands and planes
+        /// waiting to take off hold; planes already on the approach still
+        /// land. Volcanic ash shuts airports (issue #354). Not saved: whoever
+        /// sets it works it out from saved state.
+        /// </summary>
+        public Func<long, bool> Shut;
+
+        bool IsShut(long airfieldId) => Shut != null && Shut(airfieldId);
+
         /// <summary>Take-offs and landings so far.</summary>
         public long TakeOffs, Landings;
 
@@ -927,7 +938,11 @@ namespace OpenSkylines.Core.Air
 
                 if (!state.Seeded) SeedStands(state, f);
                 TurnRunways(state, f, upwindX, upwindZ, windSpeed);
-                if (Clock >= state.NextArrival) TryArrival(state, f);
+                if (Clock >= state.NextArrival)
+                {
+                    if (IsShut(state.Id)) state.NextArrival = Clock + 60; // look again in a minute
+                    else TryArrival(state, f);
+                }
             }
 
             for (int i = 0; i < m_Aircraft.Count; i++)
@@ -1190,7 +1205,7 @@ namespace OpenSkylines.Core.Air
             {
                 case FlightPhase.AtStand:
                     a.Wait -= seconds;
-                    if (a.Wait <= 0)
+                    if (a.Wait <= 0 && !IsShut(a.AirfieldId))
                     {
                         // The runway's direction now decides which end it taxis to.
                         a.FromA = m_States[a.AirfieldId].Runways[a.Runway].FromA;
@@ -1199,7 +1214,7 @@ namespace OpenSkylines.Core.Air
 
                     return true;
                 case FlightPhase.Holding:
-                    if (MayLineUp(a)) Enter(a, FlightPhase.LineUp, false);
+                    if (!IsShut(a.AirfieldId) && MayLineUp(a)) Enter(a, FlightPhase.LineUp, false);
                     else if (a.Path == null) a.Path = FlightPlans.PathFor(a, f, m_Bounds); // after a load: back at the end of its taxi path
                     return true;
             }

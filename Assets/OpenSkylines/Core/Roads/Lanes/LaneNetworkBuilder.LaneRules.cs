@@ -229,6 +229,7 @@ namespace OpenSkylines.Core.Roads.Lanes
                     Section = seg.Section,
                     Tunnel = seg.Tunnel,
                     Lorries = seg.Lorries, // issue #167
+                    DangerousGoods = seg.DangerousGoods, // issue #235
                     FilterAtStart = seg.FilterAtStart,
                     FilterAtEnd = seg.FilterAtEnd,
                 });

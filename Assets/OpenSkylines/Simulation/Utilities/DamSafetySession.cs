@@ -132,6 +132,7 @@ namespace OpenSkylines.Simulation.Utilities
                             ? Translations.T("The sirens have sounded: evacuate the valley below now.")
                             : Translations.T("There was no warning plan: the valley below had no warning."));
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("Dam break"), body, where);
+                        Disasters.DamBreakKind.Record(e.DamId, w, nowMs);   // so warnings, response and damage hear of it (issue #342)
                         break;
                     case DamSafetyEventKind.Inspected:
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Info, Translations.T("Dam inspected"),
@@ -144,8 +145,8 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>The surface of a dam break's flood at a point, metres; NaN where none stands.</summary>
         public static float WaveSurfaceAt(float x, float z)
         {
-            // A dam break's wave, or a high water (issue #38): both stand as flood bodies.
-            if ((s_Works == null || s_Works.Waves.Count == 0) && !WaterworksSession.HasHighWater) return float.NaN;
+            // A dam break's wave, a high water (issue #38) or a tsunami's waves (#352): all stand as flood bodies.
+            if ((s_Works == null || s_Works.Waves.Count == 0) && !WaterworksSession.HasHighWater && !Disasters.TsunamiSession.HasWater) return float.NaN;
             TerrainMap map = MapSession.Current;
             if (map == null) return float.NaN;
             PlayWater water = map.PlayWater;
@@ -163,6 +164,24 @@ namespace OpenSkylines.Simulation.Utilities
             DamBreakWave wave = safety.Break(works, works.Get(damId), cause, nowMs, map.PlayWater, Ground(map), DamSession.ReleasedDam);
             Notify(nowMs, safety.TakeEvents());
             return wave;
+        }
+
+        /// <summary>
+        /// Shakes every built dam (an earthquake, #346): <paramref name="pgaAt"/>
+        /// gives the peak ground acceleration at each, g; each breaks by its
+        /// chance (<see cref="DamSafetyWorks.EarthquakeChance"/>: its date, type
+        /// and condition). The waves of those that broke.
+        /// </summary>
+        public static List<DamBreakWave> Shake(System.Func<Dam, double> pgaAt, long nowMs)
+        {
+            DamWorks works = DamSession.Current;
+            DamSafetyWorks safety = Current;
+            TerrainMap map = MapSession.Current;
+            if (works == null || safety == null || map == null || pgaAt == null) return new List<DamBreakWave>();
+            BeforeStep(works);
+            List<DamBreakWave> waves = safety.Shake(works, nowMs, pgaAt, map.PlayWater, Ground(map), DamSession.ReleasedDam);
+            Notify(nowMs, safety.TakeEvents());
+            return waves;
         }
 
         /// <summary>A dam's safety in words, with what a break would flood now.</summary>

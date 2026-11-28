@@ -159,7 +159,9 @@ namespace OpenSkylines.Core.Assets
             catalog.Growables = catalog.m_All.Where(a => AssetDefinition.IsGrowable(a.Definition.Type)).ToList();
             // A seasonal look of another asset is not placed by itself: placing the base shows it in its season.
             catalog.Seasons = SeasonalVariants.Build(catalog);
-            catalog.Props = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Prop && !catalog.Seasons.IsVariant(a.Key)).ToList();
+            // Creatures (props named creature-...) are drawn by god mode's monster attack, never placed by hand (issue #356).
+            catalog.Props = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Prop && !catalog.Seasons.IsVariant(a.Key)
+                && !(a.Definition.Id ?? string.Empty).StartsWith(Disasters.MonsterSpecies.AssetPrefix, System.StringComparison.Ordinal)).ToList();
             catalog.Vehicles = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Vehicle).ToList();
             catalog.Landmarks = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Landmark).ToList();
             catalog.Located = catalog.m_All.Where(a => a.Definition.Location != null && a.Definition.Location.IsValid && a.Definition.Type != BuildingType.Vehicle && !AssetDefinition.IsGrowable(a.Definition.Type)).ToList();

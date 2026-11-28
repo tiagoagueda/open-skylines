@@ -21,6 +21,7 @@ namespace OpenSkylines.Presentation.Assets
         static readonly int EmissionColorId = Shader.PropertyToID("_EmissionColor");
 
         static readonly Dictionary<(Material, int, bool), Material> s_Cache = new Dictionary<(Material, int, bool), Material>();
+        static readonly Dictionary<(Material, int), Material> s_Scorched = new Dictionary<(Material, int), Material>();
         static Material s_Boards;
 
         /// <summary>A package model's material worn to <paramref name="look"/>: glass is known by its name (<see cref="LitWindows.IsWindowMaterial"/>).</summary>
@@ -62,6 +63,41 @@ namespace OpenSkylines.Presentation.Assets
             return worn;
         }
 
+        /// <summary>A package model's material worn to <paramref name="look"/> and marked by fire (issue #391).</summary>
+        public static Material ForModel(Material source, WearLook look, FireMark fire) =>
+            source == null ? null : For(source, look, fire, LitWindows.IsWindowMaterial(source.name));
+
+        /// <summary>
+        /// A material worn to <paramref name="look"/> and then marked by fire
+        /// (issue #391, <see cref="DamageMarks"/>): blackened by soot, dull; a
+        /// burnt-out shell's glass charred black, empty window holes, and its
+        /// lamps and signs out. Without fire marks, as <see cref="For(Material, WearLook, bool)"/>.
+        /// </summary>
+        public static Material For(Material source, WearLook look, FireMark fire, bool glass)
+        {
+            Material worn = For(source, look, glass);
+            if (worn == null || fire == FireMark.None) return worn;
+            var key = (worn, (int)fire);
+            if (s_Scorched.TryGetValue(key, out Material marked) && marked != null) return marked;
+            marked = new Material(worn) { name = worn.name + (fire == FireMark.Shell ? " (burnt out)" : " (scorched)"), enableInstancing = true };
+            if (worn.HasProperty(BaseColorId))
+            {
+                Color c = worn.GetColor(BaseColorId);
+                (float r, float g, float b) = glass && fire == FireMark.Shell ? DamageMarks.SootColour : DamageMarks.Scorch(c.r, c.g, c.b, fire);
+                marked.SetColor(BaseColorId, new Color(r, g, b, c.a));
+            }
+
+            if (worn.HasProperty(SmoothnessId)) marked.SetFloat(SmoothnessId, DamageMarks.Smoothness(worn.GetFloat(SmoothnessId), fire));
+            if (fire == FireMark.Shell && marked.IsKeywordEnabled("_EMISSION"))
+            {
+                marked.DisableKeyword("_EMISSION");
+                marked.SetColor(EmissionColorId, Color.black);
+            }
+
+            s_Scorched[key] = marked;
+            return marked;
+        }
+
         /// <summary>The boards over an abandoned building's windows.</summary>
         static Material Boards()
         {
@@ -79,6 +115,7 @@ namespace OpenSkylines.Presentation.Assets
         static void ResetStatics()
         {
             s_Cache.Clear();
+            s_Scorched.Clear();
             s_Boards = null;
         }
     }

@@ -20,7 +20,7 @@ namespace OpenSkylines.Core.Services
     ///   services = {
     ///     { id = "health.clinic", name = "Health centre", category = "health",
     ///       assets = { "core.europe-services/health-centre" },   -- placed, these assets are this service
-    ///       demand = "residents",            -- residents, households, pupils (primary_pupils, secondary_pupils), infants, students; cases or inmates (courts, prisons: city-wide); graves or cremations (cemeteries, crematoria: city-wide)
+    ///       demand = "residents",            -- residents, households, pupils (primary_pupils, secondary_pupils), infants, students; cases or inmates (courts, prisons: city-wide); graves or cremations (cemeteries, crematoria: city-wide); evacuees (emergency shelters: city-wide, issue #358)
     ///       capacity = 8000, staff = 25,     -- served at once; workers at full capacity
     ///       staff_skills = { basic = 0.1, skilled = 0.3, professional = 0.5, expert = 0.1 },   -- optional (issue #299): hired by skill; default 0.2 / 0.4 / 0.3 / 0.1
     ///       staff_share = 0.7,               -- optional: share of the upkeep that is wages (paid as the hired staff's wages instead)
@@ -28,6 +28,7 @@ namespace OpenSkylines.Core.Services
     ///       range = 1500,                    -- metres
     ///       travel = "drive", minutes = 6,   -- optional: walk or drive; catchment in minutes (else from range)
     ///       beds = 350,                      -- optional: hospital beds at full staff (issue #289)
+    ///       shelter = 400,                   -- optional: people it takes in as an emergency shelter (issue #358); demand = "evacuees" is a shelter of its own
     ///       effects = { healthcare = 70, quality = 5 },   -- 0 to 100 points each
     ///       vehicles = { count = 2, kind = "ambulance", length = 6.5, speed = 80,   -- per building; vehicle role; m; km/h
     ///                    service_time = 300,         -- seconds on site by default; also asset = "pkg/model" (optional)
@@ -41,6 +42,7 @@ namespace OpenSkylines.Core.Services
     ///   -- an attraction for hotel guests (a museum, a park, a beach) also has attraction = { kind = "museum", points = 60, ... }:
     ///   -- see ReadAttraction (issue #308)
     ///   -- a cruise terminal also has cruise = { berths = 2, length = 340, depth = 10.5, fee = 8 }: see ReadCruise (issue #217)
+    ///   -- a warning facility also has warning = { senses = { "flood" }, sense_range = 25000, sirens = 0 }: see ReadWarning (issue #357)
     ///   },
     /// }
     /// </code>
@@ -94,6 +96,7 @@ namespace OpenSkylines.Core.Services
                 RangeMetres = (int)Number(s, "range", at, 1000, 1, 100_000),
                 Travel = Travel(String(s, "travel", at, "auto"), at),
                 Beds = (int)Number(s, "beds", at, 0, 0, 100_000),
+                Shelter = (int)Number(s, "shelter", at, 0, 0, 1_000_000),
                 Package = package ?? string.Empty,
             };
 
@@ -184,7 +187,50 @@ namespace OpenSkylines.Core.Services
                 type.Cruise = ReadCruise(cruise, at);
             }
 
+            if (s.TryGetValue("warning", out object warning) && warning != null)
+            {
+                type.Warning = ReadWarning(warning, at);
+            }
+
             return type;
+        }
+
+        /// <summary>
+        /// A type's <c>warning</c> (issue #357, <see cref="WarningSpec"/>): its buildings warn of disasters.
+        /// <code>
+        /// warning = { senses = { "flood", "dam-break" }, sense_range = 25000,   -- hazard kinds its sensors detect; metres from it
+        ///             sirens = 1500,                                            -- metres its sirens are heard (0: none)
+        ///             centre = false }                                          -- a civil protection centre: alerts reach more people
+        /// </code>
+        /// </summary>
+        static WarningSpec ReadWarning(object value, string where)
+        {
+            if (!(value is IDictionary<string, object> w)) throw new ContentException($"{where}: 'warning' must be a table");
+            string at = $"{where}: warning";
+            var spec = new WarningSpec
+            {
+                SenseMetres = (int)Number(w, "sense_range", at, 0, 0, WarningSpec.MaxSenseMetres),
+                SirenMetres = (int)Number(w, "sirens", at, 0, 0, WarningSpec.MaxSirenMetres),
+            };
+            if (w.TryGetValue("senses", out object senses) && senses != null)
+            {
+                if (!(senses is IList<object> list) || list.Any(k => !(k is string str) || str.Length == 0))
+                    throw new ContentException($"{at}: 'senses' must be a list of hazard kinds");
+                foreach (string k in list.Cast<string>())
+                {
+                    if (!spec.Senses.Contains(k)) spec.Senses.Add(k);
+                }
+            }
+
+            if (w.TryGetValue("centre", out object centre) && centre != null)
+            {
+                if (!(centre is bool b)) throw new ContentException($"{at}: 'centre' must be true or false");
+                spec.Centre = b;
+            }
+
+            string bad = spec.Check(where);
+            if (bad != null) throw new ContentException(bad);
+            return spec;
         }
 
         /// <summary>
@@ -388,7 +434,8 @@ namespace OpenSkylines.Core.Services
                 case "graves": return ServiceDemand.Graves;
                 case "cremations": return ServiceDemand.Cremations;
                 case "waste": return ServiceDemand.Waste;
-                default: throw new ContentException($"{where}: demand '{text}' must be residents, households, pupils, primary_pupils, secondary_pupils, infants, students, cases, inmates, mail, graves, cremations or waste");
+                case "evacuees": return ServiceDemand.Evacuees;
+                default: throw new ContentException($"{where}: demand '{text}' must be residents, households, pupils, primary_pupils, secondary_pupils, infants, students, cases, inmates, mail, graves, cremations, waste or evacuees");
             }
         }
 

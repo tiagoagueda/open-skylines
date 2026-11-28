@@ -123,6 +123,8 @@ namespace OpenSkylines.Core.Roads.Lanes
                 if (kind == LaneKind.Driving || kind == LaneKind.Bus)
                 {
                     VehicleClasses closed = ClassesOf(lane.Type.Allowed() & ~lane.Allowed) & ~VehicleClasses.Bike;
+                    // Loads a tunnel's dangerous-goods category keeps out (issue #235, TunnelDangerousGoods).
+                    closed |= DangerousGoodsClasses.ClosedIn(lane.DangerousGoods);
                     if (closed != VehicleClasses.None)
                     {
                         builder.SetLaneClosedTo(trafficLane[i], closed);

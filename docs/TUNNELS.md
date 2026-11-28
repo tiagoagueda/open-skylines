@@ -166,6 +166,93 @@ upkeep goes into the monthly road upkeep (`RoadUpkeepSystem`, booked to the
 road's owner). When a road is split (a junction, toll or crossing on it),
 both pieces stay tunnelled and share the upkeep and load by length.
 
+## Dangerous goods, fires and closures (#235)
+
+`Core/Underground/TunnelHazards.cs` holds the pure rules (tested by
+`TunnelHazardsTests`); `Simulation/Underground/TunnelOperationsSystem.cs`
+runs them. A *tunnel* here is the tunnelled segments joined end to end
+(`TunnelOperationsSystem.Tunnels`); its category, closures and fires hold on
+all of them. Railway-only tunnels have none of this.
+
+### Dangerous goods
+
+Every road tunnel has a dangerous-goods category, after ADR 1.9.5
+(`TunnelAdr`):
+
+| Category | Keeps out |
+|---|---|
+| A | nothing |
+| B | goods that may explode violently (code B: LPG, natural gas in tanks) |
+| C | as B, and goods that may explode or release toxic gas (code C: many chemicals) |
+| D | as C, and goods that may burn fiercely (code D: petrol, diesel, crude oil in tanks) |
+| E | every dangerous good (code E too) |
+
+Left to the rules (`auto`, the default), a tunnel's category follows the
+ruleset's `tunnels` table: E under water (an immersed tube), D from 5 km, C
+from 1 km, A shorter (`TunnelDangerousGoods.Suggested`). The traffic office
+sets it per tunnel (`SetTunnelDangerousGoodsCommand`, `roads.traffic`; the
+state's on its roads), from the console with `tunnel adr <letter>`.
+
+A good's load carries its tunnel restriction code (ADR 8.6.4) in the goods
+catalogue (`adr = "D"` in `goods.lua`, `GoodDef.Adr`): fuel and crude oil D,
+chemicals C, natural gas B. A van or lorry carrying it has the code's vehicle
+class bit on top of its own (`VehicleClasses.DangerousB` to `DangerousE`,
+`DangerousGoodsClasses`); the lane network closes a tunnel's lanes to the
+codes its category keeps out (`NetworkInput.Segment.DangerousGoods`, through
+`Lane.ClosedTo`), so their routes go round, as under a lorry ban. Goods handed
+on from a rail yard are known only by their cargo: gas counts as B, any
+liquid as D (milk too). The class is saved with each vehicle's profile, so a
+loaded game routes them the same.
+
+### Fires
+
+Once a calendar day each open road tunnel may catch fire, at most once,
+with the chance of the traffic through it: its segments' mean traffic
+(`NoiseSession.Average`, the counts the noise maps use) times the speed
+limit gives vehicle-kilometres a day of light and heavy vehicles, at 1.5
+fires a hundred million vehicle-km for cars and 8 for lorries and buses
+(PIARC). A city tunnel of 1 km carrying 40 000 vehicles a day, a tenth of
+them heavy, burns about once every three years, mostly a car. Rolls hash the world seed, the day and the tunnel
+(`TunnelFires.Roll`), so a replay burns the same.
+
+| Fire | What it does |
+|---|---|
+| Car | closes the tunnel for 2 hours |
+| Lorry | closes it for 8 hours (clearing, cleaning, checks) |
+| Major (3 % of lorry fires; 1 % in tunnels of category D or E, which keep fuel out) | damages 200 m of lining (400 m without jet fans, never more than the tunnel) and closes it for repairs: 30 days plus 0.2 a damaged metre, at 30 000 € a metre, paid at once by the road's owner (`repairs:tunnels` for the city's) |
+
+A fire's closure is kept on the segments (`RoadTunnel.Fire`,
+`ClosedUntilMs`) and closes their lanes through `RoadWorksSystem.Closures`;
+`TunnelOperationsSystem` reopens the tunnel when its hours are up (checked
+every game second) and posts "Tunnel open again". A major fire's repairs are
+road works (`RoadWorksKind.TunnelFireRepair`). No fire breaks out in a tunnel
+already closed or under works. `tunnel fire [car|lorry|major]` sets one off
+(`StartTunnelFireCommand`, the scenario's or the console's, like a flood).
+
+Tunnel fires are accidents of the traffic, like building fires, so they
+happen whether or not natural disasters are on and are not in the disaster
+registry ([design/DISASTERS.md](design/DISASTERS.md)); nobody is hurt in the
+game's fires yet, and the fire brigade does not drive to them.
+
+### Closing for works
+
+Every equipped tunnel (lit, from 100 m) closes once a year
+(`maintenance_interval_days`) for cleaning, equipment tests and an
+inspection of its lining: a day a kilometre, at least one (the nights of a
+real programme put together; `TunnelMaintenance`). A tunnel with two or more
+lanes each way, or twin bores, keeps half its lanes open (phased road works,
+as one bore at a time); a single bore closes. Each tunnel's first closure is
+spread over the first year by its id, so a city's tunnels do not all close
+at once; the day is kept on the segments (`RoadTunnel.NextMaintenanceDay`).
+The works are road works (`RoadWorksKind.TunnelMaintenance`), closed and
+saved like any; their price is in the tunnel's upkeep. The roads department
+can also close a tunnel for works at once (`CloseTunnelForWorksCommand`,
+`roads.build`; `tunnel close <days> [half]`).
+
+Saved in `core.tunnels` v5 (category, fire and its end, next maintenance;
+then the day last checked and the fires so far). `tunnel` lists each road
+tunnel's category, closure and next maintenance, and the fires so far.
+
 ## Power
 
 Open roads draw nothing; a tunnel draws all the time: lighting (the bright
@@ -287,7 +374,13 @@ its platforms and the trains below ground.
 - A dive under water follows the deepest of the bed along the whole level
   part; it does not yet follow the bed's shape, and the crossings decided
   before the dive (a road crossed under the water) see the undived grade.
-- Dangerous-goods categories, fire events, tunnel closures for maintenance works.
+- Dangerous goods, fires and closures (#235): a tunnel counts as under water
+  for its category only when it is an immersed tube; there is no panel
+  button for the category yet (the console's `tunnel adr` and the command);
+  fires hurt nobody and call no fire engines, and are not drawn (no smoke);
+  half-open works close half the lanes each way rather than one bore with
+  traffic both ways in the other; rail tunnels have no fires or maintenance
+  closures.
 - Construction (#225) is not yet drawn: a tunnel being built looks finished
   (portals, lights) apart from its roadworks lanes, and the cut and cover
   trench is not dug out of the ground. Buildings over a cut and cover trench

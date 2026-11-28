@@ -114,6 +114,9 @@ namespace OpenSkylines.Core.Services
         /// <summary>Chance a check, out of 10 000, that a fire at full strength catches a neighbour wall to wall.</summary>
         public const int SpreadChancePer10000 = 150;
 
+        /// <summary>Most extra spreading chance the fire spread risk adds (<see cref="FireSite.SpreadExtraPercent"/>), per cent.</summary>
+        public const int MaxSpreadExtraPercent = 100;
+
         /// <summary>Seconds a lost building burns on, unfought, before it burns out.</summary>
         public const int BurnOutSeconds = 900;
 
@@ -186,6 +189,14 @@ namespace OpenSkylines.Core.Services
 
         /// <summary>Seconds a crew takes to fight a fire in it (<see cref="FireRules.FightSeconds"/>).</summary>
         public int FightSeconds;
+
+        /// <summary>
+        /// Extra chance, per cent, that a fire next door catches it, from the
+        /// fire spread risk where it stands (issue #125:
+        /// <c>Terrain.Layers.FireRisk.SpreadExtraPercent</c>; dense blocks and
+        /// greenery carry fire). 0: none (100 doubles the chance).
+        /// </summary>
+        public int SpreadExtraPercent;
     }
 
     /// <summary>What happened to a fire in a step.</summary>
@@ -411,6 +422,7 @@ namespace OpenSkylines.Core.Services
                     if (gap > FireRules.SpreadGapMetres) continue;
                     long chance = (long)FireRules.SpreadChancePer10000 * fire.Intensity / FireRules.Whole;
                     chance = chance * (long)Math.Round((FireRules.SpreadGapMetres - Math.Max(0f, gap)) * 100f) / (long)Math.Round(FireRules.SpreadGapMetres * 100f);
+                    if (site.SpreadExtraPercent > 0) chance = chance * (100 + Math.Min(FireRules.MaxSpreadExtraPercent, site.SpreadExtraPercent)) / 100;
                     int roll = FireRules.Roll(Seed, SpreadStream, (long)second, fire.Building * 0x9E3779B1UL ^ site.Id) % 10_000;
                     if (roll < chance) caught.Add((site, fire.Building));
                 }

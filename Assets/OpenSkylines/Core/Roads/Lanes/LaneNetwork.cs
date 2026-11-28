@@ -40,6 +40,13 @@ namespace OpenSkylines.Core.Roads.Lanes
             public Core.Traffic.LorryBan Lorries;
 
             /// <summary>
+            /// A road tunnel's dangerous-goods category (issue #235, <see cref="Underground.TunnelDangerousGoods"/>),
+            /// resolved: its lanes are closed to the loads it keeps out. <see cref="Underground.TunnelAdr.Auto"/>
+            /// or <see cref="Underground.TunnelAdr.A"/> (and any segment not in a tunnel): no restriction.
+            /// </summary>
+            public Underground.TunnelAdr DangerousGoods;
+
+            /// <summary>
             /// The vehicles a modal filter stops where the segment meets its start node and its
             /// end node (issue #168, <see cref="ModalFilters"/>); none for no filter.
             /// </summary>

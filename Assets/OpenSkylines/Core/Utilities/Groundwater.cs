@@ -579,6 +579,22 @@ namespace OpenSkylines.Core.Utilities
             Revision++;
         }
 
+        /// <summary>
+        /// The recharge a drought keeps from the aquifer (issue #351): over
+        /// <paramref name="seconds"/>, the rain of <paramref name="deciMmPerHour"/>
+        /// that should have fallen and did not. It lowers the map-wide rise from
+        /// rain, which may then go below zero: the table falls under its natural
+        /// level (scaled by each cell's recharge) and comes back over months
+        /// once the rain does.
+        /// </summary>
+        public void MissRecharge(long seconds, int deciMmPerHour)
+        {
+            if (seconds <= 0 || deciMmPerHour <= 0) return;
+            long missedUm = deciMmPerHour * 100L * seconds / 3600;
+            m_WetUm -= missedUm * 1000 / SpecificYieldPermille;
+            Revision++;
+        }
+
         void Spread(long seconds)
         {
             // The exchange is explicit: split long steps so no sub-step is longer than a fifth of the time constant.

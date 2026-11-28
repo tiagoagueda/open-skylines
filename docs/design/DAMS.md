@@ -731,8 +731,9 @@ everything above full at once.
   hash of the dam, the time and the cause (`DamSafetyWorks.Seed`, saved):
   the same game runs the same way. Earthquakes: `EarthquakeChance` and
   `Shake` (built for 0.05 g before 1930, 0.15 g until 1975, 0.3 g since;
-  concrete half as much again, an arch twice) are the hook for #346; nothing
-  calls them yet.
+  concrete half as much again, an arch twice): every earthquake and
+  aftershock (#346) shakes the dams through `DamSafetySession.Shake` with
+  the peak acceleration at each wall.
 - **A dam break** (`DamSafetyWorks.Break`; `damsafety <id> break`,
   `BreakDamCommand` in god mode, `state.grid`; `DamSafetySession.Break` for
   scenarios and M9's disasters): the dam and its reservoir go at once
@@ -760,7 +761,7 @@ Not yet: gated spillways and releases ahead of a forecast flood, with the
 warning of what a release would flood below; drawing the break's map on the
 terrain (the stations are there, `BreakArea`); landslides into the reservoir
 (`DamFailureCause.Landslide` is reserved); counting the people warned and
-moving them (#357, #358); the earthquake's call (#346); a real flood
+moving them (#357, #358); a real flood
 simulation for the wave (#344 may replace the stations); choosing the design
 flood in the dam tool before building (the console re-sizes after).
 

@@ -16,7 +16,8 @@ namespace OpenSkylines.Simulation.Utilities
     /// offtake, at the reservoir's level for its head (<see cref="Supply"/>);
     /// after the solve what each gave becomes its draw on the dam for the
     /// next step of the water account (<see cref="SetDraws"/>), and the
-    /// city's rationing stage follows its reservoirs under its policy (the
+    /// city's rationing stage follows its reservoirs, and a declared drought
+    /// (issue #351, <c>Drought.CallsFor</c>), under its policy (the
     /// stage cuts what buildings ask, <see cref="DemandPermille"/>). The
     /// draws, with each intake's chosen level, are saved with the dams; the
     /// policy and stage by <see cref="ReservoirWaterSaveSection"/>. Main thread.
@@ -118,6 +119,9 @@ namespace OpenSkylines.Simulation.Utilities
                 }
             }
 
+            // A declared drought (issue #351) calls for restrictions wherever the water comes from.
+            RationingStage drought = OpenSkylines.Core.Disasters.DroughtSession.Current.CallsFor;
+            if (drought > worst) worst = drought;
             s_Stage = ReservoirIntakes.Decide(s_Policy, worst);
         }
 

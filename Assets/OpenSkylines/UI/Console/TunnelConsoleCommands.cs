@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Globalization;
+using OpenSkylines.Commands;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Rail;
 using OpenSkylines.Core.Roads;
@@ -24,8 +25,10 @@ namespace OpenSkylines.UI
             ConsoleCommands.Register(new ConsoleCommand
             {
                 Name = "tunnel",
-                Usage = "[road <lanes> [oneway] [tbm|box|blast] [one|twin] | rail <kind> <1|2> [overhead|third|none] [gauge] [tbm|box|blast] [one|twin] | rules]",
-                Help = "Lists the city's road tunnels, or sizes a tunnel's bores for a road or a railway by the tunnel rules.",
+                Usage = "[road <lanes> [oneway] [tbm|box|blast] [one|twin] | rail <kind> <1|2> [overhead|third|none] [gauge] [tbm|box|blast] [one|twin] | rules"
+                    + " | adr [A-E|auto] | close <days> [half] | fire [car|lorry|major]]",
+                Help = "Lists the city's road tunnels, or sizes a tunnel's bores for a road or a railway by the tunnel rules. "
+                    + "adr, close and fire act on the road tunnel where the camera looks: its dangerous-goods category, a closure for works, a fire.",
                 Run = Run,
             });
         }
@@ -39,8 +42,114 @@ namespace OpenSkylines.UI
                 "road" => Road(args),
                 "rail" => Rail(args),
                 "rules" => RulesText(),
-                _ => Translations.T("Use: tunnel, tunnel road <lanes> [oneway] [tbm|box|blast] [one|twin], tunnel rail <kind> <1|2> [overhead|third|none] [gauge] or tunnel rules."),
+                "adr" => Adr(args),
+                "close" => Close(args),
+                "fire" => Fire(args),
+                _ => Translations.T("Use: tunnel, tunnel road <lanes> [oneway] [tbm|box|blast] [one|twin], tunnel rail <kind> <1|2> [overhead|third|none] [gauge], tunnel rules, tunnel adr [A-E|auto], tunnel close <days> [half] or tunnel fire [car|lorry|major]."),
             };
+        }
+
+        /// <summary>Where the camera looks, on the ground.</summary>
+        static float3 ViewCentre()
+        {
+            UnityEngine.Camera camera = UnityEngine.Camera.main;
+            if (camera == null)
+            {
+                return float3.zero;
+            }
+
+            var ray = new UnityEngine.Ray(camera.transform.position, camera.transform.forward);
+            if (Core.Terrain.MapSession.HasMap && Core.Terrain.MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit))
+            {
+                return new float3(hit.x, 0f, hit.z);
+            }
+
+            var ground = new UnityEngine.Plane(UnityEngine.Vector3.up, UnityEngine.Vector3.zero);
+            return ground.Raycast(ray, out float distance) ? (float3)ray.GetPoint(distance) : new float3(camera.transform.position.x, 0f, camera.transform.position.z);
+        }
+
+        /// <summary>The road tunnel where the camera looks, or null.</summary>
+        static TunnelOperationsSystem.Tunnel TunnelHere(out EntityManager em)
+        {
+            em = default;
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                return null;
+            }
+
+            em = world.EntityManager;
+            return TunnelOperationsSystem.FindRoadTunnel(em, ViewCentre(), 60f);
+        }
+
+        /// <summary>Shows or sets the dangerous-goods category of the road tunnel where the camera looks (issue #235).</summary>
+        static string Adr(string[] args)
+        {
+            TunnelOperationsSystem.Tunnel tunnel = TunnelHere(out _);
+            if (tunnel == null)
+            {
+                return Translations.T("Look at a road tunnel first.");
+            }
+
+            if (args.Length < 2)
+            {
+                TunnelAdr now = TunnelOperationsSystem.CategoryOf(tunnel);
+                return Translations.T("Dangerous goods category {0} ({1}): {2}.", TunnelDangerousGoods.Letter(now),
+                    tunnel.Built.Adr == TunnelAdr.Auto ? Translations.T("as the tunnel rules suggest") : Translations.T("set by the traffic office"),
+                    Translations.T(TunnelDangerousGoods.Meaning(now)));
+            }
+
+            if (!TunnelDangerousGoods.TryParse(args[1], out TunnelAdr adr))
+            {
+                return Translations.T("Give a category A to E, or auto.");
+            }
+
+            CommandQueue.Enqueue(new SetTunnelDangerousGoodsCommand(tunnel.At, adr));
+            return Translations.T("Dangerous goods category {0} asked for: {1}.", TunnelDangerousGoods.Letter(adr), Translations.T(TunnelDangerousGoods.Meaning(adr)));
+        }
+
+        /// <summary>Closes the road tunnel where the camera looks for works (issue #235).</summary>
+        static string Close(string[] args)
+        {
+            if (args.Length < 2 || !int.TryParse(args[1], NumberStyles.None, CultureInfo.InvariantCulture, out int days) || days < 1 || days > CloseTunnelForWorksCommand.MaxDays)
+            {
+                return Translations.T("Give the days of works, 1 to {0}.", CloseTunnelForWorksCommand.MaxDays);
+            }
+
+            TunnelOperationsSystem.Tunnel tunnel = TunnelHere(out _);
+            if (tunnel == null)
+            {
+                return Translations.T("Look at a road tunnel first.");
+            }
+
+            bool half = args.Length > 2 && args[2].ToLowerInvariant() == "half";
+            CommandQueue.Enqueue(new CloseTunnelForWorksCommand(tunnel.At, days, half));
+            return half ? Translations.T("Closing half the tunnel's lanes for {0} days of works.", days) : Translations.T("Closing the tunnel for {0} days of works.", days);
+        }
+
+        /// <summary>Sets off a fire in the road tunnel where the camera looks (issue #235): a scenario's or a tester's event.</summary>
+        static string Fire(string[] args)
+        {
+            TunnelFireKind kind = (args.Length > 1 ? args[1].ToLowerInvariant() : "car") switch
+            {
+                "car" => TunnelFireKind.Car,
+                "lorry" or "truck" => TunnelFireKind.Lorry,
+                "major" => TunnelFireKind.Major,
+                _ => TunnelFireKind.None,
+            };
+            if (kind == TunnelFireKind.None)
+            {
+                return Translations.T("Fires: car, lorry, major.");
+            }
+
+            TunnelOperationsSystem.Tunnel tunnel = TunnelHere(out _);
+            if (tunnel == null)
+            {
+                return Translations.T("Look at a road tunnel first.");
+            }
+
+            CommandQueue.Enqueue(new StartTunnelFireCommand(tunnel.At, kind));
+            return Translations.T("{0} in the tunnel.", Translations.T(TunnelFires.Name(kind)));
         }
 
         static bool Shape(string word, ref TunnelShape shape)
@@ -210,6 +319,46 @@ namespace OpenSkylines.UI
             if (building > 0)
             {
                 text += " " + Translations.T("{0} under construction, closed to traffic:", building) + "\n" + string.Join("\n", works);
+            }
+
+            return text + Operations(em, now);
+        }
+
+        /// <summary>Each road tunnel's dangerous-goods category, closures and next maintenance; the fires so far (issue #235).</summary>
+        static string Operations(EntityManager em, long now)
+        {
+            var lines = new List<string>();
+            long today = Core.Calendar.GameCalendar.DayNumber(now);
+            foreach (TunnelOperationsSystem.Tunnel t in TunnelOperationsSystem.Tunnels(em))
+            {
+                if (!t.Road || t.UnderConstruction || lines.Count >= 12) continue;
+                RoadTunnel first = em.GetComponentData<RoadTunnel>(t.Segments[0]);
+                string line = Translations.T("Tunnel of {0}: dangerous goods category {1}.", DisplayUnits.Length(t.Length), TunnelDangerousGoods.Letter(TunnelOperationsSystem.CategoryOf(t)));
+                if (first.ClosedByFire)
+                {
+                    line += " " + Translations.T("Closed by a fire for {0} more hours.", ((first.ClosedUntilMs - now) / (double)Core.Calendar.GameCalendar.MsPerHour).ToString("0.#", CultureInfo.InvariantCulture));
+                }
+                else if (em.HasComponent<RoadWorks>(t.Segments[0]))
+                {
+                    RoadWorks w = em.GetComponentData<RoadWorks>(t.Segments[0]);
+                    line += " " + (w.Kind == Core.Roads.RoadWorksKind.TunnelFireRepair
+                        ? Translations.T("Closed for repairs after a fire, {0} days to go.", w.DaysLeft(now))
+                        : Translations.T("Closed for works, {0} days to go.", w.DaysLeft(now)));
+                }
+                else if (first.NextMaintenanceDay > today)
+                {
+                    line += " " + Translations.T("Next maintenance in {0} days.", first.NextMaintenanceDay - today);
+                }
+
+                lines.Add(line);
+            }
+
+            int[] fires = TunnelOperationsSession.Fires;
+            string text = lines.Count > 0 ? "\n" + string.Join("\n", lines) : string.Empty;
+            if (fires[(int)TunnelFireKind.Car] + fires[(int)TunnelFireKind.Lorry] + fires[(int)TunnelFireKind.Major] > 0)
+            {
+                text += "\n" + Translations.T("Fires so far: {0} cars, {1} lorries, {2} major; repairs have cost {3}.", fires[(int)TunnelFireKind.Car],
+                    fires[(int)TunnelFireKind.Lorry], fires[(int)TunnelFireKind.Major], DisplayUnits.Money(TunnelOperationsSession.RepairsPaidCents / 100.0));
             }
 
             return text;

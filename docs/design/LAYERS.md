@@ -27,7 +27,10 @@ from the geology; see GEOLOGY.md "Resource amounts"), crime (#287: `crime`, save
 32 m cells, an index 0 to 100), height limits (#119: `height-limits`, derived from
 saved surfaces, 32 m cells, world Y of the lowest limit), sewage in rivers and the sea
 (#114: `water-pollution`, saved, moved cell to cell down rivers by its owner
-with `HasTile` and `Get`/`Set`; see NETWORKS.md).
+with `HasTile` and `Get`/`Set`; see NETWORKS.md), flood depth (#123:
+`flood-depth`, derived, 8 m cells, metres of flood water over the ground;
+see "Flood depth" below), landslide risk (#124: `landslide-risk`, derived,
+16 m cells, 0 to 1, from the slope and the geology; see "Landslide risk" below).
 
 Water that changes in play (#392, `PlayWater`) is a layer of its own beside
 these, on the terrain's samples in the same sparse 64x64 tiles: each sample
@@ -327,6 +330,67 @@ materials (cool roofs, green roofs, light paving) and anthropogenic heat
 not carry it downwind; health reads one citywide mean, not each household's
 home; land value (#109) does not read it yet (wellbeing, #126, does); the
 whole-map rebuild runs on the main thread.
+
+## Fire spread risk (#125)
+
+How readily fire carries through each patch of ground, from greenery and
+how close the buildings stand. Code: `Core/Terrain/Layers/FireRisk.cs`
+(Unity-free, tested in .NET by `FireRiskTests`), kept up to date by
+`Simulation/Zoning/FireRiskSession.cs` (`FireRiskSession`, `FireRiskSystem`),
+shown by `UI/Hud/FireRiskOverlay.cs`.
+
+| Layer | Cells | Kind | Value |
+| --- | --- | --- | --- |
+| `fire-fuel` (`FireRisk.FuelLayer`) | 16 m | Derived, 0 to 1 | The vegetation that burns: what wildfires (#347) spread through |
+| `fire-risk` (`FireRisk.LayerName`) | 16 m | Derived, 0 to 1 | The fuel, less burnt ground, combined with the density of buildings: the map mode, building fires |
+| `wildfire` (`FireRisk.WildfireLayer`) | 16 m | Derived, 0 to 1 | 1 where a wildfire burns, burnt ground up to 0.5 fading as it grows back (from the saved fires) |
+
+Readers get them with `FireRiskSession.Layer(em)` / `Fuel(em)` (brought up
+to date first) or `FireRisk.Layer(map.NumberLayers)` / `Fuel(...)`.
+
+Per cell:
+
+- **Fuel** (`FireRisk.FuelOf`): tree canopy (`tree-cover`, the cell's
+  mean) x 1 plus the other green ground (`green-space` less canopy) x 0.6
+  (grass catches quickly but holds little), at most 1; times the share of
+  the cell not sealed by roofs and roads on the ground (firebreaks:
+  counted on an 8x8 grid of points per cell, `HeatIsland.Stamp`, roads in
+  straight pieces of up to 40 m as the heat island takes them); 0 on water.
+  A natural wood comes to about 0.75, a park 0.6, farmland 0.35.
+- **Density**: the share of the ground under roofs in the 48 m square round
+  the cell (the cell and its eight neighbours); half the ground under roofs
+  counts as wall to wall.
+- **Risk** (`FireRisk.Combine`): 1 - (1 - fuel x fuel left) x (1 - 0.7 x
+  density / 0.5), either carrying fire; a dense block of terraces with no
+  greenery comes to 0.7, a leafy one more. Fuel left is what wildfires
+  burnt and has not grown back (`Wildfires.FuelLeftAt`, two years).
+- **Weather**: not in the layers. `FireRisk.Danger(weather, drought)` is
+  today's fire danger, 0 to 1 (heat, dry air, wind, wet ground, rain,
+  snow, the drought #351), rated by `FireRisk.ClassOf` (low, moderate from
+  0.2, high 0.4, very high 0.6, extreme 0.8). Wildfires run with its square.
+
+Rebuilt whole when the roads, the buildings, the tree cover and green
+space or the terrain change, a calendar month starts (water levels),
+another map opens, and once a game day while there is burnt ground (not at
+every step of a burning fire, which counts its own burnt cells); never
+saved. Deterministic: roofs and roads sorted by position before they are
+counted.
+
+Effects:
+
+- **Building fires** (#288): a fire next door catches a building up to
+  twice as easily where the risk is high (`FireSite.SpreadExtraPercent` =
+  the risk in per cent, see SERVICES.md "Fire").
+- **Wildfires** (#347): spread through `fire-fuel` (SERVICES.md "Wildfire").
+
+Map mode: Overlays › Fire risk and wildfires, the `Intensity` ramp from 5 %
+(hidden) to 100 %, a legend in per cent and today's fire danger; the
+legend's last row switches to the `wildfire` layer (burning, burnt, growing
+back).
+
+Not yet: the fuel does not change with the season (dry summer grass);
+building materials (timber against stone) are not counted; placed props
+and service buildings count only through the green cover.
 
 ## Ground contamination (#113)
 
@@ -985,9 +1049,165 @@ map (the console does it now); views and limits shipped with a map or a
 scenario; background areas behind a landmark; the horizontal surfaces of
 heliports and the outer horizontal surface.
 
+## Flood depth (#123)
+
+How deep flood water stands on the ground, one raster for every flood:
+rivers over their banks (#344), storm surges and coastal floods (#38,
+#345), dam breaks (#401), tsunamis (#352) and the rain the storm drains
+leave on the streets (#241). Code: `Core/Terrain/Layers/FloodDepth.cs`
+(Unity-free, tested in .NET by `RiverFloodTests`), kept up to date by
+`Simulation/Utilities/FloodDepthSession.cs`, shown by
+`UI/Hud/FloodDepthOverlay.cs`.
+
+| Layer | Cells | Kind | Value |
+| --- | --- | --- | --- |
+| `flood-depth` (`FloodDepth.LayerName`) | 8 m | Derived, 0 to 50 | Metres of flood water over the ground |
+
+Made from, the deepest where they meet (`NumberCombine.Max`):
+
+- **Flood bodies**: every `WaterBodyKind.Flood` body in the play-time water
+  (`FloodDepth.FromWater`): at each terrain sample it covers now, its level
+  less the ground there, over the sample's square (several raster cells on
+  a 16 m grid, the nearest one on a finer one). Samples where the map's own
+  water stands (a river, a lake, the sea, 5 cm or more over the ground) are
+  left out: the flood is the water over the banks, not the river.
+- **Rain on the streets**: each street with water standing on it
+  (`StreetFlooding.DampMm` or more) along its line, from the utility solve
+  (`FloodDepthSession.Rain`).
+- **Other sources**: anything registered with
+  `FloodDepthSession.Register(IFloodDepthSource)`, which writes its depths
+  with `FloodDepth.Raise(layer, x, z, depthM)` (or the square overload) and
+  bumps its `Revision` when its water changes. A flood that stands as
+  `Flood` bodies needs none.
+
+Worked out again (`Clear`, then the sources) only when something changed:
+`FloodDepth.FloodKey` hashes the flood bodies (id, level, cells, bottom),
+mixed with the sources' revisions. Never saved: the water is.
+
+Readers:
+
+```csharp
+NumberLayer layer = FloodDepthSession.Update();          // up to date, or null without a map
+float depthM = FloodDepth.DepthAt(layer, x, z);          // 0 where dry (under 1 cm)
+float surface = FloodDepthSession.SurfaceAt(layer, x, z); // ground + depth, NaN where dry
+long overMm = FloodDepthSession.DepthOverMm(layer, at);  // over a floor or a carriageway at at.y
+```
+
+- **Buildings** (flood damage, #241): water whose surface stands over a
+  building's ground floor and doorstep gets in (`UtilitySystem.FloodDamage`),
+  charged by the depth-damage curves; a dam break's wave as before.
+- **Streets**: the water over each street's carriageway (at its middle) is
+  charged as street damage and goes to `StreetWater.SetFlood` with the
+  water over each junction; traffic reads the deeper of that and the rain
+  (`StreetWater.DepthMmOf`), so lanes slow and close (`StreetFlooding`'s
+  wading limits) under a river or the sea as under a cloudburst. A bridge's
+  deck above the water stays dry.
+- **Disasters**: the river flood's `IntensityAt` is the depth (2 m is 1).
+
+Map mode: Overlays › Flood depth, pale blue at a few centimetres through
+30 cm (closed to cars) and a metre (ground floors ruined) to navy over 2 m,
+with the river flood now in the legend's note.
+
+Not yet: the depth is a flat level less the ground per body (no flow
+velocity, no hazard rating of depth times speed); rain is counted on the
+streets only (not ponding in fields and hollows); a rebuild works out the
+whole raster again rather than the area that changed.
+
+## Landslide risk (#124)
+
+How likely each patch of ground is to slide, from its slope and its
+geology, and the slopes the landslide disaster (#350, [DISASTERS.md](DISASTERS.md)
+"Landslide") reads. Code: `Core/Terrain/Layers/LandslideRisk.cs`
+(Unity-free, tested in .NET by `LandslideRiskTests`), kept up to date by
+`Simulation/Disasters/LandslideSystem.cs` (`LandslideSession`), shown by
+`UI/Hud/LandslideRiskOverlay.cs`.
+
+| Layer | Cells | Kind | Value |
+| --- | --- | --- | --- |
+| `landslide-risk` (`LandslideRisk.LayerName`) | 16 m | Derived, 0 to 1 | The risk: 0 level or firm enough to stand soaked, 0.25 moderate, 0.5 high, 0.75 and up very high (`ClassOf`, `Label`) |
+
+Readers get it with `LandslideSession.Layer()` (brought up to date) or
+`LandslideRisk.Existing(map.NumberLayers)`, and the slopes themselves, each
+cell with its slip plane, with `LandslideSession.Instance.Hazard`
+(`LandslideHazard`, in key order).
+
+### The model: an infinite slope
+
+Each cell is a slope of the ground now (cut and fill included: the grade
+over the cell's width, from `TerrainMap.HeightAt`) over a plane parallel
+to it. What holds the ground is the cohesion and friction of the material
+the plane runs through (Mohr-Coulomb), what pushes it is its own weight
+down the slope; the factor of safety (`FactorOfSafety`) is the one over
+the other, and under 1 the slope gives way:
+
+FS = strength x (c' + (σ - u) tan φ') / τ, with σ = W cos²β, τ = W sin β cos β,
+u = 9.81 x (metres of the plane under the water table) x cos²β, W the moist
+weight over the plane (kPa) and tan β the grade; shaking adds a push k W
+cos²β down the slope and takes k W sin β cos β off σ.
+
+- **The plane** (`SurfaceOf`): of planes 0.75, 1.5, 3, 5 and 8 m down and at
+  the foot of each soft layer of the geology's column (`GroundColumn`, with
+  the scenario editor's strata depth and water table, #132) above hard
+  rock, the one with the lowest factor of safety soaked to the surface.
+  Gravel over clay slides on the clay; a few metres of weathered grit on
+  granite slide on the grit.
+- **Materials** (`StrengthOf`, typical softened values): made ground c' 2
+  kPa, 28°; topsoil 3, 30°; peat 3, 20°; clay 5, 20°; silt 2, 28°; sand 0,
+  32°; gravel 0, 36°; till 8, 30°; chalk 15, 35°; marl and mudstone 8 and 10,
+  24°; sandstone 30, 35°; tuff 15, 30°; limestone 100, 40°; schist 25, 28°
+  (along the foliation); granite 150, 42°; basalt 120, 40°; rock salt 50,
+  30°; coal 20, 28°. Unit weights from the materials' densities
+  (`UnitWeight`).
+- **Roots**: the land-use plan's tree cover (`GreenCover.LandTreeCover`:
+  natural land, reserves, parks) adds up to 6 kPa of cohesion to the top 1.5
+  m, less below. Clearing a wood makes its slopes riskier.
+- **Water**: the water table where the geology has it in ordinary weather;
+  rain raises it (below).
+- **The ground holds as it stands** (`SlipSurface.Strength`): slopes that
+  the table's figures would have fail in ordinary weather (steep natural
+  hillsides, a road's cuttings and embankments) have stood, so their
+  strength is taken just high enough to hold with a factor of 1.1
+  (`StandingFs`), at most four times. Only rain and shaking bring them
+  down, and they are the most at risk.
+
+The risk (`RiskOf`) is the factor of safety soaked to the surface (the worst
+rain can do): 0 from 1.3 up, 1 at 0.7 or under, straight between. Cells
+gentler than 5 % (`MinGrade`) and under water are left out (no risk).
+
+### Rain
+
+`LandslideSession.SoilWaterMm` (saved, `disasters.landslides`) is the rain
+soaked into the ground: each game hour it keeps 0.5^(1/72) of itself (half
+drains in three days, `SoilWaterKeepPerHour`) and takes the hour's rain
+(`WeatherNow`, mm). Every 80 mm raise the water table a metre in every
+slope (`WaterRise`). A hillside that holds with 1.1 in ordinary weather
+typically goes after 100 to 150 mm in a few days; a long wet winter alone
+does not bring it down.
+
+### Rebuilds
+
+Rebuilt whole when another map opens or the geology, its overrides, the
+land-use plan or the geology model change; when only the ground (layer 1,
+earthworks, a slide's own debris) or the water changes, only the cells
+round the changed area (the same values a whole rebuild gives them). Never
+saved: a loaded game rebuilds it. Deterministic: cells by Z then X, + - x /
+and sqrt only.
+
+Map mode: Overlays › Landslide risk, pale yellow (low) to deep red-brown
+(very high), hidden where there is none, with a legend whose note gives the
+slope where the camera looks (what it would slide on, how deep, and its
+factor of safety now and soaked), the rain soaked into the ground and
+whether the landslide watch is out.
+
+Not yet: the water table does not rise with the seasons (only with the
+rain of the last days) nor differently by material; no deep-seated
+rotational slides (planes below 8 m) or rock falls from cliffs; buildings
+do not load the slopes they stand on; development does not avoid risky
+ground yet; Lua and mods cannot read it.
+
 ## Not done yet
 
-- Only tree cover, the heat island and air pollution (`AirPollutionOverlay`) have a map
+- Only tree cover, the heat island, fire risk (`FireRiskOverlay`), landslide risk (`LandslideRiskOverlay`) and air pollution (`AirPollutionOverlay`) have a map
   mode so far: the other systems above add theirs, each with its own HUD
   overlay entry and legend, as `GreenCoverOverlay` does.
 - No coarser levels: drawing a far chunk samples the layer at 64x64 points,

@@ -68,6 +68,17 @@ namespace OpenSkylines.Presentation.Assets
             PlumeRenderer.EnsureExists();
         }
 
+        /// <summary>
+        /// Queues one plume of <paramref name="style"/> from a point in the world at this strength (0 to 1),
+        /// at <paramref name="seconds"/> of the movement clock: a burning building's smoke (issue #391, <see cref="DamageMarks.FireSmoke"/>).
+        /// </summary>
+        public static void QueuePlume(Vector3 at, in PlumeStyle style, float value, double seconds)
+        {
+            if (!Enabled || value <= 0f) return;
+            s_Emitters.Add(new Emitter { At = at, Style = style, Value = value, Seed = Plumes.Seed(at.x, at.y, at.z), Seconds = seconds });
+            PlumeRenderer.EnsureExists();
+        }
+
         /// <summary>Draws the puffs of every plume queued this frame, faded by the camera's distance.</summary>
         internal static void Flush()
         {

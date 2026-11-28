@@ -948,6 +948,9 @@ namespace OpenSkylines.Simulation.Utilities
             }
 
             field.Step(elapsedMs / 1000, weather.RainDeciMmPerHour, pumping, drainage.Leaks, drainage.Sealed);
+
+            // A drought (issue #351): the recharge the aquifer missed lowers the table below its natural level.
+            field.MissRecharge(elapsedMs / 1000, OpenSkylines.Core.Disasters.DroughtSession.Current.MissedRechargeDeciMmPerHour);
         }
 
         void WriteDrainageStatus(DrainageOutcome d)

@@ -456,6 +456,67 @@ namespace OpenSkylines.Core.Forestry
         }
 
         /// <summary>
+        /// A storm blows down trees (issue #348): for every stand on the map,
+        /// <paramref name="share"/> gives the share of its timber thrown (0 to
+        /// 1) from its kind (a storm is as wide as the map). The timber is lost, not felled
+        /// (it is not counted in <see cref="FelledTonnes"/>); a stand thrown to
+        /// the last tree regrows from age 0. Returns the cubic metres thrown.
+        /// </summary>
+        public double Windthrow(Func<TreeKind, double> share)
+        {
+            if (share == null) return 0;
+            double thrown = 0;
+            for (int k = 0; k < m_Use.Length; k++)
+            {
+                if (m_Use[k] == StandUse.None || m_Volume[k] <= 0f) continue;
+                double s = share(m_Kind[k]);
+                if (!(s > 0)) continue;
+                if (s > 1) s = 1;
+                double lost = m_Volume[k] * s;
+                thrown += lost * StandHectares;
+                m_Volume[k] = (float)(m_Volume[k] - lost);
+                if (s >= 1 || m_Volume[k] < 1f)
+                {
+                    thrown += m_Volume[k] * StandHectares;
+                    m_Volume[k] = 0f;
+                    m_Age[k] = 0f;
+                }
+            }
+
+            if (thrown > 0) Revision++;
+            return thrown;
+        }
+
+        /// <summary>
+        /// A wildfire burns part of the stand under a point (issue #347):
+        /// <paramref name="share"/> of its timber (0 to 1: the share of the stand
+        /// a burnt cell covers, times how much of it burnt) is lost, not felled;
+        /// a stand burnt to the last tree regrows from age 0. The canopy
+        /// changes only once <see cref="CanopyChanged"/> is called (a fire burns
+        /// many cells a minute: call it once for the lot). Returns the cubic metres burnt.
+        /// </summary>
+        public double BurnAt(float x, float z, double share)
+        {
+            if (!(share > 0) || !CellOf(x, z, out int i, out int j)) return 0;
+            int k = j * CellsX + i;
+            if (m_Use[k] == StandUse.None || m_Volume[k] <= 0f) return 0;
+            if (share > 1) share = 1;
+            double lost = m_Volume[k] * share;
+            m_Volume[k] = (float)(m_Volume[k] - lost);
+            if (m_Volume[k] < 1f)
+            {
+                lost += m_Volume[k];
+                m_Volume[k] = 0f;
+                m_Age[k] = 0f;
+            }
+
+            return lost * StandHectares;
+        }
+
+        /// <summary>Marks the canopy changed (after <see cref="BurnAt"/>), so the tree cover is worked out again.</summary>
+        public void CanopyChanged() => Revision++;
+
+        /// <summary>
         /// A stand's share of ground under canopy: the most for its use
         /// (managed woods and heath 0.5, reserves 0.6, like the land cover's
         /// defaults), rising with age until the canopy closes, and thinned in

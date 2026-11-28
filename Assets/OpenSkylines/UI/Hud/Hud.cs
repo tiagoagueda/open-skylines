@@ -594,6 +594,7 @@ namespace OpenSkylines.UI
             });
 
             DistrictsHud.Register(FindAnyObjectByType<DistrictTool>());
+            DisasterHud.Register(FindAnyObjectByType<DisasterTool>()); // god mode's disaster trigger (#343)
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             DamHud.Register(FindAnyObjectByType<Presentation.Utilities.DamTool>()); // dams (#394)
             TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
@@ -616,10 +617,13 @@ namespace OpenSkylines.UI
             ContaminationOverlay.Register();
             HeightLimitOverlay.Register(); // airport cones and protected views (#119)
             SoilFertilityOverlay.Register(); // how well the ground grows crops, worn by farming (#120)
+            LandslideRiskOverlay.Register(); // slopes that could slide, from slope and geology (#124)
             ResourceAmountsOverlay.Register(); // what is left of each natural resource (#121)
             WaterPollutionOverlay.Register();
+            FloodDepthOverlay.Register(); // flood water on the ground: river, coastal, rain, dam breaks (#123)
             GreenCoverOverlay.Register();
             HeatIslandOverlay.Register(); // degrees warmer than the country (#116)
+            FireRiskOverlay.Register(); // fire spread risk and wildfires (#125, #347)
             CrimeOverlay.Register(); // crime index from its causes, held down by police (#287)
             WellbeingOverlay.Register(); // the other layers and households' satisfaction blended into one index (#126)
         }

@@ -48,6 +48,84 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>
+    /// Sets the city's response to epidemics (issue #353,
+    /// <see cref="EpidemicResponse"/>): public health advice, shutting the
+    /// schools, a lockdown; from the next morning, for every disease. Like the
+    /// vaccination campaign it belongs to whoever runs the family doctors
+    /// (<c>services.level</c>, or <c>state.services</c> where the state runs
+    /// them), and is refused, with <see cref="Reason"/>, where the state runs
+    /// them and the player is not in god mode.
+    /// </summary>
+    public sealed class SetEpidemicResponseCommand : ISimCommand, IGovernedCommand
+    {
+        public readonly EpidemicResponse Response;
+
+        public bool Done { get; private set; }
+
+        /// <summary>Why it was refused (translatable, <see cref="Translations.Mark"/>), or null.</summary>
+        public string Reason { get; private set; }
+
+        public SetEpidemicResponseCommand(EpidemicResponse response) =>
+            Response = (EpidemicResponse)math.clamp((int)response, (int)EpidemicResponse.None, (int)EpidemicResponse.Lockdown);
+
+        public string Permission => ServiceOwnership.LevelPermission(HealthRules.ClinicCategory);
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Epidemics epidemics = DiseaseSystem.Of(entityManager.World);
+            if (epidemics == null)
+            {
+                Reason = Translations.Mark("There is no such public service.");
+                return;
+            }
+
+            if (!ServiceOwnership.PlayerRuns(HealthRules.ClinicCategory))
+            {
+                Reason = Translations.Mark("The state runs this service.");
+                return;
+            }
+
+            epidemics.Response = Response;
+            Done = true;
+        }
+    }
+
+    /// <summary>
+    /// Reports an epidemic of a chosen type and severity (issue #353,
+    /// <see cref="EpidemicLog.Start"/>): it reaches the city after
+    /// <see cref="WarningDays"/> (-1: 10 to 20). The console's and the
+    /// scenario's, like <see cref="SeedOutbreakCommand"/>: needs no office.
+    /// The disaster scheduler's own (<c>disaster epidemic</c>, natural or in
+    /// god mode) goes through <c>EpidemicDisaster</c> instead.
+    /// </summary>
+    public sealed class StartEpidemicCommand : ISimCommand
+    {
+        public readonly EpidemicType Type;
+        public readonly int Severity;
+        public readonly int WarningDays;
+
+        /// <summary>The epidemic's number once applied, else 0.</summary>
+        public int Number { get; private set; }
+
+        public StartEpidemicCommand(EpidemicType type, int severity, int warningDays = -1)
+        {
+            Type = type;
+            Severity = EpidemicRules.Clamp(severity);
+            WarningDays = math.clamp(warningDays, -1, 365);
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Epidemics epidemics = DiseaseSystem.Of(entityManager.World);
+            if (epidemics == null) return;
+            using EntityQuery q = entityManager.CreateEntityQuery(typeof(OpenSkylines.Core.SimClock));
+            if (q.CalculateEntityCount() != 1) return;
+            OpenSkylines.Core.SimClock clock = q.GetSingleton<OpenSkylines.Core.SimClock>();
+            Number = epidemics.Outbreaks.Start(epidemics, Type, Severity, (int)clock.DayNumber, clock.WorldSeed, WarningDays).Number;
+        }
+    }
+
+    /// <summary>
     /// Brings cases of a disease into the neighbourhood of a point (issue #290,
     /// <see cref="Epidemics.Seed(Pathogen, float, float, int)"/>): the console's
     /// test, the scenario's, and the way the epidemic disaster (#M9) starts.

@@ -146,6 +146,15 @@ section stores it with the climate-change setting.
 new-game screen. When on, temperatures rise by 0.025 °C a year from the game's
 start year, summers get warmer and drier, and storms and downpours heavier.
 
+**A drought's dry spell** (issue #351) is on `ClimateSettings` too
+(`DryFromDay`, `DryDays`, `DryStrength`, from `DroughtSession` through
+`SkySession.Settings`): a blocking high for months. `DrynessOn(day)` rises
+over 20 days, holds and eases off over the last 20; at full dryness the day's
+plan has a fifth of the usual wet days (`DryWetDayCut`), 30 % less rain on
+those (`DryAmountCut`), clearer skies, and a warm anomaly building to about
+2 °C (more in summer). Outside a spell the weather is unchanged. See
+"Drought" in [design/DISASTERS.md](design/DISASTERS.md).
+
 ## Reading the weather from other systems
 
 ```csharp

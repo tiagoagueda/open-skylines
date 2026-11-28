@@ -54,6 +54,7 @@ namespace OpenSkylines.Core.Services
                 case ServiceDemand.Cremations: return 0; // city-wide deathcare (issue #291): hearses, not homes
                 case ServiceDemand.Mail: return 0; // city-wide sorting (issue #296)
                 case ServiceDemand.Waste: return 0; // city-wide waste facilities (issue #284)
+                case ServiceDemand.Evacuees: return 0; // emergency shelters (issue #358): the evacuation fills them, not homes
                 default: return Residents;
             }
         }

@@ -119,6 +119,14 @@ namespace OpenSkylines.Core.Economy
         /// </summary>
         public string Pipeline { get; set; }
 
+        /// <summary>
+        /// Its tunnel restriction code as dangerous goods by road (ADR 8.6.4, issue #235,
+        /// <see cref="Underground.TunnelDangerousGoods"/>): the vehicles carrying it keep out of
+        /// tunnels of that category and stricter. <see cref="Underground.AdrTunnelCode.None"/> for
+        /// goods that are not dangerous. Read from the good's <c>adr</c> letter.
+        /// </summary>
+        public Underground.AdrTunnelCode Adr { get; set; }
+
         public bool IsService => Sector == GoodSector.Service;
         public bool IsConsumer => HouseholdMicroPerPersonDay > 0;
         public bool IsPrivateService => Private != null;

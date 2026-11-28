@@ -23,7 +23,7 @@ namespace OpenSkylines.Core.Utilities
     /// <summary>The city's drought policy for drinking water (issue #397); kept in saves, so values never change.</summary>
     public enum RationingPolicy : byte
     {
-        /// <summary>The stage follows the reservoirs: restrictions when their water would last under half a year, severe under two months.</summary>
+        /// <summary>The stage follows the reservoirs: restrictions when their water would last under half a year, severe under two months; and a declared drought (issue #351): restrictions in a severe one, severe in an extreme one.</summary>
         Automatic = 1,
 
         /// <summary>Never restricts: the taps run dry when the reservoirs do.</summary>

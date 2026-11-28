@@ -188,15 +188,19 @@ namespace OpenSkylines.Core.Utilities
         /// water gets in (<paramref name="streetWaterIn"/>), pushes the end of
         /// the repair on while the water stands, and forgets the flood once it
         /// is gone and repaired (the record goes back to default).
+        /// <paramref name="savedPermille"/> is the share of the building's
+        /// damage its people saved, warned in time (a coastal flood's
+        /// forecast, issue #345): what they moved upstairs or out.
         /// </summary>
         public static FloodCharge Step(ref FloodDamageRecord r, DamageUse use, long areaM2, long depthMm, long nowMs,
-            int basementBays = 0, bool streetWaterIn = false)
+            int basementBays = 0, bool streetWaterIn = false, int savedPermille = 0)
         {
             var charge = new FloodCharge();
             long depth = use == DamageUse.Road && depthMm < RoadDamageFromMm ? 0 : Math.Max(0, depthMm);
             if (depth > r.ChargedDepthMm)
             {
                 charge.DamageCents = CostCents(use, areaM2, depth) - CostCents(use, areaM2, r.ChargedDepthMm);
+                if (savedPermille > 0 && use != DamageUse.Road) charge.DamageCents = charge.DamageCents * (1000 - Math.Min(1000, savedPermille)) / 1000;
                 r.ChargedDepthMm = (int)Math.Min(int.MaxValue, depth);
                 r.DamagePermille = Permille(use, depth);
             }

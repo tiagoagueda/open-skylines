@@ -226,6 +226,9 @@ namespace OpenSkylines.Simulation.Services
             using NativeArray<PersistentId> ids = query.ToComponentDataArray<PersistentId>(Allocator.Temp);
             var byId = new Dictionary<ulong, Entity>(entities.Length);
             sites = new List<FireSite>(entities.Length);
+            // The fire spread risk (issue #125): dense blocks and greenery carry a fire next door more easily.
+            Core.Terrain.Layers.NumberLayer risk = FireRiskSession.Layer(em);
+            if (risk != null && risk.IsEmpty) risk = null;
             for (int i = 0; i < entities.Length; i++)
             {
                 byId[ids[i].Value] = entities[i];
@@ -235,6 +238,7 @@ namespace OpenSkylines.Simulation.Services
                 {
                     Id = ids[i].Value, X = b.Footprint.Centre.x, Z = b.Footprint.Centre.y,
                     Radius = (b.Footprint.HalfSize.x + b.Footprint.HalfSize.y) * 0.5f, FightSeconds = FightSeconds(b),
+                    SpreadExtraPercent = risk != null ? Core.Terrain.Layers.FireRisk.SpreadExtraPercent(risk.Sample(b.Footprint.Centre.x, b.Footprint.Centre.y)) : 0,
                 });
             }
 

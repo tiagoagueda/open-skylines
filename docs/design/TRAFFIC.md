@@ -278,6 +278,12 @@ some lane takes for access only keep the plain search, like closed classes
 (`TrafficNetwork.ClosedClasses`). Everything is a function of the saved state,
 so a loaded game builds the same lanes.
 
+Dangerous goods in tunnels (issue #235) work the same way: a vehicle carrying
+them has its load's tunnel restriction code as a class bit
+(`VehicleClasses.DangerousB` to `DangerousE`), and a tunnel's lanes are
+closed to the codes its ADR category keeps out; see "Dangerous goods" in
+docs/TUNNELS.md.
+
 **Open:** bans by time of day (night-time lorry bans) and by weight or axle
 load (bridges, #301); signs drawn at a banned road's ends; the coarse freight
 routing between towns (the economy's road links) does not see bans.

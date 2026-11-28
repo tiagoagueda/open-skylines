@@ -260,26 +260,36 @@ namespace OpenSkylines.Simulation.People
             TripExchange exchange = em.GetComponentData<TripExchange>(singleton);
             int sampleEvery = DayPlanner.SampleEvery(clock.Pace);
 
+            // The epidemic response (issue #353): shut schools are a holiday every day; a lockdown keeps people in.
+            Core.Services.EpidemicResponse response = OpenSkylines.Simulation.Services.DiseaseSystem.Of(World)?.Response ?? Core.Services.EpidemicResponse.None;
             var trips = new NativeQueue<TripRequest>(Allocator.TempJob);
             new PlanJob
             {
                 Day = (int)clock.DayNumber,
                 Seed = clock.WorldSeed,
                 SampleEvery = sampleEvery,
-                Calendar = SchoolCalendar.Current,
+                Calendar = CalendarUnder(SchoolCalendar.Current, response),
                 Trips = trips.AsParallelWriter(),
             }.ScheduleParallel(m_Households, Dependency).Complete();
 
             NativeArray<TripRequest> planned = trips.ToArray(Allocator.Temp);
             trips.Dispose();
+            int shoppingPercent = Core.Services.EpidemicRules.ShoppingTripPercent(response);
+            int leisurePercent = Core.Services.EpidemicRules.LeisureTripPercent(response);
             if (Core.Sky.WeatherOutlook.TryForDay(em, clock.DayNumber, clock.WorldSeed, out Core.Sky.WeatherState outlook))
             {
-                planned = KeepForWeather(planned, (int)clock.DayNumber, clock.WorldSeed,
-                    Core.Sky.WeatherEffects.ShoppingTripPercent(outlook), Core.Sky.WeatherEffects.LeisureTripPercent(outlook));
+                shoppingPercent = shoppingPercent * Core.Sky.WeatherEffects.ShoppingTripPercent(outlook) / 100;
+                leisurePercent = leisurePercent * Core.Sky.WeatherEffects.LeisureTripPercent(outlook) / 100;
             }
+
+            planned = KeepForWeather(planned, (int)clock.DayNumber, clock.WorldSeed, shoppingPercent, leisurePercent);
+            planned = KeepForLockdown(planned, (int)clock.DayNumber, clock.WorldSeed, Core.Services.EpidemicRules.WorkTripPercent(response));
 
             // The ill stay at home (issue #290): no work, school, shopping or outings today.
             planned = KeepForIllness(planned, OpenSkylines.Simulation.Services.DiseaseSession.Ill);
+
+            // Households evacuated (issue #358) make no trips of their own while away.
+            planned = KeepForEvacuation(planned, EvacuationSystem.Of(World));
 
             // Shopping and going out go to the economy's shops, restaurants and
             // bars open at the time (issue #297), in schedule order so the
@@ -382,6 +392,26 @@ namespace OpenSkylines.Simulation.People
         /// <paramref name="planned"/> when anything is dropped and returns the
         /// kept trips, in the same order.
         /// </summary>
+        /// <summary>Drops the planned trips of households away under an evacuation order (issue #358, <see cref="EvacuationSystem"/>).</summary>
+        public static NativeArray<TripRequest> KeepForEvacuation(NativeArray<TripRequest> planned, EvacuationLedger evacuation)
+        {
+            if (evacuation == null || evacuation.EvacueeCount == 0)
+            {
+                return planned;
+            }
+
+            var kept = new NativeList<TripRequest>(planned.Length, Allocator.Temp);
+            for (int i = 0; i < planned.Length; i++)
+            {
+                if (!evacuation.IsEvacuating(planned[i].HouseholdId)) kept.Add(planned[i]);
+            }
+
+            planned.Dispose();
+            NativeArray<TripRequest> result = kept.ToArray(Allocator.Temp);
+            kept.Dispose();
+            return result;
+        }
+
         public static NativeArray<TripRequest> KeepForIllness(NativeArray<TripRequest> planned, System.Collections.Generic.HashSet<ulong> ill)
         {
             if (ill == null || ill.Count == 0)
@@ -393,6 +423,58 @@ namespace OpenSkylines.Simulation.People
             for (int i = 0; i < planned.Length; i++)
             {
                 if (!ill.Contains(planned[i].PersonId)) kept.Add(planned[i]);
+            }
+
+            planned.Dispose();
+            NativeArray<TripRequest> result = kept.ToArray(Allocator.Temp);
+            kept.Dispose();
+            return result;
+        }
+
+        /// <summary>The school calendar under an epidemic response (issue #353): every day a school holiday while the schools are shut; day care stays open for key workers.</summary>
+        public static SchoolCalendar CalendarUnder(SchoolCalendar calendar, Core.Services.EpidemicResponse response)
+        {
+            if (!Core.Services.EpidemicRules.SchoolsShut(response)) return calendar;
+            calendar.School.Clear();
+            calendar.School.Add(HolidayPeriod.Dates(1, 1, 12, 31));
+            return calendar;
+        }
+
+        /// <summary>Random stream of who works from home in a lockdown.</summary>
+        public const uint LockdownStreamId = 0x50454F0Fu;
+
+        /// <summary>
+        /// A lockdown keeps workers at home (issue #353): each person's
+        /// journeys to work and back go ahead with <paramref name="workPercent"/>
+        /// chance (one draw by person and day); those who also take children to
+        /// day care keep their round. Disposes <paramref name="planned"/> when
+        /// anything is dropped and returns the kept trips, in the same order.
+        /// </summary>
+        public static NativeArray<TripRequest> KeepForLockdown(NativeArray<TripRequest> planned, int day, uint worldSeed, int workPercent)
+        {
+            if (workPercent >= 100)
+            {
+                return planned;
+            }
+
+            var escorts = new System.Collections.Generic.HashSet<ulong>();
+            for (int i = 0; i < planned.Length; i++)
+            {
+                if (planned[i].Purpose == TripPurpose.Escort) escorts.Add(planned[i].PersonId);
+            }
+
+            var kept = new NativeList<TripRequest>(planned.Length, Allocator.Temp);
+            for (int i = 0; i < planned.Length; i++)
+            {
+                TripRequest t = planned[i];
+                bool work = t.Purpose == TripPurpose.Work || t.From.Kind == PlaceKind.Work;
+                if (work && !escorts.Contains(t.PersonId)
+                    && SimRandom.ForKey(worldSeed, LockdownStreamId, day, t.PersonId).NextInt(0, 100) >= workPercent)
+                {
+                    continue;
+                }
+
+                kept.Add(t);
             }
 
             planned.Dispose();

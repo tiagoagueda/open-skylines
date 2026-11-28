@@ -24,6 +24,7 @@ namespace OpenSkylines.UI
             ServiceDemand.Graves => Translations.Mark("{0} of {1} graves taken"),
             ServiceDemand.Cremations => Translations.Mark("{0} of {1} cremations this month"),
             ServiceDemand.Waste => Translations.Mark("{0} of {1} tonnes of waste"),
+            ServiceDemand.Evacuees => Translations.Mark("{0} of {1} places taken by evacuees"),
             _ => Translations.Mark("{0} of {1} residents served"),
         };
 

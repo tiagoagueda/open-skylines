@@ -15,6 +15,37 @@ namespace OpenSkylines.Core.Sky
         /// <summary>Warming per year when climate change is on, °C (2.5 °C a century by default).</summary>
         public float WarmingPerYear;
 
+        /// <summary>
+        /// A drought's dry spell (issue #351, <c>Core.Disasters.Drought</c>):
+        /// from this day number, for <see cref="DryDays"/> days, the weather is
+        /// blocked by a persistent high. None when <see cref="DryDays"/> is 0.
+        /// </summary>
+        public long DryFromDay;
+
+        public int DryDays;
+
+        /// <summary>How dry the spell is at its height, 0 to 1 (0.8: a fifth of the usual wet days).</summary>
+        public float DryStrength;
+
+        /// <summary>Days a dry spell takes to set in and to break up.</summary>
+        public const int DryRampDays = 20;
+
+        /// <summary>
+        /// How dry the spell makes a day, 0 to 1: rising over
+        /// <see cref="DryRampDays"/>, holding, and easing off over the last
+        /// ones. 0 outside the spell.
+        /// </summary>
+        public readonly float DrynessOn(long dayNumber) => Dryness(DryFromDay, DryDays, DryStrength, dayNumber);
+
+        /// <summary><see cref="DrynessOn"/> for a spell given by its parts.</summary>
+        public static float Dryness(long fromDay, int days, float strength, long dayNumber)
+        {
+            long t = dayNumber - fromDay;
+            if (days <= 0 || t < 0 || t >= days || !(strength > 0f)) return 0f;
+            float ramp = Math.Min(1f, Math.Min((t + 1) / (float)DryRampDays, (days - t) / (float)DryRampDays));
+            return Math.Min(1f, strength) * ramp;
+        }
+
         public static ClimateSettings Default => new ClimateSettings { ClimateChange = false, BaseYear = 2026, WarmingPerYear = 0.025f };
     }
 
@@ -151,7 +182,7 @@ namespace OpenSkylines.Core.Sky
 
             if (day != s.DayNumber)
             {
-                PlanDay(ref s, climate, worldSeed, day, doy, month - 1);
+                PlanDay(ref s, climate, worldSeed, day, doy, month - 1, settings.DrynessOn(day));
             }
 
             var random = new SkyRandom(worldSeed, HourStream, hourNumber);
@@ -353,8 +384,21 @@ namespace OpenSkylines.Core.Sky
             return 0.6f + 0.8f * shape;
         }
 
-        /// <summary>Draws the day's plan at midnight from the climate and yesterday's weather.</summary>
-        static void PlanDay(ref WeatherState s, Climate climate, uint worldSeed, long day, int doy, int monthIndex)
+        /// <summary>Wet days a drought's dry spell takes away at full dryness (<see cref="ClimateSettings.DrynessOn"/>), share.</summary>
+        public const float DryWetDayCut = 0.8f;
+
+        /// <summary>Rain a wet day in a dry spell loses at full dryness, share.</summary>
+        public const float DryAmountCut = 0.3f;
+
+        /// <summary>Daily push on the temperature anomaly at full dryness, °C (about 2 °C warmer once it has built up; more in summer).</summary>
+        public const float DryWarmthStep = 0.6f;
+
+        /// <summary>
+        /// Draws the day's plan at midnight from the climate and yesterday's
+        /// weather. <paramref name="dryness"/> is a drought's dry spell (issue
+        /// #351): fewer and lighter wet days, clearer and warmer dry ones.
+        /// </summary>
+        static void PlanDay(ref WeatherState s, Climate climate, uint worldSeed, long day, int doy, int monthIndex, float dryness)
         {
             bool yesterdayWet = s.DayWet;
             bool continuous = s.DayNumber == day - 1;
@@ -366,6 +410,12 @@ namespace OpenSkylines.Core.Sky
             {
                 // Drier summers as the climate warms.
                 wetChance *= Math.Max(0.5f, 1f - 0.04f * s.Warming * summer);
+            }
+
+            if (dryness > 0f)
+            {
+                // A blocking high: most fronts pass the map by.
+                wetChance *= 1f - DryWetDayCut * dryness;
             }
 
             float chance = continuous
@@ -393,7 +443,7 @@ namespace OpenSkylines.Core.Sky
             s.DayNumber = day;
             s.DayWet = wet;
             s.DayStorm = wet && thunderDraw < thunder * (1f + 0.1f * s.Warming);
-            s.DayAmount = wet ? Math.Max(1f, meanAmount * amountDraw * (s.DayStorm ? 1.5f : 1f) * (1f + 0.04f * s.Warming)) : 0f;
+            s.DayAmount = wet ? Math.Max(1f, meanAmount * amountDraw * (s.DayStorm ? 1.5f : 1f) * (1f + 0.04f * s.Warming) * (1f - DryAmountCut * dryness)) : 0f;
             if (s.DayStorm)
             {
                 s.RainStartHour = (byte)stormStart;
@@ -412,7 +462,8 @@ namespace OpenSkylines.Core.Sky
             float previousAnomaly = continuous ? s.DayTemperatureAnomaly : 0f;
             s.DayTemperatureAnomaly = AnomalyPersistence * previousAnomaly + AnomalyStep * anomalyDraw
                                       - (wet ? 1.0f * summer : 0f)
-                                      + s.Warming * 0.3f * summer;
+                                      + s.Warming * 0.3f * summer
+                                      + DryWarmthStep * dryness * (0.5f + 0.5f * summer);
 
             s.DayWindFactor = (float)Math.Exp(0.3f * windDraw) * (wet ? 1.25f : 1f) * (s.DayStorm ? 1.3f : 1f);
             s.DayWindFrom = Astronomy.Wrap360Float(climate.WindFrom[monthIndex] + (wet ? WetWindShift(climate) : 0f) + windDirDraw * 30f);

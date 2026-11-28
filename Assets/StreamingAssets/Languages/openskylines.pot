@@ -504,6 +504,14 @@ msgstr ""
 msgid "Play goes on in sandbox: everything is unlocked."
 msgstr ""
 
+#: Assets/OpenSkylines/Commands/CoastalFloodCommands.cs
+msgid "No coastal flood is coming."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/CoastalFloodCommands.cs
+msgid "The coast is already evacuated, or the water has gone."
+msgstr ""
+
 #: Assets/OpenSkylines/Commands/ContaminationCommands.cs Assets/OpenSkylines/Commands/ExtractionPermitCommands.cs Assets/OpenSkylines/Commands/HeightLimitCommands.cs Assets/OpenSkylines/Commands/OilPipelineCommands.cs Assets/OpenSkylines/Commands/OpenPitCommands.cs Assets/OpenSkylines/Commands/ResourceSurveyCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs
 msgid "That is off the map."
 msgstr ""
@@ -538,6 +546,18 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/DamSafetyCommands.cs
 msgid "A spillway is sized for the 100, 1000 or 10000 year flood."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/DisasterCommands.cs Assets/OpenSkylines/Commands/RiverFloodCommands.cs Assets/OpenSkylines/Commands/TerritoryCommands.cs Assets/OpenSkylines/Commands/WaterworksCommands.cs Assets/OpenSkylines/Simulation/Disasters/DisasterSession.cs Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs Assets/OpenSkylines/UI/Console/AgreementsConsole.cs Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs Assets/OpenSkylines/UI/Console/ContaminationConsole.cs Assets/OpenSkylines/UI/Console/DamConsole.cs Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs Assets/OpenSkylines/UI/Console/DisasterConsole.cs Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs Assets/OpenSkylines/UI/Console/GeologyConsole.cs Assets/OpenSkylines/UI/Console/HeightLimitConsole.cs Assets/OpenSkylines/UI/Console/OilPipelineConsole.cs Assets/OpenSkylines/UI/Console/OpenPitConsole.cs Assets/OpenSkylines/UI/Console/ProtectedAreaConsole.cs Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs Assets/OpenSkylines/UI/Console/VolcanoConsole.cs Assets/OpenSkylines/UI/Console/WaterworksConsole.cs
+msgid "No map is open."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/DisasterCommands.cs Assets/OpenSkylines/Core/Disasters/DisasterScheduler.cs Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+msgid "Disasters can only be set off by hand in god mode."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/DisasterCommands.cs
+msgid "There is no such disaster going on."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/DiseaseCommands.cs Assets/OpenSkylines/Commands/ServiceCommands.cs Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
@@ -594,6 +614,22 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/EconomyCommands.cs
 msgid "Use 1 to 200,000 households."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EvacuationCommands.cs
+msgid "There is nobody to evacuate in this game."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EvacuationCommands.cs
+msgid "An evacuation zone reaches 1 m to 50 km from its centre."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EvacuationCommands.cs
+msgid "An evacuation order runs for up to a month, or until it is lifted."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/EvacuationCommands.cs
+msgid "No evacuation order in force with that number."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/ExpropriationCommands.cs
@@ -816,7 +852,7 @@ msgstr ""
 msgid "The state could not build {0}"
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/LorryBanCommands.cs Assets/OpenSkylines/Commands/MovableBridgeCommands.cs
+#: Assets/OpenSkylines/Commands/LorryBanCommands.cs Assets/OpenSkylines/Commands/MovableBridgeCommands.cs Assets/OpenSkylines/Commands/TunnelCommands.cs
 msgid "There is no map."
 msgstr ""
 
@@ -1197,10 +1233,6 @@ msgstr ""
 msgid "The game has not started yet."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/TerritoryCommands.cs Assets/OpenSkylines/Commands/WaterworksCommands.cs Assets/OpenSkylines/Simulation/Zoning/IrrigationSession.cs Assets/OpenSkylines/UI/Console/AgreementsConsole.cs Assets/OpenSkylines/UI/Console/ContaminationConsole.cs Assets/OpenSkylines/UI/Console/DamConsole.cs Assets/OpenSkylines/UI/Console/DamSafetyConsole.cs Assets/OpenSkylines/UI/Console/ExtractionPermitConsole.cs Assets/OpenSkylines/UI/Console/GeologyConsole.cs Assets/OpenSkylines/UI/Console/HeightLimitConsole.cs Assets/OpenSkylines/UI/Console/OilPipelineConsole.cs Assets/OpenSkylines/UI/Console/OpenPitConsole.cs Assets/OpenSkylines/UI/Console/ProtectedAreaConsole.cs Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs Assets/OpenSkylines/UI/Console/WaterworksConsole.cs
-msgid "No map is open."
-msgstr ""
-
 #: Assets/OpenSkylines/Commands/TerritoryCommands.cs Assets/OpenSkylines/UI/Console/TerritoryConsole.cs
 #, csharp-format
 msgid "There is no neighbour {0}."
@@ -1242,6 +1274,22 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/TransportCommands.cs Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
 msgid "There is no transport here."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TunnelCommands.cs
+msgid "There is no road tunnel there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TunnelCommands.cs
+msgid "The tunnel is still being built."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TunnelCommands.cs
+msgid "A tunnel with one lane each way cannot stay half open."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/TunnelCommands.cs
+msgid "Works take no time here: the tunnel stays open."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/UtilityCommands.cs
@@ -2229,6 +2277,271 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Assets/GltfInfo.cs
 #, csharp-format
 msgid "'{0}' points outside the model's folder; export as .glb or keep its files next to it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/CoastalFlood.cs
+msgid "Coastal flood"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/DisasterScheduler.cs
+msgid "There is no such disaster."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/DisasterScheduler.cs
+msgid "There is nowhere on this map for that disaster."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Drought.cs
+msgid "dry spell (watch)"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Drought.cs
+msgid "drought warning"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Drought.cs
+msgid "severe drought"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Drought.cs
+msgid "extreme drought"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Drought.cs Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+msgid "none"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/DroughtDisaster.cs
+msgid "Drought"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/EarthquakeKind.cs Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+msgid "Earthquake"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Earthquakes.cs
+msgid "not felt"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Earthquakes.cs
+msgid "weak"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Earthquakes.cs
+msgid "light"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Earthquakes.cs Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "moderate"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Earthquakes.cs
+msgid "strong"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Earthquakes.cs
+msgid "very strong"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Earthquakes.cs Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+msgid "severe"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Earthquakes.cs
+msgid "violent"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Earthquakes.cs Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "extreme"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/EpidemicDisaster.cs
+msgid "Epidemic"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Landslide.cs Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "Landslide"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Meteors.cs Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+msgid "Meteor"
+msgstr ""
+
+#. name of the asset core.creatures/creature-lodomar.
+#: Assets/OpenSkylines/Core/Disasters/Monster.cs Assets/StreamingAssets/Packages/core.creatures/assets/creature-lodomar/asset.toml
+msgid "Lodomar"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Monster.cs
+msgid "Giant monster"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Storms.cs
+msgid "Storm"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Tornado.cs Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+msgid "Tornado"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+msgid "Tsunami"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+#, csharp-format
+msgid "{0} minute"
+msgid_plural "{0} minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "{0} hours"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+msgid "Tsunami coming"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+msgid "Tsunami strikes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+msgid "Tsunami over"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+msgid "A landslide into the sea has set off a tsunami."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+#, csharp-format
+msgid "An earthquake of magnitude {0} under the sea {1} away has set off a tsunami."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+msgid "A tsunami has been set off."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+#, csharp-format
+msgid "Waves up to {0} high reach the coast in {1}, the second often the largest."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+msgid "Close the gates in the flood walls and get people to high ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+#, csharp-format
+msgid "The first wave has reached the coast. More follow for {0}: stay on high ground until the all clear."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+#, csharp-format
+msgid "The last wave has gone back. {0} people died, {1} were hurt and {2} got out of the water's way."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+msgid "No warning came before the water: a tide gauge on the coast gives about 20 minutes, sirens bring it to everyone."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+msgid "A tsunami that floods nothing here: no open sea, or waves too low."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+#, csharp-format
+msgid "Waves up to {0} at {1} places on the coast, the first {2} after it was set off; {3} waves {4} apart."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+msgid "The earthquake was felt on the coast."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Volcano.cs Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "Volcanic eruption"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "{0} seconds"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "{0} minutes"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "{0} days"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "{0} within {1}: warned {2} ahead instead of {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "{0} within {1}: warned {2} ahead instead of not at all"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "Sirens heard within {0}: everyone there is warned"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "Alerts on radio, television and phones reach {0}% of those beyond the sirens, instead of {1}%"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs Assets/OpenSkylines/Simulation/Disasters/DisasterSession.cs
+#, csharp-format
+msgid "{0} warning"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "The city's warning systems detected it: it is expected in {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "The alarm was raised at the source: it is expected in {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "The national services gave notice: it is expected in {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "{0} sirens sounded; alerts reach {1}% of the rest."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "No sirens are heard there; alerts reach {0}% of the people."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "{0} struck without warning. A warning facility that detects it would have given {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
+msgid "{0} struck without warning: nothing can foresee it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/Wildfire.cs Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "Wildfire"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Economy/Bankruptcy.cs
@@ -4998,6 +5311,14 @@ msgstr ""
 msgid "Gastroenteritis"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Services/Epidemic.cs
+msgid "Cholera"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Services/Epidemic.cs
+msgid "Pandemic influenza"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
 #, csharp-format
 msgctxt "unit"
@@ -5440,6 +5761,26 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Terrain/Layers/HeightLimits.cs
 #, csharp-format
 msgid "Above the height limit here: {0} too tall."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Layers/LandslideRisk.cs
+msgid "Very high landslide risk"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Layers/LandslideRisk.cs
+msgid "High landslide risk"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Layers/LandslideRisk.cs
+msgid "Moderate landslide risk"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Layers/LandslideRisk.cs
+msgid "Low landslide risk"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Terrain/Layers/LandslideRisk.cs
+msgid "No landslide risk"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Terrain/Layers/ProtectedKinds.cs
@@ -6244,6 +6585,46 @@ msgstr ""
 msgid "No dig method can build this tunnel here."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs
+msgid "all dangerous goods allowed"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs
+msgid "no goods that may explode violently"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs
+msgid "no goods that may explode or release toxic gas"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs
+msgid "no goods that may explode, release toxic gas or burn fiercely"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs
+msgid "no dangerous goods"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+msgid "as the tunnel rules suggest"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs
+msgid "Car fire"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs
+msgid "Lorry fire"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs
+msgid "Major fire"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs
+msgid "No fire"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Underground/TunnelSafety.cs
 msgid "Longer than the rules allow for a road tunnel."
 msgstr ""
@@ -6358,10 +6739,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs
 msgid "severe restrictions (lower pressure at night)"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs
-msgid "none"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/ReservoirIntakes.cs
@@ -8071,6 +8448,579 @@ msgstr ""
 msgid "Plugin {0} failed"
 msgstr ""
 
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+msgid "Coastal flood warning lifted"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+#, csharp-format
+msgid "The storm surge is now forecast at {0}: the sea should stay below the coast."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+msgid "Coastal flood watch"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+#, csharp-format
+msgid "A storm surge of {0} is forecast in {1} hours, the sea reaching {2} above mean sea level with the tide: close to flooding the low coast. Be ready."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+msgid "Coastal flood warning"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+#, csharp-format
+msgid "A storm surge of {0} is forecast in {1} hours, the sea reaching {2} above mean sea level with the tide: the low coast will flood. The flood gates are being closed."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+msgid "Severe coastal flood warning"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+#, csharp-format
+msgid "A storm surge of {0} is forecast in {1} hours, the sea reaching {2} above mean sea level with the tide: over the flood defences or deep over the land. Danger to life: evacuate the low coast."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+msgid "Storm surge"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+#, csharp-format
+msgid "The sea is rising: a storm surge of {0} on top of the tide."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+msgid "Coastal flood over"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+#, csharp-format
+msgid "The sea has gone down. Buildings flooded: {0}; the damage and shelter came to {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+msgid "Coastal evacuation"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
+#, csharp-format
+msgid "{0} people from {1} households leave the low coast for shelters until the water has gone."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DamBreakKind.cs Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
+msgid "Dam break"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterDamage.cs
+msgid "Repairs on hold"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterDamage.cs
+msgid "The city cannot pay for the repairs after the disaster: the works wait until there is money for them."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterDamage.cs
+msgid "Calamity declared"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterDamage.cs
+#, csharp-format
+msgid "The state declares a calamity: its {0} will refund {1} % of the city's repairs, the first payment in {2} days."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterDamage.cs
+msgid "Recovery funds received"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterDamage.cs
+#, csharp-format
+msgid "The state refunded {0} of the city's disaster repairs."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterDamage.cs
+msgid "Rebuilding done"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterDamage.cs
+#, csharp-format
+msgid "Everything the disaster damaged is repaired: {0} things, {1} of them destroyed, for {2}; the state refunded {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterSession.cs
+#, csharp-format
+msgid "{0} is expected to strike in about {1} hours."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterSession.cs
+#, csharp-format
+msgid "{0} set off by hand has struck."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterSession.cs
+#, csharp-format
+msgid "{0} has struck."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterSession.cs
+#, csharp-format
+msgid "{0} is over."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterSession.cs
+#, csharp-format
+msgid "{0} is over: {1} buildings damaged, {2} destroyed, {3} dead, {4} injured; damage {5}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DisasterSession.cs
+#, csharp-format
+msgid "{0} is over"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+msgid "Dry spell"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+#, csharp-format
+msgid "Rain over the last three months has been {0} of normal. If it stays dry, rivers, reservoirs and wells will run low."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+msgid "Drought warning"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+#, csharp-format
+msgid "Rain over the last three months: {0} of normal. Soils are drying, rivers falling and reservoirs drawing down. Keep water in the reservoirs while you can, and think of restricting its use."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+msgid "Severe drought"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+#, csharp-format
+msgid "Rain: {0} of normal over three months, {1} over the year. Water restrictions apply under the automatic policy; wells and river intakes give less, and fires catch easily."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+msgid "Extreme drought"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+#, csharp-format
+msgid "Rain: {0} of normal over three months, {1} over the year. Severe water restrictions apply under the automatic policy; crops fail without irrigation and the fire danger is extreme."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+msgid "Drought easing"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+#, csharp-format
+msgid "Some rain has come back: now a {0}. Rain over the last three months: {1} of normal."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+msgid "Drought over"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/DroughtSystem.cs
+#, csharp-format
+msgid "The drought is over after {0} days; at its worst it was a {1}, with {2} of the normal rain. Aquifers and reservoirs take months to fill again."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+msgid "Earthquake early warning"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+#, csharp-format
+msgid "The seismic sensors raised the alarm {0} seconds before the strong shaking: people took cover and the gas was shut off."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+msgid "Aftershock"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+#, csharp-format
+msgid "A magnitude {0} earthquake {1} from the city, {2} deep. Strongest shaking in the city: intensity {3} ({4})."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+#, csharp-format
+msgid "{0} buildings damaged, {1} of them collapsed or unsafe ({2} homes lost)."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+#, csharp-format
+msgid "{0} bridges closed."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+#, csharp-format
+msgid "The ground liquefied under {0} buildings."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+#, csharp-format
+msgid "{0} fires broke out."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+#, csharp-format
+msgid "{0} pipes and cables broken."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+msgid "Aftershock forecast"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/EarthquakeSystem.cs
+#, csharp-format
+msgid "Aftershocks will follow, most in the first days. Chance of one of magnitude {0} or more this week: {1}; of one larger than this earthquake: {2}. Keep out of damaged buildings."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "Landslide watch"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+#, csharp-format
+msgid "The rain of the last days ({0}) has soaked the hillsides, and the steepest are close to giving way. Keep away from steep slopes and the ground below them; see the landslide risk map."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#, csharp-format
+msgid "{0} mm"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "Landslide watch lifted"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "The ground has drained: the hillsides are no longer close to giving way."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "Landslide threat"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "Cracks are opening on a soaked hillside and the ground has begun to move: it may give way within the hour. Keep people away from the slope and the ground below it."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "Soaked by the rain, a hillside has given way."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "Shaken by the earthquake, a hillside has given way."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "A hillside has given way."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+#, csharp-format
+msgid "{0} of earth slid {1} down the slope."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "The debris ran into the water."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+#, csharp-format
+msgid "Buildings destroyed: {0}; damaged: {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+#, csharp-format
+msgid "Roads buried or cut: {0}, closed until they are cleared and repaired."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "The slope was watched: people below had been warned to leave."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/LandslideSystem.cs
+msgid "Nobody was warned: a landslide sensor on the slope would have given an hour's warning."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+#, csharp-format
+msgid "The sky surveys have found a body about {0} across that will strike near here in about {1} hours, within {2} of the point marked."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+#, csharp-format
+msgid "Everyone within {0} of it is being evacuated."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+#, csharp-format
+msgid "Order the evacuation of everyone within {0} of it."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+msgid "Meteor coming"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+#, csharp-format
+msgid "A meteor about {0} across burst {1} up with the energy of {2} kilotonnes of TNT."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+#, csharp-format
+msgid "A meteor about {0} across struck the ground, leaving a crater {1} across."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+#, csharp-format
+msgid "{0} buildings destroyed, {1} damaged, {2} set on fire; {3} dead, {4} hurt."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+msgid "It did no harm."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+msgid "It came without warning."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+msgid "Meteor strike"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+msgid "Meteor strike: the toll"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/MeteorSystem.cs
+#, csharp-format
+msgid "The meteor strike is over: {0} buildings damaged, {1} destroyed, {2} dead, {3} hurt; damage {4}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+msgid "thunderstorm"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+msgid "windstorm"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+#, csharp-format
+msgid "Red weather warning: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+#, csharp-format
+msgid "Orange weather warning: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+#, csharp-format
+msgid "Yellow weather warning: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+#, csharp-format
+msgid "The weather service forecasts a severe thunderstorm in about {0} hours: gusts up to {1}, a downpour and lightning. Expect fallen trees, power cuts and flooded streets."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+#, csharp-format
+msgid "The weather service forecasts a windstorm in about {0} hours, blowing for {1} hours: gusts up to {2}. Expect fallen trees, roofs damaged and power cuts."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+msgid "Severe thunderstorm"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs Assets/OpenSkylines/UI/Console/StormConsole.cs
+msgid "Windstorm"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+#, csharp-format
+msgid "The storm is over the city, gusting up to {0}. Line crews wait for the wind to drop before they can mend the lines."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+msgid "The storm has passed"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/StormSystem.cs
+#, csharp-format
+msgid "Its toll: {0} power lines down, {1} buildings damaged, {2} fires from lightning, {3} of timber blown down in the woods. {4} lines are still waiting to be mended."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "north"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "north-east"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "east"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "south-east"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "south"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "south-west"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "west"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+msgid "north-west"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+msgid "Tornado warning"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+#, csharp-format
+msgid "A rotating storm is on the radar: a tornado is expected to touch down in about {0}, moving {1}. Take shelter on the lowest floor, in an inner room away from windows."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+#, csharp-format
+msgid "A tornado ({0}, gusts up to {1}) has touched down and is moving {2} at {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+#, csharp-format
+msgid "The warning went out {0} before."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+#, csharp-format
+msgid "The national notice came only {0} before: few near it could take shelter in time."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+msgid "There was no warning: people are caught where they are."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+#, csharp-format
+msgid "The {0} tornado has lifted after {1} on the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+msgid "It did no damage to the city."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+#, csharp-format
+msgid "{0} buildings damaged and {1} destroyed; {2} dead and {3} injured. Repairs: {4}."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/TornadoSystem.cs
+msgid "Tornado over"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "Airports shut by ash"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+#, csharp-format
+msgid "Volcanic ash in the air and on the runways: {0} airports are shut until it clears. No planes land or take off."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "Airports open again"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "The ash has cleared and the airports are open again."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "Volcano unrest: alert yellow"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "The volcano observatory reports unrest under the volcano: swarms of small earthquakes, the ground swelling, gas. It may erupt."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "Volcano alert orange"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+#, csharp-format
+msgid "The unrest is growing: an eruption is likely within days. Get ready to evacuate everyone within {0} of the vent."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "Volcano alert red"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+#, csharp-format
+msgid "An eruption is about to begin. Evacuate everyone within {0} of the vent now."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+#, csharp-format
+msgid "The volcano is erupting (VEI {0}): lava is pouring out and an ash column is rising {1} high. Keep everyone out of {2} round the vent; ash will fall downwind."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "Eruption waning"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "The eruption is slowing down: less lava and less ash."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "Eruption over"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+#, csharp-format
+msgid "The volcano has stopped erupting. Its lava covers {0} and will take weeks to cool; the ash is being cleared."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+msgid "Lava and ash damage"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/VolcanoSession.cs
+#, csharp-format
+msgid "Since the last report lava has buried {0} buildings and ash has damaged or brought down {1} roofs."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Disasters/WarningSystem.cs
+msgid "No warning"
+msgstr ""
+
 #: Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs
 #, csharp-format
 msgid "Agreement {0} ends"
@@ -8099,6 +9049,33 @@ msgstr ""
 #: Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs
 #, csharp-format
 msgid "It offers {0}. The offer stands for {1} months; see 'agreements'."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/People/EvacuationSystem.cs Assets/OpenSkylines/UI/Console/EvacuationConsole.cs
+msgid "Evacuation"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/People/EvacuationSystem.cs
+#, csharp-format
+msgid "{0}: nobody lives in the area ordered evacuated."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/People/EvacuationSystem.cs
+#, csharp-format
+msgid "{0}: {1} households ({2} people) told to leave. {3} are going to shelters, {4} to family or out of town; {5} stayed at home."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/People/EvacuationSystem.cs
+msgid "Evacuation ordered"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/People/EvacuationSystem.cs
+msgid "Evacuation lifted"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/People/EvacuationSystem.cs
+#, csharp-format
+msgid "{0}: the evacuation order is lifted and people are going home."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/People/SocialHousingStock.cs
@@ -8150,6 +9127,45 @@ msgstr ""
 msgid "The road is open again."
 msgstr ""
 
+#: Assets/OpenSkylines/Simulation/Services/DisasterResponseSystem.cs
+#, csharp-format
+msgid "the response to the {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/DiseaseSystem.cs
+#, csharp-format
+msgid "Epidemic warning: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/DiseaseSystem.cs
+#, csharp-format
+msgid "{0} is spreading abroad and is expected here in about {1} days. There is no vaccine. Advise the public, ready the hospitals, and be prepared to shut the schools or lock the city down."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/DiseaseSystem.cs
+#, csharp-format
+msgid "Epidemic: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/DiseaseSystem.cs
+msgid "Cholera has been found in the city. It spreads through sewage and dirty water: clean water, sewers and rubbish collection stop it; hospitals save the ill."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/DiseaseSystem.cs
+#, csharp-format
+msgid "The first cases of {0} are in the city. Public health advice, shutting the schools and a lockdown slow it; clinics and hospitals save lives."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/DiseaseSystem.cs
+#, csharp-format
+msgid "Epidemic over: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/DiseaseSystem.cs
+#, csharp-format
+msgid "{0} fell ill and {1} died. The response can now be lifted."
+msgstr ""
+
 #: Assets/OpenSkylines/Simulation/Services/DiseaseSystem.cs
 #, csharp-format
 msgid "Outbreak: {0}"
@@ -8158,6 +9174,62 @@ msgstr ""
 #: Assets/OpenSkylines/Simulation/Services/DiseaseSystem.cs
 #, csharp-format
 msgid "{0} people are ill. Clinics and vaccination slow the spread; the hospitals will fill."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "Wildfire in the city"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "The wildfire has reached the buildings: they are catching fire. Fire engines are on their way."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "Wildfire threatens the city"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+#, csharp-format
+msgid "A wildfire is {0} m from the nearest buildings. Keep fire engines free and clear the way."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "Wildfire out"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+#, csharp-format
+msgid "The wildfire is out. It burnt {0} ha and set {1} buildings alight."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "Sparks from a burning building have set the vegetation alight."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+#, csharp-format
+msgid "Fire danger: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "Hot, dry weather: woods and fields catch fire easily. Wildfires spread fast in the wind."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "high"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "very high"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+msgid "low"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Services/WildfireSystem.cs
+#, csharp-format
+msgid "A wildfire has broken out. Fire danger: {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Traffic/RoadSnowSystem.cs
@@ -8567,6 +9639,47 @@ msgstr ""
 msgid "The works are done and traffic can use it."
 msgstr ""
 
+#: Assets/OpenSkylines/Simulation/Underground/TunnelOperationsSystem.cs
+msgid "Tunnel open again"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelOperationsSystem.cs
+msgid "The fire is out and the tunnel has been cleaned and checked."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelOperationsSystem.cs
+msgid "Tunnel closed for maintenance"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelOperationsSystem.cs
+msgid "Half the lanes are closed while the tunnel is cleaned, its equipment tested and its lining inspected."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelOperationsSystem.cs
+msgid "The tunnel is closed while it is cleaned, its equipment tested and its lining inspected."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelOperationsSystem.cs
+msgid "Fire in a tunnel"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelOperationsSystem.cs
+msgid "A car caught fire in a tunnel. It is closed while the fire is put out and the tunnel cleaned."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelOperationsSystem.cs
+msgid "A lorry caught fire in a tunnel. It is closed while the fire is put out, the tunnel cleaned and its equipment checked."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelOperationsSystem.cs
+msgid "Major fire in a tunnel"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Underground/TunnelOperationsSystem.cs
+#, csharp-format
+msgid "A lorry's load burnt in a tunnel and damaged {0} of its lining. It is closed for {1} days of repairs."
+msgstr ""
+
 #: Assets/OpenSkylines/Simulation/Underground/UndergroundIndex.cs Assets/OpenSkylines/Simulation/Underground/UndergroundTunnels.cs Assets/OpenSkylines/Simulation/Underground/UtilityGalleryEditor.cs
 msgid "Runs into the basement of a building."
 msgstr ""
@@ -8709,10 +9822,6 @@ msgid "There was no warning plan: the valley below had no warning."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
-msgid "Dam break"
-msgstr ""
-
-#: Assets/OpenSkylines/Simulation/Utilities/DamSafetySession.cs
 msgid "Dam inspected"
 msgstr ""
 
@@ -8795,6 +9904,100 @@ msgstr ""
 #: Assets/OpenSkylines/Simulation/Utilities/ReservoirWaterSession.cs
 #, csharp-format
 msgid "It can keep up {0} m³/s through a dry year. Restrictions: {1} ({2})."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "Flood coming down the river"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#, csharp-format
+msgid "Heavy rain upstream is sending a flood down the river: it reaches the map's edge and peaks in about {0} hours."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "Flood warning"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#, csharp-format
+msgid "The river is rising and is expected to burst its banks in about {0} hours. Keep away from the riverside; roads under water will close."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "River flood"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#, csharp-format
+msgid "The river has burst its banks and is flooding the plain, {0} above them. Roads under water are closed; buildings in the water are damaged."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "The river flood is over"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#, csharp-format
+msgid "The rivers are back within their banks. {0} stretches went over them, the water at most {1} above them."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "The rivers stayed within their banks; the warning is lifted."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "Flood gates closed"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#, csharp-format
+msgid "{0} flood gates in the flood walls and levees were closed against the coming flood."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "Flood gates opened"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#, csharp-format
+msgid "The flood is over: {0} flood gates were opened again."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "This map has no rivers."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#, csharp-format
+msgid "A river flood: {0} stretches over their banks now, {1} in this flood, the water at most {2} above them."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "The rivers are within their banks."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "Flood gates close on a warning."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+msgid "Flood gates are left as they are on a warning."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#, csharp-format
+msgid "Stretch {0}: {1} m³/s, bankfull {2} m³/s; {3} above the banks."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#, csharp-format
+msgid "Stretch {0}: {1} m³/s, bankfull {2} m³/s; flood warning."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/RiverFloodSession.cs
+#, csharp-format
+msgid "A flood from upstream into stretch {0}: {1} m³/s more at its peak."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/SolarPlants.cs
@@ -9582,7 +10785,7 @@ msgstr ""
 msgid "Paused: the import goes on when time runs."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Common/Chart.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Hud/WellbeingOverlay.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
+#: Assets/OpenSkylines/UI/Common/Chart.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/WarningConsole.cs Assets/OpenSkylines/UI/Hud/WellbeingOverlay.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
 #, csharp-format
 msgid "{0}: {1}"
 msgstr ""
@@ -9913,6 +11116,66 @@ msgstr ""
 msgid "No cable cars yet."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+msgid "Shows the sea's storm surge climate and the coastal floods coming or striking, orders the low coast evacuated, or sets how big surges get."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+msgid "Ordering the low coast evacuated."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+msgid "Storm surge climate set."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+msgid "No storm surges on this map."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+#, csharp-format
+msgid "Storm surges: {0} storms worth watching a year; {1} once in 10 years, {2} once in 100, {3} once in 1000."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+#, csharp-format
+msgid "Coastal flood {0} ({1}): forecast surge {2}, sea up to {3} above mean sea level; warning: {4}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+#, csharp-format
+msgid "Gates closed: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+#, csharp-format
+msgid "Evacuated: {0} people."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs Assets/OpenSkylines/UI/Console/DisasterConsole.cs Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "coming"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs Assets/OpenSkylines/UI/Console/DisasterConsole.cs Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "striking"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+msgid "aftermath"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs Assets/OpenSkylines/UI/Console/DisasterConsole.cs Assets/OpenSkylines/UI/Console/DiseaseConsole.cs Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "over"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+msgid "watch"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/CoastalFloodConsole.cs
+msgid "warning"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
 #, csharp-format
 msgid "Unknown command '{0}'. Type help for the list."
@@ -10016,7 +11279,7 @@ msgstr ""
 msgid "Shows the calendar date and the simulation tick."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Console/ExpropriationConsole.cs Assets/OpenSkylines/UI/Console/HeritageConsole.cs Assets/OpenSkylines/UI/Console/HousingConsole.cs Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs Assets/OpenSkylines/UI/Console/PeopleConsole.cs Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Console/EvacuationConsole.cs Assets/OpenSkylines/UI/Console/ExpropriationConsole.cs Assets/OpenSkylines/UI/Console/HeritageConsole.cs Assets/OpenSkylines/UI/Console/HousingConsole.cs Assets/OpenSkylines/UI/Console/NationalAssetConsole.cs Assets/OpenSkylines/UI/Console/PeopleConsole.cs Assets/OpenSkylines/UI/Console/RooftopSolarConsole.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 msgid "No game is running."
 msgstr ""
 
@@ -10153,8 +11416,75 @@ msgstr ""
 msgid "Dam {0}: changed from the next step."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+msgid "Lists the disaster kinds with how often each happens on this map, and the disasters going on; in god mode sets one off (at a severity from 0 to 1 and a point, or drawn and where it would happen) or ends one."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+#, csharp-format
+msgid "Disaster {0} ends at the next step."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+#, csharp-format
+msgid "No disaster kind '{0}'. Try 'disaster' for the list."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+#, csharp-format
+msgid "{0} strikes from the next step."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+#, csharp-format
+msgid "Disasters are on, at {0} times the realistic rate."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+msgid "Disasters are off: none happen by themselves."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+msgid "God mode: any of them can be set off by hand."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+msgid "god mode only"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+msgid "cannot happen on this map"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+#, csharp-format
+msgid "once in {0} years"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+msgid "never by itself"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+#, csharp-format
+msgid "{0} ({1}): {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "No disaster is going on."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs
+#, csharp-format
+msgid "Disaster {0}: {1}, severity {2}, {3}, at {4}, {5}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DisasterConsole.cs Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "in its aftermath"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
-msgid "Shows the city's diseases: people infected and immune, and this month's cases, days off work and school, hospital admissions and deaths; brings cases of a disease into the neighbourhood of a point (10 by default); or starts and ends a flu vaccination campaign."
+msgid "Shows the city's diseases: people infected and immune, and this month's cases, days off work and school, hospital admissions and deaths, and the epidemics; brings cases of a disease into the neighbourhood of a point (10 by default); starts and ends a flu vaccination campaign; sets the epidemic response; or reports an epidemic (severity 1 to 3, arriving after so many days)."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
@@ -10167,6 +11497,15 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
 msgid "Ending the flu vaccination campaign."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+#, csharp-format
+msgid "Epidemic response from tomorrow: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+msgid "An epidemic is reported."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
@@ -10200,6 +11539,73 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 msgid "off"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+#, csharp-format
+msgid "Epidemic response: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+msgid "reported abroad"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+msgid "in the city"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+#, csharp-format
+msgid "Epidemic {0}: {1}, severity {2}, {3}; {4} fell ill (at most {5} on one day), {6} died."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+msgid "public health advice"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+msgid "schools shut"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/DiseaseConsole.cs
+msgid "lockdown"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/EvacuationConsole.cs
+msgid "Lists the evacuation orders with the people away, in shelters and who stayed; orders the homes within a radius (metres) of a point evacuated, for some hours or until lifted; or lifts an order, and its people go home."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/EvacuationConsole.cs
+#, csharp-format
+msgid "{0} people away from home: {1} in shelters, {2} with family or out of town; {3} stayed."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/EvacuationConsole.cs
+#, csharp-format
+msgid "{0}: {1}, {2}; {3} households, {4} people: {5} to shelters, {6} elsewhere, {7} stayed."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/EvacuationConsole.cs
+msgid "in force"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/EvacuationConsole.cs
+msgid "lifted"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/EvacuationConsole.cs
+#, csharp-format
+msgid "Evacuation {0} is lifted at the next step."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/EvacuationConsole.cs
+#, csharp-format
+msgid "The homes within {0} are evacuated from the next step, for {1} hours."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/EvacuationConsole.cs
+#, csharp-format
+msgid "The homes within {0} are evacuated from the next step, until the order is lifted."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ExpropriationConsole.cs
@@ -11341,6 +12747,25 @@ msgid "Sets the lowest offtake of the drinking water intakes on a dam, metres ab
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
+msgid "Shows the drought monitor (issue #351): the rain over the last three months and the last year against the normal, the level declared, any dry spell under way, and what the drought does now. In god mode 'disaster drought [severity]' sets one off."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
+#, csharp-format
+msgid "Drought: {0}. Rain over the last three months: {1} of normal; over the last year: {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
+#, csharp-format
+msgid "A dry spell is under way: {0} days left, dryness {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
+#, csharp-format
+msgid "Rivers from beyond the map bring {0} of their usual; the aquifer misses {1} of its recharge; drought for the fire danger {2}; restrictions it calls for: {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ReservoirWaterConsole.cs
 #, csharp-format
 msgid "Restrictions: {0} (policy: {1}); buildings use {2} of their usual water."
 msgstr ""
@@ -11414,6 +12839,18 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/ResourceSurveyConsole.cs
 #, csharp-format
 msgid "{0}: about {1} left (± {2} %)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RiverFloodConsole.cs
+msgid "The river flood now: the stretches over their banks or warned of, their flow against bankfull, the floods coming from upstream; or whether the flood gates close on a warning. A flood from upstream is set off with 'disaster flood.river' (god mode)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RiverFloodConsole.cs
+msgid "Flood gates will close on a flood warning."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/RiverFloodConsole.cs
+msgid "Flood gates will be left as they are on a flood warning."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/RoadConsoleCommands.cs
@@ -11636,7 +13073,7 @@ msgstr ""
 msgid "waxing"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
 msgid "waning"
 msgstr ""
 
@@ -11676,7 +13113,7 @@ msgstr ""
 msgid "Sleet"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs Assets/OpenSkylines/UI/Console/StormConsole.cs
 msgid "Thunderstorm"
 msgstr ""
 
@@ -11768,6 +13205,49 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/SkyConsoleCommands.cs
 #, csharp-format
 msgid "Winter service {0}: {1} trucks · {2} roads with snow, {3} slowed by snow or ice · last hour {4} ploughed, {5} gritted"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/StormConsole.cs
+msgid "Lists the storms forecast or blowing, the power lines they brought down and the city's storm readiness; or keeps the trees trimmed back from the overhead lines, or line crews on standby for storm warnings."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/StormConsole.cs
+msgid "Storm readiness changed from the next step."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/StormConsole.cs
+msgid "forecast"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/StormConsole.cs
+msgid "blowing"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/StormConsole.cs
+msgid "passed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/StormConsole.cs
+#, csharp-format
+msgid "{0} #{1}, {2}: gusts up to {3} for {4} hours; {5} lines down, {6} buildings damaged, {7} fires."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/StormConsole.cs
+#, csharp-format
+msgid "Power lines down: {0}; mended so far: {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/StormConsole.cs
+#, csharp-format
+msgid "Trees trimmed back from the lines: {0}. Line crews on standby: {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/StormConsole.cs Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "yes"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/StormConsole.cs Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "no"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/StreetLiftConsoleCommands.cs
@@ -12389,11 +13869,57 @@ msgid "Beyond the map: {0} passengers came in and got off in town, {1} left the 
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
-msgid "Lists the city's road tunnels, or sizes a tunnel's bores for a road or a railway by the tunnel rules."
+msgid "Lists the city's road tunnels, or sizes a tunnel's bores for a road or a railway by the tunnel rules. adr, close and fire act on the road tunnel where the camera looks: its dangerous-goods category, a closure for works, a fire."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
-msgid "Use: tunnel, tunnel road <lanes> [oneway] [tbm|box|blast] [one|twin], tunnel rail <kind> <1|2> [overhead|third|none] [gauge] or tunnel rules."
+msgid "Use: tunnel, tunnel road <lanes> [oneway] [tbm|box|blast] [one|twin], tunnel rail <kind> <1|2> [overhead|third|none] [gauge], tunnel rules, tunnel adr [A-E|auto], tunnel close <days> [half] or tunnel fire [car|lorry|major]."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+msgid "Look at a road tunnel first."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Dangerous goods category {0} ({1}): {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+msgid "set by the traffic office"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+msgid "Give a category A to E, or auto."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Dangerous goods category {0} asked for: {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Give the days of works, 1 to {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Closing half the tunnel's lanes for {0} days of works."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Closing the tunnel for {0} days of works."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+msgid "Fires: car, lorry, major."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "{0} in the tunnel."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
@@ -12456,6 +13982,36 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
 #, csharp-format
 msgid "{0} under construction, closed to traffic:"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Tunnel of {0}: dangerous goods category {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Closed by a fire for {0} more hours."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Closed for repairs after a fire, {0} days to go."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Closed for works, {0} days to go."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Next maintenance in {0} days."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#, csharp-format
+msgid "Fires so far: {0} cars, {1} lorries, {2} major; repairs have cost {3}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
@@ -12795,6 +14351,134 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/UtilityTradeConsole.cs
 msgid "m³"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+msgid "Shows the map's volcanoes and the eruptions coming or going on: size, alert level, lava, ash, damage and the airports shut."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+#, csharp-format
+msgid "Volcanoes on the map: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+#, csharp-format
+msgid "  vent at ({0}, {1}), {2} above the volcanic ground round it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+#, csharp-format
+msgid "#{0} VEI {1} at ({2}, {3}): {4}, alert {5}; erupts on day {6}, ends on day {7}; evacuation zone {8}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+#, csharp-format
+msgid "  lava {0} m³ over {1}; ash fallen {2} m³; buildings buried {3}, roofs down {4}, roofs damaged {5}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+msgid "No eruption is coming or going on."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+#, csharp-format
+msgid "Airports shut by ash: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+msgid "unrest"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+msgid "erupting"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+msgid "ended"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+msgid "yellow"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+msgid "orange"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+msgid "red"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/VolcanoConsole.cs
+msgid "green"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "Lists the city's warning facilities, the lead each kind of disaster would get at the map's centre, and the warnings out; with a point, who the warning there reached and how long before."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "No warning is out there."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+#, csharp-format
+msgid "{0} warning: sirens heard, {1}% of the people there warned, {2} before it gets there."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+#, csharp-format
+msgid "{0} warning: {1}% of the people there warned, {2} before it gets there."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+#, csharp-format
+msgid "{0} warning facilities, {1} working; civil protection centre: {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+#, csharp-format
+msgid "warned {0} ahead by the city's sensors"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+#, csharp-format
+msgid "the national notice, {0} ahead"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "no warning"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "No warning is out."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+#, csharp-format
+msgid "Warning {0}: {1}, {2}, lead {3}, {4} sirens, alerts {5}%."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+#, csharp-format
+msgid "Warnings issued: {0}; disasters that struck unwarned: {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "goes out in time"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "no warning coming"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "out"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/WarningConsole.cs
+msgid "struck"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/WaterworksConsole.cs
@@ -13701,7 +15385,7 @@ msgstr ""
 msgid "Walkability"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/AccessibilityOverlay.cs Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs
+#: Assets/OpenSkylines/UI/Hud/AccessibilityOverlay.cs Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs
 #, csharp-format
 msgid "{0} %"
 msgstr ""
@@ -13782,38 +15466,6 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs
 #, csharp-format
 msgid "Last hour: traffic {0} %, industry {1} %, power {2} %, heating {3} %."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
-msgid "north"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
-msgid "north-east"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
-msgid "east"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
-msgid "south-east"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
-msgid "south"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
-msgid "south-west"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
-msgid "west"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/AirPollutionOverlay.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
-msgid "north-west"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/AirTourHud.cs Assets/OpenSkylines/UI/Hud/FerryHud.cs Assets/OpenSkylines/UI/Hud/RopewayHud.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
@@ -13918,6 +15570,53 @@ msgstr ""
 msgid "Remove a dam"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "Disasters (god mode)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+#, csharp-format
+msgid "Click the map to set off {0} there. Right click to stop."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "Pick a disaster in the panel, then click the map."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "Disasters"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/MapLegend.cs
+msgid "Hide"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "Severity"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "Where it would happen"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "GOING ON"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+#, csharp-format
+msgid "{0} (god mode only)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+#, csharp-format
+msgid "{0}, severity {1}: {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "End it now"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
 msgid "Districts"
 msgstr ""
@@ -13932,10 +15631,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
 msgid "Add a district in the panel, then paint it on the map. Click a district on the map to see its figures."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/MapLegend.cs
-msgid "Hide"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
@@ -14117,6 +15812,102 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/FerryHud.cs
 msgid "Close a ferry line"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+msgid "Fire risk and wildfires"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+#, csharp-format
+msgid "Fire danger today: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+#, csharp-format
+msgid "Wildfires burning: {0}, over {1} ha."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+msgid "No wildfire burns now. Burnt ground shows until it grows back."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+msgid "Nothing here carries fire yet: woods, fields and close-built blocks do."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+msgid "How readily fire carries: woods and dry grass, and buildings wall to wall. Roads and water are firebreaks."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+msgid "Burning"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+msgid "Burnt"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+msgid "Growing back"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "None"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+msgid "Wildfires"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs
+msgid "Fire risk"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FireRiskOverlay.cs Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs
+#, csharp-format
+msgid "Showing: {0} (click to switch)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FloodDepthOverlay.cs
+msgid "Flood depth"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FloodDepthOverlay.cs
+#, csharp-format
+msgid "{0} stretches of river over their banks, the water up to {1} above them."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FloodDepthOverlay.cs
+msgid "Flood warning: a river is expected to burst its banks."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FloodDepthOverlay.cs
+msgid "No flood water on the ground now."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FloodDepthOverlay.cs
+msgid "Water standing on the ground now."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FloodDepthOverlay.cs
+msgid "Over 2 m: deadly, up to the first floor"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FloodDepthOverlay.cs
+msgid "About 1 m: ground floors ruined"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FloodDepthOverlay.cs
+msgid "30 cm: closed to cars"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FloodDepthOverlay.cs
+msgid "A few centimetres"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/FloodDepthOverlay.cs
+msgid "Dry"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/GameDates.cs
@@ -14305,17 +16096,8 @@ msgstr ""
 msgid "Share of the ground under tree canopy."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
-msgid "None"
-msgstr ""
-
 #: Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs
 msgid "Tree cover"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/GreenCoverOverlay.cs
-#, csharp-format
-msgid "Showing: {0} (click to switch)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/HeatIslandOverlay.cs
@@ -15090,6 +16872,29 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/LandValueOverlay.cs
 #, csharp-format
 msgid "Where the camera looks: {0} per m², {1} of an ordinary plot. Rents and what developers pay follow it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandslideRiskOverlay.cs
+msgid "Landslide risk"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandslideRiskOverlay.cs
+#, csharp-format
+msgid "Where the camera looks: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandslideRiskOverlay.cs
+#, csharp-format
+msgid "It would slide on {0} {1} down; its factor of safety is {2} now ({3} soaked; under 1 it gives way)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandslideRiskOverlay.cs
+#, csharp-format
+msgid "Rain soaked into the ground: {0} mm, the water table {1} higher."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LandslideRiskOverlay.cs
+msgid "A landslide watch is out: the steepest soaked slopes are close to giving way."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs
@@ -17735,11 +19540,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 #, csharp-format
-msgid "{0} mm"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
-#, csharp-format
 msgid "Being demolished: {0}, {1}"
 msgstr ""
 
@@ -18445,6 +20245,10 @@ msgid "Going out"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/HouseholdFacts.cs
+msgid "Evacuating"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/HouseholdFacts.cs
 msgid "Back home"
 msgstr ""
 
@@ -18909,6 +20713,31 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs
 #, csharp-format
+msgid "Shelter: {0} of {1} places taken by evacuees"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs
+msgid "When an area is evacuated, its households go to the nearest open shelter with room outside the danger; those it has no room for go to family or out of town."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs
+msgid "Warnings"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs
+msgid "Out of order: closed or staffed below half, it warns of nothing"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs
+msgid "A warning facility needs at least half its staff at work to watch its sensors and keep its sirens ready."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs
+msgid "Without the city's own sensors only the national services' notice comes, if any; a working sensor of the kind in range warns earlier, up to as soon as the disaster can be foreseen."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs
+#, csharp-format
 msgid "{0} of {1} staff at work"
 msgstr ""
 
@@ -19033,6 +20862,11 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Inspect/ServiceFacts.cs
 #, csharp-format
 msgid "{0} of {1} tonnes of waste"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ServiceFacts.cs
+#, csharp-format
+msgid "{0} of {1} places taken by evacuees"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/ServiceFacts.cs
@@ -20136,7 +21970,7 @@ msgid "On"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "1 is a realistic rate for the place. Disasters arrive in a later milestone; the choice is kept with the game."
+msgid "1 is a realistic rate for the place; disasters that cannot happen there (a tsunami far from the sea) never do. God mode disasters can set any off by hand."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -21644,6 +23478,11 @@ msgstr ""
 #. description of the achievement core.achievements/clean-and-green.
 #: Assets/StreamingAssets/Packages/core.achievements/achievements/game.toml
 msgid "Treat all the sewage of a city of at least 250 000."
+msgstr ""
+
+#. description of the asset core.creatures/creature-lodomar.
+#: Assets/StreamingAssets/Packages/core.creatures/assets/creature-lodomar/asset.toml
+msgid "A beast of estuary mud the height of a tower block, with a ridge of basalt columns on its back. God mode's monster attack."
 msgstr ""
 
 #. name of the asset core.europe-airports/aircraft-stand.

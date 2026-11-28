@@ -306,6 +306,18 @@ return {
     parking = { off_street = "municipality", street = "municipality" },
   },
 
+  -- Earthquakes (issue #346): metropolitan France's moderate zone (zone 3,
+  -- 1.1 m/s² on rock under the 2010 zoning), quakes up to about 6.5 (as at
+  -- Lambesc in 1909), and the codes: PS 69, PS 92, Eurocode 8 since 2011.
+  earthquakes = {
+    reference_pga = 0.11, max_magnitude = 6.5,
+    codes = {
+      { from = 1969, code = "low" },
+      { from = 1993, code = "moderate" },
+      { from = 2011, code = "high" },
+    },
+  },
+
   -- School calendar (zone C, 2025/26 as the model): Toussaint, Christmas,
   -- winter and spring holidays, and summer from early July. Crèches close
   -- for three weeks in August and on Christmas and New Year's Day.

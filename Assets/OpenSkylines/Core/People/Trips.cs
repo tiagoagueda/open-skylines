@@ -21,6 +21,13 @@ namespace OpenSkylines.Core.People
         /// the children ride along and make no trip of their own.
         /// </summary>
         Escort,
+
+        /// <summary>
+        /// A household leaving its home under an evacuation order, to a
+        /// shelter or out of town (issue #358, <see cref="EvacuationLedger"/>);
+        /// the whole household goes along. The way back is a <see cref="Home"/> trip.
+        /// </summary>
+        Evacuation,
     }
 
     /// <summary>How a trip was made, as traffic reports it.</summary>

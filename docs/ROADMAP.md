@@ -205,8 +205,8 @@ pieces that make it up. Names in **bold** are other systems in this list.
   | Ground contamination | number | 16 m | stored, slow to clear | old industry and leaks, plot-sized |
   | Tree cover and green space | number | 8 m | worked out from props and parks | feeds heat and wellbeing |
   | Heat island | number | 32 m | worked out from paving and greenery | a climate-scale effect |
-  | Flood depth | number | 8 m | simulated (part exists) | must match the terrain |
-  | Landslide risk | number | 16 m | worked out from slope and geology | slope-driven |
+  | Flood depth | number | 8 m | worked out from the flood water (exists: `flood-depth`, issue #123, see design/LAYERS.md) | must match the terrain |
+  | Landslide risk | number | 16 m | worked out from slope and geology (exists: `landslide-risk`, issue #124, see design/LAYERS.md) | slope-driven |
   | Fire spread risk | number | 16 m | worked out from density and greenery | block-scale |
   | Land value | number | 8 m | simulated, read per plot | changes between plots, at corners and with frontage |
   | Accessibility (jobs within 30 minutes, by car, transit, walking) | number per mode | 32 m | worked out from the networks | drives land value and demand; expensive, so coarse |
@@ -568,7 +568,9 @@ tornadoes, epidemics, volcanic eruptions, landslides, drought, meteor
 strikes (see [environment](design/ENVIRONMENT.md) for the full list). Flood
 defences. Warning systems, emergency shelters and evacuation, emergency
 response, rebuilding. God mode triggers any disaster by hand, including
-unrealistic ones such as a giant-monster attack.
+unrealistic ones such as a giant-monster attack. Built: the seeded
+scheduler at the new game's frequency and the trigger
+([disasters](design/DISASTERS.md), issues #342 and #343).
 
 **M10. Plugins**
 Assets are moddable from M2; this milestone opens code: a documented,

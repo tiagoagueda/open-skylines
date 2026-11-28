@@ -9,7 +9,8 @@ from Tiago's answers. Decisions are dated; open points are marked **Open**.
   and growth.
 - Disasters are a setting: off, on with tunable frequency, or triggered by
   hand in god mode, including very improbable ones (meteors) and, in god
-  mode only, unrealistic ones (a giant-monster attack).
+  mode only, unrealistic ones (a giant-monster attack). The scheduler,
+  the trigger and the API every disaster builds on: [DISASTERS.md](DISASTERS.md).
 
 ## Weather and seasons
 
@@ -79,7 +80,9 @@ and a note with the wind and last hour's shares by source.
 the hour's flow; no inversion (lower mixing height on cold still nights),
 terrain sheltering or buildings blocking; no NO2 or ozone, only particles;
 no effect on quality of life, tourism or demand beyond health and land value;
-no policies (low-emission zones, filters) and no wildfire or volcanic smoke.
+no policies (low-emission zones, filters) and no wildfire smoke. Volcanic
+ash (issue #354) raises the field while it falls: see "Volcanic eruption"
+in [DISASTERS.md](DISASTERS.md).
 
 ## Climate change (decided 19 November 2026)
 
@@ -105,7 +108,7 @@ no policies (low-emission zones, filters) and no wildfire or volcanic smoke.
   overtop or break; see [dams](DAMS.md).
 - **Earthquake** damage depends on geology (soft ground amplifies shaking)
   and on building codes from the ruleset, so newer buildings survive
-  better.
+  better. Built (issue #346): see "Earthquake" in [DISASTERS.md](DISASTERS.md).
 - **Wildfires** spread through vegetation with the wind and dryness.
 
 ## Disaster list (Tiago, 19 November 2026)
@@ -118,12 +121,12 @@ in god mode. **God mode only** disasters never happen on their own.
 | --- | --- | --- |
 | Earthquake | Realistic | Geology (soft ground amplifies shaking), building codes from the ruleset, underground networks breaking, fires after the quake, can trigger tsunamis and landslides |
 | Meteor | Realistic, extremely rare | Impact crater through layer 1, fires, a shock wave; may also be triggered in god mode |
-| Wildfire | Realistic | Vegetation and forestry, weather (heat, wind, drought), fire services, smoke as air pollution |
-| Tsunami | Realistic on coasts | Sea level and tides (worst at high tide), coastal terrain, often after an offshore earthquake (as Lisbon in 1755); warning and evacuation |
+| Wildfire | Realistic | Vegetation and forestry, weather (heat, wind, drought), fire services, smoke as air pollution. Built (issue #347): fire spreading cell by cell through the fire fuel layer (#125) with the wind, the slope and the fire danger, into the city as building fires, burning forest stands, fire engines to its head and regional water bombers, a fire danger rating and threat notices; see "Wildfire" in [SERVICES.md](SERVICES.md). Not yet: smoke as air pollution, flames drawn on the ground |
+| Tsunami | Realistic on coasts | Sea level and tides (worst at high tide), coastal terrain, often after an offshore earthquake (as Lisbon in 1755); warning and evacuation. Built: [DISASTERS.md](DISASTERS.md) "Tsunami" |
 | Storm / thunderstorm | Realistic | Weather system: wind damage, lightning fires, power line outages, heavy rain feeding floods and storm drains, storm surge with tides |
-| Tornado | Realistic where the climate allows (rare in Portugal) | Weather system; narrow path of heavy damage |
-| Plague (epidemic) | Realistic | People and health: infection spread through households, workplaces, schools and transit; hospital capacity; deaths and absences hitting the labour market; public health measures through politics |
-| Volcanic eruption | Realistic only on maps whose geology has volcanoes (for example the Azores) | Geology, lava flows over terrain, ash as air pollution and on roofs and roads, earthquakes before eruptions |
+| Tornado | Realistic where the climate allows (rare in Portugal) | Weather system; narrow path of heavy damage. Built (issue #349): the European rate by map area and out of severe thunderstorms, EF0 to EF5 along a track downwind, a Rankine vortex's damage through the damage model, power lines down, the weather radar's nine-minute warning and sirens along the track, the funnel; see "Tornado" in [DISASTERS.md](DISASTERS.md). Not yet: casualties taken from the households, trees and debris |
+| Plague (epidemic) | Realistic | People and health: infection spread through households, workplaces, schools and transit; hospital capacity; deaths and absences hitting the labour market; public health measures through politics. Built (issue #353): pandemic influenza or cholera (spreading where the town is dirty) on the disease model, two weeks' warning, the hospitals and ambulances, the response (advice, schools shut, lockdown); see "Epidemics" in [SERVICES.md](SERVICES.md). Not yet: the response through politics, the lost day's work |
+| Volcanic eruption | Realistic only on maps whose geology has volcanoes (for example the Azores) | Geology, lava flows over terrain, ash as air pollution and on roofs and roads, earthquakes before eruptions. Built (issue #354): unrest and alert levels, lava into the terrain, ash on the ground, in the air and on roofs, airports shut, a volcanic quake; see "Volcanic eruption" in [DISASTERS.md](DISASTERS.md) |
 | Sea creature attack | **God mode only** | Coast and ports; damage along its path |
 
 The existing list still applies alongside these: river and coastal floods,

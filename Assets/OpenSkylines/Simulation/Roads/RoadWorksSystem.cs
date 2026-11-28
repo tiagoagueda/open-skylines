@@ -211,6 +211,12 @@ namespace OpenSkylines.Simulation.Roads
                 closures[e] = null;
             }
 
+            // Tunnels a fire has closed for hours (issue #235).
+            foreach (Entity e in TunnelOperationsSystem.ClosedByFire(em))
+            {
+                closures[e] = null;
+            }
+
             foreach (Entity e in Sorted(em))
             {
                 RoadWorks w = em.GetComponentData<RoadWorks>(e);

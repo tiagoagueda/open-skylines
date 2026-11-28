@@ -59,6 +59,7 @@ namespace OpenSkylines.Presentation.Tools
         {
             if (type == null) return 0;
             if (type.Demand == ServiceDemand.Graves) return type.Capacity; // graves stay, staff or not (issue #291)
+            if (type.Demand == ServiceDemand.Evacuees) return type.Capacity; // a shelter's cots and roof, staff or not (issue #358)
             if (type.Waste != null && type.Waste.Kind == WasteFacilityKind.Landfill) return type.Capacity; // a landfill's tonnes in all (issue #284)
             int bp = Math.Max(0, Math.Min(10_000, staffingBp));
             return (int)((long)type.Capacity * bp / 10_000);

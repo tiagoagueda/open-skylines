@@ -291,7 +291,7 @@ namespace OpenSkylines.UI
                 return VehicleKind.ElectricCar;
             }
 
-            return agent.Profile.ClassFor(agent.Mode) == VehicleClasses.Lorry ? VehicleKind.Lorry : VehicleKind.Car;
+            return (agent.Profile.ClassFor(agent.Mode) & VehicleClasses.Lorry) != 0 ? VehicleKind.Lorry : VehicleKind.Car;
         }
 
         public void Fill(EntityManager em, in InspectTarget target, InspectView view)

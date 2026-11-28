@@ -99,6 +99,8 @@ namespace OpenSkylines.Scripting
             Core.Roads.RoadCurves.Set(ruleset == null ? null : RoadCurvesOf(ruleset));
             Core.Roads.Bridges.BridgeRules.Current = ruleset?.Bridges;
             Core.Traffic.TrafficPriorityRules.Current = ruleset == null ? null : TrafficPriorityRulesOf(ruleset);
+            Core.Disasters.DisasterRules.Current = ruleset?.Disasters; // issue #342; null is the defaults
+            Core.Disasters.EarthquakeRules.Current = ruleset?.Earthquakes?.Clone(); // issue #346; null is the defaults
             if (ruleset?.SchoolCalendar is Core.People.SchoolCalendar calendar) Core.People.SchoolCalendar.Current = calendar;
             else Core.People.SchoolCalendar.UseDefault();
         }
@@ -345,6 +347,7 @@ namespace OpenSkylines.Scripting
             Core.Traffic.LorryRules.Current = null;
             Core.Transport.DeliveryWindows.RulesetDefault = null;
             Core.Traffic.TrafficPriorityRules.Current = null;
+            Core.Disasters.EarthquakeRules.Current = null;
             Core.People.SchoolCalendar.UseDefault();
         }
 

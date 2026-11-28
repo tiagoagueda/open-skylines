@@ -22,6 +22,15 @@ namespace OpenSkylines.Core.Roads
 
         /// <summary>Structural repairs of a bridge or viaduct (#153).</summary>
         BridgeRepair,
+
+        /// <summary>A tunnel's maintenance closure: cleaning, equipment tests, inspection (#235).</summary>
+        TunnelMaintenance,
+
+        /// <summary>Repairs of a tunnel's lining and equipment after a major fire (#235).</summary>
+        TunnelFireRepair,
+
+        /// <summary>Repairing or rebuilding a road a disaster damaged (#360, <c>DisasterDamage</c>).</summary>
+        DamageRepair,
     }
 
     /// <summary>

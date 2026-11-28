@@ -198,6 +198,46 @@ namespace OpenSkylines.Core.Underground
         /// <summary>Gap drivers keep in a tunnel, as a share of the open-road gap, in basis points (they keep further apart).</summary>
         public int HeadwayBp = 12_000;
 
+        // ---- dangerous goods, fires and maintenance (issue #235) -----------
+
+        /// <summary>
+        /// The dangerous-goods category (ADR 1.9.5, <see cref="TunnelDangerousGoods"/>) of a road
+        /// tunnel that has none of its own: under water; from <see cref="AdrVeryLongFrom"/>; from
+        /// <see cref="AdrLongFrom"/>; shorter.
+        /// </summary>
+        public TunnelAdr AdrUnderWater = TunnelAdr.E;
+        public float AdrVeryLongFrom = 5_000f;
+        public TunnelAdr AdrVeryLong = TunnelAdr.D;
+        public float AdrLongFrom = 1_000f;
+        public TunnelAdr AdrLong = TunnelAdr.C;
+        public TunnelAdr AdrShort = TunnelAdr.A;
+
+        /// <summary>Fires a hundred million vehicle-kilometres in road tunnels: of cars and vans, and of lorries and buses (PIARC: 1 to 2, and about 8).</summary>
+        public double CarFiresPer100MVehicleKm = 1.5;
+        public double LorryFiresPer100MVehicleKm = 8.0;
+
+        /// <summary>Of lorry fires, the share that become major, basis points: in tunnels open to goods that burn fiercely (A to C), and in those closed to them (D, E).</summary>
+        public int MajorFireShareBp = 300;
+        public int MajorFireShareRestrictedBp = 100;
+
+        /// <summary>Hours a car fire and a small lorry fire close the tunnel (putting it out, clearing, cleaning, checks).</summary>
+        public float CarFireClosureHours = 2f;
+        public float LorryFireClosureHours = 8f;
+
+        /// <summary>Lining a major fire damages in a ventilated tunnel, metres (twice that without jet fans).</summary>
+        public float MajorFireDamage = 200f;
+
+        /// <summary>Repairs after a major fire: days to set up, days a metre of damaged lining, and the price a metre (lining, equipment, clean-up).</summary>
+        public int MajorFireRepairDays = 30;
+        public float MajorFireRepairDaysPerMetre = 0.2f;
+        public long MajorFireRepairPerMetreCents = 3_000_000;
+
+        /// <summary>Days between a tunnel's maintenance closures (cleaning, tests, inspection); 0 for none.</summary>
+        public int MaintenanceIntervalDays = 365;
+
+        /// <summary>Days a maintenance closure takes a kilometre of tunnel (at least one).</summary>
+        public float MaintenanceDaysPerKm = 1f;
+
         /// <summary>The rail free area needed at a design speed, single or double track, interpolated in <see cref="RailFreeArea"/>.</summary>
         public float FreeAreaFor(float speedKmh, int tracks)
         {

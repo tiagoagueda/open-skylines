@@ -93,7 +93,7 @@ namespace OpenSkylines.Simulation.Traffic
         /// heavy for road wear and noise: buses, trolleybuses and coaches, and lorries
         /// (<see cref="ClassFor"/>).
         /// </summary>
-        public bool IsHeavy(TravelMode mode) => mode == TravelMode.Bus || ClassFor(mode) == VehicleClasses.Lorry;
+        public bool IsHeavy(TravelMode mode) => mode == TravelMode.Bus || (ClassFor(mode) & VehicleClasses.Lorry) != 0;
 
         /// <summary>
         /// The kind of vehicle it is for turn bans and lanes closed to some (issues #161 and #166,

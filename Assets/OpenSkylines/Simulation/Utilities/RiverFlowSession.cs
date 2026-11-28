@@ -113,10 +113,19 @@ namespace OpenSkylines.Simulation.Utilities
             s_Pending.Add(elapsedMs / (double)GameCalendar.MsPerHour, waterMmPerHour, temperatureC);
             if (s_Pending.Hours >= StepHours)
             {
-                flow.Step(s_Pending, StandInClimate.RiverFlowPermille(nowMs), s_Exchanges, GameCalendar.YearOf(nowMs));
+                flow.Step(s_Pending, EdgePermille(nowMs), s_Exchanges, GameCalendar.YearOf(nowMs));
                 s_Pending = default;
             }
         }
+
+        /// <summary>
+        /// What rivers bring in from beyond the map, thousandths of their
+        /// mean: the season (<see cref="StandInClimate.RiverFlowPermille"/>),
+        /// less in a drought, whose land upstream is as dry (issue #351,
+        /// <see cref="OpenSkylines.Core.Disasters.Drought.EdgePermille"/>).
+        /// </summary>
+        public static int EdgePermille(long nowMs) =>
+            (int)((long)StandInClimate.RiverFlowPermille(nowMs) * OpenSkylines.Core.Disasters.DroughtSession.Current.EdgePermille / 1000);
 
         /// <summary>Sealing from the heat island layer (its sealed-ground warming), tree cover from the tree cover layer.</summary>
         static void RefreshCover(EntityManager em, RiverFlow flow)

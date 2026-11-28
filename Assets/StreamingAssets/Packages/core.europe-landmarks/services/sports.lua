@@ -55,6 +55,7 @@ return {
       demand = "residents", capacity = 4000, staff = 10,
       upkeep = 9000, build_cost = 2800000,
       range = 2000,
+      shelter = 400,                     -- a pavilion opened as an emergency shelter (issue #358)
       effects = { leisure = 35, quality = 4 },
       events = {
         { kind = "match", name = "League game", days = { "sat" }, start = "18:00", duration = 100,

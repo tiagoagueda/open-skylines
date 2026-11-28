@@ -696,8 +696,8 @@ game = ">=0.1"
 api = "1"
 kind = ["assets", "lua"]
 category = "buildings"
-# Day care, schools, universities and polytechnics, courts, prisons, the police and health, fire stations, the post, cemeteries and crematoria as public services (docs/design/SERVICES.md); written by hand, not by this script.
-services = ["services/education.lua", "services/higher-education.lua", "services/justice.lua", "services/police.lua", "services/health.lua", "services/fire.lua", "services/post.lua", "services/deathcare.lua"]
+# Day care, schools, universities and polytechnics, courts, prisons, the police and health, fire stations, the post, cemeteries and crematoria, and the warning systems of civil protection as public services (docs/design/SERVICES.md); written by hand, not by this script.
+services = ["services/education.lua", "services/higher-education.lua", "services/justice.lua", "services/police.lua", "services/health.lua", "services/fire.lua", "services/post.lua", "services/deathcare.lua", "services/warning.lua", "services/shelters.lua"]
 """
 
 

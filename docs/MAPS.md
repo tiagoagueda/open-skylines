@@ -602,7 +602,8 @@ it (`Core/Terrain/PlayWater.cs`, issue #392; the base of the dam series in
   here: `utilities.waterworks` (read before this section) puts them back.
 
 Bodies come from dams (#394), dam breaks (#401), open pits (#135), canals
-and high waters (#38, below). Not yet: floods from the rain (#344); river lines (`WaterLines`) are still drawn through a
+and high waters (#38, below), and rivers over their banks (#344, "River
+floods" below). Not yet: river lines (`WaterLines`) are still drawn through a
 reservoir that drowns them; derived layers that read the water (heat island,
 land value) see a changed level at their next rebuild.
 
@@ -662,9 +663,23 @@ drains to it (issue #393; `Core/Terrain/RiverFlow.cs`, in play
 Not yet: a river's info panel (flow now, yearly mean, lowest of the year; the
 figures are there as `FlowM3s`, `YearlyMeanM3s`, `LowestM3s`) and a map mode
 colouring rivers by flow; real mean flows in the map definition; lakes on a
-river holding water back (reservoirs come with #395); floods and droughts
-reading high and low flow (#344, #351); the network does not change when the
-player reshapes the ground.
+river holding water back (reservoirs come with #395); the network does not
+change when the player reshapes the ground.
+
+### River floods
+
+High flow sends a river over its banks (issue #344, `Core/Terrain/RiverFloods.cs`,
+in play `Simulation/Utilities/RiverFloodSession.cs`): each time the rivers
+move on, every stretch whose flow is over its bankfull flow (its 2-year
+flood) floods the plain beside it as `Flood` bodies at stations every
+400 m, the river's surface plus a rise that grows with the flow; flood
+walls and levees hold it below their crests. Warnings come when a river
+nears bankfull and rises, and close the flood gates. The water is in the
+flood depth raster (#123, [design/LAYERS.md](design/LAYERS.md) "Flood
+depth"), which flood damage and traffic read. The whole model, the
+warning, the response and the disaster of a flood from upstream are in
+[design/DISASTERS.md](design/DISASTERS.md) "River flood (issue #344)".
+Droughts read low flow (#351).
 
 ## Dams
 

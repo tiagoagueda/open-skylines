@@ -25,9 +25,61 @@ namespace OpenSkylines.Simulation.Utilities
 
         public static int Count => s_DepthUm.Count;
 
-        /// <summary>Millimetres of water on a road segment (0 when dry).</summary>
-        public static int DepthMmOf(Entity segment) =>
-            segment != Entity.Null && s_DepthUm.TryGetValue(segment, out long um) ? (int)(um / 1000) : 0;
+        /// <summary>Millimetres of water on a road segment (0 when dry): the rain the drains left, or flood water over it (<see cref="SetFlood"/>), the deeper.</summary>
+        public static int DepthMmOf(Entity segment)
+        {
+            if (segment == Entity.Null) return 0;
+            int rain = s_DepthUm.TryGetValue(segment, out long um) ? (int)(um / 1000) : 0;
+            return s_FloodMm.Count > 0 && s_FloodMm.TryGetValue(segment, out int flood) && flood > rain ? flood : rain;
+        }
+
+        static readonly Dictionary<Entity, int> s_FloodMm = new Dictionary<Entity, int>();
+        static readonly Dictionary<Entity, int> s_JunctionFloodMm = new Dictionary<Entity, int>();
+
+        /// <summary>Road segments under flood water now (the flood depth raster over their carriageway, issue #123), millimetres.</summary>
+        public static IReadOnlyDictionary<Entity, int> FloodMm => s_FloodMm;
+
+        /// <summary>
+        /// Replaces the flood water (rivers, the sea, a dam break: the flood
+        /// depth raster, issue #123) standing on road segments and in
+        /// junctions, millimetres; dry ones left out. Kept apart from the rain
+        /// the drains left (which moves on from itself each solve); traffic
+        /// reads the deeper of the two. Not saved: worked out again from the
+        /// flood water at every solve.
+        /// </summary>
+        public static void SetFlood(Dictionary<Entity, int> segmentsMm, Dictionary<Entity, int> junctionsMm)
+        {
+            bool changed = ReplaceFlood(s_FloodMm, segmentsMm);
+            if (ReplaceFlood(s_JunctionFloodMm, junctionsMm)) changed = true;
+            if (changed) Revision++;
+        }
+
+        static bool ReplaceFlood(Dictionary<Entity, int> into, Dictionary<Entity, int> mm)
+        {
+            int wet = 0;
+            bool changed = false;
+            if (mm != null)
+            {
+                foreach (KeyValuePair<Entity, int> kv in mm)
+                {
+                    if (kv.Value <= 0) continue;
+                    wet++;
+                    if (!into.TryGetValue(kv.Key, out int before) || before != kv.Value) changed = true;
+                }
+            }
+
+            if (!changed && wet == into.Count) return false;
+            into.Clear();
+            if (mm != null)
+            {
+                foreach (KeyValuePair<Entity, int> kv in mm)
+                {
+                    if (kv.Value > 0) into[kv.Key] = kv.Value;
+                }
+            }
+
+            return true;
+        }
 
         public static long DepthUmOf(Entity segment) => s_DepthUm.TryGetValue(segment, out long um) ? um : 0;
 
@@ -37,8 +89,12 @@ namespace OpenSkylines.Simulation.Utilities
         public static IReadOnlyDictionary<Entity, long> JunctionDepthsUm => s_JunctionUm;
 
         /// <summary>Millimetres of water standing in a junction (0 when dry).</summary>
-        public static int JunctionDepthMmOf(Entity node) =>
-            node != Entity.Null && s_JunctionUm.TryGetValue(node, out long um) ? (int)(um / 1000) : 0;
+        public static int JunctionDepthMmOf(Entity node)
+        {
+            if (node == Entity.Null) return 0;
+            int rain = s_JunctionUm.TryGetValue(node, out long um) ? (int)(um / 1000) : 0;
+            return s_JunctionFloodMm.Count > 0 && s_JunctionFloodMm.TryGetValue(node, out int flood) && flood > rain ? flood : rain;
+        }
 
         /// <summary>Replaces every street's water (dry streets left out), and the junctions' when given.</summary>
         public static void Set(Dictionary<Entity, long> depthsUm, Dictionary<Entity, long> junctionsUm = null)
@@ -89,6 +145,8 @@ namespace OpenSkylines.Simulation.Utilities
         {
             s_DepthUm.Clear();
             s_JunctionUm.Clear();
+            s_FloodMm.Clear();
+            s_JunctionFloodMm.Clear();
             Revision++;
         }
 

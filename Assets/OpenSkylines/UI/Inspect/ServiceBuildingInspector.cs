@@ -82,9 +82,10 @@ namespace OpenSkylines.UI
             else
             {
                 int room = ServicePlacement.EffectiveCapacity(type, b.StaffingBp);
-                view.Row(IconKind.Residents, Translations.T(ServiceFacts.ClientsLine(type.Demand), DisplayUnits.Number(b.Load), DisplayUnits.Number(room)),
-                    Translations.T("Clients taken at the start of the month; the room is its capacity, {0}, times its staff at work.", DisplayUnits.Number(type.Capacity)),
-                    ServiceFacts.ClientsTone(b.Load, room, b.Open));
+                if (type.Warning == null || type.Capacity > 0)   // warning facilities (#357) serve no homes
+                    view.Row(IconKind.Residents, Translations.T(ServiceFacts.ClientsLine(type.Demand), DisplayUnits.Number(b.Load), DisplayUnits.Number(room)),
+                        Translations.T("Clients taken at the start of the month; the room is its capacity, {0}, times its staff at work.", DisplayUnits.Number(type.Capacity)),
+                        ServiceFacts.ClientsTone(b.Load, room, b.Open));
                 if (type.Demand == ServiceDemand.Students && b.Open)
                 {
                     // Higher education (#293): the room the city's students leave goes to students from outside.
@@ -146,6 +147,30 @@ namespace OpenSkylines.UI
                             Translations.T("Each round is a van's day: it drives out, parks while the round is walked, and comes back. Rounds are planned at the start of each month."));
                         view.Row(IconKind.Check, Translations.T("Delivered on the day last month: {0}%", post.ReliabilityBp(id) / 100),
                             Translations.T("Mail delivered on the day, of all that was due; mail sorted out of town is often late. It decides how much the post adds to the homes' quality of life."));
+                    }
+                }
+
+                int shelterPlaces = Core.People.EvacuationLedger.ShelterPlaces(type);
+                if (shelterPlaces > 0)
+                {
+                    // Emergency shelters (#358): a shelter's own places, or a school's or sports hall's opened as one.
+                    Core.People.EvacuationLedger evacuation = Simulation.People.EvacuationSystem.Of(em.World);
+                    int sheltered = evacuation?.PeopleIn(id) ?? 0;
+                    view.Row(IconKind.Residents, Translations.T("Shelter: {0} of {1} places taken by evacuees", DisplayUnits.Number(sheltered), DisplayUnits.Number(shelterPlaces)),
+                        Translations.T("When an area is evacuated, its households go to the nearest open shelter with room outside the danger; those it has no room for go to family or out of town."));
+                }
+
+                if (type.Warning != null)
+                {
+                    // Warning systems (#357): what it detects and the lead it gives, its sirens, a centre's alerts.
+                    view.Section(IconKind.Bell, Translations.T("Warnings"));
+                    bool working = b.Open && b.StaffingBp >= WarningNetwork.WorkingStaffingBp;
+                    if (!working)
+                        view.Row(IconKind.Warning, Translations.T("Out of order: closed or staffed below half, it warns of nothing"),
+                            Translations.T("A warning facility needs at least half its staff at work to watch its sensors and keep its sirens ready."));
+                    foreach (string line in Core.Disasters.WarningReadout.FacilityLines(type.Warning))
+                    {
+                        view.Row(IconKind.Megaphone, line, Translations.T("Without the city's own sensors only the national services' notice comes, if any; a working sensor of the kind in range warns earlier, up to as soon as the disaster can be foreseen."));
                     }
                 }
 

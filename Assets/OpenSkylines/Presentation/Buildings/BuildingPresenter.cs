@@ -33,11 +33,14 @@ namespace OpenSkylines.Presentation.Buildings
 
             /// <summary>How worn its buildings look (issue #389): buildings are grouped by look as well as by place, the low 4 bits of the key.</summary>
             public WearLook Wear;
+
+            /// <summary>What fire left on its buildings (issue #391): scorched or burnt out, bits 4-5 of the key.</summary>
+            public FireMark Fire;
         }
 
         readonly Dictionary<long, Chunk> m_Chunks = new Dictionary<long, Chunk>();
-        readonly Dictionary<long, List<(Building building, SiteLook look, FootprintOutline outline, int site)>> m_Groups =
-            new Dictionary<long, List<(Building, SiteLook, FootprintOutline, int)>>();
+        readonly Dictionary<long, List<(Building building, SiteLook look, FootprintOutline outline, int site, Entity entity, DamageLook damage)>> m_Groups =
+            new Dictionary<long, List<(Building, SiteLook, FootprintOutline, int, Entity, DamageLook)>>();
 
         /// <summary>A tower crane's turning top: where its mast ends, which way it faces at rest, and how far the jib reaches.</summary>
         struct CraneTop
@@ -60,6 +63,13 @@ namespace OpenSkylines.Presentation.Buildings
 
         /// <summary>For each of <see cref="m_Models"/>, how worn it looks (<see cref="Weathering"/>, issue #389).</summary>
         readonly List<WearLook> m_ModelWear = new List<WearLook>();
+
+        /// <summary>For each of <see cref="m_Models"/>, what fire left on it (<see cref="DamageMarks"/>, issue #391).</summary>
+        readonly List<FireMark> m_ModelFire = new List<FireMark>();
+
+        /// <summary>Flames, smoke and flood marks over the buildings (issue #391).</summary>
+        readonly DamageView m_Damage = new DamageView();
+        int m_BuiltDamage;
         uint m_BuiltAgeing = uint.MaxValue;
         int m_BuiltModels = -1;
         uint m_BuiltVersion = uint.MaxValue;
@@ -73,6 +83,7 @@ namespace OpenSkylines.Presentation.Buildings
         EntityQuery m_Buildings;
         EntityQuery m_Clock;
         EntityQuery m_Registry;
+        EntityQuery m_Fires;
 
         public int BuildingCount { get; private set; }
         public int SiteCount { get; private set; }
@@ -97,6 +108,7 @@ namespace OpenSkylines.Presentation.Buildings
             foreach (Chunk c in m_Chunks.Values) Destroy(c.Mesh);
             m_Chunks.Clear();
             if (m_Cube != null) Destroy(m_Cube);
+            m_Damage.Dispose();
             DisposeQueries();
         }
 
@@ -107,6 +119,7 @@ namespace OpenSkylines.Presentation.Buildings
                 m_Buildings.Dispose();
                 m_Clock.Dispose();
                 m_Registry.Dispose();
+                m_Fires.Dispose();
             }
 
             m_World = null;
@@ -128,6 +141,7 @@ namespace OpenSkylines.Presentation.Buildings
                 m_Buildings = em.CreateEntityQuery(typeof(Building));
                 m_Clock = em.CreateEntityQuery(typeof(SimClock));
                 m_Registry = em.CreateEntityQuery(typeof(BuildingRegistry));
+                m_Fires = em.CreateEntityQuery(ComponentType.ReadOnly<BuildingFire>());
                 m_BuiltVersion = uint.MaxValue;
             }
 
@@ -135,11 +149,14 @@ namespace OpenSkylines.Presentation.Buildings
             SimClock clock = m_Clock.TryGetSingleton(out SimClock c) ? c : default;
             long day = SiteCount > 0 ? clock.DayNumber : m_BuiltDay;
             BuildingStyle style = CurrentStyle();
+            // Fires breaking out and going out, floods rising and their repairs ending (issue #391): marks show or go.
+            int damage = DamageView.Signature(m_Fires, clock.CalendarMs, DamageView.DisastersOf(world));
             // Conditions change once a month (BuildingAgeingSystem): buildings then show their new wear.
             if (version != m_BuiltVersion || day != m_BuiltDay || MapSession.Current != m_BuiltMap || AssetModels.Version != m_BuiltModels || style != m_BuiltStyle
-                || BuildingAgeingSystem.Revision != m_BuiltAgeing)
+                || BuildingAgeingSystem.Revision != m_BuiltAgeing || damage != m_BuiltDamage)
             {
                 m_BuiltAgeing = BuildingAgeingSystem.Revision;
+                m_BuiltDamage = damage;
                 m_BuiltModels = AssetModels.Version;
                 ApplyStyle(style);
                 m_BuiltStyle = style;
@@ -154,8 +171,11 @@ namespace OpenSkylines.Presentation.Buildings
             for (int i = 0; i < m_Models.Count; i++)
             {
                 // Shutters and doors follow the hours of the firm inside, when there is one.
-                AssetModels.Draw(m_Models[i].key, m_Models[i].world, Shutters.PoseFor(pose, m_ModelSites[i], clock.CalendarMs), m_ModelWear[i]);
+                AssetModels.Draw(m_Models[i].key, m_Models[i].world, Shutters.PoseFor(pose, m_ModelSites[i], clock.CalendarMs), m_ModelWear[i], m_ModelFire[i]);
             }
+
+            // Fire and flood (issue #391): flames and smoke over buildings on fire, the flood's mark on the walls.
+            m_Damage.Draw(world.EntityManager, m_Cube, BuildingMeshBuilder.Crane, pose.Seconds);
 
             // The site kit: cabins, plant and materials, when their package is loaded.
             foreach (var (fullId, position, yaw) in m_Kit)
@@ -175,8 +195,9 @@ namespace OpenSkylines.Presentation.Buildings
                 for (int s = 0; s < BuildingMeshBuilder.SlotCount; s++)
                 {
                     // Worn buildings: grimy walls and roofs, windows and shop fronts boarded when abandoned (issue #389).
-                    Material material = chunk.Wear.IsNone ? m_Materials[s]
-                        : WeatheredMaterials.For(m_Materials[s], chunk.Wear, s == BuildingMeshBuilder.Windows || s == BuildingMeshBuilder.ShopFront) ?? m_Materials[s];
+                    // Fire marks (issue #391): blackened by soot, or a charred shell with empty windows.
+                    Material material = chunk.Wear.IsNone && chunk.Fire == FireMark.None ? m_Materials[s]
+                        : WeatheredMaterials.For(m_Materials[s], chunk.Wear, chunk.Fire, s == BuildingMeshBuilder.Windows || s == BuildingMeshBuilder.ShopFront) ?? m_Materials[s];
                     Graphics.RenderMesh(new RenderParams(material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true },
                         chunk.Mesh, s, Matrix4x4.identity);
                 }
@@ -190,7 +211,7 @@ namespace OpenSkylines.Presentation.Buildings
                 }
 
                 // Nobody lives or works in an abandoned building: its windows stay dark.
-                if (glow == null || chunk.Wear.Dark) continue;
+                if (glow == null || chunk.Wear.Dark || chunk.Fire == FireMark.Shell) continue;
                 var lit = new RenderParams(glow) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false };
                 Graphics.RenderMesh(lit, chunk.Mesh, BuildingMeshBuilder.Windows, Matrix4x4.identity);
                 Graphics.RenderMesh(lit, chunk.Mesh, BuildingMeshBuilder.ShopFront, Matrix4x4.identity);
@@ -333,6 +354,8 @@ namespace OpenSkylines.Presentation.Buildings
             m_Models.Clear();
             m_ModelSites.Clear();
             m_ModelWear.Clear();
+            m_ModelFire.Clear();
+            m_Damage.Clear();
             m_Cranes.Clear();
             m_Kit.Clear();
             using NativeArray<Entity> entities = m_Buildings.ToEntityArray(Allocator.Temp);
@@ -340,6 +363,7 @@ namespace OpenSkylines.Presentation.Buildings
             BuildingCount = buildings.Length;
             SiteCount = 0;
             TerrainMap terrain = MapSession.Current;
+            Core.Disasters.CityDamage disasters = DamageView.DisastersOf(m_World);
             for (int i = 0; i < buildings.Length; i++)
             {
                 Building b = buildings[i];
@@ -379,18 +403,25 @@ namespace OpenSkylines.Presentation.Buildings
 
                 // How worn it looks (issue #389): a finished building, by its condition and what its asset shows.
                 WearLook wear = default;
-                if (!site && em.HasComponent<BuildingCondition>(entities[i]))
+                DamageLook damage = default;
+                if (!site)
                 {
-                    BuildingCondition condition = em.GetComponentData<BuildingCondition>(entities[i]);
                     AssetAnimation animation = b.AssetKey != 0 ? AssetCatalog.Current.Find(b.AssetKey)?.Definition.Animation : null;
-                    wear = Weathering.For(condition.ConditionPermille, condition.Abandoned, animation);
+                    if (em.HasComponent<BuildingCondition>(entities[i]))
+                    {
+                        BuildingCondition condition = em.GetComponentData<BuildingCondition>(entities[i]);
+                        wear = Weathering.For(condition.ConditionPermille, condition.Abandoned, animation);
+                    }
+
+                    // Fire and flood (issue #391): scorch or a burnt-out shell, flames while it burns, the flood's mark.
+                    damage = DamageView.LookOf(em, entities[i], clock.CalendarMs, animation, disasters);
                 }
 
-                long key = (ChunkKey(b.Footprint.Centre) << 4) | (long)wear.Index;
-                if (!m_Groups.TryGetValue(key, out var list)) m_Groups[key] = list = new List<(Building, SiteLook, FootprintOutline, int)>();
+                long key = (ChunkKey(b.Footprint.Centre) << 6) | ((long)damage.MaterialIndex << 4) | (long)wear.Index;
+                if (!m_Groups.TryGetValue(key, out var list)) m_Groups[key] = list = new List<(Building, SiteLook, FootprintOutline, int, Entity, DamageLook)>();
                 // Its real outline when it is not a rectangle (issue #263), and its premises (#384).
                 int premises = em.HasComponent<FirmSiteSlot>(entities[i]) ? em.GetComponentData<FirmSiteSlot>(entities[i]).Id : -1;
-                list.Add((b, look, BuildingOutlines.Of(em, entities[i]), premises));
+                list.Add((b, look, BuildingOutlines.Of(em, entities[i]), premises, entities[i], damage));
             }
 
             foreach (Chunk chunk in m_Chunks.Values) chunk.Used = false;
@@ -405,14 +436,16 @@ namespace OpenSkylines.Presentation.Buildings
                 }
 
                 chunk.Wear = WearLook.FromIndex((int)(pair.Key & 15));
+                chunk.Fire = (FireMark)((pair.Key >> 4) & 3);
                 m_Builder.Clear();
-                foreach (var (building, look, outline, premises) in pair.Value)
+                foreach (var (building, look, outline, premises, entity, damage) in pair.Value)
                 {
                     SlopeSurvey ground = BuildingPlacement.Survey(map, building.Footprint);
                     float lowest = ground.Lowest;
                     bool site = look.Phase != SitePhase.Done || look.IsDemolition;
                     if (site) m_Builder.AddSite(building, look, lowest);
                     if (!look.ShowBuilding) continue;
+                    if (!damage.IsNone) m_Damage.Add(entity, building, damage, lowest);
                     if (building.AssetKey != 0 && AssetModels.TryGet(building.AssetKey, out AssetModel asset))
                     {
                         // The model stands at its ground floor level; a plinth or stepped base fills the slope below it.
@@ -422,6 +455,7 @@ namespace OpenSkylines.Presentation.Buildings
                             Quaternion.Euler(0f, AssetModels.YawOf(building.Footprint.Forward), 0f), Vector3.one)));
                         m_ModelSites.Add(Shutters.SiteFor(asset, premises));
                         m_ModelWear.Add(chunk.Wear);
+                        m_ModelFire.Add(chunk.Fire);
                     }
                     else m_Builder.AddBuilding(building, ground, outline);
                 }

@@ -483,7 +483,7 @@ namespace OpenSkylines.UI
                 () => m_Setup.Disasters, v => { m_Setup.Disasters = v; frequencyRow.SetShown(v == DisasterSetting.On); }));
             frequencyRow.SetShown(m_Setup.Disasters == DisasterSetting.On);
             side.Add(frequencyRow);
-            side.Add(Ui.Text("1 is a realistic rate for the place. Disasters arrive in a later milestone; the choice is kept with the game.", "os-note"));
+            side.Add(Ui.Text("1 is a realistic rate for the place; disasters that cannot happen there (a tsunami far from the sea) never do. God mode disasters can set any off by hand.", "os-note"));
 
             side.Add(Ui.Text("CLIMATE CHANGE", "os-h3"));
             side.Add(Ui.Segmented(new List<(bool, string)> { (false, "Off"), (true, "On") },

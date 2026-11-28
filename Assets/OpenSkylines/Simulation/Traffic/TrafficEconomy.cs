@@ -95,6 +95,44 @@ namespace OpenSkylines.Simulation.Traffic
             _ => Articulated,
         };
 
+        /// <summary>Profiles of vehicles carrying dangerous goods, by vehicle and code (built once each, so every run shares them).</summary>
+        static readonly Dictionary<(DeliveryVehicle, Core.Underground.AdrTunnelCode), AgentProfile> s_Dangerous =
+            new Dictionary<(DeliveryVehicle, Core.Underground.AdrTunnelCode), AgentProfile>();
+
+        /// <summary>
+        /// The profile of a vehicle carrying a load with tunnel restriction code <paramref name="adr"/>
+        /// (issue #235): <see cref="ProfileOf(DeliveryVehicle)"/> with the code's class bit
+        /// (<see cref="DangerousGoodsClasses.Of"/>), so its routes keep out of tunnels that forbid it.
+        /// </summary>
+        public static AgentProfile ProfileOf(DeliveryVehicle v, Core.Underground.AdrTunnelCode adr)
+        {
+            AgentProfile plain = ProfileOf(v);
+            VehicleClasses bit = DangerousGoodsClasses.Of(adr);
+            if (bit == VehicleClasses.None)
+            {
+                return plain;
+            }
+
+            lock (s_Dangerous)
+            {
+                if (!s_Dangerous.TryGetValue((v, adr), out AgentProfile p))
+                {
+                    p = plain.Clone();
+                    p.Class = (plain.Class == VehicleClasses.None ? VehicleClasses.Lorry : plain.Class) | bit;
+                    s_Dangerous[(v, adr)] = p;
+                }
+
+                return p;
+            }
+        }
+
+        /// <summary>A good's tunnel restriction code by road (<see cref="GoodDef.Adr"/>; none when unknown).</summary>
+        static Core.Underground.AdrTunnelCode AdrOf(int good)
+        {
+            IReadOnlyList<GoodDef> goods = EconomySession.Current?.Catalog?.Goods;
+            return goods != null && good >= 0 && good < goods.Count ? goods[good].Adr : Core.Underground.AdrTunnelCode.None;
+        }
+
         sealed class Vehicle
         {
             public long Shipment;
@@ -300,7 +338,8 @@ namespace OpenSkylines.Simulation.Traffic
                     foreach (DeliveryLoad load in loads)
                     {
                         ulong loaded = Handle(SiteOf(shipment.FromFirm, shipment.LinkId, shipment.From), shipment.From, load, cargo, InWindow(load.Vehicle, shipment.From, now), out _);
-                        int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, shipment.From, shipment.To, loaded), ProfileOf(load.Vehicle));
+                        int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, shipment.From, shipment.To, loaded),
+                            ProfileOf(load.Vehicle, AdrOf(shipment.Good)));
                         if (agent < 0)
                         {
                             break;
@@ -390,7 +429,8 @@ namespace OpenSkylines.Simulation.Traffic
             goods.ToFirm = -1;
             goods.BoardKey = route.YardKey;
             goods.AlightKey = route.EdgeKey;
-            m_Remaining[shipment.Id] = Drive(shipment.Id, shipment.From, shipment.FromFirm, shipment.LinkId, route.Yard, -1, shipment.LinkId, cargo, goods.MassKg, now, goods);
+            m_Remaining[shipment.Id] = Drive(shipment.Id, shipment.From, shipment.FromFirm, shipment.LinkId, route.Yard, -1, shipment.LinkId, cargo, goods.MassKg, now, goods,
+                AdrOf(shipment.Good));
         }
 
         /// <summary>
@@ -401,7 +441,8 @@ namespace OpenSkylines.Simulation.Traffic
         /// vehicle's load is handed to the freight trains when unloaded at the yard,
         /// instead of being delivered. Returns the vehicles sent.
         /// </summary>
-        int Drive(long id, MapPoint from, int fromFirm, int fromLink, MapPoint to, int toFirm, int toLink, CargoClass cargo, long massKg, ulong start, Consignment? thenByRail)
+        int Drive(long id, MapPoint from, int fromFirm, int fromLink, MapPoint to, int toFirm, int toLink, CargoClass cargo, long massKg, ulong start, Consignment? thenByRail,
+            Core.Underground.AdrTunnelCode adr)
         {
             List<DeliveryLoad> loads = LoadsFor(massKg, from, to);
             foreach (DeliveryLoad load in loads)
@@ -417,7 +458,7 @@ namespace OpenSkylines.Simulation.Traffic
                 foreach (DeliveryLoad load in loads)
                 {
                     ulong loaded = Handle(SiteOf(fromFirm, fromLink, from), from, load, cargo, InWindow(load.Vehicle, from, start), out _);
-                    int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, from, to, loaded), ProfileOf(load.Vehicle));
+                    int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, from, to, loaded), ProfileOf(load.Vehicle, adr));
                     if (agent < 0)
                     {
                         break;
@@ -532,7 +573,9 @@ namespace OpenSkylines.Simulation.Traffic
                 }
 
                 int left = m_Remaining.TryGetValue(goods.Shipment, out int l) ? l : 1;
-                int vehicles = Drive(goods.Shipment, goods.Yard, -1, goods.LinkId, goods.To, goods.ToFirm, goods.LinkId, goods.Cargo, goods.MassKg, math.max(now, off.Tick), null);
+                // Handed on from a train: only the kind of cargo is known (issue #235).
+                int vehicles = Drive(goods.Shipment, goods.Yard, -1, goods.LinkId, goods.To, goods.ToFirm, goods.LinkId, goods.Cargo, goods.MassKg, math.max(now, off.Tick), null,
+                    Core.Underground.TunnelDangerousGoods.ForCargo(goods.Cargo));
                 m_Remaining[goods.Shipment] = left + vehicles - 1;
             }
         }

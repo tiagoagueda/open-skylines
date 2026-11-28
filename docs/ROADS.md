@@ -1163,7 +1163,13 @@ strips keep their place and lane keys but become roadworks
 
 Other works close lanes the same way: start them with
 `RoadWorksSystem.Start(em, segment, kind, days, phased, context)` (repairs
-of worn roads use `RoadWorksKind.Repair`, see "Wear and repairs") and commit the network.
+of worn roads use `RoadWorksKind.Repair`, see "Wear and repairs"; tunnels'
+maintenance closures and repairs after a major fire use `TunnelMaintenance`
+and `TunnelFireRepair`, see "Dangerous goods, fires and closures" in
+[TUNNELS.md](TUNNELS.md); roads a disaster damaged use `DamageRepair`, whole
+segments closed while out of use and half at a time while only damaged, see
+"Damage, rebuilding and recovery funds" in [design/DISASTERS.md](design/DISASTERS.md))
+and commit the network.
 Works already under way carry on to the later end. The scenario editor, the
 instant-construction cheat (which also finishes works under way when turned
 on) and worlds without a calendar build at once.

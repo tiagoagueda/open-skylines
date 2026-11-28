@@ -229,7 +229,14 @@ namespace OpenSkylines.Presentation.Assets
         /// <see cref="Weathering"/>): grimy, boarded up, its windows dark when
         /// nobody is inside (<see cref="WeatheredMaterials"/>).
         /// </summary>
-        public static bool Draw(uint key, in Matrix4x4 world, in ModelPose pose, WearLook wear)
+        public static bool Draw(uint key, in Matrix4x4 world, in ModelPose pose, WearLook wear) => Draw(key, world, pose, wear, FireMark.None);
+
+        /// <summary>
+        /// Queues a posed instance worn to <paramref name="wear"/> and marked by
+        /// <paramref name="fire"/> (issue #391, <see cref="DamageMarks"/>):
+        /// scorched, or a charred shell (<see cref="WeatheredMaterials"/>).
+        /// </summary>
+        public static bool Draw(uint key, in Matrix4x4 world, in ModelPose pose, WearLook wear, FireMark fire)
         {
             // A tree with seasonal looks shows the one for the time of year (#387).
             key = SeasonalModels.Pick(key, world);
@@ -240,11 +247,11 @@ namespace OpenSkylines.Presentation.Assets
                 // Snow on roofs (#387): only while it lies, and never weathered.
                 bool snow = SeasonalModels.IsSnow(material);
                 if (snow && !SeasonalModels.SnowShows) continue;
-                if (!snow && !wear.IsNone)
+                if (!snow && (!wear.IsNone || fire != FireMark.None))
                 {
-                    // Window glow: none in an empty building; any other material weathered.
-                    if (s_NightOnly.Contains(material)) { if (wear.Dark) continue; }
-                    else material = WeatheredMaterials.ForModel(material, wear) ?? material;
+                    // Window glow: none in an empty building or a burnt-out shell; any other material weathered and scorched.
+                    if (s_NightOnly.Contains(material)) { if (wear.Dark || fire == FireMark.Shell) continue; }
+                    else material = WeatheredMaterials.ForModel(material, wear, fire) ?? material;
                 }
 
                 var k = (part.Mesh, part.SubMesh, material);

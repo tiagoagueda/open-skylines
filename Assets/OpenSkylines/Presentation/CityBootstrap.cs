@@ -50,6 +50,8 @@ namespace OpenSkylines.Presentation
             AddIfMissing<MovableBridgePresenter>(city);   // movable bridges' barriers, lights and moving spans (#39)
             AddIfMissing<TrafficPresenter>(city);
             AddIfMissing<ServiceFlightPresenter>(city);   // service helicopters in the air (#221)
+            AddIfMissing<Disasters.MonsterPresenter>(city);   // god mode's giant monster (#356)
+            AddIfMissing<Disasters.TornadoPresenter>(city);   // tornadoes' funnels (#349)
             AddIfMissing<TrafficFlowView>(city);
             AddIfMissing<ExternalLinkMarkers>(city);
             AddIfMissing<RailSignalPresenter>(city);
@@ -58,6 +60,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<LandUseTool>(city);
             AddIfMissing<GeologyTool>(city);
             AddIfMissing<DistrictTool>(city);
+            AddIfMissing<DisasterTool>(city);   // god mode's disaster trigger (#343)
             AddIfMissing<UtilityView>(city);
             AddIfMissing<SolarPlantView>(city);
             AddIfMissing<RooftopSolarView>(city);

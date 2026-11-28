@@ -74,6 +74,14 @@ namespace OpenSkylines.Core.Services
         /// <summary>New infections per billion people a day for each point of a place's environmental risk (<see cref="DiseaseRules.EnvironmentRisk"/>); <see cref="DiseaseSpread.Water"/> only.</summary>
         public int EnvironmentPpb;
 
+        /// <summary>
+        /// How much a dirty place spreads it from person to person (cholera,
+        /// issue #353): contacts change by this per cent for each 25 points of
+        /// the neighbourhood's environmental risk above 25 (and fall as much
+        /// below), at least a tenth; 0: the place does not matter.
+        /// </summary>
+        public int RiskContactPercent;
+
         /// <summary>Seasonal influenza: winter peaks, a vaccine, harsh on the old.</summary>
         public static Pathogen Flu() => new Pathogen
         {
@@ -107,6 +115,7 @@ namespace OpenSkylines.Core.Services
             StayDays = Math.Max(1, Math.Min(90, StayDays));
             VaccinePercent = Math.Max(0, Math.Min(100, VaccinePercent));
             EnvironmentPpb = Math.Max(0, Math.Min(1_000_000, EnvironmentPpb));
+            RiskContactPercent = Math.Max(0, Math.Min(200, RiskContactPercent));
         }
 
         /// <summary>A stable number for the disease's random draws (FNV-1a of the id).</summary>
@@ -142,9 +151,10 @@ namespace OpenSkylines.Core.Services
             w.Write(StayDays);
             w.Write(VaccinePercent);
             w.Write(EnvironmentPpb);
+            w.Write(RiskContactPercent);
         }
 
-        internal static Pathogen Read(BinaryReader r)
+        internal static Pathogen Read(BinaryReader r, int version)
         {
             var p = new Pathogen
             {
@@ -153,6 +163,7 @@ namespace OpenSkylines.Core.Services
                 HospitalPpm = r.ReadInt32(), CriticalPpm = r.ReadInt32(), FatalityPpm = r.ReadInt32(), StayDays = r.ReadInt32(),
                 VaccinePercent = r.ReadInt32(), EnvironmentPpb = r.ReadInt32(),
             };
+            if (version >= 2) p.RiskContactPercent = r.ReadInt32();
             p.Clamp();
             return p;
         }
@@ -221,6 +232,15 @@ namespace OpenSkylines.Core.Services
 
         /// <summary>Per cent fewer contacts passing it on where a family doctor (a clinic) serves: earlier diagnosis and advice to stay home.</summary>
         public const int ClinicContactCut = 15;
+
+        /// <summary>
+        /// Contacts in a neighbourhood of environmental <paramref name="risk"/>
+        /// for a disease the place spreads (<see cref="Pathogen.RiskContactPercent"/>),
+        /// per cent: 100 at a risk of 25, <paramref name="riskContactPercent"/>
+        /// more for each 25 above and less below, at least 10.
+        /// </summary>
+        public static int RiskContactPercent(int risk, int riskContactPercent) =>
+            riskContactPercent <= 0 ? 100 : Math.Max(10, 100 + riskContactPercent * (Math.Max(0, Math.Min(100, risk)) - 25) / 25);
 
         /// <summary>
         /// The environmental risk at a home, 0 to 100: sewage and dirty wells
@@ -456,12 +476,14 @@ namespace OpenSkylines.Core.Services
     /// </summary>
     public sealed class Epidemics
     {
-        public const int SaveVersion = 1;
+        /// <summary>2: each disease's totals, the epidemic response and the epidemics (issue #353).</summary>
+        public const int SaveVersion = 2;
 
         sealed class Track
         {
             public Pathogen Pathogen;
             public bool Announced;
+            public DiseaseTotals Totals;
             public readonly SortedDictionary<long, DiseasePatch> Patches = new SortedDictionary<long, DiseasePatch>();
         }
 
@@ -480,6 +502,12 @@ namespace OpenSkylines.Core.Services
 
         /// <summary>A vaccination campaign is running: more people take the flu vaccine (<see cref="DiseaseRules.VaccineUptakePercent"/>).</summary>
         public bool Campaign;
+
+        /// <summary>The city's response to epidemics (issue #353): fewer contacts, schools shut, a lockdown (<see cref="EpidemicRules"/>).</summary>
+        public EpidemicResponse Response;
+
+        /// <summary>The epidemics, under way and over (issue #353).</summary>
+        public EpidemicLog Outbreaks { get; } = new EpidemicLog();
 
         public DiseaseStats Month { get; private set; } = new DiseaseStats();
         public DiseaseStats LastMonth { get; private set; } = new DiseaseStats();
@@ -533,6 +561,67 @@ namespace OpenSkylines.Core.Services
 
         /// <summary>Cases waiting for the next step.</summary>
         public int SeedsPending => m_Seeds.Count;
+
+        /// <summary>Whether cases of a disease wait for the next step.</summary>
+        public bool IsSeedPending(string pathogen)
+        {
+            foreach (SeedOrder s in m_Seeds)
+            {
+                if (s.Pathogen == pathogen) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether anyone anywhere is infected with a disease (even a fraction of a person).</summary>
+        public bool HasInfectedPatch(string pathogen)
+        {
+            if (pathogen == null || !m_Tracks.TryGetValue(pathogen, out Track t)) return false;
+            foreach (DiseasePatch p in t.Patches.Values)
+            {
+                if (p.InfectedPpb > 0) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>Nobody is infected with a disease any more (those who had it stay immune), and no cases of it wait (issue #353: an epidemic ended by hand).</summary>
+        public void Eradicate(string pathogen)
+        {
+            m_Seeds.RemoveAll(s => s.Pathogen == pathogen);
+            if (pathogen == null || !m_Tracks.TryGetValue(pathogen, out Track t)) return;
+            var cells = new List<long>(t.Patches.Keys);
+            foreach (long cell in cells)
+            {
+                DiseasePatch p = t.Patches[cell];
+                p.RecoveredPpb = Math.Min(DiseaseRules.Billion, p.RecoveredPpb + p.InfectedPpb);
+                p.InfectedPpb = 0;
+                p.NewPpb = 0;
+                t.Patches[cell] = p;
+            }
+        }
+
+        /// <summary>A disease's cases, deaths and most ill on one day since it was registered (or the save that began counting).</summary>
+        public DiseaseTotals Totals(string pathogen) =>
+            pathogen != null && m_Tracks.TryGetValue(pathogen, out Track t) ? t.Totals : default;
+
+        /// <summary>Someone fell ill with a disease.</summary>
+        public void CountCase(string pathogen)
+        {
+            if (pathogen != null && m_Tracks.TryGetValue(pathogen, out Track t)) t.Totals.Cases++;
+        }
+
+        /// <summary>Someone died of a disease.</summary>
+        public void CountDeath(string pathogen)
+        {
+            if (pathogen != null && m_Tracks.TryGetValue(pathogen, out Track t)) t.Totals.Deaths++;
+        }
+
+        /// <summary>So many are ill with a disease today (keeps the most).</summary>
+        public void NoteIll(string pathogen, long ill)
+        {
+            if (pathogen != null && m_Tracks.TryGetValue(pathogen, out Track t)) t.Totals.PeakIll = (int)Math.Max(t.Totals.PeakIll, Math.Min(int.MaxValue, ill));
+        }
 
         public bool TryPatch(string pathogen, long cell, out DiseasePatch patch)
         {
@@ -610,9 +699,11 @@ namespace OpenSkylines.Core.Services
                 }
             }
 
+            // The epidemic response (issue #353): shut schools mix as in the holidays.
+            bool schoolsOut = schoolHoliday || EpidemicRules.SchoolsShut(Response);
             foreach (Track t in m_Tracks.Values)
             {
-                StepOne(t, month, schoolHoliday, byCell, cityPeople, biggest);
+                StepOne(t, month, schoolsOut, byCell, cityPeople, biggest);
             }
 
             m_Seeds.Clear();
@@ -664,6 +755,8 @@ namespace OpenSkylines.Core.Services
                 int clinicPercent = (int)((long)Math.Min(c.ClinicPeople, c.People) * 100 / c.People);
                 contact = contact * (100 - DiseaseRules.ClinicContactCut * clinicPercent / 100) / 100;
                 if (schoolHoliday) contact = contact * DiseaseRules.SchoolHolidayContactPercent / 100;
+                contact = contact * EpidemicRules.ContactPercent(Response) / 100;
+                contact = contact * DiseaseRules.RiskContactPercent(c.Risk, p.RiskContactPercent) / 100;
                 long force = ((100 - DiseaseRules.CityMixPercent) * i + DiseaseRules.CityMixPercent * cityInfected) / 100;
                 long fresh = s * force / DiseaseRules.Billion * betaPpm / 1_000_000 * contact / 100;
                 if (p.Spread == DiseaseSpread.Water) fresh += s * c.Risk * p.EnvironmentPpb / DiseaseRules.Billion;
@@ -749,6 +842,8 @@ namespace OpenSkylines.Core.Services
             m_Seeds.Clear();
             m_Inpatients.Clear();
             Campaign = false;
+            Response = EpidemicResponse.None;
+            Outbreaks.Clear();
             Month = new DiseaseStats();
             LastMonth = new DiseaseStats();
             AddBuiltins();
@@ -764,6 +859,9 @@ namespace OpenSkylines.Core.Services
             {
                 t.Pathogen.Write(w);
                 w.Write(t.Announced);
+                w.Write(t.Totals.Cases);
+                w.Write(t.Totals.Deaths);
+                w.Write(t.Totals.PeakIll);
                 w.Write(t.Patches.Count);
                 foreach (KeyValuePair<long, DiseasePatch> kv in t.Patches)
                 {
@@ -789,6 +887,9 @@ namespace OpenSkylines.Core.Services
                 w.Write(kv.Key);
                 w.Write(kv.Value);
             }
+
+            w.Write((byte)Response);
+            Outbreaks.Write(w);
         }
 
         public void Read(BinaryReader r, int version = SaveVersion)
@@ -802,7 +903,8 @@ namespace OpenSkylines.Core.Services
             int n = r.ReadInt32();
             for (int k = 0; k < n; k++)
             {
-                var t = new Track { Pathogen = Pathogen.Read(r), Announced = r.ReadBoolean() };
+                var t = new Track { Pathogen = Pathogen.Read(r, version), Announced = r.ReadBoolean() };
+                if (version >= 2) t.Totals = new DiseaseTotals { Cases = r.ReadInt64(), Deaths = r.ReadInt32(), PeakIll = r.ReadInt32() };
                 int patches = r.ReadInt32();
                 for (int j = 0; j < patches; j++)
                 {
@@ -820,6 +922,15 @@ namespace OpenSkylines.Core.Services
             {
                 int day = r.ReadInt32();
                 m_Inpatients[day] = r.ReadInt32();
+            }
+
+            // Version 1 had no epidemics: no response, none under way.
+            Response = EpidemicResponse.None;
+            Outbreaks.Clear();
+            if (version >= 2)
+            {
+                Response = (EpidemicResponse)Math.Min((int)EpidemicResponse.Lockdown, (int)r.ReadByte());
+                Outbreaks.Read(r);
             }
 
             AddBuiltins();

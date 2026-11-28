@@ -24,6 +24,9 @@ namespace OpenSkylines.Core.Economy
         public long StartingCashCents { get; internal set; } = 5_000_000_00;
         public int StateIncomeTaxBp { get; internal set; }
 
+        /// <summary>The state's help after a calamity (issue #360, the profile's <c>recovery</c> table).</summary>
+        public Disasters.RecoveryRule Recovery { get; internal set; } = Disasters.RecoveryRule.Default;
+
         /// <summary>The profile for a ruleset: the last one naming it, else the last "*", else plain defaults.</summary>
         public static FiscalProfile For(IReadOnlyList<FiscalProfile> profiles, string rulesetFullId)
         {

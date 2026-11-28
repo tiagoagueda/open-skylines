@@ -48,6 +48,13 @@ namespace OpenSkylines.Core.Traffic
     /// with the class <see cref="Lorry"/>, which routing, lane changes and lane and
     /// turn permissions follow (their profile names it, or their length tells);
     /// taxis route as cars.
+    /// <para>
+    /// A goods vehicle carrying dangerous goods (issue #235) also has the bit of its load's
+    /// tunnel restriction code (<see cref="DangerousB"/> to <see cref="DangerousE"/>,
+    /// <see cref="DangerousGoodsClasses"/>), on top of <see cref="Lorry"/> or <see cref="Car"/>
+    /// (a van): a tunnel's lanes are closed to the codes its category keeps out, so their
+    /// routes go round it. Tests on a class use its bits (<c>&amp;</c>), never equality.
+    /// </para>
     /// </summary>
     [Flags]
     public enum VehicleClasses : byte
@@ -57,6 +64,44 @@ namespace OpenSkylines.Core.Traffic
         Lorry = 1 << 1,
         Bus = 1 << 2,
         Bike = 1 << 3,
+
+        /// <summary>Carrying dangerous goods of tunnel restriction code B (ADR 8.6.4): kept out of tunnels of category B to E.</summary>
+        DangerousB = 1 << 4,
+
+        /// <summary>Code C: kept out of tunnels of category C to E.</summary>
+        DangerousC = 1 << 5,
+
+        /// <summary>Code D: kept out of tunnels of category D and E.</summary>
+        DangerousD = 1 << 6,
+
+        /// <summary>Code E: kept out of tunnels of category E.</summary>
+        DangerousE = 1 << 7,
+
+        /// <summary>Every dangerous-goods bit.</summary>
+        Dangerous = DangerousB | DangerousC | DangerousD | DangerousE,
+    }
+
+    /// <summary>
+    /// Dangerous goods as vehicle classes (issue #235, <see cref="Underground.TunnelDangerousGoods"/>):
+    /// a load's tunnel restriction code is a class bit, and a tunnel's category the bits its lanes are closed to.
+    /// </summary>
+    public static class DangerousGoodsClasses
+    {
+        /// <summary>The class bit of a load's code (none for goods that are not dangerous).</summary>
+        public static VehicleClasses Of(Underground.AdrTunnelCode code) =>
+            (VehicleClasses)(Underground.TunnelDangerousGoods.CodeBit(code) << 4);
+
+        /// <summary>The dangerous-goods classes a tunnel of <paramref name="category"/> keeps out (none for A).</summary>
+        public static VehicleClasses ClosedIn(Underground.TunnelAdr category) =>
+            (VehicleClasses)(Underground.TunnelDangerousGoods.ClosedCodes(category) << 4);
+
+        /// <summary>The code a class carries (the most restricted bit set wins; none without one).</summary>
+        public static Underground.AdrTunnelCode CodeOf(VehicleClasses classes) =>
+            (classes & VehicleClasses.DangerousB) != 0 ? Underground.AdrTunnelCode.B
+            : (classes & VehicleClasses.DangerousC) != 0 ? Underground.AdrTunnelCode.C
+            : (classes & VehicleClasses.DangerousD) != 0 ? Underground.AdrTunnelCode.D
+            : (classes & VehicleClasses.DangerousE) != 0 ? Underground.AdrTunnelCode.E
+            : Underground.AdrTunnelCode.None;
     }
 
     /// <summary>The kind of movement through an intersection.</summary>

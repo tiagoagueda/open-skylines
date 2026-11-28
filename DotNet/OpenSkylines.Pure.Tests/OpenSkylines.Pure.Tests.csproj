@@ -51,7 +51,10 @@
     <Compile Include="$(OsDir)Tests\EditMode\DiseaseTests.cs" />    <Compile Include="$(OsDir)Tests\EditMode\WasteCollectionTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\WasteFacilitiesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DeathcareTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\EvacuationTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\FireServiceTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\MeteorTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\DisasterResponseTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\PoliceTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ServiceTravelTimeTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\PostalServiceTests.cs" />
@@ -73,6 +76,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\HeritageListingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RentMarketTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\WeatheringTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\DamageMarksTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetEditorTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\BridgeDesignTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\MovableBridgeTests.cs" />
@@ -149,6 +153,19 @@
     <Compile Include="$(OsDir)Tests\EditMode\DamTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DamLossesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DamSafetyTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\RiverFloodTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\EarthquakeTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TsunamiTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\DisasterSchedulerTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\DamageTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\CoastalFloodTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\WarningSystemTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\EpidemicTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\DroughtTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\VolcanoTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\MonsterAttackTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\StormTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TornadoTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\HydroPowerTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ReservoirIntakeTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\MapDamTests.cs" />
@@ -166,10 +183,14 @@
     <Compile Include="$(OsDir)Tests\EditMode\SignalControlTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GreenCoverTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\HeatIslandTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\FireRiskTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\WildfireTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LandValueTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GroundContaminationTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\HeightLimitsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SoilFertilityTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\LandslideRiskTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\LandslideTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\FarmingTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\IrrigationTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ForestryTests.cs" />
@@ -251,6 +272,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\GroundwaterWorksTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TunnelDesignTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TunnelWorksTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TunnelHazardsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\UtilityGalleryModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\GeologyModelTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ResourceDepositsTests.cs" />

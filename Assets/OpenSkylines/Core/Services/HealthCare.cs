@@ -18,6 +18,9 @@ namespace OpenSkylines.Core.Services
 
         /// <summary>An outbreak's patients (issue #290 reports them through <see cref="HealthCare.Report"/>).</summary>
         Disease,
+
+        /// <summary>Hurt in a disaster: a quake, a flood, a storm (issue #359, the disaster response reports them).</summary>
+        Disaster,
     }
 
     /// <summary>Where a patient was treated.</summary>
@@ -101,6 +104,7 @@ namespace OpenSkylines.Core.Services
             EmergencyCause.Accident => 15,
             EmergencyCause.Illness => age < 65 ? 15 : 30,
             EmergencyCause.HeatCold => 35,
+            EmergencyCause.Disaster => 30,
             _ => 25,
         };
 

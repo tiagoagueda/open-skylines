@@ -891,6 +891,7 @@ profiles the same way):
 | `grants` | `amount`, `co_funding` share, `deadline_months`, `requires` (a project tag), `min_population` |
 | `bank` | `base_interest`, `risk_premium`, `max_years`, `overdraft_interest` |
 | `minimum_wage_month`, `starting_cash`, `state_income_tax` | A scenario's `start.money` replaces `starting_cash` |
+| `recovery` | The state's help after a disaster (issue #360): `min_loss` for a calamity, `public_share` of the city's repairs refunded (income `recovery:<id>`), `private_aid` to owners, `delay_days`. See "Recovery funds" in [design/DISASTERS.md](design/DISASTERS.md); disaster repairs are paid on `damage:buildings`, `damage:roads` and `damage:networks` |
 
 The economy gives rulesets and scenarios the statistics `money`, `debt`,
 `monthly_income`, `monthly_spending` and `jobs` (`RuleStats`).

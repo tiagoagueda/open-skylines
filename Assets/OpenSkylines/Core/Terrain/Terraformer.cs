@@ -304,6 +304,37 @@ namespace OpenSkylines.Core.Terrain
             return result;
         }
 
+        /// <summary>
+        /// Nature reshaping the ground (issue #354: lava setting over it):
+        /// adds <paramref name="change"/>(sample position) metres to layer 1 at
+        /// every map sample in <paramref name="area"/> (min x, min z, max x,
+        /// max z), free: nobody pays for nature's earthworks. Samples in
+        /// order, one commit. Returns the samples changed.
+        /// </summary>
+        public static int Deposit(TerrainMap map, float4 area, Func<float2, float> change)
+        {
+            if (map == null || change == null) return 0;
+            MapDefinition d = map.Definition;
+            float cell = d.CellSize;
+            int2 lo = math.max((int2)math.floor((area.xy - d.Min) / cell), 0);
+            int2 hi = math.min((int2)math.ceil((area.zw - d.Min) / cell), new int2(d.SamplesX - 1, d.SamplesZ - 1));
+            if (math.any(hi < lo)) return 0;
+            int changed = 0;
+            for (int j = lo.y; j <= hi.y; j++)
+            {
+                for (int i = lo.x; i <= hi.x; i++)
+                {
+                    float c = change(d.Min + new float2(i, j) * cell);
+                    if (!(math.abs(c) > 0f)) continue;
+                    map.SetDelta(i, j, map.Delta(i, j) + c);
+                    changed++;
+                }
+            }
+
+            if (changed > 0) map.CommitDeltas(new float4(d.Min + (float2)lo * cell, d.Min + (float2)hi * cell));
+            return changed;
+        }
+
         static float Change(TerrainMap map, in TerraformBrush brush, int i, int j, float ground, float delta, float weight)
         {
             float strength = brush.Strength * weight;

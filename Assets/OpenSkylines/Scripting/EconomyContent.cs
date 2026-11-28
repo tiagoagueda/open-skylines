@@ -151,7 +151,7 @@ namespace OpenSkylines.Scripting
     /// force, the rest from the fiscal profile for it, starting money from the
     /// scenario when it gives one.
     /// </summary>
-    public sealed class RulesetFiscalRules : IFiscalRules, IPropertyTransferRules
+    public sealed class RulesetFiscalRules : IFiscalRules, IPropertyTransferRules, OpenSkylines.Core.Disasters.IRecoveryRules
     {
         readonly Ruleset m_Ruleset;
         readonly FiscalProfile m_Profile;
@@ -223,6 +223,9 @@ namespace OpenSkylines.Scripting
         public long MinimumWageMonthCents => m_Profile.MinimumWageMonthCents;
         public long StartingCashCents => Scenarios.Current?.StartMoneyCents ?? m_Profile.StartingCashCents;
         public int StateIncomeTaxBp => m_Profile.StateIncomeTaxBp;
+
+        /// <summary>The state's recovery fund after a calamity (issue #360), from the fiscal profile.</summary>
+        public OpenSkylines.Core.Disasters.RecoveryRule Recovery => m_Profile.Recovery;
 
         public long DebtLimitCents(IReadOnlyList<long> yearlyRevenueCents) =>
             m_Ruleset.Debt == null ? long.MaxValue : m_Ruleset.Debt.LimitCents(yearlyRevenueCents);

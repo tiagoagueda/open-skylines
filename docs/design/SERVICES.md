@@ -41,7 +41,7 @@ return {
   services = {
     { id = "health.clinic", name = "Health centre", category = "health",
       assets = { "core.europe-services/health-centre" },  -- placed, these assets are this service
-      demand = "residents",            -- residents, households, pupils, primary_pupils, secondary_pupils, infants or students; city-wide: cases, inmates, mail, graves, cremations
+      demand = "residents",            -- residents, households, pupils, primary_pupils, secondary_pupils, infants or students; city-wide: cases, inmates, mail, graves, cremations, waste, evacuees
       capacity = 8000, staff = 25,     -- served at once; workers at full capacity
       upkeep = 60000, build_cost = 1500000,   -- money a month; once
       range = 1500,                    -- metres
@@ -970,18 +970,132 @@ the `fire` degradation of docs/ASSETS.md, #389): `State` is `Burning` (with
 `IntensityPercent` and `DamagePercent`) while it burns, then `Damaged`
 (scorched; damage of 5 % or more) or `BurntOut` (a shell), until its
 condition rises above what the fire left it (renovated or rebuilt), when
-the marks go. `BuildingFire.StateOf(em, e)` reads it.
+the marks go. `BuildingFire.StateOf(em, e)` reads it. Drawn (#391,
+docs/ASSETS.md "Degradation"): flames and dark smoke while it burns,
+fiercer with `IntensityPercent`; soot-blackened materials once the fire has
+done 25 % or is out; a charred shell with black, empty windows once burnt
+out.
 
 **Saved** in `services.fires` (docs/SAVES.md): the totals, every fire
 burning with its call, and every building's `BuildingFire`. The engines'
 runs are the dispatcher's (`services.dispatch`).
 
+**Fire spread risk** (#125, [LAYERS.md](LAYERS.md) "Fire spread risk"):
+each building's site carries the `fire-risk` layer where it stands
+(`FireSite.SpreadExtraPercent`, 0 to 100): a fire next door catches it up
+to twice as easily in close-built, leafy blocks
+(`FireRules.MaxSpreadExtraPercent`). The map mode Overlays › Fire risk
+and wildfires shows it.
+
 **Not yet:** one engine per fire, however big; no fire hydrants or water
 supply (`core.europe-underground/fire-hydrant-pillar` is a prop); service
-buildings and placed assets do not burn; weather (dry heat, wind) does not
-change the risk or the spread; no casualties (the ambulances' issue, #289),
-no insurance or costs to the owners, no notifications or fire panel, no
-fire hazard map mode; the presentation does not draw the flames yet (#389).
+buildings and placed assets do not burn; the weather (dry heat, wind) does
+not change a building's own risk or the spread between buildings (only
+wildfires'); no casualties (the ambulances' issue, #289), no insurance or
+costs to the owners, no notifications or fire panel.
+
+## Wildfire (#347)
+
+Wildfires spread through vegetation and into the city. Code:
+`Core/Services/Wildfires.cs` (`WildfireRules`, `Wildfires`; pure),
+`Core/Disasters/Wildfire.cs` (`WildfireKind`, the disaster; `WildfireSession`,
+the game's fires; `IWildfireHost`), `Simulation/Services/WildfireSystem.cs`
+(the system, the host, the save section), the layers in
+`Core/Terrain/Layers/FireRisk.cs` kept by `Simulation/Zoning/FireRiskSession.cs`
+(#125), the map mode `UI/Hud/FireRiskOverlay.cs`. Tests:
+`Tests/EditMode/WildfireTests.cs`, `FireRiskTests.cs`.
+
+**Where it burns.** On the cells of the `fire-fuel` layer (16 m): the
+vegetation (tree canopy counts whole, other green ground 0.6), less what
+roofs and roads seal (firebreaks); water holds none. Ground with less than
+0.08 does not burn.
+
+**How it spreads.** Every 10 s of the movement clock each burning cell
+may catch each of its eight neighbours: 35 % a step at full fuel and full
+danger, times the neighbour's fuel, the danger squared (damp days let a
+fire die out, dry ones let it run), the wind (`WildfireRules.WindFactor`:
++15 % per m/s downwind, down to 0.15 upwind, 4 at most) and the slope
+(`SlopeFactor`: +300 % per unit of rise uphill, 0.4 downhill), and 70 % for
+a diagonal. A cell burns for 60 s plus 300 s times its fuel (grass flashes
+by, a wood burns on), then is burnt ground: no fuel, growing back evenly
+over two years (`RegrowDays`, 730). Rain of 2 mm/h or more puts each
+burning cell out with 25 % a step. Rolls are `FireRules.Roll` on the world
+seed, the step and the cells (streams `Wildfires.SpreadStream`,
+`BuildingStream`, `RainStream`), cells walked in row order: the same fire
+everywhere, saved or not.
+
+**The danger** (`FireRisk.Danger`, 0 to 1): heat (from 5 °C, the whole at
+35), dry air (from 90 % humidity, the whole at 20 %) and wind (the whole at
+15 m/s), 40/40/20; wet ground or a day's rain damp it (up to 90 % less at
+10 mm), rain falling now cuts it to a tenth, lying snow stops it; the
+drought (#351, `Drought.Strength`) closes half the gap to 1 at its worst.
+Rated low, moderate (0.2), high (0.4), very high (0.6), extreme (0.8).
+
+**Into the city.** A burning cell sets each building it touches (its edge
+within 6 m of the footprint) alight with 20 % a step at full fuel (at
+least a quarter of that on damp days, twice the fuel capped at 1):
+`WildfireEventKind.BuildingCaught`, which the system lights as a building
+fire (`FireSystem.Ignite`); from there the building fire model (above)
+does the damage and spreads it from house to house. The other way round,
+a building fire at 60 % or more and not being fought, next to vegetation
+of at least 0.3, lights it with 2 % a step times the fuel and the danger,
+from a high danger up.
+
+**Forests.** Each cell burnt takes its share of the forest stand under it
+(`ForestStands.BurnAt`: the cell's 1/16 of the 64 m stand times how much of
+it burnt): timber lost, not felled, a stand burnt to the last tree
+regrows from age 0; the tree cover follows (worked out again at most once a
+game hour while forests burn, `ForestStands.CanopyChanged`).
+
+**The response.** Each fire calls fire engines (category `fire`, kind
+`fire.wildfire`, emergencies) to its head, the burning cell furthest down
+the wind not already held by a crew: one per 10 burning cells, at most 8
+(`EnginesFor`). `Wildfires` is the calls' handler: an engine that gets
+there holds the burning cells within 40 m (they stop spreading) for three
+minutes and then puts them out. With no fire station the city calls none.
+From half an hour after it started the regional and national means (water
+bombers, crews from round about) put out two cells at the head every step.
+
+**The warning.** With disasters on, once a game day the fire danger rating
+is posted when it rises to high or worse (and when it falls back). A fire
+that comes within 300 m of a building posts "Wildfire threatens the city"
+and marks its disaster warned (`DisasterScheduler.Warn`); when it reaches
+the buildings, "Wildfire in the city"; when it is out, the hectares burnt
+and the buildings it set alight. The warnings system (#357) also follows
+the disaster (`HazardKinds.Wildfire`: 15 minutes' national notice, an hour
+with the city's own sensors).
+
+**The disaster** (`WildfireKind`, id `wildfire`; see
+[DISASTERS.md](DISASTERS.md)): 0.3 a year at the realistic frequency on a
+map with 2 000 ha of full fuel (`ReferenceHectares`; up to three times
+that), times the fire weather (`DangerWeight`: nothing below 0.15, then
+(danger / 0.4)², at most 4). It needs the `vegetation` feature, which the
+system adds to the disaster site (a spot per 128 m square of fuel,
+weighted by its hectares). No warning phase: it is lit at its place at
+once, at the cell of most fuel nearby (a severe one up to three cells
+across), and strikes until it is out (five game days at most), its reach
+following the burnt ground; two days of aftermath; its toll (reported when
+it is over) is the buildings it set alight that were lost or scorched.
+`IntensityAt` is the fuel of its burning cell there (at least 0.3), for
+evacuation and response. God mode: `disaster wildfire [severity] [x z]`.
+
+**Map mode.** Overlays › Fire risk and wildfires: the `fire-risk` layer,
+or (picked in the legend) the `wildfire` layer: burning cells, burnt
+ground fading as it grows back; the legend says today's danger.
+
+**Saved** in `services.wildfires` (docs/SAVES.md, version 1). The layers
+are derived. The disaster keeps its fire's id in its data block.
+
+**Not yet:** no flames or smoke drawn on the ground (the map mode shows
+them; burning buildings show as building fires); smoke is not air
+pollution yet; embers do not jump firebreaks (a fire only catches its
+eight neighbours, so a road two cells wide stops it); burnt ground other
+than forest stands (parks, fields) keeps its green cover and only loses
+its fuel; no aircraft of the city's own, no firebreaks or controlled burns
+to order, no fire lookout towers (the warnings system's sensors stand in);
+the warning's lead to the city is not computed from the fire's speed; no
+casualties of its own (those of the buildings it sets alight are the
+building fires').
 
 ## Garbage: waste generated and collected (#283)
 
@@ -1246,8 +1360,9 @@ the month's mean response time.
   emergencies admitted the rest.
 
 **Hook for disease (#290).** `HealthSystem.CareOf(world)` is the
-`HealthCare`: `Report(...)` adds an emergency (`EmergencyCause.Disease`)
-to be answered like any other, `SetExtraInpatients(source, patients)` puts
+`HealthCare`: `Report(...)` adds an emergency (`EmergencyCause.Disease`;
+the disaster response's hurt are `EmergencyCause.Disaster`, #359, critical
+three times in ten) to be answered like any other, `SetExtraInpatients(source, patients)` puts
 an outbreak's patients in the hospitals' beds (shared out by beds, saved),
 and `Occupied`, `OccupancyBp` and `CityOccupancyBp` say how full they are.
 The month's numbers are `Month` and `LastMonth` (`HealthStats`: calls,
@@ -1364,7 +1479,9 @@ count from the next morning. `SeedOutbreakCommand` does it as a command
 disease; `Infected`, `Immune`, `InfectedPpb` and `Patches` say where it
 is; `Month` and `LastMonth` (`DiseaseStats`) count infections, cases, the
 most ill on one day, days off work and school, ambulances, admissions and
-deaths. The `disease` console command shows them.
+deaths. The `disease` console command shows them. `Totals(id)`
+(`DiseaseTotals`) counts each disease's cases, deaths and most ill on
+one day since it was registered (#353).
 
 **Saved** in `services.disease` (docs/SAVES.md). The ill of the day are
 worked out each morning from saved state (`DiseaseSession.IllToday`), not
@@ -1375,6 +1492,290 @@ school; the homeless have no emergencies (as #289); disease deaths are not
 collected by the hearses (#291 collects the life table's); absences take
 the trips away but the economy does not yet lose the day's work; no
 heat-related illness beyond #289's emergencies.
+
+## Epidemics (#353)
+
+An epidemic is a new disease, a disaster (#342, docs/design/DISASTERS.md
+"Epidemic"), run by the disease model above (`EpidemicRules`,
+`EpidemicLog` and `Epidemic` in `Core/Services/Epidemic.cs`, pure;
+`EpidemicDisaster` in `Core/Disasters/EpidemicDisaster.cs`; the morning's
+part in `DiseaseSystem`). The scheduler sets one off about every 30
+years at the realistic frequency (god mode's `disaster epidemic` at
+will; the console's `disease epidemic influenza|cholera [severity 1-3]
+[days]`, `StartEpidemicCommand`, chooses the type).
+
+**The diseases** (`EpidemicRules.Strain`, its own `Pathogen` with id
+`epidemic-<n>`, saved with its rates; varied a little by the world's
+seed; no vaccine):
+
+| Type | Spread | R0 | Ill | Ill for | Immune for | Hospital / ambulance / deaths per million infections, severity 1 / 2 / 3 |
+| --- | --- | --- | --- | --- | --- | --- |
+| Pandemic influenza (70 %) | person to person, ±20 % season | 2.0 / 2.4 / 2.8 (±0.1) | 65 % | 5 days | 3 years | 4 000, 800, 300 / 8 000, 1 600, 1 000 / 12 000, 2 400, 3 000 |
+| Cholera (30 %) | through sewage and dirty water | 1.1 / 1.2 / 1.3 (±0.1) at a risk of 25 | 25 % | 5 days | 3 years | 30 000, 4 000, 2 000 / doubled / tripled |
+
+Cholera's contacts follow the neighbourhood's **environmental risk**
+(`Pathogen.RiskContactPercent`, 60 % for cholera:
+`DiseaseRules.RiskContactPercent`): 100 % at a risk of 25, 60 % more for
+each 25 points above and less below (40 % in a spotless town, 184 % at a
+risk of 60). So cholera dies out where the sewers, the water and the
+rubbish collection work and runs through the town where they do not.
+
+**How it goes** (`EpidemicLog.Day`, each morning before the step):
+
+1. **Reported**: the national health authority reports it spreading
+   abroad; a critical notification says when it is expected (14 days
+   from the disaster; 10 to 20 from the console) and what the city can
+   do.
+2. **Arrives** on that day: 20 cases per severity point of influenza in a
+   neighbourhood drawn by its people, 10 per point of cholera in the one with the
+   highest environmental risk (`EpidemicRules.StartCell`); a critical
+   notification at the place. It waits while nobody lives in the city.
+3. **Spreads** through the disease model: the ill stay at home, the
+   severe go to hospital or need an ambulance, some die (by age, health
+   and the care at home, as every disease); the hospitals fill and
+   overflow into corridors, which lowers the care of the next cases.
+   The outbreak warning (0.5 % ill) comes as for any disease.
+4. **Over** once nobody is infected (or after two years): a notification
+   with how many fell ill and died. The disaster ends with it; its toll is
+   the dead.
+
+**The response** (`EpidemicResponse`, `SetEpidemicResponseCommand`,
+owned like the vaccination campaign by whoever runs the family doctors:
+`services.level`, or `state.services`; the console's `disease response
+none|advice|schools|lockdown`). Each level keeps the ones below it and
+holds for every disease, flu and gastroenteritis too:
+
+| Level | Contacts (`ContactPercent`) | Schools and universities | Outings | Shopping | Journeys to work |
+| --- | --- | --- | --- | --- | --- |
+| None | 100 % | open | 100 % | 100 % | 100 % |
+| Public health advice | 85 % | open | 90 % | 100 % | 100 % |
+| Schools shut | 85 %, and the school holiday's 90 % | shut (every day a school holiday; day care stays open for key workers) | 85 % | 100 % | 100 % |
+| Lockdown | 50 %, and the school holiday's 90 % | shut | 15 % | 50 % | 55 % (key workers and those who cannot work from home; not those taking children to day care) |
+
+The trips are kept or dropped in `DayPlanSystem`: the shut schools
+through the school calendar the planner reads
+(`DayPlanSystem.CalendarUnder`), outings and shopping by the same draws
+as the weather's (`KeepForWeather`, the two shares multiplied), work by a
+draw per person and day (`KeepForLockdown`). The city's other answers are
+those of the disease model: clinics (fewer contacts), hospital beds and
+ambulances (fewer deaths), and for cholera clean water, sewers and
+rubbish collection.
+
+**Saved** in `services.disease` (version 2): the response, each
+disease's totals, cholera's risk contacts, and the epidemics (number,
+type, severity, phase, disease, report, arrival and end days, starting
+neighbourhood, totals, told, disaster id); the last eight that are over
+are kept. A version 1 save has no response and no epidemics.
+
+**Not yet:** the response costs nothing and has no say in opinion or
+politics (a lockdown is not yet unpopular, nor does it need the council);
+people working from home still produce (the economy does not lose the
+day's work); no vaccine is developed during a long epidemic; outside
+visitors and tourists keep coming; no panel or map mode (the console and
+notifications only).
+
+## Disaster response (#359)
+
+Fire, police and health answer the disasters of M9 (docs/design/DISASTERS.md)
+with the vehicles they already have, on the one dispatcher ("Service
+vehicles" above): no fleet of their own, no parallel dispatch. Code:
+`Core/Services/DisasterResponse.cs` (pure), `Simulation/Services/DisasterResponseSystem.cs`.
+Tests: `Tests/EditMode/DisasterResponseTests.cs`.
+
+- **Which disasters.** Once a second of the movement clock the system reads
+  the disaster scheduler (`DisasterSession.Scheduler.Active`, #342): every
+  disaster striking (`Impact`) or in its aftermath whose kind's hazards call
+  for crews (water, shaking, fire, wind, ground, impact, ash; not an
+  epidemic or a drought, which their own systems answer) is a *scene*
+  (`DisasterScene`): its place and reach, its severity (0 to 10 000), the
+  buildings needing search and rescue (every one its toll counts destroyed
+  and one in four damaged, `RescuesFor`) and the people hurt. A disaster no
+  longer listed (over, ended by hand) ends its scene.
+- **Who is hurt.** When a scene is first seen and every game hour while
+  the disaster strikes, each person at home where it hits
+  (`Disaster.IntensityAt`; once it has stopped striking, the plain fall-off
+  from its place by its severity) is hurt with a chance of the intensity
+  squared times 4 %, half that when the city was warned (`Scheduler.Warn`,
+  #357), by their own draw (world seed, disaster, person:
+  `DisasterResponseRules.IsHurt`), once per disaster. Each is an emergency
+  of the health service (`HealthCare.Report`, cause `Disaster`, critical
+  three times in ten): an ambulance takes them to hospital and the outcome
+  (lasting harm, death, a bed or the corridor) is the health service's
+  ("Health" above). The first 200 of a disaster get an ambulance each; the
+  rest are answered at the month's mean response time, as sampled
+  emergencies are. The disaster's toll counts the hurt beyond what its kind
+  reported (`Scheduler.Report`, `Toll.Injured`).
+- **Work.** Each service has work at the scene, in crew-seconds, which
+  only grows while the scene lasts (`NeedSeconds`):
+
+  | Service | Category | Work | Unit's shift | Most at once |
+  | --- | --- | --- | --- | --- |
+  | Fire and rescue | `fire` | 30 min at full severity, plus 15 min per building to search (at most 100) | 10 min | 8 |
+  | Police: cordon, evacuation, traffic | `police` | (15 min + 5 min per 100 m of reach) times the severity | 15 min | 6 |
+  | Health: triage on the scene | `hospitals` | 5 min per person hurt (at most 100) | 5 min | 8 |
+
+  While the disaster strikes the police keep the cordon: there is always a
+  shift more to do, so a car relieves the last one until it is over.
+- **Units.** Each second the response keeps enough units called for the
+  work left (one call per shift, up to the most at once): emergency calls
+  (`disaster.fire`, `disaster.police`, `disaster.health`) to the scene's
+  place, with the shift as the service time and 15 minutes to wait for a
+  free vehicle. The dispatcher picks them as it picks any emergency: the
+  nearest free vehicle, a helicopter when it gets there first (#221), blue
+  lights and signal pre-emption on the way (#157). They compete with the
+  city's other calls; the work of a shift counts when it is done.
+- **The neighbouring towns.** A service the city has no fleet for, or whose
+  calls expired unanswered, gets the neighbouring towns' crews 30 minutes
+  after the disaster began; they work at two crew-seconds a second until
+  the work is done. The city's own units are still called meanwhile.
+- **Closing and quality.** Once the disaster is over and the work done (no
+  unit still out) the scene closes with a quality, 0 to 10 000: for each
+  service needed, weighed by its work, six tenths its arrival (full when
+  the city's first unit got there within 8 minutes of the start, nothing at
+  32 minutes; the neighbours' only, 2 000) and four tenths the share of the
+  work the city's own crews did (`DisasterResponseRules.QualityBp`). The
+  outcome (`DisasterResponseOutcome`) has the arrival of each service, the
+  units called and the time taken; `DisasterResponse.Stats` the totals and
+  the mean quality.
+- **Politics.** A closed response to a disaster of at least 30 % severity
+  goes to politics as a real failure (`PoliticsWorld.ReportFailure`,
+  `FailureKind.DisasterResponse`, expected 7 000, actual the quality, at the
+  scene): below 5 500 it is a scandal for the mayor's party
+  ("Scandal: the response to the {0} was handled poorly"), the worse the
+  bigger. Not in the scenario editor.
+- **Saved** in `services.disaster-response` (docs/SAVES.md): the totals,
+  then every scene by disaster id: the scene, when it opened, whether it
+  ended, when who was hurt was last looked at and who was, and each
+  service's work needed and done (the city's and the neighbours'), its first
+  arrival, when the neighbours come, the units called and their jobs. After
+  the service vehicles (545): jobs the loaded dispatcher lacks are dropped
+  and called again.
+
+The fires a disaster lights (an earthquake's, a wildfire's) are building
+fires (`FireSystem.Ignite`, "Fire" above) and call their own engines.
+
+**Not yet:** units go to the scene's centre, not to each building hit
+(the ambulances go to each person's home); the work does not yet lower the
+damage or the deaths beyond the ambulances' care (a quick search and rescue
+saving those trapped would read `ServiceResponse.ProgressBp`); the deaths of
+the hurt are counted by the health service, not in the disaster's toll; no
+dedicated units (urban search and rescue teams, water rescue boats, the
+civil protection) or mutual aid the player arranges; no panel of the
+response (the console's `disaster` command lists the disasters); the city's
+other calls are not held back while a scene needs units.
+
+## Emergency shelters and evacuation (#358)
+
+When an area is in danger its households are told to leave: they go, by
+car or on foot through traffic, to a shelter or out of town, and come home
+when the order is lifted. Pure rules and state: `Core/People/Evacuation.cs`
+(`EvacuationLedger`, `EvacuationZone`) and `Core/People/EvacuationWarnings.cs`;
+the system: `Simulation/People/EvacuationSystem.cs`; commands:
+`Commands/EvacuationCommands.cs`; console: `evacuate`. Tests:
+`Tests/EditMode/EvacuationTests.cs` (pure).
+
+**Shelters.** `core.europe-services` lists `services/shelters.lua`: the
+`civil_protection` category (the rulesets' `services.civil_protection`
+entry, as the warning facilities of #357) and one type whose demand,
+`evacuees`, serves no homes day to day:
+
+| Type | Model | Demand | Places | Staff | Upkeep a month | Build |
+| --- | --- | --- | --- | --- | --- | --- |
+| `civil_protection.shelter` Emergency shelter | none yet (a plain box) | `evacuees` | 400 people | 3 | 4 000 | 1 500 000 |
+
+Other buildings open as shelters too, as Portuguese municipal emergency
+plans use pavilions and schools: any type's `shelter = <people>`
+(`ServiceType.Shelter`). The base game gives the primary school 150, the
+secondary school 300 and the sports hall 400. A shelter's places
+(`EvacuationLedger.ShelterPlaces`) count while the building is open, staffed
+or not (cots and a roof); a closed one takes nobody, and those in it move on
+to family. An emergency shelter's load (`ServiceBuilding.Load`) is the
+people in it; the inspector shows "Shelter: n of m places taken by
+evacuees" on every building with places.
+
+**Orders.** An evacuation zone is one or more circles (a point and a
+radius), why, who ordered it (`EvacuationSource`: the player, a warning, a
+disaster, a script, with the source's id), from when and until when (or
+until lifted), and who hears it:
+
+- the player's order, `OrderEvacuationCommand(x, z, radius, hours)`
+  (`services.level`; console `evacuate <x> <z> <radius> [hours]`): police and
+  firefighters go door to door, everyone hears it; `LiftEvacuationCommand(id)`
+  (`evacuate lift <id>`) lifts it, and any other;
+- the city's warnings (#357): each step `EvacuationSystem` follows the
+  game's warnings (`WarningSession.Centre.Active`; a test or a mod may hand
+  it others through `EvacuationSystem.Warnings`) through
+  `EvacuationWarnings.Follow`: a
+  warning out (issued, or struck and still out) of a hazard people should
+  leave for orders its area and the places a travelling hazard reaches (a
+  dam break's valley, a tsunami's coast) evacuated: floods (`flood.*`), dam
+  breaks, tsunamis, wildfires, volcanoes, landslides, meteors and the
+  monster. Earthquakes, storms and tornadoes are sheltered from where people
+  are, epidemics and droughts are slow: none. Under its sirens everyone
+  hears the order; beyond them its alerts' share (`DisasterWarning.BroadcastBp`,
+  40 %, 80 % with a civil protection centre). All clear lifts it; a warning
+  zone lifted by hand is not ordered again for that warning. The people it
+  moved go into the warning's disaster's toll (`DisasterToll.Evacuated`);
+- any other code: `EvacuationSystem.Of(world).Order(zone, now)` with its own
+  `EvacuationSource` and id, `LiftFrom(source, id, now)` when it is over.
+
+**Who leaves, and where to** (`EvacuationLedger.Step`). At once after an
+order or a lift, and every game hour while an evacuation is on, over the
+city's housed households in id order:
+
+1. Zones past their end are lifted. Households gone (left the city, died
+   out, lost their home) are forgotten.
+2. Evacuees of a lifted zone go home, unless their home is in another zone
+   in force: a trip back from where they went, leaving within three hours
+   (`ReturnWindowMinutes`). Those who had not left yet have their trip out
+   called off. A shelter closed or pulled down, or now in a zone in force,
+   sends those in it on to family (no trip).
+3. Each household living in a zone in force and not yet told is told: it
+   hears it at its home's reach (above), and of those who hear it 85 % leave
+   (`ComplianceBp`; studies of flood and hurricane evacuations find 70 to
+   95 % comply) and the rest stay at home. One draw keyed by the seed, the
+   zone and the household. Those who leave go, 10 to 90 minutes later
+   (packing, gathering the family), to the nearest open shelter with room for
+   all of them outside every zone in force, straight-line distance, else by
+   the nearest road out of the map outside every zone (the economy's road
+   links that carry people) to family and friends beyond, else to family in
+   town without a trip.
+
+**Trips.** `EvacuationSystem` turns each trip out into one
+`TripPurpose.Evacuation` trip of the whole household (the head drives,
+with a car if it has one; to the shelter as a `Leisure` place with the
+building's id, or out of town as an `Outside` place with the link's id),
+and each trip back into a `Home` trip, merged into the day's schedule in
+departure order (the trips already handed to traffic stay; the households
+leaving have the rest of their day dropped), so evacuations jam the roads
+like rush hour. At faster paces a sample is driven, as every other trip.
+While away, a household plans no trips (`DayPlanSystem`,
+`KeepForEvacuation`). Disasters counting casualties ask
+`EvacuationSystem.IsAway(world, household, now)`: gone from home, out of
+harm's way.
+
+**Notices.** "Evacuation ordered" (critical) once a zone's households are
+told, with how many went to shelters, elsewhere, and stayed; "Evacuation
+lifted" when they go home.
+
+**Saved** in `people.evacuation` (docs/SAVES.md): whether a step is
+pending, the totals, every zone in force and the latest 16 lifted (circles,
+reach, sirens, times, counts, whether announced), and every evacuee (zone,
+people, left or stayed, shelter or road out, where to, when it leaves).
+The trips are saved with the people's schedule. Deterministic: households
+in id order, shelters and roads out by id, draws keyed by seed, zone and
+household.
+
+Not yet: shelters' supplies, cost per night and staff called in; a
+household's satisfaction and income while away (it keeps its job and its
+mood); people away from home when the order comes (at work, at school)
+drive from home as if they were there; households told after the first
+step of an order (moving in later) are not added to the disaster's toll;
+the storm surge's own evacuation
+(`EvacuateCoastCommand`, #345) going through the ledger; transit or buses
+for those without a car (they walk, or the stand-in carries them); special
+needs (care homes, hospitals); a map view of the zones and a tool to draw
+one; the homeless in the zone.
 
 ## Extension points, by later issue
 
@@ -1387,7 +1788,9 @@ heat-related illness beyond #289's emergencies.
 | #284 waste facilities | Done: "Waste facilities" above. Another sink goes in `WasteCollectionSystem.Of(world).Sinks` (after `WasteFacilities`, or before it to take loads first); a new facility kind is a `WasteFacilityKind` and its routing in `WasteFacilities.Accept` |
 | #157 signal pre-emption | Done: reads `ServiceDispatcher.IsEmergency(agent)`; docs/design/TRAFFIC.md "Junctions" |
 | #221 heliports and helicopters | Done: "Helicopters and heliports" above. Any service flies its vehicles with `flies = true`; the air ambulance and police air support use it |
-| #290 disease | Done: "Disease" above. The epidemic disaster (#M9) seeds its own `Pathogen` with `Epidemics.Seed` or `SeedOutbreakCommand` |
+| #357 warning systems | Done: warning facilities are service types with a `warning` table (sensors, sirens, a civil protection centre), category `civil_protection`, in `core.europe-services/services/warning.lua`; they serve no homes. See "Warning systems (issue #357)" in [DISASTERS.md](DISASTERS.md) |
+| #290 disease | Done: "Disease" above. The epidemic disaster (#353, done: "Epidemics" above) seeds its own `Pathogen` through `EpidemicLog` |
+| #359 disaster response | Done: "Disaster response" above. Fire, police and ambulances answer the scheduler's disasters on the dispatcher; the hurt are health emergencies; the quality goes to politics |
 | #282 permissions | Done: `services.build`, `services.level`, `state.services` by owner (`ServiceOwnership`); levels per category (`ServiceLevels`). A per-category permission (`services.build.health`) would go in `ServiceOwnership.BuildPermission` |
 | #295 sports venues and events | Done: "Sports venues and events" above. A venue type lists `events`; `SportsEventSystem` adds their crowds to the day's trips. Left: visitors from outside as traffic, fixtures and prices set by the player, a pool model |
 | Other services (parks, education, police, courts and prisons, post, garbage, fire, deathcare, health: done, above) | Ship a `services/*.lua` in their package with categories and types; read their own effect names with `Score`; add systems for what is beyond coverage (vehicles, collections, crime, fires). Education (done, #292, above) reads the place by level and its quality (`ISchoolPlaces`); higher education (done, #293, above) the same for students |

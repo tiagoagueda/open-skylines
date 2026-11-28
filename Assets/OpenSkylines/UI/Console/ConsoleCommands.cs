@@ -312,6 +312,11 @@ namespace OpenSkylines.UI
             GeologyConsole.Register();
             DamConsole.Register();
             DamSafetyConsole.Register();
+            RiverFloodConsole.Register();
+            EvacuationConsole.Register(); // shelters and evacuation (#358)
+            DisasterConsole.Register(); // issues #342, #343
+            WarningConsole.Register(); // warning systems (#357)
+            StormConsole.Register(); // storms and thunderstorms (#348)
             IrrigationConsole.Register();
             ReservoirWaterConsole.Register();
             PolicyConsole.Register(); // issues #318, #319

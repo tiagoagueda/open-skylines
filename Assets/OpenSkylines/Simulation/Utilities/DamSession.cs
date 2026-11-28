@@ -259,7 +259,7 @@ namespace OpenSkylines.Simulation.Utilities
                 s_Along.Clear();
             }
 
-            int season = StandInClimate.RiverFlowPermille(nowMs);
+            int season = RiverFlowSession.EdgePermille(nowMs);   // the season, less in a drought (issue #351)
             (double, double) River(Dam d)
             {
                 int r = ReachOf(d, flow);

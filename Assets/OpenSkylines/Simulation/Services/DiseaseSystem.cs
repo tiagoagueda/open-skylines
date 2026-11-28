@@ -98,9 +98,16 @@ namespace OpenSkylines.Simulation.Services
         {
             RequireForUpdate<SimClock>();
             RequireForUpdate<PeopleSingleton>();
+
+            // The epidemic disaster (issue #353) brings its disease into these.
+            OpenSkylines.Core.Disasters.EpidemicDisaster.Diseases = Epidemics;
         }
 
-        protected override void OnDestroy() => DiseaseSession.Reset();
+        protected override void OnDestroy()
+        {
+            DiseaseSession.Reset();
+            if (OpenSkylines.Core.Disasters.EpidemicDisaster.Diseases == Epidemics) OpenSkylines.Core.Disasters.EpidemicDisaster.Diseases = null;
+        }
 
         /// <summary>The diseases of a world, or null when it has none.</summary>
         public static Epidemics Of(World world) => world == null || !world.IsCreated ? null : world.GetExistingSystemManaged<DiseaseSystem>()?.Epidemics;
@@ -174,8 +181,48 @@ namespace OpenSkylines.Simulation.Services
             }
 
             var list = new List<DiseaseCell>(cells.Values);
+
+            // Epidemics (issue #353): one whose day has come brings its cases into today's step.
+            var news = new List<EpidemicNews>();
+            Epidemics.Outbreaks.Day(Epidemics, today, list, seed, news);
             Epidemics.Step(month, schoolHoliday, list);
-            Cases(clock, today, seasonYear, weekday, schoolHoliday, homes, cells);
+            Cases(clock, today, seasonYear, weekday, schoolHoliday || EpidemicRules.SchoolsShut(Epidemics.Response), homes, cells);
+            foreach (EpidemicNews n in news) Tell(clock, today, n);
+        }
+
+        static float3 StartOf(Epidemic e)
+        {
+            DiseaseRules.CentreOf(e.StartCell, out float x, out float z);
+            return new float3(x, MapSession.GroundHeight(x, z), z);
+        }
+
+        /// <summary>The epidemic's warning, its arrival and its end, as notifications (issue #353).</summary>
+        void Tell(SimClock clock, int today, EpidemicNews news)
+        {
+            Epidemic e = news.Epidemic;
+            string name = Translations.T(e.Name);
+            switch (news.Kind)
+            {
+                case EpidemicNewsKind.Reported:
+                    NotificationFeed.Post(clock.CalendarMs, NotificationArea.Services, Importance.Critical,
+                        Translations.T("Epidemic warning: {0}", name),
+                        Translations.T("{0} is spreading abroad and is expected here in about {1} days. There is no vaccine. Advise the public, ready the hospitals, and be prepared to shut the schools or lock the city down.",
+                            name, e.DaysToArrival(today)));
+                    break;
+                case EpidemicNewsKind.Arrived:
+                    NotificationFeed.Post(clock.CalendarMs, NotificationArea.Services, Importance.Critical,
+                        Translations.T("Epidemic: {0}", name),
+                        e.Kind == EpidemicType.Cholera
+                            ? Translations.T("Cholera has been found in the city. It spreads through sewage and dirty water: clean water, sewers and rubbish collection stop it; hospitals save the ill.")
+                            : Translations.T("The first cases of {0} are in the city. Public health advice, shutting the schools and a lockdown slow it; clinics and hospitals save lives.", name),
+                        StartOf(e));
+                    break;
+                case EpidemicNewsKind.Over:
+                    NotificationFeed.Post(clock.CalendarMs, NotificationArea.Services, Importance.Notable,
+                        Translations.T("Epidemic over: {0}", name),
+                        Translations.T("{0} fell ill and {1} died. The response can now be lifted.", e.Totals.Cases, e.Totals.Deaths));
+                    break;
+            }
         }
 
         /// <summary>Who is ill today, and what comes of each new case.</summary>
@@ -189,7 +236,7 @@ namespace OpenSkylines.Simulation.Services
             var pathogens = new List<Pathogen>(Epidemics.Pathogens);
             var ill = new HashSet<ulong>();
             var illBy = new long[pathogens.Count];
-            var deaths = new List<(Entity household, ulong person)>();
+            var deaths = new List<(Entity household, ulong person, string pathogen)>();
             DiseaseStats month = Epidemics.Month;
             Epidemics.Discharge(today);
 
@@ -220,12 +267,13 @@ namespace OpenSkylines.Simulation.Services
                         illBy[k]++;
                         if (!starts) continue;
                         month.Cases++;
+                        Epidemics.CountCase(pathogen.Id);
                         int severity = DiseaseRules.SeverityPercent(age, Demography.HealthMortalityPercent(p.Health, age));
                         int carePercent = DiseaseRules.CarePercent(h.IsHomeless ? 0 : CityMarkets.Life.HealthcareAccess(h.HomePosition), occupancy);
                         DiseaseRules.Outcome(seed, pathogen, p.Id, today, severity, carePercent, out bool dies, out bool critical, out bool admitted);
                         if (dies)
                         {
-                            deaths.Add((home.Entity, p.Id));
+                            deaths.Add((home.Entity, p.Id, pathogen.Id));
                         }
                         else if (critical && care != null)
                         {
@@ -249,7 +297,8 @@ namespace OpenSkylines.Simulation.Services
             month.PeakIll = Math.Max(month.PeakIll, ill.Count);
             IllToday = ill.Count;
             Die(deaths);
-            foreach ((Entity household, ulong person) dead in deaths) ill.Remove(dead.person);
+            foreach ((Entity household, ulong person, string pathogen) dead in deaths) ill.Remove(dead.person);
+            for (int k = 0; k < pathogens.Count; k++) Epidemics.NoteIll(pathogens[k].Id, illBy[k]);
             DiseaseSession.SetIll(ill);
 
             long people = 0;
@@ -266,11 +315,11 @@ namespace OpenSkylines.Simulation.Services
         }
 
         /// <summary>The cases that did not survive: their jobs given back, the statistics counted.</summary>
-        void Die(List<(Entity household, ulong person)> deaths)
+        void Die(List<(Entity household, ulong person, string pathogen)> deaths)
         {
             if (deaths.Count == 0) return;
             int n = 0;
-            foreach ((Entity e, ulong id) in deaths)
+            foreach ((Entity e, ulong id, string pathogen) in deaths)
             {
                 if (!EntityManager.Exists(e)) continue;
                 DynamicBuffer<Person> members = EntityManager.GetBuffer<Person>(e);
@@ -279,6 +328,7 @@ namespace OpenSkylines.Simulation.Services
                     if (members[i].Id != id) continue;
                     if (members[i].JobId >= 0) CityMarkets.Jobs.Release(members[i].JobId, id);
                     members.RemoveAt(i);
+                    Epidemics.CountDeath(pathogen);
                     n++;
                     break;
                 }

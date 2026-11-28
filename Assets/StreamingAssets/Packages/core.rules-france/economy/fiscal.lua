@@ -37,5 +37,11 @@ return {
     starting_cash = 3000000,
     -- No ruleset tax has the base "income_tax_collected": communes get no share of the income tax.
     state_income_tax = 0,
+    -- After a natural disaster the state's dotation de solidarité (DSEC, CGCT L1613-6)
+    -- helps rebuild the commune's own roads, networks and buildings, at rates that
+    -- fall with its size; private owners are covered by their insurers under the
+    -- régime des catastrophes naturelles (CatNat), not by the state. Rounded game values.
+    recovery = { id = "dsec", name = "Solidarity grant for local authorities (DSEC)", min_loss = 250000,
+                 public_share = 0.4, private_aid = 0.0, delay_days = 120 },
   },
 }

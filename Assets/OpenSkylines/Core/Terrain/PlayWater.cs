@@ -384,6 +384,45 @@ namespace OpenSkylines.Core.Terrain
             return true;
         }
 
+        /// <summary>
+        /// Takes several bodies away at once (a flood going down along a whole
+        /// river, #344): the bodies they were holding back are worked out
+        /// again once, not after each. Unknown ids are skipped; returns how
+        /// many went.
+        /// </summary>
+        public int RemoveMany(IEnumerable<int> ids)
+        {
+            var gone = new List<WaterBody>();
+            if (ids != null)
+            {
+                foreach (int id in ids)
+                {
+                    WaterBody body = Get(id);
+                    if (body != null && !gone.Contains(body)) gone.Add(body);
+                }
+            }
+
+            if (gone.Count == 0) return 0;
+            List<WaterBody> set = Closure(gone);
+            foreach (WaterBody b in set) ClearCells(b);
+            foreach (WaterBody b in gone) m_Bodies.Remove(b);
+            var after = new List<WaterBody>();
+            foreach (WaterBody b in set)
+            {
+                if (!gone.Contains(b)) after.Add(b);
+            }
+
+            Rebuild(after);
+            foreach (WaterBody b in gone) Touch(b);
+            foreach (WaterBody b in after)
+            {
+                b.Level = Clamp(b, b.Level);
+                Touch(b);
+            }
+
+            return gone.Count;
+        }
+
         /// <summary>Sets a body's surface (clamped between its bottom and its full level).</summary>
         public void SetLevel(int id, float level)
         {
