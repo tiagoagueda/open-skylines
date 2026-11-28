@@ -277,7 +277,13 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     overwrites a file), `fingerprint my.oskey` prints what players check,
     `sign FOLDER my.oskey` writes `FOLDER/signature.toml`, `pack FOLDER
     out.osmod my.oskey` signs and packs, `verify PACKAGE [--trusted FILE]`
-    checks one. The key file (`.oskey`) is private: keep it out of every
+    checks one. `check PACKAGE [--git] [--require-signature]` runs the
+    game's own checks on a folder or `.osmod` (it opens as the game opens
+    it; the asset editor's checks on every asset; the signature, unsigned
+    being a warning unless `--require-signature`; with `--git`, what "Add
+    from git" checks) and exits 1 on an error: the CI of
+    `open-skylines-content` and of private git package repositories runs
+    it. The key file (`.oskey`) is private: keep it out of every
     package and repository (`.gitignore` ignores `*.oskey`, and signing
     refuses a package that contains a key file, or a key file kept inside
     the folder being signed). Sign last: any later change, even re-packing

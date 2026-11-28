@@ -12,6 +12,8 @@ namespace OpenSkylines.Sign
     ///   sign FOLDER KEYFILE              write FOLDER/signature.toml
     ///   pack FOLDER OUT.osmod KEYFILE    sign, then pack into a .osmod
     ///   verify PACKAGE [--trusted FILE]  check a .osmod or folder (exit 0 when the signature is valid)
+    ///   check PACKAGE [--git] [--require-signature] [--trusted FILE]
+    ///                                    the game's checks on a package (see PackageCheck.cs)
     /// Keep the key file outside every package and repository.
     /// </summary>
     public static class Program
@@ -44,8 +46,13 @@ namespace OpenSkylines.Sign
                         return 0;
                     case "verify" when list.Count == 2:
                         return Verify(list[1], trusted);
+                    case "check" when list.Count >= 2:
+                        bool git = list.Remove("--git");
+                        bool requireSignature = list.Remove("--require-signature");
+                        if (list.Count != 2) goto default;
+                        return PackageCheck.Run(list[1], git, requireSignature, trusted);
                     default:
-                        Console.Error.WriteLine("usage: ossign keygen KEYFILE --signer NAME | fingerprint KEYFILE | sign FOLDER KEYFILE | pack FOLDER OUT.osmod KEYFILE | verify PACKAGE [--trusted FILE]");
+                        Console.Error.WriteLine("usage: ossign keygen KEYFILE --signer NAME | fingerprint KEYFILE | sign FOLDER KEYFILE | pack FOLDER OUT.osmod KEYFILE | verify PACKAGE [--trusted FILE] | check PACKAGE [--git] [--require-signature] [--trusted FILE]");
                         return 2;
                 }
             }
