@@ -1241,9 +1241,9 @@ in reach (their demands, like courts', give coverage no clients):
 | Type | Model | Demand | Capacity | Staff | Hearses | Upkeep a month | Build |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `deathcare.cemetery` Cemetery | `core.europe-services/cemetery` (90 x 70 m) | `graves` | 2 500 graves | 4 | 1 | 9 000 | 1 200 000 |
-| `deathcare.crematorium` Crematorium | none yet (a plain box) | `cremations` | 150 a month | 8 | 2 | 30 000 | 3 000 000 |
+| `deathcare.crematorium` Crematorium | `core.europe-services/crematorium` (44 x 39 m) | `cremations` | 150 a month | 8 | 2 | 30 000 | 3 000 000 |
 
-Hearses are `vehicles` of kind `car` (the `estate` model), 20 minutes on site.
+Hearses are `vehicles` of kind `car` (the `hearse` model), 20 minutes on site.
 
 - **Deaths.** `LifeCycleSystem` keeps the day's deaths with their home
   (`LifeEvent.Home`, `LifeCycleSystem.DeathsToday`); `DeathcareSystem`, right
@@ -1681,7 +1681,7 @@ entry, as the warning facilities of #357) and one type whose demand,
 
 | Type | Model | Demand | Places | Staff | Upkeep a month | Build |
 | --- | --- | --- | --- | --- | --- | --- |
-| `civil_protection.shelter` Emergency shelter | none yet (a plain box) | `evacuees` | 400 people | 3 | 4 000 | 1 500 000 |
+| `civil_protection.shelter` Emergency shelter | `core.europe-services/emergency-shelter` (32 x 23 m, two levels below ground) | `evacuees` | 400 people | 3 | 4 000 | 1 500 000 |
 
 Other buildings open as shelters too, as Portuguese municipal emergency
 plans use pavilions and schools: any type's `shelter = <people>`

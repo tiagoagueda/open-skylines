@@ -19,8 +19,8 @@ namespace OpenSkylines.Presentation.Buildings
     /// placed, finished or removed, and once a calendar day while there are
     /// sites (so frames rise and come down storey by storey, see
     /// <see cref="SiteStages"/>). Each frame it also turns the tower cranes'
-    /// jibs and draws the site kit (cabins, plant, materials) from
-    /// core.europe-construction. Reads simulation data, never writes it.
+    /// tops on their generated masts and draws the site kit (cabins, plant,
+    /// materials, the tower crane's top) from core.europe-construction. Reads simulation data, never writes it.
     /// </summary>
     public sealed class BuildingPresenter : MonoBehaviour
     {
@@ -42,10 +42,11 @@ namespace OpenSkylines.Presentation.Buildings
         readonly Dictionary<long, List<(Building building, SiteLook look, FootprintOutline outline, int site, Entity entity, DamageLook damage)>> m_Groups =
             new Dictionary<long, List<(Building, SiteLook, FootprintOutline, int, Entity, DamageLook)>>();
 
-        /// <summary>A tower crane's turning top: where its mast ends, which way it faces at rest, and how far the jib reaches.</summary>
+        /// <summary>A tower crane's turning top: where its mast ends, how tall the mast is, which way it faces at rest, and how far the jib reaches.</summary>
         struct CraneTop
         {
             public Vector3 Top;
+            public float Height;
             public float RestYaw;
             public float Jib;
             public float Phase;
@@ -261,21 +262,39 @@ namespace OpenSkylines.Presentation.Buildings
             return new Color(r, g, b);
         }
 
+        /// <summary>The tower crane's slewing top in the site kit (core.europe-construction): cab, jib, counter-jib, trolley and hook; the mast under it is the generated lattice.</summary>
+        static readonly string TowerCraneModel = SiteStages.KitPackage + "/" + SiteStages.TowerCraneAsset;
+
         /// <summary>
         /// Tower cranes slew back and forth over their sites, the trolley runs
         /// along the jib and the hook rises and falls. Presentation only: the
         /// motion follows the frame clock and changes nothing in the city.
+        /// The top is the kit's tower crane model, its named parts moved here
+        /// (<see cref="DrawCraneModel"/>); boxes stand in while it loads or
+        /// without the package.
         /// </summary>
         void DrawCranes()
         {
             if (m_Cranes.Count == 0) return;
             float t = Time.time;
+            bool model = TryCraneModel(out AssetModel crane, out Vector3 mast, out float trolleyDrawn, out float reach);
             var rp = new RenderParams(m_Materials[BuildingMeshBuilder.Crane]) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true };
             foreach (CraneTop c in m_Cranes)
             {
                 float yaw = c.RestYaw + 70f * Mathf.Sin(t * 0.05f + c.Phase);
                 Quaternion turn = Quaternion.Euler(0f, yaw, 0f);
                 Vector3 along = turn * Vector3.forward;
+                // The trolley runs out to the building's far side (no further than the model's jib), the hook hangs down to the work.
+                float jib = model ? Mathf.Min(c.Jib, reach) : c.Jib;
+                float run = 6f + (jib - 8f) * (0.5f + 0.45f * Mathf.Sin(t * 0.11f + c.Phase * 2f));
+                float drop = Mathf.Max(1f, (c.Height - 2f) * (0.25f + 0.2f * (1f + Mathf.Sin(t * 0.17f + c.Phase * 3f))));
+                if (model)
+                {
+                    // The model's slewing axis stands on the mast's top.
+                    DrawCraneModel(crane, Matrix4x4.TRS(c.Top, turn, Vector3.one) * Matrix4x4.Translate(-mast), run - trolleyDrawn, drop);
+                    continue;
+                }
+
                 // Slewing ring and cab.
                 Part(rp, c.Top, turn, new Vector3(2.2f, 1.2f, 2.2f));
                 Part(rp, c.Top + Vector3.up * 1.2f + turn * new Vector3(1.4f, 0f, 0.8f), turn, new Vector3(1.6f, 2.2f, 1.6f));
@@ -285,8 +304,6 @@ namespace OpenSkylines.Presentation.Buildings
                 Part(rp, c.Top + Vector3.up * 0.4f - along * 10.5f, turn, new Vector3(2.4f, 2.0f, 3f));
                 Part(rp, c.Top + Vector3.up * 1.2f, turn, new Vector3(0.9f, 6f, 0.9f));
                 // Trolley and hook on its rope.
-                float run = 6f + (c.Jib - 8f) * (0.5f + 0.45f * Mathf.Sin(t * 0.11f + c.Phase * 2f));
-                float drop = (c.Top.y - 2f) * (0.25f + 0.2f * (1f + Mathf.Sin(t * 0.17f + c.Phase * 3f)));
                 Vector3 trolley = c.Top + Vector3.up * 0.9f + along * run;
                 Part(rp, trolley - Vector3.up * drop, turn, new Vector3(0.06f, drop, 0.06f));
                 Part(rp, trolley - Vector3.up * (drop + 0.8f), turn, new Vector3(0.7f, 0.8f, 0.7f));
@@ -295,6 +312,56 @@ namespace OpenSkylines.Presentation.Buildings
 
         void Part(in RenderParams rp, Vector3 baseCentre, Quaternion turn, Vector3 size) =>
             Graphics.RenderMesh(rp, m_Cube, BuildingMeshBuilder.Crane, Matrix4x4.TRS(baseCentre, turn, size));
+
+        /// <summary>
+        /// The tower crane model when it is loaded, with its points (model
+        /// axes, see Tools/assets/europe_city.py): <c>mast</c>, the slewing
+        /// axis on the mast's top; <c>trolley</c>, where the trolley is drawn;
+        /// <c>jib-tip</c>, the furthest it runs. The last two come back as
+        /// metres out from the axis along the jib (+Z).
+        /// </summary>
+        static bool TryCraneModel(out AssetModel model, out Vector3 mast, out float trolleyDrawn, out float reach)
+        {
+            mast = Vector3.zero;
+            trolleyDrawn = reach = 0f;
+            if (!AssetModels.TryGet(TowerCraneModel, out model)) return false;
+            AssetAnimation animation = model.Asset.Definition.Animation;
+            if (animation == null || !animation.TryGetPoint("mast", out AnimationPoint axis)
+                || !animation.TryGetPoint("trolley", out AnimationPoint trolley) || !animation.TryGetPoint("jib-tip", out AnimationPoint tip))
+            {
+                return false;
+            }
+
+            // glTF is right-handed and the importer negates X: so do the points.
+            mast = new Vector3((float)-axis.X, (float)axis.Y, (float)axis.Z);
+            trolleyDrawn = (float)(trolley.Z - axis.Z);
+            reach = (float)(tip.Z - axis.Z);
+            return reach > trolleyDrawn;
+        }
+
+        /// <summary>
+        /// Draws the tower crane model at <paramref name="top"/> (its model to
+        /// world, slewed): the <c>carriage</c> (the trolley) moved
+        /// <paramref name="run"/> metres out along the jib from where it is
+        /// drawn, its <c>rope</c> (modelled 1 m long) stretched to
+        /// <paramref name="rope"/> metres and the <c>hook</c> at its foot.
+        /// </summary>
+        static void DrawCraneModel(AssetModel model, in Matrix4x4 top, float run, float rope)
+        {
+            Matrix4x4 trolley = top * Matrix4x4.Translate(new Vector3(0f, 0f, run));
+            Matrix4x4 hook = trolley * Matrix4x4.Translate(new Vector3(0f, 1f - rope, 0f));
+            foreach (AssetModel.Part part in model.Parts)
+            {
+                // No snow on a crane: its parts move away from where the snow would lie.
+                if (SeasonalModels.IsSnow(part.Material)) continue;
+                Matrix4x4 m = AssetAnimation.NodeMatches(part.Node, "hook") ? hook * part.Local
+                    : AssetAnimation.NodeMatches(part.Node, "rope") ? trolley * part.Local * Matrix4x4.Scale(new Vector3(1f, rope, 1f))
+                    : AssetAnimation.NodeMatches(part.Node, "carriage") ? trolley * part.Local
+                    : top * part.Local;
+                Graphics.RenderMesh(new RenderParams(part.Material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true },
+                    part.Mesh, part.SubMesh, m);
+            }
+        }
 
         static float Height(TerrainMap map, float2 p, float fallback) => map != null ? map.HeightAt(p) : fallback;
 
@@ -394,6 +461,7 @@ namespace OpenSkylines.Presentation.Buildings
                         m_Cranes.Add(new CraneTop
                         {
                             Top = new Vector3(at.x, b.GroundLevel + look.CraneHeight, at.y),
+                            Height = look.CraneHeight,
                             RestYaw = AssetModels.YawOf(-b.Footprint.Right),
                             Jib = math.clamp(reach, 25f, 70f),
                             Phase = (b.StyleSeed % 1000u) * 0.0063f,

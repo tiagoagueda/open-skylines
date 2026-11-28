@@ -35,6 +35,38 @@ namespace OpenSkylines.Tests
             Assert.That(TrafficFreightCarrier.ProfileOf(DeliveryVehicle.Van, AdrTunnelCode.B).Class, Is.EqualTo(VehicleClasses.Car | VehicleClasses.DangerousB), "a van stays a car");
         }
 
+        [Test]
+        public void LiquidsAndDangerousGoodsGoInTankLorriesAndVansAreDrawnAsVans()
+        {
+            AgentProfile fuel = TrafficFreightCarrier.ProfileOf(DeliveryVehicle.RigidLorry, AdrTunnelCode.D, Core.Economy.CargoClass.Liquid);
+            Assert.That(fuel.AssetKey, Is.EqualTo(TrafficFreightCarrier.TankLorryAsset));
+            Assert.That(fuel, Is.SameAs(TrafficFreightCarrier.ProfileOf(DeliveryVehicle.RigidLorry, AdrTunnelCode.D)), "a dangerous load is in a tank whatever its cargo");
+            AgentProfile artic = TrafficFreightCarrier.ProfileOf(DeliveryVehicle.ArticulatedLorry, AdrTunnelCode.D, Core.Economy.CargoClass.Liquid);
+            Assert.That(artic.AssetKey, Is.Null, "the tank lorry is a 10 m rigid one; an articulated tanker keeps the articulated lorries");
+            Assert.That(artic.Class, Is.EqualTo(VehicleClasses.Lorry | VehicleClasses.DangerousD));
+            AgentProfile milk = TrafficFreightCarrier.ProfileOf(DeliveryVehicle.RigidLorry, AdrTunnelCode.None, Core.Economy.CargoClass.Liquid);
+            Assert.That(milk.AssetKey, Is.EqualTo(TrafficFreightCarrier.TankLorryAsset));
+            Assert.That(milk.Class, Is.EqualTo(VehicleClasses.Lorry), "drives as a plain lorry");
+            Assert.That(milk.Length, Is.EqualTo(AgentProfile.Truck.Length));
+            Assert.That(TrafficFreightCarrier.ProfileOf(DeliveryVehicle.RigidLorry, AdrTunnelCode.None, Core.Economy.CargoClass.General), Is.SameAs(AgentProfile.Truck));
+
+            AgentProfile gasVan = TrafficFreightCarrier.ProfileOf(DeliveryVehicle.Van, AdrTunnelCode.B, Core.Economy.CargoClass.Gas);
+            Assert.That(gasVan.AssetKey, Is.Null, "a van carries bottles, not a tank");
+            Assert.That(Presentation.Traffic.TrafficPresenter.RoleFor(gasVan), Is.EqualTo(new[] { "van" }));
+            Assert.That(Presentation.Traffic.TrafficPresenter.RoleFor(TrafficFreightCarrier.Van), Is.EqualTo(new[] { "van" }));
+            Assert.That(TrafficFreightCarrier.Van.ClassFor(TravelMode.Car), Is.EqualTo(VehicleClasses.Car), "still drives as a car");
+            Assert.That(Presentation.Traffic.TrafficPresenter.RoleFor(fuel), Is.EqualTo(new[] { "lorry", "van" }), "the ordinary lorries while the tank lorry is not in the catalog");
+        }
+
+        [Test]
+        public void RailwayRolesAreLookedUpOnRail()
+        {
+            Assert.That(Presentation.Traffic.TrafficPresenter.ModeOf("tram"), Is.EqualTo(Core.Assets.VehicleMode.Rail));
+            Assert.That(Presentation.Traffic.TrafficPresenter.ModeOf("train"), Is.EqualTo(Core.Assets.VehicleMode.Rail));
+            Assert.That(Presentation.Traffic.TrafficPresenter.ModeOf("car"), Is.EqualTo(Core.Assets.VehicleMode.Road));
+            Assert.That(Presentation.Traffic.TrafficPresenter.ModeOf("trolleybus"), Is.EqualTo(Core.Assets.VehicleMode.Road));
+        }
+
         /// <summary>A lane in from the west to A, then east to C through a tunnel of <paramref name="category"/> (400 m), or round by D (about 720 m).</summary>
         static (TrafficNetwork network, int approach, int tunnel, int detour, int beyond) Town(TunnelAdr category)
         {

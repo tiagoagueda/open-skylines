@@ -101,6 +101,48 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void BeamPumpsNodDayAndNightEachAtItsOwnPhase()
+        {
+            Assert.That(ModelMotion.FromNodeName("beam-pump"), Is.EqualTo(PartMotion.BeamPump));
+            Assert.That(ModelMotion.FromNodeName("Beam-Pump.002"), Is.EqualTo(PartMotion.BeamPump));
+            Assert.That(ModelMotion.FromNodeName("pump-crank"), Is.EqualTo(PartMotion.PumpCrank));
+            Assert.That(ModelMotion.FromNodeName("pump-crank_left"), Is.EqualTo(PartMotion.PumpCrank));
+            Assert.That(ModelMotion.FromNodeName("beam"), Is.EqualTo(PartMotion.None));
+            Assert.That(AssetAnimation.TryParsePart("beam-pump:clock", out AnimatedPart part, out _), Is.True);
+            Assert.That(part.Node, Is.EqualTo("beam-pump"));
+            Assert.That(part.Driver, Is.EqualTo(AnimationDriver.Clock), "they pump day and night, not in opening hours");
+
+            double stroke = 60.0 / ModelMotion.PumpStrokesPerMinute;
+            Assert.That(stroke, Is.InRange(6.0, 10.0), "a real beam pump's slow stroke, seconds");
+            Assert.That(ModelMotion.PumpBeamDegrees, Is.InRange(15f, 20f));
+            Assert.That(ModelMotion.PumpDegrees(PartMotion.BeamPump, 0), Is.EqualTo(0f).Within(1e-4f), "level at the start of a stroke");
+            Assert.That(ModelMotion.PumpDegrees(PartMotion.BeamPump, stroke / 4), Is.EqualTo(ModelMotion.PumpBeamDegrees).Within(1e-3f), "the head up a quarter stroke on");
+            Assert.That(ModelMotion.PumpDegrees(PartMotion.BeamPump, stroke * 3 / 4), Is.EqualTo(-ModelMotion.PumpBeamDegrees).Within(1e-3f), "and down three quarters on");
+            Assert.That(ModelMotion.PumpDegrees(PartMotion.BeamPump, stroke * 10000 + stroke / 4), Is.EqualTo(ModelMotion.PumpBeamDegrees).Within(0.05f), "hours later, still in time");
+
+            // The cranks turn once a stroke; pointing up from the shaft (cos of the angle) when the beam's +Z end is up (-sin of the beam).
+            Assert.That(ModelMotion.PumpDegrees(PartMotion.PumpCrank, 0), Is.EqualTo(90f).Within(1e-3f), "level towards +Z when the beam is level");
+            for (int i = 0; i < 16; i++)
+            {
+                double t = stroke * i / 16;
+                double crankUp = Math.Cos(ModelMotion.PumpDegrees(PartMotion.PumpCrank, t) * Math.PI / 180);
+                double backEndUp = -Math.Sin(ModelMotion.PumpDegrees(PartMotion.BeamPump, t) * Math.PI / 180) / Math.Sin(ModelMotion.PumpBeamDegrees * Math.PI / 180);
+                Assert.That(crankUp, Is.EqualTo(backEndUp).Within(0.05), $"the counterweights rise as the head goes down ({i}/16 of a stroke)");
+                Assert.That(ModelMotion.PumpDegrees(PartMotion.PumpCrank, t), Is.InRange(0f, 360f));
+            }
+
+            // Night or day, the same: TurnDegrees ignores the opening.
+            Assert.That(ModelMotion.TurnDegrees(PartMotion.BeamPump, stroke / 4, 0f), Is.EqualTo(ModelMotion.PumpBeamDegrees).Within(1e-3f), "nodding at night");
+
+            // Pumps side by side do not nod in step; a pump's beam and cranks share its X and so its phase.
+            double a = ModelMotion.PumpPhase(-16f), b = ModelMotion.PumpPhase(0f), c = ModelMotion.PumpPhase(16f);
+            Assert.That(a, Is.InRange(0.0, 1.0));
+            Assert.That(Math.Abs(a - b) > 0.02 && Math.Abs(b - c) > 0.02 && Math.Abs(a - c) > 0.02, Is.True, $"phases {a}, {b}, {c}");
+            Assert.That(ModelMotion.PumpPhase(16.00002f), Is.EqualTo(c), "float noise in a node's matrix keeps the phase");
+            Assert.That(ModelMotion.PumpDegrees(PartMotion.BeamPump, stroke / 4, 0.5), Is.EqualTo(-ModelMotion.PumpBeamDegrees).Within(1e-3f), "half a stroke out of step");
+        }
+
+        [Test]
         public void DoorsOpenTowardsTheStopOnTheirSide()
         {
             // Facing north (+Z): a stop to the east is on the right, one to the west on the left.

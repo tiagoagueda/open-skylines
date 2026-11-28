@@ -50,6 +50,12 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Length over all, metres (the model's).</summary>
         public float LengthMetres;
 
+        /// <summary>Beam, metres (the model's width); 0 for a quarter of its length.</summary>
+        public float BeamMetres;
+
+        /// <summary>The beam, or a quarter of the length when none is given.</summary>
+        public float Beam => BeamMetres > 0f ? BeamMetres : LengthMetres * 0.25f;
+
         /// <summary>A vessel's price, cents.</summary>
         public long PurchaseCents;
 
@@ -930,7 +936,23 @@ namespace OpenSkylines.Core.Transit
         /// piers, a rest at the far end, back, a rest at the first. Its heading
         /// is radians about the vertical, 0 along +Z. False without a route.
         /// </summary>
-        public static bool VesselAt(FerryType type, FerryRoute route, int vessel, int vessels, double seconds, out float x, out float z, out float yaw)
+        public static bool VesselAt(FerryType type, FerryRoute route, int vessel, int vessels, double seconds, out float x, out float z, out float yaw) =>
+            VesselAt(type, route, null, vessel, vessels, seconds, out x, out z, out yaw);
+
+        /// <summary>Metres between a berthed vessel's side (or stern) and its pier's berthing face: the fenders' give.</summary>
+        public const float BerthGapMetres = 0.5f;
+
+        /// <summary>
+        /// Where vessel <paramref name="vessel"/> is, as <see cref="VesselAt(FerryType, FerryRoute, int, int, double, out float, out float, out float)"/>,
+        /// berthing at the piers' berthing faces: <paramref name="faces"/>
+        /// gives, for each pier in order, the middle of its face as the view
+        /// draws the pier (null, or a pier beyond the list: the pier's own
+        /// point). Berthed, a vessel lies at its pier's berth
+        /// (<see cref="BerthPose"/>); it comes alongside and goes away over
+        /// half its manoeuvre time at each end of a crossing, easing from the
+        /// way over the water to the berth and back.
+        /// </summary>
+        public static bool VesselAt(FerryType type, FerryRoute route, IReadOnlyList<(float x, float z)> faces, int vessel, int vessels, double seconds, out float x, out float z, out float yaw)
         {
             x = z = yaw = 0f;
             if (type == null || route == null || route.Piers < 2 || vessels <= 0)
@@ -961,10 +983,23 @@ namespace OpenSkylines.Core.Transit
                     {
                         // The berth at the next pier comes at the end of the span; the manoeuvres are spread over the run.
                         double moving = span - type.BerthSeconds;
-                        double share = moving <= 0 ? 1 : Math.Min(1.0, t / moving);
-                        if (pass == 1) share = 1 - share;
+                        double run = moving <= 0 ? 1 : Math.Min(1.0, t / moving);
+                        double share = pass == 1 ? 1 - run : run;
                         PointAlong(route, s, (float)share, out x, out z, out yaw);
                         if (pass == 1) yaw += (float)Math.PI;
+
+                        // Leaving the berth and coming alongside: half the manoeuvre time at each end.
+                        int leaving = pass == 0 ? s : s + 1, arriving = pass == 0 ? s + 1 : s;
+                        double ease = moving <= 0 ? 0 : Math.Min(0.5, 0.5 * type.ManoeuvreSeconds / moving);
+                        if (run >= 1 || (ease > 0 && run > 1 - ease))
+                        {
+                            Ease(type, route, faces, arriving, run >= 1 ? 1 : Smooth((run - (1 - ease)) / ease), ref x, ref z, ref yaw);
+                        }
+                        else if (ease > 0 && run < ease)
+                        {
+                            Ease(type, route, faces, leaving, 1 - Smooth(run / ease), ref x, ref z, ref yaw);
+                        }
+
                         return true;
                     }
 
@@ -973,19 +1008,75 @@ namespace OpenSkylines.Core.Transit
 
                 if (t < layover)
                 {
-                    int pier = pass == 0 ? route.PierPoints[route.PierPoints.Count - 1] : route.PierPoints[0];
-                    (x, z) = route.Points[pier];
-                    int towards = pass == 0 ? Math.Max(0, pier - 1) : Math.Min(route.Points.Count - 1, pier + 1);
-                    yaw = (float)Math.Atan2(x - route.Points[towards].x, z - route.Points[towards].z);
-                    if (pass == 1) yaw += (float)Math.PI;
+                    BerthPose(type, route, pass == 0 ? route.Piers - 1 : 0, FaceOf(route, faces, pass == 0 ? route.Piers - 1 : 0), out x, out z, out yaw);
                     return true;
                 }
 
                 t -= layover;
             }
 
-            (x, z) = route.Points[0];
+            BerthPose(type, route, 0, FaceOf(route, faces, 0), out x, out z, out yaw);
             return true;
+        }
+
+        /// <summary>
+        /// Where a vessel lies berthed at pier <paramref name="pier"/> whose
+        /// berthing face has its middle at <paramref name="face"/> and faces the
+        /// way out (from the pier's point to the next point of the route, as
+        /// the view turns the pier). A car ferry lies stern-to, its stern door
+        /// on the linkspan and its bow out; any other alongside the face,
+        /// <see cref="BerthGapMetres"/> off it, heading the way it came in
+        /// from (the side the route leaves towards), so it turns a quarter to
+        /// come alongside.
+        /// </summary>
+        public static void BerthPose(FerryType type, FerryRoute route, int pier, (float x, float z) face, out float x, out float z, out float yaw)
+        {
+            int at = route.PierPoints[pier];
+            int step = at + 1 < route.Points.Count ? 1 : -1;
+            (float x, float z) p = route.Points[at], n = route.Points[at + step];
+            float fx = n.x - p.x, fz = n.z - p.z;
+            float len = (float)Math.Sqrt(fx * fx + fz * fz);
+            if (len < 1e-4f) { fx = 0f; fz = 1f; }
+            else { fx /= len; fz /= len; }
+
+            if (type.CarriesCars)
+            {
+                float out_ = type.LengthMetres * 0.5f + BerthGapMetres;
+                x = face.x + fx * out_;
+                z = face.z + fz * out_;
+                yaw = (float)Math.Atan2(fx, fz);
+                return;
+            }
+
+            // Alongside: heading along the face, the way the route comes in from beyond its first leg.
+            float rx = fz, rz = -fx;
+            int beyond = at + 2 * step;
+            float lateral = beyond >= 0 && beyond < route.Points.Count ? rx * (route.Points[beyond].x - p.x) + rz * (route.Points[beyond].z - p.z) : 0f;
+            float hx = lateral >= 0f ? -rx : rx, hz = lateral >= 0f ? -rz : rz;
+            float off = type.Beam * 0.5f + BerthGapMetres;
+            x = face.x + fx * off;
+            z = face.z + fz * off;
+            yaw = (float)Math.Atan2(hx, hz);
+        }
+
+        static (float x, float z) FaceOf(FerryRoute route, IReadOnlyList<(float x, float z)> faces, int pier) =>
+            faces != null && pier < faces.Count ? faces[pier] : route.Points[route.PierPoints[pier]];
+
+        // Eases a place on the way towards pier's berth: share 0 the way, 1 the berth; the heading by the shorter turn.
+        static void Ease(FerryType type, FerryRoute route, IReadOnlyList<(float x, float z)> faces, int pier, double share, ref float x, ref float z, ref float yaw)
+        {
+            BerthPose(type, route, pier, FaceOf(route, faces, pier), out float bx, out float bz, out float byaw);
+            float w = (float)Math.Max(0.0, Math.Min(1.0, share));
+            x += (bx - x) * w;
+            z += (bz - z) * w;
+            double turn = Math.IEEERemainder(byaw - yaw, 2 * Math.PI);
+            yaw = (float)(yaw + turn * w);
+        }
+
+        static double Smooth(double u)
+        {
+            u = Math.Max(0.0, Math.Min(1.0, u));
+            return u * u * (3 - 2 * u);
         }
 
         // A point a share of the way along section s (pier s to pier s + 1) of a route, and the heading there.

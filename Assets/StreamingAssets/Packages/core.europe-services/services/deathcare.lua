@@ -26,14 +26,14 @@ return {
       upkeep = 9000, build_cost = 1200000,
       range = 5000, travel = "drive",
       vehicles = { count = 1, kind = "car", length = 5.2, speed = 90,
-                   service_time = 1200, asset = "core.europe-vehicles/estate" } },
+                   service_time = 1200, asset = "core.europe-vehicles/hearse" } },
 
-    -- No model of its own yet: placed as a plain building.
     { id = "deathcare.crematorium", name = "Crematorium", category = "deathcare",
+      assets = { "core.europe-services/crematorium" },
       demand = "cremations", capacity = 150, staff = 8,
       upkeep = 30000, build_cost = 3000000,
       range = 5000, travel = "drive",
       vehicles = { count = 2, kind = "car", length = 5.2, speed = 90,
-                   service_time = 1200, asset = "core.europe-vehicles/estate" } },
+                   service_time = 1200, asset = "core.europe-vehicles/hearse" } },
   },
 }

@@ -52,6 +52,17 @@ namespace OpenSkylines.Core.Assets
 
         /// <summary>Sails or blades turning about their Z axis (the shaft) through the hub.</summary>
         Rotor,
+
+        /// <summary>
+        /// The walking beam of a beam pump (an oil well's nodding donkey): nods
+        /// about its X axis through its origin (the bearing on the samson post),
+        /// the horse's head at its -Z end going down as the +Z end goes up, a
+        /// few strokes a minute, day and night.
+        /// </summary>
+        BeamPump,
+
+        /// <summary>The cranks and counterweights of a beam pump: turn about their X axis (the gearbox shaft), one turn a stroke, in step with the beam.</summary>
+        PumpCrank,
     }
 
     /// <summary>
@@ -104,6 +115,8 @@ namespace OpenSkylines.Core.Assets
             if (Named(n, "gate-left")) return PartMotion.GateLeft;
             if (Named(n, "gate-right")) return PartMotion.GateRight;
             if (Named(n, "rotor")) return PartMotion.Rotor;
+            if (Named(n, "beam-pump")) return PartMotion.BeamPump;
+            if (Named(n, "pump-crank")) return PartMotion.PumpCrank;
             return PartMotion.None;
         }
 
@@ -168,6 +181,39 @@ namespace OpenSkylines.Core.Assets
         /// <summary>How far a gate opens, degrees.</summary>
         public const float GateDegrees = 90f;
 
+        /// <summary>A beam pump's strokes a minute, and how far its walking beam nods either way, degrees.</summary>
+        public const float PumpStrokesPerMinute = 8f, PumpBeamDegrees = 18f;
+
+        /// <summary>
+        /// A beam pump's own phase, 0 to 1, from where its parts stand across
+        /// the model (<paramref name="nodeX"/>, metres): the pumps of a wellsite
+        /// stand side by side and do not nod in step, while a pump's beam and
+        /// cranks, whose nodes share their X, stay together. Rounded to a
+        /// quarter metre so float noise in the node's matrix does not change it.
+        /// </summary>
+        public static double PumpPhase(float nodeX) => LivingMotion.Jitter(Math.Round(nodeX * 4.0) / 4.0 + 0.1, 0.1);
+
+        /// <summary>
+        /// A beam pump's part, degrees about its X axis, after
+        /// <paramref name="seconds"/> of the movement clock at its own
+        /// <paramref name="phase"/> (turns, <see cref="PumpPhase"/>). The beam
+        /// nods <see cref="PumpBeamDegrees"/> either way: positive lifts its -Z
+        /// end, the horse's head, and lowers the other. The cranks turn a full
+        /// turn a stroke; a crank modelled pointing up (+Y) from its shaft
+        /// stands level towards +Z when the beam is level and is at the top as
+        /// the beam's +Z end is, so the counterweights rise as the head goes
+        /// down. Runs day and night; 0 for other parts.
+        /// </summary>
+        public static float PumpDegrees(PartMotion motion, double seconds, double phase = 0)
+        {
+            if (motion != PartMotion.BeamPump && motion != PartMotion.PumpCrank) return 0f;
+            double turns = seconds * PumpStrokesPerMinute / 60.0 + phase;
+            turns -= Math.Floor(turns);
+            if (motion == PartMotion.BeamPump) return PumpBeamDegrees * (float)Math.Sin(turns * 2.0 * Math.PI);
+            double crank = turns * 360.0 + 90.0;
+            return (float)(crank - Math.Floor(crank / 360.0) * 360.0);
+        }
+
         /// <summary>
         /// How open a public place is, 0 to 1, at this calendar time: open from
         /// <see cref="OpensAt"/> to <see cref="ClosesAt"/>, its gates taking a
@@ -186,8 +232,9 @@ namespace OpenSkylines.Core.Assets
         /// How far a part that turns with time (swings, roundabouts, gates,
         /// sails) is turned, degrees, after <paramref name="seconds"/> of the
         /// movement clock, with the place <paramref name="open"/> (0 to 1).
-        /// Swings and roundabouts rest while the place is shut; sails turn
-        /// all the time; gates follow the opening.
+        /// Swings and roundabouts rest while the place is shut; sails and beam
+        /// pumps (at no phase of their own, <see cref="PumpDegrees"/>) turn all
+        /// the time; gates follow the opening.
         /// </summary>
         public static float TurnDegrees(PartMotion motion, double seconds, float open)
         {
@@ -214,6 +261,9 @@ namespace OpenSkylines.Core.Assets
                     return GateDegrees * Math.Max(0f, Math.Min(1f, open));
                 case PartMotion.GateRight:
                     return -GateDegrees * Math.Max(0f, Math.Min(1f, open));
+                case PartMotion.BeamPump:
+                case PartMotion.PumpCrank:
+                    return PumpDegrees(motion, seconds);
                 default:
                     return 0f;
             }

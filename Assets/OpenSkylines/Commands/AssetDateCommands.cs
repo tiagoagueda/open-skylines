@@ -8,7 +8,7 @@ namespace OpenSkylines.Commands
     /// <summary>
     /// Sets what a policy (or the scenario) says about asset dates during
     /// play, replacing what that source said before: a ban on diesel buses
-    /// (<c>"core.europe-vehicles/diesel-bus = never"</c>), keeping a model in
+    /// (<c>"core.europe-vehicles/city-bus = never"</c>), keeping a model in
     /// production (<c>"... = always"</c>). Lines read <c>"package/asset = value"</c>
     /// (docs/ASSETS.md "Overriding dates"). Only the saved sources, policy and
     /// scenario, can be set this way: the cheat's, the packages' and the

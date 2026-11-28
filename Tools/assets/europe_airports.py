@@ -9,7 +9,8 @@ a windsock, and ground pieces with their markings: an aircraft stand, a
 taxiway, a runway and a runway threshold. Original, generic designs at true
 size, sized for the aircraft of core.europe-vehicles: the narrow-body
 airliner (35.8 m span, 38.6 m long, 11.8 m tall) and the regional turboprop
-(27 m span).
+(27 m span), and the 75 m tourist airship (21.8 m wide, 17.5 m tall): its
+mast's nose cup faces +Z at 12 m, its hangar's door faces -Z.
 
 Conventions
 -----------
@@ -59,9 +60,9 @@ lowpoly.MATERIALS.update({
 AIRPORTS = Pack(
     "core.europe-airports",
     "European airport infrastructure",
-    "A regional and a large passenger terminal, a hangar, a control tower, an airport fire station, a jet bridge, a windsock, and stands, taxiways and runway pieces with their markings, at true size.",
-    "Airports: terminals, hangar, control tower, fire station, jet bridge, windsock, stand, taxiway and runway pieces.",
-    "1.0.0", "Tools/assets/europe_airports.py")
+    "A regional and a large passenger terminal, a hangar, a control tower, an airport fire station, a jet bridge, a windsock, an airship mast and hangar, and stands, taxiways and runway pieces with their markings, at true size.",
+    "Airports: terminals, hangar, control tower, fire station, jet bridge, windsock, airship mast and hangar, stand, taxiway and runway pieces.",
+    "1.1.0", "Tools/assets/europe_airports.py")
 asset = AIRPORTS.asset
 
 GATE_SPACING = 40.0     # code C stand width (36 m span) and clearances
@@ -249,6 +250,72 @@ def windsock(m):
         za, zb = 0.35 + length * i / n, 0.35 + length * (i + 1) / n
         ra, rb = 0.45 - 0.25 * i / n, 0.45 - 0.25 * (i + 1) / n
         v.tube("sock_orange" if i % 2 == 0 else "marking_white", (0.0, -0.25 * i / n, za), (0.0, -0.25 * (i + 1) / n, zb), ra, rb, seg=10)
+
+
+# ---------------------------------------------------------------- airships
+
+AIRSHIP_NOSE_Y = 12.0   # height of a moored airship's nose (AirTourView: envelope centre 12 m above the mast foot)
+
+
+@asset("airship-mast", "Airship mooring mast", "A 12 m mooring mast on a wheeled truck for a tourist airship: a red and white lattice tower with the nose cup at its head, and the circle of rail it turns on as the airship swings with the wind.",
+       "prop", depth_m=1.0, icon="radio-tower")
+def airship_mast(m):
+    # The rail circle, 8 m across the middle, on sleepers.
+    n, r = 24, 8.0
+    for i in range(n):
+        a0, a1 = 2 * math.pi * i / n, 2 * math.pi * (i + 1) / n
+        m.beam("steel", (r * math.cos(a0), 0.28, r * math.sin(a0)), (r * math.cos(a1), 0.28, r * math.sin(a1)), 0.16)
+        m.beam("concrete", ((r - 0.6) * math.cos(a0), 0.1, (r - 0.6) * math.sin(a0)), ((r + 0.6) * math.cos(a0), 0.1, (r + 0.6) * math.sin(a0)), 0.2)
+    m.box("concrete", -2.2, 2.2, 0.0, 0.1, -2.2, 2.2)                              # pivot pad
+    # The truck: a chassis on four wheels, the mast on it.
+    m.box("paint_grey", -1.6, 1.6, 0.5, 1.2, -2.6, 2.6)
+    for sx in (-1, 1):
+        for z in (-1.8, 1.8):
+            m.tube("tyre", (sx * 1.35, 0.45, z), (sx * 1.75, 0.45, z), 0.45, 0.45, seg=10)
+    top = AIRSHIP_NOSE_Y - 0.8
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.beam("marking_white", (sx * 1.2, 1.2, sz * 1.2), (sx * 0.4, top, sz * 0.4), 0.18)
+    for i, y in enumerate((2.0, 4.0, 6.0, 8.0, 10.0)):
+        h = 1.2 - 0.8 * (y - 1.2) / (top - 1.2) + 0.05
+        m.box("marking_red" if i % 2 == 0 else "marking_white", -h, h, y - 0.15, y + 0.15, -h, h)   # bands of bracing
+    for sz in (-1, 1):  # diagonals on two faces
+        m.beam("paint_grey", (-1.1, 1.4, sz * 1.15), (0.9, 6.0, sz * 0.8), 0.1)
+        m.beam("paint_grey", (0.9, 6.0, sz * 0.8), (-0.5, top, sz * 0.45), 0.1)
+    # The head: a turntable and the nose cup facing the airship (+Z).
+    m.box("marking_red", -0.6, 0.6, top, AIRSHIP_NOSE_Y + 0.6, -0.6, 0.6)
+    m.tube("steel", (0.0, AIRSHIP_NOSE_Y, 0.4), (0.0, AIRSHIP_NOSE_Y, 1.0), 0.4, 1.4, seg=12)
+    m.box("paint_grey", -0.15, 0.15, AIRSHIP_NOSE_Y + 0.6, AIRSHIP_NOSE_Y + 1.6, -0.15, 0.15)
+    m.box("beacon_red", -0.2, 0.2, AIRSHIP_NOSE_Y + 1.6, AIRSHIP_NOSE_Y + 1.85, -0.2, 0.2)    # obstruction light
+
+
+@asset("airship-hangar", "Airship hangar", "A 90 m hangar for a tourist airship under an arched roof, 25 m high: a 24 by 20 m door at the field end, its leaves folded back, and a band of skylights along each side.",
+       "transport", depth_m=2.0, icon="warehouse")
+def airship_hangar(m):
+    W, D, wall, rise = 30.0, 90.0, 14.0, 10.5
+    door_w, door_h = 24.0, 20.0
+    m.box("cladding_silver", -W / 2, W / 2, 0.0, wall, -D / 2, D / 2)
+    n = 8
+    for i in range(n):
+        xa, xb = -W / 2 + W * i / n, -W / 2 + W * (i + 1) / n
+        ya = wall + rise * math.sin(math.pi * i / n)
+        yb = wall + rise * math.sin(math.pi * (i + 1) / n)
+        p = [(xa, ya, -D / 2 - 0.5), (xa, ya, D / 2 + 0.5), (xb, yb, D / 2 + 0.5), (xb, yb, -D / 2 - 0.5)]
+        m.solid("zinc", p + [(x, y + 0.5, z) for x, y, z in p], [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+        m.box("cladding_silver", xa, xb, wall, min(ya, yb), -D / 2, D / 2)       # gable infill under the arch
+    for sx in (-1, 1):
+        x = sx * W / 2
+        m.box("glass", x - 0.05, x + 0.05, wall - 3.0, wall - 1.2, -D / 2 + 4.0, D / 2 - 4.0)   # skylight bands
+        for z in range(-40, 41, 10):
+            m.box("steel", x - 0.3, x + 0.3, 0.0, wall, z - 0.3, z + 0.3)        # portal frames
+    # The door end (-Z, onto the field): the opening, its head, the leaves folded back.
+    m.box("paint_black", -door_w / 2, door_w / 2, 0.05, door_h, -D / 2 - 0.05, -D / 2 + 0.2)
+    m.box("paint_grey", -door_w / 2 - 0.5, door_w / 2 + 0.5, door_h, door_h + 1.2, -D / 2 - 0.4, -D / 2)
+    for sx in (-1, 1):
+        x0, x1 = sorted((sx * (door_w / 2), sx * (W / 2)))
+        m.box("cladding_silver", x0, x1, 0.1, door_h, -D / 2 - 0.6, -D / 2 - 0.1)
+    m.box("steel", -W / 2, W / 2, 0.0, 0.08, -D / 2 - 0.6, -D / 2 - 0.1)       # door track
+    m.box("door", -1.0, 1.0, 0.0, 2.4, D / 2, D / 2 + 0.05)                     # crew door at the back
 
 
 @asset("aircraft-stand", "Aircraft stand", "A concrete stand for one narrow-body airliner, 45 by 50 m: the yellow lead-in line and stop bar, the red safety lines that keep vehicles clear of the wingtips, and the stand number box.",

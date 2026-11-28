@@ -68,7 +68,14 @@ namespace OpenSkylines.Tests
                     Assert.That(AssetDefinition.IsGrowable(asset.Type), Is.True, $"{asset.Id} grows on zoned land");
                     Assert.That(asset.Zones, Is.Not.Empty, $"{asset.Id} needs zones");
                     Assert.That(asset.BasementLevels, Is.GreaterThanOrEqualTo(1), $"{asset.Id}: buildings have at least one basement level");
-                    Assert.That(asset.Households, Is.GreaterThan(0), $"{asset.Id} has homes");
+                    if (asset.Type == BuildingType.Residential)
+                    {
+                        Assert.That(asset.Households, Is.GreaterThan(0), $"{asset.Id} has homes");
+                    }
+                    else
+                    {
+                        Assert.That(asset.Jobs, Is.GreaterThan(0), $"{asset.Id} has jobs");
+                    }
                     Assert.That(asset.Name, Is.Not.EqualTo(asset.Id), $"{asset.Id} needs an en-GB name");
                     Assert.That(asset.Description, Is.Not.Empty, $"{asset.Id} needs a description");
                 }
@@ -81,12 +88,14 @@ namespace OpenSkylines.Tests
         public void CornersAndTerraceEndsComeInBothHands()
         {
             Dictionary<string, AssetDefinition> a = Assets();
-            foreach (string id in new[] { "corner-block", "corner-shop", "corner-pub", "terrace-brick-end", "terrace-flemish-end" })
+            foreach (string id in new[] { "corner-block", "corner-shop", "corner-pub", "corner-shops", "terrace-brick-end", "terrace-flemish-end", "shopfront-end", "shop-terrace-end" })
             {
                 AssetDefinition left = a[$"{id}-left"], right = a[$"{id}-right"];
                 Assert.That(left.WidthMetres, Is.EqualTo(right.WidthMetres).Within(0.01), $"{id}: the two hands mirror each other");
                 Assert.That(left.HeightMetres, Is.EqualTo(right.HeightMetres).Within(0.01), id);
                 Assert.That(left.Households, Is.EqualTo(right.Households), id);
+                Assert.That(left.Jobs, Is.EqualTo(right.Jobs), id);
+                Assert.That(left.Placement.Replace("left", "right"), Is.EqualTo(right.Placement), $"{id}: the same place in a row, the other hand");
             }
 
             foreach (string id in new[] { "terrace-brick-middle", "terrace-flemish-middle", "terrace-lisbon", "semi-detached-1930s", "semi-detached-mediterranean", "midrise-shops-12", "midrise-shops-18" })
@@ -105,6 +114,38 @@ namespace OpenSkylines.Tests
             Assert.That(a["semi-detached-1930s"].WidthMetres, Is.InRange(11, 14));
             Assert.That(a["corner-block-right"].HeightMetres / a["corner-block-right"].Storeys, Is.InRange(3.0, 4.0), "storeys with a roof plant room");
             Assert.That(a["midrise-shops-18"].HeightMetres, Is.InRange(17, 22));
+            // The shopping street's corner and row ends: shops and offices only, for the
+            // commercial zone (25 m height limit, plots 25 to 50 m deep less 3 m front and rear).
+            foreach (string id in new[] { "corner-shops-left", "corner-shops-right", "shopfront-end-left", "shopfront-end-right" })
+            {
+                AssetDefinition shop = a[id];
+                Assert.That(shop.Type, Is.EqualTo(BuildingType.Commercial), id);
+                Assert.That(shop.Zones, Does.Contain("commercial"), id);
+                Assert.That(shop.Placement, Is.Not.Empty, id);
+                Assert.That(shop.Storeys, Is.InRange(3, 4), id);
+                Assert.That(shop.HeightMetres, Is.LessThanOrEqualTo(25), id);
+                Assert.That(shop.DepthMetres, Is.LessThanOrEqualTo(44), id);
+                double floor = shop.WidthMetres * shop.DepthMetres * shop.Storeys;
+                Assert.That(floor / shop.Jobs, Is.InRange(15, 60), $"{id}: room per job in shops, stockrooms and offices");
+            }
+
+            Assert.That(a["corner-shops-right"].WidthMetres, Is.InRange(15, 20), "a corner building on a shopping street");
+
+            // The terrace end with a shop: homes take three quarters of its floor, within a town
+            // centre's 90 % and the residential terraces' 70 % (default.lua; PackBuildings.TryFit
+            // gives a housing model's jobs the ground floor), under the terraces' 20 m limit.
+            foreach (string id in new[] { "shop-terrace-end-left", "shop-terrace-end-right" })
+            {
+                AssetDefinition end = a[id];
+                Assert.That(end.Type, Is.EqualTo(BuildingType.Residential), id);
+                Assert.That(end.Zones, Is.EquivalentTo(new[] { "residential", "mixed" }), id);
+                Assert.That(end.Jobs, Is.GreaterThan(0), $"{id}: the shop");
+                double homesShare = (end.Storeys - 1) / (double)end.Storeys;
+                Assert.That(homesShare, Is.InRange(0.7, 0.9), $"{id}: homes' share of the floor");
+                Assert.That(end.HeightMetres, Is.LessThanOrEqualTo(20), id);
+                Assert.That(end.WidthMetres, Is.InRange(5.5, 8), $"{id}: one terrace bay");
+            }
+            Assert.That(a["shopfront-end-right"].WidthMetres, Is.InRange(6, 11), "one shop unit");
             // A flat is about 85 m²: homes follow floor area.
             AssetDefinition block = a["midrise-shops-12"];
             double upper = block.WidthMetres * block.DepthMetres * (block.Storeys - 1);

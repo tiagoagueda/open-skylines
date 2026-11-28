@@ -14,9 +14,16 @@ so shops, offices, industry and farms do not repeat on every plot:
   headquarters and a coworking conversion of an old brick warehouse.
 - Industry: three warehouse sizes, a factory with two chimneys, a food
   plant, a quarry's crushing and screening plant, a concrete plant and a
-  harbour-side warehouse block.
+  harbour-side warehouse block; and a look for each heavy industry of the
+  economy (core.economy/economy/goods.lua): a mine headframe, an oil and gas
+  wellsite, a refinery unit, a steel mill, a chemical plant, a paper mill, a
+  textile mill, a car plant, a sawmill and a brickworks. Their jobs are the
+  floor area over the industry's floor_area_per_worker; the refinery, steel
+  mill and car plant are single-plot units that still fit the largest
+  heavy-industry plot.
 - Farms: a vineyard with its winery, an orchard with its packhouse, a dairy,
-  an olive grove with its mill, and a range of polytunnels.
+  an olive grove with its mill, a range of polytunnels and a pair of
+  livestock sheds.
 
 Every model is sized to grow on the plots the default ruleset's zones make
 (core.rules/rulesets/default.lua): the generator runs the same test the game
@@ -25,8 +32,8 @@ every plot size of each zone the model lists, and refuses to write a model
 that fits none of them. That is why the farm models are compact yards:
 farmland lets a building cover at most 5 % of its plot.
 
-Chimneys and vents carry named anchor points for the planned smoke and
-steam ([animation] and [animation-points] in asset.toml; docs/ASSETS.md,
+Chimneys, vents and flares carry named anchor points for the planned smoke,
+steam and heat haze ([animation] and [animation-points] in asset.toml; docs/ASSETS.md,
 "Animation keys in asset.toml"). The game reads them (Core/Assets/AssetAnimation.cs);
 it does not draw the smoke yet.
 
@@ -63,12 +70,18 @@ lowpoly.MATERIALS.update({
     "glass_dark": (0.20, 0.27, 0.32, 0.3, 0.1),
     "fruit_red": (0.70, 0.16, 0.12, 0.0, 0.7),
     "canopy_white": (0.93, 0.93, 0.91, 0.1, 0.5),
+    "scrap_rust": (0.40, 0.24, 0.16, 0.4, 0.8),
+    "clay": (0.66, 0.42, 0.28, 0.0, 1.0),
+    "paper_bale": (0.80, 0.78, 0.72, 0.0, 0.95),
+    "straw": (0.82, 0.72, 0.42, 0.0, 1.0),
+    "cattle_black": (0.08, 0.08, 0.08, 0.0, 0.8),
+    "cattle_brown": (0.45, 0.28, 0.18, 0.0, 0.8),
 })
 
 PACK_ID = "core.europe-workplaces"
 PACK = dict(
     name="European workplaces",
-    description="More shops, hotels, offices, industry and farms for the zones that grow them: supermarkets, a petrol station and an EV charging hub, warehouses, a factory with chimneys, a quarry, a dairy, a winery and more, at true scale.",
+    description="More shops, hotels, offices, industry and farms for the zones that grow them: supermarkets, a petrol station and an EV charging hub, warehouses, a factory with chimneys, a mine, a refinery, a steel mill, a car plant, a quarry, a dairy, a winery and more, at true scale.",
     comment="Shops, hotels, offices, industry and farms for the zones that grow them.",
     assets=[])
 VERSION = "1.0.0"
@@ -690,7 +703,574 @@ def harbour_block(m):
 
 
 # =============================================================================
-# Farms
+# Heavy industry: the works the economy's industries (core.economy/economy/
+# goods.lua) stand in. Jobs are the floor area over the industry's
+# floor_area_per_worker. The biggest plants are single-plot "units": the
+# largest plot the default rules make is 120 x 150 m of heavy industry, which
+# leaves 100 x 125 m inside the setbacks, 60 % of it to build on, 45 m high.
+# =============================================================================
+
+def fence(m, hw, hd, gate=(-5.0, 5.0), h=2.2, inset=0.3, every=10.0):
+    """A security fence round the plot edge, with a gap for the gate on the front (+Z)."""
+    x0, x1, z0, z1 = -hw + inset, hw - inset, -hd + inset, hd - inset
+    t = 0.03
+    m.box("fence", x0, x1, 0.0, h, z0 - t, z0 + t)
+    m.box("fence", x0 - t, x0 + t, 0.0, h, z0, z1)
+    m.box("fence", x1 - t, x1 + t, 0.0, h, z0, z1)
+    m.box("fence", x0, gate[0], 0.0, h, z1 - t, z1 + t)
+    m.box("fence", gate[1], x1, 0.0, h, z1 - t, z1 + t)
+    for gx in gate:
+        m.box("paint_grey", gx - 0.15, gx + 0.15, 0.0, h + 0.3, z1 - 0.15, z1 + 0.15)
+    x = x0
+    while x <= x1 + 0.01:
+        for z in (z0, z1):
+            if not (z == z1 and gate[0] - 0.5 < x < gate[1] + 0.5):
+                m.box("fence", x - 0.05, x + 0.05, 0.0, h + 0.1, z - 0.05, z + 0.05)
+        x += every
+
+
+def column(m, x, z, r, h, mat="paint_silver", every=8.0):
+    """A process column (distillation, absorber): a tall vessel with a dished head, platforms and a riser."""
+    m.frustum(mat, x, z, r, r, 0.0, h, seg=12)
+    m.frustum(mat, x, z, r, r * 0.35, h, h + r * 0.4, seg=12)
+    y = every
+    while y < h - 1.0:
+        m.frustum("steel", x, z, r + 0.9, r + 0.9, y, y + 0.25, seg=12)
+        y += every
+    m.box("steel", x + r, x + r + 0.5, 0.0, h, z - 0.25, z + 0.25)
+
+
+def tank(m, x, z, r, h, mat="paint_white", roof="paint_silver"):
+    """A cylindrical storage tank with a low cone roof."""
+    m.frustum(mat, x, z, r, r, 0.0, h, seg=14)
+    m.frustum(roof, x, z, r, r * 0.15, h, h + r * 0.12, seg=14)
+
+
+def sphere_tank(m, x, z, r, mat="paint_white"):
+    """A spherical pressure tank (liquefied gas) on a ring of legs."""
+    cy = r + 2.0
+    m.ellipsoid(mat, x, cy, z, r, r, r, seg=12, rings=6)
+    for k in range(6):
+        a = 2 * math.pi * (k + 0.5) / 6
+        lx, lz = x + r * 0.9 * math.cos(a), z + r * 0.9 * math.sin(a)
+        m.box("steel", lx - 0.2, lx + 0.2, 0.0, cy, lz - 0.2, lz + 0.2)
+
+
+def bund(m, x0, x1, z0, z1, h=1.2):
+    """The low wall round a tank farm that holds a spill."""
+    for a, b, c, d in ((x0, x1, z0, z0 + 0.3), (x0, x1, z1 - 0.3, z1), (x0, x0 + 0.3, z0, z1), (x1 - 0.3, x1, z0, z1)):
+        m.box("concrete", a, b, 0.0, h, c, d)
+
+
+def pipe_rack(m, x0, x1, z, h=7.0, width=5.0, pipes=4, every=6.0):
+    """A pipe rack along X: steel bents every few metres carrying a run of pipes."""
+    x = x0
+    while x <= x1 + 0.01:
+        for dz in (-width / 2, width / 2):
+            m.box("steel", x - 0.2, x + 0.2, 0.0, h, z + dz - 0.2, z + dz + 0.2)
+        m.box("steel", x - 0.2, x + 0.2, h - 0.4, h, z - width / 2, z + width / 2)
+        m.box("steel", x - 0.2, x + 0.2, h / 2 - 0.2, h / 2 + 0.2, z - width / 2, z + width / 2)
+        x += every
+    for k in range(pipes):
+        pz = z - width / 2 + (k + 0.5) * width / pipes
+        m.tube(("paint_silver", "steel", "paint_grey", "yellow_paint")[k % 4], (x0, h + 0.35, pz), (x1, h + 0.35, pz), 0.3, 0.3, seg=8)
+
+
+def steel_frame(m, x0, x1, z0, z1, decks):
+    """An open steel structure: posts at the corners and mid-sides, grating decks, cross-bracing on two faces."""
+    top = decks[-1]
+    xm, zm = (x0 + x1) / 2, (z0 + z1) / 2
+    for x in (x0, xm, x1):
+        for z in (z0, z1):
+            m.box("steel", x - 0.25, x + 0.25, 0.0, top, z - 0.25, z + 0.25)
+    for y in decks:
+        m.box("steel", x0, x1, y - 0.25, y, z0, z1)
+    lo = 0.0
+    for y in decks:
+        m.beam("steel", (x0, lo, z0), (xm, y, z0), 0.25)
+        m.beam("steel", (x1, lo, z0), (xm, y, z0), 0.25)
+        m.beam("steel", (x0, lo, z1), (x0, y, zm), 0.25)
+        lo = y
+
+
+def flare(m, x, z, h, r=0.4):
+    """A flare stack with its tip; the heat haze over it is the point named 'flare'."""
+    m.frustum("steel", x, z, r * 1.8, r, 0.0, 3.0, seg=8)
+    m.frustum("steel", x, z, r, r, 3.0, h - 1.0, seg=8)
+    m.frustum("iron", x, z, r * 1.3, r * 1.3, h - 1.0, h, seg=8)
+    for k in range(3):                                                    # guy wires
+        a = 2 * math.pi * k / 3 + 0.3
+        spread = min(h * 0.3, 4.0)
+        m.beam("iron", (x, h * 0.7, z), (x + math.cos(a) * spread, 0.0, z + math.sin(a) * spread), 0.06)
+    point(m, "flare", (x, h, z))
+
+
+def log_pile(m, cx, cz, length, base, r=0.3, layers=None):
+    """Logs stacked along X in a pyramid, `base` logs wide at the bottom."""
+    layers = layers or base
+    for layer in range(layers):
+        n = base - layer
+        y = r + layer * r * 1.7
+        for i in range(n):
+            z = cz + (i - (n - 1) / 2) * 2 * r
+            m.tube("bark", (cx - length / 2, y, z), (cx + length / 2, y, z), r, r, seg=6)
+
+
+def cooling_cells(m, x0, x1, z0, z1, h, fans, names):
+    """A row of mechanical-draught cooling tower cells with fan stacks; the steam comes off the stacks."""
+    m.box("concrete", x0, x1, 0.0, h, z0, z1)
+    step = (x1 - x0) / fans
+    r = min(step, z1 - z0) * 0.38
+    zc = (z0 + z1) / 2
+    for k in range(fans):
+        x = x0 + step * (k + 0.5)
+        m.frustum("paint_grey", x, zc, r, r * 1.1, h, h + 3.0, seg=12)
+        if k < len(names):
+            point(m, names[k], (x, h + 3.0, zc))
+
+
+@work("mine-headframe", "Mine headframe",
+      "The pithead of a metal mine: a steel headframe with its sheave wheels over the shaft, the winding house, ore bins, a conveyor to the stockpile and the changing house.",
+      "industrial", storeys=1, jobs=20, zones=["industrial"])
+def mine_headframe(m):
+    # Mine: 400 m2 a worker, 90 x 90 m -> 20 jobs (a new mine starts with 20).
+    hw = hd = 45.0
+    m.box("gravel", -hw, hw, 0.0, 0.05, -hd, hd)
+    fence(m, hw, hd, gate=(4.0, 14.0))
+    sx, sz = -8.0, -6.0                                                   # the shaft
+    m.cbox("concrete", sx, sz, 16.0, 16.0, 0.0, 0.5)
+    m.cbox("cladding_blue", sx, sz, 14.0, 12.0, 0.0, 9.0)                # pithead building at the collar
+    m.cbox("aluminium", sx, sz, 14.4, 12.4, 9.0, 9.5)
+    m.box("paint_grey", sx - 2.0, sx + 2.0, 0.0, 4.5, sz + 5.98, sz + 6.08)   # door for the cages' loads
+    top = 34.0
+    legs = [(sx - 4.0, sz - 4.0), (sx + 4.0, sz - 4.0), (sx + 4.0, sz + 4.0), (sx - 4.0, sz + 4.0)]
+    for x, z in legs:                                                     # headframe tower
+        m.box("steel", x - 0.35, x + 0.35, 0.0, top, z - 0.35, z + 0.35)
+    for k in range(4):
+        (xa, za), (xb, zb) = legs[k], legs[(k + 1) % 4]
+        y = 6.0
+        while y <= top - 0.1:
+            m.beam("steel", (xa, y, za), (xb, y, zb), 0.3)
+            m.beam("steel", (xa, y - 6.0, za), (xb, y, zb), 0.2)
+            y += 7.0
+    m.cbox("steel", sx, sz, 10.0, 10.0, top, top + 1.0)                   # sheave deck
+    for z in (sz - 1.8, sz + 1.8):                                        # sheave wheels, rope plane X-Y
+        m.tube("red_paint", (sx, top + 3.6, z - 0.25), (sx, top + 3.6, z + 0.25), 3.0, 3.0, seg=16)
+        m.box("steel", sx - 0.3, sx + 0.3, top + 1.0, top + 3.8, z - 0.5, z + 0.5)
+        m.beam("iron", (sx + 3.0, top + 3.6, z), (24.0, 9.5, z), 0.1)    # winding ropes
+    for z in (sz - 4.0, sz + 4.0):                                        # back legs, braced to the tower
+        m.beam("steel", (sx + 4.0, top - 1.0, z), (sx + 24.0, 0.0, z), 1.0)
+        m.beam("steel", (sx + 4.0, 11.0, z), (sx + 13.5, 11.0, z), 0.4)
+    m.beam("steel", (sx + 14.0, 17.0, sz - 4.0), (sx + 14.0, 17.0, sz + 4.0), 0.4)
+    m.box("brick_red", 24.0, 38.0, 0.0, 12.0, sz - 9.0, sz + 9.0)          # winding house
+    m.gable_roof("zinc", 23.7, 38.3, sz - 9.3, sz + 9.3, 12.0, 3.0, along="x")
+    m.box("window", 23.96, 24.04, 7.5, 10.5, sz - 3.0, sz + 3.0)
+    for x in (27.0, 31.0, 35.0):
+        m.box("window", x - 0.8, x + 0.8, 3.0, 9.0, sz + 8.96, sz + 9.04)
+    # Ore bins over a loading lane, fed by a conveyor gallery from the pithead.
+    bx, bz = -32.0, -10.0
+    for dx in (-5.0, 5.0):
+        for dz in (-4.0, 4.0):
+            m.box("steel", bx + dx - 0.3, bx + dx + 0.3, 0.0, 9.0, bz + dz - 0.3, bz + dz + 0.3)
+    m.taper("steel", 2.0, 10.0, 5.0, 9.0, bz - 1.0, bz + 1.0, bz - 4.5, bz + 4.5, cx=bx)
+    m.cbox("paint_orange", bx, bz, 10.4, 9.0, 9.0, 16.0)
+    m.cbox("asphalt", bx, bz, 6.0, 22.0, 0.0, 0.08)
+    m.box("yellow_paint", bx - 1.3, bx + 1.3, 0.3, 3.4, bz - 2.0, bz + 4.0)  # dumper under the chute
+    m.beam("paint_grey", (sx - 7.0, 8.5, sz), (bx + 5.2, 15.0, bz + 1.0), 1.6)
+    m.box("steel", -21.3, -20.7, 0.0, 11.5, -8.3, -7.7)
+    m.frustum("earth", -26.0, -32.0, 10.0, 0.8, 0.0, 9.0, seg=14)        # ore stockpile
+    m.beam("paint_grey", (bx, 15.0, bz - 4.5), (-26.0, 10.5, -30.0), 1.2)
+    m.box("steel", -28.8, -28.2, 0.0, 12.5, -20.3, -19.7)
+    # Ventilation fan house with its diffuser.
+    m.box("concrete", 26.0, 38.0, 0.0, 6.0, -40.0, -30.0)
+    m.taper("concrete", 5.0, 8.0, 6.0, 12.0, -37.0, -33.0, -38.5, -31.5, cx=33.0)
+    # Changing house and offices at the gate, the car park beside them.
+    m.box("brick_red", -40.0, -6.0, 0.0, 7.0, 26.0, 38.0)
+    m.box("concrete_dark", -40.1, -5.9, 7.0, 7.5, 25.9, 38.1)
+    for x in range(-38, -7, 3):
+        m.box("window", x, x + 1.6, 1.2, 2.8, 37.96, 38.06)
+        m.box("window", x, x + 1.6, 4.2, 5.8, 37.96, 38.06)
+    m.box("glass", -24.0, -21.0, 0.0, 2.8, 38.0, 38.1)
+    parking_lines(m, 2.0, 40.0, 30.0, 40.0)
+    parked_cars(m, 3.3, 32.8, 12)
+    for x in (30.0, 34.0):                                                # substation
+        m.box("paint_grey", x - 1.5, x + 1.5, 0.0, 3.0, 16.0, 20.0)
+
+
+def pumpjack(m, x, z):
+    """A beam pump over its well: the horse's head (towards -Z) over the wellhead, cranks and motor at the back.
+
+    The walking beam (with the horse's head, bridle and pitman arms) is the
+    moving part `beam-pump`, about its bearing on the samson post; the two
+    cranks with their counterweights are `pump-crank`, about the gearbox
+    shaft, modelled pointing up (ModelMotion.PumpDegrees turns them level
+    towards +Z when the beam is level). Both nodes stand at the pump's X,
+    which gives the pump its own phase (ModelMotion.PumpPhase)."""
+    m.cbox("concrete", x, z + 0.5, 3.6, 13.0, 0.0, 0.3)
+    m.box("steel", x - 0.8, x + 0.8, 0.3, 0.8, z - 3.0, z + 6.0)            # base skid
+    for dx in (-1.1, 1.1):                                                # samson post
+        m.beam("paint_grey", (x + dx, 0.8, z - 1.4), (x + dx * 0.2, 6.0, z), 0.25)
+        m.beam("paint_grey", (x + dx, 0.8, z + 1.4), (x + dx * 0.2, 6.0, z), 0.25)
+    m.box("steel", x - 0.35, x + 0.35, 5.7, 6.0, z - 0.3, z + 0.3)          # bearing
+    m.frustum("steel", x, z - 5.6, 0.25, 0.25, 0.0, 1.4, seg=8)              # wellhead
+    m.box("red_paint", x - 0.4, x + 0.4, 0.6, 1.0, z - 5.8, z - 5.4)
+    m.box("steel", x - 0.04, x + 0.04, 1.4, 2.8, z - 5.64, z - 5.56)         # polished rod
+    m.box("paint_grey", x - 0.6, x + 0.6, 0.8, 2.8, z + 3.2, z + 4.6)         # gearbox
+    m.tube("steel", (x - 1.3, 2.4, z + 3.9), (x + 1.3, 2.4, z + 3.9), 0.15, 0.15, seg=6)   # crank shaft
+    m.box("paint_grey", x - 0.5, x + 0.5, 0.8, 1.6, z + 5.0, z + 6.0)         # motor
+    b = m.child("beam-pump", (x, 6.0, z))                                   # walking beam, about its bearing
+    b.box("yellow_paint", -0.3, 0.3, 0.0, 0.8, -4.5, 4.0)
+    b.box("yellow_paint", -0.35, 0.35, -1.4, 1.4, -5.6, -4.5)                # horse's head
+    b.box("iron", -0.04, 0.04, -2.6, -1.4, -5.64, -5.56)                     # bridle
+    for side in (-1, 1):                                                    # pitman arms down to the crank pins
+        b.beam("steel", (side * 0.35, 0.1, 3.8), (side * 1.15, -3.6, 4.9), 0.18)
+    c = m.child("pump-crank", (x, 2.4, z + 3.9))                            # cranks and counterweights
+    for side in (-1, 1):
+        xc = side * 1.15
+        c.box("paint_grey", xc - 0.1, xc + 0.1, -0.3, 1.15, -0.25, 0.25)    # crank arm
+        c.box("iron", xc - 0.25, xc + 0.25, 0.5, 1.6, -0.6, 0.6)             # counterweight
+
+
+@work("oil-pumpjack", "Oil and gas wellsite",
+      "An onshore oil and gas wellsite on a fenced gravel pad: three beam pumps, separators, a tank battery with its tanker bay and a flare stack.",
+      "industrial", storeys=1, jobs=8, zones=["industrial"])
+def oil_wellsite(m):
+    # Oil and gas field: 600 m2 a worker, 60 x 80 m -> 8 jobs (a new field starts with 8).
+    hw, hd = 30.0, 40.0
+    m.box("gravel", -hw, hw, 0.0, 0.05, -hd, hd)
+    fence(m, hw, hd, gate=(-4.0, 4.0))
+    m.parts_declared = ["beam-pump:clock", "pump-crank:clock"]           # they nod day and night
+    for x in (-16.0, 0.0, 16.0):
+        pumpjack(m, x, -20.0)
+        m.beam("steel", (x, 0.4, -26.0), (x * 0.5 - 6.0, 0.4, 4.0), 0.2)    # flowlines to the separators
+    for z in (4.0, 9.0):                                                   # separators on saddles
+        m.tube("paint_white", (-15.0, 2.2, z), (-5.0, 2.2, z), 1.2, 1.2, seg=12)
+        for x in (-13.5, -6.5):
+            m.box("concrete", x - 0.5, x + 0.5, 0.0, 1.2, z - 0.9, z + 0.9)
+    m.frustum("paint_white", 4.0, 7.0, 1.2, 1.2, 0.0, 8.0, seg=12)         # heater treater
+    m.frustum("iron", 4.0, 7.0, 0.3, 0.3, 8.0, 10.0, seg=6)
+    bund(m, -26.0, 2.0, 15.0, 27.0)                                        # tank battery
+    for x in (-21.0, -13.0, -5.0):
+        tank(m, x, 21.0, 3.2, 7.3, mat="paint_grey", roof="paint_grey")
+    m.beam("steel", (-24.0, 7.5, 21.0), (-2.0, 7.5, 21.0), 0.5)            # walkway over the tanks
+    m.box("asphalt", 6.0, 22.0, 0.0, 0.08, 16.0, 27.0)                      # tanker bay
+    m.box("paint_white", 8.0, 10.5, 0.4, 3.4, 19.0, 21.5)
+    m.tube("paint_silver", (10.6, 2.0, 20.25), (19.0, 2.0, 20.25), 1.2, 1.2, seg=10)
+    m.box("paint_grey", 10.0, 19.5, 0.4, 0.9, 19.3, 21.2)
+    flare(m, 22.0, -33.0, 16.0)
+    m.box("paint_white", 10.0, 20.0, 0.0, 3.0, 31.0, 34.0)                 # site cabin
+    m.box("window", 12.0, 18.0, 1.2, 2.2, 33.98, 34.06)
+
+
+@work("refinery", "Refinery unit",
+      "A compact refinery on one plot: a crude and a vacuum column with their furnace, pipe racks, a tank farm, gas spheres, cooling cells and a flare.",
+      "industrial", storeys=1, jobs=20, zones=["industrial"])
+def refinery(m):
+    # Refinery: 500 m2 a worker, 96 x 104 m -> 20 jobs. A real refinery is
+    # a hundred times this; this is a small topping unit that still fits the
+    # largest heavy-industry plot (100 x 125 m inside its setbacks).
+    hw, hd = 48.0, 52.0
+    m.box("concrete_dark", -hw, hw, 0.0, 0.05, -hd, hd)
+    fence(m, hw, hd, gate=(-8.0, 2.0))
+    column(m, -28.0, -6.0, 2.6, 40.0)                                      # crude column
+    column(m, -18.0, -16.0, 3.8, 30.0)                                     # vacuum column
+    column(m, -10.0, -4.0, 1.4, 34.0)
+    column(m, -4.0, -14.0, 1.6, 28.0)
+    steel_frame(m, -26.0, -12.0, 4.0, 12.0, (8.0, 16.0, 24.0))
+    for y in (8.0, 16.0):                                                  # drums on the decks
+        m.tube("paint_silver", (-24.0, y + 1.2, 8.0), (-15.0, y + 1.2, 8.0), 1.0, 1.0, seg=10)
+    m.box("paint_grey", -46.0, -36.0, 0.0, 15.0, -26.0, -12.0)             # fired heater
+    m.box("brick_brown", -45.8, -36.2, 0.0, 3.0, -25.8, -12.2)
+    chimney(m, "chimney", -41.0, -19.0, 1.3, 1.0, 43.4, mat="paint_grey", cap="iron")
+    m.beam("paint_silver", (-36.0, 6.0, -19.0), (-28.0, 6.0, -8.0), 0.9)
+    pipe_rack(m, -46.0, 40.0, 18.0, h=8.0, width=6.0, pipes=4)
+    for x in (-40.0, -28.0, -16.0):                                        # air coolers on the rack
+        m.box("paint_grey", x, x + 10.0, 9.0, 10.5, 15.0, 21.0)
+    for z in (-42.0, -26.0, -10.0):                                        # tank farm
+        bund(m, 2.0, 46.0, z - 8.0, z + 8.0)
+        for x in (10.0, 24.0, 38.0):
+            tank(m, x, z, 6.5, 14.0)
+    for x in (-38.0, -26.0):                                               # gas spheres
+        sphere_tank(m, x, -42.0, 5.0)
+    flare(m, -8.0, -44.0, 44.5, r=0.6)
+    cooling_cells(m, -44.0, -22.0, 26.0, 34.0, 9.0, 3, ["vent-1", "vent-2", "vent-3"])
+    m.box("concrete_light", -44.0, -10.0, 0.0, 6.0, 38.0, 48.0)             # control room and offices
+    m.box("concrete_dark", -44.1, -9.9, 6.0, 6.5, 37.9, 48.1)
+    m.box("window", -42.0, -12.0, 2.0, 4.6, 47.98, 48.06)
+    parking_lines(m, -6.0, 18.0, 40.0, 49.0)
+    parked_cars(m, -3.4, 42.5, 8)
+    m.box("paint_grey", 22.0, 44.0, 6.0, 6.5, 36.0, 48.0)                   # truck loading gantry
+    for x in (22.5, 43.5):
+        for z in (36.5, 47.5):
+            m.box("steel", x - 0.2, x + 0.2, 0.0, 6.0, z - 0.2, z + 0.2)
+    for x in (27.0, 37.0):
+        m.box("paint_white", x - 1.25, x + 1.25, 0.4, 3.2, 38.0, 41.0)
+        m.tube("paint_silver", (x, 2.0, 41.0), (x, 2.0, 46.5), 1.2, 1.2, seg=10)
+
+
+@work("steel-mill", "Steel mill",
+      "An electric arc furnace steelworks: the tall melt shop with its fume stack and bag filter, a scrap yard under a gantry crane and the rolling mill hall.",
+      "industrial", storeys=1, jobs=40, zones=["industrial"])
+def steel_mill(m):
+    # Steel mill: 250 m2 a worker, 96 x 104 m -> 40 jobs (a new mill starts
+    # with 40). A mini-mill's melt shop and one rolling line, on one plot.
+    hw, hd = 48.0, 52.0
+    m.box("concrete_dark", -hw, hw, 0.0, 0.05, -hd, hd)
+    fence(m, hw, hd, gate=(-6.0, 4.0))
+    m.box("paint_grey", -46.0, -10.0, 0.0, 30.0, -50.0, 6.0)               # melt shop
+    m.box("cladding_blue", -46.1, -9.9, 22.0, 30.0, -50.1, 6.1)
+    m.gable_roof("zinc", -46.3, -9.7, -50.3, 6.3, 30.0, 3.0, along="z")
+    m.box("paint_grey", -29.5, -26.5, 32.0, 35.0, -46.0, 2.0)               # roof monitor
+    point(m, "vent-1", (-28.0, 35.0, -22.0))
+    m.box("paint_white", -40.0, -32.0, 0.0, 9.0, 6.0, 6.1)                  # scrap bay door
+    m.box("steel", -10.0, -4.0, 3.0, 7.0, -24.0, -18.0)                     # billet transfer
+    m.box("paint_grey", 2.0, 18.0, 6.0, 16.0, -50.0, -36.0)                # bag filter house
+    for x in (5.0, 10.0, 15.0):
+        m.taper("paint_grey", 1.0, 4.4, 2.5, 6.0, -44.0, -42.0, -49.0, -37.0, cx=x)
+        m.box("steel", x - 0.2, x + 0.2, 0.0, 6.0, -43.2, -42.8)
+    m.tube("paint_silver", (-10.0, 26.0, -43.0), (2.0, 14.0, -43.0), 1.6, 1.6, seg=10)   # fume duct
+    m.tube("paint_silver", (18.0, 12.0, -43.0), (22.0, 6.0, -43.0), 1.3, 1.3, seg=10)
+    chimney(m, "chimney", 24.0, -44.0, 2.4, 1.8, 43.4, mat="steel", cap="iron")
+    m.box("paint_grey", -4.0, 20.0, 0.0, 16.0, -32.0, 40.0)                 # rolling mill hall
+    m.box("cladding_blue", -4.1, 20.1, 12.0, 16.0, -32.1, 40.1)
+    m.gable_roof("zinc", -4.3, 20.3, -32.3, 40.3, 16.0, 2.5, along="z")
+    m.box("glass", 1.0, 15.0, 9.0, 11.0, 40.0, 40.1)
+    m.box("paint_white", 4.0, 12.0, 0.0, 7.0, 40.0, 40.12)
+    # Scrap yard under a gantry crane.
+    m.box("concrete", 30.0, 46.0, 0.0, 0.1, -32.0, -2.0)
+    for x, z, r in ((34.0, -26.0, 4.0), (42.0, -24.0, 3.5), (36.0, -14.0, 4.5), (43.0, -8.0, 3.0)):
+        m.ellipsoid("scrap_rust", x, 0.0, z, r, r * 0.6, r, seg=8, rings=4)
+    for x in (29.0, 47.0):
+        for z in (-33.0, -1.0):
+            m.box("yellow_paint", x - 0.4, x + 0.4, 0.0, 14.0, z - 0.4, z + 0.4)
+        m.box("yellow_paint", x - 0.5, x + 0.5, 13.0, 14.5, -33.0, -1.0)
+    m.box("yellow_paint", 28.5, 47.5, 14.5, 16.0, -19.0, -17.0)              # crane bridge
+    m.box("paint_grey", 36.0, 39.0, 16.0, 18.0, -19.5, -16.5)
+    m.box("iron", 37.45, 37.55, 7.0, 14.5, -18.05, -17.95)
+    m.frustum("iron", 37.5, -18.0, 1.0, 1.0, 6.4, 7.0, seg=10)              # magnet
+    for z in (6.0, 12.0, 18.0, 24.0, 30.0):                                 # bundles of bars
+        m.box("steel", 26.0, 44.0, 0.0, 0.8, z - 1.0, z + 1.0)
+        m.box("steel", 27.0, 43.0, 0.8, 1.5, z - 0.8, z + 0.8)
+    for x in (-44.0, -38.0, -32.0):                                         # substation
+        m.box("paint_grey", x - 2.0, x + 2.0, 0.0, 4.0, 14.0, 19.0)
+        m.box("insulator", x - 0.2, x + 0.2, 4.0, 6.0, 16.3, 16.7)
+    parking_lines(m, -28.0, -8.0, 22.0, 30.0)
+    parked_cars(m, -25.4, 25.0, 7)
+    m.box("concrete_light", -46.0, -12.0, 0.0, 8.0, 38.0, 50.0)             # offices
+    m.box("concrete_dark", -46.1, -11.9, 8.0, 8.5, 37.9, 50.1)
+    for y in (1.2, 4.6):
+        m.box("window", -44.0, -14.0, y, y + 2.0, 49.98, 50.06)
+
+
+@work("chemical-plant", "Chemical plant",
+      "A chemical works: reactor columns in an open steel structure, spherical and cylindrical tanks, pipe racks, cooling cells, a flare and a blast-proof control building.",
+      "industrial", storeys=1, jobs=26, zones=["industrial"])
+def chemical_plant(m):
+    # Chemical plant: 200 m2 a worker, 70 x 75 m -> 26 jobs (a new plant starts with 25).
+    hw, hd = 35.0, 37.5
+    m.box("concrete_dark", -hw, hw, 0.0, 0.05, -hd, hd)
+    fence(m, hw, hd, gate=(-2.0, 8.0))
+    steel_frame(m, -30.0, -16.0, -30.0, -16.0, (8.0, 16.0, 24.0))
+    for y, x in ((8.0, -26.0), (8.0, -20.0), (16.0, -23.0)):              # stirred reactors on the decks
+        m.frustum("paint_silver", x, -23.0, 1.8, 1.8, y, y + 4.0, seg=10)
+        m.frustum("paint_silver", x, -23.0, 1.8, 0.5, y + 4.0, y + 4.8, seg=10)
+    column(m, -8.0, -26.0, 2.0, 32.0)
+    column(m, -2.0, -17.0, 1.6, 26.0)
+    column(m, -10.0, -12.0, 1.2, 22.0)
+    point(m, "vent-1", (-8.0, 32.8, -26.0))
+    pipe_rack(m, -33.0, 33.0, -4.0, h=7.0, width=5.0, pipes=4)
+    for x in (12.0, 26.0):
+        sphere_tank(m, x, -25.0, 6.0)
+    bund(m, 5.0, 33.0, 3.0, 22.0)
+    for x in (10.5, 19.0, 27.5):
+        for z in (8.0, 17.0):
+            tank(m, x, z, 3.5, 10.0, mat="canopy_white")
+    cooling_cells(m, -32.0, -16.0, 4.0, 14.0, 8.0, 2, ["vent-2", "vent-3"])
+    flare(m, -31.0, -32.0, 36.0, r=0.45)
+    m.box("concrete", -32.0, -8.0, 0.0, 5.0, 24.0, 34.0)                   # blast-proof control building
+    m.box("concrete_dark", -32.1, -7.9, 5.0, 5.4, 23.9, 34.1)
+    m.box("door", -21.0, -19.0, 0.0, 2.4, 33.98, 34.08)
+    m.box("concrete_light", -6.0, 6.0, 0.0, 6.0, 26.0, 34.0)               # laboratory
+    m.box("window", -5.0, 5.0, 1.0, 2.6, 33.98, 34.06)
+    m.box("window", -5.0, 5.0, 3.8, 5.4, 33.98, 34.06)
+    m.box("canopy_white", 12.0, 32.0, 6.0, 6.4, 25.0, 35.0)                # tanker loading
+    for x in (12.5, 31.5):
+        for z in (25.5, 34.5):
+            m.box("steel", x - 0.2, x + 0.2, 0.0, 6.0, z - 0.2, z + 0.2)
+    m.box("paint_white", 16.0, 18.5, 0.4, 3.2, 26.0, 29.0)
+    m.tube("canopy_white", (17.25, 2.0, 29.0), (17.25, 2.0, 34.0), 1.2, 1.2, seg=10)
+
+
+@work("paper-mill", "Paper mill",
+      "A paper mill: the long hall of the paper machine with its steam hoods, pulp towers, a boiler house with its stack, a reel store, and yards of logs and paper bales.",
+      "industrial", storeys=1, jobs=38, zones=["industrial"])
+def paper_mill(m):
+    # Paper mill: 150 m2 a worker, 95 x 60 m -> 38 jobs. One paper machine.
+    hw, hd = 47.5, 30.0
+    m.box("concrete", -hw, hw, 0.0, 0.05, -hd, hd)
+    fence(m, hw, hd, gate=(-8.0, 4.0))
+    m.box("cladding_cream", -46.0, 26.0, 0.0, 20.0, -12.0, 10.0)            # paper machine hall
+    m.gable_roof("aluminium", -46.3, 26.3, -12.3, 10.3, 20.0, 2.0, along="x")
+    m.box("window", -44.0, 24.0, 15.0, 17.0, 9.98, 10.06)
+    for k, x in enumerate((-30.0, -12.0, 6.0)):                             # steam off the machine's hoods
+        m.frustum("steel", x, -1.0, 0.9, 0.9, 20.0, 25.0, seg=8)
+        point(m, f"vent-{k + 1}", (x, 25.0, -1.0))
+    m.box("cladding_green", -46.0, -30.0, 0.0, 16.0, -28.0, -12.0)          # stock preparation
+    for x in (-22.0, -12.0, -2.0):                                         # pulp towers
+        m.frustum("concrete_light", x, -21.0, 4.2, 4.2, 0.0, 21.0, seg=12)
+        m.frustum("steel", x, -21.0, 4.3, 2.0, 21.0, 22.0, seg=12)
+    m.box("brick_brown", 30.0, 46.0, 0.0, 22.0, -28.0, -8.0)               # boiler house
+    m.box("window", 32.0, 44.0, 14.0, 18.0, -8.02, -7.94)
+    chimney(m, "chimney", 38.0, -20.0, 2.0, 1.5, 41.4, mat="concrete")
+    m.box("cladding_green", 28.0, 46.0, 0.0, 14.0, -6.0, 12.0)               # reel store
+    m.box("aluminium", 27.9, 46.1, 14.0, 14.4, -6.1, 12.1)
+    for x in (32.0, 38.0, 44.0):
+        m.box("paint_grey", x - 2.0, x + 2.0, 0.0, 4.5, 11.98, 12.08)
+    for z in (17.0, 23.0):                                                  # log yard
+        for cx in (-40.0, -26.0):
+            log_pile(m, cx, z, 12.0, 8, r=0.35, layers=5)
+    for i in range(5):                                                       # bales of paper for recycling
+        for j in range(3):
+            x, z = -6.0 + i * 5.0, 16.0 + j * 4.0
+            m.box("paper_bale", x - 1.8, x + 1.8, 0.0, 2.4, z - 1.4, z + 1.4)
+    m.box("brick_red", 30.0, 46.0, 0.0, 7.0, 17.0, 28.0)                     # offices
+    m.box("concrete_dark", 29.9, 46.1, 7.0, 7.4, 16.9, 28.1)
+    for y in (1.2, 4.4):
+        m.box("window", 31.0, 45.0, y, y + 1.6, 27.98, 28.06)
+    m.box("yellow_paint", -12.0, -9.0, 0.3, 3.4, 24.0, 28.0)                # log loader
+
+
+@work("textile-mill", "Textile mill",
+      "A modern single-storey textile mill under a shallow roof, with a glazed office front, a dye house vent and loading docks at the back.",
+      "industrial", storeys=1, jobs=29, zones=["industrial"])
+def textile_mill(m):
+    # Textile mill: 60 m2 a worker, 44 x 40 m -> 29 jobs.
+    hw, hd = 22.0, 20.0
+    m.box("asphalt", -hw, hw, 0.0, 0.05, -hd, hd)
+    m.box("cladding_cream", -20.0, 20.0, 0.0, 7.5, -14.0, 12.0)            # the mill
+    m.box("cladding_green", -20.1, 20.1, 6.0, 7.5, -14.1, 12.1)
+    m.gable_roof("aluminium", -20.3, 20.3, -14.3, 12.3, 7.5, 1.2, along="x")
+    for side, half in (("left", 20.0), ("right", 20.0)):
+        m.windows("window", side, half, 13.0, [3.5], 3.0, 1.2, 4.0, margin=1.5)
+    m.box("glass", -18.0, 2.0, 0.0, 4.2, 12.0, 15.5)                       # office front
+    m.box("aluminium", -18.2, 2.2, 4.2, 4.6, 11.8, 15.7)
+    sign_panel(m, -14.0, -4.0, 4.8, 6.0, 12.1, "sign_blue")
+    m.box("concrete_light", 14.0, 20.0, 0.0, 9.0, -14.0, -6.0)             # dye house
+    m.frustum("steel", 17.0, -10.0, 0.5, 0.5, 9.0, 11.0, seg=8)
+    point(m, "vent-1", (17.0, 11.0, -10.0))
+    for x in (-14.0, -7.0, 0.0, 7.0):                                       # loading docks at the back
+        m.box("concrete_dark", x - 1.5, x + 1.5, 0.0, 3.2, -14.1, -13.98)
+        m.box("rubber", x - 1.7, x + 1.7, 1.0, 3.6, -14.5, -14.1)
+    for x in (-12.0, 0.0, 12.0):                                            # plant on the roof
+        m.box("paint_grey", x - 2.0, x + 2.0, 7.5, 9.0, -4.0, 0.0)
+    parking_lines(m, 4.0, 21.5, 13.0, 19.5)
+    parked_cars(m, 5.3, 16.0, 6)
+
+
+@work("car-plant", "Car plant",
+      "A car assembly plant on one plot: the long assembly hall, a paint shop with its stacks, the offices at the gate and a yard of finished cars waiting to go.",
+      "industrial", storeys=2, jobs=110, zones=["industrial"], basement_levels=1)
+def car_plant(m):
+    # Car plant: 120 m2 a worker, 75 x 88 m on two levels -> 110 jobs. A
+    # real plant covers a square kilometre; this is one final-assembly line
+    # with its paint shop, which still fits the largest heavy-industry plots.
+    hw, hd = 37.5, 44.0
+    m.box("concrete_dark", -hw, hw, 0.0, 0.05, -hd, hd)
+    fence(m, hw, hd, gate=(12.0, 22.0))
+    m.box("paint_grey", -35.0, 12.0, 0.0, 16.0, -42.0, 18.0)               # assembly hall
+    m.box("cladding_blue", -35.1, 12.1, 13.0, 16.0, -42.1, 18.1)
+    m.box("aluminium", -35.2, 12.2, 16.0, 16.6, -42.2, 18.2)
+    for z in range(-38, 16, 8):
+        m.box("glass", -32.0, 9.0, 16.6, 16.8, z, z + 2.0)                  # rooflights
+    for z in (-36.0, -28.0, -20.0, -12.0, -4.0):                            # goods-in docks on the side
+        m.box("concrete_dark", -35.1, -35.0, 0.0, 3.2, z - 1.5, z + 1.5)
+        m.box("rubber", -37.0, -35.1, 1.0, 3.6, z - 1.7, z + 1.7)
+    m.box("paint_white", 14.0, 37.0, 0.0, 20.0, -42.0, -12.0)              # paint shop
+    m.box("aluminium", 13.9, 37.1, 20.0, 20.4, -42.1, -11.9)
+    m.box("paint_grey", 18.0, 34.0, 20.4, 22.0, -38.0, -30.0)               # air plant on the roof
+    for k, (x, z) in enumerate(((20.0, -20.0), (26.0, -20.0), (32.0, -20.0))):
+        m.frustum("steel", x, z, 0.8, 0.7, 20.4, 28.0, seg=8)
+        point(m, f"vent-{k + 1}", (x, 28.0, z))
+    m.box("steel", 12.0, 14.0, 6.0, 12.0, -30.0, -24.0)                     # bridge between them
+    m.box("asphalt", 14.0, 37.0, 0.0, 0.08, -8.0, 34.0)                     # finished cars
+    for z in (-4.0, 3.0, 10.0, 17.0, 24.0, 31.0):
+        parked_cars(m, 16.0, z, 8, mats=("paint_white", "paint_silver", "paint_black", "red_paint", "blue_paint", "paint_grey"))
+    m.box("concrete_light", -35.0, 10.0, 0.0, 8.0, 22.0, 33.0)             # offices
+    m.box("glass", -34.0, 9.0, 1.0, 3.0, 32.98, 33.08)
+    m.box("glass", -34.0, 9.0, 4.8, 6.8, 32.98, 33.08)
+    m.box("concrete_dark", -35.1, 10.1, 8.0, 8.4, 21.9, 33.1)
+    parking_lines(m, -35.0, 10.0, 35.0, 43.0)
+    parked_cars(m, -33.7, 38.0, 17)
+
+
+@work("sawmill", "Sawmill",
+      "A sawmill: a log yard with piles of logs and a loader, the saw hall, drying kilns, a sawdust silo with its cyclone, and packs of sawn timber.",
+      "industrial", storeys=1, jobs=18, zones=["industrial"])
+def sawmill(m):
+    # Sawmill: 150 m2 a worker, 46 x 58 m -> 18 jobs.
+    hw, hd = 23.0, 29.0
+    m.box("gravel", -hw, hw, 0.0, 0.05, -hd, hd)
+    gable_shed_at(m, -8.0, -18.0, 26.0, 18.0, 8.0, 2.5, "timber", "zinc")  # saw hall
+    m.box("steel", -15.0, -9.0, 0.0, 1.2, -9.0, -3.0)                      # log deck to the saws
+    log_pile(m, -12.0, -6.0, 6.0, 6, r=0.3, layers=2)
+    for z in (1.0, 7.5, 14.0):                                             # log yard
+        log_pile(m, -13.0, z, 12.0, 8, r=0.35, layers=4)
+    m.box("yellow_paint", -2.0, 1.0, 0.3, 3.4, 8.0, 12.0)                   # log loader
+    m.box("iron", -1.8, 0.8, 2.0, 2.6, 12.0, 14.5)
+    for k, x0 in enumerate((8.0, 12.8, 17.6)):                              # drying kilns
+        m.box("aluminium", x0, x0 + 4.4, 0.0, 6.5, -27.0, -13.0)
+        m.box("paint_grey", x0 + 0.4, x0 + 4.0, 0.0, 5.5, -13.0, -12.9)
+        m.frustum("steel", x0 + 2.2, -20.0, 0.35, 0.35, 6.5, 8.0, seg=6)
+        point(m, f"vent-{k + 1}", (x0 + 2.2, 8.0, -20.0))
+    for dx in (-1.6, 1.6):                                                 # sawdust silo and cyclone
+        for dz in (-1.6, 1.6):
+            m.box("steel", 15.0 + dx - 0.15, 15.0 + dx + 0.15, 0.0, 4.0, -4.0 + dz - 0.15, -4.0 + dz + 0.15)
+    m.frustum("paint_grey", 15.0, -4.0, 0.4, 2.4, 2.0, 4.0, seg=10)
+    m.frustum("paint_grey", 15.0, -4.0, 2.4, 2.4, 4.0, 13.0, seg=10)
+    m.frustum("paint_grey", 15.0, -4.0, 2.4, 0.9, 13.0, 14.0, seg=10)
+    m.frustum("steel", 15.0, -4.0, 0.9, 0.9, 14.0, 16.0, seg=8)
+    m.frustum("steel", 15.0, -4.0, 0.9, 0.2, 13.0, 14.0, seg=8)
+    m.beam("steel", (3.0, 9.0, -12.0), (14.2, 15.5, -4.0), 0.5)
+    for i in range(3):                                                     # packs of sawn timber
+        for j in range(3):
+            x, z = 8.5 + i * 4.8, 6.0 + j * 4.5
+            for k in range(2):
+                m.box("timber", x - 2.0, x + 2.0, k * 1.3, k * 1.3 + 1.2, z - 0.6, z + 0.6)
+    m.box("paint_white", -22.0, -12.0, 0.0, 3.2, 22.0, 28.0)                # office cabin
+    m.box("window", -20.0, -14.0, 1.2, 2.4, 27.98, 28.06)
+    fence(m, hw, hd, gate=(0.0, 10.0))
+
+
+@work("brickworks", "Brickworks",
+      "A brickworks by its clay pit: the long tunnel-kiln hall with its chimney, the dryers, a clay stockpile with a conveyor, and a yard of bricks on pallets.",
+      "industrial", storeys=1, jobs=22, zones=["industrial"])
+def brickworks(m):
+    # Building materials plant: 200 m2 a worker, 80 x 55 m -> 22 jobs.
+    hw, hd = 40.0, 27.5
+    m.box("concrete", -hw, hw, 0.0, 0.05, -hd, hd)
+    m.box("brick_red", -38.0, 24.0, 0.0, 8.0, -8.0, 8.0)                     # tunnel kiln hall
+    m.gable_roof("zinc", -38.3, 24.3, -8.3, 8.3, 8.0, 2.0, along="x")
+    m.box("paint_grey", 24.0, 24.1, 0.0, 4.0, -2.0, 2.0)                      # kiln car exit
+    m.box("cladding_green", -38.0, -8.0, 0.0, 10.0, -26.0, -10.0)            # dryers and clay preparation
+    m.gable_roof("zinc", -38.3, -7.7, -26.3, -9.7, 10.0, 2.0, along="x")
+    chimney(m, "chimney", 2.0, -21.0, 1.4, 1.0, 31.4, mat="brick_brown")
+    m.beam("steel", (2.0, 7.0, -8.0), (2.0, 7.0, -19.6), 1.0)                 # flue from the kiln
+    m.frustum("clay", 26.0, -16.0, 9.0, 1.5, 0.0, 6.0, seg=12)                # clay stockpile
+    m.box("steel", 15.0, 19.0, 0.0, 2.8, -15.5, -12.5)                        # box feeder
+    m.beam("paint_grey", (17.0, 2.8, -14.0), (-8.0, 9.0, -14.0), 1.0)
+    m.box("yellow_paint", 33.0, 37.0, 0.3, 3.2, -25.0, -21.0)                 # loader
+    m.box("iron", 33.5, 36.5, 3.2, 4.4, -24.0, -22.0)
+    for i in range(14):                                                      # bricks on pallets
+        for j in range(5):
+            x, z = -36.0 + i * 3.0, 13.0 + j * 2.8
+            m.box("timber", x - 0.6, x + 0.6, 0.0, 0.15, z - 0.5, z + 0.5)
+            m.box("brick_red", x - 0.55, x + 0.55, 0.15, 1.05, z - 0.45, z + 0.45)
+    m.box("brick_red", 18.0, 38.0, 0.0, 7.0, 12.0, 26.0)                      # offices and showroom
+    m.box("concrete_dark", 17.9, 38.1, 7.0, 7.4, 11.9, 26.1)
+    m.box("glass", 20.0, 36.0, 0.4, 3.2, 25.98, 26.08)
+    m.box("window", 20.0, 36.0, 4.2, 5.8, 25.98, 26.06)
+    m.box("yellow_paint", 8.0, 10.0, 0.2, 2.2, 12.0, 15.0)                     # forklift
+
 # =============================================================================
 
 def vine_rows(m, x0, x1, z0, z1, every=2.2):
@@ -829,6 +1409,53 @@ def gable_shed_at(m, cx, cz, w, d, h, rise, wall, roof):
     m.gable_roof(roof, cx - w / 2 - 0.3, cx + w / 2 + 0.3, cz - d / 2 - 0.3, cz + d / 2 + 0.3, h, rise, along="z")
 
 
+def cow(m, x, z, mat):
+    """A cow standing in its shed, facing +Z: body, head and legs as blocks."""
+    m.box(mat, x - 0.32, x + 0.32, 0.75, 1.45, z - 1.0, z + 0.9)
+    m.box(mat, x - 0.16, x + 0.16, 1.05, 1.5, z + 0.9, z + 1.4)
+    for dz in (-0.85, 0.7):
+        m.box(mat, x - 0.28, x + 0.28, 0.0, 0.75, dz + z - 0.08, dz + z + 0.08)
+
+
+@work("livestock-sheds", "Livestock sheds",
+      "A beef and dairy cattle unit: two open-sided sheds with feed barriers, two feed silos, a round slurry tank, a straw stack and a concrete yard.",
+      "agricultural", storeys=1, jobs=2, zones=["agricultural"])
+def livestock_sheds(m):
+    # Livestock farm: 1200 m2 a worker in goods.lua counts its fields too;
+    # farmland lets the yard itself cover at most 1000 m2 (5 % of the
+    # largest plot), so this 30 x 28 m unit takes a farmer and a hand.
+    hw, hd = 15.0, 14.0
+    m.box("concrete", -hw, hw, 0.0, 0.05, -hd, hd)
+    for z0, z1 in ((-14.0, -3.0), (0.0, 11.0)):                           # two open-sided sheds
+        wz0, wz1 = z0 + 0.4, z1 - 0.4
+        for a, b, c, d in ((-14.6, 4.6, wz0, wz0 + 0.2), (-14.6, -14.4, wz0, wz1), (4.4, 4.6, wz0, wz1)):
+            m.box("concrete_light", a, b, 0.0, 1.2, c, d)                   # low walls
+        for x0 in (-14.6, 4.4):                                             # boarded gable ends
+            m.box("timber", x0, x0 + 0.2, 1.2, 4.2, wz0, wz1)
+        x = -14.5
+        while x <= 4.6:
+            for z in (wz0 + 0.1, wz1 - 0.1):
+                m.box("steel", x - 0.12, x + 0.12, 0.0, 4.2, z - 0.12, z + 0.12)
+            x += 4.8
+        m.box("steel", -14.4, 4.4, 0.0, 1.1, wz1 - 0.15, wz1 - 0.05)          # feed barrier
+        m.gable_roof("cladding_green", -15.0, 5.0, z0, z1, 4.2, 2.6, along="x")
+        m.box("polythene", -14.8, 4.8, 6.6, 6.9, (z0 + z1) / 2 - 0.4, (z0 + z1) / 2 + 0.4)   # ridge vent
+        for i in range(5):
+            cow(m, -12.0 + i * 3.6, (z0 + z1) / 2 - 0.6, ("cattle_black", "cattle_brown")[i % 2])
+    for x in (9.0, 12.6):                                                  # feed silos
+        for dx in (-1.0, 1.0):
+            for dz in (-1.0, 1.0):
+                m.box("steel", x + dx - 0.08, x + dx + 0.08, 0.0, 2.6, -10.0 + dz - 0.08, -10.0 + dz + 0.08)
+        m.frustum("paint_grey", x, -10.0, 0.3, 1.5, 1.2, 2.6, seg=10)
+        m.frustum("paint_grey", x, -10.0, 1.5, 1.5, 2.6, 8.0, seg=10)
+        m.frustum("paint_grey", x, -10.0, 1.5, 0.2, 8.0, 9.4, seg=10)
+    m.frustum("concrete", 10.5, 8.0, 4.0, 4.0, 0.0, 3.0, seg=16)             # slurry tank
+    m.frustum("water_dark", 10.5, 8.0, 3.8, 3.8, 2.6, 3.02, seg=16)
+    for i in range(3):                                                      # straw stack
+        for k in range(2):
+            m.box("straw", 7.5 + i * 2.3, 9.7 + i * 2.3, k * 0.9, k * 0.9 + 0.88, -5.5, -3.0)
+
+
 # =============================================================================
 # Writing
 # =============================================================================
@@ -841,20 +1468,30 @@ def centre(m):
         pos[:] = [(round(x - dx, 4), y, round(z - dz, 4)) for x, y, z in pos]
     if hasattr(m, "anchors"):
         m.anchors = {k: (x - dx, y, z - dz) for k, (x, y, z) in m.anchors.items()}
+    m.children[:] = [(name, (o[0] - dx, o[1], o[2] - dz), c) for name, o, c in m.children]
     return dx, dz
 
 
 def animation_toml(m):
-    """The planned [animation] keys: smoke at chimneys, steam at vents (docs/ASSETS.md).
+    """The planned [animation] keys: smoke at chimneys, steam at vents, heat haze over flares (docs/ASSETS.md).
     The points go in a one-level [animation-points] table: the game's TOML
     reader (Core/Modding/TomlLite) takes one level of tables, not the dotted
     [animation.points] of the proposal."""
     points = getattr(m, "anchors", {})
-    if not points:
+    parts = getattr(m, "parts_declared", [])
+    if not points and not parts:
         return ""
-    living = [("smoke:" if name.startswith("chimney") else "steam:") + name for name in sorted(points)]
-    lines = ["[animation]", "living = [" + ", ".join(f'"{x}"' for x in living) + "]", "", "[animation-points]"]
-    lines += [f'{name} = [{num(x)}, {num(y)}, {num(z)}]' for name, (x, y, z) in sorted(points.items())]
+    def effect(name):
+        return "smoke:" if name.startswith("chimney") else "shimmer:" if name.startswith("flare") else "steam:"
+    living = [effect(name) + name for name in sorted(points)]
+    lines = ["[animation]"]
+    if living:
+        lines.append("living = [" + ", ".join(f'"{x}"' for x in living) + "]")
+    if parts:
+        lines.append("parts = [" + ", ".join(f'"{x}"' for x in parts) + "]")
+    if points:
+        lines += ["", "[animation-points]"]
+        lines += [f'{name} = [{num(x)}, {num(y)}, {num(z)}]' for name, (x, y, z) in sorted(points.items())]
     return "\n".join(lines) + "\n"
 
 

@@ -1469,8 +1469,11 @@ the warnings out; `warnings x z` says who the warning there reached.
 **Saved** in `disasters.warnings` (docs/SAVES.md). Deterministic: no
 random draws; facilities in building id order.
 
-**Not yet:** the facilities have no models of their own (they stand as
-plain boxes), and the range circles the placement tool draws are the
+Each type has its model in `core.europe-services` (`warning-siren`,
+`river-gauge`, `fire-watch-camera`, `seismic-station`, `tide-gauge`,
+`weather-radar`, `civil-protection-centre`; docs/ASSETS.md).
+
+**Not yet:** the range circles the placement tool draws are the
 type's `range`, not the sensing range; no false alarms or sensor
 failures; sirens need no power; the weather radar and seismic network are
 the municipality's to build, where in reality they are national; no

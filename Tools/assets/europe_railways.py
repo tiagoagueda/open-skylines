@@ -25,11 +25,17 @@ Conventions
   in the generator's glTF coordinates, the right of a vehicle heading +Z is
   -X).
 
-Moving parts (node names, see Tools/assets/infra.py; the game draws them at
-rest until it drives them):
+Moving parts (node names, see Tools/assets/infra.py; both declared in
+[animation] parts, so the game can find them; a placed level crossing draws
+them at rest):
 
-    level-crossing  barrier  two half barriers, hinged at their posts: closed lying across the lane,
-                             open with the tip raised about 85 deg; they close while a train is near
+    level-crossing  crossing-post  each approach's post (lights, St Andrew's cross, barrier machine),
+                                   a node at the post's foot; it does not move, but the game's level
+                                   crossings draw it on their own roads (LevelCrossingPresenter)
+                    barrier        two half barriers, nested in their posts and hinged at the machine
+                                   (the arm along X): closed lying across the lane, open with the tip
+                                   raised about 85 deg; the game's level crossings lower them while a
+                                   train is near, and stretch the arm to the road's width
 
 Writes Assets/StreamingAssets/Packages/core.europe-railways/ the same way as
 the other generators: true 1:1 metric scale, sizes measured from the model,
@@ -210,7 +216,9 @@ def buffer_stop_asset(m):
 
 @asset("level-crossing", "Level crossing", "A road crossing two tracks on rubber panels, with automatic half barriers that close the right-hand lane of each approach, red flashing lights and the St Andrew's cross on each side.",
        "prop", depth_m=1.0, icon="triangle-alert",
-       motion={"barrier": "two half barriers hinged at their posts: closed across the lane, open with the tip raised ~85 deg"})
+       motion={"crossing-post": "the two posts with lights and cross, each a node at its foot (does not move)",
+               "barrier": "two half barriers, each nested in its post, hinged at the machine: closed across the lane, open with the tip raised ~85 deg"},
+       parts=["crossing-post:use", "barrier:use"])
 def level_crossing(m):
     RW = 7.0                         # road width
     LT = 12.0                        # track shown either side of the road
@@ -229,21 +237,23 @@ def level_crossing(m):
         m.box("sign_white", -RW / 2 + 0.2, RW / 2 - 0.2, RAIL - 0.02, RAIL - 0.01, s * (zr + 1.0) - 0.25, s * (zr + 1.0) + 0.25)   # stop lines
     # Each approach: a post on the right-hand side with lights, the cross and the half barrier.
     # Approaching from -Z (heading +Z) the right is -X; from +Z (heading -Z) it is +X.
+    # Each post is a node of its own (crossing-post, its origin at the post's foot) with its barrier
+    # nested in it, so the game's level crossings can draw a post and move its arm on their own roads.
     for side in (-1, 1):
-        px, pz = side * (RW / 2 + 0.8), side * zr          # side -1: the -Z approach, post at -X
-        face = -side                                        # the lights face the oncoming traffic, along -side * Z
-        m.box("concrete", px - 0.5, px + 0.5, 0.0, 0.3, pz - 0.5, pz + 0.5)
-        m.frustum("sign_white", px, pz, 0.08, 0.08, 0.3, 3.6, seg=8)
-        m.box("signal_black", px - 0.25, px + 0.25, 0.9, 1.4, pz - 0.2, pz + 0.2)          # barrier machine
+        face = side                                         # the lights face the oncoming traffic, along side * Z
+        p = m.child("crossing-post", (side * (RW / 2 + 0.8), 0.0, side * zr))   # side -1: the -Z approach, post at -X
+        p.box("concrete", -0.5, 0.5, 0.0, 0.3, -0.5, 0.5)
+        p.frustum("sign_white", 0.0, 0.0, 0.08, 0.08, 0.3, 3.6, seg=8)
+        p.box("signal_black", -0.25, 0.25, 0.9, 1.4, -0.2, 0.2)                                # barrier machine
         for dx in (-0.35, 0.35):                            # two red lights side by side
-            m.tube("signal_black", (px + dx, 2.6, pz), (px + dx, 2.6, pz + face * 0.12), 0.18, 0.18, 10)
-            m.tube("lens_red", (px + dx, 2.6, pz + face * 0.12), (px + dx, 2.6, pz + face * 0.14), 0.13, 0.13, 10)
-        cz = pz + face * 0.1
+            p.tube("signal_black", (dx, 2.6, 0.0), (dx, 2.6, face * 0.12), 0.18, 0.18, 10)
+            p.tube("lens_red", (dx, 2.6, face * 0.12), (dx, 2.6, face * 0.14), 0.13, 0.13, 10)
+        cz = face * 0.1
         for ang in (30, -30):                               # St Andrew's cross
-            plank(m, "sign_white", px, 3.25, cz if face > 0 else cz - 0.03, 1.2, 0.18, ang)
-            plank(m, "sign_red", px, 3.25, (cz + 0.01) if face > 0 else cz - 0.04, 1.1, 0.08, ang)
-        # The arm, hinged at the machine, lying across the right-hand lane towards the centre line.
-        b = m.child("barrier", (px, 1.15, pz + face * 0.3))
+            plank(p, "sign_white", 0.0, 3.25, cz if face > 0 else cz - 0.03, 1.2, 0.18, ang)
+            plank(p, "sign_red", 0.0, 3.25, (cz + 0.01) if face > 0 else cz - 0.04, 1.1, 0.08, ang)
+        # The arm, hinged at the machine on the traffic side, lying across the right-hand lane towards the centre line.
+        b = p.child("barrier", (0.0, 1.15, face * 0.3))
         inward = -side                                       # towards x = 0
         reach = RW / 2 + 0.8 - 0.15
         x0, x1 = sorted((0.0, inward * reach))

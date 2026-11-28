@@ -28,6 +28,22 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheTypesNameTheirModels()
+        {
+            Assert.That(Tower.AssetId, Is.EqualTo("core.europe-transit/street-lift-tower"));
+            Assert.That(Panoramic.AssetId, Is.EqualTo("core.europe-transit/street-lift-panoramic"));
+            foreach (StreetLiftType t in new[] { Tower, Panoramic })
+            {
+                Assert.That(t.CabinAsset, Is.EqualTo("core.europe-transit/street-lift-cabin"), t.Id);
+                // The climb the model is built for (Tools/assets/transit_lifts.py): one the type can make.
+                Assert.That(t.ModelRise, Is.InRange(StreetLifts.MinRise, t.MaxRise), t.Id);
+            }
+
+            Assert.That(Tower.ModelRise, Is.EqualTo(30f));
+            Assert.That(Panoramic.ModelRise, Is.EqualTo(20f));
+        }
+
+        [Test]
         public void ASantaJustaClimbTakesAboutAMinuteAndAHalfAcross()
         {
             // About 45 m up and 25 m of walkway, as from the Rua do Ouro to the Largo do Carmo.

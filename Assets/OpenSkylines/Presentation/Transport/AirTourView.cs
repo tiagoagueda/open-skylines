@@ -14,12 +14,13 @@ using UnityEngine;
 namespace OpenSkylines.Presentation.Transport
 {
     /// <summary>
-    /// Draws the balloon fields and airship masts (issue #222): the field or
-    /// the hangar and mast as simple generated shapes, and every craft in the
+    /// Draws the balloon fields and airship masts (issue #222): the field as a
+    /// simple generated shape, the airship's hangar and mast as their package
+    /// models (core.europe-airports; boxes until they load), and every craft in the
     /// air where <see cref="AirTourPath"/> puts it, with the package's balloon
-    /// model when it is loaded (a sphere over a basket until then) and a
-    /// generated airship (75 m long, as a Zeppelin NT), which rides at its
-    /// mast while it is not flying. Reads the simulation only.
+    /// model when it is loaded (a sphere over a basket until then) and the
+    /// package's 75 m airship (generated shapes until it loads), which rides
+    /// at its mast, nose in the cup, while it is not flying. Reads the simulation only.
     /// </summary>
     public sealed class AirTourView : MonoBehaviour
     {
@@ -89,6 +90,14 @@ namespace OpenSkylines.Presentation.Transport
                 }
             }
 
+            foreach (SiteView view in m_Sites)
+            {
+                if (view.Type.Kind == AirTourKind.Airship)
+                {
+                    DrawHangarAndMast(view);
+                }
+            }
+
             DrawCraft(em);
         }
 
@@ -128,16 +137,50 @@ namespace OpenSkylines.Presentation.Transport
                 return;
             }
 
-            // The hangar at one end, the mast in front of it.
-            float3 hangar = at + forward * (type.Length * 0.5f - 45f);
-            m_Builder.AddBoxAt(BuildingBucket, hangar, at.y, yaw, new float3(40f, 26f, 85f));
-            m_Builder.AddBoxAt(MastBucket, MastPosition(type, site), at.y, yaw, new float3(2.4f, 14f, 2.4f));
+            // The hangar and the mast are drawn every frame (DrawHangarAndMast): their package models, or boxes until they load.
         }
 
+        /// <summary>Hangar size (across, height, along), metres: the core.europe-airports/airship-hangar model's, for the stand-in box.</summary>
+        static readonly Vector3 HangarSize = new Vector3(30f, 25f, 90f);
+
+        /// <summary>Height of a moored airship's nose, at the mast's head (the airship-mast model's nose cup), metres.</summary>
+        const float MastHeadHeight = 12f;
+
+        /// <summary>The hangar's middle: at the far end of the site, its door (the model's -Z) towards the field and the mast.</summary>
+        static float3 HangarPosition(AirTourType type, in AirTourSite site)
+        {
+            float3 forward = new float3(math.sin(site.Heading), 0f, math.cos(site.Heading));
+            return site.Position + forward * (type.Length * 0.5f - 50f);
+        }
+
+        /// <summary>The mast's foot: out on the field in front of the hangar door, with room behind it for the moored airship to swing.</summary>
         static float3 MastPosition(AirTourType type, in AirTourSite site)
         {
             float3 forward = new float3(math.sin(site.Heading), 0f, math.cos(site.Heading));
-            return site.Position - forward * (type.Length * 0.5f - 50f);
+            return site.Position - forward * (type.Length * 0.5f - 85f);
+        }
+
+        void DrawHangarAndMast(SiteView view)
+        {
+            float yaw = view.Site.Heading;
+            float3 hangar = HangarPosition(view.Type, view.Site);
+            float3 mast = MastPosition(view.Type, view.Site);
+            DrawModelOrBox(view.Type.HangarAsset, new Vector3(hangar.x, hangar.y, hangar.z), yaw, HangarSize, m_Materials[BuildingBucket]);
+            // The mast's nose cup (the model's +Z) faces the moored airship, which lies away from the hangar.
+            DrawModelOrBox(view.Type.MastAsset, new Vector3(mast.x, mast.y, mast.z), yaw + math.PI, new Vector3(2.4f, MastHeadHeight + 1.8f, 2.4f), m_Materials[MastBucket]);
+        }
+
+        void DrawModelOrBox(string asset, Vector3 foot, float yaw, Vector3 size, Material material)
+        {
+            Quaternion turn = Quaternion.Euler(0f, math.degrees(yaw), 0f);
+            if (asset != null && AssetModels.TryGet(asset, out AssetModel model)
+                && AssetModels.Draw(model.Asset.Key, Matrix4x4.TRS(foot, turn, Vector3.one)))
+            {
+                return;
+            }
+
+            // Until the model is loaded, or without one: a box of its size.
+            Graphics.RenderMesh(new RenderParams(material), m_Cube, 0, Matrix4x4.TRS(foot + new Vector3(0f, size.y * 0.5f, 0f), turn, size));
         }
 
         void DrawCraft(EntityManager em)
@@ -177,17 +220,17 @@ namespace OpenSkylines.Presentation.Transport
                     else
                     {
                         airshipUp = true;
-                        DrawAirship(position + new Vector3(0f, 14f, 0f), yaw);
+                        DrawAirship(view.Type, position + new Vector3(0f, 14f, 0f), yaw);
                     }
                 }
 
                 if (view.Type.Kind == AirTourKind.Airship && !airshipUp)
                 {
-                    // Moored: nose to the mast's head, tail downwind of it.
+                    // Moored: nose in the mast's cup, the envelope away from the hangar.
                     float3 mast = MastPosition(view.Type, view.Site);
                     float3 forward = new float3(math.sin(view.Site.Heading), 0f, math.cos(view.Site.Heading));
-                    float3 centre = mast + forward * 38f;
-                    DrawAirship(new Vector3(centre.x, mast.y + 12f, centre.z), view.Site.Heading + math.PI);
+                    float3 centre = mast - forward * 38f;
+                    DrawAirship(view.Type, new Vector3(centre.x, mast.y + MastHeadHeight, centre.z), view.Site.Heading);
                 }
             }
         }
@@ -206,9 +249,19 @@ namespace OpenSkylines.Presentation.Transport
             Graphics.RenderMesh(new RenderParams(m_Basket), m_Cube, 0, Matrix4x4.TRS(position + new Vector3(0f, 0.6f, 0f), turn, new Vector3(1.8f, 1.2f, 1.8f)));
         }
 
-        void DrawAirship(Vector3 centre, float yaw)
+        /// <summary>Height of the airship model's envelope centre above its origin (the ground under its landing wheel).</summary>
+        const float AirshipEnvelopeCentre = 10.3f;
+
+        void DrawAirship(AirTourType type, Vector3 centre, float yaw)
         {
             Quaternion turn = Quaternion.Euler(0f, math.degrees(yaw), 0f);
+            if (type.VehicleAsset != null && AssetModels.TryGet(type.VehicleAsset, out AssetModel model)
+                && AssetModels.Draw(model.Asset.Key, Matrix4x4.TRS(centre - new Vector3(0f, AirshipEnvelopeCentre, 0f), turn, Vector3.one)))
+            {
+                return;
+            }
+
+            // Until the model is loaded, or without one: an envelope, a gondola and tail fins.
             Graphics.RenderMesh(new RenderParams(m_Airship), m_Sphere, 0, Matrix4x4.TRS(centre, turn, new Vector3(14f, 14f, 75f)));
             Graphics.RenderMesh(new RenderParams(m_Gondola), m_Cube, 0, Matrix4x4.TRS(centre + turn * new Vector3(0f, -7.8f, 8f), turn, new Vector3(3f, 2.4f, 12f)));
             // The tail fins.

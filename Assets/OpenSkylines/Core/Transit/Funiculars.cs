@@ -28,6 +28,15 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Length of a car, metres (drawn, and kept clear at the stations).</summary>
         public float CarLengthM;
 
+        /// <summary>
+        /// The car's and the station's models, as &lt;package id&gt;/&lt;asset id&gt;:
+        /// drawn tilted to the track, +Z uphill, the origin on the track at rail
+        /// level (the car's middle; the middle of the berth where a car stands at
+        /// the station). Boxes are drawn until they exist.
+        /// </summary>
+        public string CarAsset;
+        public string StationAsset;
+
         /// <summary>Top speed on the cable, m/s, and how fast it gets there, m/s².</summary>
         public float SpeedMs;
         public float AccelerationMs2;

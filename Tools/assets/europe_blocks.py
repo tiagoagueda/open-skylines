@@ -5,8 +5,9 @@
 
 core.europe-blocks: buildings that make a street rather than stand alone in
 it: corner buildings that front two streets, terrace houses (middle and end
-units) whose side walls are party walls, semi-detached pairs, and mid-rise
-blocks with shops on the ground floor. True 1:1 metric scale; the street
+units) whose side walls are party walls, semi-detached pairs, mid-rise
+blocks with shops on the ground floor, and the corner and row ends of a
+shopping street (the commercial zone). True 1:1 metric scale; the street
 side faces +Z, every model is centred on its footprint.
 
 How the game can place them today (Core/Zoning/PackBuildings.cs): one model
@@ -246,6 +247,163 @@ for _s, _hand in ((1, "right"), (-1, "left")):
     block(f"corner-pub-{_hand}", f"Corner pub ({_hand}-hand corner)",
           f"A pub in dark green on the corner, with flats on the two floors above under a slate roof. The second street is on the {_hand}.",
           "commercial", storeys=3, households=3, jobs=8, visitors=60, zones=["mixed"], placement=f"corner-{_hand}")(corner_pub(_s))
+
+
+# =============================================================================
+# Shopping streets (the commercial zone): a corner and the ends of a row.
+# Type commercial with no flats, so they grow only in "commercial": a town
+# centre (mixed) lets shops take at most 60 % of a building, and the
+# commercial zone lets homes take at most 20 %, so no model can be both.
+# =============================================================================
+
+def bays(a0, a1, width=5.0):
+    """Splits a run of wall into shop bays about width metres wide."""
+    n = max(1, round((a1 - a0) / width))
+    step = (a1 - a0) / n
+    return [(a0 + i * step, a0 + (i + 1) * step) for i in range(n)]
+
+
+def gable_wall(m, mat, x, out, hd, y, rise, thick=0.25):
+    """A triangle of wall under a pitched roof whose ridge runs along X, on the end at x; out is +1 or -1."""
+    xo, xi = x + out * 0.02, x - out * thick
+    p = [(xo, y, -hd), (xo, y, hd), (xo, y + rise, 0.0), (xi, y, -hd), (xi, y, hd), (xi, y + rise, 0.0)]
+    m.solid(mat, p, [(0, 1, 2), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)])
+
+
+def corner_shops(s):
+    """Four storeys on a street corner: shops all round the ground floor and
+    round the cut corner, offices and stockrooms above, a raised parapet
+    over the corner, as at the crossroads of a Victorian or Belle Epoque high street."""
+    def build(m):
+        w, d, c = 16.0, 15.0, 3.0
+        hw, hd = w / 2, d / 2
+        ground, st, n = 4.5, 3.4, 3
+        top = ground + n * st
+        outline = chamfered(hw, hd, c, s)
+        prism(m, "render_grey", outline, 0.0, ground)
+        prism(m, "brick_yellow", [(x * 0.999, z * 0.999) for x, z in outline], ground, top)
+        prism(m, "trim_white", [(x * 1.01, z * 1.01) for x, z in outline], ground - 0.15, ground + 0.15)  # string course
+        prism(m, "trim_white", [(x * 1.012, z * 1.012) for x, z in outline], top - 0.3, top)               # cornice
+        flat_roof(m, hw, hd, top, outline, mat="concrete_dark", parapet=0.8)
+        m.cbox("concrete_dark", -s * 3.0, -3.0, 4.0, 4.0, top, top + 2.6)  # lift and stair head
+        # Two street faces, shops in bays all along them; office windows above, clear of the cut corner.
+        # Along-wall ranges: front a = x; right face a = -z; left face a = z. The cut corner is at z = +hd.
+        for side in ("front", street_side(s)):
+            L = half(side, hw, hd)
+            if side == "front":
+                a0, a1 = (-L + 0.4, L - 0.3 - c) if s > 0 else (-L + 0.3 + c, L - 0.4)
+            elif side == "right":
+                a0, a1 = -L + 0.3 + c, L - 0.6
+            else:
+                a0, a1 = -L + 0.6, L - 0.3 - c
+            for b0, b1 in bays(a0, a1):
+                shopfront(m, side, hw, hd, b0 + 0.1, b1 - 0.1, ground, fascia="paint_navy", awning="awning_red")
+            m.windows("window", side, hw, hd, sills(ground, st, n), 1.6, 1.8, 2.6, margin=c + 0.6, frame="trim_white")
+        # The cut corner: the corner shop's door under glass, a window on each floor, a raised parapet.
+        a, b = ((s * hw, hd - c), (s * (hw - c), hd))
+        out = (s / math.sqrt(2), 1 / math.sqrt(2))
+        def at(t):
+            return (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
+        slab(m, "door", at(0.25), at(0.75), 0.0, 2.7, out, 0.08)
+        slab(m, "glass", at(0.08), at(0.92), 2.9, ground - 0.9, out)
+        slab(m, "paint_navy", at(0.0), at(1.0), ground - 0.8, ground - 0.2, out, proud=0.12)
+        for k in range(n):
+            y = ground + k * st + 0.9
+            slab(m, "window", at(0.2), at(0.8), y, y + 1.8, out)
+        slab(m, "trim_white", at(0.0), at(1.0), top, top + 2.2, out, proud=0.1, back=0.3)  # raised corner parapet
+        # Deliveries and stockroom windows at the back; the other side is a party wall.
+        m.facade_box("paint_grey", "back", hw, hd, -s * 4.5 - 1.6, -s * 4.5 + 1.6, 0.0, 3.2, 0.08)  # loading door
+        door(m, "back", hw, hd, s * 3.0, 1.0, 2.3, "door")
+        m.windows("window", "back", hw, hd, sills(ground, st, n), 1.0, 1.2, 3.2, margin=1.5)
+    return build
+
+
+def shopfront_end(end):
+    """The last unit of a row of shops: a shopfront below, two floors of offices and
+    a slate roof above, the open end a windowed gable and the other a party wall."""
+    def build(m):
+        w, d = 9.0, 14.0
+        hw, hd = w / 2, d / 2
+        ground, st, n = 4.2, 3.2, 2
+        top = ground + n * st
+        rise = 3.0
+        gable = "right" if end > 0 else "left"
+        m.cbox("brick_red", 0, 0, w, d, 0.0, top)
+        m.gable_roof("slate", -hw, hw, -hd - 0.3, hd + 0.3, top, rise, along="x")
+        gable_wall(m, "brick_red", end * hw, end, hd, top, rise)
+        m.cbox("trim_white", 0, hd - 0.05, w + 0.1, 0.3, top - 0.3, top)  # eaves board
+        # The street front: the shop on the open side, the door to the offices by the party wall.
+        if end > 0:
+            shop, stair = (-hw + 2.0, hw - 0.3), -hw + 1.0
+        else:
+            shop, stair = (-hw + 0.3, hw - 2.0), hw - 1.0
+        shopfront(m, "front", hw, hd, shop[0], shop[1], ground, fascia="green_paint", awning="awning_green")
+        door(m, "front", hw, hd, end * (hw - 1.6), 1.2, 2.6, "door")
+        door(m, "front", hw, hd, stair, 1.0, 2.5, "timber_dark")
+        m.windows("window", "front", hw, hd, sills(ground, st, n), 1.3, 1.7, 2.6, margin=1.0, frame="trim_white")
+        # The gable: the shop window turns the corner, office windows above, one in the loft.
+        # Along-wall ranges: right face a = -z; left face a = z. The street is at z = +hd.
+        g0, g1 = (-hd + 0.3, -hd + 4.0) if end > 0 else (hd - 4.0, hd - 0.3)
+        m.facade_box("glass", gable, hw, hd, g0, g1, 0.3, ground - 0.9, 0.06)
+        m.facade_box("green_paint", gable, hw, hd, g0 - 0.1, g1 + 0.1, ground - 0.8, ground - 0.2, 0.12)
+        m.facade_box("stone_base", gable, hw, hd, -hd, hd, 0.0, 0.3, 0.08)  # plinth
+        m.windows("window", gable, hw, hd, sills(ground, st, n), 1.1, 1.5, 3.0, margin=1.5, frame="trim_white")
+        m.facade_box("window", gable, hw, hd, -0.6, 0.6, top + 0.4, top + 1.5, 0.06)
+        # A chimney on the party wall; stockroom windows and a back door to the yard.
+        m.box("brick_red", -end * (hw - 0.3) - 0.3, -end * (hw - 0.3) + 0.3, top + 1.2, top + 3.6, -0.6, 0.6)
+        door(m, "back", hw, hd, end * 2.0, 1.0, 2.3, "door")
+        m.windows("window", "back", hw, hd, sills(ground, st, n), 1.0, 1.3, 2.6, margin=1.2)
+    return build
+
+
+def shop_terrace_end(end):
+    """The last house of a terrace with a shop on the ground floor and three
+    floors of flats above, its open end a windowed gable, end = -1/+1 the left/right one."""
+    def build(m):
+        w, d = 6.5, 10.0
+        hw, hd = w / 2, d / 2
+        ground, st, n = 4.0, 2.9, 3
+        top = ground + n * st
+        rise = 2.8
+        gable = "right" if end > 0 else "left"
+        m.cbox("render_cream", 0, 0, w, d, 0.0, ground)
+        m.cbox("brick_brown", 0, 0, w * 0.999, d * 0.999, ground, top)
+        m.cbox("trim_white", 0, 0, w + 0.1, d + 0.1, ground - 0.15, ground + 0.1)  # string course
+        m.gable_roof("slate", -hw, hw, -hd - 0.3, hd + 0.3, top, rise, along="x")
+        gable_wall(m, "brick_brown", end * hw, end, hd, top, rise)
+        # The street front: the shop on the open side, the door to the flats by the party wall.
+        shop, stair = ((-hw + 1.6, hw - 0.3), -hw + 0.8) if end > 0 else ((-hw + 0.3, hw - 1.6), hw - 0.8)
+        shopfront(m, "front", hw, hd, shop[0], shop[1], ground, fascia="red_paint", awning="awning_red")
+        door(m, "front", hw, hd, end * (hw - 1.3), 1.1, 2.5, "door")
+        door(m, "front", hw, hd, stair, 0.9, 2.4, "timber_dark")
+        m.windows("window", "front", hw, hd, sills(ground, st, n), 1.1, 1.6, 2.4, margin=0.9, frame="trim_white")
+        # The gable: the shop window turns the corner, the flats' windows above, one in the loft.
+        # Along-wall ranges: right face a = -z; left face a = z. The street is at z = +hd.
+        g0, g1 = (-hd + 0.3, -hd + 3.0) if end > 0 else (hd - 3.0, hd - 0.3)
+        m.facade_box("glass", gable, hw, hd, g0, g1, 0.3, ground - 0.9, 0.06)
+        m.facade_box("red_paint", gable, hw, hd, g0 - 0.1, g1 + 0.1, ground - 0.8, ground - 0.2, 0.12)
+        m.windows("window", gable, hw, hd, sills(ground, st, n), 0.9, 1.3, 3.0, margin=1.8, frame="trim_white")
+        m.facade_box("window", gable, hw, hd, -0.5, 0.5, top + 0.4, top + 1.4, 0.06)
+        # A chimney stack on the party wall; windows and a yard door at the back.
+        m.box("brick_brown", -end * (hw - 0.3) - 0.3, -end * (hw - 0.3) + 0.3, top + 1.2, top + 3.4, -0.6, 0.6)
+        door(m, "back", hw, hd, end * 1.5, 1.0, 2.3, "door")
+        m.windows("window", "back", hw, hd, sills(ground, st, n), 1.0, 1.3, 2.4, margin=1.0)
+    return build
+
+
+for _s, _hand in ((1, "right"), (-1, "left")):
+    # Four storeys with a shop on one: homes take 3/4 of the floor, within both a
+    # town centre's 90 % and the residential terraces' 70 % (PackBuildings.TryFit).
+    block(f"shop-terrace-end-{_hand}", f"Terrace end with a shop ({_hand} gable)",
+          f"The last house of a terrace, a shop on the ground floor and three floors of flats above, windows in its {_hand} gable.",
+          "residential", storeys=4, households=mixed_capacity(6.5, 10, 4)[0], jobs=mixed_capacity(6.5, 10, 4)[1],
+          visitors=15, zones=["residential", "mixed"], placement=f"end-{_hand}")(shop_terrace_end(_s))
+    block(f"corner-shops-{_hand}", f"Corner shops ({_hand}-hand corner)",
+          f"Four storeys of offices and stockrooms over shops that turn the corner of two shopping streets, the corner cut off. The second street is on the {_hand}.",
+          "commercial", storeys=4, households=0, jobs=30, visitors=90, zones=["commercial"], placement=f"corner-{_hand}")(corner_shops(_s))
+    block(f"shopfront-end-{_hand}", f"Shop at the end of a row ({_hand} gable)",
+          f"The last shop of a shopping street, with offices on the two floors above and windows in its {_hand} gable.",
+          "commercial", storeys=3, households=0, jobs=12, visitors=30, zones=["commercial"], placement=f"end-{_hand}")(shopfront_end(_s))
 
 
 # =============================================================================

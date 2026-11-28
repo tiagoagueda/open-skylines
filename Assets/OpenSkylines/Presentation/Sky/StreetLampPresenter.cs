@@ -1,7 +1,9 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Presentation.Assets;
 using OpenSkylines.Presentation.Rendering;
 using Unity.Collections;
 using Unity.Entities;
@@ -19,8 +21,11 @@ namespace OpenSkylines.Presentation.Sky
     /// streets). At dusk the lamps glow and throw a pool of warm light on
     /// whatever lies under them (a light volume reading the scene depth, so
     /// the light follows the road over slopes, kerbs and junctions with no
-    /// seams between segments). Instanced: no GameObject per lamp. Reads the road graph, never
-    /// writes it.
+    /// seams between segments). Each lamp is the street light column of
+    /// core.europe-starter (<see cref="ColumnModel"/>), drawn instanced from
+    /// the model's meshes with no GameObject per lamp; a plain pole, arm and
+    /// head of boxes stands in while the model loads or when the pack is
+    /// missing. Reads the road graph, never writes it.
     /// </summary>
     public sealed class StreetLampPresenter : MonoBehaviour
     {
@@ -33,8 +38,15 @@ namespace OpenSkylines.Presentation.Sky
         /// <summary>How far from the road's centre line the poles stand, metres (the pavement edge).</summary>
         public const float PoleOffset = RoadSpec.HalfWidth - 0.6f;
 
-        /// <summary>How far the arm reaches over the road from the pole, metres.</summary>
-        public const float ArmReach = 1.6f;
+        /// <summary>How far the arm reaches over the road from the pole, metres: the middle of the column model's LED head.</summary>
+        public const float ArmReach = 1.5f;
+
+        /// <summary>
+        /// The lamp model: an 8 m column on its origin with its arm and head
+        /// reaching along +Z (its front), turned to face the road. Along Z, so
+        /// the game's mirroring of glTF X does not change it.
+        /// </summary>
+        public const string ColumnModel = "core.europe-starter/street-lamp-column";
 
         const float PoolRadius = 12f;
 
@@ -48,6 +60,14 @@ namespace OpenSkylines.Presentation.Sky
         readonly List<Matrix4x4> m_Poles = new List<Matrix4x4>();
         readonly List<Matrix4x4> m_Pools = new List<Matrix4x4>();
         readonly List<Matrix4x4> m_Heads = new List<Matrix4x4>();
+
+        /// <summary>Each lamp's column model placement, and from it each of the model's parts' matrices (rebuilt with the lamps or the model).</summary>
+        readonly List<Matrix4x4> m_Columns = new List<Matrix4x4>();
+        readonly List<List<Matrix4x4>> m_ColumnParts = new List<List<Matrix4x4>>();
+        AssetModel m_Column;
+        uint m_ColumnKey;
+        int m_ColumnCatalog = -1;
+        bool m_ColumnPartsDirty = true;
 
         World m_World;
         EntityQuery m_NetworkQuery, m_SegmentQuery;
@@ -93,11 +113,31 @@ namespace OpenSkylines.Presentation.Sky
                 return;
             }
 
-            Draw(m_Pole, m_PoleMaterial, m_Poles, ShadowCastingMode.On);
+            AssetModel column = Column();
+            if (column != m_Column)
+            {
+                m_Column = column;
+                m_ColumnPartsDirty = true;
+            }
+
+            if (m_Column != null)
+            {
+                if (m_ColumnPartsDirty) BuildColumnParts();
+                for (int i = 0; i < m_Column.Parts.Count; i++)
+                {
+                    AssetModel.Part part = m_Column.Parts[i];
+                    if (part.Mesh != null && part.Material != null) Draw(part.Mesh, part.SubMesh, part.Material, m_ColumnParts[i], ShadowCastingMode.On);
+                }
+            }
+            else
+            {
+                Draw(m_Pole, 0, m_PoleMaterial, m_Poles, ShadowCastingMode.On);
+            }
+
             if (lit)
             {
-                Draw(m_Box, m_PoolMaterial, m_Pools, ShadowCastingMode.Off);
-                Draw(m_Quad, m_HeadMaterial, m_Heads, ShadowCastingMode.Off);
+                Draw(m_Box, 0, m_PoolMaterial, m_Pools, ShadowCastingMode.Off);
+                Draw(m_Quad, 0, m_HeadMaterial, m_Heads, ShadowCastingMode.Off);
             }
         }
 
@@ -124,7 +164,33 @@ namespace OpenSkylines.Presentation.Sky
             m_DepthCamera = on ? camera : null;
         }
 
-        static void Draw(Mesh mesh, Material material, List<Matrix4x4> matrices, ShadowCastingMode shadows)
+        /// <summary>The lamp column model once loaded (starts loading it), null before then or without the pack.</summary>
+        AssetModel Column()
+        {
+            if (AssetCatalog.Current == null) return null;
+            if (m_ColumnCatalog != AssetCatalog.Generation)
+            {
+                m_ColumnCatalog = AssetCatalog.Generation;
+                m_ColumnKey = AssetCatalog.Current.Find(ColumnModel)?.Key ?? 0;
+            }
+
+            return m_ColumnKey != 0 && AssetModels.TryGet(m_ColumnKey, out AssetModel model) ? model : null;
+        }
+
+        /// <summary>Every lamp's matrix for each part of the column model.</summary>
+        void BuildColumnParts()
+        {
+            m_ColumnPartsDirty = false;
+            m_ColumnParts.Clear();
+            foreach (AssetModel.Part part in m_Column.Parts)
+            {
+                var list = new List<Matrix4x4>(m_Columns.Count);
+                foreach (Matrix4x4 world in m_Columns) list.Add(world * part.Local);
+                m_ColumnParts.Add(list);
+            }
+        }
+
+        static void Draw(Mesh mesh, int subMesh, Material material, List<Matrix4x4> matrices, ShadowCastingMode shadows)
         {
             var rp = new RenderParams(material) { shadowCastingMode = shadows, receiveShadows = shadows == ShadowCastingMode.On };
             const int batch = 1023;
@@ -132,7 +198,7 @@ namespace OpenSkylines.Presentation.Sky
             {
                 int count = Mathf.Min(batch, matrices.Count - start);
                 rp.worldBounds = Rendering.InstanceBounds.Of(mesh, matrices, start, count);
-                GraphicsGuard.RenderMeshInstanced(rp, mesh, 0, matrices, count, start);
+                GraphicsGuard.RenderMeshInstanced(rp, mesh, subMesh, matrices, count, start);
             }
         }
 
@@ -151,8 +217,10 @@ namespace OpenSkylines.Presentation.Sky
                 m_SegmentQuery = world.EntityManager.CreateEntityQuery(typeof(RoadSegment));
                 m_BuiltVersion = 0;
                 m_Poles.Clear();
+                m_Columns.Clear();
                 m_Pools.Clear();
                 m_Heads.Clear();
+                m_ColumnPartsDirty = true;
             }
 
             TerrainMap map = MapSession.Current;
@@ -171,8 +239,10 @@ namespace OpenSkylines.Presentation.Sky
             m_BuiltOn = map;
             m_BuiltRevision = revision;
             m_Poles.Clear();
+            m_Columns.Clear();
             m_Pools.Clear();
             m_Heads.Clear();
+            m_ColumnPartsDirty = true;
 
             using NativeArray<RoadSegment> segments = m_SegmentQuery.ToComponentDataArray<RoadSegment>(Allocator.Temp);
             using NativeArray<Entity> segmentEntities = m_SegmentQuery.ToEntityArray(Allocator.Temp);
@@ -205,10 +275,12 @@ namespace OpenSkylines.Presentation.Sky
                     float3 pole = centre + right * PoleOffset;
                     float ground = MapSession.GroundHeight(pole.x, pole.z);
                     Vector3 basePosition = new Vector3(pole.x, ground, pole.z);
-                    // The pole's local +X is the arm; point it back over the road.
+                    // The stand-in pole's arm is its local -X; point it back over the road.
                     Quaternion rotation = Quaternion.LookRotation(new Vector3(direction.x, 0f, direction.z), Vector3.up)
                                           * Quaternion.Euler(0f, side < 0f ? 180f : 0f, 0f);
                     m_Poles.Add(Matrix4x4.TRS(basePosition, rotation, Vector3.one));
+                    // The column model's arm is its +Z: towards the road.
+                    m_Columns.Add(Matrix4x4.TRS(basePosition, Quaternion.LookRotation(new Vector3(-right.x, 0f, -right.z), Vector3.up), Vector3.one));
 
                     float3 head = pole - right * ArmReach;
                     float roadHeight = MapSession.GroundHeight(head.x, head.z);
@@ -249,8 +321,9 @@ namespace OpenSkylines.Presentation.Sky
         }
 
         /// <summary>
-        /// A pole from the ground to the head height, with an arm along local
-        /// -X reaching over the road and a flat lamp housing at its end.
+        /// The stand-in while the column model loads: a pole from the ground to
+        /// the head height, with an arm along local -X reaching over the road
+        /// and a flat lamp housing at its end.
         /// </summary>
         static Mesh BuildPoleMesh()
         {

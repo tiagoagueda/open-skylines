@@ -23,3 +23,6 @@ visitors = 0
 basement_levels = 0
 depth_m = 1.0
 footprint = [[-15.5, -12.85], [15.5, -12.85], [15.5, 12.85], [-15.5, 12.85]]
+
+[animation]
+parts = ["crossing-post:use", "barrier:use"]

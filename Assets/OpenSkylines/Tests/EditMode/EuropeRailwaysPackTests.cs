@@ -100,6 +100,12 @@ namespace OpenSkylines.Tests
         public void TheLevelCrossingHasTwoHalfBarriers()
         {
             Assert.That(Nodes("level-crossing").Count(n => n == "barrier"), Is.EqualTo(2));
+            // Each barrier sits in its post's node, both declared, so the game's level crossings can draw a post and move its arm on their own roads.
+            Assert.That(Nodes("level-crossing").Count(n => n == "crossing-post"), Is.EqualTo(2));
+            AssetAnimation animation = Assets()["level-crossing"].Animation;
+            Assert.That(animation, Is.Not.Null);
+            Assert.That(animation.TryGetPart("crossing-post", out _), Is.True);
+            Assert.That(animation.TryGetPart("barrier", out _), Is.True);
             Assert.That(Nodes("train-depot").Count, Is.EqualTo(1), "a shed does not move");
         }
 

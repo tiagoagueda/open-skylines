@@ -4,7 +4,7 @@ id = "core.europe-vehicles"
 name = "European vehicles"
 description = "Cars, vans, lorries, buses, service vehicles, bicycles, trams, trains, wagons, ships and aircraft, at true scale."
 author = "OpenSkylines"
-version = "1.3.0"
+version = "1.4.0"
 game = ">=0.1"
 kind = ["assets"]
 category = "vehicles"

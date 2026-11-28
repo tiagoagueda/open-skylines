@@ -55,8 +55,7 @@ namespace OpenSkylines.Tests
         public void EveryFacilityTheGameBuildsHasAModelThatFillsItsSite()
         {
             Dictionary<string, AssetDefinition> models = Assets();
-            // A drawn solar plant's service building (issue #42) is drawn as a box until the pack has its model.
-            foreach (FacilityType type in UtilityCatalog.Facilities.Where(f => f.Role != FacilityRole.Consumer && !f.SolarSite))
+            foreach (FacilityType type in UtilityCatalog.Facilities.Where(f => f.Role != FacilityRole.Consumer))
             {
                 string id = type.Id.Replace('.', '-').Replace('_', '-');
                 Assert.That(models.TryGetValue(id, out AssetDefinition model), Is.True, $"{type.Id} has no model {Works}/{id}");
@@ -98,11 +97,30 @@ namespace OpenSkylines.Tests
             Assert.That(a["power-waste-to-energy"].HeightMetres, Is.InRange(60, 90), "with its stack");
             Assert.That(a["power-transformer"].HeightMetres, Is.InRange(2.0, 3.0), "a kiosk");
             Assert.That(a["power-solar"].HeightMetres, Is.LessThan(4), "panels at a few metres");
+            Assert.That(a["power-solar-plant"].HeightMetres, Is.InRange(3, 6), "a one-storey service building");
             Assert.That(a["power-coal"].HeightMetres, Is.EqualTo(100).Within(0.5), "with its 100 m chimney (issue #247)");
             Assert.That(a["power-gas-ccgt"].HeightMetres, Is.EqualTo(50).Within(0.5), "with its 50 m stack");
             Assert.That(a["power-nuclear"].HeightMetres, Is.InRange(40, 60), "the containment dome");
             Assert.That(a["power-wind-turbine"].HeightMetres, Is.EqualTo(130).Within(0.5), "an 80 m hub and 50 m blades");
             Assert.That(a["power-wind-turbine-offshore"].HeightMetres, Is.EqualTo(192).Within(0.5), "a 110 m hub above the sea and 82 m blades");
+        }
+
+        [Test]
+        public void ThePylonsStandBetweenThe132And400KvOnes()
+        {
+            // The 150 and 220 kV lines' pylons (issue #249): as tall as their lines' supports, their arms
+            // spreading wider with the voltage, standing on a footing of a few metres.
+            Dictionary<string, AssetDefinition> a = Assets();
+            Assert.That(a["pylon-150kv"].HeightMetres, Is.EqualTo(OverheadSpans.SupportHeight(1500)).Within(0.05));
+            Assert.That(a["pylon-220kv"].HeightMetres, Is.EqualTo(OverheadSpans.SupportHeight(2200)).Within(0.05));
+            Assert.That(a["pylon-150kv"].HeightMetres, Is.InRange(28, 48), "between the 132 kV (28 m) and 400 kV (48 m) pylons");
+            Assert.That(a["pylon-220kv"].HeightMetres, Is.InRange(28, 48));
+            Assert.That(a["pylon-220kv"].WidthMetres, Is.GreaterThan(a["pylon-150kv"].WidthMetres), "wider arms at 220 kV");
+            foreach (string id in new[] { "pylon-150kv", "pylon-220kv" })
+            {
+                Assert.That(a[id].Type, Is.EqualTo(BuildingType.Utility), id);
+                Assert.That(a[id].FootprintArea(), Is.InRange(25, 100), $"{id}: the four legs' footing");
+            }
         }
 
         [Test]

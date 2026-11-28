@@ -91,8 +91,12 @@ namespace OpenSkylines.Tests
             {
                 [BuildingType.Commercial] = new[] { "supermarket", "retail-park-unit", "service-station", "ev-charging-hub", "hotel-small", "hotel-midrise", "cafe-row", "covered-market", "garden-centre" },
                 [BuildingType.Office] = new[] { "office-small", "office-midrise", "office-headquarters", "coworking-warehouse" },
-                [BuildingType.Industrial] = new[] { "warehouse-small", "warehouse-medium", "warehouse-large", "factory-chimneys", "food-plant", "quarry-plant", "concrete-plant", "harbour-warehouses" },
-                [BuildingType.Agricultural] = new[] { "vineyard-winery", "orchard-packhouse", "dairy-farm", "olive-mill", "polytunnels" },
+                [BuildingType.Industrial] = new[]
+                {
+                    "warehouse-small", "warehouse-medium", "warehouse-large", "factory-chimneys", "food-plant", "quarry-plant", "concrete-plant", "harbour-warehouses",
+                    "mine-headframe", "oil-pumpjack", "refinery", "steel-mill", "chemical-plant", "paper-mill", "textile-mill", "car-plant", "sawmill", "brickworks",
+                },
+                [BuildingType.Agricultural] = new[] { "vineyard-winery", "orchard-packhouse", "dairy-farm", "olive-mill", "polytunnels", "livestock-sheds" },
             };
             foreach ((BuildingType type, string[] ids) in expected)
             {
@@ -117,16 +121,45 @@ namespace OpenSkylines.Tests
             Assert.That(a["factory-chimneys"].HeightMetres, Is.InRange(30, 45), "chimneys over the hall");
             Assert.That(a["cafe-row"].Households, Is.GreaterThan(0), "flats over the cafés, so it can grow in town centres");
 
+            // The heavy industries' looks: jobs are the floor area over the
+            // industry's floor_area_per_worker (core.economy/economy/goods.lua).
+            foreach ((string id, double perWorker) in new[]
+            {
+                ("mine-headframe", 400.0), ("oil-pumpjack", 600.0), ("refinery", 500.0), ("steel-mill", 250.0), ("chemical-plant", 200.0),
+                ("paper-mill", 150.0), ("textile-mill", 60.0), ("car-plant", 120.0), ("sawmill", 150.0), ("brickworks", 200.0),
+            })
+            {
+                Assert.That(a[id].Jobs, Is.EqualTo(a[id].FloorArea / perWorker).Within(1.0), $"{id}: jobs for its floor area");
+            }
+
+            Assert.That(a["mine-headframe"].HeightMetres, Is.InRange(30, 45), "a headframe over the shaft");
+            Assert.That(a["steel-mill"].HeightMetres, Is.InRange(35, 45), "the melt shop's stack");
+            Assert.That(a["textile-mill"].Storeys, Is.EqualTo(1), "a single-storey mill");
+            Assert.That(a["textile-mill"].HeightMetres, Is.LessThanOrEqualTo(20), "low enough for light industry");
+            foreach (string unit in new[] { "refinery", "steel-mill", "car-plant" })
+            {
+                // Scaled down to one plot: the largest heavy-industry plot leaves 100 x 125 m inside its setbacks.
+                Assert.That(a[unit].WidthMetres * a[unit].DepthMetres, Is.InRange(6000, 10800), $"{unit}: a single-plot unit");
+            }
+
             // The default ruleset's limits (core.rules/rulesets/default.lua): the widest a
             // building may be after side setbacks, and the tallest, in every zone of its group.
             var widest = new Dictionary<string, double> { ["commercial"] = 40, ["mixed"] = 20, ["industrial"] = 100, ["agricultural"] = 80 };
+            var deepest = new Dictionary<string, double> { ["commercial"] = 44, ["mixed"] = 31, ["industrial"] = 125, ["agricultural"] = 180 };
             var tallest = new Dictionary<string, double> { ["commercial"] = 25, ["mixed"] = 35, ["industrial"] = 45, ["agricultural"] = 10 };
             foreach (AssetDefinition d in a.Values)
             {
                 foreach (string zone in d.Zones)
                 {
                     Assert.That(d.WidthMetres, Is.LessThanOrEqualTo(widest[zone] + 0.01), $"{d.Id}: too wide for {zone} plots");
+                    Assert.That(d.DepthMetres, Is.LessThanOrEqualTo(deepest[zone] + 0.01), $"{d.Id}: too deep for {zone} plots");
                     Assert.That(d.HeightMetres, Is.LessThanOrEqualTo(tallest[zone] + 0.01), $"{d.Id}: too tall for {zone}");
+                }
+
+                if (d.Type == BuildingType.Industrial)
+                {
+                    // Heavy industry covers at most 60 % of a plot of at most 120 m by 150 m.
+                    Assert.That(d.WidthMetres * d.DepthMetres, Is.LessThanOrEqualTo(0.6 * 120 * 150), $"{d.Id}: covers too much of the largest plot");
                 }
 
                 if (d.Type == BuildingType.Agricultural)
@@ -146,6 +179,14 @@ namespace OpenSkylines.Tests
                 ("factory-chimneys", new[] { "chimney-1", "chimney-2" }),
                 ("food-plant", new[] { "vent-1", "vent-2" }),
                 ("olive-mill", new[] { "chimney" }),
+                ("refinery", new[] { "chimney", "flare", "vent-1" }),
+                ("steel-mill", new[] { "chimney", "vent-1" }),
+                ("chemical-plant", new[] { "flare", "vent-1" }),
+                ("paper-mill", new[] { "chimney", "vent-1" }),
+                ("oil-pumpjack", new[] { "flare" }),
+                ("car-plant", new[] { "vent-1" }),
+                ("sawmill", new[] { "vent-1" }),
+                ("brickworks", new[] { "chimney" }),
             })
             {
                 Dictionary<string, object> toml = RawToml(id);
@@ -165,6 +206,16 @@ namespace OpenSkylines.Tests
 
             Assert.That(RawToml("factory-chimneys")["animation"] is Dictionary<string, object> f && ((List<object>)f["living"]).Cast<string>().All(s => s.StartsWith("smoke:")), Is.True,
                 "chimneys smoke");
+            foreach (string id in new[] { "refinery", "chemical-plant", "oil-pumpjack" })
+            {
+                var living = ((List<object>)((Dictionary<string, object>)RawToml(id)["animation"])["living"]).Cast<string>();
+                Assert.That(living, Has.Member("shimmer:flare"), $"{id}: heat haze over the flare");
+            }
+
+            var pumps = ((List<object>)((Dictionary<string, object>)RawToml("oil-pumpjack")["animation"])["parts"]).Cast<string>().ToList();
+            Assert.That(pumps, Is.EquivalentTo(new[] { "beam-pump:clock", "pump-crank:clock" }), "the beam pumps nod day and night");
+            Assert.That(a["oil-pumpjack"].Animation.Parts.Select(p => ModelMotion.FromNodeName(p.Node)), Is.EquivalentTo(new[] { PartMotion.BeamPump, PartMotion.PumpCrank }));
+
             Assert.That(RawToml("supermarket").ContainsKey("animation"), Is.False, "only what has a chimney or vent");
         }
 
@@ -179,7 +230,7 @@ namespace OpenSkylines.Tests
                 ModPackage.Pack(PackageFolder(), output);
                 using ModPackage packed = ModPackage.Open(output);
                 Assert.That(packed.Id, Is.EqualTo(Pack));
-                Assert.That(ReadAssets(packed).Count, Is.EqualTo(26));
+                Assert.That(ReadAssets(packed).Count, Is.EqualTo(37));
             }
             finally
             {

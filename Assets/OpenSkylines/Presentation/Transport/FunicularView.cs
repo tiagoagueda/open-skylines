@@ -1,5 +1,6 @@
 using OpenSkylines.Core;
 using OpenSkylines.Core.Transit;
+using OpenSkylines.Presentation.Assets;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Simulation.Transport;
 using Unity.Entities;
@@ -9,10 +10,14 @@ using UnityEngine;
 namespace OpenSkylines.Presentation.Transport
 {
     /// <summary>
-    /// Draws the funiculars (<see cref="Funicular"/>) with placeholder boxes:
-    /// the track, the passing loop half way, a station at each end, and the
-    /// two cars where the movement clock puts them, tilted to the slope and
-    /// side by side as they pass. Reads the simulation only.
+    /// Draws the funiculars (<see cref="Funicular"/>): the track and the
+    /// passing loop half way (boxes along the line), a station at each end
+    /// round the berth where a car stands, and the two cars where the
+    /// movement clock puts them, side by side as they pass. Cars and stations
+    /// are the type's models (<see cref="FunicularType.CarAsset"/>,
+    /// <see cref="FunicularType.StationAsset"/>) tilted to the track, +Z
+    /// uphill, origin at rail level; boxes stand in while they load or when
+    /// the type has none. Reads the simulation only.
     /// </summary>
     public sealed class FunicularView : MonoBehaviour
     {
@@ -113,6 +118,16 @@ namespace OpenSkylines.Presentation.Transport
 
         void DrawStation(in Funicular f, FunicularType type, float along, float outward)
         {
+            // The station's model round the berth, where a car stands: the car's length in from the end.
+            if (type.StationAsset != null)
+            {
+                float berth = math.clamp(along - outward * type.CarLengthM * 0.5f, 0f, f.LengthM);
+                if (DrawModel(type.StationAsset, f, berth, type.CarLengthM, 0f))
+                {
+                    return;
+                }
+            }
+
             // A platform shelter round the car's berth, reaching past the end of the track.
             float reach = type.CarLengthM * 1.4f;
             Vector3 end = FunicularLines.PointAlong(f, along);
@@ -130,6 +145,29 @@ namespace OpenSkylines.Presentation.Transport
             Box(inner, outer, type.Street ? 5f : 8f, 0.2f, StationColor, 3.6f);
         }
 
+        /// <summary>
+        /// Queues a model on the track: its origin on the chord of the
+        /// <paramref name="span"/> metres of track round <paramref name="along"/>
+        /// (moved <paramref name="side"/> metres across), its +Z up that chord.
+        /// False while it is not loaded, or where the track is too short.
+        /// </summary>
+        static bool DrawModel(string fullId, in Funicular f, float along, float span, float side)
+        {
+            float a = math.clamp(along - span * 0.5f, 0f, f.LengthM);
+            float b = math.clamp(along + span * 0.5f, 0f, f.LengthM);
+            Vector3 from = FunicularLines.PointAlong(f, a);
+            Vector3 to = FunicularLines.PointAlong(f, b);
+            Vector3 chord = to - from;
+            if (chord.sqrMagnitude < 0.25f)
+            {
+                return false;
+            }
+
+            Quaternion turn = Quaternion.LookRotation(chord.normalized, Vector3.up);
+            Vector3 middle = (from + to) * 0.5f + turn * new Vector3(side, 0f, 0f);
+            return AssetModels.TryGet(fullId, out AssetModel model) && AssetModels.Draw(model.Asset.Key, Matrix4x4.TRS(middle, turn, Vector3.one));
+        }
+
         void DrawCar(in Funicular f, FunicularType type, float along, float side)
         {
             float half = type.CarLengthM * 0.5f;
@@ -143,6 +181,11 @@ namespace OpenSkylines.Presentation.Transport
             Vector3 from = FunicularLines.PointAlong(f, a);
             Vector3 to = FunicularLines.PointAlong(f, b);
             float offset = side * LoopOffset(f, type, along);
+            if (type.CarAsset != null && DrawModel(type.CarAsset, f, along, type.CarLengthM, offset))
+            {
+                return;
+            }
+
             float width = type.Street ? 2.1f : 2.6f;
             Box(from, to, width, 2.6f, CarColor, 0.35f, offset);
             Box(from, to, width * 0.95f, 0.25f, CarRoofColor, 2.95f, offset);

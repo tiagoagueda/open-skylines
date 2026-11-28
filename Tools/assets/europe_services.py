@@ -10,8 +10,11 @@ a secondary school, a university faculty and a campus research block, a
 medical clinic, a pharmacy, a care home, a post office, a courthouse, a
 prison, a cemetery with its chapel, places of worship (a modern church, a
 small chapel, a mosque, a synagogue), small and large fire and police
-stations, and two ground heliports (an air ambulance's and the police's,
-issue #221).
+stations, two ground heliports (an air ambulance's and the police's,
+issue #221), a crematorium, and civil protection: an emergency shelter
+(mostly a bunker below ground), a warning siren, river, tide and seismic
+gauges, a wildfire watch camera, a weather radar and a civil protection
+centre.
 
 Each model is centred on its footprint, its front (+Z) to the street, at
 true 1:1 metric scale from typical European buildings; sizes are measured
@@ -37,8 +40,8 @@ from europe_city import asset_toml  # noqa: E402
 PACK_ID = "core.europe-services"
 PACK = dict(
     name="European public services",
-    description="Schools, a university, clinics, a pharmacy, a care home, a post office, a courthouse, a prison, a cemetery, places of worship, small and large fire and police stations, and heliports, at true scale.",
-    comment="Public services: education, health, justice, worship, fire and police stations of every size, and heliports.",
+    description="Schools, a university, clinics, a pharmacy, a care home, a post office, a courthouse, a prison, a cemetery, places of worship, small and large fire and police stations, heliports, a crematorium, and civil protection: a shelter, a siren, gauges, a wildfire camera, a weather radar and a control centre, at true scale.",
+    comment="Public services: education, health, justice, worship, fire and police stations of every size, heliports, a crematorium and civil protection.",
     assets=[])
 VERSION = "1.0.0"
 SCRIPT = "Tools/assets/europe_services.py"
@@ -678,6 +681,326 @@ def air_ambulance_heliport(m):
          storeys=2, jobs=18, visitors=0, basement_levels=0, icon="plane-landing")
 def police_heliport(m):
     heliport(m, "blue_paint")
+
+
+# =============================================================================
+# Deathcare and civil protection
+# =============================================================================
+
+def fence_ring(m, x0, x1, z0, z1, h=2.0, gate=None, post=3.0):
+    """A wire fence round a rectangle: posts and a thin mesh panel on each
+    side, with an optional gap (x0, x1) in the front (+Z) side for a gate."""
+    t = 0.04
+    sides = [(x0, x1, z0 - t, z0 + t), (x0 - t, x0 + t, z0, z1), (x1 - t, x1 + t, z0, z1)]
+    if gate:
+        sides += [(x0, gate[0], z1 - t, z1 + t), (gate[1], x1, z1 - t, z1 + t)]
+    else:
+        sides.append((x0, x1, z1 - t, z1 + t))
+    for a0, a1, b0, b1 in sides:
+        m.box("fence", a0, a1, 0.05, h, b0, b1)
+    nx, nz = max(1, round((x1 - x0) / post)), max(1, round((z1 - z0) / post))
+    for i in range(nx + 1):
+        x = x0 + i * (x1 - x0) / nx
+        for z in (z0, z1):
+            if not (gate and z == z1 and gate[0] < x < gate[1]):
+                m.cbox("steel", x, z, 0.08, 0.08, 0.0, h + 0.1)
+    for k in range(1, nz):
+        z = z0 + k * (z1 - z0) / nz
+        for x in (x0, x1):
+            m.cbox("steel", x, z, 0.08, 0.08, 0.0, h + 0.1)
+
+
+def solar_panel(m, cx, cz, w=1.6, d=1.0, y=1.6, tilt=0.5):
+    """A solar panel on a post, tilted to face -Z (south, on a north-up map,
+    is arbitrary in a placed model; any side reads as a panel)."""
+    m.beam("steel", (cx, 0.0, cz), (cx, y, cz), 0.08)
+    m.solid("solar", [(cx - w / 2, y + tilt, cz + d / 2), (cx + w / 2, y + tilt, cz + d / 2),
+                      (cx + w / 2, y, cz - d / 2), (cx - w / 2, y, cz - d / 2),
+                      (cx - w / 2, y + tilt + 0.04, cz + d / 2), (cx + w / 2, y + tilt + 0.04, cz + d / 2),
+                      (cx + w / 2, y + 0.04, cz - d / 2), (cx - w / 2, y + 0.04, cz - d / 2)],
+            [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+
+
+def instrument_hut(m, cx, cz, w=2.6, d=2.4, h=2.6, wall="render_grey", door_side="f"):
+    """A small instrument hut with a shallow pitched roof and a steel door."""
+    m.cbox(wall, cx, cz, w, d, 0.0, h)
+    m.gable_roof("zinc", cx - w / 2 - 0.2, cx + w / 2 + 0.2, cz - d / 2 - 0.2, cz + d / 2 + 0.2, h, 0.4, along="x")
+    if door_side == "f":
+        m.box("steel", cx - 0.45, cx + 0.45, 0.0, 2.1, cz + d / 2 - 0.02, cz + d / 2 + 0.05)
+    else:
+        m.box("steel", cx - w / 2 - 0.05, cx - w / 2 + 0.02, 0.0, 2.1, cz - 0.45, cz + 0.45)
+    m.box("concrete_dark", cx - w / 2 - 0.1, cx + w / 2 + 0.1, 0.0, 0.2, cz - d / 2 - 0.1, cz + d / 2 + 0.1)  # plinth
+
+
+def lattice_mast(m, cx, cz, h, base, top, section=3.0, mat="steel", leg=0.14, brace=0.06):
+    """A square lattice mast h tall, base wide at the foot and top wide at
+    the head, with cross braces on every face of every section."""
+    def half(y):
+        return base / 2 + (top / 2 - base / 2) * (y / h)
+    corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
+    for sx, sz in corners:
+        m.beam(mat, (cx + sx * half(0.0), 0.0, cz + sz * half(0.0)), (cx + sx * half(h), h, cz + sz * half(h)), leg)
+    n = max(1, round(h / section))
+    for k in range(n):
+        y0, y1 = k * h / n, (k + 1) * h / n
+        a, b = half(y0), half(y1)
+        for i in range(4):
+            (ax, az), (bx, bz) = corners[i], corners[(i + 1) % 4]
+            m.beam(mat, (cx + ax * a, y0, cz + az * a), (cx + bx * b, y1, cz + bz * b), brace)
+            m.beam(mat, (cx + bx * a, y0, cz + bz * a), (cx + ax * b, y1, cz + az * b), brace)
+            m.beam(mat, (cx + ax * b, y1, cz + az * b), (cx + bx * b, y1, cz + bz * b), brace)
+    m.cbox("concrete", cx, cz, base + 0.8, base + 0.8, 0.0, 0.3)  # foundation
+
+
+@service("crematorium", "Crematorium",
+         "A modest crematorium in quiet grounds: a chapel of rest for the service, a low committal hall with the cremators behind and a discreet flue stack.",
+         storeys=2, jobs=8, visitors=80, basement_levels=0, icon="flower-2")
+def crematorium(m):
+    # The grounds: lawn, a paved forecourt and a garden of remembrance.
+    lawn(m, -22.0, 22.0, -20.0, 18.0)
+    m.box("paving", -8.0, 8.0, 0.0, 0.05, 8.0, 18.0)  # forecourt
+    # The chapel of rest: a tall gabled hall, its doors under a deep porch.
+    cw, cd, ch = 12.0, 18.0, 6.5
+    m.box("render_cream", -cw / 2, cw / 2, 0.0, ch, -cd / 2 - 1.0, cd / 2 - 1.0)
+    m.gable_roof("slate", -cw / 2 - 0.4, cw / 2 + 0.4, -cd / 2 - 1.4, cd / 2 - 0.6, ch, 3.6, along="z")
+    m.box("timber_dark", -4.0, 4.0, 3.4, 3.8, cd / 2 - 1.0, cd / 2 + 2.0)  # porch roof
+    for x in (-3.7, 3.7):
+        m.cbox("timber_dark", x, cd / 2 + 1.7, 0.25, 0.25, 0.0, 3.4)
+    m.box("door", -1.4, 1.4, 0.0, 3.0, cd / 2 - 1.02, cd / 2 - 0.94)
+    m.box("glass", -0.6, 0.6, 4.2, 8.6, cd / 2 - 1.02, cd / 2 - 0.94)  # tall window over the door
+    for sign in (-1, 1):  # tall windows down the sides
+        for i in range(4):
+            z = -cd / 2 + 2.0 + i * 4.0
+            m.box("window", sign * cw / 2 - 0.05, sign * cw / 2 + 0.05, 1.2, 5.4, z - 0.5, z + 0.5)
+    # The committal hall behind, low and flat-roofed, with its service yard.
+    block(m, "render_grey", 0.0, -cd / 2 - 7.0, 18.0, 10.0, 4.2, cap="concrete_dark", parapet=0.4)
+    win_rows(m, 0.0, -cd / 2 - 7.0, 18.0, 10.0, [1.6], 1.2, 1.2, 3.0, sides="lr")
+    m.box("steel", -8.0, -5.0, 0.0, 2.8, -cd / 2 - 12.06, -cd / 2 - 11.98)  # hearse door, behind
+    m.box("asphalt", -12.0, -2.0, 0.0, 0.04, -20.0, -cd / 2 - 12.0)
+    # The flue stack: a slim brick-clad chimney, little taller than the roof.
+    m.cbox("brick_brown", 6.0, -cd / 2 - 9.0, 1.6, 1.6, 4.6, 12.0)
+    m.cbox("concrete_dark", 6.0, -cd / 2 - 9.0, 1.8, 1.8, 12.0, 12.3)
+    # A colonnade from the chapel's side door to the garden of remembrance.
+    m.box("concrete_light", cw / 2, cw / 2 + 8.0, 2.8, 3.1, -2.0, 0.5)
+    for z in (-1.8, 0.3):
+        m.cbox("concrete_light", cw / 2 + 7.8, z, 0.25, 0.25, 0.0, 2.8)
+    m.box("gravel", cw / 2 + 4.0, 21.0, 0.0, 0.05, -12.0, 8.0)  # garden of remembrance
+    m.box("water", cw / 2 + 9.0, cw / 2 + 13.0, 0.0, 0.25, -7.0, 3.0)  # a still pool
+    for z in (-16.0, -11.0, 8.0, 14.0):
+        cypress(m, -18.0, z, 7.0)
+    for z in (-15.0, 13.0):
+        round_tree(m, 17.0, z, 6.5, 2.4)
+
+
+@service("emergency-shelter", "Emergency shelter",
+         "A public civil-protection shelter for about 400: two levels of bunker under a lawn, reached by a small entrance pavilion, with air vents, an emergency exit and the shelter sign.",
+         storeys=1, jobs=3, visitors=400, basement_levels=2, depth_m=8.5, icon="shield-check")
+def emergency_shelter(m):
+    # The bunker below ground (hidden like a basement): two levels in a
+    # thick concrete shell, 32 by 22 m, its floor 8 m down.
+    w, d = 32.0, 22.0
+    m.cbox("concrete_dark", 0.0, 0.0, w, d, -8.0, -0.6)
+    lawn(m, -w / 2, w / 2, -d / 2, d / 2)  # the lawn over it
+    # The entrance pavilion: a low concrete box with a stair down, a wide
+    # door and a deep canopy, on the street side.
+    pz = d / 2 - 3.5
+    block(m, "concrete_light", 0.0, pz, 8.0, 5.0, 3.2, cap="concrete_dark", parapet=0.3)
+    m.box("steel", -1.4, 1.4, 0.0, 2.4, pz + 2.48, pz + 2.56)  # blast door, shown open-grey
+    m.box("concrete_dark", -2.6, 2.6, 2.6, 2.85, pz + 2.5, pz + 4.5)  # canopy
+    m.box("paving", -3.0, 3.0, 0.0, 0.06, pz + 2.5, d / 2)
+    # The shelter sign: the civil-defence blue triangle on orange, on a post.
+    m.beam("steel", (4.6, 0.0, d / 2 - 0.4), (4.6, 2.9, d / 2 - 0.4), 0.08)
+    m.box("paint_orange", 4.0, 5.2, 2.0, 3.2, d / 2 - 0.36, d / 2 - 0.3)
+    m.solid("blue_paint", [(4.15, 2.15, d / 2 - 0.29), (5.05, 2.15, d / 2 - 0.29), (4.6, 3.05, d / 2 - 0.29),
+                           (4.15, 2.15, d / 2 - 0.26), (5.05, 2.15, d / 2 - 0.26), (4.6, 3.05, d / 2 - 0.26)],
+            [(0, 1, 2), (3, 4, 5), (0, 1, 4, 3), (1, 2, 5, 4), (2, 0, 3, 5)])
+    # Air intake and exhaust towers, and the emergency exit hatch behind.
+    for x in (-11.0, 11.0):
+        m.cbox("concrete", x, -4.0, 1.6, 1.6, 0.0, 2.2)
+        m.cbox("concrete_dark", x, -4.0, 2.0, 2.0, 2.2, 2.4)
+        m.box("iron", x - 0.6, x + 0.6, 1.2, 1.9, -3.22, -3.16)  # louvres
+    m.cbox("concrete", 6.0, -8.0, 2.0, 2.0, 0.0, 0.6)
+    m.cbox("steel", 6.0, -8.0, 1.4, 1.4, 0.6, 0.66)
+
+
+@service("warning-siren", "Warning siren",
+         "A public warning siren on a steel mast: a rotating horn head about ten metres up and its control and battery cabinet at the foot.",
+         storeys=2, jobs=0, visitors=0, basement_levels=0, depth_m=1.5, icon="siren")
+def warning_siren(m):
+    m.cbox("concrete", 0.0, 0.0, 2.2, 1.6, 0.0, 0.2)  # pad
+    m.frustum("paint_grey", 0.0, -0.2, 0.17, 0.11, 0.2, 10.0, seg=8)  # mast
+    m.frustum("paint_grey", 0.0, -0.2, 0.32, 0.32, 10.0, 10.5, seg=10)  # motor housing
+    for a in (0.0, math.pi):  # two horns, opposite
+        dx, dz = math.cos(a), math.sin(a)
+        m.tube("paint_orange", (0.25 * dx, 10.25, -0.2 + 0.25 * dz), (1.0 * dx, 10.25, -0.2 + 1.0 * dz), 0.14, 0.42, seg=10)
+    m.frustum("paint_grey", 0.0, -0.2, 0.36, 0.08, 10.5, 10.8, seg=10)  # rain cap
+    m.box("paint_grey", -0.75, 0.75, 0.2, 1.6, 0.25, 0.7)  # control and battery cabinet
+    m.box("iron", -0.7, 0.7, 1.6, 1.66, 0.2, 0.75)
+    m.box("yellow_paint", -0.2, 0.2, 1.1, 1.35, 0.7, 0.72)  # warning label
+    m.beam("iron", (0.0, 1.4, 0.25), (0.0, 1.4, -0.08), 0.06)  # cable to the mast
+
+
+@service("river-gauge", "River gauge station",
+         "A river gauging station on a bank: a small instrument hut over its stilling well, a staff gauge in the water and a cableway mast for measuring the flow; the river is on the front (+Z) side.",
+         storeys=1, jobs=0, visitors=0, basement_levels=0, depth_m=3.5, icon="gauge")
+def river_gauge(m):
+    m.box("gravel", -4.0, 4.0, 0.0, 0.04, -4.0, 3.0)
+    instrument_hut(m, -1.0, -1.2, 2.6, 2.4, 2.6, wall="brick_red")
+    # The stilling well: a concrete pipe from the hut down the bank into the river.
+    m.frustum("concrete", -1.0, 1.4, 0.6, 0.6, 0.0, 0.9, seg=10)
+    m.box("concrete", -1.4, -0.6, 0.0, 0.5, -0.0, 1.0)
+    m.tube("concrete", (-1.0, 0.0, 1.4), (-1.0, -2.6, 3.4), 0.35, 0.35, seg=8)  # intake pipe down the bank
+    # The bank: a sloped concrete revetment from the gravel down to the water.
+    m.solid("concrete_dark", [(-4.0, 0.0, 3.0), (4.0, 0.0, 3.0), (4.0, -0.2, 3.0), (-4.0, -0.2, 3.0),
+                              (-4.0, -2.8, 5.0), (4.0, -2.8, 5.0), (4.0, -3.0, 5.0), (-4.0, -3.0, 5.0)],
+            [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+    # The staff gauge: a graduated board on a post at the water's edge.
+    m.box("steel", 1.9, 2.0, -3.0, 1.2, 4.6, 4.7)
+    m.box("paint_white", 2.0, 2.3, -2.8, 1.0, 4.62, 4.7)
+    for k in range(10):
+        y = -2.7 + k * 0.38
+        m.box("red_paint" if k % 2 else "paint_black", 2.05, 2.25, y, y + 0.06, 4.7, 4.72)
+    # The cableway mast for the flow-measuring car, its cable stayed back.
+    m.beam("paint_grey", (3.0, 0.0, 1.5), (3.0, 7.0, 1.5), 0.25)
+    m.beam("paint_grey", (2.6, 7.0, 1.5), (3.4, 7.0, 1.5), 0.15)
+    m.beam("iron", (3.0, 7.0, 1.5), (3.0, 0.2, -3.6), 0.03)  # stay
+    m.cbox("concrete", 3.0, -3.6, 0.6, 0.6, 0.0, 0.3)
+    m.beam("iron", (3.0, 6.9, 1.5), (3.0, 6.2, 5.0), 0.03)  # the cable, out over the river
+    # Telemetry: an antenna on the hut and a solar panel.
+    m.beam("steel", (-2.0, 2.6, -2.0), (-2.0, 5.0, -2.0), 0.05)
+    solar_panel(m, -3.2, 1.4, 1.2, 0.8, 1.3, 0.4)
+    fence_ring(m, -4.0, 4.0, -4.0, 3.0, h=1.6, gate=(0.0, 1.4))
+
+
+@service("fire-watch-camera", "Wildfire watch camera",
+         "An automatic wildfire detection camera on a slim lattice mast above the treetops, powered by solar panels, with its equipment box in a fenced compound.",
+         storeys=3, jobs=0, visitors=0, basement_levels=0, depth_m=2.0, icon="camera")
+def fire_watch_camera(m):
+    h = 24.0
+    m.box("gravel", -4.0, 4.0, 0.0, 0.04, -4.0, 4.0)
+    lattice_mast(m, 0.0, 0.0, h, 1.6, 0.5)
+    m.cbox("steel", 0.0, 0.0, 1.4, 1.4, h, h + 0.1)  # head platform
+    m.cbox("paint_white", 0.0, 0.0, 0.4, 0.4, h + 0.1, h + 0.6)  # camera mount
+    m.ellipsoid("paint_white", 0.0, h + 0.8, 0.0, 0.3, 0.3, 0.3, seg=8, rings=4)  # the turning camera dome
+    m.box("window", -0.12, 0.12, h + 0.72, h + 0.92, 0.22, 0.32)
+    m.beam("steel", (0.55, h, 0.55), (0.55, h + 2.0, 0.55), 0.04)  # lightning rod
+    m.box("paint_grey", 0.5, 0.75, h - 1.6, h - 0.4, -0.25, 0.25)  # radio link dish box
+    m.tube("paint_white", (0.75, h - 1.0, 0.0), (1.0, h - 1.0, 0.0), 0.35, 0.35, seg=10)
+    for x in (-2.6, -0.9):  # solar panels on frames
+        solar_panel(m, x, -2.8, 1.6, 1.0, 1.4, 0.6)
+    m.box("paint_grey", 1.4, 2.6, 0.0, 1.6, -3.4, -2.6)  # equipment and battery box
+    m.beam("iron", (1.4, 1.2, -3.0), (0.6, 1.2, -0.6), 0.05)
+    fence_ring(m, -4.0, 4.0, -4.0, 4.0, h=2.0, gate=(-0.6, 0.6))
+
+
+@service("seismic-station", "Seismic monitoring station",
+         "A small seismic monitoring station: the instrument vault set low into the ground, a hut for the recorders, a satellite antenna and a solar panel, behind a fence.",
+         storeys=1, jobs=1, visitors=0, basement_levels=0, depth_m=2.5, icon="mountain")
+def seismic_station(m):
+    m.box("gravel", -6.0, 6.0, 0.0, 0.04, -5.0, 5.0)
+    # The vault: a concrete box sunk 2 m into the ground, its roof hatch just above.
+    m.cbox("concrete_dark", 2.5, -1.5, 3.4, 3.0, -2.0, 0.5)
+    m.cbox("concrete", 2.5, -1.5, 3.6, 3.2, 0.5, 0.65)
+    m.cbox("steel", 3.3, -1.5, 0.9, 0.9, 0.65, 0.72)  # access hatch
+    m.cbox("steel", 1.6, -2.4, 0.2, 0.2, 0.65, 1.4)  # vent
+    instrument_hut(m, -3.0, -1.0, 3.0, 2.6, 2.6, wall="render_cream")
+    m.box("window", -3.6, -2.4, 1.3, 2.0, -2.32, -2.28)
+    # A satellite dish on a post, a GNSS antenna and a solar panel.
+    m.beam("steel", (0.2, 0.0, 2.6), (0.2, 2.2, 2.6), 0.1)
+    m.tube("paint_white", (0.2, 2.2, 2.6), (0.2, 2.9, 2.0), 0.05, 0.6, seg=10)
+    m.beam("steel", (-4.2, 2.6, -1.8), (-4.2, 4.6, -1.8), 0.05)
+    m.frustum("paint_white", -4.2, -1.8, 0.15, 0.15, 4.6, 4.75, seg=8)
+    solar_panel(m, 3.2, 2.6, 2.0, 1.0, 1.4, 0.6)
+    fence_ring(m, -6.0, 6.0, -5.0, 5.0, h=2.0, gate=(-1.8, -0.2))
+
+
+@service("tide-gauge", "Tsunami and tide gauge",
+         "A tide and tsunami gauge on a quay: a small instrument hut, a radar gauge on an arm out over the water, a stilling well down the quay wall and telemetry; the water is on the front (+Z) side.",
+         storeys=1, jobs=0, visitors=0, basement_levels=0, depth_m=3.5, icon="waves")
+def tide_gauge(m):
+    # The quay edge at z = 3: the quay top, its stone cope, and the wall down to the water.
+    edge = 3.0
+    m.box("concrete", -4.0, 4.0, 0.0, 0.05, -3.5, edge)
+    m.box("granite", -4.0, 4.0, 0.0, 0.25, edge - 0.6, edge)  # cope
+    m.box("concrete_dark", -4.0, 4.0, -3.2, 0.0, edge - 0.6, edge)  # quay wall face, below the cope
+    instrument_hut(m, -1.6, -1.2, 2.4, 2.4, 2.5, wall="paint_white")
+    # The radar gauge: a steel post at the edge and an arm out over the water
+    # with the sensor looking down.
+    px = 1.8
+    m.beam("steel", (px, 0.25, edge - 0.3), (px, 3.4, edge - 0.3), 0.16)
+    m.beam("steel", (px, 3.3, edge - 0.3), (px, 3.3, edge + 1.8), 0.12)
+    m.beam("steel", (px, 2.2, edge - 0.3), (px, 3.2, edge + 1.0), 0.06)  # strut
+    m.cbox("paint_white", px, edge + 1.8, 0.3, 0.3, 2.9, 3.25)  # the radar sensor
+    m.frustum("paint_grey", px, edge + 1.8, 0.14, 0.08, 2.75, 2.9, seg=8)
+    m.beam("iron", (px, 1.4, edge - 0.3), (-0.4, 1.4, -1.2), 0.04)  # cable to the hut
+    # The stilling well, a pipe on the quay wall down into the water.
+    m.tube("steel", (-0.4, 0.25, edge + 0.15), (-0.4, -3.2, edge + 0.15), 0.18, 0.18, seg=8)
+    # Telemetry and power: a whip antenna, a solar panel and a bollard.
+    m.beam("steel", (-2.6, 2.5, -2.2), (-2.6, 5.2, -2.2), 0.05)
+    solar_panel(m, 2.6, -2.2, 1.4, 0.9, 1.4, 0.5)
+    m.frustum("iron", -3.4, edge - 1.0, 0.25, 0.3, 0.05, 0.7, seg=8)
+    m.box("yellow_paint", -4.0, 4.0, 0.25, 0.27, edge - 0.6, edge - 0.5)  # edge line
+    for x in (-4.0, 4.0):  # railing ends either side of the hut
+        m.box("fence", x - 0.03, x + 0.03, 0.0, 1.1, -3.5, edge - 0.7)
+
+
+@service("weather-radar", "Weather radar",
+         "A weather radar: a concrete tower carrying its antenna under a white radome about thirty metres up, with an equipment building at the foot.",
+         storeys=5, jobs=3, visitors=0, basement_levels=0, depth_m=3.0, icon="cloud-lightning")
+def weather_radar(m):
+    m.box("gravel", -12.0, 12.0, 0.0, 0.04, -10.0, 10.0)
+    # The tower: a tapering square concrete shaft, a gallery and the radome.
+    th = 26.0
+    m.taper("concrete_light", 5.4, 4.2, 0.0, th, -5.7, -0.3, -5.1, -0.9, cx=3.0)
+    for y in (6.0, 12.0, 18.0):  # slit windows of the stair
+        m.box("window", 2.6, 3.4, y, y + 1.2, -0.5, -0.36)
+    m.cbox("concrete", 3.0, -3.0, 7.0, 7.0, th, th + 0.6)  # gallery floor
+    for x0, x1, z0, z1 in ((-0.5, 6.5, -6.5, -6.45), (-0.5, 6.5, 0.45, 0.5), (-0.5, -0.45, -6.5, 0.5), (6.45, 6.5, -6.5, 0.5)):
+        m.box("steel", x0, x1, th + 0.6, th + 1.7, z0, z1)  # railing
+    m.cbox("paint_grey", 3.0, -3.0, 3.6, 3.6, th + 0.6, th + 1.6)  # pedestal
+    m.ellipsoid("paint_white", 3.0, th + 5.4, -3.0, 4.6, 4.4, 4.6, seg=16, rings=10)  # radome
+    m.beam("steel", (3.0, th + 9.6, -3.0), (3.0, th + 10.6, -3.0), 0.05)  # lightning rod
+    m.cbox("beacon_red", 3.0, -3.0, 0.15, 0.15, th + 10.6, th + 10.8)
+    # The equipment building in front, a generator and a fence.
+    block(m, "render_grey", -4.0, 4.5, 12.0, 7.0, 3.6, cap="concrete_dark", parapet=0.3)
+    win_rows(m, -4.0, 4.5, 12.0, 7.0, [1.2], 1.2, 1.1, 3.0, sides="f")
+    m.box("steel", 0.4, 1.4, 0.0, 2.2, 8.0, 8.06)
+    m.box("paint_grey", -10.0, -7.0, 0.0, 1.8, -6.0, -4.5)  # standby generator
+    m.beam("steel", (-9.0, 1.8, -5.2), (-9.0, 3.0, -5.2), 0.15)
+    m.box("asphalt", -2.0, 4.0, 0.0, 0.05, 8.0, 10.0)
+    fence_ring(m, -12.0, 12.0, -10.0, 10.0, h=2.2, gate=(-2.0, 4.0))
+
+
+@service("civil-protection-centre", "Civil protection centre",
+         "A municipal civil protection centre: a two-storey operations building with its emergency control room, a garage for the response vehicles, a radio mast and a helipad marked on the yard.",
+         storeys=2, jobs=15, visitors=10, basement_levels=1, icon="siren")
+def civil_protection_centre(m):
+    st = 3.8
+    h = 2 * st
+    w, d = 26.0, 14.0
+    # The operations building, its control room's windows on the street.
+    block(m, "render_cream", -8.0, 0.0, w, d, h, cap="concrete_dark", parapet=0.5)
+    win_rows(m, -8.0, 0.0, w, d, [1.0, st + 1.0], 1.6, 1.6, 2.8, sides="fbl", frame="concrete_light")
+    m.box("paint_orange", -8.0 - w / 2, -8.0 + w / 2, st - 0.6, st - 0.2, d / 2, d / 2 + 0.12)  # orange band
+    m.box("blue_paint", -8.0 - w / 2, -8.0 + w / 2, st - 0.2, st + 0.0, d / 2, d / 2 + 0.12)
+    front_door(m, -14.0, d / 2, 2.4, 2.6, "glass", canopy=2.0)
+    m.cbox("paint_grey", -12.0, -2.0, 6.0, 4.0, h + 0.5, h + 2.2)  # plant on the roof
+    # The vehicle garage beside it: three bays whose doors rise.
+    gx0, gx1 = 5.0, 21.0
+    m.box("render_grey", gx0, gx1, 0.0, h, -d / 2, d / 2 - 0.55)
+    m.cbox("concrete_dark", (gx0 + gx1) / 2, 0.0, gx1 - gx0 + 0.2, d + 0.2, h, h + 0.5)
+    bay_front(m, gx0, gx1, d / 2, [gx0 + 2.7 + i * 5.3 for i in range(3)], 4.0, 3.8, h, wall="render_grey", door="paint_orange")
+    m.box("concrete", -21.0, gx1, 0.0, 0.03, d / 2, d / 2 + 10.0)  # apron and parking
+    # The radio mast behind, and the helipad marked on the back yard.
+    lattice_mast(m, -17.0, -d / 2 - 4.0, 17.0, 1.2, 0.5)
+    m.cbox("beacon_red", -17.0, -d / 2 - 4.0, 0.15, 0.15, 17.0, 17.2)
+    m.box("concrete", -21.0, gx1, 0.0, 0.03, -d / 2 - 26.0, -d / 2)
+    hx, hz = 8.0, -d / 2 - 13.0
+    m.frustum("paint_white", hx, hz, 9.0, 9.0, 0.03, 0.05, seg=16)
+    m.frustum("concrete", hx, hz, 8.4, 8.4, 0.05, 0.06, seg=16)
+    for sx in (-1, 1):  # the H
+        m.box("paint_white", hx + sx * 2.2 - 0.5, hx + sx * 2.2 + 0.5, 0.06, 0.07, hz - 3.0, hz + 3.0)
+    m.box("paint_white", hx - 1.7, hx + 1.7, 0.06, 0.07, hz - 0.45, hz + 0.45)
 
 
 # =============================================================================

@@ -82,8 +82,11 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>Furthest a kerbside delivery walks its goods from a loading zone, in metres.</summary>
         public const float LoadingZoneMetres = 80f;
 
-        /// <summary>A 3.5 t panel van: drives as a car (<see cref="VehicleClasses.Car"/>).</summary>
-        public static readonly AgentProfile Van = new() { Length = 6f, MaxSpeed = 25f, Accel = 1.2f, Decel = 2.5f, MinGap = 2f, Headway = 1.3f, Class = VehicleClasses.Car };
+        /// <summary>A 3.5 t panel van: drives as a car (<see cref="VehicleClasses.Car"/>), drawn as a van (role "van").</summary>
+        public static readonly AgentProfile Van = new() { Length = 6f, MaxSpeed = 25f, Accel = 1.2f, Decel = 2.5f, MinGap = 2f, Headway = 1.3f, Class = VehicleClasses.Car, Role = "van" };
+
+        /// <summary>The model lorries carrying liquids and gases are drawn as; the ordinary lorries while the catalog has none.</summary>
+        public const string TankLorryAsset = "core.europe-vehicles/tank-lorry";
 
         /// <summary>A 40 t articulated lorry (<see cref="VehicleClasses.Lorry"/>, issue #166).</summary>
         public static readonly AgentProfile Articulated = new() { Length = 16.5f, MaxSpeed = 22.2f, Accel = 0.6f, Decel = 2f, MinGap = 3f, Headway = 1.8f, Class = VehicleClasses.Lorry };
@@ -95,31 +98,57 @@ namespace OpenSkylines.Simulation.Traffic
             _ => Articulated,
         };
 
-        /// <summary>Profiles of vehicles carrying dangerous goods, by vehicle and code (built once each, so every run shares them).</summary>
-        static readonly Dictionary<(DeliveryVehicle, Core.Underground.AdrTunnelCode), AgentProfile> s_Dangerous =
-            new Dictionary<(DeliveryVehicle, Core.Underground.AdrTunnelCode), AgentProfile>();
+        /// <summary>Profiles of vehicles carrying dangerous goods or in tanks, by vehicle, code and tank (built once each, so every run shares them).</summary>
+        static readonly Dictionary<(DeliveryVehicle, Core.Underground.AdrTunnelCode, bool), AgentProfile> s_Dangerous =
+            new Dictionary<(DeliveryVehicle, Core.Underground.AdrTunnelCode, bool), AgentProfile>();
 
         /// <summary>
         /// The profile of a vehicle carrying a load with tunnel restriction code <paramref name="adr"/>
         /// (issue #235): <see cref="ProfileOf(DeliveryVehicle)"/> with the code's class bit
         /// (<see cref="DangerousGoodsClasses.Of"/>), so its routes keep out of tunnels that forbid it.
+        /// A rigid lorry with dangerous goods is drawn as a tank lorry (<see cref="TankLorryAsset"/>).
         /// </summary>
-        public static AgentProfile ProfileOf(DeliveryVehicle v, Core.Underground.AdrTunnelCode adr)
+        public static AgentProfile ProfileOf(DeliveryVehicle v, Core.Underground.AdrTunnelCode adr) => ProfileOf(v, adr, CargoClass.General);
+
+        /// <summary>
+        /// Whether a vehicle is drawn as a tank lorry: a rigid lorry (the 10 m tank-lorry model's size; vans and articulated lorries keep their own models)
+        /// with liquids, gases or dangerous goods (every load with a tunnel code is a liquid or a gas, goods.lua).
+        /// </summary>
+        public static bool InTank(DeliveryVehicle v, Core.Underground.AdrTunnelCode adr, CargoClass cargo) =>
+            v == DeliveryVehicle.RigidLorry && (cargo == CargoClass.Liquid || cargo == CargoClass.Gas || adr != Core.Underground.AdrTunnelCode.None);
+
+        /// <summary>
+        /// The profile of a vehicle carrying <paramref name="cargo"/> with tunnel restriction code
+        /// <paramref name="adr"/>: <see cref="ProfileOf(DeliveryVehicle, Core.Underground.AdrTunnelCode)"/>'s
+        /// class, drawn as a tank lorry (<see cref="TankLorryAsset"/>, by its exact key) when it goes
+        /// <see cref="InTank"/>. It drives as the plain vehicle does.
+        /// </summary>
+        public static AgentProfile ProfileOf(DeliveryVehicle v, Core.Underground.AdrTunnelCode adr, CargoClass cargo)
         {
             AgentProfile plain = ProfileOf(v);
             VehicleClasses bit = DangerousGoodsClasses.Of(adr);
-            if (bit == VehicleClasses.None)
+            bool tank = InTank(v, adr, cargo);
+            if (bit == VehicleClasses.None && !tank)
             {
                 return plain;
             }
 
             lock (s_Dangerous)
             {
-                if (!s_Dangerous.TryGetValue((v, adr), out AgentProfile p))
+                if (!s_Dangerous.TryGetValue((v, adr, tank), out AgentProfile p))
                 {
                     p = plain.Clone();
-                    p.Class = (plain.Class == VehicleClasses.None ? VehicleClasses.Lorry : plain.Class) | bit;
-                    s_Dangerous[(v, adr)] = p;
+                    if (bit != VehicleClasses.None)
+                    {
+                        p.Class = (plain.Class == VehicleClasses.None ? VehicleClasses.Lorry : plain.Class) | bit;
+                    }
+
+                    if (tank)
+                    {
+                        p.AssetKey = TankLorryAsset;
+                    }
+
+                    s_Dangerous[(v, adr, tank)] = p;
                 }
 
                 return p;
@@ -339,7 +368,7 @@ namespace OpenSkylines.Simulation.Traffic
                     {
                         ulong loaded = Handle(SiteOf(shipment.FromFirm, shipment.LinkId, shipment.From), shipment.From, load, cargo, InWindow(load.Vehicle, shipment.From, now), out _);
                         int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, shipment.From, shipment.To, loaded),
-                            ProfileOf(load.Vehicle, AdrOf(shipment.Good)));
+                            ProfileOf(load.Vehicle, AdrOf(shipment.Good), cargo));
                         if (agent < 0)
                         {
                             break;
@@ -458,7 +487,7 @@ namespace OpenSkylines.Simulation.Traffic
                 foreach (DeliveryLoad load in loads)
                 {
                     ulong loaded = Handle(SiteOf(fromFirm, fromLink, from), from, load, cargo, InWindow(load.Vehicle, from, start), out _);
-                    int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, from, to, loaded), ProfileOf(load.Vehicle, adr));
+                    int agent = m_Bound.AddTrip(TravelMode.Car, fromLane, fromAlong, toLane, toAlong, DepartFor(load.Vehicle, from, to, loaded), ProfileOf(load.Vehicle, adr, cargo));
                     if (agent < 0)
                     {
                         break;

@@ -34,7 +34,7 @@ namespace OpenSkylines.Core.People
         /// <summary>Edge nodes tried for a way in, nearest the berth first.</summary>
         public const int EdgesTried = 3;
 
-        /// <summary>The boat type of a class: the boats' own <c>cruise-ship</c> for <see cref="CruiseShipClass.Large"/>, the others added once with their sizes.</summary>
+        /// <summary>The boat type of a class: the boats' own <c>cruise-ship</c> for <see cref="CruiseShipClass.Large"/>, the others added once with their sizes; each is drawn with the core.europe-vehicles model of its id.</summary>
         public static BoatType BoatTypeOf(CruiseShipClass c)
         {
             string id = c == CruiseShipClass.Large ? "cruise-ship" : c switch
@@ -59,6 +59,7 @@ namespace OpenSkylines.Core.People
                     _ => Translations.Mark("Cruise ship"),
                 },
                 Kind = BoatKind.Cruise,
+                Model = "core.europe-vehicles/" + id,
                 LengthM = ship.LengthMetres, BeamM = ship.BeamMetres, DraughtM = ship.DraughtMetres, AirDraughtM = ship.AirDraughtMetres,
                 SpeedMs = 10f, AccelerationMs2 = 0.04f, Passengers = ship.Passengers,
             };

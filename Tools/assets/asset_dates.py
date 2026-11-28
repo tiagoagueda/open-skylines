@@ -58,6 +58,12 @@ DATES = {
     "whitewashed-townhouse": ("1800", None),
 
     # --- core.europe-blocks ------------------------------------------------
+    "corner-shops-left": ("1880", None),         # commercial corner, shops on both street fronts
+    "corner-shops-right": ("1880", None),
+    "shopfront-end-left": ("1880", None),        # commercial row end, shopfront with a windowed gable
+    "shopfront-end-right": ("1880", None),
+    "shop-terrace-end-left": ("1880", None),    # town-centre row end: shop below, flats above
+    "shop-terrace-end-right": ("1880", None),
     "corner-block-left": ("1860", None),        # Cerda's chamfered corners, Barcelona
     "corner-block-right": ("1860", None),
     "corner-pub-left": ("1830", "1939"),
@@ -77,6 +83,7 @@ DATES = {
     "terrace-lisbon": ("1850", None),           # azulejo fronts
 
     # --- core.europe-city and core.europe-construction ----------------------
+    "tower-crane": ("1950", None),               # top-slewing tower cranes on post-war sites
     "alpine-chalet": ("1800", None),
     "business-park-offices": ("1985", None),
     "corner-cafe": ("1900", None),
@@ -144,6 +151,15 @@ DATES = {
     "war-memorial": ("1919", None),
 
     # --- core.europe-services ------------------------------------------------
+    "crematorium": ("1876", None),               # Milan, the first modern crematorium in Europe
+    "emergency-shelter": ("1938", None),         # public air-raid and civil defence shelters
+    "warning-siren": ("1930", None),             # electric motor sirens
+    "river-gauge": ("1900", None),
+    "fire-watch-camera": ("2005", None),         # automatic wildfire cameras
+    "seismic-station": ("1960", None),
+    "tide-gauge": ("1850", None),
+    "weather-radar": ("1960", None),
+    "civil-protection-centre": ("1970", None),
     "campus-research-block": ("1990", None),
     "care-home": ("1970", None),
     "cemetery": ("1800", None),
@@ -166,6 +182,17 @@ DATES = {
     "university-faculty": ("1960", None),
 
     # --- core.europe-workplaces ------------------------------------------------
+    "mine-headframe": ("1880", None),            # steel pithead frames
+    "oil-pumpjack": ("1925", None),              # beam pumps on onshore fields
+    "refinery": ("1950", None),
+    "steel-mill": ("1970", None),                # electric arc furnace steelworks
+    "chemical-plant": ("1950", None),
+    "paper-mill": ("1900", None),
+    "textile-mill": ("1960", None),              # modern single-storey mills
+    "car-plant": ("1960", None),
+    "sawmill": ("1950", None),
+    "brickworks": ("1950", None),                # tunnel-kiln brickworks by a clay pit
+    "livestock-sheds": ("1960", None),           # open-sided cattle sheds
     "cafe-row": ("1900", None),
     "concrete-plant": ("1950", None),
     "covered-market": ("1955", None),           # folded concrete shells
@@ -194,6 +221,20 @@ DATES = {
     "warehouse-small": ("1970", None),
 
     # --- core.europe-vehicles ----------------------------------------------
+    "cruise-ship-expedition": ("1990", None),
+    "cruise-ship-small": ("1970", None),
+    "cruise-ship-midsize": ("1980", None),
+    "cruise-ship": ("1995", None),
+    "cruise-ship-mega": ("2009", None),          # ships of over 200 000 gross tons
+    "passenger-catamaran": ("1990", None),       # high-speed passenger catamarans
+    "hearse": ("1950", None),
+    "police-helicopter": ("1970", None),
+    "airship": ("1997", None),                   # semi-rigid tourist airships
+    "motor-launch": ("1920", None),
+    "sailing-yacht": ("1900", None),
+    "river-barge": ("1950", None),               # motor barges of the European waterways
+    "harbour-tug": ("1950", None),
+    "tank-lorry": ("1960", None),
     "hatchback": ("1965", None),
     "saloon": ("1946", None),
     "estate": ("2012", None),                   # battery-electric
@@ -234,6 +275,25 @@ DATES = {
     "hot-air-balloon": ("1960", None),
 
     # --- core.europe-transit ----------------------------------------------------
+    "tricable-tower": ("1991", None),
+    "gondola-station": ("1975", None),
+    "monorail-pier-suspended": ("1901", None),
+    "monorail-station-suspended": ("1901", None),
+    "funicular-station-street": ("1885", None),
+    "street-lift-tower": ("1900", None),         # iron street lifts, as in Lisbon
+    "street-lift-cabin": ("1900", None),
+    "street-lift-panoramic": ("2000", None),     # glass panoramic lifts
+    "gondola-cabin": ("1975", None),             # detachable gondolas
+    "tricable-cabin": ("1991", None),            # tricable gondolas
+    "ropeway-station": ("1975", None),
+    "ropeway-tower": ("1975", None),
+    "funicular-car-street": ("1885", None),
+    "funicular-car-hill": ("1880", None),
+    "funicular-station": ("1880", None),
+    "monorail-train-straddle": ("1960", None),   # straddle-beam monorails
+    "monorail-train-suspended": ("1901", None),  # Wuppertal
+    "monorail-station": ("1960", None),
+    "monorail-pier": ("1960", None),
     "bike-share-dock": ("2007", None),
     "bus-interchange": ("1970", None),
     "metro-entrance": ("1990", None),
@@ -267,6 +327,8 @@ DATES = {
     "trolleybus-span-pole": ("1930", None),
 
     # --- core.europe-airports ---------------------------------------------------
+    "airship-mast": ("1997", None),
+    "airship-hangar": ("1997", None),
     "aircraft-stand": ("1960", None),
     "airport-fire-station": ("1960", None),
     "control-tower": ("1960", None),
@@ -280,6 +342,8 @@ DATES = {
     "windsock": ("1920", None),
 
     # --- core.europe-ports ------------------------------------------------------
+    "car-ferry-pier": ("1960", None),
+    "ferry-pier": ("1900", None),
     "container-block": ("1966", None),
     "container-crane": ("1959", None),
     "container-row": ("1966", None),
@@ -292,6 +356,9 @@ DATES = {
     "quay-section": ("1966", None),
 
     # --- core.europe-utilities --------------------------------------------------
+    "power-solar-plant": ("2008", None),         # utility-scale solar
+    "pylon-150kv": ("1950", None),
+    "pylon-220kv": ("1930", None),
     "coax-headend": ("1975", None),
     "copper-exchange": ("1890", None),
     "fibre-exchange": ("1995", None),

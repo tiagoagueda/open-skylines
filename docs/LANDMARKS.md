@@ -1,6 +1,6 @@
 # Landmarks to generate
 
-A backlog of 102 real European structures to build as unique landmark
+A backlog of 110 real European structures to build as unique landmark
 assets, the way `core.landmarks-portugal` builds the Monsanto and Monte da
 Virgem towers (see [ASSETS.md](ASSETS.md), "Landmarks, real-world location
 and broadcasting"). Each one is:
@@ -27,13 +27,13 @@ both Portuguese towers:
 | --- | --- | --- |
 | `transmitter_tower` (exists) | Concrete TV towers: shaft, head with platforms or a restaurant drum, steel mast | 25 |
 | `lattice_tower` | Steel lattice towers and masts, from a frame of legs, rings and bracing | 5 |
-| `bridge` | Suspension, cable-stayed, arch, cantilever and stone-arch bridges and aqueducts, in spans. A first suspension bridge exists (`ponte_25_de_abril`: towers, main cables on a parabola, hangers, a Warren stiffening truss, road and rail decks, cable bents, anchorages, the rail tunnel portal, and its curving dual-deck north viaduct as a connected landmark), and a bascule (`tower_bridge` in `Tools/assets/landmarks_uk.py`: Gothic towers on piers, high-level walkways, chain-hung side spans and two moving leaves), to be generalised into per-structure measurements | 22 |
+| `bridge` | Suspension, cable-stayed, arch, cantilever and stone-arch bridges and aqueducts, in spans. A first suspension bridge exists (`ponte_25_de_abril`: towers, main cables on a parabola, hangers, a Warren stiffening truss, road and rail decks, cable bents, anchorages, the rail tunnel portal, and its curving dual-deck north viaduct as a connected landmark), and a bascule (`tower_bridge` in `Tools/assets/landmarks_uk.py`: Gothic towers on piers, high-level walkways, chain-hung side spans and two moving leaves), to be generalised into per-structure measurements | 23 |
 | `church` | Naves, transepts, apses, towers, spires and domes from a plan | 16 |
-| `historic` | Castles, palaces, gates, arches, amphitheatres and temples | 15 |
-| `modern` | Skyscrapers, stadiums and unusual modern buildings, each mostly its own shape | 14 |
+| `historic` | Castles, palaces, gates, arches, amphitheatres and temples | 17 |
+| `modern` | Skyscrapers, stadiums and unusual modern buildings, each mostly its own shape | 19 |
 | `infrastructure` | Dams, lighthouses, storm barriers, statues | 7 |
 
-The counts add up to 104 because two structures need two generators. The **G** column of each table names the generator.
+The counts add up to 112 because two structures need two generators. The **G** column of each table names the generator.
 
 ## Priority
 
@@ -100,6 +100,7 @@ are marked †.
 | 34 | Ponte da Arrábida (concrete arch) ★ | Porto | PT | 614 m, arch 270 m | bridge |
 | 101 | Ponte Infante D. Henrique (flat concrete arch) ★ | Porto | PT | 371 m, arch 280 m | bridge |
 | 102 | Ponte de São João (railway, concrete box girder) ★ | Porto | PT | 1 028 m, main span 250 m | bridge |
+| 103 | Aqueduto das Águas Livres (stone arches over the Alcântara valley) ★ | Lisbon | PT | 941 m over the valley, tallest arch 65 m | bridge |
 | 35 | Puente del Alamillo (cable-stayed) ★ | Seville | ES | pylon 142 m | bridge |
 | 36 | Aqueduct of Segovia ★ | Segovia | ES | 28 m high | bridge |
 | 37 | Tower Bridge (bascule, #40) (done, `core.landmarks-uk`) | London | UK | 244 m, towers 65 m | bridge |
@@ -144,6 +145,8 @@ are marked †.
 | 66 | Torre de Belém ★ | Lisbon | PT | 30 m | historic |
 | 67 | Castelo de São Jorge ★ | Lisbon | PT | | historic |
 | 68 | Palácio da Pena ★ | Sintra | PT | | historic |
+| 104 | Arco da Rua Augusta and the Praça do Comércio ★ | Lisbon | PT | arch 30 m; square about 175 × 175 m with its arcades | historic |
+| 105 | Praça de Touros do Campo Pequeno (neo-Mudéjar bullring) ★ | Lisbon | PT | | historic |
 | 69 | Alhambra ★ | Granada | ES | | historic |
 | 70 | Colosseum | Rome | IT | 48 m | historic |
 | 71 | Leaning Tower of Pisa | Pisa | IT | 56 m, 4° lean | historic |
@@ -162,6 +165,11 @@ are marked †.
 |---|---|---|---|---|---|
 | 80 | Torre Vasco da Gama ★ | Lisbon | PT | 145 m | modern |
 | 81 | Estádio da Luz ★ | Lisbon | PT | 65 000 seats | modern |
+| 106 | Gare do Oriente (station and its platform canopy) ★ | Lisbon | PT | | modern |
+| 107 | Oceanário de Lisboa ★ | Lisbon | PT | | modern |
+| 108 | Pavilhão de Portugal (the hanging concrete canopy) ★ | Lisbon | PT | canopy about 65 × 58 m | modern |
+| 109 | MEO Arena ★ | Lisbon | PT | | modern |
+| 110 | Arquivo Nacional da Torre do Tombo ★ | Lisbon | PT | | modern |
 | 82 | Torre Glòries ★ | Barcelona | ES | 144 m | modern |
 | 83 | Guggenheim Museum Bilbao ★ † | Bilbao | ES | | modern |
 | 84 | The Shard | London | UK | 310 m | modern |

@@ -343,16 +343,27 @@ namespace OpenSkylines.Tests
             Assert.That(route.Ok, Is.True, route.Problem);
             ServicePlan plan = FerryService.Plan(Catamaran, route.SectionMetres);
 
+            // Berthed, it lies alongside the pier's face (the pier's point here): half its beam and the fenders' gap out, heading along the face.
+            float off = Catamaran.Beam * 0.5f + FerryService.BerthGapMetres;
             Assert.That(FerryService.VesselAt(Catamaran, route, 0, 1, 0.0, out float x, out float z, out float yaw), Is.True);
-            Assert.That(x, Is.EqualTo(-310f).Within(1f), "it leaves the first pier");
-            Assert.That(yaw, Is.EqualTo((float)(Math.PI / 2)).Within(0.05f), "heading east");
+            Assert.That(x, Is.EqualTo(-310f + off).Within(1f), "it lies at the first pier");
+            Assert.That(Math.Abs(Math.Sin(yaw)), Is.LessThan(0.05), "alongside: across the way out");
+
+            // Leaving, it turns from the berth to the way east.
+            FerryService.VesselAt(Catamaran, route, 0, 1, Catamaran.ManoeuvreSeconds * 0.5 + 30.0, out _, out _, out yaw);
+            Assert.That(yaw, Is.EqualTo((float)(Math.PI / 2)).Within(0.05f), "heading east once away");
 
             float span = FerryService.SectionSeconds(Catamaran, route.SectionMetres[0]);
             FerryService.VesselAt(Catamaran, route, 0, 1, (span - Catamaran.BerthSeconds) * 0.5, out x, out z, out _);
             Assert.That(x, Is.EqualTo(0f).Within(30f), "half way over");
 
             FerryService.VesselAt(Catamaran, route, 0, 1, span + plan.LayoverSeconds * 0.5, out x, out _, out _);
-            Assert.That(x, Is.EqualTo(310f).Within(1f), "resting at the far pier");
+            Assert.That(x, Is.EqualTo(310f - off).Within(1f), "resting at the far pier");
+
+            // No jump: just before and just after it berths it is within a metre of the berth.
+            FerryService.VesselAt(Catamaran, route, 0, 1, span - Catamaran.BerthSeconds - 0.5, out float before, out _, out _);
+            FerryService.VesselAt(Catamaran, route, 0, 1, span - Catamaran.BerthSeconds + 0.5, out float after, out _, out _);
+            Assert.That(before, Is.EqualTo(after).Within(1f));
 
             FerryService.VesselAt(Catamaran, route, 0, 1, span + plan.LayoverSeconds + (span - Catamaran.BerthSeconds) * 0.25, out x, out _, out yaw);
             Assert.That(x, Is.GreaterThan(0f), "on the way back, a quarter over");
@@ -363,6 +374,53 @@ namespace OpenSkylines.Tests
             FerryService.VesselAt(Catamaran, route, 0, 2, plan.CycleSeconds * 0.5, out float x0, out _, out _);
             Assert.That(x1, Is.EqualTo(x0).Within(1e-3f));
             Assert.That(FerryService.VesselAt(Catamaran, null, 0, 1, 0.0, out _, out _, out _), Is.False);
+        }
+
+        /// <summary>
+        /// A berthed ferry lies at its pier's berthing face as the view draws
+        /// it: a catamaran alongside, a car ferry stern-to with its bow out,
+        /// each the fenders' gap off the face; the way in and out eases to it.
+        /// </summary>
+        [Test]
+        public void BerthedFerriesLieAtTheirPiersFaces()
+        {
+            // A way east from a pier at the origin to one 1 km off.
+            FerryRoute route = FerryRoute.Of(new[] { (0f, 0f), (200f, 0f), (600f, 0f), (1000f, 0f) }, new[] { true, false, false, true });
+            var faces = new List<(float x, float z)> { (25f, 0f), (980f, 0f) };
+
+            FerryService.BerthPose(RoPax, route, 0, faces[0], out float x, out float z, out float yaw);
+            Assert.That(x, Is.EqualTo(25f + RoPax.LengthMetres * 0.5f + FerryService.BerthGapMetres).Within(1e-3f), "stern on the face, the ship out over the water");
+            Assert.That(z, Is.EqualTo(0f).Within(1e-3f));
+            Assert.That(yaw, Is.EqualTo((float)(Math.PI / 2)).Within(1e-3f), "bow out");
+
+            FerryService.BerthPose(Catamaran, route, 0, faces[0], out x, out z, out yaw);
+            Assert.That(x, Is.EqualTo(25f + Catamaran.Beam * 0.5f + FerryService.BerthGapMetres).Within(1e-3f), "its side on the face");
+            Assert.That(Math.Abs(Math.Sin(yaw)), Is.LessThan(1e-3), "alongside the face");
+
+            FerryService.BerthPose(Catamaran, route, 1, faces[1], out x, out _, out _);
+            Assert.That(x, Is.EqualTo(980f - Catamaran.Beam * 0.5f - FerryService.BerthGapMetres).Within(1e-3f), "the far pier faces west");
+
+            // The vessels lie there, and the same moment always gives the same place.
+            Assert.That(FerryService.VesselAt(RoPax, route, faces, 0, 1, 0.0, out float vx, out float vz, out float vyaw), Is.True);
+            FerryService.BerthPose(RoPax, route, 0, faces[0], out x, out z, out yaw);
+            Assert.That(vx, Is.EqualTo(x).Within(1e-3f));
+            Assert.That(vz, Is.EqualTo(z).Within(1e-3f));
+            Assert.That(vyaw, Is.EqualTo(yaw).Within(1e-3f));
+            FerryService.VesselAt(RoPax, route, faces, 0, 1, 1234.5, out float ax, out float az, out _);
+            FerryService.VesselAt(RoPax, route, faces, 0, 1, 1234.5, out float bx, out float bz, out _);
+            Assert.That((ax, az), Is.EqualTo((bx, bz)));
+
+            // Through the whole round no step jumps more than a ship's speed allows.
+            ServicePlan plan = FerryService.Plan(RoPax, route.SectionMetres);
+            FerryService.VesselAt(RoPax, route, faces, 0, 1, 0.0, out float px, out float pz, out _);
+            for (double t = 1.0; t < plan.CycleSeconds; t += 1.0)
+            {
+                FerryService.VesselAt(RoPax, route, faces, 0, 1, t, out float qx, out float qz, out _);
+                double step = Math.Sqrt((qx - px) * (qx - px) + (qz - pz) * (qz - pz));
+                Assert.That(step, Is.LessThan(RoPax.CruiseSpeed * 3.0), $"at {t} s");
+                px = qx;
+                pz = qz;
+            }
         }
 
         [Test]

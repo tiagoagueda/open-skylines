@@ -415,7 +415,8 @@ namespace OpenSkylines.Presentation.Traffic
 
         /// <summary>
         /// What a traffic agent is, as vehicle roles: buses, lorries and vans for freight,
-        /// bicycles, private cars. Trams and trolleybuses carry their role (or their exact model) in the profile their line gives them.
+        /// bicycles, private cars. Trams and trolleybuses carry their role (or their exact model) in the profile their line gives them,
+        /// delivery vans theirs ("van"), and tank lorries their exact model.
         /// </summary>
         public static string[] RoleFor(AgentProfile profile) =>
             profile.Role != null ? new[] { profile.Role }
@@ -425,14 +426,18 @@ namespace OpenSkylines.Presentation.Traffic
             : profile == AgentProfile.Bike ? new[] { "bicycle" }
             : new[] { "car" };
 
-        /// <summary>Road vehicles of the agent's roles that fit the lane space it takes (its length, with a little slack), in catalog order.</summary>
+        /// <summary>What vehicles of a role move on: rail for trams, trains and the other railway roles, else road.</summary>
+        public static VehicleMode ModeOf(string role) =>
+            role == "tram" || role == "train" || role == "metro" || role == "locomotive" || role == "wagon" ? VehicleMode.Rail : VehicleMode.Road;
+
+        /// <summary>Vehicles of the agent's roles (on road, or rail for railway roles: <see cref="ModeOf"/>) that fit the lane space it takes (its length, with a little slack), in catalog order.</summary>
         public static CatalogAsset[] ModelsFor(AgentProfile profile)
         {
             float longest = profile.Length * 1.1f + 0.5f;
             var result = new List<CatalogAsset>();
             foreach (string role in RoleFor(profile))
             {
-                foreach (CatalogAsset v in AssetCatalog.Current.VehiclesFor(role))
+                foreach (CatalogAsset v in AssetCatalog.Current.VehiclesFor(role, ModeOf(role)))
                 {
                     if (v.Definition.DepthMetres <= longest && AssetCatalog.FitsSide(v, RoadSide)) result.Add(v);
                 }

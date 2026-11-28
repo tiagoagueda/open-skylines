@@ -1,8 +1,10 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Traffic;
+using OpenSkylines.Presentation.Assets;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Simulation.Roads;
 using OpenSkylines.Simulation.Traffic;
@@ -21,8 +23,11 @@ namespace OpenSkylines.Presentation.Roads
     /// road and the railway cross), and the boom is square to that arm and spans
     /// its carriageway. Booms come down over a few seconds when the trains'
     /// service closes the crossing (<see cref="BusService.CrossingClosed"/>) and
-    /// go up again after; the red lights flash while it is closed. Reads the
-    /// simulation only.
+    /// go up again after; the red lights flash while it is closed. Each
+    /// barrier is the post and arm of core.europe-railways/level-crossing
+    /// (<see cref="CrossingBarrierModel"/>), the arm stretched to the road's
+    /// width; plain boxes stand in while the model loads or without the pack.
+    /// Reads the simulation only.
     /// </summary>
     public sealed class LevelCrossingPresenter : MonoBehaviour
     {
@@ -35,6 +40,7 @@ namespace OpenSkylines.Presentation.Roads
         {
             public float3 Post;
             public float3 Across;
+            public float3 Toward;
             public float Length;
             public int Junction;
         }
@@ -44,6 +50,7 @@ namespace OpenSkylines.Presentation.Roads
         uint m_BuiltVersion;
         TrafficNetwork m_For;
         Mesh m_Cube;
+        readonly CrossingBarrierModel m_Model = new();
         readonly List<Matrix4x4> m_Posts = new(), m_White = new(), m_Red = new(), m_Lights = new();
         readonly Matrix4x4[] m_Buffer = new Matrix4x4[1023];
 
@@ -72,12 +79,14 @@ namespace OpenSkylines.Presentation.Roads
             m_Lights.Clear();
             float dt = Time.deltaTime;
             bool flash = (Time.time % 1f) < 0.5f;
+            bool model = m_Barriers.Count > 0 && m_Model.Ready();
             foreach (Barrier b in m_Barriers)
             {
                 bool closed = b.Junction >= 0 && trains != null && trains.CrossingClosed(b.Junction);
                 m_Lowered.TryGetValue(b.Junction, out float lowered);
                 // Lights flash in turn from the moment the crossing closes until its booms are up again.
-                Draw(b, lowered, closed || lowered > 0.01f, flash);
+                if (model) m_Model.Add(b.Post, b.Across, b.Toward, b.Length, lowered, closed || lowered > 0.01f, flash);
+                else Draw(b, lowered, closed || lowered > 0.01f, flash);
             }
 
             // Lower or raise each crossing's booms towards its state.
@@ -94,8 +103,10 @@ namespace OpenSkylines.Presentation.Roads
             Render(m_White, BoomWhite, true);
             Render(m_Red, BoomRed, true);
             Render(m_Lights, LightRed, false);
+            m_Model.Render();
         }
 
+        /// <summary>The stand-in barrier of boxes, while the model loads.</summary>
         void Draw(in Barrier b, float lowered, bool lightsOn, bool flash)
         {
             float3 up = new float3(0f, 1f, 0f);
@@ -165,6 +176,7 @@ namespace OpenSkylines.Presentation.Roads
                     {
                         Post = post,
                         Across = leftHand ? -right : right,
+                        Toward = away,
                         Length = (cw.y - cw.x) + PostAside - 0.2f,
                         Junction = junction,
                     });
@@ -205,6 +217,166 @@ namespace OpenSkylines.Presentation.Roads
                 matrices.CopyTo(start, m_Buffer, 0, count);
                 parameters.worldBounds = InstanceBounds.Of(m_Cube, m_Buffer, 0, count);
                 GraphicsGuard.RenderMeshInstanced(parameters, m_Cube, 0, m_Buffer, count);
+            }
+        }
+    }
+
+    /// <summary>
+    /// A level-crossing barrier from the model of
+    /// core.europe-railways/level-crossing, for the views that put barriers on
+    /// the game's own roads (<see cref="LevelCrossingPresenter"/>,
+    /// <see cref="MovableBridgePresenter"/>): only one of its two posts (the
+    /// declared part <c>crossing-post</c>, with its lights, St Andrew's cross
+    /// and barrier machine) and the arm nested in it (<c>barrier</c>, hinged
+    /// at the machine), never its road and track. The arm is turned up about
+    /// its hinge as it rises and stretched along its length to the road's
+    /// width; the red lamps flash in turn over the model's lenses. Drawn
+    /// instanced; a few dozen at most.
+    /// </summary>
+    public sealed class CrossingBarrierModel
+    {
+        public const string ModelId = "core.europe-railways/level-crossing";
+        const string PostNode = "crossing-post", ArmNode = "barrier";
+
+        /// <summary>The arm's angle when up, degrees (as the boxes it replaces), and the model's arm length when none is measured, metres.</summary>
+        const float OpenDegrees = 88f, DefaultReach = 4.15f;
+
+        /// <summary>The model's two red lenses, in the post's frame (lights facing its -Z), and the size of the lit disc drawn over one.</summary>
+        static readonly Vector3 LensLeft = new(-0.35f, 2.6f, -0.155f), LensRight = new(0.35f, 2.6f, -0.155f), LensDisc = new(0.27f, 0.27f, 0.02f);
+        static readonly Color LightRed = new(1f, 0.12f, 0.08f);
+
+        struct Piece
+        {
+            public Mesh Mesh;
+            public int SubMesh;
+            public Material Material;
+            public Matrix4x4 Rel;     // the part in the post's frame (for the arm: its hinge frame)
+            public bool Arm;
+            public List<Matrix4x4> Queue;
+        }
+
+        readonly List<Piece> m_Pieces = new();
+        readonly List<Matrix4x4> m_Lamps = new();
+        readonly Matrix4x4[] m_Buffer = new Matrix4x4[1023];
+        AssetModel m_From;
+        uint m_Key;
+        int m_Catalog = -1;
+        float m_Reach = DefaultReach;
+        Mesh m_Disc;
+
+        /// <summary>Whether the model is loaded and has a post and its arm (starts loading it otherwise).</summary>
+        public bool Ready()
+        {
+            if (AssetCatalog.Current == null) return false;
+            if (m_Catalog != AssetCatalog.Generation)
+            {
+                m_Catalog = AssetCatalog.Generation;
+                m_Key = AssetCatalog.Current.Find(ModelId)?.Key ?? 0;
+                m_From = null;
+                m_Pieces.Clear();
+            }
+
+            if (m_Key == 0 || !AssetModels.TryGet(m_Key, out AssetModel model)) return false;
+            if (model != m_From)
+            {
+                m_From = model;
+                Extract(model);
+            }
+
+            return m_Pieces.Count > 0;
+        }
+
+        /// <summary>Takes the -Z approach's post (lights facing -Z, its arm reaching -X over the lane) and its arm from the model.</summary>
+        void Extract(AssetModel model)
+        {
+            m_Pieces.Clear();
+            bool found = false;
+            Matrix4x4 post = Matrix4x4.identity;
+            foreach (AssetModel.Part part in model.Parts)
+            {
+                if (part.Node == PostNode && (!found || part.Local.m23 < post.m23))
+                {
+                    post = part.Local;
+                    found = true;
+                }
+            }
+
+            if (!found) return;
+            Matrix4x4 toPost = post.inverse;
+            bool arm = false;
+            float reach = 0f;
+            foreach (AssetModel.Part part in model.Parts)
+            {
+                bool isPost = part.Node == PostNode && Same(part.Local, post);
+                bool isArm = part.Node == ArmNode && part.OuterNode == PostNode && Same(part.OuterPivot, post);
+                if ((!isPost && !isArm) || part.Mesh == null || part.Material == null) continue;
+                m_Pieces.Add(new Piece { Mesh = part.Mesh, SubMesh = part.SubMesh, Material = part.Material, Rel = toPost * part.Local, Arm = isArm, Queue = new List<Matrix4x4>() });
+                if (isArm)
+                {
+                    arm = true;
+                    reach = Mathf.Max(reach, -part.Mesh.bounds.min.x);
+                }
+            }
+
+            if (!arm) m_Pieces.Clear();
+            m_Reach = reach > 0.5f ? reach : DefaultReach;
+        }
+
+        static bool Same(in Matrix4x4 a, in Matrix4x4 b) => ((Vector3)a.GetColumn(3) - (Vector3)b.GetColumn(3)).sqrMagnitude < 1e-4f;
+
+        /// <summary>
+        /// Queues a barrier: its post's foot, the way its arm reaches when down,
+        /// the way the oncoming traffic is (the lights face it), the arm's length
+        /// from the hinge, how far it is down (0 up to 1 down), and its lamps.
+        /// </summary>
+        public void Add(float3 post, float3 across, float3 toward, float length, float lowered, bool lightsOn, bool flash)
+        {
+            float3 back = -new float3(toward.x, 0f, toward.z);
+            if (math.lengthsq(back) < 1e-6f) back = math.cross(new float3(0f, 1f, 0f), across);
+            Quaternion facing = Quaternion.LookRotation((Vector3)math.normalize(back), Vector3.up);
+            Matrix4x4 world = Matrix4x4.TRS(post, facing, Vector3.one);
+            // The model's arm reaches the post's -X; where the road wants it the other way, it turns round on its hinge.
+            bool turned = Vector3.Dot(facing * Vector3.left, (Vector3)across) < 0f;
+            Matrix4x4 arm = (turned ? Matrix4x4.Rotate(Quaternion.Euler(0f, 180f, 0f)) : Matrix4x4.identity)
+                            * Matrix4x4.Rotate(Quaternion.AngleAxis(-OpenDegrees * (1f - math.saturate(lowered)), Vector3.forward))
+                            * Matrix4x4.Scale(new Vector3(math.max(0.2f, length) / m_Reach, 1f, 1f));
+            foreach (Piece p in m_Pieces)
+            {
+                p.Queue.Add(p.Arm ? world * p.Rel * arm : world * p.Rel);
+            }
+
+            if (lightsOn)
+            {
+                m_Lamps.Add(world * Matrix4x4.TRS(flash ? LensRight : LensLeft, Quaternion.identity, LensDisc));
+            }
+        }
+
+        /// <summary>Draws what was queued this frame, and clears it.</summary>
+        public void Render()
+        {
+            foreach (Piece p in m_Pieces)
+            {
+                Draw(p.Mesh, p.SubMesh, p.Queue, new RenderParams(p.Material) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.On, receiveShadows = true });
+                p.Queue.Clear();
+            }
+
+            if (m_Lamps.Count > 0)
+            {
+                if (m_Disc == null) m_Disc = Resources.GetBuiltinResource<Mesh>("Sphere.fbx");
+                Draw(m_Disc, 0, m_Lamps, new RenderParams(CityMaterials.Unlit(LightRed)) { shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off, receiveShadows = false });
+                m_Lamps.Clear();
+            }
+        }
+
+        void Draw(Mesh mesh, int subMesh, List<Matrix4x4> matrices, RenderParams parameters)
+        {
+            if (mesh == null || matrices.Count == 0) return;
+            for (int start = 0; start < matrices.Count; start += m_Buffer.Length)
+            {
+                int count = Mathf.Min(m_Buffer.Length, matrices.Count - start);
+                matrices.CopyTo(start, m_Buffer, 0, count);
+                parameters.worldBounds = InstanceBounds.Of(mesh, m_Buffer, 0, count);
+                GraphicsGuard.RenderMeshInstanced(parameters, mesh, subMesh, m_Buffer, count);
             }
         }
     }

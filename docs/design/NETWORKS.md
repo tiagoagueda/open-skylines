@@ -1072,7 +1072,9 @@ in Portugal; `Core/Utilities/Transmission.cs`, tested in `TransmissionTests`):
   higher above the ground (7, 7.5, 8 and 9 m; `OverheadSpans.SupportHeight`,
   `SupportSpacing`, `SupportWidth`, `PowerClearance`). The switching yards
   and substations have models in `core.europe-utilities`
-  (`Tools/assets/europe_utilities.py`).
+  (`Tools/assets/europe_utilities.py`), and the lines stand on pylon models
+  by voltage (132 kV for 60 kV, then 150, 220 and 400 kV;
+  `UtilityView.SupportOf`), the wires hanging from their arms.
 - **Saved.** Nothing new: lines and facilities are saved as before, by type id.
 
 Not yet: losses drawing extra supply from the sources and costing the

@@ -129,11 +129,14 @@ namespace OpenSkylines.Core.Zoning
         public const string Bricks = "brick-pallets";
         public const string Rebar = "rebar-stack";
         public const string MobileCraneAsset = "mobile-crane";
+        /// <summary>The tower crane's slewing top (jib, cab, counter-jib, trolley, hook); its mast is drawn by the view.</summary>
+        public const string TowerCraneAsset = "tower-crane";
 
         /// <summary>Every kit asset the view uses; a test keeps the package in step.</summary>
         public static readonly string[] KitAssets =
         {
             Cabin, Toilet, SkipAsset, ExcavatorAsset, DemolitionExcavatorAsset, MixerAsset, Bricks, Rebar, MobileCraneAsset,
+            TowerCraneAsset,
         };
 
         /// <summary>A tower crane from four storeys or 12 m; smaller buildings make do with a mobile crane.</summary>

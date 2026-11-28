@@ -11,7 +11,7 @@ catalog = "ferries"
 # A Tagus commuter catamaran's figures: 450 people, 25 knots, shallow.
 ["ferry.passenger"]
 name = "Passenger ferry, catamaran"
-asset_id = "core.europe-vehicles/ro-pax-ferry"
+asset_id = "core.europe-vehicles/passenger-catamaran"
 passengers = 450
 seats = 400
 cruise_speed = 12.0
@@ -20,6 +20,7 @@ berth_seconds = 180.0
 draught_metres = 1.8
 air_draught_metres = 9.0
 length_metres = 40.0
+beam_metres = 11.0
 purchase_cents = 800_000_000
 cost_per_km_cents = 1200
 cost_per_hour_cents = 16_000
@@ -42,6 +43,7 @@ car_check_in_seconds = 600.0
 draught_metres = 4.5
 air_draught_metres = 24.0
 length_metres = 110.0
+beam_metres = 20.0
 purchase_cents = 6_000_000_000
 cost_per_km_cents = 13_500
 cost_per_hour_cents = 140_000

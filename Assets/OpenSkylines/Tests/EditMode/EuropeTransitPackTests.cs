@@ -101,6 +101,93 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void StreetLiftsAndFunicularsFitTheirTypes()
+        {
+            Dictionary<string, AssetDefinition> a = Assets();
+            AssetDefinition cabin = a["street-lift-cabin"];
+            Assert.That(cabin.HeightMetres, Is.InRange(2.6, 3.6), "a lift cabin, its crosshead included");
+            foreach (OpenSkylines.Core.Transit.StreetLiftType t in OpenSkylines.Core.Transit.StreetLifts.Types)
+            {
+                AssetDefinition tower = a[t.AssetId.Substring(Transit.Length + 1)];
+                Assert.That(tower.HeightMetres, Is.GreaterThan(t.ModelRise + 3), $"{t.Id}: the upper landing at model_rise, a cabin's height and a roof over it");
+                Assert.That(tower.HeightMetres, Is.LessThan(t.ModelRise + 15), t.Id);
+                Assert.That(tower.WidthMetres, Is.InRange(t.Width, t.Width + 3), t.Id);
+                float shaft = t.Cabins > 1 ? t.Width * 0.45f - 0.6f : t.Width - 0.4f;
+                Assert.That(cabin.WidthMetres, Is.LessThanOrEqualTo(shaft), $"{t.Id}: the cabin fits its shaft");
+            }
+
+            foreach (OpenSkylines.Core.Transit.FunicularType t in OpenSkylines.Core.Transit.Funiculars.Types)
+            {
+                AssetDefinition car = a[t.CarAsset.Substring(Transit.Length + 1)];
+                Assert.That(car.DepthMetres, Is.EqualTo(t.CarLengthM).Within(t.CarLengthM * 0.03), $"{t.Id}: the car is car_length_m long");
+                Assert.That(car.WidthMetres, Is.InRange(t.GaugeMm / 1000.0 + 0.8, 3.0), t.Id);
+                AssetDefinition station = a[t.StationAsset.Substring(Transit.Length + 1)];
+                Assert.That(station.DepthMetres, Is.InRange(t.CarLengthM, t.CarLengthM + 4), $"{t.Id}: the platforms reach along its own car, not much further");
+                Assert.That(station.HeightMetres, Is.GreaterThan(car.HeightMetres + 0.5), $"{t.Id}: the car fits under the canopy");
+            }
+        }
+
+        [Test]
+        public void CableCarsAndMonorailsFitTheirTypes()
+        {
+            Dictionary<string, AssetDefinition> a = Assets();
+            AssetDefinition Of(string fullId) => a[fullId.Substring(Transit.Length + 1)];
+            var liveried = new List<string>();
+            foreach (OpenSkylines.Core.Transit.RopewayType t in OpenSkylines.Core.Transit.RopewayCatalog.Types)
+            {
+                // Cabins hang from the grip at their origin, rollers and grip just above it.
+                AssetDefinition cabin = Of(t.CabinAsset);
+                liveried.Add(cabin.Id);
+                Assert.That(cabin.Type, Is.EqualTo(BuildingType.Prop), $"{t.Id}: drawn by the line, not bought");
+                Assert.That(cabin.HeightMetres, Is.InRange(0.1, 1.0), $"{t.Id}: only the grip above the rope");
+                Assert.That(cabin.UndergroundDepthMetres, Is.InRange(4.0, 5.0), $"{t.Id}: the cabin hangs about 4.5 m under the rope");
+                Assert.That(cabin.WidthMetres * cabin.DepthMetres / t.CabinSeats, Is.InRange(0.3, 0.6), $"{t.Id}: a cabin of {t.CabinSeats} seats");
+                Assert.That(cabin.WidthMetres, Is.LessThan(t.RopeGauge - 0.5), $"{t.Id}: cabins pass each other between the ropes");
+                // Stations and towers are built for their type: RopewayView stands them by its rope height.
+                AssetDefinition station = Of(t.StationAsset);
+                Assert.That(station.WidthMetres, Is.InRange(t.StationWidth, t.StationWidth + 0.5), t.Id);
+                Assert.That(station.DepthMetres, Is.InRange(t.StationLength, t.StationLength + 0.5), t.Id);
+                Assert.That(station.HeightMetres, Is.GreaterThan(t.StationRopeHeight + cabin.HeightMetres + 0.3), $"{t.Id}: the roof clears the grips");
+                AssetDefinition tower = Of(t.TowerAsset);
+                Assert.That(tower.HeightMetres, Is.EqualTo(t.TowerHeight).Within(0.1), $"{t.Id}: the rope rides on top, tower_height up");
+                Assert.That(tower.WidthMetres, Is.InRange(t.RopeGauge + 1.0, t.RopeGauge + 4.0), $"{t.Id}: the crossarm reaches both ropes");
+            }
+
+            foreach (OpenSkylines.Core.Transit.MonorailType t in OpenSkylines.Core.Transit.MonorailCatalog.Types)
+            {
+                AssetDefinition car = Of(t.CarAsset);
+                liveried.Add(car.Id);
+                Assert.That(car.Type, Is.EqualTo(BuildingType.Prop), $"{t.Id}: drawn by the line, not bought");
+                Assert.That(car.DepthMetres, Is.EqualTo(t.CarLengthM).Within(t.CarLengthM * 0.02), $"{t.Id}: the car is car_length_m long");
+                Assert.That(car.WidthMetres, Is.LessThan(t.BeamGaugeM - 1.2), $"{t.Id}: trains pass each other on the two beams");
+                Assert.That(car.WidthMetres * car.DepthMetres / t.CarPlaces, Is.InRange(0.25, 0.5), $"{t.Id}: a car of {t.CarPlaces} places");
+                AssetDefinition station = Of(t.StationAsset);
+                Assert.That(station.DepthMetres, Is.GreaterThanOrEqualTo(t.TrainLengthM), $"{t.Id}: the platforms reach along the train");
+                Assert.That(station.DepthMetres, Is.InRange(t.StationLength, t.StationLength + 1.0), t.Id);
+                Assert.That(station.WidthMetres, Is.InRange(t.StationWidth, t.StationWidth + 1.0), t.Id);
+                // Piers are built with the running surface beam_height_m above their foot.
+                AssetDefinition pier = Of(t.PierAsset);
+                if (t.Suspended)
+                {
+                    Assert.That(pier.HeightMetres, Is.EqualTo(t.BeamHeightM + 2.0).Within(0.05), $"{t.Id}: the portal's girder clears the bogies on the rails");
+                    Assert.That(pier.WidthMetres, Is.GreaterThan(t.BeamGaugeM + car.WidthMetres), $"{t.Id}: the cars hang between its legs");
+                }
+                else
+                {
+                    Assert.That(pier.HeightMetres, Is.EqualTo(t.BeamHeightM - 1.5).Within(0.05), $"{t.Id}: the 1.5 m beams sit on its bearings");
+                }
+            }
+
+            // The views draw the livery material of cabins and cars in the line's colour.
+            using ModPackage package = ModPackage.Open(PackageFolder());
+            foreach (string id in liveried)
+            {
+                string glb = System.Text.Encoding.ASCII.GetString(package.ReadBytes($"{AssetDefinition.Folder}/{id}/model.glb"));
+                Assert.That(glb, Does.Contain("\"line_livery\""), $"{id} has a line_livery material");
+            }
+        }
+
+        [Test]
         public void ThePackageGoesIntoAnOsmodThatReadsBack()
         {
             string temp = Path.Combine(Path.GetTempPath(), "osmod-" + Guid.NewGuid().ToString("N"));

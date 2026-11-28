@@ -34,6 +34,15 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheTypesNameTheirModels()
+        {
+            Assert.That(Street.CarAsset, Is.EqualTo("core.europe-transit/funicular-car-street"));
+            Assert.That(Hill.CarAsset, Is.EqualTo("core.europe-transit/funicular-car-hill"));
+            Assert.That(Street.StationAsset, Is.EqualTo("core.europe-transit/funicular-station-street"), "a stop sized for the small car");
+            Assert.That(Hill.StationAsset, Is.EqualTo("core.europe-transit/funicular-station"));
+        }
+
+        [Test]
         public void ALisbonAscensorFitsTheStreetType()
         {
             // Glória: about 265 m from Restauradores up to São Pedro de Alcântara, 17.7 %.

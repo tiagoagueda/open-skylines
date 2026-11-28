@@ -81,7 +81,7 @@ namespace OpenSkylines.Tests
         public void TerminalsHangarAndPavementsFitTheAircraft()
         {
             Dictionary<string, AssetDefinition> a = Assets();
-            foreach (string id in new[] { "terminal-small", "terminal-large", "hangar", "control-tower", "airport-fire-station", "jet-bridge", "windsock", "aircraft-stand", "taxiway-section", "runway-section", "runway-threshold" })
+            foreach (string id in new[] { "terminal-small", "terminal-large", "hangar", "control-tower", "airport-fire-station", "jet-bridge", "windsock", "airship-mast", "airship-hangar", "aircraft-stand", "taxiway-section", "runway-section", "runway-threshold" })
             {
                 Assert.That(a.ContainsKey(id), Is.True, id);
             }
@@ -94,6 +94,14 @@ namespace OpenSkylines.Tests
             Assert.That(a["taxiway-section"].DepthMetres, Is.GreaterThanOrEqualTo(23.0), "a 23 m taxiway");
             Assert.That(a["control-tower"].HeightMetres, Is.InRange(30, 60));
             Assert.That(a["terminal-large"].Jobs, Is.GreaterThan(a["terminal-small"].Jobs));
+
+            // The tourist airship (core.europe-vehicles/airship: 76.7 m long, 21.8 m wide, 17.5 m tall) fits its hangar,
+            // and the mast's head is where AirTourView moors its nose (12 m up).
+            Assert.That(a["airship-hangar"].DepthMetres, Is.InRange(80, 100));
+            Assert.That(a["airship-hangar"].WidthMetres, Is.GreaterThan(21.8 + 4.0));
+            Assert.That(a["airship-hangar"].HeightMetres, Is.InRange(17.5 + 3.0, 30));
+            Assert.That(a["airship-mast"].HeightMetres, Is.InRange(12, 15));
+            Assert.That(a["airship-mast"].Type, Is.EqualTo(BuildingType.Prop));
         }
 
         [Test]
@@ -116,7 +124,7 @@ namespace OpenSkylines.Tests
                 ModPackage.Pack(PackageFolder(), output);
                 using ModPackage packed = ModPackage.Open(output);
                 Assert.That(packed.Id, Is.EqualTo(Airports));
-                Assert.That(ReadAssets(packed).Count, Is.EqualTo(11));
+                Assert.That(ReadAssets(packed).Count, Is.EqualTo(13));
             }
             finally
             {

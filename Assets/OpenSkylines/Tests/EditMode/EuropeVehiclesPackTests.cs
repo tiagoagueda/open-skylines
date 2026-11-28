@@ -3,8 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
+using OpenSkylines.Core.Air;
 using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Modding;
+using OpenSkylines.Core.People;
+using OpenSkylines.Core.Shipping;
 
 namespace OpenSkylines.Tests
 {
@@ -52,8 +55,8 @@ namespace OpenSkylines.Tests
             Assert.That(vehicles.All(v => v.Type == BuildingType.Vehicle), Is.True);
             Assert.That(vehicles.Count(v => v.Mode == VehicleMode.Road), Is.GreaterThanOrEqualTo(15));
             Assert.That(vehicles.Count(v => v.Mode == VehicleMode.Rail), Is.GreaterThanOrEqualTo(8));
-            Assert.That(vehicles.Count(v => v.Mode == VehicleMode.Water), Is.GreaterThanOrEqualTo(3));
-            Assert.That(vehicles.Count(v => v.Mode == VehicleMode.Air), Is.GreaterThanOrEqualTo(4));
+            Assert.That(vehicles.Count(v => v.Mode == VehicleMode.Water), Is.GreaterThanOrEqualTo(13));
+            Assert.That(vehicles.Count(v => v.Mode == VehicleMode.Air), Is.GreaterThanOrEqualTo(6));
             foreach (AssetDefinition v in vehicles)
             {
                 Assert.That(v.Name, Is.Not.EqualTo(v.Id), $"{v.Id} needs an en-GB name");
@@ -176,6 +179,81 @@ namespace OpenSkylines.Tests
 
             Assert.That(v["electric-minibus"].Spec.PriceEuros, Is.LessThan(v["electric-midibus"].Spec.PriceEuros));
             Assert.That(v["electric-midibus"].Spec.PrimaryRangeKm, Is.GreaterThanOrEqualTo(200), "a day's service on one charge");
+        }
+
+        [Test]
+        public void ShipsMatchTheBoatsAndCruiseClassesTheyDraw()
+        {
+            using ModPackage package = ModPackage.Open(PackageFolder());
+            Dictionary<string, AssetDefinition> v = ReadAssets(package).ToDictionary(a => a.Id);
+
+            // Each boat type drawn with a model of this pack is as long, wide and high as the model.
+            BoatTypes.Reset();
+            foreach (BoatType t in BoatTypes.All.Where(b => b.Model != null && b.Model.StartsWith(PackageId + "/", StringComparison.Ordinal)))
+            {
+                AssetDefinition a = v[t.Model.Substring(PackageId.Length + 1)];
+                Assert.That(a.Mode, Is.EqualTo(VehicleMode.Water), t.Id);
+                Assert.That(a.DepthMetres, Is.InRange(t.LengthM * 0.95, t.LengthM * 1.05), $"{t.Id}: length");
+                Assert.That(a.WidthMetres, Is.InRange(t.BeamM * 0.9, t.BeamM * 1.1), $"{t.Id}: beam");
+                Assert.That(a.HeightMetres, Is.LessThanOrEqualTo(t.AirDraughtM + 0.01), $"{t.Id}: fits under what its air draught clears");
+            }
+
+            foreach (string id in new[] { "motor-launch", "sailing-yacht", "river-barge", "cruise-ship", "harbour-tug" })
+            {
+                Assert.That(BoatTypes.Get(id).Model, Is.EqualTo($"{PackageId}/{id}"), id);
+            }
+
+            // Every cruise class has a model of its own, at the class's size and passengers.
+            foreach (CruiseShipClass c in Enum.GetValues(typeof(CruiseShipClass)))
+            {
+                BoatType t = CruiseFleet.BoatTypeOf(c);
+                CruiseShip ship = CruiseCalls.Ship(c);
+                Assert.That(t.Model, Is.EqualTo($"{PackageId}/{t.Id}"), c.ToString());
+                AssetDefinition a = v[t.Id];
+                Assert.That(a.Role, Is.EqualTo("ship"), t.Id);
+                Assert.That(a.Passengers, Is.EqualTo(ship.Passengers), t.Id);
+                Assert.That(a.DepthMetres, Is.InRange(ship.LengthMetres - 1, ship.LengthMetres + 1), t.Id);
+                Assert.That(a.WidthMetres, Is.InRange(ship.BeamMetres - 0.5, ship.BeamMetres + 0.5), t.Id);
+                Assert.That(a.HeightMetres, Is.InRange(ship.AirDraughtMetres * 0.95, ship.AirDraughtMetres + 0.01), t.Id);
+            }
+
+            Assert.That(v["cruise-ship-mega"].Spec.Primary, Is.EqualTo(EnergySource.Lng));
+            Assert.That(v["sailing-yacht"].Spec.Primary, Is.EqualTo(EnergySource.Wind));
+            Assert.That(v["sailing-yacht"].Spec.Powertrain, Is.EqualTo(PowertrainKind.DualMode), "under sail or under engine");
+            Assert.That(v["river-barge"].Spec.CargoKind, Is.EqualTo("bulk"));
+
+            // The passenger ferry's catamaran, as the ferry type has it.
+            Assert.That(v["passenger-catamaran"].DepthMetres, Is.InRange(38, 42));
+            Assert.That(v["passenger-catamaran"].Passengers, Is.EqualTo(450));
+            Assert.That(v["passenger-catamaran"].Spec.Seats, Is.EqualTo(400));
+            Assert.That(v["passenger-catamaran"].HeightMetres, Is.LessThanOrEqualTo(9.01));
+        }
+
+        [Test]
+        public void ServiceRoadAndAirVehiclesAreTheirKind()
+        {
+            using ModPackage package = ModPackage.Open(PackageFolder());
+            Dictionary<string, AssetDefinition> v = ReadAssets(package).ToDictionary(a => a.Id);
+
+            // A hearse is longer than the cars traffic draws for a car trip (4.5 m and a little slack).
+            Assert.That(v["hearse"].Role, Is.EqualTo("car"));
+            Assert.That(v["hearse"].DepthMetres, Is.InRange(5.5, 6.5));
+            Assert.That(v["hearse"].HeightMetres, Is.GreaterThan(v["estate"].HeightMetres), "its raised rear compartment");
+
+            Assert.That(v["tank-lorry"].Role, Is.EqualTo("lorry"));
+            Assert.That(v["tank-lorry"].Spec.CargoKind, Is.EqualTo("liquid"));
+            Assert.That(v["tank-lorry"].WidthMetres, Is.LessThanOrEqualTo(2.56));
+            Assert.That(v["tank-lorry"].HeightMetres, Is.LessThanOrEqualTo(4.0));
+
+            // Helicopters and airships are not planes that need a runway (AircraftType.From).
+            foreach (string id in new[] { "police-helicopter", "airship" })
+            {
+                Assert.That(v[id].Role, Is.EqualTo("aircraft"), id);
+                Assert.That(v[id].MaxSpeedKmh, Is.LessThan(AircraftType.FixedWingKmh), id);
+            }
+
+            Assert.That(v["airship"].DepthMetres, Is.InRange(70, 80));
+            Assert.That(v["airship"].Passengers, Is.EqualTo(12), "the seats of the airship mast's flights (air-tours.toml)");
         }
 
         [Test]

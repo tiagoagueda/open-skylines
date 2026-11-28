@@ -13,8 +13,8 @@ those in GROWS_NOWHERE.
 
 core.europe-construction: what stands on a building site or a demolition
 site: site cabins, a toilet, a skip, an excavator, a long-reach demolition
-excavator, a concrete mixer lorry, pallets of bricks, a rebar stack and a
-mobile crane. The game draws them on its building and demolition sites
+excavator, a concrete mixer lorry, pallets of bricks, a rebar stack, a
+mobile crane and the slewing top of a tower crane. The game draws them on its building and demolition sites
 (docs/ASSETS.md, "Building and demolition sites").
 
 Writes Assets/StreamingAssets/Packages/<id>/ for each, the same way as
@@ -54,16 +54,18 @@ CITY, SITE = "core.europe-city", "core.europe-construction"
 
 
 def asset(pack, id, name, description, type, storeys=1, households=0, jobs=0, visitors=0,
-          zones=None, basement_levels=1, depth_m=None, footing=None, icon=None, centred_footing=False, recentre=False):
+          zones=None, basement_levels=1, depth_m=None, footing=None, icon=None, centred_footing=False, recentre=False,
+          footing_at=None):
     """Registers a builder in a pack. footing = (width, depth) of what is
     underground; None means the model's own rectangle. centred_footing puts
-    the footing on the origin (masts, trees) instead of the model's middle."""
+    the footing on the origin (masts, trees) instead of the model's middle;
+    footing_at = (x, z) puts it there (the tower crane's mast)."""
     def wrap(fn):
         PACKS[pack]["assets"].append(dict(
             id=id, name=name, description=description, type=type, zones=zones or [], storeys=storeys,
             households=households, jobs=jobs, visitors=visitors, basement_levels=basement_levels,
             depth_m=depth_m if depth_m is not None else basement_levels * 3.5 + 1.5,
-            footing=footing, icon=icon, centred=centred_footing, recentre=recentre, build=fn))
+            footing=footing, icon=icon, centred=centred_footing, recentre=recentre, footing_at=footing_at, build=fn))
         return fn
     return wrap
 
@@ -987,6 +989,92 @@ def mobile_crane(m):
     m.box("iron", -0.25, 0.25, 5.5, 6.0, 8.75, 9.25)
 
 
+# The tower crane is only its slewing top: the game draws the lattice mast
+# under it to the height the building needs (BuildingMeshBuilder.AddSite) and
+# stands this model on the mast's top. Its parts are named nodes the game
+# moves itself (BuildingPresenter.DrawCranes), declared with the `use` driver
+# so that anything else drawing the model shows it at rest:
+#   slewing   the whole top, about the mast's axis (its node's origin)
+#   carriage  (inside slewing) the trolley, running along the jib (+Z)
+#   rope      (inside carriage) the hoist ropes, modelled 1 m long down from
+#             the node's origin: the game stretches them to the hook's depth
+#   hook      (inside carriage) the hook block, at the ropes' foot
+# The points say where the mast's axis is, where the trolley is drawn and how
+# far out along the jib it may run.
+CRANE_AXIS_Z = -18.0   # the mast's axis, so the model's bounds are centred on the origin
+CRANE_JIB = 51.0       # jib tip from the axis
+CRANE_CHORD = 3.2      # the jib's bottom chords above the mast's top
+CRANE_TROLLEY = 20.0   # where the trolley is drawn, out from the axis
+CRANE_RUN = 48.0       # the furthest the trolley runs out
+
+ANIMATION_CRANE = (
+    '\n[animation]\nparts = ["slewing:use", "carriage:use", "rope:use", "hook:use"]\n'
+    '\n[animation-points]\n'
+    f'mast = [0.0, 0.0, {num(CRANE_AXIS_Z)}]\n'
+    f'trolley = [0.0, {num(CRANE_CHORD)}, {num(CRANE_AXIS_Z + CRANE_TROLLEY)}]\n'
+    f'jib-tip = [0.0, {num(CRANE_CHORD)}, {num(CRANE_AXIS_Z + CRANE_RUN)}]\n')
+
+
+@site("tower-crane", "Tower crane",
+      "The slewing top of a tower crane: a 50 m lattice jib, the counter-jib with its concrete counterweights, the tower head, the driver's cab, and the trolley and hook.",
+      "prop", icon="construction", recentre=False, footing=(2.0, 2.0), footing_at=(0.0, CRANE_AXIS_Z))
+def tower_crane(m):
+    s = m.child("slewing", (0.0, 0.0, CRANE_AXIS_Z))
+    y0, h = CRANE_CHORD, 1.8                                                # jib chords: bottom, height
+    s.frustum("paint_grey", 0.0, 0.0, 1.3, 1.3, 0.0, 0.6, seg=12)          # slewing ring
+    s.box("yellow_paint", -1.3, 1.3, 0.6, 2.0, -2.0, 2.0)                  # slewing platform
+    s.box("yellow_paint", -1.1, 1.1, 2.0, y0 + h, -2.0, 1.2)               # jib heel
+    # The driver's cab beside the mast, on the crane's right (glTF -X).
+    s.box("paint_white", -2.9, -1.3, 0.8, 3.0, 0.4, 2.4)
+    s.box("glass", -2.85, -1.35, 1.8, 2.8, 2.4, 2.45)
+    s.box("glass", -2.95, -2.9, 1.8, 2.8, 0.6, 2.2)
+    # The jib: a triangular lattice, two bottom chords (the trolley's rails) and a top chord.
+    for x in (-0.9, 0.9):
+        s.beam("yellow_paint", (x, y0, 1.2), (x, y0, CRANE_JIB), 0.22)
+    s.beam("yellow_paint", (0.0, y0 + h, 1.2), (0.0, y0 + h, CRANE_JIB - 1.5), 0.22)
+    z = 1.2
+    while z + 3.0 <= CRANE_JIB - 1.0:
+        for x in (-0.9, 0.9):
+            s.beam("yellow_paint", (x, y0, z), (0.0, y0 + h, z + 1.5), 0.12)
+            s.beam("yellow_paint", (0.0, y0 + h, z + 1.5), (x, y0, z + 3.0), 0.12)
+        s.beam("yellow_paint", (-0.9, y0, z + 3.0), (0.9, y0, z + 3.0), 0.1)
+        z += 3.0
+    s.taper("yellow_paint", 2.0, 0.4, y0 - 0.1, y0 + h, CRANE_JIB - 1.5, CRANE_JIB, CRANE_JIB - 1.5, CRANE_JIB - 1.2)  # jib nose
+    # The tower head over the axis, and the pendants down to the jib and the counter-jib.
+    apex = y0 + h + 9.0
+    s.taper("yellow_paint", 2.2, 0.5, y0 + h, apex, -1.6, 1.6, -0.25, 0.25)
+    s.box("red_paint", -0.2, 0.2, apex, apex + 0.3, -0.2, 0.2)             # obstruction light
+    for zt in (20.0, 36.0):
+        s.beam("steel", (0.0, apex - 0.2, 0.2), (0.0, y0 + h, zt), 0.08)
+    for x in (-0.9, 0.9):
+        s.beam("steel", (x * 0.2, apex - 0.2, -0.2), (x, y0 + 0.7, -14.0), 0.08)
+    # The counter-jib: two girders with a walkway and handrails, the hoist winch and the counterweights.
+    for x in (-0.9, 0.9):
+        s.box("yellow_paint", x - 0.12, x + 0.12, y0, y0 + 0.7, -15.0, -2.0)
+        s.beam("steel", (x * 1.1, y0 + 1.6, -15.0), (x * 1.1, y0 + 1.6, -2.0), 0.05)
+        for zp in (-14.8, -10.5, -6.3, -2.2):
+            s.box("steel", x * 1.1 - 0.03, x * 1.1 + 0.03, y0 + 0.7, y0 + 1.6, zp - 0.03, zp + 0.03)
+    s.box("steel", -0.8, 0.8, y0 + 0.62, y0 + 0.7, -15.0, -2.0)            # walkway
+    s.box("paint_grey", -0.7, 0.7, y0 + 0.7, y0 + 1.7, -8.4, -6.4)          # hoist winch
+    s.tube("iron", (-0.6, y0 + 1.2, -5.6), (0.6, y0 + 1.2, -5.6), 0.45, 0.45, seg=10)  # rope drum
+    for i in range(4):
+        z0 = -14.8 + i * 0.95
+        s.box("concrete", -1.2, 1.2, y0 - 2.2, y0 + 0.6, z0, z0 + 0.9)    # counterweight blocks
+    # The trolley on the jib's bottom chords, with its ropes and the hook block.
+    c = s.child("carriage", (0.0, y0, CRANE_TROLLEY))
+    c.box("yellow_paint", -1.1, 1.1, -0.6, -0.11, -1.0, 1.0)
+    for x in (-0.9, 0.9):
+        c.box("paint_grey", x - 0.1, x + 0.1, -0.3, -0.11, -0.8, 0.8)      # wheels on the chords
+    r = c.child("rope", (0.0, -0.6, 0.0))
+    for x in (-0.25, 0.25):
+        r.box("iron", x - 0.025, x + 0.025, -1.0, 0.0, -0.025, 0.025)
+    k = c.child("hook", (0.0, -1.6, 0.0))
+    k.box("yellow_paint", -0.4, 0.4, -0.7, 0.0, -0.2, 0.2)                 # hook block
+    k.box("paint_black", -0.41, 0.41, -0.45, -0.3, -0.21, 0.21)
+    k.box("iron", -0.06, 0.06, -1.1, -0.7, -0.06, 0.06)                   # the hook
+    k.box("iron", -0.06, 0.06, -1.15, -1.05, -0.06, 0.3)
+
+
 # =============================================================================
 # Writing
 # =============================================================================
@@ -995,7 +1083,7 @@ def footprint(a, lo, hi):
     if not a["footing"]:
         return [(lo[0], lo[2]), (hi[0], lo[2]), (hi[0], hi[2]), (lo[0], hi[2])]
     fw, fd = a["footing"]
-    cx, cz = (0.0, 0.0) if a["centred"] else ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2)
+    cx, cz = a.get("footing_at") or ((0.0, 0.0) if a["centred"] else ((lo[0] + hi[0]) / 2, (lo[2] + hi[2]) / 2))
     return [(cx - fw / 2, cz - fd / 2), (cx + fw / 2, cz - fd / 2), (cx + fw / 2, cz + fd / 2), (cx - fw / 2, cz + fd / 2)]
 
 
@@ -1004,6 +1092,8 @@ def footprint(a, lo, hi):
 ANIMATION = {
     "fountain": '\n[animation]\nliving = ["water:jet:hours"]\n\n[animation-points]\njet = [0.0, 2.5, 0.0]\n',
 }
+# The tower crane's moving parts and points (see tower_crane above).
+ANIMATION["tower-crane"] = ANIMATION_CRANE
 
 
 def asset_toml(a, lo, hi, script):

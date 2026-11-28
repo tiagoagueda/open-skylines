@@ -114,6 +114,12 @@ namespace OpenSkylines.Core.Transit
         /// <summary>The package model a craft is drawn with (full asset id), or null for the generated stand-in.</summary>
         public string VehicleAsset;
 
+        /// <summary>The package model of an airship site's mooring mast (full asset id), or null for the generated stand-in.</summary>
+        public string MastAsset;
+
+        /// <summary>The package model of an airship site's hangar (full asset id), or null for the generated stand-in.</summary>
+        public string HangarAsset;
+
         /// <summary>Passengers each round of flights can take.</summary>
         public int CapacityPerSlot => Math.Max(0, Craft) * Math.Max(0, Seats);
 

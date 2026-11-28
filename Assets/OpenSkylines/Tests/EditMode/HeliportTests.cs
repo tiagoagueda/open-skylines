@@ -357,17 +357,18 @@ namespace OpenSkylines.Tests
 
             Assert.That(packages, Is.Not.Null, "packages folder");
             string pack = Path.Combine(packages, "core.europe-services");
-            foreach ((string file, string id, string asset) in new[]
+            // Each names its aircraft: otherwise the first air vehicle in load order would fly.
+            foreach ((string file, string id, string asset, string aircraft) in new[]
                      {
-                         ("health.lua", "health.air-ambulance", "heliport"),
-                         ("police.lua", "police.air-support", "police-heliport"),
+                         ("health.lua", "health.air-ambulance", "heliport", "core.europe-vehicles/helicopter"),
+                         ("police.lua", "police.air-support", "police-heliport", "core.europe-vehicles/police-helicopter"),
                      })
             {
                 string lua = File.ReadAllText(Path.Combine(pack, "services", file));
                 Match m = Regex.Match(lua, "\\{ id = \"" + Regex.Escape(id) + "\"[^}]*assets = \\{ \"core\\.europe-services/" + Regex.Escape(asset) + "\" \\}[^}]*vehicles = \\{([^}]*)\\}");
                 Assert.That(m.Success, Is.True, $"{file} declares {id} on {asset}");
                 StringAssert.Contains("flies = true", m.Groups[1].Value);
-                StringAssert.Contains("core.europe-vehicles/helicopter", m.Groups[1].Value);
+                StringAssert.Contains($"asset = \"{aircraft}\"", m.Groups[1].Value);
                 Assert.That(File.Exists(Path.Combine(pack, "assets", asset, "model.glb")), Is.True, asset);
                 Assert.That(File.ReadAllText(Path.Combine(pack, "assets", asset, "asset.toml")), Does.Contain("type = \"service\""));
             }

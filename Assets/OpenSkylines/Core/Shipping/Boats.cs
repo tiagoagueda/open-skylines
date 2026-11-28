@@ -60,12 +60,12 @@ namespace OpenSkylines.Core.Shipping
             // Sizes of real boats of each kind; the models' own length, beam and height.
             s_All.Add(new BoatType
             {
-                Id = "motor-launch", Name = Translations.Mark("Motor launch"), Kind = BoatKind.Pleasure,
+                Id = "motor-launch", Name = Translations.Mark("Motor launch"), Kind = BoatKind.Pleasure, Model = "core.europe-vehicles/motor-launch",
                 LengthM = 9f, BeamM = 3f, DraughtM = 0.9f, AirDraughtM = 3f, SpeedMs = 8f, AccelerationMs2 = 0.4f, Passengers = 8,
             });
             s_All.Add(new BoatType
             {
-                Id = "sailing-yacht", Name = Translations.Mark("Sailing yacht"), Kind = BoatKind.Pleasure,
+                Id = "sailing-yacht", Name = Translations.Mark("Sailing yacht"), Kind = BoatKind.Pleasure, Model = "core.europe-vehicles/sailing-yacht",
                 LengthM = 12f, BeamM = 4f, DraughtM = 2f, AirDraughtM = 17f, SpeedMs = 3.5f, AccelerationMs2 = 0.2f, Passengers = 6,
             });
             s_All.Add(new BoatType
@@ -82,13 +82,13 @@ namespace OpenSkylines.Core.Shipping
             });
             s_All.Add(new BoatType
             {
-                Id = "river-barge", Name = Translations.Mark("River barge"), Kind = BoatKind.Cargo,
+                Id = "river-barge", Name = Translations.Mark("River barge"), Kind = BoatKind.Cargo, Model = "core.europe-vehicles/river-barge",
                 LengthM = 86f, BeamM = 9.5f, DraughtM = 2.8f, AirDraughtM = 6f, SpeedMs = 4f, AccelerationMs2 = 0.05f,
                 CargoTonnes = 1500f,
             });
             s_All.Add(new BoatType
             {
-                Id = "cruise-ship", Name = Translations.Mark("Cruise ship"), Kind = BoatKind.Cruise,
+                Id = "cruise-ship", Name = Translations.Mark("Cruise ship"), Kind = BoatKind.Cruise, Model = "core.europe-vehicles/cruise-ship",
                 LengthM = 290f, BeamM = 36f, DraughtM = 8.5f, AirDraughtM = 60f, SpeedMs = 10f, AccelerationMs2 = 0.04f,
                 Passengers = 3000,
             });
@@ -100,7 +100,7 @@ namespace OpenSkylines.Core.Shipping
             });
             s_All.Add(new BoatType
             {
-                Id = "harbour-tug", Name = Translations.Mark("Harbour tug"), Kind = BoatKind.Service,
+                Id = "harbour-tug", Name = Translations.Mark("Harbour tug"), Kind = BoatKind.Service, Model = "core.europe-vehicles/harbour-tug",
                 LengthM = 30f, BeamM = 10f, DraughtM = 4.5f, AirDraughtM = 12f, SpeedMs = 6.5f, AccelerationMs2 = 0.2f,
             });
         }

@@ -142,7 +142,10 @@ drivers (longer or wider bays), charging, loading (10 m parallel), taxis,
 police and ambulances. Reserved bays come first along each kerb (at least one
 when set; the least needed dropped first on a short kerb), general bays after;
 private cars only use general bays. `KerbParkingChoices` is the HUD and
-console's API.
+console's API. Cars parked at the kerb and in surface car parks are drawn
+as the catalog's car models (the traffic's, `TrafficPresenter.ModelsFor`),
+one picked for each bay of each place so it keeps its look; a box stands in
+while none is loaded (`TransportView`).
 
 **Chargers** at charging bays (`ChargerKind`, `Chargers`): AC 7.4 kW (stays
 up to 12 h), AC 22 kW (4 h; cars draw 11 kW), DC 50 kW (1 h) and DC 150 kW
@@ -433,7 +436,8 @@ again while waiting) or `TooTall` (it never fits, or there is no such bridge);
 for ten minutes lapses.
 
 Drawn (`MovableBridgePresenter`): the barriers at both ends with their red
-lights, and on a road the moving span itself (leaves tipping up from their
+lights (the post and arm of `core.europe-railways/level-crossing`, as at
+level crossings, the arm stretched to half the deck), and on a road the moving span itself (leaves tipping up from their
 hinges, a swing span turning, a lift span rising). Saved by
 `roads.movable-bridges` (version 1, see [SAVES.md](SAVES.md)).
 

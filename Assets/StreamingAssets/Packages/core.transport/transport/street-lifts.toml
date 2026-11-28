@@ -3,6 +3,9 @@
 # Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
 # keys left out keep the field's default. Names are English, translated when
 # shown. Money in cents; times of day in minutes after midnight.
+# model_rise is the climb the tower's model is built for (its upper landing
+# over its foot; Tools/assets/transit_lifts.py): the game never scales a
+# model, so the view stands it with that landing at the upper street.
 
 catalog = "street-lifts"
 
@@ -10,6 +13,8 @@ catalog = "street-lifts"
 ["lift.tower"]
 name = "Street lift tower, two cabins"
 asset_id = "core.europe-transit/street-lift-tower"
+model_rise = 30.0
+cabin_asset = "core.europe-transit/street-lift-cabin"
 cabins = 2
 cabin_capacity = 24
 speed_ms = 1.0
@@ -27,6 +32,8 @@ upkeep_bp_per_year = 600
 ["lift.panoramic"]
 name = "Panoramic street lift, one cabin"
 asset_id = "core.europe-transit/street-lift-panoramic"
+model_rise = 20.0
+cabin_asset = "core.europe-transit/street-lift-cabin"
 cabins = 1
 cabin_capacity = 16
 speed_ms = 1.6

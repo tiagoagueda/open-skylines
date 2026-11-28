@@ -19,7 +19,7 @@ namespace OpenSkylines.Core.Services
     ///   },
     ///   services = {
     ///     { id = "health.clinic", name = "Health centre", category = "health",
-    ///       assets = { "core.europe-services/health-centre" },   -- placed, these assets are this service
+    ///       assets = { "core.europe-city/health-centre" },   -- placed, these assets are this service
     ///       demand = "residents",            -- residents, households, pupils (primary_pupils, secondary_pupils), infants, students; cases or inmates (courts, prisons: city-wide); graves or cremations (cemeteries, crematoria: city-wide); evacuees (emergency shelters: city-wide, issue #358)
     ///       capacity = 8000, staff = 25,     -- served at once; workers at full capacity
     ///       staff_skills = { basic = 0.1, skilled = 0.3, professional = 0.5, expert = 0.1 },   -- optional (issue #299): hired by skill; default 0.2 / 0.4 / 0.3 / 0.1

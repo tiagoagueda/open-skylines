@@ -54,7 +54,7 @@ namespace OpenSkylines.Core.Achievements
                 string id = text.Substring(AssetPrefix.Length);
                 if (!s_Asset.IsMatch(id))
                 {
-                    throw new FormatException($"\"{text}\": an asset is its full id, such as \"asset:core.europe-transit/metro-ml90\"");
+                    throw new FormatException($"\"{text}\": an asset is its full id, such as \"asset:core.europe-vehicles/metro-car\"");
                 }
 
                 return Asset(id);

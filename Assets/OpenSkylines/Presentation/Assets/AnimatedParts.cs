@@ -15,7 +15,8 @@ namespace OpenSkylines.Presentation.Assets
     /// (<see cref="ModelMotion"/>) take the value as how open or how active
     /// they are: <c>door+y</c>, <c>door+z</c>, <c>door-z</c> slide open by it,
     /// gates swing open by it, swings and roundabouts run while it is above
-    /// 0, sails turn with the movement clock. Any other name (a vane, a
+    /// 0, sails turn with the movement clock, and a beam pump's beam and
+    /// cranks nod and turn while it is above 0, each pump at its own phase. Any other name (a vane, a
     /// shutter, a crane's boom) stays still until a view registers how it
     /// moves with <see cref="Register"/>: each living effect (wind, opening
     /// hours, cranes...) brings its own mover, this class only routes the
@@ -86,6 +87,12 @@ namespace OpenSkylines.Presentation.Assets
                     return Matrix4x4.Rotate(Quaternion.Euler(0f, ModelMotion.TurnDegrees(part.Motion, seconds, value), 0f));
                 case PartMotion.Rotor:
                     return value > 0f ? Matrix4x4.Rotate(Quaternion.Euler(0f, 0f, ModelMotion.TurnDegrees(part.Motion, seconds, value))) : Matrix4x4.identity;
+                case PartMotion.BeamPump:
+                case PartMotion.PumpCrank:
+                    // Each pump of a model at its own phase, from where its nodes stand across it; at rest (value 0) level.
+                    return Matrix4x4.Rotate(Quaternion.Euler(value > 0f
+                        ? ModelMotion.PumpDegrees(part.Motion, seconds, ModelMotion.PumpPhase(part.Local.m03))
+                        : ModelMotion.PumpDegrees(part.Motion, 0), 0f, 0f));
                 default:
                     return Matrix4x4.identity;
             }

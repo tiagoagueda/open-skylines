@@ -12,7 +12,8 @@ namespace OpenSkylines.Presentation.Roads
     /// Draws the movable bridges (#39) as the simulation runs them
     /// (<see cref="MovableBridgeSession"/>): at each end of the movable span a
     /// barrier on each side of the deck, down from the moment the bridge warns
-    /// until it is shut again, with red lights flashing; on a road built with
+    /// until it is shut again, with red lights flashing (the level crossing's
+    /// post and arm, <see cref="CrossingBarrierModel"/>; boxes while it loads); on a road built with
     /// the bridge tool, the moving span itself (two bascule leaves tipping up
     /// from their hinges, a swing span turning on its pier, a lift span rising
     /// between its towers). Movable assets (Tower Bridge) move their own
@@ -30,6 +31,7 @@ namespace OpenSkylines.Presentation.Roads
         readonly List<Matrix4x4> m_Posts = new(), m_White = new(), m_Red = new(), m_Lights = new(), m_Deck = new(), m_Steel = new();
         readonly Matrix4x4[] m_Buffer = new Matrix4x4[1023];
         Mesh m_Cube;
+        readonly CrossingBarrierModel m_Model = new();
 
         void Awake() => m_Cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
 
@@ -45,12 +47,19 @@ namespace OpenSkylines.Presentation.Roads
             m_Steel.Clear();
             bool flash = (Time.time % 1f) < 0.5f;
             float dt = Time.deltaTime;
+            bool model = false, asked = false;
             foreach (MovableBridge b in bridges.All)
             {
+                if (!asked)
+                {
+                    model = m_Model.Ready();
+                    asked = true;
+                }
+
                 m_Lowered.TryGetValue(b.Id, out float lowered);
                 lowered = math.clamp(lowered + (b.TrafficStopped ? dt : -dt) / BoomSeconds, 0f, 1f);
                 m_Lowered[b.Id] = lowered;
-                DrawBarriers(b, lowered, b.TrafficStopped || lowered > 0.01f, flash);
+                DrawBarriers(b, lowered, b.TrafficStopped || lowered > 0.01f, flash, model);
                 if (b.Site.Key != null && b.Site.Key.StartsWith("road:", System.StringComparison.Ordinal)) DrawSpan(b);
             }
 
@@ -60,6 +69,7 @@ namespace OpenSkylines.Presentation.Roads
             Render(m_Deck, DeckColor, true);
             Render(m_Steel, SteelColor, true);
             Render(m_Lights, LightRed, false);
+            m_Model.Render();
         }
 
         static (float3 along, float3 right, float3 centre) Frame(in MovableBridgeSite s)
@@ -70,7 +80,7 @@ namespace OpenSkylines.Presentation.Roads
         }
 
         /// <summary>Two barriers at each end of the span, a little back from it, each boom reaching across half the deck.</summary>
-        void DrawBarriers(MovableBridge b, float lowered, bool lightsOn, bool flash)
+        void DrawBarriers(MovableBridge b, float lowered, bool lightsOn, bool flash, bool model)
         {
             (float3 along, float3 right, float3 centre) = Frame(b.Site);
             float half = b.Site.Width * 0.5f, up = 1f;
@@ -81,6 +91,13 @@ namespace OpenSkylines.Presentation.Roads
                 foreach (float side in new[] { -1f, 1f })
                 {
                     float3 post = at + right * side * (half - 0.3f);
+                    if (model)
+                    {
+                        // The lights face the traffic coming up to the span from this end.
+                        m_Model.Add(post, -right * side, along * end, boom, lowered, lightsOn, flash);
+                        continue;
+                    }
+
                     m_Posts.Add(Matrix4x4.TRS(post + new float3(0f, PivotHeight * 0.5f + 0.1f, 0f), Quaternion.identity, new Vector3(0.2f, PivotHeight + 0.2f, 0.2f)));
                     float angle = math.radians(88f) * (1f - lowered);
                     float3 across = -right * side;

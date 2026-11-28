@@ -56,6 +56,6 @@ return {
       upkeep = 180000, build_cost = 9000000,
       range = 1,
       vehicles = { count = 1, kind = "aircraft", length = 13.7, speed = 250, flies = true,
-                   launch_time = 300, service_time = 90, asset = "core.europe-vehicles/helicopter" } },
+                   launch_time = 300, service_time = 90, asset = "core.europe-vehicles/police-helicopter" } },
   },
 }

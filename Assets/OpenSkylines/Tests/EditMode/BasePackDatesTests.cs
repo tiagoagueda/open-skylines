@@ -11,13 +11,14 @@ namespace OpenSkylines.Tests
     /// <summary>
     /// The base packs' availability dates (Tools/assets/asset_dates.py): every
     /// building and vehicle has one, and a new game on the default start date
-    /// still grows every zone, fills every place in a row, and can buy a
+    /// still grows every zone, fills every place in a row (in each zone of
+    /// attached buildings, see <see cref="BasePackRowTests"/>), and can buy a
     /// vehicle in every role on either traffic side, so the calendar gate
     /// (<see cref="AssetAvailability"/>) leaves a sensible set.
     /// </summary>
     public class BasePackDatesTests
     {
-        static string PackagesFolder()
+        internal static string PackagesFolder()
         {
             foreach (string start in new[] { TestContext.CurrentContext.TestDirectory, Directory.GetCurrentDirectory() })
             {
@@ -51,7 +52,7 @@ namespace OpenSkylines.Tests
             return all;
         }
 
-        static readonly CalendarDate Start = GameCalendar.ToDate(GameCalendar.DefaultStartMs);
+        internal static readonly CalendarDate Start = GameCalendar.ToDate(GameCalendar.DefaultStartMs);
 
         static bool Growable(AssetDefinition a) => a.Zones.Count > 0 &&
             (a.Type == BuildingType.Residential || a.Type == BuildingType.Commercial || a.Type == BuildingType.Office ||

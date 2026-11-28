@@ -16,6 +16,17 @@ namespace OpenSkylines.Core.Transit
         /// <summary>The model, as &lt;package id&gt;/&lt;asset id&gt;; a placeholder tower is drawn until one exists.</summary>
         public string AssetId;
 
+        /// <summary>
+        /// How high the model's upper landing stands over its foot, metres: the
+        /// game never scales a model, so the view puts that landing at the upper
+        /// street, a shorter climb standing the tower in the ground below it and a
+        /// taller one drawing legs under it. 0: the model is drawn at the foot.
+        /// </summary>
+        public float ModelRise;
+
+        /// <summary>The cabin's model, as &lt;package id&gt;/&lt;asset id&gt; (its origin on the middle of its floor); a box is drawn until one exists.</summary>
+        public string CabinAsset;
+
         /// <summary>Cabins in the shaft. Two run counterbalanced: one goes up as the other comes down.</summary>
         public int Cabins;
 

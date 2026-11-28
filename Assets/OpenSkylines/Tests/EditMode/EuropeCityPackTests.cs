@@ -186,6 +186,34 @@ namespace OpenSkylines.Tests
             }
         }
 
+        /// <summary>
+        /// The tower crane is its slewing top (the game draws the mast): its
+        /// parts are the nodes BuildingPresenter moves, and its points say where
+        /// the mast's axis is, where the trolley is drawn and how far it runs.
+        /// </summary>
+        [Test]
+        public void TheTowerCraneHasItsMovingPartsAndPoints()
+        {
+            AssetDefinition crane = Assets(Construction)["tower-crane"];
+            Assert.That(crane.Type, Is.EqualTo(BuildingType.Prop));
+            Assert.That(crane.DepthMetres, Is.InRange(55, 75), "a 50 m jib and its counter-jib");
+            Assert.That(crane.HeightMetres, Is.InRange(10, 20), "the top above the mast");
+            Assert.That(crane.WidthMetres, Is.LessThan(6));
+
+            IReadOnlyList<string> nodes = GltfInfo.ReadFile(Path.Combine(PackageFolder(Construction), "assets", "tower-crane", "model.glb")).NodeNames;
+            Assert.That(nodes, Does.Contain("slewing").And.Contain("carriage").And.Contain("rope").And.Contain("hook"));
+            Assert.That(nodes, Has.None.Matches<string>(n => n == "slew" || n == "trolley" || n == "jib" || n == "boom"), "the port cranes' parts move by their own rules");
+
+            AssetAnimation animation = crane.Animation;
+            Assert.That(animation, Is.Not.Null);
+            Assert.That(animation.TryGetPoint("mast", out AnimationPoint mast), Is.True);
+            Assert.That(animation.TryGetPoint("trolley", out AnimationPoint trolley), Is.True);
+            Assert.That(animation.TryGetPoint("jib-tip", out AnimationPoint tip), Is.True);
+            Assert.That(mast.Y, Is.EqualTo(0.0), "the top stands on the mast");
+            Assert.That(tip.Z - mast.Z, Is.InRange(40, 52), "the trolley runs out to the jib's end");
+            Assert.That(tip.Z, Is.GreaterThan(trolley.Z));
+        }
+
         [TestCase(City, 40)]
         [TestCase(Construction, 8)]
         public void ThePackageGoesIntoAnOsmodThatReadsBack(string id, int atLeast)

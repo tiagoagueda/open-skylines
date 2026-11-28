@@ -4,11 +4,19 @@
 # Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
 # keys left out keep the field's default. Names are English, translated when
 # shown. Money in cents; times of day in minutes after midnight.
+# The models (full asset ids, core.europe-transit's) are drawn by RopewayView
+# and built for the type's figures: a station with its rope station_rope_height
+# above its floor, a tower with its rope tower_height up at rope_gauge (its mast
+# carried on down to the ground), a cabin hanging from its grip, its line_livery
+# material in the line's colour.
 
 catalog = "cable-cars"
 
 ["cable.gondola"]
 name = "Gondola lift, 10-seat cabins"
+station_asset = "core.europe-transit/gondola-station"
+tower_asset = "core.europe-transit/ropeway-tower"
+cabin_asset = "core.europe-transit/gondola-cabin"
 cabin_seats = 10
 line_speed = 6.0
 cabin_interval_seconds = 12
@@ -36,6 +44,9 @@ jobs_per_station = 8
 
 ["cable.tricable"]
 name = "Tricable gondola, 30-seat cabins"
+station_asset = "core.europe-transit/ropeway-station"
+tower_asset = "core.europe-transit/tricable-tower"
+cabin_asset = "core.europe-transit/tricable-cabin"
 cabin_seats = 30
 line_speed = 7.5
 cabin_interval_seconds = 30

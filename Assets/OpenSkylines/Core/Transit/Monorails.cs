@@ -92,6 +92,20 @@ namespace OpenSkylines.Core.Transit
         public float EnergyKwhPerTrainKm;
         public int CrewPerTrain;
 
+        /// <summary>
+        /// Models the line is drawn with, full asset ids (<c>package/asset</c>);
+        /// null draws simple shapes. A car's origin is its middle on the
+        /// running surface (the beam's top, or the rail of a suspended line),
+        /// one model a car, its material <c>line_livery</c> drawn in the line's
+        /// colour; a station's is the ground under it with its platforms 7.5 m
+        /// up, a pier's the ground with the running surface
+        /// <see cref="BeamHeightM"/> up, and the view stands them so the
+        /// platforms meet the cars and the pier the beams (<c>MonorailView</c>).
+        /// </summary>
+        public string CarAsset;
+        public string StationAsset;
+        public string PierAsset;
+
         public int TrainPlaces => CarPlaces * CarsPerTrain;
 
         public float TrainLengthM => CarLengthM * CarsPerTrain;

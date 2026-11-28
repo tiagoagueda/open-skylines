@@ -49,8 +49,9 @@ namespace OpenSkylines.Presentation.Utilities
     }
 
     /// <summary>
-    /// Draws the utilities: facilities as simple boxes and overhead lines on
-    /// poles, always; buried cables, mains, road modules and consumers' service
+    /// Draws the utilities: facilities as their models (boxes in the map modes
+    /// and where no package has one) and overhead lines on their poles and
+    /// pylons (<see cref="SupportOf"/>), always; buried cables, mains, road modules and consumers' service
     /// only in the overlay, coloured by load (power) or pressure (water). The
     /// view only reads the world and <see cref="UtilityStatus"/>.
     /// </summary>
@@ -83,8 +84,12 @@ namespace OpenSkylines.Presentation.Utilities
         Material[] m_Unlit;
         (uint, uint, uint, UtilityOverlay, int) m_Built = (uint.MaxValue, 0, 0, UtilityOverlay.Off, -1);
 
-        /// <summary>Facilities drawn as their model from core.europe-utilities: model, where, turned how far (degrees).</summary>
+        /// <summary>Facilities and line supports drawn as their models: model, where, turned how far (degrees).</summary>
         readonly List<(uint key, Vector3 position, float yaw)> m_Models = new List<(uint, Vector3, float)>();
+
+        /// <summary>Some line supports are boxes while their models load: rebuild when models finish loading (<see cref="AssetModels.Version"/>).</summary>
+        bool m_WaitingForModels;
+        int m_BuiltModels = -1;
 
         /// <summary>The package whose models stand in for the facility boxes (Tools/assets/europe_utilities.py).</summary>
         public const string ModelPackage = "core.europe-utilities";
@@ -115,9 +120,10 @@ namespace OpenSkylines.Presentation.Utilities
             EntityManager em = world.EntityManager;
             uint version = UtilityEditor.GetNetworks(em).Version;
             var key = (UtilityStatus.Revision, version, RoadNetworkEditor.GetVersion(em), Overlay, AssetCatalog.Generation);
-            if (key != m_Built)
+            if (key != m_Built || (m_WaitingForModels && AssetModels.Version != m_BuiltModels))
             {
                 m_Built = key;
+                m_BuiltModels = AssetModels.Version;
                 Rebuild(em);
             }
 
@@ -199,6 +205,7 @@ namespace OpenSkylines.Presentation.Utilities
         {
             m_Builder.Clear();
             m_Models.Clear();
+            m_WaitingForModels = false;
             bool overlay = Overlay != UtilityOverlay.Off;
             UtilityKind overlayKind = Overlay switch
             {
@@ -305,6 +312,7 @@ namespace OpenSkylines.Presentation.Utilities
             using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
             using (NativeArray<UtilityLine> lines = query.ToComponentDataArray<UtilityLine>(Allocator.Temp))
             {
+                Dictionary<Entity, LineJoint> joints = OverheadJoints(em, lines);
                 for (int i = 0; i < lines.Length; i++)
                 {
                     LineType type = UtilityCatalog.Line(lines[i].Type.ToString());
@@ -320,7 +328,10 @@ namespace OpenSkylines.Presentation.Utilities
                     {
                         float h = OverheadHeight(type.Rating);
                         bool shown = overlay && Overlay == UtilityOverlay.Power;
-                        AddOverheadLine(m_Builder, Pole, a, b, type.Rating, h, shown ? LoadBucket(st) : Wire, shown ? 1.5f : 0.15f, !shown);
+                        LineJoint atA = joints.TryGetValue(lines[i].A, out LineJoint ja) ? ja : new LineJoint { Owner = i, Yaw = float.NaN };
+                        LineJoint atB = joints.TryGetValue(lines[i].B, out LineJoint jb) ? jb : new LineJoint { Owner = i, Yaw = float.NaN };
+                        m_WaitingForModels |= AddOverheadLine(m_Builder, Pole, a, b, type.Rating, h, shown ? LoadBucket(st) : Wire, shown ? 1.5f : 0.15f, !shown,
+                            m_Models, !shown, atA.Yaw, atB.Yaw, atA.Owner == i, atB.Owner == i);
                     }
                     else if (overlay && Shows(type.Kind))
                     {
@@ -505,47 +516,273 @@ namespace OpenSkylines.Presentation.Utilities
             return s.LoadPermille >= 800 ? Warn : Good;
         }
 
-        /// <summary>
-        /// An overhead line: poles (pylons for 60 kV and up) standing on the
-        /// ground at even spacing, and the wire strung straight from the top of
-        /// one to the top of the next, so it does not follow the ground between them.
-        /// </summary>
         /// <summary>Pieces each span's wire is drawn in, so its sag shows as a curve.</summary>
         const int WirePieces = 8;
 
         /// <summary>
+        /// A line's support model and where its conductors hang on it: across
+        /// the line (model X; the line runs along the model's Z) and above the
+        /// ground, metres. The layouts are symmetric, so the glTF X mirror
+        /// does not matter. Keep them in step with the generators: the pin
+        /// insulators' tops of core.europe-starter's distribution pole, and the
+        /// bottoms of the 3 m insulators at the arms' ends of the lattice
+        /// pylons (europe_starter.py pylon-132kv and pylon-400kv;
+        /// europe_utilities.py PYLON_CONDUCTORS, printed by --list).
+        /// </summary>
+        public sealed class LineSupport
+        {
+            public readonly string Model;
+            public readonly float2[] Conductors;
+            public readonly float LowestConductor;
+
+            public LineSupport(string model, params float2[] conductors)
+            {
+                Model = model;
+                Conductors = conductors;
+                LowestConductor = float.MaxValue;
+                foreach (float2 c in conductors)
+                {
+                    LowestConductor = math.min(LowestConductor, c.y);
+                }
+            }
+        }
+
+        static float2[] DoubleCircuit(params float2[] side)
+        {
+            var all = new float2[side.Length * 2];
+            for (int i = 0; i < side.Length; i++)
+            {
+                all[2 * i] = new float2(-side[i].x, side[i].y);
+                all[2 * i + 1] = side[i];
+            }
+
+            return all;
+        }
+
+        static readonly LineSupport s_Pole = new LineSupport("core.europe-starter/distribution-pole",
+            new float2(-0.95f, 9.7f), new float2(0f, 10.25f), new float2(0.95f, 9.7f));
+
+        static readonly LineSupport s_Pylon132 = new LineSupport("core.europe-starter/pylon-132kv",
+            DoubleCircuit(new float2(4.7f, 15f), new float2(5.7f, 20f)));
+
+        static readonly LineSupport s_Pylon150 = new LineSupport(ModelPackage + "/pylon-150kv",
+            DoubleCircuit(new float2(5.7f, 17f), new float2(7.2f, 21.5f), new float2(5.2f, 26f)));
+
+        static readonly LineSupport s_Pylon220 = new LineSupport(ModelPackage + "/pylon-220kv",
+            DoubleCircuit(new float2(8.2f, 22f), new float2(10.2f, 28f), new float2(7.2f, 33.5f)));
+
+        static readonly LineSupport s_Pylon400 = new LineSupport("core.europe-starter/pylon-400kv",
+            DoubleCircuit(new float2(10.7f, 27f), new float2(12.7f, 34f), new float2(9.7f, 41f)));
+
+        /// <summary>
+        /// What an overhead line of this rating stands on: timber distribution
+        /// poles below 60 kV (low and medium voltage, overhead telephone
+        /// lines), the 132 kV pylon for the 60 kV lines (the nearest the base
+        /// packs have), and the 150, 220 and 400 kV pylons.
+        /// </summary>
+        public static LineSupport SupportOf(ushort rating) =>
+            rating >= 4000 ? s_Pylon400 : rating >= 2200 ? s_Pylon220 : rating >= 1500 ? s_Pylon150 : OverheadSpans.OnPylons(rating) ? s_Pylon132 : s_Pole;
+
+        /// <summary>Where a conductor (across, up) of a support standing at <paramref name="foot"/>, turned <paramref name="yaw"/> radians, hangs.</summary>
+        static NVector3 ConductorAt(NVector3 foot, float yaw, float2 conductor)
+        {
+            math.sincos(yaw, out float s, out float c);
+            // The model's +X turned by the yaw (clockwise from north, as Quaternion.Euler turns it).
+            return new NVector3(foot.X + conductor.x * c, foot.Y + conductor.y, foot.Z - conductor.x * s);
+        }
+
+        /// <summary>
         /// An overhead line: poles (pylons for 60 kV and up) standing on the
         /// ground about evenly, with more where the wire would come too near
-        /// the ground (<see cref="OverheadSpans"/>), and the wire hanging from
-        /// pole top to pole top with its sag. Shared with the placement
+        /// the ground (<see cref="OverheadSpans"/>), and the wires hanging
+        /// with their sag from support to support. Shared with the placement
         /// preview, so the line hangs there as it will once built.
+        /// <para>With <paramref name="models"/>, each support is its model
+        /// (<see cref="SupportOf"/>) turned to the line, queued there to be drawn;
+        /// a box <paramref name="height"/> tall while the model loads, or when
+        /// no package has it, and always without <paramref name="models"/>
+        /// (the preview). <paramref name="everyConductor"/> hangs a wire from
+        /// each of the support's conductors; otherwise one, along the middle at
+        /// the lowest conductor's height (a map mode's coloured band). The ends
+        /// stand turned to <paramref name="yawAtA"/> and <paramref name="yawAtB"/>
+        /// (radians; NaN for the line's own heading), for the bisector where two
+        /// lines meet, and are left out where <paramref name="supportAtA"/> or
+        /// <paramref name="supportAtB"/> is false (another line stands one there).</para>
+        /// Returns true when a support was drawn as a box because its model is still loading.
         /// </summary>
-        public static void AddOverheadLine(UtilityMeshBuilder builder, int poleBucket, float3 a, float3 b, ushort rating, float height,
-            int wireBucket, float wireHalfWidth, bool crossed)
+        public static bool AddOverheadLine(UtilityMeshBuilder builder, int poleBucket, float3 a, float3 b, ushort rating, float height,
+            int wireBucket, float wireHalfWidth, bool crossed, List<(uint key, Vector3 position, float yaw)> models = null,
+            bool everyConductor = false, float yawAtA = float.NaN, float yawAtB = float.NaN, bool supportAtA = true, bool supportAtB = true)
         {
+            LineSupport support = SupportOf(rating);
             float spacing = OverheadSpans.SupportSpacing(rating);
             float width = OverheadSpans.SupportWidth(rating);
             float yaw = math.atan2(b.x - a.x, b.z - a.z);
             float tautness = OverheadSpans.PowerTautness(rating);
-            List<NVector3> poles = OverheadSpans.Poles(N(a), N(b), spacing, height, OverheadSpans.PowerClearance(rating), tautness,
+            float attach = support.LowestConductor;
+            List<NVector3> poles = OverheadSpans.Poles(N(a), N(b), spacing, attach, OverheadSpans.PowerClearance(rating), tautness,
                 xz => MapSession.GroundHeight(xz.X, xz.Y));
+
+            uint key = 0;
+            bool loading = false;
+            if (models != null && AssetCatalog.Current?.Find(support.Model) is CatalogAsset asset)
+            {
+                key = asset.Key;
+                loading = !AssetModels.TryGet(key, out _);
+            }
+
+            bool waiting = false;
+            float previousYaw = yaw;
             for (int i = 0; i < poles.Count; i++)
             {
-                builder.AddBox(poleBucket, F(poles[i]), yaw, new float3(width, height + 0.5f, width * (OverheadSpans.OnPylons(rating) ? 0.5f : 1f)));
-                if (i == 0)
+                float poleYaw = yaw;
+                if (i == 0 && !float.IsNaN(yawAtA))
+                {
+                    poleYaw = yawAtA;
+                }
+                else if (i == poles.Count - 1 && !float.IsNaN(yawAtB))
+                {
+                    poleYaw = yawAtB;
+                }
+
+                // A support looks the same turned half round; hang this line's wires from it the way the line runs, so they do not cross.
+                if (math.cos(poleYaw - yaw) < 0f)
+                {
+                    poleYaw += math.PI;
+                }
+
+                bool stands = (i > 0 || supportAtA) && (i < poles.Count - 1 || supportAtB);
+                if (stands)
+                {
+                    if (key != 0 && !loading)
+                    {
+                        models.Add((key, new Vector3(poles[i].X, poles[i].Y, poles[i].Z), math.degrees(poleYaw)));
+                    }
+                    else
+                    {
+                        waiting |= loading;
+                        builder.AddBox(poleBucket, F(poles[i]), poleYaw, new float3(width, height + 0.5f, width * (OverheadSpans.OnPylons(rating) ? 0.5f : 1f)));
+                    }
+                }
+
+                if (i > 0)
+                {
+                    if (everyConductor)
+                    {
+                        foreach (float2 conductor in support.Conductors)
+                        {
+                            AddWire(builder, wireBucket, ConductorAt(poles[i - 1], previousYaw, conductor), ConductorAt(poles[i], poleYaw, conductor),
+                                tautness, wireHalfWidth, crossed);
+                        }
+                    }
+                    else
+                    {
+                        AddWire(builder, wireBucket, OverheadSpans.Attachment(poles[i - 1], attach), OverheadSpans.Attachment(poles[i], attach),
+                            tautness, wireHalfWidth, crossed);
+                    }
+                }
+
+                previousYaw = poleYaw;
+            }
+
+            return waiting;
+        }
+
+        /// <summary>One span of wire between two attachment points, with its sag.</summary>
+        static void AddWire(UtilityMeshBuilder builder, int bucket, NVector3 from, NVector3 to, float tautness, float halfWidth, bool crossed)
+        {
+            float3 previous = F(from);
+            for (int k = 1; k <= WirePieces; k++)
+            {
+                float3 next = F(OverheadSpans.WireAt(from, to, k / (float)WirePieces, tautness));
+                builder.AddSpan(bucket, previous, next, halfWidth, crossed);
+                previous = next;
+            }
+        }
+
+        /// <summary>Where overhead lines meet: the line that stands the one support there, and how it is turned (radians; NaN for that line's heading).</summary>
+        struct LineJoint
+        {
+            public int Owner;
+            public float Yaw;
+        }
+
+        /// <summary>
+        /// One support at each point where overhead lines meet, stood by the
+        /// highest-voltage line there; where exactly two lines of that voltage
+        /// meet it is turned to the bisector of their angle, so the run turns
+        /// on it and the wires of both hang from the same arms.
+        /// </summary>
+        static Dictionary<Entity, LineJoint> OverheadJoints(EntityManager em, NativeArray<UtilityLine> lines)
+        {
+            var ends = new Dictionary<Entity, List<(int line, ushort rating, float2 away)>>();
+            for (int i = 0; i < lines.Length; i++)
+            {
+                LineType type = UtilityCatalog.Line(lines[i].Type.ToString());
+                if (type == null || !type.Overhead || !em.Exists(lines[i].A) || !em.Exists(lines[i].B))
                 {
                     continue;
                 }
 
-                NVector3 from = OverheadSpans.Attachment(poles[i - 1], height), to = OverheadSpans.Attachment(poles[i], height);
-                float3 previous = F(from);
-                for (int k = 1; k <= WirePieces; k++)
+                float2 a = em.GetComponentData<UtilityPoint>(lines[i].A).Position.xz;
+                float2 b = em.GetComponentData<UtilityPoint>(lines[i].B).Position.xz;
+                float2 along = math.normalizesafe(b - a);
+                foreach ((Entity point, float2 away) in new[] { (lines[i].A, along), (lines[i].B, -along) })
                 {
-                    float3 next = F(OverheadSpans.WireAt(from, to, k / (float)WirePieces, tautness));
-                    builder.AddSpan(wireBucket, previous, next, wireHalfWidth, crossed);
-                    previous = next;
+                    if (!ends.TryGetValue(point, out List<(int line, ushort rating, float2 away)> at))
+                    {
+                        ends[point] = at = new List<(int line, ushort rating, float2 away)>();
+                    }
+
+                    at.Add((i, type.Rating, away));
                 }
             }
+
+            var joints = new Dictionary<Entity, LineJoint>(ends.Count);
+            foreach (KeyValuePair<Entity, List<(int line, ushort rating, float2 away)>> e in ends)
+            {
+                ushort top = 0;
+                foreach (var (_, rating, _) in e.Value)
+                {
+                    if (rating > top)
+                    {
+                        top = rating;
+                    }
+                }
+
+                int owner = -1, count = 0;
+                float2 first = default, second = default;
+                foreach ((int line, ushort rating, float2 away) in e.Value)
+                {
+                    if (rating != top)
+                    {
+                        continue;
+                    }
+
+                    if (count == 0)
+                    {
+                        owner = line;
+                        first = away;
+                    }
+                    else if (count == 1)
+                    {
+                        second = away;
+                    }
+
+                    count++;
+                }
+
+                float yaw = float.NaN;
+                float2 through = second - first;   // in along the first line, out along the second
+                if (count == 2 && math.lengthsq(through) > 1e-6f)
+                {
+                    yaw = math.atan2(through.x, through.y);
+                }
+
+                joints[e.Key] = new LineJoint { Owner = owner, Yaw = yaw };
+            }
+
+            return joints;
         }
 
         static NVector3 N(float3 v) => new NVector3(v.x, v.y, v.z);

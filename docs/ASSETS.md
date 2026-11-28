@@ -747,7 +747,11 @@ fountains have none.
 The default start, 1 January 2026, must leave a sensible set:
 `BasePackDatesTests` checks that every building and vehicle has a date, that
 nothing is still to come on that day, that every zone still grows at least
-four models, that every place in a row (`placement`) is still filled, and that
+four models, that every place in a row (`placement`) is still filled, that
+each zone of attached buildings in the default ruleset (residential terraces,
+town centre, shops and offices) has a current model for every place in a row
+that passes the game's own fit test there (a model for anywhere fills the
+middle; a corner or end needs one made for it), and that
 every vehicle role can be bought for either traffic side. So only styles that
 are truly gone are discontinued, and only where a current one takes their
 place: brick terraces stay current because they are the rows' only ends left
@@ -800,18 +804,28 @@ template, so they are translated like the rest of the game.
 
 ## The base game's vehicles
 
-`core.europe-vehicles` holds 38 generic European vehicles, none copying a
+`core.europe-vehicles` holds 52 generic European vehicles, none copying a
 real make: hatchback, saloon, estate, taxi, police car, panel van, rigid and
 articulated lorries, city, articulated and trolley buses, a battery-electric
 midibus (8.5 m) and minibus (7 m) for low-demand lines and outlying
-neighbourhoods, coach, fire engine, ambulance, refuse lorry, bicycle and
-motorcycle; the long modern tram and three single-car heritage-style trams
+neighbourhoods, coach, fire engine, ambulance, refuse lorry, a long estate
+hearse with a raised rear compartment, a three-axle tank lorry for liquids
+(`cargo_kind = "liquid"`), bicycle and motorcycle; the long modern tram and three single-car heritage-style trams
 (a two-axle heritage tram, a compact metre-gauge hill tram for steep, tight
 old-town streets, and a 14 m double-ended streetcar on two bogies), metro car, commuter
 train car, high-speed power car and coach, electric locomotive, container,
-tank and hopper wagons; ro-pax ferry, container feeder ship and fishing
-trawler; narrow-body airliner, regional turboprop, helicopter and hot-air
-balloon. Sizes follow typical European dimensions and EU road limits (2.55 m
+tank and hopper wagons; ro-pax ferry, container feeder ship, fishing
+trawler, a 40 m high-speed passenger catamaran (the `ferry.passenger`
+vessel), the boats of `BoatTypes` (motor launch, sailing yacht, river
+barge, harbour tug) and a cruise ship for each class of `CruiseCalls.Fleet`
+(expedition 110 m, small 180 m, mid-sized 240 m, `cruise-ship` 290 m and
+giant 360 m: hull and portholes, lifeboats hung along a recess above it,
+decks of balcony cabins, bridge wings, a sun deck with pools, funnel and
+mast, each the length, beam and air draught of its class); narrow-body
+airliner, regional turboprop, helicopter, police helicopter, hot-air balloon
+and a 75 m semi-rigid tourist airship (the `air.airship-mast` craft). Ships
+stand at the waterline, their hulls below it; every boat type and cruise
+class is drawn with the model of its id (`BoatType.Model`). Sizes follow typical European dimensions and EU road limits (2.55 m
 wide, 4 m high, 16.5 m articulated lorry, 18.75 m bus).
 
 Each also has generic European performance, energy, emissions and costs at
@@ -923,7 +937,9 @@ exists.
 
 `core.europe-construction` is the **site kit**: site cabin, portable
 toilet, skip, tracked excavator, long-reach demolition excavator, concrete
-mixer lorry, pallets of bricks, rebar and formwork, mobile crane. They are
+mixer lorry, pallets of bricks, rebar and formwork, mobile crane, and the
+slewing top of a tower crane (`tower-crane`: cab, 50 m lattice jib,
+counter-jib with its counterweights, tower head, trolley and hook). They are
 ordinary `prop` assets (they can be placed by hand too); the game draws them
 on building and demolition sites, below. `SiteStages.KitAssets` names the
 ones it uses and a test keeps the package in step.
@@ -969,21 +985,72 @@ sizes, the `.osmod` reads back).
   filling its facility's square site, the asset id being the facility id
   with dashes (`power.grid_hv` is `power-grid-hv`). `UtilityView` draws them
   in place of the facility boxes; the utility map modes keep the coloured
-  boxes, and a facility without a model stays a box. `EuropeUtilitiesPackTests`
-  fails when a facility type has no model, or one that does not fit its site.
+  boxes, and a facility without a model stays a box. A drawn solar plant's
+  service building is `power-solar-plant` (its panels and fence are drawn by
+  `SolarPlantView`). The pack also has the 150 kV and 220 kV lattice pylons
+  (`pylon-150kv`, 32 m; `pylon-220kv`, 40 m), in the style of
+  `core.europe-starter`'s 132 kV and 400 kV ones. `UtilityView` stands every
+  overhead line on models by voltage (`UtilityView.SupportOf`): the
+  distribution pole below 60 kV, the 132 kV pylon for 60 kV, and the 150,
+  220 and 400 kV pylons, turned along the line (to the bisector where two
+  lines meet), the wires hanging from the conductor points of each model
+  (the generator's `PYLON_CONDUCTORS`, printed by `--list`; keep the view's
+  table in step); a box only while a model loads or where no pack has it.
+  `EuropeUtilitiesPackTests` fails when a facility type has no model, or one
+  that does not fit its site.
 - **`core.europe-blocks`** (`Tools/assets/europe_blocks.py`): buildings that
   make a street: corner blocks, corner shops and a corner pub (left and right
   hands, a second street front on +X or -X), brick, Flemish and Lisbon
   terraces with end units in both hands, two semi-detached pairs (a whole
   pair per model, since one model stands on one plot), and mid-rise blocks
-  with shops below. The corner, end and middle units carry `placement`, so
-  they grow on corner plots, at the ends of rows and between neighbours.
+  with shops below. For shopping streets (the commercial zone, attached):
+  corner shops (four storeys, shops all round the ground floor and the cut
+  corner, offices and stockrooms above) and the shop at the end of a row (a
+  shopfront, offices above, a windowed gable), both hands. These are type
+  `commercial` with no flats, so they grow only in `commercial`: a town
+  centre lets shops take at most 60 % of a building and the commercial zone
+  lets homes take at most 20 %, so no one model suits both. The corner, end
+  and middle units carry `placement`, so they grow on corner plots, at the
+  ends of rows and between neighbours. The terrace end with a shop (four
+  storeys, a shop below three floors of flats, both hands) is the row end
+  of the town centre as well as of terraces: homes take three quarters of
+  it, within the town centre's 90 % and the terraces' 70 %, where the
+  brick terraces' ends, all homes, do not fit a town centre.
 - **`core.europe-transit`** (`Tools/assets/europe_transit.py`): tram stop,
   metro entrance, small rail station, rail platform and canopy (20 m
   sections to repeat), bus interchange, taxi rank and bike-share dock. +Z
   faces where the vehicles stop. The transit tools place stops from
   `TransportCatalog`, which does not list these yet; the props menu shows
-  the `prop` ones.
+  the `prop` ones. `Tools/assets/transit_lifts.py` adds the street lifts
+  and funiculars, drawn by their views from the types' asset keys
+  (`core.transport/transport/street-lifts.toml`, `funiculars.toml`): an
+  iron lift tower in the style of around 1900 and a glass panoramic one,
+  each built for one climb (`model_rise`, its upper landing above its foot,
+  shaft on the origin, the footbridge leaving at +Z), the cabin (origin on
+  its floor), a street and a hill funicular car and a station for each,
+  used at either end (origin at rail level in the middle of the car or
+  berth, +Z uphill, floors and treads level on the line's design gradient
+  when tilted to the track: 18 % street, 40 % hill), all type `transport`.
+  `Tools/assets/transit_lines.py` adds the cable cars and monorails, drawn
+  by `RopewayView` and `MonorailView` from the types' asset ids
+  (`cable-cars.toml`, `monorails.toml`): a 10-seat gondola and a 30-seat
+  tricable cabin (type `prop`, drawn by the line, not bought; origin at the
+  rope grip, the cabin hanging 4.4 m to its floor, +Z the way it travels,
+  hanger and doors on its right, glTF -X); a gondola and a tricable station
+  and tower, each built for its type's figures (station 36 x 14 m with the
+  rope 6 m above its floor, 50 x 20 m with it at 8 m; the rope on the
+  tower's sheaves or saddles 20 m and 40 m up at 5.5 m and 7 m gauge); a
+  straddle and a suspended monorail car (type `prop`, one model a car;
+  origin at the middle of the car on the beam's top or at the rail), a
+  station for each (platforms 7.5 m up, 3.85 m either side of the line;
+  70 m and 40 m long) and a pier for each, built with the running surface
+  at the type's beam height (a straddle column with beam seats 8.5 m up, a
+  suspended portal whose girder clears the bogies 2 m over the rail). The
+  structures stand at a typical height and the views stand them where the
+  rope or beam needs them, carrying masts, columns, lifts and stairs on
+  down to the ground as boxes of the same section. Cabins and cars have a
+  `line_livery` material (neutral grey in the file) that the views draw in
+  the line's colour.
 - **`core.europe-catenary`** (`Tools/assets/europe_catenary.py`): supports
   for traction wires, type `utility` like the power poles. Railway: single
   and twin cantilever masts, 2- and 4-track portals, and a tension mast that
@@ -993,8 +1060,14 @@ sizes, the `.osmod` reads back).
   generator's `ATTACH` table, printed by `--list`, gives where each mast
   stands and where each wire hangs (rail contact wire 5.5 m, messenger
   6.7 m; tram 6 m; trolleybus 5.8 m, span-wire eye 7 m). The road wire
-  presenter stands the span-wire pole along streets with tram or
-  trolleybus wires; railways have no catenary yet, as they cannot be built.
+  presenter stands the span-wire pole along streets with trolleybus wires.
+  On streets with tram wires only it stands a centre pole between two
+  tracks on a reservation (a median, planting or buffer between them, or
+  tram track of its own), otherwise a side pole at the kerb for each track;
+  the arms are stretched or shortened along their length to reach the
+  track (centre 0.75 to 1.5 times, side 0.6 to 1.6 times), and where they
+  cannot reach, the span-wire poles and a span wire hold the tram wire.
+  Railways stand the cantilever mast beside each track.
 - **`core.europe-underground`** (`Tools/assets/europe_underground.py`):
   chambers and fittings (sewer manhole, storm inspection chamber, road
   gully, water valve chamber and cover, gas valve pit, fire hydrant pillar
@@ -1034,9 +1107,21 @@ other packs (checks without warnings, sizes, the `.osmod` reads back).
   stations (bay doors that rise, `door+y`) and police stations, and two
   ground heliports (#221: `heliport`, an air ambulance's, red; and
   `police-heliport`, blue): a raised 22 m pad with its touchdown circle and
-  H, a hangar, a crew building, a fuel tank and a windsock. Type
-  `service`, centred, front (+Z) to the street; `services/*.lua` maps them
-  to their service types (docs/design/SERVICES.md).
+  H, a hangar, a crew building, a fuel tank and a windsock. A
+  `crematorium` (chapel of rest, low committal hall, a discreet flue), and
+  civil protection's facilities: `emergency-shelter` (a two-level bunker
+  32 x 22 m under a lawn, 8 m down, with its entrance pavilion, vents and
+  sign: the model reaches below ground, declared as 2 basement levels and
+  8.5 m; only the 3.5 m pavilion counts as its height), `warning-siren` (a
+  10 m mast), `river-gauge` and `tide-gauge` (huts with a staff gauge or a
+  radar arm; the water is on the front, +Z, side, and their bank or quay
+  wall reaches a little below ground), `fire-watch-camera` (a 24 m lattice
+  mast), `seismic-station`, `weather-radar` (a radome on a 26 m tower) and
+  `civil-protection-centre` (operations building, three-bay garage whose
+  doors rise, radio mast, helipad marking). Masts and towers declare enough
+  storeys to stay under 9 m a storey. Type `service`, centred, front (+Z)
+  to the street; `services/*.lua` maps them to their service types
+  (docs/design/SERVICES.md), the unstaffed facilities with no jobs.
 - **`core.europe-parks`** (`europe_parks.py`): playground (swings and a
   roundabout that move by day), football pitch, five-a-side cage,
   basketball and tennis courts, skate park, fountain, bandstand, allotments,
@@ -1065,24 +1150,55 @@ other packs (checks without warnings, sizes, the `.osmod` reads back).
   hub, two hotels, covered market, garden centre, a café row with flats
   above; small, mid-rise and headquarters offices and a coworking
   warehouse; three warehouses, a factory with chimneys, food plant, quarry
-  and concrete plants, harbour warehouses; vineyard and winery, orchard,
-  dairy, olive mill and polytunnels. The generator runs the game's fit test
-  (`PackBuildings.TryFit`, with parking) over every plot size of the default
-  ruleset and refuses a model that fits none, so farm models are compact
-  yards (farmland covers at most 5 % of a plot). Chimneys and vents are
-  named in `[animation-points]` for the planned smoke.
+  and concrete plants, harbour warehouses; a look for each heavy industry
+  of the economy (`core.economy/economy/goods.lua`), all current on the
+  default start date: mine headframe, oil and gas wellsite
+  (`oil-pumpjack`, whose three beam pumps nod, `beam-pump` and
+  `pump-crank`), refinery, steel mill, chemical plant, paper mill,
+  textile mill, car plant, sawmill and brickworks, their jobs the floor
+  area over the industry's `floor_area_per_worker`; vineyard and winery,
+  orchard, dairy, olive mill, polytunnels and livestock sheds. The
+  generator runs the game's fit test (`PackBuildings.TryFit`, with parking)
+  over every plot size of the default ruleset and refuses a model that fits
+  none, so farm models are compact yards (farmland covers at most 5 % of a
+  plot, at most 1000 m²). The largest heavy-industry plot (120 x 150 m)
+  leaves 100 x 125 m inside its setbacks, of which 60 % may be built on and
+  45 m high: the refinery and steel mill (96 x 104 m) and the car plant
+  (75 x 88 m on two levels) are single-plot units of plants that are far
+  bigger in life, and grow only on the largest plots. Of the industry
+  looks only the textile mill and sawmill fit light industry too; the rest
+  are too big or too tall for it, as their pollution class would keep their
+  firms out of it anyway. Chimneys, vents and flares are named
+  in `[animation-points]` for the planned smoke, steam and heat haze.
 - **`core.europe-ports`**, **`core.europe-airports`**, **`core.europe-railways`**
   (`europe_ports.py`, `europe_airports.py`, `europe_railways.py`, sharing
   `infra.py`): quay sections, a ship-to-shore container crane and a harbour
-  crane, container stacks, ferry terminal and linkspan, marina pontoons,
-  lighthouse and bollards (quay edge along X, water on +Z); two terminals,
+  crane, container stacks, ferry terminal and linkspan, a passenger ferry
+  pier (`ferry-pier`: a 16 m pontoon on guide piles, a gangway hinged at a
+  3 m landing on the shore, a shelter; the ferry lines draw it at their own
+  piers), a car ferry berth (`car-ferry-pier`: a 44 m two-lane linkspan
+  with a footway climbing from a 3 m quay to the ro-pax's car deck 9 m up,
+  a lifting gantry on two dolphins with the fenders the ship's stern lies
+  against, and a 14 m shore apron with marshalling lanes, a ticket booth
+  and a shelter; the car ferry lines draw it at their own piers), marina
+  pontoons, lighthouse and bollards (quay edge along X, water on +Z); two terminals,
   a hangar, a control tower, an airport fire station, a jet bridge, a
-  windsock, and stand, taxiway, runway and threshold pieces; a rail depot,
+  windsock, an airship mooring mast (`airship-mast`: a lattice tower on a
+  wheeled truck, its nose cup 12 m up facing +Z, inside a rail circle) and
+  a 90 × 30 × 25 m airship hangar (`airship-hangar`, door at -Z), which the
+  `air.airship-mast` sites draw, and stand, taxiway, runway and threshold pieces; a rail depot,
   goods shed, freight sidings, a level crossing with half barriers,
   signals, a signal gantry, a buffer stop, a footbridge and a signal box
   (track along X). Their cranes, barriers, hangar doors and windsock are
   named moving parts the game does not move yet (see Moving parts). The
-  quay, cranes, ferry terminal, linkspan and marina carry a `[port]` table
+  level crossing's two posts are nodes of their own (`crossing-post`, at
+  the post's foot, the lights facing the approaching traffic), each with
+  its `barrier` arm nested in it, both declared in `[animation]` parts:
+  the game's level crossings and movable bridges draw one post and its
+  arm at each barrier on their own roads, the arm turned up about its
+  hinge as it rises and stretched to the road's width
+  (`CrossingBarrierModel` in `LevelCrossingPresenter.cs`). The
+  quay, cranes, ferry terminal, ferry piers, linkspan and marina carry a `[port]` table
   and work as port facilities when placed on the shore (issue #213, see
   "Ports and piers" above); the airport and railway pieces are not in
   play yet.
@@ -1250,9 +1366,21 @@ height that stood, so a loaded city's sites carry on at the same stage.
 Tower cranes are the only moving part: the jib slews back and forth, the
 trolley runs along it and the hook rises and falls. That motion is
 presentation only (frame time, no effect on the city). Hoarding,
-scaffolding, netting, frame and rubble are part of the building chunk
-meshes; cabins and plant are the kit models above, instanced, and simply
-missing if `core.europe-construction` is not loaded.
+scaffolding, netting, frame, rubble and the tower crane's lattice mast
+(as tall as the building needs) are part of the building chunk meshes;
+cabins and plant are the kit models above, instanced, and simply missing
+if `core.europe-construction` is not loaded. The crane's top is the
+`tower-crane` model, stood on the mast (boxes stand in while it loads or
+without the package). `BuildingPresenter` moves its parts itself, by
+their glTF nodes, declared in `[animation]` with the `use` driver so that
+anything else drawing the model shows it at rest: `slewing` (the whole
+top, turned about its node's origin, the mast's axis), `carriage` (inside
+it: the trolley, run along the jib's +Z), `rope` (inside the carriage:
+modelled 1 m long down from its node, stretched to the hook's depth) and
+`hook` (inside the carriage, at the ropes' foot). Its `[animation-points]`
+say where the axis is (`mast`), where the trolley is drawn (`trolley`) and
+the furthest it runs (`jib-tip`), so a replacement model can have another
+jib.
 
 Code: `Core/Zoning/SiteStages.cs` (phases, what each shows, demolition
 days), `UnderDemolition` in `Core/Zoning/Building.cs`,
@@ -1310,6 +1438,8 @@ parts named. The part's mesh sits on that node, about the node's origin.
 | `spin` | Turns about Y, a turn every 3.5 s | The movement clock, while the place is open |
 | `gate-left`, `gate-right` | Hinged at the origin, turn 90° about Y, the two leaves opposite ways | Open by day, shut at night (`ModelMotion.PlaceOpen`) |
 | `rotor` | Turns about Z (the shaft) through the hub, 12 turns a minute | The movement clock |
+| `beam-pump` | A beam pump's walking beam nods about X through its origin (the bearing on the samson post), 18° either way, 8 strokes a minute: its -Z end (the horse's head) goes down as the +Z end goes up | The movement clock, day and night, when declared in `[animation]` parts (`"beam-pump:clock"`); each pump of a model at its own phase, from its node's X (`ModelMotion.PumpPhase`) |
+| `pump-crank` | The pump's cranks and counterweights turn about X (the gearbox shaft), a turn a stroke; modelled pointing up (+Y), level towards +Z when the beam is level, at the top as the beam's +Z end is | As `beam-pump` (`"pump-crank:clock"`), at the phase of the beam at the same X |
 
 `AssetModels.Draw` takes a `ModelPose` (distance travelled, doors open 0
 to 1); a model without moving parts draws as before. The traffic view keeps
@@ -1327,7 +1457,9 @@ Named in `core.europe-ports`, `-airports` and `-railways`: `boom`, `jib`,
 positive raises the tip), `slew` and `vane` (turn about Y), `trolley`
 (slides along its boom; nested inside it) and `door+x`, `door-x` (slide
 their own width along X). The port cranes' `boom`, `trolley`, `slew` and
-`jib` move (see "Port cranes" below); the others are not moved yet.
+`jib` move (see "Port cranes" below), and the level crossing's `barrier`
+does at the game's own level crossings (drawn on their roads, not as a
+placed model; see `core.europe-railways` above); the others are not moved yet.
 Wind-driven parts (`vane`, `windsock`, flags, turbine rotors, windmill
 sails) move when an asset declares them with the `wind` driver: see
 "Wind-driven parts" below.
@@ -1723,7 +1855,7 @@ achievement that allows asset packages.
 | `Tests/EditMode/EuropeStarterPackTests.cs` | The base game's starter assets pass every check |
 | `Tests/EditMode/EuropeVehiclesPackTests.cs` | The base game's vehicles pass every check and have plausible figures |
 | `Tests/EditMode/CountryVehiclesPackTests.cs` | The rolling stock packs by country pass every check, carry their route figures and run on lines as whole trains |
-| `Tests/EditMode/BasePackDatesTests.cs` | The base packs' dates leave every zone, row place and vehicle role offered on the default start date |
+| `Tests/EditMode/BasePackDatesTests.cs` | The base packs' dates leave every zone, row place (in each zone of attached buildings, by the game's fit test) and vehicle role offered on the default start date |
 | `Tests/EditMode/VehicleSpecTests.cs` | Vehicle tables, defaults, checks and the ageing arithmetic |
 | `Tests/EditMode/EuropeCityPackTests.cs` | The city assets and the site kit pass every check |
 | `Core/Zoning/SiteStages.cs` | The stages of building and demolition sites |

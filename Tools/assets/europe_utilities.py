@@ -12,7 +12,9 @@ land and at sea with their farms' substations (each turbine fills its site
 across only: its rotor's span); water intakes,
 wells, a desalination plant, reservoirs, a water tower and pumping
 stations; wastewater treatment works, lift stations, storm outfalls,
-retention basins and storm pumps.
+retention basins and storm pumps. Also the lattice pylons of the 150 kV
+and 220 kV lines, between core.europe-starter's 132 kV and 400 kV ones
+(UtilityView stands them along the lines, see PYLON_CONDUCTORS).
 
 Each model fills its facility's square footprint (UtilityCatalog's Size),
 centred on the origin, its front (+Z) the side the facility's yaw points;
@@ -32,6 +34,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from lowpoly import Mesh, write_glb  # noqa: E402
 from europe_starter import REPO, write_metas  # noqa: E402
+from europe_starter import lattice_tower as pylon_tower  # noqa: E402  (the starter pack's pylons, same style)
 from europe_city import asset_toml  # noqa: E402
 
 PACK_ID = "core.europe-utilities"
@@ -54,6 +57,18 @@ def works(facility, name, description, size, jobs=0, basement_levels=0, depth_m=
             basement_levels=basement_levels, depth_m=depth_m, footing=None, centred=True, icon=icon, size=size,
             rotor=rotor, parts=parts or [],
             build=lambda m, fn=fn, size=size: fn(m, size / 2)))
+        return fn
+    return wrap
+
+
+def support(id, name, description, footing, depth_m):
+    """Registers a line support (not a facility): it stands on its origin, its arms spread wider than its footing."""
+    def wrap(fn):
+        PACK["assets"].append(dict(
+            id=id, facility=None, name=name, description=description,
+            type="utility", zones=[], storeys=1, households=0, jobs=0, visitors=0,
+            basement_levels=0, depth_m=depth_m, footing=footing, footing_at=None, centred=True, icon=None, size=None,
+            rotor=False, parts=[], build=lambda m, fn=fn: fn(m)))
         return fn
     return wrap
 
@@ -282,6 +297,35 @@ def substation_400_150(m, h):
     vhv_yard(m, h, 28.0, 5, 3, 1.7, 20.0, 12.0)
 
 
+# The pylons of the 150 and 220 kV lines (issue #249), in the style of core.europe-starter's 132 and 400 kV ones
+# (europe_starter.lattice_tower): the line runs along Z, the crossarms reach along X, a double circuit of three
+# conductors hanging from the insulators at the arms' ends, 3 m below each arm. As tall as
+# OverheadSpans.SupportHeight gives the line (32 and 40 m). UtilityView hangs the wires where PYLON_CONDUCTORS
+# says (across the line, above the ground); keep its table in step with these arms.
+PYLON_ARMS = {
+    "pylon-150kv": (31.0, 6.5, 1.2, [(20.0, 12.0), (24.5, 15.0), (29.0, 11.0)], 32.0),
+    "pylon-220kv": (38.5, 8.0, 1.4, [(25.0, 17.0), (31.0, 21.0), (36.5, 15.0)], 40.0),
+}
+PYLON_CONDUCTORS = {k: [(round(span / 2 - 0.3, 2), ay - 3.0) for ay, span in arms]
+                    for k, (_, _, _, arms, _) in PYLON_ARMS.items()}
+
+
+def pylon(m, id):
+    height, base, top, arms, peak = PYLON_ARMS[id]
+    pylon_tower(m, height, base, top, arms)
+    m.frustum("steel", 0, 0, 0.5, 0.0, height, peak, seg=4)                          # the earth wire's peak
+
+
+@support("pylon-150kv", "Transmission pylon (150 kV)", "A 32 m lattice pylon for 150 kV transmission lines, two circuits of three conductors.", (7.0, 7.0), 3.5)
+def pylon_150kv(m):
+    pylon(m, "pylon-150kv")
+
+
+@support("pylon-220kv", "Transmission pylon (220 kV)", "A 40 m lattice pylon for 220 kV transmission lines, two circuits of three conductors.", (8.5, 8.5), 3.5)
+def pylon_220kv(m):
+    pylon(m, "pylon-220kv")
+
+
 @works("power.transformer", "Transformer kiosk", "A kiosk transformer stepping 15 kV down to the street's 400 V, on its slab.", 4.0, depth_m=1.2, icon="zap")
 def transformer_kiosk(m, h):
     m.box("concrete", -h, h, 0.0, 0.1, -h, h)
@@ -309,6 +353,24 @@ def solar(m, h):
             m.box("steel", x - 0.05, x + 0.05, 0.0, y1, z1 - 0.05, z1 + 0.05)
     for x in (-60.0, 0.0, 60.0):
         kiosk(m, x, h - 10.0, 6.0, 2.5, 2.6, wall="concrete_light", doors=2)
+
+
+# A drawn solar plant (issue #42): the player lays out the field of panels (SolarPlantView draws them and the
+# fence round it); this is its service building, on its 16 m site by the road the facility faces.
+@works("power.solar_plant", "Solar plant service building", "The service building of a solar plant: the inverter and control room, the 15 kV transformer, the switchgear kiosk and the string combiner boxes, fenced.", 16.0, jobs=1, depth_m=1.5, icon="sun")
+def solar_plant(m, h):
+    yard(m, h, gate=4.0)
+    m.box("concrete", -2.0, 2.0, 0.08, 0.1, -2.25, h - 0.05)                         # the track in from the gate
+    building(m, -3.0, -4.5, 8.0, 4.5, 3.2, wall="concrete_light", rows=[1.2])       # inverters and control room
+    for x in (-6.3, 0.2):                                                            # the inverters' cooling louvres
+        m.box("steel", x - 0.5, x + 0.5, 0.4, 1.4, -2.25, -2.19)
+    m.cbox("trim_white", -5.0, -5.0, 1.2, 1.0, 3.6, 4.2)                             # air conditioning on the roof
+    transformer(m, 4.5, -4.0, 0.5)                                                   # 15 kV step-up transformer
+    m.cbox("concrete_dark", 2.0, -4.0, 2.0, 0.6, 0.08, 0.14)                         # cable trench cover to it
+    kiosk(m, 4.5, 3.5, 2.6, 2.0, 2.4, doors=1)                                       # 15 kV switchgear and meter, to the grid
+    for x in (-7.0, -5.5, -4.0):                                                     # string combiner boxes, cables from the field
+        m.box("steel", x - 0.05, x + 0.05, 0.0, 0.6, 2.45, 2.55)
+        m.cbox("paint_grey", x, 2.5, 0.8, 0.4, 0.6, 1.5)
 
 
 @works("power.waste_to_energy", "Waste-to-energy plant", "A 10 MW plant burning the town's waste: tipping hall, boiler house, flue-gas cleaning, a 70 m stack and air-cooled condensers.", 120.0, jobs=40, basement_levels=2, depth_m=12.0, icon="factory")
@@ -973,7 +1035,7 @@ def write_pack(out, listing):
         m = Mesh()
         a["build"](m)
         lo, hi = m.bounds()
-        if abs((hi[0] - lo[0]) - a["size"]) > 0.05 or (not a["rotor"] and abs((hi[2] - lo[2]) - a["size"]) > 0.05):
+        if a["size"] is not None and (abs((hi[0] - lo[0]) - a["size"]) > 0.05 or (not a["rotor"] and abs((hi[2] - lo[2]) - a["size"]) > 0.05)):
             sys.exit(f"{a['id']}: model is {hi[0]-lo[0]:.2f} x {hi[2]-lo[2]:.2f} m, its site is {a['size']} m square")
         folder = os.path.join(assets_dir, a["id"])
         os.makedirs(folder, exist_ok=True)
@@ -985,6 +1047,9 @@ def write_pack(out, listing):
                 f.write(f"\n[animation]\nparts = [{parts}]\n")
         if listing:
             print(f"{a['id']:26} {hi[0]-lo[0]:6.1f} x {hi[2]-lo[2]:6.1f} x {hi[1]-max(0, lo[1]):5.1f} m  {m.triangles():6d} tris")
+    if listing:
+        for k, wires in PYLON_CONDUCTORS.items():
+            print(f"{k:26} conductors (across, up) " + ", ".join(f"({x:g}, {y:g})" for x, y in wires) + " m, both sides")
     write_metas(out)
     print(f"{len(PACK['assets'])} works written to {os.path.relpath(out, REPO)}")
 

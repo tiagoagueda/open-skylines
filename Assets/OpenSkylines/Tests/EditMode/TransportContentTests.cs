@@ -95,7 +95,10 @@ namespace OpenSkylines.Tests
             AirTourType airship = c.AirTours.Find(AirTourCatalog.AirshipMast);
             Assert.That(airship.Kind, Is.EqualTo(AirTourKind.Airship));
             Assert.That(airship.LaunchMinutes, Is.EqualTo(new[] { 600, 690, 780, 870, 960, 1050 }));
-            Assert.That(airship.VehicleAsset, Is.Null, "left out: the generated stand-in");
+            Assert.That(airship.VehicleAsset, Is.EqualTo("core.europe-vehicles/airship"));
+            Assert.That(airship.MastAsset, Is.EqualTo("core.europe-airports/airship-mast"));
+            Assert.That(airship.HangarAsset, Is.EqualTo("core.europe-airports/airship-hangar"));
+            Assert.That(c.AirTours.Find(AirTourCatalog.BalloonField).MastAsset, Is.Null, "a balloon field has no mast");
             Assert.That(c.AirTours.Find(AirTourCatalog.BalloonField).VehicleAsset, Is.EqualTo("core.europe-vehicles/hot-air-balloon"));
 
             StreetLiftType lift = c.StreetLifts.Find("lift.panoramic");

@@ -6,7 +6,7 @@
 core.europe-ports: a quay section with crane rails, bollards and fenders, a
 ship-to-shore container crane and a level-luffing harbour crane (with their
 moving parts), container stacks, a ferry terminal with its passenger walkway,
-a ro-ro linkspan, marina pontoons, a lighthouse and a mooring bollard.
+a pier for passenger ferries, a berth for car ferries, a ro-ro linkspan, marina pontoons, a lighthouse and a mooring bollard.
 Original, generic designs at true size, sized for the ships of
 core.europe-vehicles: the container feeder (140 m long, 23 m beam), the
 ro-pax ferry (110 m, 20 m) and the fishing trawler (22 m, 7 m).
@@ -68,8 +68,8 @@ lowpoly.MATERIALS.update({
 PORTS = Pack(
     "core.europe-ports",
     "European port infrastructure",
-    "Quays with crane rails, a container crane and a harbour crane, container stacks, a ferry terminal and linkspan, marina pontoons, a lighthouse and mooring bollards, at true size.",
-    "Ports: quays, cranes, container stacks, ferry terminal and linkspan, marina, lighthouse.",
+    "Quays with crane rails, a container crane and a harbour crane, container stacks, a ferry terminal, a passenger ferry pier, a car ferry berth and a linkspan, marina pontoons, a lighthouse and mooring bollards, at true size.",
+    "Ports: quays, cranes, container stacks, ferry terminal, ferry piers and linkspan, marina, lighthouse.",
     "1.0.0", "Tools/assets/europe_ports.py")
 asset = PORTS.asset
 
@@ -290,6 +290,146 @@ def ferry_terminal(m):
         m.frustum("steel", x, z, 0.35, 0.35, 0.0, y0, seg=8)
     m.box("crane_white", x - 2.5, x + 2.5, 0.0, y1 + 1.0, z1, z1 + 4.0)              # lift and stair tower
     m.box("rubber", x - 1.3, x + 1.3, y0, y1, z1 + 4.0, z1 + 4.6)                    # the bellows at the ship's door
+
+
+# The passenger ferry pier: a pontoon on guide piles, a gangway hinged at a
+# landing on the shore and a shelter. Its back (-Z) edge is the landing,
+# PIER_LANDING deep, on the shore; the water starts in front of it. The
+# ferry view (Presentation/Transport/FerryView.cs) stands it with the
+# landing at the water's edge and keeps the same depth.
+PIER_LANDING = 3.0
+
+
+@asset("ferry-pier", "Ferry pier", "A pontoon for small passenger ferries, 16 m by 7 m on guide piles, with a hinged gangway up to a landing on the shore, a glazed shelter with a bench, fenders on the berthing face and handrails.",
+       "transport", depth_m=6.5, icon="waves",
+       port=dict(kind="ferry-terminal", handles=["passengers"], berths=1, berth_length_m=45.0, min_depth_m=2.5,
+                 max_draught_m=2.5, keel_clearance_m=0.5, berth_offset_m=3.0, passengers_per_hour=600.0))
+def ferry_pier(m):
+    W, D = 16.0, 7.0                    # the pontoon
+    fb = 0.6                            # freeboard: deck above the water line
+    gang = 10.0                         # the gangway's length on plan
+    quay = 2.5                          # the landing above the water line
+    z0 = 0.0                            # the pontoon's back edge; its front (+Z) is the berthing face
+    zl = z0 - gang                      # the landing's front edge
+    m.box("concrete_light", -W / 2, W / 2, -0.6, fb - 0.12, z0, z0 + D)                 # floats
+    m.box("pontoon_deck", -W / 2, W / 2, fb - 0.12, fb, z0, z0 + D)
+    for x in (-6.0, -2.0, 2.0, 6.0):                                                    # fenders on the berthing face
+        m.box("rubber", x - 0.6, x + 0.6, -0.3, fb, z0 + D, z0 + D + 0.3)
+    for sx in (-1, 1):
+        m.box("rubber", sx * W / 2, sx * (W / 2 + 0.3), -0.3, fb, z0 + D - 2.5, z0 + D - 0.5)
+        m.box("steel", sx * (W / 2 - 0.6) - 0.2, sx * (W / 2 - 0.6) + 0.2, fb, fb + 0.25, z0 + D - 0.7, z0 + D - 0.3)  # bollards
+    for x in (-6.5, 6.5):                                                               # guide piles behind it
+        m.frustum("steel", x, z0 - 0.5, 0.3, 0.3, -6.0, 3.5, seg=10)
+        m.box("steel", x - 0.45, x + 0.45, fb - 0.3, fb, z0 - 0.95, z0)                  # pile collar
+    # Handrails along the back and the sides; the berthing face is open.
+    rail = fb + 1.1
+    gx = -4.5                                                                           # the gangway's middle
+    for xa, xb in ((-W / 2, gx - 1.2), (gx + 1.2, W / 2)):
+        m.box("steel", xa, xb, rail - 0.05, rail, z0 + 0.05, z0 + 0.15)
+    for sx in (-1, 1):
+        m.box("steel", sx * W / 2 - 0.05, sx * W / 2 + 0.05, rail - 0.05, rail, z0, z0 + D - 3.0)
+    for x, z in ((-W / 2, z0), (W / 2, z0), (-W / 2, z0 + D - 3.0), (W / 2, z0 + D - 3.0), (0.0, z0), (gx - 1.2, z0), (gx + 1.2, z0)):
+        m.box("steel", x - 0.04, x + 0.04, fb, rail, z - 0.04 + 0.1, z + 0.04 + 0.1)
+    # The shelter: a roof on posts, glazed at the back and the ends, a bench inside.
+    sx0, sx1, sz0, sz1, top = -1.0, 7.0, z0 + 0.6, z0 + 3.4, fb + 2.6
+    for x, z in ((sx0, sz0), (sx1, sz0), (sx0, sz1), (sx1, sz1)):
+        m.box("paint_grey", x - 0.06, x + 0.06, fb, top, z - 0.06, z + 0.06)
+    m.box("paint_white", sx0 - 0.3, sx1 + 0.3, top, top + 0.15, sz0 - 0.3, sz1 + 0.5)
+    m.box("glass", sx0, sx1, fb + 0.1, top - 0.1, sz0 - 0.03, sz0 + 0.03)
+    for x in (sx0, sx1):
+        m.box("glass", x - 0.03, x + 0.03, fb + 0.1, top - 0.1, sz0, sz1 - 1.0)
+    m.box("timber", sx0 + 0.5, sx1 - 0.5, fb + 0.4, fb + 0.48, sz0 + 0.1, sz0 + 0.55)
+    m.box("paint_grey", sx0 + 0.5, sx1 - 0.5, fb, fb + 0.4, sz0 + 0.3, sz0 + 0.4)
+    m.box("sign_blue", sx1 - 2.0, sx1 - 0.2, top - 0.55, top - 0.1, sz1 + 0.45, sz1 + 0.5)   # departures board
+    # The gangway from the landing down to the pontoon, with its handrails.
+    p = [(gx - 1.0, quay, zl), (gx + 1.0, quay, zl), (gx + 1.0, fb + 0.05, z0 + 1.0), (gx - 1.0, fb + 0.05, z0 + 1.0)]
+    m.solid("steel", p + [(x, y + 0.12, z) for x, y, z in p], [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+    for x in (gx - 1.0, gx + 1.0):
+        m.beam("steel", (x, quay + 1.1, zl), (x, fb + 1.15, z0 + 1.0), 0.06)
+        m.beam("steel", (x, quay, zl + 0.2), (x, quay + 1.1, zl + 0.2), 0.06)
+        m.beam("steel", (x, fb + 0.1, z0 + 0.9), (x, fb + 1.15, z0 + 0.9), 0.06)
+    # The landing on the shore, with a lamp and the pier's sign.
+    m.box("concrete", gx - 3.0, gx + 3.0, -1.0, quay, zl - PIER_LANDING, zl)
+    m.frustum("paint_grey", gx + 2.4, zl - 2.4, 0.07, 0.07, quay, quay + 4.0, seg=6)
+    m.box("light_warm", gx + 2.2, gx + 2.6, quay + 3.8, quay + 4.1, zl - 2.6, zl - 2.2)
+    m.box("sign_blue", gx - 2.8, gx - 1.6, quay + 1.4, quay + 2.4, zl - 2.45, zl - 2.4)
+    m.frustum("paint_grey", gx - 2.2, zl - 2.5, 0.05, 0.05, quay, quay + 1.4, seg=6)
+
+
+# The car ferries' berth, for the ro-pax of core.transport's ferries.toml
+# (ferry.ropax: 110 m, 20 m beam, 4.5 m draught, 120 cars) and its model in
+# core.europe-vehicles, whose stern door opens at its car deck, 9 m above the
+# water line. Like the linkspan below, a ramp hinged at the shore and hung
+# from a lifting gantry at its seaward end, but long enough to climb from the
+# quay to that deck at under 1 in 7, with a footway beside it. The ship lies
+# stern-to against the fenders on the gantry's dolphins, the front (+Z)
+# face. Its back (-Z) edge is the shore apron, CAR_PIER_APRON deep: the ferry
+# view stands it with the apron behind the water's edge.
+CAR_PIER_APRON = 14.0
+
+
+def sloped(m, mat, x0, x1, za, ya, zb, yb, t):
+    """A slab t thick from (za, ya) up or down to (zb, yb), x0..x1 wide: a ramp or a gangway."""
+    p = [(x0, ya - t, za), (x1, ya - t, za), (x1, yb - t, zb), (x0, yb - t, zb)]
+    m.solid(mat, p + [(x, y + t, z) for x, y, z in p], [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+
+
+@asset("car-ferry-pier", "Car ferry berth", "A ro-ro berth for car ferries: a 44 m two-lane linkspan with a footway, climbing from the quay to a ship's car deck 9 m up, hung from a lifting gantry on two dolphins, with marshalling lanes, a ticket booth and a shelter for foot passengers on the shore apron.",
+       "transport", jobs=4, depth_m=8.5, icon="route",
+       port=dict(kind="linkspan", handles=["vehicles"], berths=1, berth_length_m=130.0, min_depth_m=5.0,
+                 max_draught_m=5.5, keel_clearance_m=0.5, berth_offset_m=3.0, vehicles_per_hour=240.0))
+def car_ferry_pier(m):
+    quay, deck = 3.0, 9.0               # the apron and the ship's car deck above the water line
+    L, W = 44.0, 12.0                   # the ramp: length on plan, width (two 4.5 m lanes and a 2 m footway)
+    a0 = -CAR_PIER_APRON                # the apron's back edge; its front (z = 0) is the quay wall
+    # The shore apron and its quay wall.
+    m.box("concrete", -20.0, 20.0, -1.0, quay - 0.05, a0, 0.0)
+    m.box("asphalt", -20.0, 20.0, quay - 0.05, quay, a0, -0.5)
+    m.box("concrete_dark", -20.0, 20.0, -6.0, quay, -0.5, 0.0)
+    # Marshalling lanes, each with its line markings, and the ticket booth at their head.
+    for x in (-17.5, -14.0, -10.5):
+        m.box("paint_white", x - 0.06, x + 0.06, quay, quay + 0.01, a0 + 1.0, -2.0)
+    m.box("paint_white", -7.06, -6.94, quay, quay + 0.01, a0 + 1.0, -2.0)
+    m.box("concrete_light", -7.6, -6.4, quay, quay + 0.15, a0 + 1.0, a0 + 6.0)       # the booth's island
+    m.box("paint_white", -7.5, -6.5, quay + 0.15, quay + 2.6, a0 + 2.0, a0 + 4.0)    # ticket booth
+    m.box("glass", -7.55, -7.5, quay + 1.1, quay + 2.2, a0 + 2.2, a0 + 3.8)
+    m.box("blue_paint", -7.7, -6.3, quay + 2.6, quay + 2.8, a0 + 1.8, a0 + 4.2)
+    m.box("paint_grey", -7.3, -6.7, quay + 0.15, quay + 1.0, a0 + 5.0, a0 + 5.3)     # barrier post
+    m.box("red_paint", -17.5, -7.3, quay + 0.9, quay + 1.0, a0 + 5.1, a0 + 5.2)      # its arm across the lanes
+    # A shelter for foot passengers, and the footway's path to the ramp.
+    sx0, sx1, sz0, sz1, top = 9.0, 18.0, a0 + 2.0, a0 + 6.0, quay + 2.8
+    for x, z in ((sx0, sz0), (sx1, sz0), (sx0, sz1), (sx1, sz1)):
+        m.box("paint_grey", x - 0.07, x + 0.07, quay, top, z - 0.07, z + 0.07)
+    m.box("paint_white", sx0 - 0.3, sx1 + 0.3, top, top + 0.15, sz0 - 0.4, sz1 + 0.4)
+    m.box("glass", sx0, sx1, quay + 0.1, top - 0.1, sz0 - 0.03, sz0 + 0.03)
+    m.box("timber", sx0 + 0.5, sx1 - 0.5, quay + 0.4, quay + 0.48, sz0 + 0.1, sz0 + 0.55)
+    m.box("paving", 4.5, 9.0, quay, quay + 0.02, a0 + 3.0, -0.5)
+    for x, z in ((-12.0, -3.0), (12.0, -3.0)):
+        m.frustum("paint_grey", x, z, 0.08, 0.08, quay, quay + 8.0, seg=6)            # lamps
+        m.box("light_warm", x - 0.3, x + 0.3, quay + 7.7, quay + 8.0, z - 0.3, z + 0.3)
+    # The linkspan: hinged at the quay, climbing to the car deck; lanes, footway and handrails.
+    sloped(m, "concrete_dark", -W / 2, W / 2, 0.0, quay - 0.1, L, deck - 0.1, 1.1)
+    sloped(m, "asphalt", -W / 2 + 0.3, 4.5, 0.0, quay, L, deck, 0.05)
+    sloped(m, "marking_yellow", -0.08, 0.08, 0.5, quay + 0.08, L - 0.5, deck + 0.08, 0.02)
+    sloped(m, "paving", 4.5, W / 2, 0.0, quay + 0.15, L, deck + 0.15, 0.1)
+    for x in (-W / 2, 4.5, W / 2):
+        h = 1.1 if x != 4.5 else 0.9
+        m.beam("box_grey", (x, quay + h, 0.0), (x, deck + h, L), 0.12)
+        for i in range(0, 5):
+            z = i * L / 4
+            y = quay + (deck - quay) * z / L
+            m.box("box_grey", x - 0.06, x + 0.06, y, y + h, z - 0.06, z + 0.06)
+    m.box("steel", -W / 2 + 0.5, 4.5, deck - 0.25, deck, L, L + 2.5)               # the hinged lip onto the stern door
+    # The lifting gantry on its two dolphins, with the fenders the ship's stern lies against.
+    for sx in (-1, 1):
+        x = sx * (W / 2 + 3.0)
+        m.box("concrete_dark", x - 2.0, x + 2.0, -8.0, 1.5, L - 3.0, L + 2.0)
+        m.box("crane_blue", x - 0.7, x + 0.7, 1.5, 17.0, L - 1.6, L - 0.2)
+        m.box("rubber", x - 1.6, x + 1.6, -1.5, 1.4, L + 2.0, L + 2.6)
+        m.box("iron", x - 0.3, x + 0.3, 1.5, 2.2, L - 2.6, L - 2.0)                  # mooring post
+        m.beam("steel", (x * 0.75, 17.0, L - 0.9), (x * 0.5, deck + 0.2, L - 0.9), 0.08)  # hoist ropes
+    m.box("crane_blue", -W / 2 - 3.8, W / 2 + 3.8, 17.0, 18.4, L - 1.8, L)
+    m.box("box_grey", -W / 2 - 1.5, W / 2 + 1.5, 18.4, 19.8, L - 1.6, L - 0.2)      # hoist house
 
 
 @asset("linkspan", "Ro-ro linkspan", "A 28 m vehicle ramp for roll-on roll-off ferries, two lanes wide, hinged at the shore and hung from a lifting gantry at its seaward end so it meets the ship's stern door at any tide.",

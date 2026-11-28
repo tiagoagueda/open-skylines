@@ -23,7 +23,11 @@ namespace OpenSkylines.Presentation.Roads
     /// The wires over streets that carry them (<see cref="CrossSection.Overhead"/>):
     /// tram contact wires over each tram track and twin trolleybus wires over
     /// the kerbside lane each way, hung from span wires between pairs of masts
-    /// on the pavements. The wires sag a little between masts, and where the
+    /// on the pavements. A street with tram wires only hangs them from tram
+    /// poles where those reach: a centre pole on a reservation between two
+    /// tracks, otherwise a side pole at the kerb for each track, its bracket
+    /// arm stretched or shortened a little to the track (span wires where the
+    /// track lies too far from either kerb for a bracket). The wires sag a little between masts, and where the
     /// street rises between two mast pairs so far that a wire would come
     /// nearer than <see cref="OverheadSpans.TractionClearance"/> to the
     /// carriageway, another pair is put up where it comes closest. Display
@@ -58,9 +62,23 @@ namespace OpenSkylines.Presentation.Roads
         /// The mast model (core.europe-catenary): its +Z faces the street, the
         /// mast stands 0.125 m behind the model's origin and the span wire's
         /// eye is 0.6 m in front of the mast at <see cref="SpanWireHeight"/>.
-        /// Plain boxes when the pack is missing.
+        /// Plain boxes when the pack is missing. Trolleybus streets, and tram
+        /// streets whose track no tram pole reaches.
         /// </summary>
         const string MastModel = "core.europe-catenary/trolleybus-span-pole";
+
+        /// <summary>
+        /// The tram poles (core.europe-catenary). The side pole stands
+        /// <see cref="SidePoleBehindOrigin"/> behind its model's origin with its
+        /// bracket arm along +Z, the contact wire <see cref="SideReach"/> out from
+        /// the pole; the centre pole stands on its origin, its two arms along
+        /// ±Z holding the wires <see cref="CentreArm"/> either side.
+        /// </summary>
+        const string TramSidePoleModel = "core.europe-catenary/tram-side-pole", TramCentrePoleModel = "core.europe-catenary/tram-centre-pole";
+        const float SidePoleBehindOrigin = 1.975f, SideReach = 4.0f, CentreArm = 1.6f;
+
+        /// <summary>How much a tram pole's arms may be stretched or shortened along their length to reach the track.</summary>
+        const float SideStretchMin = 0.6f, SideStretchMax = 1.6f, CentreStretchMin = 0.75f, CentreStretchMax = 1.5f;
 
         /// <summary>A railway's masts: an H-beam beside each track, its cantilever reaching <see cref="CantileverReach"/> over to the wires.</summary>
         const string RailMastModel = "core.europe-catenary/rail-cantilever-mast";
@@ -80,6 +98,8 @@ namespace OpenSkylines.Presentation.Roads
         int m_BuiltCatalog = -1;
         uint m_MastKey;
         uint m_RailMastKey;
+        uint m_TramSideKey, m_TramCentreKey;
+        readonly List<(uint key, Matrix4x4 world)> m_TramPoles = new List<(uint, Matrix4x4)>();
         readonly List<(Vector3 position, float yaw)> m_Masts = new List<(Vector3, float)>();
         readonly List<(Vector3 position, float yaw)> m_RailMasts = new List<(Vector3, float)>();
 
@@ -122,6 +142,11 @@ namespace OpenSkylines.Presentation.Roads
                 AssetModels.Draw(m_RailMastKey, position, yaw);
             }
 
+            foreach ((uint key, Matrix4x4 pole) in m_TramPoles)
+            {
+                AssetModels.Draw(key, pole);
+            }
+
             if (m_Mesh.subMeshCount < Buckets) return;
             if (m_Mesh.GetSubMesh(Wire).indexCount > 0) Graphics.RenderMesh(new RenderParams(m_WireMaterial), m_Mesh, Wire, Matrix4x4.identity);
             if (m_Mesh.GetSubMesh(Mast).indexCount > 0) Graphics.RenderMesh(new RenderParams(m_MastMaterial), m_Mesh, Mast, Matrix4x4.identity);
@@ -132,6 +157,9 @@ namespace OpenSkylines.Presentation.Roads
             m_Builder.Clear();
             m_Masts.Clear();
             m_RailMasts.Clear();
+            m_TramPoles.Clear();
+            m_TramSideKey = AssetCatalog.Current?.Find(TramSidePoleModel)?.Key ?? 0;
+            m_TramCentreKey = AssetCatalog.Current?.Find(TramCentrePoleModel)?.Key ?? 0;
             CatalogAsset mast = AssetCatalog.Current?.Find(MastModel);
             m_MastKey = mast?.Key ?? 0;
             m_RailMastKey = AssetCatalog.Current?.Find(RailMastModel)?.Key ?? 0;
@@ -433,6 +461,8 @@ namespace OpenSkylines.Presentation.Roads
 
             float2 kerbs = section.CarriagewayEdges();
             float left = kerbs.x - MastFromKerb, right = kerbs.y + MastFromKerb;
+            // Tram wires alone hang from tram poles; with trolleybus wires as well, everything hangs from span wires.
+            bool tramPoles = (section.Overhead & OverheadWires.TramCatenary) != 0 && (section.Overhead & OverheadWires.Trolleybus) == 0;
             for (int k = 0; k < stations.Count; k++)
             {
                 float t = stations[k];
@@ -447,8 +477,14 @@ namespace OpenSkylines.Presentation.Roads
                 if (section.Network == TrackNetwork.Rail) continue; // A railway hangs its wires from its own masts, no span wires.
                 float yaw = math.atan2(across.z, -across.x);
                 bool deck = mounts[k] == Mount.Deck;
-                float3 a = centre + across * (deck ? -section.HalfWidth + MastFromDeckEdge : left);
-                float3 b = centre + across * (deck ? section.HalfWidth - MastFromDeckEdge : right);
+                float footLeft = deck ? -section.HalfWidth + MastFromDeckEdge : left, footRight = deck ? section.HalfWidth - MastFromDeckEdge : right;
+                if (tramPoles && AddTramPoles(centre, across, section, footLeft, footRight))
+                {
+                    continue;
+                }
+
+                float3 a = centre + across * footLeft;
+                float3 b = centre + across * footRight;
                 AddMast(a, across, centre.y, yaw);
                 AddMast(b, -across, centre.y, yaw);
                 float3 eyeA = a + across * (m_MastKey != 0 ? EyeBeforeMast : 0f), eyeB = b - across * (m_MastKey != 0 ? EyeBeforeMast : 0f);
@@ -533,6 +569,86 @@ namespace OpenSkylines.Presentation.Roads
                 float3 at = centre + across * offset;
                 m_Builder.AddSpan(Mast, at + up, at + new float3(0f, TunnelHeight(height), 0f), 0.03f, true);
             }
+        }
+
+        /// <summary>
+        /// Tram poles at one station of a street with tram wires only: a centre
+        /// pole between two tracks on a reservation (a median, planting or buffer
+        /// between them, or track of its own with nothing else on it), its arms
+        /// stretched to the tracks; otherwise a side pole for each track at the
+        /// nearer of the two feet (offsets across the street), its bracket
+        /// stretched to reach it. False, with nothing added, when the pole
+        /// models are missing or a bracket would have to stretch too far: the
+        /// station then gets span-wire masts.
+        /// </summary>
+        bool AddTramPoles(float3 centre, float3 across, CrossSection section, float footLeft, float footRight)
+        {
+            var tracks = new List<int>();
+            for (int i = 0; i < section.Lanes.Count; i++)
+            {
+                if (section.Lanes[i].Type == LaneType.LightRail) tracks.Add(i);
+            }
+
+            if (tracks.Count == 0) return false;
+            float yawAcross = AssetModels.YawOf(across.xz);
+            if (m_TramCentreKey != 0 && tracks.Count == 2 && OnReservation(section, tracks[0], tracks[1]))
+            {
+                float o0 = section.LaneOffset(tracks[0]), o1 = section.LaneOffset(tracks[1]);
+                float stretch = math.abs(o1 - o0) * 0.5f / CentreArm;
+                if (stretch >= CentreStretchMin && stretch <= CentreStretchMax)
+                {
+                    float3 at = centre + across * ((o0 + o1) * 0.5f);
+                    at.y = centre.y;
+                    m_TramPoles.Add((m_TramCentreKey, Matrix4x4.TRS(at, Quaternion.Euler(0f, yawAcross, 0f), new Vector3(1f, 1f, stretch))));
+                    return true;
+                }
+            }
+
+            if (m_TramSideKey == 0) return false;
+            var poles = new List<(float foot, float offset)>(tracks.Count);
+            bool leftTaken = false, rightTaken = false;
+            foreach (int track in tracks)
+            {
+                float o = section.LaneOffset(track);
+                bool nearerLeft = math.abs(o - footLeft) <= math.abs(o - footRight);
+                // One bracket per pole: a second track on the same side takes the far pole if it reaches.
+                if (nearerLeft ? leftTaken : rightTaken) nearerLeft = !nearerLeft;
+                if (nearerLeft ? leftTaken : rightTaken) return false;
+                float foot = nearerLeft ? footLeft : footRight;
+                float stretch = math.abs(o - foot) / SideReach;
+                if (stretch < SideStretchMin || stretch > SideStretchMax) return false;
+                if (nearerLeft) leftTaken = true;
+                else rightTaken = true;
+                poles.Add((foot, o));
+            }
+
+            foreach ((float foot, float o) in poles)
+            {
+                float3 toward = across * math.sign(o - foot);
+                float3 at = centre + across * foot;
+                at.y = centre.y;
+                float stretch = math.abs(o - foot) / SideReach;
+                // The pole on the foot, its bracket (+Z) over the track, stretched along its length to reach it.
+                Matrix4x4 world = Matrix4x4.TRS(at, Quaternion.Euler(0f, AssetModels.YawOf(toward.xz), 0f), new Vector3(1f, 1f, stretch))
+                                  * Matrix4x4.Translate(new Vector3(0f, 0f, SidePoleBehindOrigin));
+                m_TramPoles.Add((m_TramSideKey, world));
+            }
+
+            return true;
+        }
+
+        /// <summary>Whether two tram tracks lie on a reservation a centre pole may stand on: nothing that moves between them, and a median, planting or buffer there, or track of its own.</summary>
+        static bool OnReservation(CrossSection section, int a, int b)
+        {
+            bool reserved = section.Network == TrackNetwork.Tram;
+            for (int i = math.min(a, b) + 1; i < math.max(a, b); i++)
+            {
+                LaneType type = section.Lanes[i].Type;
+                if (type.IsForMovingVehicles()) return false;
+                reserved |= type == LaneType.Median || type == LaneType.Planting || type == LaneType.Buffer;
+            }
+
+            return reserved;
         }
 
         /// <summary>A mast at the foot <paramref name="foot"/>, its arm facing the street along <paramref name="towardStreet"/>.</summary>

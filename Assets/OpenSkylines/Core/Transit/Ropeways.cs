@@ -78,6 +78,20 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Staff per station.</summary>
         public int JobsPerStation;
 
+        /// <summary>
+        /// Models the line is drawn with, full asset ids (<c>package/asset</c>);
+        /// null draws simple shapes. Built for this type's figures: a station's
+        /// origin is its floor with the rope <see cref="StationRopeHeight"/>
+        /// above it, a tower's the foot of its mast with the rope
+        /// <see cref="TowerHeight"/> above (the view carries the mast on down
+        /// to the ground), a cabin's the grip on the rope with the cabin below,
+        /// travelling along +Z; a cabin's material <c>line_livery</c> is drawn
+        /// in the line's colour.
+        /// </summary>
+        public string StationAsset;
+        public string TowerAsset;
+        public string CabinAsset;
+
         /// <summary>People an hour each way.</summary>
         public int CapacityPerHour => CabinIntervalSeconds <= 0 ? 0 : CabinSeats * 3600 / CabinIntervalSeconds;
 

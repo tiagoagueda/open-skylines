@@ -52,7 +52,7 @@ namespace OpenSkylines.Tests
                 Assert.That(errors, Is.Empty, string.Join("\n", errors));
                 Assert.That(c.Growables.Count, Is.GreaterThanOrEqualTo(12));
                 Assert.That(c.Props.Count, Is.GreaterThanOrEqualTo(15));
-                Assert.That(c.Vehicles.Count, Is.EqualTo(42), "38 vehicles and the left-hand traffic versions of 4 buses");
+                Assert.That(c.Vehicles.Count, Is.EqualTo(56), "52 vehicles and the left-hand traffic versions of 4 buses");
                 CatalogAsset bus = c.Find("core.europe-vehicles/city-bus"), busLh = c.Find("core.europe-vehicles/city-bus-lh");
                 Assert.That(c.ForSide(bus, Core.Setup.TrafficSide.Left), Is.SameAs(busLh), "doors on the kerb side where traffic keeps left");
                 Assert.That(c.ForSide(busLh, Core.Setup.TrafficSide.Right), Is.SameAs(bus));
@@ -96,7 +96,10 @@ namespace OpenSkylines.Tests
                     Assert.That(c.VehiclesFor(role), Is.Not.Empty, role);
                 }
 
-                Assert.That(c.VehiclesFor("car").All(v => v.Definition.DepthMetres < 5.5), Is.True);
+                // Household cars are short; the hearse (role car, 5.9 m) is drawn by the deathcare
+                // service by its exact id, and traffic's length filter leaves it out of household trips.
+                Assert.That(c.VehiclesFor("car").Where(v => v.Definition.Id != "hearse").All(v => v.Definition.DepthMetres < 5.5), Is.True);
+                Assert.That(c.VehiclesFor("car").Count(v => v.Definition.DepthMetres < 5.5), Is.GreaterThanOrEqualTo(3), "household cars");
                 Assert.That(c.VehiclesFor("tram", VehicleMode.Rail), Is.Not.Empty);
             }
             finally

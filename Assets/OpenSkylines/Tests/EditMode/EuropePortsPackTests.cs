@@ -81,7 +81,7 @@ namespace OpenSkylines.Tests
         public void TheQuayAndCranesFitTheShips()
         {
             Dictionary<string, AssetDefinition> a = Assets();
-            foreach (string id in new[] { "quay-section", "mooring-bollard", "container-crane", "harbour-crane", "container-block", "container-row", "ferry-terminal", "linkspan", "marina-pontoon", "lighthouse" })
+            foreach (string id in new[] { "quay-section", "mooring-bollard", "container-crane", "harbour-crane", "container-block", "container-row", "ferry-terminal", "ferry-pier", "car-ferry-pier", "linkspan", "marina-pontoon", "lighthouse" })
             {
                 Assert.That(a.ContainsKey(id), Is.True, id);
             }
@@ -94,6 +94,18 @@ namespace OpenSkylines.Tests
             Assert.That(a["container-block"].HeightMetres, Is.EqualTo(4 * 2.591).Within(0.05), "four containers high");
             Assert.That(a["marina-pontoon"].UndergroundDepthMetres, Is.GreaterThanOrEqualTo(6.0), "its guide piles");
             Assert.That(a["lighthouse"].HeightMetres, Is.InRange(20, 30));
+            // The passenger ferries' pier: a pontoon wide enough for a catamaran's bow, a gangway and a landing, on guide piles.
+            Assert.That(a["ferry-pier"].WidthMetres, Is.InRange(12, 20));
+            Assert.That(a["ferry-pier"].DepthMetres, Is.InRange(15, 25));
+            Assert.That(a["ferry-pier"].UndergroundDepthMetres, Is.GreaterThanOrEqualTo(6.0), "its guide piles");
+            Assert.That(a["ferry-pier"].Port.Kind, Is.EqualTo(OpenSkylines.Core.Transport.PortKind.FerryTerminal));
+            Assert.That(a["ferry-pier"].Port.MaxDraughtMetres, Is.GreaterThanOrEqualTo(1.8), "a passenger catamaran's draught");
+            // The car ferries' berth: the ro-pax (4.5 m draught, its car deck 9 m up) lies stern-to at a linkspan.
+            Assert.That(a["car-ferry-pier"].Port.Kind, Is.EqualTo(OpenSkylines.Core.Transport.PortKind.Linkspan));
+            Assert.That(a["car-ferry-pier"].Port.MaxDraughtMetres, Is.GreaterThanOrEqualTo(4.5 + 0.5));
+            Assert.That(a["car-ferry-pier"].WidthMetres, Is.InRange(30, 50));
+            Assert.That(a["car-ferry-pier"].DepthMetres, Is.InRange(50, 70));
+            Assert.That(a["car-ferry-pier"].HeightMetres, Is.GreaterThan(9.0), "the gantry over the car deck");
         }
 
         [Test]
@@ -116,7 +128,7 @@ namespace OpenSkylines.Tests
                 ModPackage.Pack(PackageFolder(), output);
                 using ModPackage packed = ModPackage.Open(output);
                 Assert.That(packed.Id, Is.EqualTo(Ports));
-                Assert.That(ReadAssets(packed).Count, Is.EqualTo(10));
+                Assert.That(ReadAssets(packed).Count, Is.EqualTo(12));
             }
             finally
             {

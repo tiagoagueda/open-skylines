@@ -12,14 +12,15 @@
 --                         canteen); it serves no homes day to day
 -- Other buildings open as shelters too: a type's `shelter = <people>` (schools
 -- and sports halls, as Portuguese civil protection plans use them).
--- No model of its own yet: placed, it stands as a plain box. Amounts are
--- euros (upkeep a month, build cost once).
+-- Its model is core.europe-services/emergency-shelter. Amounts are euros
+-- (upkeep a month, build cost once).
 return {
   categories = {
     { id = "civil_protection", name = "Civil protection", icon = "siren" },
   },
   services = {
     { id = "civil_protection.shelter", name = "Emergency shelter", category = "civil_protection",
+      assets = { "core.europe-services/emergency-shelter" },
       demand = "evacuees", capacity = 400, staff = 3,
       upkeep = 4000, build_cost = 1500000,
       range = 5000, travel = "drive" },

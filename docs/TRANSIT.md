@@ -1076,7 +1076,12 @@ haulier's vehicles are at the seller's door, so a busy fleet delays it:
 
 - **Vehicles by weight**: full 25 t articulated lorries while the goods fill
   them, then the smallest that takes the rest: a van (1.4 t), a rigid lorry
-  (9 t) or another articulated lorry.
+  (9 t) or another articulated lorry. Vans drive as cars but are drawn as
+  vans (role `van`, `core.europe-vehicles/panel-van`); rigid lorries carrying
+  liquids, gases or dangerous goods (a tunnel code, issue #235) are drawn as
+  `core.europe-vehicles/tank-lorry` (`TrafficFreightCarrier.InTank`; articulated
+  tankers keep the articulated lorries), the
+  ordinary lorries while the catalog has none.
 - **Bays** come from what a firm does and its floor area: producers a dock
   per 2 000 m² (at least one), shops a yard per 2 500 m² (smaller shops unload
   at the kerb), offices and services the kerb. External links have 8 docks.
@@ -1261,6 +1266,8 @@ do together (TEU, tonnes, passengers, vehicles; boats are not limited).
 | `container-crane` | crane | containers | on a quay | | 35 TEU |
 | `harbour-crane` | crane | general, bulk | on a quay | | 250 t |
 | `ferry-terminal` | ferry terminal | passengers, cruise | 1, 130 m alongside | 6 m, needs 5 m | 1,200 passengers |
+| `ferry-pier` | ferry terminal | passengers | 1, 45 m alongside | 2.5 m, needs 2.5 m | 600 passengers |
+| `car-ferry-pier` | linkspan | vehicles | 1, 130 m stern-to | 5.5 m, needs 5 m | 240 vehicles |
 | `linkspan` | linkspan | vehicles | 1, 130 m stern-to | 6 m, needs 5 m | 300 vehicles |
 | `marina-pontoon` | marina | leisure | 6 of 10 m, stern-to | 2.5 m, needs 1.5 m | |
 
@@ -1333,7 +1340,9 @@ edge (#223) put their boats on it.
   speed and how quickly they speed up and slow down; the vehicle model they
   are drawn with. The game has a motor launch, a sailing yacht, the ro-pax
   ferry, the container feeder, a river barge, a cruise ship, the fishing
-  trawler and a harbour tug; systems and mods add theirs (`BoatTypes.Register`).
+  trawler and a harbour tug, each drawn with the `core.europe-vehicles`
+  model of its id (a plain hull only for a type without one); systems and
+  mods add theirs (`BoatTypes.Register`).
 - **Routes** (`WaterwayNetwork.FindRoute`, A* by time, ties to the lower
   node): only lanes with the boat's draught plus a tenth (at least 0.3 m)
   under its keel, and 1.5 times its beam wide; only under bridges with 1 m
@@ -1471,7 +1480,10 @@ Lavra: 190 to 270 m of street track at 11 to 23 %) are the model.
 Code: `Core/Transit/Funiculars.cs` (the arithmetic, tested by
 `FunicularTests`), `Simulation/Transport/FunicularLines.cs` (placing,
 running), `FunicularSaveSection.cs`, `Commands/FunicularCommands.cs`,
-`Presentation/Transport/FunicularView.cs` (placeholder boxes), console
+`Presentation/Transport/FunicularView.cs` (the cars and stations as the
+type's models, `car_asset` and `station_asset` (each type its own station,
+centred on its car's berth), tilted to the track; boxes
+for the track and while a model loads), console
 `funicular` (see [COMMANDS.md](COMMANDS.md)). Mode `TransitMode.Funicular`.
 
 | Type | Id | Track | Cars | Speed | Average gradient | Length |
@@ -1517,8 +1529,8 @@ Each funicular keeps its number (from 1) while it stands, saved, so the
 planner's network is the same after a load.
 
 **Not yet.** Riders are not limited by the cars' places (as with cable cars:
-the planned time stands). No click tool (the console builds them), no models
-(boxes), no curved lines, no intermediate stops, no ruleset numbers (the
+the planned time stands). No click tool (the console builds them), no
+modelled track (boxes along the line), no curved lines, no intermediate stops, no ruleset numbers (the
 types and prices are package data, not the ruleset's) and no network owner (the municipality
 builds and runs them). GTFS `route_type` 7 and OSM `route=funicular` are not
 imported.
@@ -1535,7 +1547,9 @@ which corner each end joins; tested by `StreetLiftTests`),
 `Core/Roads/Lanes/StreetLiftLinks.cs` (the walkway; `StreetLiftLinkTests`,
 Unity only), `Simulation/Transport/StreetLiftEditor.cs` (placing, upkeep),
 `StreetLiftSaveSection.cs`, `Commands/StreetLiftCommands.cs`,
-`Presentation/Transport/StreetLiftView.cs` (placeholder boxes), console
+`Presentation/Transport/StreetLiftView.cs` (the tower's and the cabins'
+models, `asset_id` and `cabin_asset`; the footbridge drawn as long as the
+lift needs; boxes while a model loads), console
 `lift` (see [COMMANDS.md](COMMANDS.md)).
 
 | Type | Id | Cabins | Speed | Doors and boarding | Climb | Footbridge |
@@ -1588,9 +1602,15 @@ a game loaded beside a running one (tests, previews) leaves that one's
 traffic alone, so it replays the same. Saved in
 `transport.lifts` (see [SAVES.md](SAVES.md)).
 
-**Not yet.** No click tool (the console builds them), no models (boxes;
-the types name `core.europe-transit/street-lift-tower` and
-`street-lift-panoramic` for when the pack has them), no queue at the door
+**Drawing.** The towers (`core.europe-transit/street-lift-tower`,
+`street-lift-panoramic`) are modelled for one climb, the type's
+`model_rise` (30 m and 20 m), as the game never scales a model: the view
+stands the tower with its upper landing at the upper street, so a shorter
+climb sinks its foot into the ground and a taller one gets iron legs drawn
+under it. The cabins (`street-lift-cabin`) ride the open shafts; the
+footbridge past the model's stub is drawn with a deck, parapets and posts.
+
+**Not yet.** No click tool (the console builds them), no queue at the door
 (the cabins' capacity does not limit the walkers; the crossing is the
 average), no fares, no hours (it runs day and night), no ruleset numbers
 (types and prices are package data, `core.transport`), no import of OpenStreetMap's public
@@ -1661,8 +1681,18 @@ cars": EUR 250 (500) a metre and EUR 400 000 (600 000) a station a year:
 staff, power, the yearly rope inspection). The fare of a journey whose first
 ride is a cable car is the city's (`fee:transit_fares`).
 
-**Not yet.** Placeholder shapes (boxes for stations, towers and cabins, thin
-bands for the ropes) until there are models. No crowding (capacity is
+**Drawn.** `RopewayView` draws the stations, towers and cabins with the
+models the type names (`station_asset`, `tower_asset`, `cabin_asset`;
+core.europe-transit's `gondola-station`, `ropeway-station` (the
+tricable's), `ropeway-tower`, `tricable-tower`, `gondola-cabin` and
+`tricable-cabin`); the ropes are thin bands. The models are built for their
+type's figures: a station stands with its rope (`station_rope_height` above
+its floor) at the line's, a terminus facing the line, on a plinth where the
+ground is lower; a tower with its rope (`tower_height` above its foot) at
+the line's, its mast carried on down to a footing as a box (a lower tower
+stands into the ground). The cabins are drawn instanced from the model's
+own meshes, their `line_livery` material in the line's colour
+(`LiveryModels`). Boxes stand in while a model loads. No crowding (capacity is
 never the limit), no lines panel entry or colour picker in the HUD (the
 `SetCableCarColourCommand` exists), no operators or concessions (the
 municipality runs them), no politics vote for a new line, station staff are
@@ -1738,8 +1768,15 @@ airspeed and heads back to its mast for the last fifth of the flight; it
 rides at the mast when it is not flying. Each craft in the air is saved
 with its take-off on both clocks and its wind; where it is follows from them.
 
-**Not yet.** Placeholder shapes for the field, the hangar, the mast and the
-airship (the balloon uses the package model once loaded); no chase vehicles
+The view (`AirTourView`) draws a site's craft, mast and hangar with the
+package models its type names (`vehicle_asset`, `mast_asset`,
+`hangar_asset` in `air-tours.toml`: `core.europe-vehicles/airship`,
+`core.europe-airports/airship-mast` and `airship-hangar`), boxes and
+spheres until they load. The hangar stands at the far end of the site, its
+door towards the field; the mast stands 20 m out from the door, and the
+moored airship lies nose in its cup, the envelope away from the hangar.
+
+**Not yet.** A placeholder shape for the balloon field; no chase vehicles
 on the roads to bring the balloons back, no landing-site choice (a balloon
 may come down on a roof or in a lake), no sunrise-following launch times
 (fixed times every day), no noise or air pollution from the burners, the
@@ -1762,7 +1799,7 @@ the line in the journey planner and the costs; tested in .NET by
 building, trains, removing), `MonorailSystem.cs` (in service),
 `MonorailComponents.cs`, `MonorailSaveSection.cs`,
 `Commands/MonorailCommands.cs`, `Presentation/Transport/MonorailView.cs`
-(placeholder shapes) and console `monorail` (see
+(the models, below) and console `monorail` (see
 [COMMANDS.md](COMMANDS.md)). Mode `TransitMode.Monorail`, guideway
 `Guideway.Beam`, people mover kind `PeopleMoverKind.Monorail`; scenarios
 lock it with the feature `transport.monorail`.
@@ -1824,8 +1861,23 @@ yearly EUR 500 (450) a metre and EUR 800 000 (600 000) a station, the
 monthly recurring line "Monorails" (`transport.monorails`). `monorail`
 lists riders, fares and running costs this month.
 
+**Drawn.** `MonorailView` draws the beams as bands and the trains,
+stations and piers with the models the type names (`car_asset`,
+`station_asset`, `pier_asset`; core.europe-transit's
+`monorail-train-straddle`, `monorail-train-suspended`, `monorail-station`,
+`monorail-station-suspended`, `monorail-pier` and
+`monorail-pier-suspended`): `cars_per_train` car models one after another,
+each on the running surface at its middle, drawn instanced with their
+`line_livery` material in the line's colour; the station with its
+platforms (7.5 m above its origin) at the cars' floor, 0.75 m over a
+straddle beam or 4.5 m under a suspended rail; a pier with the running
+surface `beam_height_m` above its foot at the line's (a straddle column
+under the beams, a suspended portal over them). Columns, legs, lifts and
+the foot of the stairs are carried on down to the ground as boxes. Boxes
+stand in while a model loads.
+
 **Not yet.** No click tool or toolbar button (the console builds them),
-placeholder shapes (boxes and bands) until there are models, no crowding
+no crowding
 (the trains' places do not limit the riders), curves do not slow the trains,
 no switches or branches (each line runs end to end on its own beams), no
 shared stations or interchange with another monorail, no lines panel entry
@@ -1932,11 +1984,25 @@ lines: piers, length, vessels, the headway now, riders, cars and fares this
 month and last.
 
 **Not yet.** Vessels are drawn on the clock (`FerryService.VesselAt`,
-spread evenly round the cycle; the ro-pax model for both types until there
-is a catamaran) rather than spawned as boats of the water network
+spread evenly round the cycle; the catamaran is drawn with
+`core.europe-vehicles/passenger-catamaran`, the car ferry with the ro-pax) rather than spawned as boats of the water network
 (`BoatTraffic`, #214: sailing its lanes, waiting at movable bridges,
 booking the port's berths), and the way is the line's own fine grid, not
-the network's lanes. Piers of the line's own are pontoons drawn as boxes;
+the network's lanes. A line's own piers are drawn as models of
+`core.europe-ports`, `ferry-pier` for a passenger line and
+`car-ferry-pier` (a linkspan up to the ro-pax's car deck, marshalling
+lanes, a ticket booth and a shelter) for a car ferry, facing the way out
+with their landing or apron at the water's edge (found along that way from
+where the pier stands; boxes while the model loads); a pier at a port's
+berth is that port's terminal or linkspan. Berthed, a vessel lies at its
+pier's berthing face (the model's front, as the view draws it, passed to
+`FerryService.VesselAt` as `faces`; the pier's point without them): a
+catamaran alongside, half its beam (the type's `beam_metres`) and the
+fenders' 0.5 m out (`BerthGapMetres`), a car ferry stern-to, its stern
+door on the linkspan and its bow out (`FerryService.BerthPose`). It
+leaves and comes alongside over half its manoeuvre time at each end of a
+crossing, easing between the way over the water and the berth, place and
+heading (the shorter turn), so it never jumps;
 foot passengers are not counted in a ferry terminal's hour, and a berth
 booked by another ship does not keep a ferry out. No crowding aboard for passengers (the car decks fill), no
 operators or concessions (the municipality runs them, whatever the

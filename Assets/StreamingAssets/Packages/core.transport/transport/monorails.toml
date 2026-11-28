@@ -4,11 +4,18 @@
 # Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
 # keys left out keep the field's default. Names are English, translated when
 # shown. Money in cents; times of day in minutes after midnight.
+# The models (full asset ids, core.europe-transit's) are drawn by MonorailView:
+# one car model a car, cars_per_train of them, its line_livery material in the
+# line's colour; the station with its platforms at the cars' floor; the pier
+# built with the running surface beam_height_m above its foot.
 
 catalog = "monorails"
 
 ["monorail.straddle"]
 name = "Straddle-beam monorail"
+car_asset = "core.europe-transit/monorail-train-straddle"
+station_asset = "core.europe-transit/monorail-station"
+pier_asset = "core.europe-transit/monorail-pier"
 car_places = 95
 cars_per_train = 4
 car_length_m = 15.0
@@ -42,6 +49,9 @@ energy_kwh_per_train_km = 8.0
 ["monorail.suspended"]
 name = "Suspended monorail"
 suspended = true
+car_asset = "core.europe-transit/monorail-train-suspended"
+station_asset = "core.europe-transit/monorail-station-suspended"
+pier_asset = "core.europe-transit/monorail-pier-suspended"
 car_places = 90
 cars_per_train = 2
 car_length_m = 12.0

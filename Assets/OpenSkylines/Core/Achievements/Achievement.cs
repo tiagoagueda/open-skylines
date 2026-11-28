@@ -91,7 +91,7 @@ namespace OpenSkylines.Core.Achievements
 
         /// <summary>
         /// Assets and features it unlocks (the <c>unlocks</c> key, such as
-        /// <c>["asset:core.europe-transit/metro-ml90", "feature:transport.metro"]</c>).
+        /// <c>["asset:core.europe-vehicles/metro-car", "feature:transport.metro"]</c>).
         /// Each stays locked in a game until the game has an achievement that
         /// unlocks it (<see cref="AchievementContent"/>, docs/ACHIEVEMENTS.md "Unlocks").
         /// </summary>

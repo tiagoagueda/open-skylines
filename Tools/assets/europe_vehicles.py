@@ -14,6 +14,7 @@ Deterministic, original work, MIT. See docs/ASSETS.md.
 """
 
 import argparse
+import math
 import os
 import shutil
 import sys
@@ -24,7 +25,7 @@ from asset_dates import date_lines  # noqa: E402
 from europe_starter import REPO, num, quote, write_metas  # noqa: E402
 
 PACKAGE_ID = "core.europe-vehicles"
-PACKAGE_VERSION = "1.3.0"
+PACKAGE_VERSION = "1.4.0"
 DEFAULT_OUT = os.path.join(REPO, "Assets", "StreamingAssets", "Packages", PACKAGE_ID)
 
 VEHICLES = []
@@ -327,6 +328,43 @@ def refuse_truck(m):
     wheels(m, W, (-hl + 2.6, -hl + 3.9, hl - 1.4), 0.5, 0.3)
 
 
+@vehicle("hearse", "Hearse", "A long-wheelbase estate hearse with a raised, glazed rear compartment for the coffin.", "road", 170, passengers=2)
+def hearse(m):
+    L, W = 5.9, 1.88
+    hl = L / 2
+    car(m, L, W, 1.50, "paint_black", "estate")
+    # The raised rear compartment, from the B-pillar back, a little taller than the cab.
+    m.taper("paint_black", W - 0.04, W - 0.12, 0.9, 1.8, -hl + 0.1, 0.5, -hl + 0.25, 0.35)
+    m.box("glass", -W / 2 + 0.03, W / 2 - 0.03, 1.0, 1.58, -hl + 1.0, 0.25)  # side glass, curtained at the top
+    m.box("trim_white", -W / 2 + 0.025, W / 2 - 0.025, 1.5, 1.6, -hl + 1.0, 0.25)
+    m.taper("glass", 1.4, 1.4, 1.0, 1.62, -hl + 0.087, -hl + 0.217, -hl + 0.19, -hl + 0.32)  # tailgate window, raked with the back
+    for sx in (-1, 1):
+        x = sx * (W / 2 - 0.01)
+        m.beam("steel", (x, 1.1, -hl + 0.35), (x, 1.5, -hl + 0.85), 0.04)  # landau bars on the blind rear quarters
+        m.box("steel", x - 0.015, x + 0.015, 0.84, 0.89, -hl + 0.2, hl - 0.4)  # chrome waist strip
+
+
+@vehicle("tank-lorry", "Tank lorry", "A three-axle rigid tanker for fuels and other liquids, 26 tonnes, with orange hazard plates.", "road", 90, passengers=1, cargo=16.0)
+def tank_lorry(m):
+    L, W = 10.0, 2.55
+    hl = L / 2
+    cab(m, W, hl - 2.2, hl, 3.0, "paint_white")
+    m.box("paint_grey", -0.5, 0.5, 0.55, 0.95, -hl + 0.3, hl - 2.2)  # chassis
+    yc, r = 2.15, 1.15
+    m.tube("paint_silver", (0, yc, -hl + 0.45), (0, yc, hl - 2.7), r, r, seg=12)
+    m.tube("paint_silver", (0, yc, -hl + 0.45), (0, yc, -hl + 0.1), r, r * 0.75, seg=12)  # dished ends
+    m.tube("paint_silver", (0, yc, hl - 2.7), (0, yc, hl - 2.4), r, r * 0.75, seg=12)
+    m.box("paint_grey", -0.45, 0.45, yc + r - 0.05, yc + r + 0.08, -hl + 0.6, hl - 2.9)  # walkway
+    for z in (-2.6, -0.4, 1.8):
+        m.box("paint_grey", -0.3, 0.3, yc + r, yc + r + 0.2, z - 0.3, z + 0.3)  # manlids
+    m.box("paint_grey", -W / 2 + 0.05, W / 2 - 0.05, 0.6, 1.2, -hl + 0.05, -hl + 1.3)  # hose and pump cabinet
+    m.box("paint_orange", -0.2, 0.2, 0.75, 1.05, -hl + 0.02, -hl + 0.06)  # hazard plates, rear and front
+    m.box("paint_orange", -0.2, 0.2, 0.55, 0.8, hl + 0.01, hl + 0.04)
+    for sx in (-1, 1):
+        m.box("paint_grey", sx * (W / 2 - 0.08) - 0.04, sx * (W / 2 - 0.08) + 0.04, 0.9, 1.05, -hl + 1.3, hl - 2.3)  # side guard
+    wheels(m, W, (-hl + 2.0, -hl + 3.35, hl - 1.4), 0.5, 0.3)
+
+
 @vehicle("bicycle", "Bicycle", "An upright town bicycle.", "road", 25)
 def bicycle(m):
     r = 0.35
@@ -595,6 +633,237 @@ def fishing_trawler(m):
     m.box("paint_orange", -3.1, 3.1, 6.3, 6.6, -hl + 0.9, -hl + 1.4)
 
 
+def small_hull(m, length, beam, draft, freeboard, paint, bottom="hull_red", bow=0.25):
+    """A small craft's hull, keel (y = -draft) to deck (y = freeboard), bow at
+    +Z, its pointed bow in proportion to its length (hull() suits ships)."""
+    hl = length / 2
+    zb = hl - length * bow
+    b2, k2 = beam / 2, beam * 0.275
+    m.taper(bottom, beam * 0.55, beam, -draft, 0.0, -hl + length * 0.04, zb, -hl, zb)
+    m.taper(paint, beam, beam, 0.0, freeboard, -hl, zb, -hl, zb)
+    tip = hl - length * 0.03
+    prism(m, bottom, [(-k2, -draft, zb), (k2, -draft, zb), (0, -draft, zb + (tip - zb) * 0.55)], [(-b2, 0, zb), (b2, 0, zb), (0, 0, tip)])
+    prism(m, paint, [(-b2, 0, zb), (b2, 0, zb), (0, 0, tip)], [(-b2, freeboard, zb), (b2, freeboard, zb), (0, freeboard, hl)])
+
+
+def lifeboat(m, x, y, zc, length, width):
+    """A covered lifeboat hanging in its davits, its keel at y."""
+    h = length / 2
+    m.taper("paint_orange", width * 0.6, width, y, y + width * 0.35, zc - h + 0.6, zc + h - 0.6, zc - h, zc + h, cx=x)
+    m.taper("paint_white", width, width * 0.7, y + width * 0.35, y + width * 0.75, zc - h, zc + h, zc - h + 0.8, zc + h - 0.8, cx=x)
+    for dz in (-h + 1.0, h - 1.0):
+        m.box("paint_grey", x - 0.12, x + 0.12, y + width * 0.75, y + width * 0.95, zc + dz - 0.15, zc + dz + 0.15)
+
+
+def sided(m, mat, sx, x_in, x_out, y0, y1, z0, z1):
+    """A box between distances x_in and x_out from the centre line, on side sx."""
+    a, b = sx * x_in, sx * x_out
+    m.box(mat, min(a, b), max(a, b), y0, y1, z0, z1)
+
+
+def cruise_ship(m, L, B, D, air, fb, hull_paint="paint_white", bottom="hull_navy", accent="blue_paint", funnel="paint_white", pitch=3.5):
+    """A generic cruise ship at the waterline (y = 0): a white hull with rows
+    of portholes, two decks of public rooms with lifeboats hung in a recess
+    along each side, cabin decks of balconies above (terraced fore and aft),
+    the bridge with its wings, a sun deck with pools, a funnel and a mast.
+    The top of the mast is the air draught."""
+    hl = L / 2
+    zb = hl - L * 0.2
+    hull(m, L, B, D, fb, hull_paint, bottom, bow=0.2)
+    m.box(accent, -B / 2 - 0.03, B / 2 + 0.03, fb - 1.6, fb - 0.8, -hl, zb)
+    for y in (fb - 4.0, fb - 6.5):
+        if y > 1.5:
+            m.box("window", -B / 2 - 0.02, B / 2 + 0.02, y, y + 0.6, -hl + 6.0, zb - 2.0)
+
+    za = -hl + max(6.0, L * 0.04)
+    zf = zb - L * 0.03
+    inset = min(4.5, B * 0.13)
+    y = fb
+    for _ in range(2):  # public rooms: restaurants, theatre, shops
+        m.box("paint_white", -B / 2 + inset, B / 2 - inset, y, y + 3.2, za, zf)
+        m.box("window", -B / 2 + inset - 0.03, B / 2 - inset + 0.03, y + 0.9, y + 2.6, za + 2.0, zf - 2.0)
+        y += 3.2
+    w = inset - 0.4
+    lz0, lz1 = za + L * 0.15, zf - L * 0.12
+    n = max(2, int((lz1 - lz0) / (w * 2.8 + 1.5)))
+    for sx in (-1, 1):
+        for i in range(n):
+            zc = lz0 + (i + 0.5) * (lz1 - lz0) / n
+            lifeboat(m, sx * (B / 2 - inset / 2), fb + 1.2, zc, w * 2.8, w)
+
+    cabins = int((air * 0.82 - fb - 6.4) / 2.9)
+    bw = B - 0.2
+    z0 = z1 = 0.0
+    bridge_deck = max(0, cabins - 5)
+    for i in range(cabins):
+        y0, y1 = y, y + 2.9
+        z0 = za + max(0, i - (cabins - 3)) * L * 0.025
+        z1 = zf - max(0, i - (cabins - 4)) * L * 0.02
+        m.box("paint_white", -bw / 2, bw / 2, y1 - 0.35, y1, z0, z1)  # deck slab
+        m.box("window", -bw / 2 + 1.0, bw / 2 - 1.0, y0, y1 - 0.35, z0 + 0.3, z1 - 0.3)  # balcony doors
+        k = max(1, int((z1 - z0) / pitch))
+        for sx in (-1, 1):
+            sided(m, "trim_white", sx, bw / 2 - 0.2, bw / 2, y0, y0 + 1.05, z0, z1)  # balcony fronts
+            for j in range(k + 1):
+                z = z0 + j * (z1 - z0) / k
+                sided(m, "paint_white", sx, bw / 2 - 1.0, bw / 2, y0, y1 - 0.35, max(z0, z - 0.15), min(z1, z + 0.15))
+        if i == bridge_deck:
+            m.box("paint_white", -B / 2, B / 2, y0, y1, z1 - 6.0, z1 + 0.5)  # bridge and its wings
+            m.box("glass", -B / 2 + 0.5, B / 2 - 0.5, y0 + 1.2, y0 + 2.5, z1 + 0.45, z1 + 0.6)
+        y = y1
+
+    top = y
+    m.box("timber", -bw / 2 + 2.0, bw / 2 - 2.0, top, top + 0.15, z0 + 1.0, z1 - 1.0)  # sun deck
+    for sx in (-1, 1):
+        sided(m, "glass", sx, bw / 2 - 2.1, bw / 2 - 2.0, top, top + 1.2, z0 + 1.0, z1 - 1.0)  # glass windbreaks
+    pools = [z0 + (z1 - z0) * 0.55] + ([z0 + (z1 - z0) * 0.8] if L > 200 else [])
+    for zc in pools:
+        m.box("trim_white", -B * 0.2, B * 0.2, top + 0.15, top + 0.3, zc - L * 0.035, zc + L * 0.035)
+        m.box("water", -B * 0.16, B * 0.16, top + 0.3, top + 0.35, zc - L * 0.028, zc + L * 0.028)
+    if L > 150:
+        m.box("glass", -B * 0.28, B * 0.28, top + 0.15, top + 3.5, z1 - L * 0.09, z1 - L * 0.04)  # glazed solarium
+    fz, fl, fw = z0 + (z1 - z0) * 0.25, L * 0.07, B * 0.3
+    ftop = air * 0.93
+    m.taper(funnel, fw, fw * 0.8, top, ftop, fz - fl / 2, fz + fl / 2, fz - fl / 2 - 2.0, fz + fl / 2 - 3.0)
+    m.taper(accent, fw * 0.82, fw * 0.8, ftop - 2.0, ftop, fz - fl / 2 - 1.5, fz + fl / 2 - 2.5, fz - fl / 2 - 2.0, fz + fl / 2 - 3.0)
+    m.box("paint_black", -fw * 0.3, fw * 0.3, ftop, ftop + 0.3, fz - fl * 0.3 - 2.5, fz + fl * 0.1 - 2.5)
+    mz = z1 - L * 0.02
+    m.box("paint_white", -0.7, 0.7, top, air - 0.2, mz - 0.7, mz + 0.7)  # mast
+    m.box("paint_grey", -B * 0.15, B * 0.15, air * 0.88, air * 0.88 + 0.4, mz - 0.3, mz + 0.3)  # radar yard
+    m.box("paint_grey", -1.6, 1.6, air - 0.2, air, mz - 0.25, mz + 0.25)  # radar scanner
+
+
+@vehicle("cruise-ship-expedition", "Expedition cruise ship", "A 110 m ice-strengthened expedition ship for 200 passengers, small enough for remote harbours.", "water", 28, passengers=200)
+def cruise_ship_expedition(m):
+    cruise_ship(m, 110.0, 18.0, 5.0, 30.0, 7.0, hull_paint="paint_navy", bottom="hull_red", accent="paint_orange", funnel="paint_navy")
+
+
+@vehicle("cruise-ship-small", "Small cruise ship", "A 180 m cruise ship for 700 passengers, the size of the older and boutique fleets.", "water", 37, passengers=700)
+def cruise_ship_small(m):
+    cruise_ship(m, 180.0, 25.0, 6.2, 40.0, 9.0, accent="paint_navy", funnel="paint_navy")
+
+
+@vehicle("cruise-ship-midsize", "Mid-sized cruise ship", "A 240 m cruise ship for 1 800 passengers, with balcony cabins and pools.", "water", 41, passengers=1800)
+def cruise_ship_midsize(m):
+    cruise_ship(m, 240.0, 32.0, 7.5, 52.0, 11.0, accent="paint_teal")
+
+
+@vehicle("cruise-ship", "Cruise ship", "A 290 m cruise ship for 3 000 passengers, a dozen decks of balcony cabins above two of public rooms.", "water", 41, passengers=3000)
+def cruise_ship_large(m):
+    cruise_ship(m, 290.0, 36.0, 8.5, 60.0, 12.0)
+
+
+@vehicle("cruise-ship-mega", "Giant cruise ship", "A 360 m giant cruise ship for 5 500 passengers, the largest that sail, powered by liquefied natural gas.", "water", 41, passengers=5500)
+def cruise_ship_mega(m):
+    cruise_ship(m, 360.0, 47.0, 9.3, 72.0, 13.0, accent="paint_navy", funnel="paint_navy", pitch=4.0)
+
+
+@vehicle("passenger-catamaran", "Passenger catamaran", "A 40 m high-speed passenger catamaran for 450 commuters across estuaries and harbours.", "water", 46, passengers=450)
+def passenger_catamaran(m):
+    L, B = 40.0, 11.0
+    hl = L / 2
+    for sx in (-1, 1):  # the two hulls, 2.8 m wide at the deck
+        cx = sx * (B / 2 - 1.4)
+        m.taper("paint_white", 2.0, 2.8, -1.8, 2.2, -hl, hl - 6.0, -hl, hl - 4.2, cx=cx)
+        prism(m, "paint_white", [(cx - 1.0, -1.8, hl - 6.0), (cx + 1.0, -1.8, hl - 6.0), (cx, -1.8, hl - 3.0)],
+              [(cx - 1.4, 2.2, hl - 4.2), (cx + 1.4, 2.2, hl - 4.2), (cx, 2.2, hl)])
+        m.taper("hull_navy", 2.18, 2.44, -1.0, 0.3, -hl - 0.01, hl - 6.0, -hl - 0.01, hl - 6.0, cx=cx)  # boot-top
+        m.box("paint_grey", cx - 0.5, cx + 0.5, -1.2, -0.4, -hl - 0.4, -hl)  # water-jet
+    m.box("paint_white", -B / 2, B / 2, 1.6, 2.6, -hl + 0.5, hl - 5.0)  # cross-deck
+    cw = B - 0.6
+    m.taper("paint_white", cw, cw, 2.6, 5.0, -hl + 3.0, hl - 7.0, -hl + 3.5, hl - 9.0)  # main saloon, raked front
+    m.box("window", -cw / 2 - 0.03, cw / 2 + 0.03, 3.3, 4.5, -hl + 4.0, hl - 10.5)
+    m.box("blue_paint", -cw / 2 - 0.03, cw / 2 + 0.03, 2.6, 3.0, -hl + 3.0, hl - 7.5)
+    m.taper("window", cw - 0.6, cw - 0.6, 3.3, 4.6, hl - 8.2, hl - 7.55, hl - 9.2, hl - 8.64)  # windscreen
+    m.taper("paint_white", 5.0, 4.6, 5.0, 7.0, hl - 16.0, hl - 10.0, hl - 15.5, hl - 11.0)  # wheelhouse
+    m.box("window", -2.42, 2.42, 5.9, 6.6, hl - 15.4, hl - 10.9)
+    for sx in (-1, 1):  # rails round the open upper deck aft
+        sided(m, "steel", sx, cw / 2 - 0.25, cw / 2 - 0.2, 5.0, 6.0, -hl + 3.6, hl - 16.0)
+    m.box("steel", -cw / 2 + 0.2, cw / 2 - 0.2, 5.0, 6.0, -hl + 3.6, -hl + 3.65)
+    m.box("steel", -0.1, 0.1, 7.0, 9.0, hl - 13.1, hl - 12.9)  # mast
+
+
+@vehicle("motor-launch", "Motor launch", "A 9 m varnished motor launch with a canopy, for pleasure trips on rivers and harbours.", "water", 30, passengers=8)
+def motor_launch(m):
+    L, B = 9.0, 3.0
+    hl = L / 2
+    small_hull(m, L, B, 0.9, 0.9, "timber", "paint_white", bow=0.28)
+    m.box("timber_dark", -B / 2 + 0.15, B / 2 - 0.15, 0.9, 0.95, -hl + 0.3, hl - 2.6)  # deck
+    m.taper("paint_white", 2.2, 2.0, 0.9, 1.9, -0.6, 1.6, -0.4, 1.1)  # wheel shelter
+    m.taper("glass", 2.1, 1.9, 1.3, 1.85, 1.45, 1.64, 0.95, 1.14)  # windscreen
+    for sx in (-1, 1):
+        for z in (-3.2, 1.0):
+            m.box("steel", sx * 1.25 - 0.03, sx * 1.25 + 0.03, 0.9, 2.1, z - 0.03, z + 0.03)  # canopy poles
+    m.box("awning_blue", -1.35, 1.35, 2.1, 2.2, -3.4, 1.15)  # canopy
+    m.box("steel", -0.03, 0.03, 2.2, 2.9, -0.1, -0.04)  # stern light post
+    m.box("light_warm", -0.06, 0.06, 2.88, 3.0, -0.13, -0.01)
+
+
+@vehicle("sailing-yacht", "Sailing yacht", "A 12 m cruising sailing yacht with a fin keel and an auxiliary engine.", "water", 15, passengers=6)
+def sailing_yacht(m):
+    L, B = 12.0, 4.0
+    hl = L / 2
+    small_hull(m, L, B, 0.7, 1.1, "paint_white", "paint_navy", bow=0.3)
+    m.taper("paint_navy", 0.25, 0.25, -1.75, -0.5, -0.4, 0.6, -1.2, 1.0)  # fin keel
+    m.tube("iron", (0, -1.83, -1.0), (0, -1.83, 1.0), 0.17, 0.12, seg=8)  # bulb, to the 2 m draught
+    m.box("paint_navy", -0.06, 0.06, -1.3, 0.0, -hl + 0.7, -hl + 1.4)  # rudder
+    m.box("timber", -B / 2 + 0.12, B / 2 - 0.12, 1.1, 1.14, -hl + 0.2, hl - 2.2)  # teak deck
+    m.taper("paint_white", 2.4, 2.1, 1.1, 1.6, -1.6, 2.4, -1.3, 2.0)  # coachroof
+    m.box("window", -1.19, 1.19, 1.25, 1.4, -0.9, 1.9)
+    mz = 1.4
+    m.tube("aluminium", (0, 1.6, mz), (0, 16.85, mz), 0.1, 0.07, seg=6)  # mast
+    m.box("aluminium", -0.02, 0.02, 16.85, 17.0, mz - 0.02, mz + 0.02)  # masthead aerial
+    m.tube("aluminium", (0, 2.6, mz), (0, 2.6, -3.6), 0.07, 0.07, seg=6)  # boom
+    m.beam("steel", (0, 1.15, hl - 0.1), (0, 16.4, mz + 0.05), 0.02)  # forestay
+    m.beam("steel", (0, 1.15, -hl + 0.1), (0, 16.6, mz - 0.05), 0.02)  # backstay
+    prism(m, "trim_white", [(-0.02, 2.7, mz - 0.12), (-0.02, 16.3, mz - 0.12), (-0.02, 2.7, -3.5)],
+          [(0.02, 2.7, mz - 0.12), (0.02, 16.3, mz - 0.12), (0.02, 2.7, -3.5)])  # mainsail
+    prism(m, "trim_white", [(-0.02, 1.6, hl - 0.7), (-0.02, 14.6, mz + 0.4), (-0.02, 1.9, mz + 0.5)],
+          [(0.02, 1.6, hl - 0.7), (0.02, 14.6, mz + 0.4), (0.02, 1.9, mz + 0.5)])  # jib
+
+
+@vehicle("river-barge", "River barge", "An 86 m self-propelled motor barge carrying 1 500 tonnes of bulk cargo on the European waterways.", "water", 18, cargo=1500.0)
+def river_barge(m):
+    L, B = 86.0, 9.5
+    hl = L / 2
+    small_hull(m, L, B, 2.8, 1.2, "paint_black", "hull_red", bow=0.06)
+    m.box("paint_white", -B / 2 - 0.02, B / 2 + 0.02, 0.9, 1.2, -hl, hl - L * 0.06)  # sheer stripe
+    h0, h1 = -hl + 12.0, hl - 7.0
+    m.box("paint_black", -B / 2 + 0.6, B / 2 - 0.6, 1.2, 2.2, h0, h1)  # hold coaming
+    n = int((h1 - h0) / 6.0)
+    for i in range(n):
+        z = h0 + i * (h1 - h0) / n
+        m.taper("deck_green", B - 1.3, B - 2.5, 2.2, 2.7, z + 0.05, z + (h1 - h0) / n - 0.05, z + 0.05, z + (h1 - h0) / n - 0.05)  # hatch covers
+    m.box("paint_white", -3.5, 3.5, 1.2, 3.6, -hl + 1.5, -hl + 10.0)  # living quarters
+    m.box("window", -3.53, 3.53, 2.2, 3.0, -hl + 2.5, -hl + 9.0)
+    m.box("paint_white", -1.9, 1.9, 3.6, 5.6, -hl + 6.5, -hl + 9.5)  # wheelhouse (lowers for bridges)
+    m.box("glass", -1.93, 1.93, 4.4, 5.3, -hl + 6.6, -hl + 9.53)
+    m.box("paint_black", -0.08, 0.08, 5.6, 6.0, -hl + 7.9, -hl + 8.1)  # mast light
+    m.box("paint_grey", -0.6, 0.6, 1.2, 1.9, hl - 5.0, hl - 3.8)  # anchor winch
+
+
+@vehicle("harbour-tug", "Harbour tug", "A 30 m tractor tug that pushes and tows big ships through the harbour, 70 tonnes of bollard pull.", "water", 25)
+def harbour_tug(m):
+    L, B = 30.0, 9.6
+    hl = L / 2
+    small_hull(m, L, B, 3.2, 2.6, "paint_black", "hull_red", bow=0.25)
+    m.box("paint_grey", -0.3, 0.3, -4.5, -3.0, -6.0, 4.0)  # skeg, to the 4.5 m draught
+    m.box("rubber", -5.0, 5.0, 0.6, 2.0, -hl + 0.3, hl - L * 0.25)  # fendering
+    m.box("rubber", -1.6, 1.6, 0.8, 2.6, hl - 1.6, hl - 0.6)
+    m.box("rubber", -4.0, 4.0, 0.8, 2.6, -hl - 0.3, -hl + 0.6)
+    m.box("paint_white", -3.5, 3.5, 2.6, 5.0, -2.0, 7.0)  # deckhouse
+    m.taper("paint_white", 5.6, 5.0, 5.0, 7.8, 0.0, 5.5, 0.3, 5.0)  # wheelhouse
+    m.box("glass", -2.72, 2.72, 6.3, 7.3, 0.22, 5.28)  # windows all round
+    m.box("paint_white", -3.0, 3.0, 7.8, 8.0, 0.0, 5.5)
+    for sx in (-1, 1):
+        m.taper("paint_orange", 0.9, 0.8, 5.0, 8.5, -1.9, -0.7, -2.1, -1.0, cx=sx * 1.6)  # funnels
+        m.box("paint_black", sx * 1.6 - 0.4, sx * 1.6 + 0.4, 8.5, 8.8, -2.05, -1.05)
+    m.box("paint_white", -0.15, 0.15, 8.0, 12.0, 3.0, 3.3)  # mast
+    m.box("paint_grey", -1.3, 1.3, 10.6, 10.8, 3.0, 3.3)
+    m.box("paint_grey", -1.0, 1.0, 2.6, 3.8, -9.5, -7.0)  # towing winch
+    m.box("paint_grey", -0.25, 0.25, 2.6, 4.2, -12.5, -12.0)  # towing staple
+
+
 # =============================================================================
 # Air
 # =============================================================================
@@ -660,11 +929,15 @@ def regional_turboprop(m):
 
 @vehicle("helicopter", "Helicopter", "A light twin-engine helicopter for air ambulance or police work.", "air", 280, passengers=6)
 def helicopter(m):
+    helicopter_body(m, "red_paint")
+
+
+def helicopter_body(m, paint):
     yb = 1.6
-    m.ellipsoid("red_paint", 0, yb, 1.2, 1.0, 1.05, 2.4, seg=10, rings=5)
+    m.ellipsoid(paint, 0, yb, 1.2, 1.0, 1.05, 2.4, seg=10, rings=5)
     m.ellipsoid("glass", 0, yb + 0.15, 2.6, 0.85, 0.75, 1.1, seg=10, rings=4)
-    m.tube("red_paint", (0, yb + 0.3, -0.8), (0, yb + 0.6, -6.6), 0.45, 0.15, seg=8)
-    fin(m, "red_paint", -5.8, 1.2, 0.7, 1.4, 0.6, yb + 0.5, 0.15)
+    m.tube(paint, (0, yb + 0.3, -0.8), (0, yb + 0.6, -6.6), 0.45, 0.15, seg=8)
+    fin(m, paint, -5.8, 1.2, 0.7, 1.4, 0.6, yb + 0.5, 0.15)
     m.box("paint_grey", -0.2, 0.2, yb + 1.0, yb + 1.45, 0.6, 1.4)
     for a, b in (((-5.5, 0.0), (5.5, 0.0)), ((0.0, -4.4), (0.0, 6.6))):
         m.beam("paint_black", (a[0], yb + 1.55, a[1] + 1.0 if a[0] else a[1]), (b[0], yb + 1.55, b[1] + 1.0 if b[0] else b[1]), 0.12)
@@ -685,6 +958,64 @@ def hot_air_balloon(m):
     m.frustum("balloon_red", 0, 0, 2.0, 5.5, 5.5, 9.0, seg=16)
     m.frustum("balloon_yellow", 0, 0, 5.5, 8.4, 9.0, 13.5, seg=16)
     m.ellipsoid("balloon_red", 0, 15.8, 0, 8.5, 9.2, 8.5, seg=16, rings=8)
+
+
+@vehicle("police-helicopter", "Police helicopter", "A light twin-engine helicopter in police livery, with a searchlight and a camera turret.", "air", 260, passengers=4)
+def police_helicopter(m):
+    helicopter_body(m, "blue_paint")
+    yb = 1.6
+    m.taper("yellow_paint", 2.02, 2.02, yb - 0.45, yb - 0.1, -0.6, 2.2, -0.6, 2.2)  # chequer band along the cabin
+    m.tube("yellow_paint", (0, yb + 0.3, -2.2), (0, yb + 0.45, -4.2), 0.42, 0.29, seg=8)  # tail band
+    m.box("paint_white", -0.3, 0.3, yb + 1.0, yb + 1.1, 0.3, 0.6)  # roof strobe
+    m.box("beacon_red", -0.08, 0.08, yb + 1.1, yb + 1.18, 0.4, 0.5)
+    m.tube("paint_black", (0.75, 0.45, 2.4), (0.75, 0.45, 2.9), 0.22, 0.2, seg=8)  # searchlight
+    m.ellipsoid("paint_grey", -0.55, 0.5, 3.0, 0.22, 0.22, 0.22, seg=8, rings=4)  # camera turret
+
+
+def fin_at(m, mat, angle, yc, z_root, root_chord, tip_chord, r0, height, sweep, thick):
+    """A tail fin standing out from an airship's axis (x = 0, y = yc) at
+    angle (radians from +x, anticlockwise seen from behind)."""
+    ux, uy = math.cos(angle), math.sin(angle)
+    vx, vy = -uy, ux
+
+    def at(t, r, z):
+        return (r * ux + t * vx, yc + r * uy + t * vy, z)
+
+    p = [at(-thick / 2, r0, z_root), at(thick / 2, r0, z_root), at(thick / 2, r0, z_root - root_chord), at(-thick / 2, r0, z_root - root_chord),
+         at(-thick / 4, r0 + height, z_root - sweep), at(thick / 4, r0 + height, z_root - sweep),
+         at(thick / 4, r0 + height, z_root - sweep - tip_chord), at(-thick / 4, r0 + height, z_root - sweep - tip_chord)]
+    m.solid(mat, p, [(0, 1, 2, 3), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
+
+
+def propeller(m, x, y, z, r, mat="paint_black"):
+    """Two crossed blades turning in the XY plane at z."""
+    m.box(mat, x - r, x + r, y - 0.1, y + 0.1, z - 0.04, z + 0.04)
+    m.box(mat, x - 0.1, x + 0.1, y - r, y + r, z - 0.04, z + 0.04)
+
+
+@vehicle("airship", "Tourist airship", "A 75 m semi-rigid helium airship with a glazed gondola for twelve sightseers and swivelling propellers.", "air", 100, passengers=12)
+def airship(m):
+    R, H = 7.1, 37.5  # envelope radius and half length
+    yc = 3.2 + R  # the envelope above the gondola; the gondola's wheel on the ground
+    m.ellipsoid("paint_white", 0, yc, 0, R, R, H, seg=16, rings=10)
+    m.ellipsoid("paint_silver", 0, yc, H - 1.0, 1.6, 1.6, 1.4, seg=8, rings=4)  # nose cone and mooring point
+    # Gondola under the front of the envelope, with a band of windows and a windscreen.
+    m.taper("paint_navy", 2.4, 2.8, 0.6, 3.3, 2.0, 15.0, 2.5, 14.0)
+    m.box("window", -1.43, 1.43, 1.6, 2.6, 3.0, 13.5)
+    m.taper("glass", 2.2, 2.4, 1.2, 3.0, 14.2, 15.3, 13.4, 14.3)
+    m.box("paint_grey", -0.8, 0.8, 3.0, 4.6, 5.0, 12.0)  # keel fairing up into the envelope
+    m.box("paint_grey", -0.08, 0.08, 0.3, 0.6, 8.8, 9.2)  # landing wheel strut
+    spin_wheel(m, "tyre", 0, 0.3, 9.0, 0.3, 0.18)
+    # Swivelling side propellers on outriggers, and a stern propeller.
+    for sx in (-1, 1):
+        m.beam("paint_grey", (sx * 6.0, yc - 1.0, 0.0), (sx * 9.4, yc - 1.0, 0.0), 0.35)
+        m.tube("paint_white", (sx * 9.6, yc - 1.0, 1.8), (sx * 9.6, yc - 1.0, -1.2), 0.5, 0.35, seg=8)
+        propeller(m, sx * 9.6, yc - 1.0, -1.35, 1.3)
+    m.tube("paint_grey", (0, yc, -H + 0.8), (0, yc, -H - 1.3), 0.45, 0.3, seg=8)
+    propeller(m, 0, yc, -H - 1.4, 1.4)
+    # Three fins in an inverted Y.
+    for a in (math.pi / 2, math.pi * 7 / 6, math.pi * 11 / 6):
+        fin_at(m, "blue_paint", a, yc, -23.0, 10.0, 6.0, 3.2, 4.0, 3.0, 0.3)
 
 
 # =============================================================================
@@ -746,6 +1077,8 @@ CAPACITY = {
     "fire-engine":          (5, 0, 0, 1, 2.0, "water", 2, 3, False, 10, 1),
     "ambulance":            (2, 0, 1, 2, 0, "", 1, 30, False, 0, 1),
     "refuse-truck":         (3, 0, 0, 1, 21.0, "refuse", 1, 4, False, 30, 1),
+    "hearse":               (2, 0, 0, 1, 2.5, "", 3, 6, False, 0, 1),
+    "tank-lorry":           (1, 0, 0, 1, 20.0, "liquid", 1, 5, False, 40, 1),
     "bicycle":              (0, 0, 0, 1, 0, "", 1, 3, True, 0, 1),
     "motorcycle":           (1, 0, 0, 1, 0, "", 1, 5, False, 0, 1),
     "heritage-tram":        (22, 28, 0, 1, 0, "", 2, 3.5, False, 0, 1),
@@ -763,10 +1096,22 @@ CAPACITY = {
     "ro-pax-ferry":         (800, 0, 4, 40, 0, "vehicles", 2, 1.0, True, 60, 1),
     "container-feeder":     (0, 0, 0, 14, 33000.0, "container", 0, 0, False, 720, 1),
     "fishing-trawler":      (0, 0, 0, 6, 50.0, "chilled", 0, 0, False, 120, 1),
+    "cruise-ship-expedition": (200, 0, 4, 140, 0, "", 2, 1.5, True, 360, 1),
+    "cruise-ship-small":    (700, 0, 10, 400, 0, "", 2, 1.0, True, 420, 1),
+    "cruise-ship-midsize":  (1800, 0, 25, 800, 0, "", 3, 0.8, True, 480, 1),
+    "cruise-ship":          (3000, 0, 40, 1200, 0, "", 4, 0.6, True, 540, 1),
+    "cruise-ship-mega":     (5500, 0, 70, 2200, 0, "", 6, 0.5, True, 600, 1),
+    "passenger-catamaran":  (400, 50, 4, 4, 0, "", 2, 1.0, True, 0, 1),
+    "motor-launch":         (8, 0, 0, 1, 0, "", 1, 4, False, 0, 1),
+    "sailing-yacht":        (6, 0, 0, 1, 0, "", 1, 6, False, 0, 1),
+    "river-barge":          (0, 0, 0, 3, 1900.0, "bulk", 0, 0, False, 240, 1),
+    "harbour-tug":          (0, 0, 0, 4, 0, "", 0, 0, False, 0, 1),
     "narrow-body-airliner": (180, 0, 0, 6, 37.0, "general", 1, 5, False, 30, 1),
     "regional-turboprop":   (70, 0, 0, 4, 10.0, "general", 1, 5, False, 20, 1),
     "helicopter":           (6, 0, 0, 1, 0, "", 2, 8, False, 0, 1),
     "hot-air-balloon":      (4, 0, 0, 1, 0, "", 1, 20, False, 0, 1),
+    "police-helicopter":    (4, 0, 0, 2, 0, "", 2, 8, False, 0, 1),
+    "airship":              (12, 0, 0, 2, 0, "", 1, 20, False, 0, 1),
 }
 
 # Columns: acceleration m/s2, service braking, emergency braking, power kW,
@@ -789,6 +1134,8 @@ PERFORMANCE = {
     "fire-engine":          (1.5, 2.5, 6.5, 240, 11.0, 16.0, 2, 9.0, 20),
     "ambulance":            (2.2, 2.5, 7.5, 120, 4.0, 5.0, 2, 7.0, 25),
     "refuse-truck":         (1.0, 2.0, 6.0, 250, 13.0, 26.0, 3, 9.5, 15),
+    "hearse":               (2.5, 3.0, 8.5, 140, 2.4, 3.0, 2, 6.5, 25),
+    "tank-lorry":           (1.0, 2.0, 6.0, 260, 10.0, 26.0, 3, 10.0, 15),
     "bicycle":              (1.0, 1.5, 4.0, 0.15, 0.018, 0.13, 2, 2.0, 12),
     "motorcycle":           (4.0, 3.0, 8.5, 50, 0.2, 0.4, 2, 3.0, 30),
     "heritage-tram":        (1.0, 1.1, 2.5, 100, 12.0, 16.0, 2, 15.0, 9),
@@ -806,10 +1153,22 @@ PERFORMANCE = {
     "ro-pax-ferry":         (0.05, 0.05, 0.1, 12000, 5500.0, 8000.0, 0, 300.0, 0),
     "container-feeder":     (0.03, 0.03, 0.06, 9000, 4500.0, 18200.0, 0, 450.0, 0),
     "fishing-trawler":      (0.1, 0.1, 0.2, 500, 150.0, 220.0, 0, 60.0, 0),
+    "cruise-ship-expedition": (0.05, 0.05, 0.1, 8000, 4500.0, 6000.0, 0, 250.0, 0),
+    "cruise-ship-small":    (0.04, 0.04, 0.08, 20000, 14000.0, 18000.0, 0, 400.0, 0),
+    "cruise-ship-midsize":  (0.04, 0.04, 0.08, 40000, 30000.0, 38000.0, 0, 550.0, 0),
+    "cruise-ship":          (0.04, 0.04, 0.08, 60000, 45000.0, 55000.0, 0, 650.0, 0),
+    "cruise-ship-mega":     (0.03, 0.03, 0.06, 95000, 75000.0, 90000.0, 0, 800.0, 0),
+    "passenger-catamaran":  (0.3, 0.3, 0.6, 4000, 120.0, 160.0, 0, 120.0, 0),
+    "motor-launch":         (0.4, 0.4, 0.8, 60, 2.5, 3.5, 0, 12.0, 0),
+    "sailing-yacht":        (0.2, 0.2, 0.4, 30, 7.5, 9.0, 0, 15.0, 0),
+    "river-barge":          (0.05, 0.05, 0.1, 900, 550.0, 2050.0, 0, 150.0, 0),
+    "harbour-tug":          (0.2, 0.2, 0.4, 3800, 400.0, 550.0, 0, 30.0, 0),
     "narrow-body-airliner": (2.0, 2.0, 4.0, 20000, 42.0, 79.0, 0, 22.0, 0),
     "regional-turboprop":   (2.2, 2.0, 3.5, 3700, 13.5, 23.0, 0, 18.0, 0),
     "helicopter":           (2.0, 2.0, 3.0, 940, 1.9, 3.0, 0, 0, 0),
     "hot-air-balloon":      (0.2, 0.2, 0.5, 0, 0.4, 0.85, 0, 0, 0),
+    "police-helicopter":    (2.0, 2.0, 3.0, 940, 2.0, 3.0, 0, 0, 0),
+    "airship":              (0.3, 0.3, 0.6, 450, 6.5, 8.0, 0, 0, 0),
 }
 
 # Columns: primary, per km, range km, secondary, per km, range km, powertrain;
@@ -834,6 +1193,8 @@ ENERGY = {
     "fire-engine":          ("diesel", 0.40, 500, None, 0, 0, "single", 1060, 0.6, 15, 80),
     "ambulance":            ("diesel", 0.14, 700, None, 0, 0, "single", 370, 0.2, 4, 73),
     "refuse-truck":         ("cng", 0.75, 300, None, 0, 0, "single", 2060, 0.3, 5, 77),
+    "hearse":               ("diesel", 0.08, 900, None, 0, 0, "single", 210, 0.08, 2, 70),
+    "tank-lorry":           ("diesel", 0.30, 1200, None, 0, 0, "single", 790, 0.45, 12, 79),
     "bicycle":              ("muscle", 0, 0, None, 0, 0, "single", 0, 0, 0, 0),
     "motorcycle":           ("petrol", 0.045, 350, None, 0, 0, "single", 104, 0.06, 1, 77),
     "heritage-tram":        ("overhead_wire", 1.5, 0, None, 0, 0, "single", 0, 0, 0, 78),
@@ -851,10 +1212,22 @@ ENERGY = {
     "ro-pax-ferry":         ("diesel", 80, 5000, None, 0, 0, "single", 211000, 3000, 92000, 85),
     "container-feeder":     ("fuel_oil", 48, 15000, None, 0, 0, "single", 150000, 2450, 270000, 85),
     "fishing-trawler":      ("diesel", 5, 6000, None, 0, 0, "single", 13200, 250, 15000, 82),
+    "cruise-ship-expedition": ("diesel", 20, 15000, None, 0, 0, "single", 53000, 750, 23000, 82),
+    "cruise-ship-small":    ("fuel_oil", 55, 12000, None, 0, 0, "single", 170000, 2800, 300000, 85),
+    "cruise-ship-midsize":  ("fuel_oil", 100, 12000, None, 0, 0, "single", 310000, 5100, 560000, 85),
+    "cruise-ship":          ("fuel_oil", 150, 12000, None, 0, 0, "single", 465000, 7650, 840000, 85),
+    "cruise-ship-mega":     ("lng", 180, 10000, None, 0, 0, "single", 495000, 1800, 9000, 85),
+    "passenger-catamaran":  ("diesel", 9, 600, None, 0, 0, "single", 24000, 300, 8000, 82),
+    "motor-launch":         ("diesel", 0.25, 300, None, 0, 0, "single", 660, 6, 300, 72),
+    "sailing-yacht":        ("wind", 0, 0, "diesel", 0.3, 400, "dual_mode", 150, 1.5, 80, 50),
+    "river-barge":          ("diesel", 3.0, 3000, None, 0, 0, "single", 7900, 100, 3000, 78),
+    "harbour-tug":          ("diesel", 18, 2000, None, 0, 0, "single", 47000, 900, 25000, 85),
     "narrow-body-airliner": ("kerosene", 3.8, 6000, None, 0, 0, "single", 9500, 36, 100, 125),
     "regional-turboprop":   ("kerosene", 1.85, 1500, None, 0, 0, "single", 4700, 15, 60, 115),
     "helicopter":           ("kerosene", 1.1, 650, None, 0, 0, "single", 2800, 8, 40, 105),
     "hot-air-balloon":      ("lpg", 2.7, 30, None, 0, 0, "single", 8100, 5, 0, 85),
+    "police-helicopter":    ("kerosene", 1.1, 650, None, 0, 0, "single", 2800, 8, 40, 105),
+    "airship":              ("avgas", 0.55, 900, None, 0, 0, "single", 1270, 4, 20, 75),
 }
 
 # Columns: price EUR, life years, life km, depreciation ("straight_line" or a
@@ -879,6 +1252,8 @@ COSTS = {
     "fire-engine":          (400_000, 20, 150_000, "straight_line", 5, 1.00, 8000, 4, 15_000, 0.7),
     "ambulance":            (140_000, 7, 300_000, "straight_line", 5, 0.15, 3000, 6, 30_000, 0.4),
     "refuse-truck":         (300_000, 10, 250_000, "straight_line", 5, 1.20, 6000, 6, 8_000, 0.4),
+    "hearse":               (90_000, 10, 300_000, 15, 5, 0.08, 1200, 6, 60_000, 0.5),
+    "tank-lorry":           (150_000, 12, 900_000, 14, 5, 0.14, 3500, 5, 70_000, 0.4),
     "bicycle":              (700, 10, 30_000, 20, 5, 0.02, 60, 5, 4_000, 0.5),
     "motorcycle":           (9_000, 12, 100_000, 15, 5, 0.06, 300, 6, 30_000, 0.5),
     "heritage-tram":        (900_000, 60, 2_500_000, "straight_line", 10, 2.00, 30_000, 2, 8_000, 0.6),
@@ -896,10 +1271,22 @@ COSTS = {
     "ro-pax-ferry":         (60_000_000, 30, 4_500_000, "straight_line", 8, 15.0, 1_500_000, 3, 50_000, 0.6),
     "container-feeder":     (25_000_000, 25, 3_000_000, "straight_line", 10, 5.0, 1_000_000, 3, 60_000, 0.6),
     "fishing-trawler":      (3_000_000, 30, 1_200_000, "straight_line", 5, 3.0, 120_000, 3, 20_000, 0.6),
+    "cruise-ship-expedition": (150_000_000, 35, 3_000_000, "straight_line", 10, 20.0, 3_000_000, 3, 40_000, 0.6),
+    "cruise-ship-small":    (300_000_000, 35, 3_500_000, "straight_line", 10, 40.0, 8_000_000, 3, 40_000, 0.6),
+    "cruise-ship-midsize":  (600_000_000, 35, 3_500_000, "straight_line", 10, 70.0, 15_000_000, 3, 40_000, 0.6),
+    "cruise-ship":          (900_000_000, 35, 3_500_000, "straight_line", 10, 100.0, 22_000_000, 3, 40_000, 0.6),
+    "cruise-ship-mega":     (1_400_000_000, 35, 3_500_000, "straight_line", 10, 150.0, 35_000_000, 3, 40_000, 0.6),
+    "passenger-catamaran":  (8_000_000, 25, 2_500_000, "straight_line", 8, 6.0, 300_000, 3, 30_000, 0.6),
+    "motor-launch":         (60_000, 30, 150_000, 8, 5, 0.3, 2500, 4, 5_000, 0.6),
+    "sailing-yacht":        (250_000, 35, 200_000, 7, 10, 0.5, 8000, 3, 6_000, 0.7),
+    "river-barge":          (2_500_000, 50, 3_000_000, "straight_line", 5, 2.0, 80_000, 2, 20_000, 0.6),
+    "harbour-tug":          (9_000_000, 35, 1_000_000, "straight_line", 5, 8.0, 400_000, 3, 15_000, 0.6),
     "narrow-body-airliner": (50_000_000, 25, 50_000_000, "straight_line", 10, 3.0, 500_000, 3, 100_000, 0.4),
     "regional-turboprop":   (25_000_000, 25, 25_000_000, "straight_line", 10, 2.0, 250_000, 3, 80_000, 0.4),
     "helicopter":           (7_000_000, 25, 3_000_000, "straight_line", 15, 8.0, 150_000, 4, 20_000, 0.4),
     "hot-air-balloon":      (50_000, 10, 5_000, "straight_line", 5, 2.0, 3000, 5, 1_000, 0.5),
+    "police-helicopter":    (7_500_000, 25, 3_000_000, "straight_line", 15, 8.0, 180_000, 4, 20_000, 0.4),
+    "airship":              (15_000_000, 25, 2_000_000, "straight_line", 10, 30.0, 600_000, 4, 10_000, 0.6),
 }
 
 
@@ -1009,6 +1396,10 @@ ROLES = {
     "tank-wagon": "wagon", "hopper-wagon": "wagon", "ro-pax-ferry": "ship", "container-feeder": "ship",
     "fishing-trawler": "ship", "narrow-body-airliner": "aircraft", "regional-turboprop": "aircraft",
     "helicopter": "aircraft", "hot-air-balloon": "aircraft",
+    "hearse": "car", "tank-lorry": "lorry", "cruise-ship-expedition": "ship", "cruise-ship-small": "ship",
+    "cruise-ship-midsize": "ship", "cruise-ship": "ship", "cruise-ship-mega": "ship", "passenger-catamaran": "ship",
+    "motor-launch": "ship", "sailing-yacht": "ship", "river-barge": "ship", "harbour-tug": "ship",
+    "police-helicopter": "aircraft", "airship": "aircraft",
 }
 
 

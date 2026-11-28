@@ -127,7 +127,7 @@ namespace OpenSkylines.Core.Politics.Policies
         public readonly int[] TownImpactBp = new int[Topics.Count];
 
         /// <summary>
-        /// Asset date lines it puts in force while enacted ("core.europe-vehicles/diesel-bus =
+        /// Asset date lines it puts in force while enacted ("core.europe-vehicles/city-bus =
         /// never"), as <c>SetAssetDateOverridesCommand</c> takes them (docs/ASSETS.md). City-wide
         /// only: assets have no district.
         /// </summary>

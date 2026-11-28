@@ -1,5 +1,7 @@
 # The base game's launch sites for pleasure flights (issue #222): kind is
-# balloon or airship. Speeds in m/s, wind limits in m/s, rain in mm an hour.
+# balloon or airship. vehicle_asset, mast_asset and hangar_asset name the
+# package models the site is drawn with (left out: generated stand-ins).
+# Speeds in m/s, wind limits in m/s, rain in mm an hour.
 # Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
 # keys left out keep the field's default. Names are English, translated when
 # shown. Money in cents; times of day in minutes after midnight.
@@ -54,3 +56,6 @@ jobs = 30
 attraction_points = 90
 residents_per_flyer = 15_000
 available_year = 1997
+vehicle_asset = "core.europe-vehicles/airship"
+mast_asset = "core.europe-airports/airship-mast"
+hangar_asset = "core.europe-airports/airship-hangar"

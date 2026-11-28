@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Traffic;
 using OpenSkylines.Core.Transport;
@@ -15,7 +16,10 @@ namespace OpenSkylines.Presentation.Transport
     /// Draws car parks, bus depots and stops with their models from the
     /// starter pack (<see cref="AssetModels"/>; a box until a model has
     /// loaded, or where it cannot be), and the cars parked
-    /// on the kerbs and in surface car parks. Reads the simulation only.
+    /// on the kerbs and in surface car parks: the catalog's car models
+    /// (<see cref="Traffic.TrafficPresenter.ModelsFor"/>, as the traffic draws), one
+    /// picked for each bay so it keeps its look, a box while none is loaded.
+    /// Reads the simulation only.
     /// </summary>
     public sealed class TransportView : MonoBehaviour
     {
@@ -29,6 +33,11 @@ namespace OpenSkylines.Presentation.Transport
         readonly Matrix4x4[] m_Buffer = new Matrix4x4[Batch];
         Mesh m_Cube;
         uint m_Version = uint.MaxValue;
+
+        /// <summary>The car models parked cars are drawn as, for <see cref="m_CarsFor"/> and <see cref="m_CarsSide"/>.</summary>
+        CatalogAsset[] m_CarModels = System.Array.Empty<CatalogAsset>();
+        int m_CarsFor = -1;
+        Core.Setup.TrafficSide m_CarsSide;
 
         void Awake()
         {
@@ -134,6 +143,36 @@ namespace OpenSkylines.Presentation.Transport
             Graphics.RenderMesh(new RenderParams(CityMaterials.Lit(FallbackColor)), m_Cube, 0, box);
         }
 
+        /// <summary>
+        /// One parked car standing on the ground at <paramref name="ground"/>, facing <paramref name="heading"/>:
+        /// a car model picked from its place and bay (so it keeps its look while it stays), or a box
+        /// of <paramref name="size"/> while none is loaded.
+        /// </summary>
+        void DrawCar(long placeKey, int bay, Vector3 ground, Quaternion heading, Vector3 size)
+        {
+            if (m_CarModels.Length > 0)
+            {
+                uint pick = math.hash(new int3((int)placeKey, (int)(placeKey >> 32), bay));
+                CatalogAsset model = m_CarModels[(int)(pick % (uint)m_CarModels.Length)];
+                if (AssetModels.Draw(model.Key, ground, heading.eulerAngles.y))
+                {
+                    return;
+                }
+            }
+
+            m_Parked.Add(Matrix4x4.TRS(ground + Vector3.up * (size.y * 0.5f), heading, size));
+        }
+
+        /// <summary>The private cars' models, as the traffic picks them (fitting the road traffic side), again when the catalog or the side changes.</summary>
+        void RefreshCarModels()
+        {
+            Core.Setup.TrafficSide side = Core.Setup.GameSetup.Current?.TrafficSides.Road ?? Core.Setup.TrafficSide.Right;
+            if (m_CarsFor == AssetCatalog.Generation && m_CarsSide == side) return;
+            m_CarModels = Traffic.TrafficPresenter.ModelsFor(Simulation.Traffic.AgentProfile.Car);
+            m_CarsFor = AssetCatalog.Generation;
+            m_CarsSide = side;
+        }
+
         void DrawParked(TransportSystem system, EntityManager em)
         {
             ParkingTraffic parking = system?.Parking;
@@ -144,6 +183,7 @@ namespace OpenSkylines.Presentation.Transport
             }
 
             m_Parked.Clear();
+            RefreshCarModels();
             var size = new Vector3(1.8f, 1.5f, 4.5f);
             foreach (ParkingPlace place in parking.Supply.Places)
             {
@@ -160,10 +200,10 @@ namespace OpenSkylines.Presentation.Transport
                         float d = math.min(place.KerbStart + (i + 0.5f) * place.BayMetres, path.Length);
                         float3 p = path.PointAt(d);
                         float3 ahead = path.PointAt(math.min(d + 1f, path.Length)) - path.PointAt(math.max(d - 1f, 0f));
-                        p.y = MapSession.GroundHeight(p.x, p.z) + 0.75f;
+                        p.y = MapSession.GroundHeight(p.x, p.z);
                         var heading = Quaternion.LookRotation(new Vector3(ahead.x, 0f, ahead.z).normalized + new Vector3(0f, 0f, 1e-4f)) *
                             Quaternion.Euler(0f, place.BayAngle, 0f);
-                        m_Parked.Add(Matrix4x4.TRS(p, heading, size));
+                        DrawCar(place.Key, i, p, heading, size);
                     }
                 }
             }
@@ -189,9 +229,9 @@ namespace OpenSkylines.Presentation.Transport
                 {
                     int side = i % 2 == 0 ? 1 : -1;
                     int bay = rows - 1 - i / 2;
-                    var local = new Vector3(side * 5.5f, 0.75f, -type.Depth * 0.5f + 1f + (bay + 0.5f) * 2.5f);
+                    var local = new Vector3(side * 5.5f, 0f, -type.Depth * 0.5f + 1f + (bay + 0.5f) * 2.5f);
                     Vector3 world = (Vector3)f.Position + rotation * local;
-                    m_Parked.Add(Matrix4x4.TRS(world, rotation * Quaternion.Euler(0f, 90f * side, 0f), size));
+                    DrawCar(place.Key, i, world, rotation * Quaternion.Euler(0f, 90f * side, 0f), size);
                 }
             }
 

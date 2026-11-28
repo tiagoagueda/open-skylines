@@ -17,6 +17,8 @@ tested in .NET by `AirportTests`; `Simulation/Transport/AirportSystem.cs`
 `Commands/AirportCommands.cs`, `Presentation/Transport/AirportView.cs`, console
 `airport` (see [COMMANDS.md](COMMANDS.md)). The models are core.europe-airports
 (`Tools/assets/europe_airports.py`); the airliners core.europe-vehicles.
+The same pack has the airship mooring mast and hangar of the pleasure-flight
+sites (see [TRANSIT.md](TRANSIT.md) "Balloons and airships").
 
 ### Types
 
