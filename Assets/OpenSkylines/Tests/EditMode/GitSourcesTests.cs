@@ -466,6 +466,25 @@ namespace OpenSkylines.Tests
             return info;
         }
 
+        /// <summary>
+        /// A stopped process nobody has reaped yet. In a container whose first process does not
+        /// reap orphans (the CI runner), a killed grandchild stays a zombie: it runs nothing.
+        /// </summary>
+        static bool IsZombie(int pid)
+        {
+            if (Environment.OSVersion.Platform == PlatformID.Win32NT) return false;
+            try
+            {
+                string stat = System.IO.File.ReadAllText($"/proc/{pid}/stat");
+                int close = stat.LastIndexOf(')');
+                return close >= 0 && close + 2 < stat.Length && stat[close + 2] == 'Z';
+            }
+            catch (Exception)
+            {
+                return false;
+            }
+        }
+
         [Test]
         public void AHelperThatHangsIsStoppedWithEverythingItStarted()
         {
@@ -496,7 +515,7 @@ namespace OpenSkylines.Tests
                     {
                         try
                         {
-                            using (var p = System.Diagnostics.Process.GetProcessById(pid)) gone = p.HasExited;
+                            using (var p = System.Diagnostics.Process.GetProcessById(pid)) gone = p.HasExited || IsZombie(pid);
                         }
                         catch (ArgumentException)
                         {
