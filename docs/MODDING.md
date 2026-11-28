@@ -310,8 +310,10 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     Forgejo or GitHub repository, release attachments, any static web
     server) and players add it by address; download addresses may point to
     other https hosts. No server code is needed, and the index is easy to
-    mirror. Until that repository exists the default index cannot be
-    reached, which the page reports like any offline repository.
+    mirror. The repository keeps packages in Git LFS, so its index points
+    at Forgejo's `/media/` addresses (`/raw/` serves only the LFS pointer),
+    and its CI checks every pull request with `tools/check_index.py`; its
+    README says how to add a package.
   - *Format* (`RepositoryIndex`, format 1). Package fields: `id`
     (community ids only, never `core.*`), `name`, `description`, `author`,
     `homepage` (https), `category`. Version fields: `version`, `url`
@@ -388,6 +390,10 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
 - **Saves** keep a `ModSetRecord` (one `id version` line per package, in load
   order). Opening a save resolves exactly those versions, or lists what is
   missing.
+- **Multiplayer requires the same set**: every player needs the same game
+  version, packages (by version and content hash) and C# plugins as the host,
+  or the join is refused with what to change (`ModSetDigest`, `ModSetMatch`;
+  [MULTIPLAYER.md](MULTIPLAYER.md), "Same content for everyone").
 
 Code: `Assets/OpenSkylines/Core/Modding/`.
 
@@ -701,8 +707,9 @@ public sealed class HeavyTraffic : ITrustedPlugin
 - **For authors**: sign the package with your own key (`ossign`, see
   "Signing"), trust that key on the Content page, allow the code. Every
   rebuild changes the hash, so re-sign and allow it again.
-- Still to do: multiplayer requiring every player to have the same C#
-  plugins (M11), removing the Lua queries a plugin registered when it
+- In multiplayer every player must run the same C# plugins as the host
+  (same code hash, run on both sides or neither; [MULTIPLAYER.md](MULTIPLAYER.md)).
+- Still to do: removing the Lua queries a plugin registered when it
   unloads, and an author template project.
 
 Code: `Assets/OpenSkylines/Core/Modding/TrustedCode.cs` (the gate and the

@@ -77,6 +77,11 @@ namespace OpenSkylines.UI
         bool m_DevOverlaysOpened;
         bool m_PlayOnSent;
 
+        // Co-op roles (issue #375): who holds which office when the toolbar was last built, checked a few times a second.
+        string m_RoleSignature = string.Empty;
+        Core.Politics.GovernanceState m_RoleState;
+        float m_NextRoleCheck;
+
         EntityQuery m_ClockQuery;
         World m_QueryWorld;
         long m_LastDay = long.MinValue;
@@ -943,9 +948,19 @@ namespace OpenSkylines.UI
             m_Toolbar.Clear();
             m_ToolButtons.Clear();
             m_MenuButtons.Clear();
-            foreach (IGrouping<string, HudTool> group in HudRegistry.Tools.GroupBy(t => t.Group).OrderBy(g => g.Min(t => t.Order)))
+            // Co-op roles (issue #375): another role's groups come after the player's own and everyone's, marked off.
+            bool otherRolesStarted = false;
+            foreach (IGrouping<string, HudTool> group in HudRegistry.Tools.GroupBy(t => t.Group)
+                         .OrderBy(g => GroupStanding(g) == Core.Politics.RoleStanding.Others ? 1 : 0)
+                         .ThenBy(g => g.Min(t => t.Order)))
             {
                 var box = Ui.Box("os-tool-group");
+                if (!otherRolesStarted && GroupStanding(group) == Core.Politics.RoleStanding.Others)
+                {
+                    otherRolesStarted = true;
+                    box.AddToClassList("os-other-roles");
+                }
+
                 var buttons = Ui.Box("os-tool-group-buttons");
                 HudMenu menu = HudRegistry.MenuOf(group.Key);
                 if (menu != null)
@@ -1014,8 +1029,59 @@ namespace OpenSkylines.UI
             // The key is always in the tooltip; beside the pictogram only with the setting on.
             // (The HUD rebuilds when the language changes, so no LocaliseTooltip here.)
             b.tooltip = Ui.WithKey(Translations.T(t.Name), t.Key);
+
+            // Co-op roles: a panel of another role's (the budget for the transport manager) still opens, to look, but is marked as theirs.
+            if (Core.Politics.ToolPermissions.For(t.Id) == null && StandingOf(t) == Core.Politics.RoleStanding.Others)
+            {
+                b.AddToClassList("os-other-role");
+                b.tooltip = Ui.WithKey(NotYours(Translations.T(t.Name), new[] { t.Id }), t.Key);
+            }
+
             m_ToolButtons.Add((t, b));
             return b;
+        }
+
+        // ---------- Co-op roles (issue #375) ----------
+
+        static Core.Politics.RoleStanding StandingOf(HudTool tool) =>
+            Core.Politics.CoopRoles.StandingOfTool(Core.Politics.GovernanceSession.Current, Core.Politics.GovernanceSession.LocalPlayer,
+                tool.Id, Core.Politics.ToolPermissions.For(tool.Id));
+
+        static Core.Politics.RoleStanding GroupStanding(IEnumerable<HudTool> tools) =>
+            Core.Politics.CoopRoles.StandingOfGroup(tools.Select(StandingOf));
+
+        /// <summary>"Budget (not your office's: Player 2 (Treasurer))": the tooltip of another role's tool, panel or group, naming who holds it.</summary>
+        static string NotYours(string translatedName, IEnumerable<string> toolIds)
+        {
+            List<string> grants = toolIds.SelectMany(id => Core.Politics.CoopRoles.GrantsOfTool(id, Core.Politics.ToolPermissions.For(id)))
+                .Distinct().ToList();
+            Core.Politics.GovernanceState state = Core.Politics.GovernanceSession.Current;
+            int local = Core.Politics.GovernanceSession.LocalPlayer;
+            string holders = Core.Politics.CoopRoles.IsCoop(state, local) ? Core.Politics.CoopRoles.Holders(state, local, grants) : null;
+            return holders == null
+                ? Translations.T("{0} (not your office's)", translatedName)
+                : Translations.T("{0} (not your office's: {1})", translatedName, holders);
+        }
+
+        static string NotYoursTool(string translatedName, string toolId) => NotYours(translatedName, new[] { toolId });
+
+        /// <summary>Rebuilds the toolbar when offices change hands (appointments, elections, AI cover), checked a few times a second.</summary>
+        void FollowRoles()
+        {
+            if (Time.unscaledTime < m_NextRoleCheck)
+            {
+                return;
+            }
+
+            m_NextRoleCheck = Time.unscaledTime + 0.25f;
+            Core.Politics.GovernanceState state = Core.Politics.GovernanceSession.Current;
+            string signature = Core.Politics.CoopRoles.Signature(state, Core.Politics.GovernanceSession.LocalPlayer);
+            if (!ReferenceEquals(state, m_RoleState) || signature != m_RoleSignature)
+            {
+                m_RoleState = state;
+                m_RoleSignature = signature;
+                m_ToolbarDirty = true;
+            }
         }
 
         // ---------- Group submenus ----------
@@ -1513,6 +1579,7 @@ namespace OpenSkylines.UI
                 }
             }
 
+            FollowRoles();
             if (m_ToolbarDirty)
             {
                 RebuildToolbar();
@@ -1535,7 +1602,7 @@ namespace OpenSkylines.UI
             bool Allowed(string toolId) => Core.Politics.GovernanceSession.LocalMay(Core.Politics.ToolPermissions.For(toolId));
             string LockedTooltip(string name, string feature, string toolId) =>
                 !Unlocked(feature) ? Translations.T("{0} (locked by the scenario)", Translations.T(name))
-                : !Allowed(toolId) ? Translations.T("{0} (not your office's)", Translations.T(name))
+                : !Allowed(toolId) ? NotYoursTool(Translations.T(name), toolId)
                 : Translations.T(name);
 
             // Every registered tool, whether its button is on the toolbar, in a closed submenu or nowhere.
@@ -1600,7 +1667,7 @@ namespace OpenSkylines.UI
                 {
                     button.EnableInClassList("os-locked", !unlocked);
                     button.tooltip = unlocked || groupTools.Any(t => Unlocked(t.Feature))
-                        ? (unlocked ? Translations.T(menu.Name) : Translations.T("{0} (not your office's)", Translations.T(menu.Name)))
+                        ? (unlocked ? Translations.T(menu.Name) : NotYours(Translations.T(menu.Name), groupTools.Select(t => t.Id)))
                         : Translations.T("{0} (locked by the scenario)", Translations.T(menu.Name));
                     if (!unlocked && m_OpenMenu == menu.Group) SetOpenMenu(null);
                 }

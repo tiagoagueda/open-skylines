@@ -71,16 +71,26 @@ namespace OpenSkylines.Simulation.Traffic
         /// <summary>True while a demo grid runs instead of the player's roads.</summary>
         public bool DemoActive { get; private set; }
 
-        /// <summary>Runs a demo network instead of the roads until <see cref="UseRoads"/>.</summary>
-        public void StartDemo(TrafficSim demo)
+        /// <summary>
+        /// Runs a demo network instead of the roads until <see cref="UseRoads"/>. With the
+        /// <paramref name="grid"/> it was built from, the demo is saved with its traffic (the grid is
+        /// built again on loading), so a machine that loads the game, a multiplayer joiner too, runs
+        /// the same demo (#373); without, it is this machine's only and not saved.
+        /// </summary>
+        public void StartDemo(TrafficSim demo, Core.Traffic.GridNetwork.Options grid = null)
         {
             Sim = demo;
             DemoActive = true;
+            DemoGrid = grid;
         }
+
+        /// <summary>The grid the running demo was built from (saved with it), or null.</summary>
+        public Core.Traffic.GridNetwork.Options DemoGrid { get; private set; }
 
         /// <summary>Back to traffic on the player's roads, rebuilt on the next tick.</summary>
         public void UseRoads()
         {
+            DemoGrid = null;
             DemoActive = false;
             Sim = null;
             m_TollCentsBooked = 0;
@@ -522,7 +532,68 @@ namespace OpenSkylines.Simulation.Traffic
                 w.Write(bytes);
             }
 
-            Freight.WriteState(w, live ? Sim : null);
+            // Version 11 (#373): a demo grid that can be built again (started by its command), with its traffic.
+            bool demo = Sim != null && DemoActive && DemoGrid != null;
+            w.Write(demo);
+            if (demo)
+            {
+                WriteGrid(w, DemoGrid);
+                using var block = new System.IO.MemoryStream();
+                using (var bw = new System.IO.BinaryWriter(block, System.Text.Encoding.UTF8, leaveOpen: true))
+                {
+                    Sim.WriteState(bw);
+                }
+
+                byte[] bytes = block.ToArray();
+                w.Write(bytes.Length);
+                w.Write(bytes);
+            }
+
+            Freight.WriteState(w, live || demo ? Sim : null);
+        }
+
+        static void WriteGrid(System.IO.BinaryWriter w, Core.Traffic.GridNetwork.Options g)
+        {
+            w.Write(g.Columns);
+            w.Write(g.Rows);
+            w.Write(g.BlockSize);
+            w.Write(g.JunctionRadius);
+            w.Write(g.LaneOffset);
+            w.Write(g.SidewalkOffset);
+            w.Write(g.SpeedLimit);
+            w.Write(g.DriveOnRight);
+            w.Write((byte)g.FourWayControl);
+            w.Write((byte)g.ThreeWayControl);
+            w.Write((byte)g.Priority);
+            w.Write(g.PedestriansFirstAtCrossings);
+            w.Write(g.Origin.x);
+            w.Write(g.Origin.y);
+            w.Write(g.Origin.z);
+        }
+
+        static Core.Traffic.GridNetwork.Options ReadGrid(System.IO.BinaryReader r)
+        {
+            var g = new Core.Traffic.GridNetwork.Options
+            {
+                Columns = r.ReadInt32(),
+                Rows = r.ReadInt32(),
+                BlockSize = r.ReadSingle(),
+                JunctionRadius = r.ReadSingle(),
+                LaneOffset = r.ReadSingle(),
+                SidewalkOffset = r.ReadSingle(),
+                SpeedLimit = r.ReadSingle(),
+                DriveOnRight = r.ReadBoolean(),
+                FourWayControl = (Core.Traffic.IntersectionControl)r.ReadByte(),
+                ThreeWayControl = (Core.Traffic.IntersectionControl)r.ReadByte(),
+                Priority = (Core.Traffic.PriorityRule)r.ReadByte(),
+                PedestriansFirstAtCrossings = r.ReadBoolean(),
+                Origin = new Unity.Mathematics.float3(r.ReadSingle(), r.ReadSingle(), r.ReadSingle()),
+            };
+
+            // As the demo command bounds it: a save naming a huge grid builds a small one.
+            g.Columns = Unity.Mathematics.math.clamp(g.Columns, 2, 12);
+            g.Rows = Unity.Mathematics.math.clamp(g.Rows, 2, 12);
+            return g;
         }
 
         /// <summary>
@@ -559,6 +630,22 @@ namespace OpenSkylines.Simulation.Traffic
                     ApplyRoadWear();
                     ApplyTerritory();
                 }
+            }
+
+            // Version 11: the demo grid, built again from its options, with its traffic (it replaces any other).
+            if (version >= 11 && r.ReadBoolean())
+            {
+                Core.Traffic.GridNetwork.Options grid = ReadGrid(r);
+                int length = r.ReadInt32();
+                if (length < 0 || length > r.BaseStream.Length - r.BaseStream.Position)
+                {
+                    throw new System.IO.InvalidDataException("The saved demo traffic is damaged.");
+                }
+
+                byte[] bytes = r.ReadBytes(length);
+                using var block = new System.IO.MemoryStream(bytes);
+                using var br = new System.IO.BinaryReader(block, System.Text.Encoding.UTF8);
+                StartDemo(TrafficSim.ReadState(br, Core.Traffic.GridNetwork.Build(grid), version), grid);
             }
 
             Freight.ReadState(r, Sim, version);

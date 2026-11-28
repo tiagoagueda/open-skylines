@@ -3,8 +3,11 @@ using System.Linq;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Multiplayer;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Politics;
+using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Territory;
 using OpenSkylines.Simulation;
 using Unity.Entities;
 
@@ -26,14 +29,21 @@ namespace OpenSkylines.Scripting
         Ruleset m_Ruleset;
         bool? m_PlayerWasMayor;
         long m_NowMs;
+        uint m_WorldSeed;
 
         protected override void OnCreate()
         {
             RequireForUpdate<SimClock>();
+            LobbySession.TakeOverNeighbours = TakeOverLobbyNeighbours;
         }
 
         protected override void OnDestroy()
         {
+            if (LobbySession.TakeOverNeighbours == (System.Action<LobbyStartPlan>)TakeOverLobbyNeighbours)
+            {
+                LobbySession.TakeOverNeighbours = null;
+            }
+
             Detach();
             GovernanceSession.EndGame();
         }
@@ -48,6 +58,7 @@ namespace OpenSkylines.Scripting
 
             SimClock clock = SystemAPI.GetSingleton<SimClock>();
             m_NowMs = clock.CalendarMs;
+            m_WorldSeed = clock.WorldSeed;
             if (m_State == null || m_Ruleset != rules || GovernanceSession.Current != m_State)
             {
                 Begin(rules);
@@ -61,7 +72,14 @@ namespace OpenSkylines.Scripting
             bool playerIsMayor = politics == null || politics.PlayerIsMayor;
             if (m_PlayerWasMayor != playerIsMayor)
             {
-                m_State.SyncElection(GovernanceSession.LocalPlayer, playerIsMayor);
+                // Multiplayer: elections are about the lobby's head, the same person on every
+                // machine (the local player differs per machine); with an AI head they move no person.
+                int electionPlayer = LobbySession.ElectionPlayer(GovernanceSession.LocalPlayer);
+                if (GovernanceActors.IsHuman(electionPlayer))
+                {
+                    m_State.SyncElection(electionPlayer, playerIsMayor);
+                }
+
                 m_PlayerWasMayor = playerIsMayor;
             }
 
@@ -139,17 +157,56 @@ namespace OpenSkylines.Scripting
             Detach();
             m_Ruleset = rules;
             bool loaded = GovernanceSession.PendingLoad != null;
+            bool startingFromLobby = LobbyStart.IsArmed;   // this machine starts a multiplayer game: the lobby seats the government (GovernanceSession.Started)
+            if (LobbySession.Plan != null)
+            {
+                // A world torn down on the way (GovernanceSession.EndGame) forgot who plays here.
+                GovernanceSession.LocalPlayer = LobbySession.Plan.LocalPlayer;
+                if (!loaded) GovernanceSession.NextVacancies = LobbySession.Plan.Vacancies;
+            }
             m_State = GovernanceSession.Start(rules.Governance, GovernanceSession.NextVacancies);
             m_State.NowMs = m_NowMs;
             if (!loaded && Rules.GodMode)
             {
-                m_State.SetGodMode(GovernanceSession.LocalPlayer);
+                int god = LobbySession.GodModePlayer(GovernanceSession.LocalPlayer);
+                if (GovernanceActors.IsHuman(god))
+                {
+                    m_State.SetGodMode(god);
+                }
+            }
+
+            if (startingFromLobby && LobbySession.Plan != null)
+            {
+                TakeOverLobbyNeighbours(LobbySession.Plan);
             }
 
             // A loaded game already holds its offices; only a change of government re-syncs.
             m_PlayerWasMayor = loaded ? PoliticsSession.Current?.PlayerIsMayor ?? true : (bool?)null;
             m_State.Changed += OnChanged;
             m_State.Spoke += OnSpoke;
+        }
+
+        /// <summary>
+        /// The neighbours the lobby gave an AI mayor (or players) become fully
+        /// simulated: one <see cref="GovernNeighbourCommand"/> each, from the
+        /// rules, on the machine that starts the game, before any other player
+        /// joins from its save (docs/MULTIPLAYER.md, "Lobby"): when its
+        /// government starts, or at once when the lobby starts a game that
+        /// already runs (<see cref="LobbySession.TakeOverNeighbours"/>).
+        /// </summary>
+        void TakeOverLobbyNeighbours(LobbyStartPlan plan)
+        {
+            TerrainMap map = MapSession.Current;
+            if (map == null || m_State == null)
+            {
+                return;   // no game here yet: it seats and takes over when it starts (Begin)
+            }
+
+            NeighbourSet neighbours = NeighbourSession.For(map, map.Territory, m_WorldSeed);
+            foreach (byte n in plan.NeighboursToGovern(neighbours.All.Select(x => x.Number)))
+            {
+                CommandQueue.EnqueueFromRules(new GovernNeighbourCommand(n, true));
+            }
         }
 
         void Detach()

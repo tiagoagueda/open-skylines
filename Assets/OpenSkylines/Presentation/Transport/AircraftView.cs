@@ -71,14 +71,14 @@ namespace OpenSkylines.Presentation.Transport
                 m_Buffer[n++] = world * Matrix4x4.TRS(new Vector3(0f, 2f, 0f), Quaternion.identity, new Vector3((float)a.Type.Wingspan, 0.6f, 5f));
                 if (n >= Batch - 1)
                 {
-                    Graphics.RenderMeshInstanced(new RenderParams(m_StandIn), m_Cube, 0, m_Buffer, n);
+                    GraphicsGuard.RenderMeshInstanced(new RenderParams(m_StandIn), m_Cube, 0, m_Buffer, n);
                     n = 0;
                 }
             }
 
             if (n > 0)
             {
-                Graphics.RenderMeshInstanced(new RenderParams(m_StandIn), m_Cube, 0, m_Buffer, n);
+                GraphicsGuard.RenderMeshInstanced(new RenderParams(m_StandIn), m_Cube, 0, m_Buffer, n);
             }
         }
 

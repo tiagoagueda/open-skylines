@@ -333,7 +333,8 @@ namespace OpenSkylines.Core.Politics
             }
 
             CitizenVoices();
-            if (!PlayerIsMayor)
+            // Also while the player's mayor dropped out of a live game (issue #376): the AI mayor moves taxes by their party's line.
+            if (!PlayerIsMayor || GovernanceSession.Current?.HeadCovered == true)
             {
                 AiMayor(month);
             }

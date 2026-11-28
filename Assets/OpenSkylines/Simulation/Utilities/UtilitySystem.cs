@@ -61,7 +61,6 @@ namespace OpenSkylines.Simulation.Utilities
 
         uint m_Version = uint.MaxValue;
         uint m_RoadVersion = uint.MaxValue;
-        int m_ConsumerOrder = -1;
         uint m_TractionVersion = uint.MaxValue;
         long m_NextSolveMs = long.MinValue;
         long m_LastSolveMs = long.MinValue;
@@ -99,9 +98,18 @@ namespace OpenSkylines.Simulation.Utilities
             Entity networks = UtilityEditor.GetOrCreateNetworks(EntityManager);
             uint version = EntityManager.GetComponentData<UtilityNetworks>(networks).Version;
             uint roadVersion = RoadNetworkEditor.GetVersion(EntityManager);
-            int consumerOrder = m_Consumers.GetCombinedComponentOrderVersion(false);
 
-            bool changed = version != m_Version || roadVersion != m_RoadVersion || consumerOrder != m_ConsumerOrder || TractionPower.Version != m_TractionVersion;
+            // Consumers changed when who they are changed (UtilitySystem.Schedule.cs): the same on a
+            // machine that loaded the game, where the ECS order versions start afresh.
+            NoteConsumers();
+
+            // A loaded game goes on with the saved schedule: its last solve's results first (UtilitySystem.Schedule.cs).
+            if (m_Resume != null)
+            {
+                ResumeSchedule(clock, networks);
+            }
+
+            bool changed = version != m_Version || roadVersion != m_RoadVersion || m_ConsumerSignature != m_SolvedSignature || TractionPower.Version != m_TractionVersion;
             if (!changed && clock.CalendarMs < m_NextSolveMs)
             {
                 return;
@@ -110,7 +118,7 @@ namespace OpenSkylines.Simulation.Utilities
             CompleteDependency();
             m_Version = version;
             m_RoadVersion = roadVersion;
-            m_ConsumerOrder = consumerOrder;
+            m_SolvedSignature = m_ConsumerSignature;
             m_TractionVersion = TractionPower.Version;
             Solve(clock, networks);
             m_NextSolveMs = (GameCalendar.FloorDiv(clock.CalendarMs, SolveIntervalMs) + 1) * SolveIntervalMs;
@@ -314,14 +322,33 @@ namespace OpenSkylines.Simulation.Utilities
             EntityManager em = EntityManager;
             UtilityRules rules = UtilityRules.Current;
             long now = clock.CalendarMs;
-            long elapsedMs = m_LastSolveMs == long.MinValue ? SolveIntervalMs : math.clamp(now - m_LastSolveMs, 0, SolveIntervalMs * 6);
-            m_LastSolveMs = now;
+            // Results only (a loaded game's first tick, UtilitySystem.Schedule.cs): the last solve again, at its time,
+            // with its weather, moving nothing on (no time passes, nothing is cleared).
+            long elapsedMs = m_ResultsOnly ? 0 : m_LastSolveMs == long.MinValue ? SolveIntervalMs : math.clamp(now - m_LastSolveMs, 0, SolveIntervalMs * 6);
+            if (!m_ResultsOnly)
+            {
+                m_LastSolveMs = now;
 
-            // What the reservoirs drown (issue #399): land cleared and people resettled before filling, then what the
-            // rising water reaches. Before the solve reads the networks, since it removes roads and facilities.
-            DamClearing.Step(em, now);
+                // What the reservoirs drown (issue #399): land cleared and people resettled before filling, then what the
+                // rising water reaches. Before the solve reads the networks, since it removes roads and facilities.
+                DamClearing.Step(em, now);
+            }
 
-            Weather(clock, out WeatherSample weather, out int solar);
+            WeatherSample weather;
+            int solar;
+            if (m_ResultsOnly && m_HasLastWeather)
+            {
+                weather = m_LastWeather;
+                solar = m_LastSolar;
+            }
+            else
+            {
+                Weather(clock, out weather, out solar);
+            }
+
+            m_LastWeather = weather;
+            m_LastSolar = solar;
+            m_HasLastWeather = true;
             int river = RiverFlowSession.EdgePermille(now);   // the season, less in a drought (issue #351)
             Dictionary<Entity, long> solarPlants = SolarPlants.Available(em, now, weather.CloudPermille);
 
@@ -951,9 +978,11 @@ namespace OpenSkylines.Simulation.Utilities
                 }
             }
 
-            GroundwaterWorksSession.Pump(em, now, elapsedMs, unpoweredBuildings, pumping);
+            // The works below the water table keep what they saw at their last pumping (the sites' building time
+            // left, as of then), so a repeat of the last solve (results only) leaves them as the saved game had them.
+            if (!m_ResultsOnly) GroundwaterWorksSession.Pump(em, now, elapsedMs, unpoweredBuildings, pumping);
             StepGroundwater(groundwater, elapsedMs, weather, pumping, drainage);
-            GroundwaterWorksSession.Settle(now, elapsedMs);
+            if (!m_ResultsOnly) GroundwaterWorksSession.Settle(now, elapsedMs);
 
             // Water left standing on the streets, and what sewage and floods do to the places around them.
             Dictionary<Entity, long> streetDepths = StepStreetWater(drainage, elapsedMs);

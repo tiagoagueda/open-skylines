@@ -65,11 +65,11 @@ namespace OpenSkylines.Core.Politics
         /// <summary>Why something was refused: a territorial office acting outside the district it serves (issue #327).</summary>
         public static string OutsideTerritory(string permission) => Translations.T("Only in the district your office serves: {0}", Name(permission));
 
-        /// <summary>A player as the news names them.</summary>
+        /// <summary>A player as the interface names them: "You", their lobby name (<see cref="PlayerNames"/>) or "Player N".</summary>
         public static string Who(int player, int localPlayer) =>
             player == localPlayer ? Translations.T("You")
             : player == GovernanceActors.Ai ? Translations.T("A party colleague")
-            : Translations.T("Player {0}", player + 1);
+            : PlayerNames.Of(player);
 
         /// <summary>One line for the timeline, or null for changes not worth a notification.</summary>
         public static string Event(GovernanceEvent e, GovernanceDefinition d, int localPlayer)
@@ -84,6 +84,8 @@ namespace OpenSkylines.Core.Politics
                 case GovernanceEventKind.Resigned: return Translations.T("{0} resigned as {1}", who, office);
                 case GovernanceEventKind.Delegated: return Translations.T("{0}: responsibilities changed as {1}", who, office);
                 case GovernanceEventKind.TermEnded: return Translations.T("{0} left office as {1} with the outgoing team", who, office);
+                case GovernanceEventKind.CoveredByAi: return Translations.T("{0} dropped out: the game runs {1} until they return", who, office);
+                case GovernanceEventKind.Returned: return Translations.T("{0} is back as {1}", who, office);
                 default: return null;
             }
         }

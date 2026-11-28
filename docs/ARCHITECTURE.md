@@ -61,6 +61,132 @@ Kept where it is cheap:
 That makes bugs reproducible from a seed and a command log, and leaves
 lockstep multiplayer possible later, without promising it.
 
+## Commands on the wire
+
+Lockstep sends player commands between machines as bytes
+(`Commands/Net/CommandCodec.cs`, issue #371): `CommandCodec.Encode(command)`
+and `CommandCodec.Decode(bytes)`. The network layer carries those bytes as
+they are. Decoding throws a `CommandCodecException` with a reason for
+anything malformed, unknown or too big. No command needs any code of its own
+to travel.
+
+**What travels.** A command's instance fields, public and private, readonly
+included, its base classes' first, each class's sorted by name. These are
+**not** sent:
+
+- `Entity` values, and arrays, lists or dictionaries of them. An entity is an
+  index into one machine's world.
+- Fields marked `[NonSerialized]` or `[NotSent]` (`Commands/Net/WireSchema.cs`;
+  on an auto-property it marks the backing field).
+- Backing fields of auto-properties whose setter is not public:
+  `{ get; private set; }` results such as `Reason`, `CostCents` and `Placed`,
+  and flags such as `Approved` that only the rules may set. A peer cannot
+  claim a vote was won. Get-only auto-properties (`{ get; }`) are inputs and
+  travel, and so do public setters such as `AsState`. `Issuer` travels too,
+  but `ApplyCommandsSystem` sets it from the frame's issuer for every issuer
+  but the rules.
+- Fields of a type the codec cannot send: delegates, `object`, classes from
+  outside the game, a struct from outside the game other than the plain math
+  ones. Such a field must hold its default value when the command is
+  encoded, or encoding fails and names the field.
+
+A decoded command is made without running its constructor
+(`RuntimeHelpers.GetUninitializedObject`), then every sent field is set. A
+field that is not sent gets what its initializer would give (a result's
+`-1`, a `Refusal` of "Not applied yet."). The codec reads this once per type
+from an object built by the constructor with default arguments. Only
+numbers, enums and strings are copied that way. A `List`, `Dictionary` or
+`HashSet` field is a new empty one. **Every machine, the sender included,
+must apply the decoded command, not its own object.** A dictionary or set is
+rebuilt with the default comparer, and a field declared `IReadOnlyList<T>`
+comes back as a `List<T>`.
+
+**Types.** Numbers, `bool`, `char`, `decimal`, strings, enums, nullables,
+one-dimensional arrays, `List<T>`, `HashSet<T>`, `Dictionary<K,V>`, fields
+declared as `IEnumerable<T>`, `IReadOnlyList<T>`, `IList<T>`, `ICollection<T>`
+or `IReadOnlyCollection<T>` (decoded as `List<T>`), `IDictionary` and
+`IReadOnlyDictionary` (decoded as `Dictionary`), and structs and classes
+of the game, whose fields follow the same rules at any depth. Structs from
+outside the game are limited to Unity.Mathematics, `System.Numerics` and
+UnityEngine vectors and matrices, `DateTime`, `TimeSpan`, `Guid`,
+`KeyValuePair` and value tuples. A field declared as an interface, an
+abstract class or a class with subclasses (`ISimCommand Payload`) carries
+its concrete type's name first.
+
+**Format 1.** One byte for the format (`CommandCodec.Format`, bumped when
+these rules change), the command's wire name (its full type name, with
+generic arguments spelled out and no assembly versions), then the fields:
+
+- Integers are LEB128 varints, zigzag for signed ones (`ushort` and `char`
+  are 2 bytes).
+- `float` and `double` are their raw IEEE bits, little-endian, so NaN
+  payloads and negative zero survive.
+- `bool` and null flags are 0 or 1.
+- Strings, arrays and collections start with their length plus one (0 for
+  null). Strings are UTF-8.
+- Structs are their fields one after another. A class has a null flag, then
+  its fields. A polymorphic field has its type name, or a 0 byte for null.
+
+The same command always gives the same bytes. Decoding accepts only
+canonical bytes: no overlong varints, no flags other than 0 and 1, no
+invalid UTF-8, no duplicate keys, nothing left over at the end. So
+`Encode(Decode(b))` gives back `b`. `CommandCodec.Schema.Fingerprint()`
+hashes every command's layout, so a lobby can check that two machines
+encode alike.
+
+**Safety.** Decoding creates only types on a whitelist. The whitelist holds:
+
+- the concrete `ISimCommand` classes of the game's assemblies (OpenSkylines.*,
+  without `OpenSkylines.Editor` and the tests) and the registered ones;
+- the types their fields reach;
+- for each polymorphic field, the concrete classes in those assemblies that
+  it can hold.
+
+A peer's type name is looked up only in that list, never with
+`Type.GetType`. Classes with a finalizer are refused, since a finalizer would
+run on an object no constructor made. Every length and count is bounded
+(`WireLimits`): 16 MiB per command, 1 MiB per string, 4 M elements per
+collection and 8 M per command, 32 levels of nesting (an object graph with a
+cycle is refused, not looped), and 512 bytes per type name. A count larger
+than the bytes left could hold is refused before anything is allocated.
+
+**Mods.** Lua plugins issue the game's own commands, so they need nothing.
+A trusted C# plugin that defines its own `ISimCommand` calls
+`CommandCodec.Register(typeof(MyCommand))` on every machine when it loads.
+The classes that command's fields reach in the plugin's assembly can then
+travel inside it. An assembly named `OpenSkylines.*` is picked up without
+registering. A command class added to the game (such as
+`Commands/MultiplayerCommands.cs`) is picked up automatically.
+
+**Player builds.** The codec reads fields by reflection, so managed code
+stripping must leave every command type and field in place. The project
+builds players with Mono and no stripping level set, which means Disabled.
+Its assemblies came out of the last Windows build byte for byte. In case
+the backend or the level ever changes, `Commands/Net/link.xml` keeps every
+type of the game's assemblies and of Unity.Mathematics.
+
+To fail loudly rather than desync, every player build gets
+`StreamingAssets/command-schema.txt` (`CommandSchemaBuildStep`, an editor-only
+build step). The file holds the editor's `CommandCodec.GameManifest()`: the
+fingerprint, then each command with its count of fields sent and fields in
+all. At its first use, the player compares that file with its own manifest,
+before plugins register their commands. If a command or a field is missing,
+or the layouts differ, it logs an error naming them. `CommandCodec.BuildProblem`
+then says why, and every `Encode` and `Decode` throws a
+`CommandCodecException`, so the game cannot join or host. A player without
+the file logs an error but carries on.
+
+**Tests.** `CommandWireTests` (.NET suite) covers the format on stand-in
+types: every kind of field, results and entities not sent, initializers,
+limits, truncation at every length, random byte flips (whatever decodes
+re-encodes to the same bytes), unknown types and polymorphic whitelists.
+`CommandCodecTests` (Unity) finds every game command by reflection and
+checks that the codec knows it. It lists the fields the codec cannot send,
+failing if one is a readonly input. It fills every command with sample
+values (`WireSamples`), encodes, decodes and re-encodes, and checks that the
+bytes are identical. It also round-trips a real `BuildRoadCommand` and a
+`PlayerDroppedCommand`.
+
 ## Saves
 
 Each system saves its own state through a `SaveSection` (see

@@ -33,6 +33,16 @@ namespace OpenSkylines.UI
         /// <summary>True while the start menu is showing (the simulation is paused and holds no city).</summary>
         public static bool InMenu => SceneManager.GetActiveScene().name == MenuScene;
 
+        /// <summary>This machine is starting a multiplayer game from the lobby (docs/MULTIPLAYER.md, "Lobby"): new games and saves then load the handshake's content set.</summary>
+        static bool MultiplayerStart => Core.Multiplayer.LobbyStart.IsArmed;
+
+        /// <summary>
+        /// The community packages the handshake's digest was made from
+        /// (<c>MultiplayerContent.Fill</c>). The multiplayer runtime
+        /// may set it to what it hashed; by default the Content page's choice.
+        /// </summary>
+        public static System.Func<IEnumerable<string>> MultiplayerMods = () => UserSettings.Current.LastSetup.EnabledMods;
+
         /// <summary>
         /// Starts a game on <paramref name="map"/> (already built or loaded)
         /// with <paramref name="setup"/>: loads the chosen packages and ruleset,
@@ -50,11 +60,14 @@ namespace OpenSkylines.UI
         public static bool StartGame(GameSetup setup, TerrainMap map, string mapName, List<string> errors, string mapFolder = null, bool editor = false)
         {
             List<ModPackage> installed = GameContent.FindInstalled(errors);
-            IEnumerable<ModRequest> requests = installed
-                .Where(p => p.Manifest.IsCore || setup.EnabledMods.Contains(p.Id))
-                .Select(p => p.Id)
-                .Distinct()
-                .Select(id => new ModRequest(id));
+            IEnumerable<ModRequest> requests = MultiplayerStart
+                ? MultiplayerContent.Requests(installed, MultiplayerMods()) // exactly the set compared at the handshake
+                : installed
+                    .Where(p => p.Manifest.IsCore || setup.EnabledMods.Contains(p.Id))
+                    .Select(p => p.Id)
+                    .Distinct()
+                    .Select(id => new ModRequest(id))
+                    .ToList();
             installed.ForEach(p => p.Dispose());
 
             // Clear the old session first: starting a scenario queues the command that locks its features.
@@ -296,7 +309,19 @@ namespace OpenSkylines.UI
         /// </summary>
         public static bool ReopenCity(SaveFile file, List<string> errors, System.Action opened) => OpenSave(file, errors, opened);
 
-        static bool OpenSave(SaveFile file, List<string> errors, System.Action opened)
+        /// <summary>
+        /// Opens a save a multiplayer session sent (a join in progress, a game
+        /// start, a resync; docs/MULTIPLAYER.md "Join in progress") as
+        /// <see cref="LoadGame"/> opens a file, but quietly: nothing is posted
+        /// to the timeline, which is part of the state every machine must
+        /// share (warnings go to the log). <paramref name="opened"/> runs once
+        /// the world is restored; <paramref name="failed"/> when it fails after
+        /// this returned true (leaving a running city first).
+        /// </summary>
+        public static bool OpenSessionSave(SaveFile file, List<string> errors, System.Action opened, System.Action<List<string>> failed) =>
+            OpenSave(file, errors, opened, failed, quiet: true);
+
+        static bool OpenSave(SaveFile file, List<string> errors, System.Action opened, System.Action<List<string>> failed = null, bool quiet = false)
         {
             // Everything that can fail without changing the running game first.
             MapSaveSection.Reference map = MapSaveSection.Resolve(file, errors);
@@ -307,7 +332,16 @@ namespace OpenSkylines.UI
 
             SaveHeader header = file.Header;
             string ruleset = string.IsNullOrEmpty(header.RulesetId) ? null : header.RulesetId;
-            if (!GameContent.StartGame(SaveGames.ModRequests(header), header.RulesetImposed ? ruleset : null,
+            IEnumerable<ModRequest> requests = SaveGames.ModRequests(header);
+            if (MultiplayerStart)
+            {
+                // A multiplayer game loads exactly the set compared at the handshake, not the save's own list.
+                List<ModPackage> installed = GameContent.FindInstalled(errors);
+                requests = MultiplayerContent.Requests(installed, MultiplayerMods());
+                installed.ForEach(p => p.Dispose());
+            }
+
+            if (!GameContent.StartGame(requests, header.RulesetImposed ? ruleset : null,
                     header.RulesetImposed ? null : ruleset, errors))
             {
                 return false;
@@ -315,7 +349,7 @@ namespace OpenSkylines.UI
 
             if (InMenu)
             {
-                if (!Restore(file, map, errors)) return false;
+                if (!Restore(file, map, errors, quiet)) return false;
                 opened?.Invoke();
                 return true;
             }
@@ -323,8 +357,14 @@ namespace OpenSkylines.UI
             ReturnToMenu(() =>
             {
                 var late = new List<string>();
-                if (!Restore(file, map, late))
+                if (!Restore(file, map, late, quiet))
                 {
+                    if (failed != null)
+                    {
+                        failed(late);
+                        return;
+                    }
+
                     NotificationFeed.Post(header.CalendarMs, NotificationArea.General, Importance.Warning,
                         Translations.T("Could not open {0}", header.Title), string.Join(" ", late));
                     return;
@@ -335,7 +375,7 @@ namespace OpenSkylines.UI
             return true;
         }
 
-        static bool Restore(SaveFile file, MapSaveSection.Reference map, List<string> errors)
+        static bool Restore(SaveFile file, MapSaveSection.Reference map, List<string> errors, bool quiet = false)
         {
             World world = World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
@@ -363,12 +403,16 @@ namespace OpenSkylines.UI
             GameSpeed.Reset();
             GameSpeed.Paused = true;
             SceneManager.LoadScene(CityScene);
-            NotificationFeed.Post(file.Header.CalendarMs, NotificationArea.General, Importance.Info,
-                Translations.T("Loaded {0}", file.Header.Title));
+            if (!quiet)
+            {
+                NotificationFeed.Post(file.Header.CalendarMs, NotificationArea.General, Importance.Info,
+                    Translations.T("Loaded {0}", file.Header.Title));
+            }
+
             foreach (string w in warnings)
             {
                 Debug.LogWarning("OpenSkylines: " + w);
-                NotificationFeed.Post(file.Header.CalendarMs, NotificationArea.General, Importance.Warning, w);
+                if (!quiet) NotificationFeed.Post(file.Header.CalendarMs, NotificationArea.General, Importance.Warning, w);
             }
 
             return true;

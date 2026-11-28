@@ -84,12 +84,23 @@ namespace OpenSkylines.Simulation.Advisors
             }
 
             Gather(now);
-            List<PostedAdvice> advice = m_Board.Run(m_Readings, IsMuted);
+            // Co-op roles (issue #375): each advisor speaks to the role that can fix what it found (CoopRoles.Hears). Output only.
+            GovernanceState government = GovernanceSession.Current;
+            int local = GovernanceSession.LocalPlayer;
+            List<PostedAdvice> advice = m_Board.Run(m_Readings, IsMuted,
+                (check, area, severity) => CoopRoles.Hears(government, local, check, area, severity));
             foreach (PostedAdvice p in advice)
             {
                 Advice a = p.Advice;
                 float3? where = a.Where is AdvicePlace w ? new float3(w.X, w.Y, w.Z) : (float3?)null;
-                NotificationFeed.Post(p.CalendarMs, p.Area, a.Importance, a.Title, a.FullBody, where, p.Source);
+                string body = a.FullBody;
+                if (p.Hearing == AdvisorHearing.Summary)
+                {
+                    string note = CoopRoles.SummaryNote(government, local, p.CheckId, p.Area);
+                    if (note.Length > 0) body += " " + note;
+                }
+
+                NotificationFeed.Post(p.CalendarMs, p.Area, a.Importance, a.Title, body, where, p.Source);
             }
         }
 

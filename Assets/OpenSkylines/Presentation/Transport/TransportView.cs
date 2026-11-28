@@ -201,7 +201,7 @@ namespace OpenSkylines.Presentation.Transport
                 int count = Mathf.Min(Batch, m_Parked.Count - start);
                 m_Parked.CopyTo(start, m_Buffer, 0, count);
                 parameters.worldBounds = Rendering.InstanceBounds.Of(m_Cube, m_Buffer, 0, count);
-                Graphics.RenderMeshInstanced(parameters, m_Cube, 0, m_Buffer, count);
+                GraphicsGuard.RenderMeshInstanced(parameters, m_Cube, 0, m_Buffer, count);
             }
         }
     }

@@ -664,7 +664,7 @@ msgstr ""
 msgid "Version range, such as ^2.1, >=1.0, <2.0 or * for any"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 msgid "Remove"
 msgstr ""
 
@@ -1233,6 +1233,33 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/MovableBridgeCommands.cs
 msgid "There is no movable bridge there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/Multiplayer/MultiplayerRuntime.cs
+#, csharp-format
+msgid "Cannot listen on port {0}: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/Multiplayer/MultiplayerRuntime.cs
+#, csharp-format
+msgid "\"{0}\" is not an address: write host:port, for example 192.168.1.20:{1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/Multiplayer/MultiplayerRuntime.cs
+msgid "Already in a multiplayer game."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/Multiplayer/MultiplayerRuntime.cs
+msgid "This action cannot be sent to the other players."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/Multiplayer/MultiplayerRuntime.cs
+msgid "This action is too big to send to the other players."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/Multiplayer/MultiplayerRuntime.cs
+#, csharp-format
+msgid "{0} KB; at most {1} KB."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/NationalAssetCommands.cs
@@ -3860,6 +3887,107 @@ msgstr ""
 msgid "This repository is already listed."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "...and {0} more differences. Compare your Content page with the host's."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+msgid "You cannot join: everyone in a game needs the same game version, packages and plugins as the host. To change:"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "The host runs game version {0}; you run {1}. Install the same version of the game as the host."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "The host's game runs plugin API {0}; yours runs {1}. Install the same build of the game as the host."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+msgid "Your game is another build than the host's: its commands differ. Install the same build of the game as the host."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+msgid "The host's game could not read your list of packages: you probably run another version of the game. Install the same version as the host."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "You do not have {0} {1}, part of the host's game. Install the same version of the game as the host."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "You do not have {0} {1} switched on. Install it and switch it on on the Content page."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "Your game has {0} {1}, which the host's does not. Install the same version of the game as the host."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "You have {0} {1} switched on; the host does not. Switch it off on the Content page."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "You have {0} {1}; the host's game has {2}. Install the same version of the game as the host."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "You have {0} {1}; the host has {2}. Install version {2} and switch it on instead."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "The C# code of your {0} {1} differs from the host's. Install the host's copy again."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "Your copy of {0} {1} differs from the host's: one of the games was changed. Install the same version of the game as the host, or repair it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "Your copy of {0} {1} differs from the host's: it was changed, or comes from another commit. Install the host's copy again."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "The host runs the C# code of {0} {1}, which you have not allowed. Trust its signer and allow it on the Content page, or ask the host to play without it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "You run the C# code of {0} {1}; the host does not. Ask the host to allow it, or take back your permission on the Content page."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "The host installed it from the repository {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "The host installed it from git: {0}, commit {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+#, csharp-format
+msgid "The host installed it from git: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Modding/ModSetMatch.cs
+msgid "Ask the host where it comes from."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Modding/ModThumbnail.cs
 msgid "The thumbnail is not a PNG or JPEG picture."
 msgstr ""
@@ -3927,6 +4055,155 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Modding/TrustedCode.cs
 #, csharp-format
 msgid "{0}'s C# code changed since you allowed version {1}. Allow it again to load it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs Assets/OpenSkylines/Core/Multiplayer/LobbyController.cs
+msgid "That is not a lobby change."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "Only players in the lobby can change it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "Only the coordinator admits players."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "The lobby is full."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "That number is the server's."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "That player is already in the lobby."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "A player needs a name, without control characters, of at most 32 letters."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "That player is not in the lobby."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "Only the player or the coordinator can say a player left."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "Only the coordinator can remove players."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "The coordinator cannot remove themselves; leave instead."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "Only the player or the coordinator can rename a player."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "Players say for themselves when they are ready."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "Only the coordinator assigns municipalities and roles."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "There is no such municipality in this game."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "There is no such office in this game's government."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "The head of a municipality serves all of it."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "Someone already runs that municipality; unseat them first."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "That office has no free place."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "That player has no municipality or role."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "Seat a player to have people run a municipality."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "The main municipality is always simulated in full."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyChange.cs
+msgid "That change was made on an older lobby; it was not applied."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyController.cs Assets/OpenSkylines/Core/Multiplayer/LobbyLinks.cs Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs Assets/OpenSkylines/Core/Politics/PlayerNames.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+#, csharp-format
+msgid "Player {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyController.cs
+msgid "Waiting for the lobby."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyController.cs
+msgid "The game has started: assignments can change in the game."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyController.cs
+msgid "Only the coordinator starts the game."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "Nobody is coordinating the game."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "The coordinator must run a municipality or hold a role."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "Nobody runs a municipality."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "A player with a municipality or role is not connected."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "Not every player is ready."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "Players can only govern the main municipality for now; neighbours can have an AI mayor."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "Seat the head of government as the municipality's head."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "That office cannot be played."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "That office comes with another one; take that one instead."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
+msgid "That office serves a district; choose one."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Networks/Parallel/ParallelTemplate.cs
@@ -4164,6 +4441,29 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Politics/ContestedProjects.cs
 #, csharp-format
 msgid "Build a contested project: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/CoopRoles.cs Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
+#, csharp-format
+msgid "{0} ({1})"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/CoopRoles.cs
+msgid "run by the game"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/CoopRoles.cs
+msgid "Not your office's to change: you can look, but its decisions are another role's."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/CoopRoles.cs
+#, csharp-format
+msgid "Not your office's to change: you can look, but its decisions are for {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/CoopRoles.cs
+#, csharp-format
+msgid "{0} is responsible for this; you hear it because it is getting worse."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceState.cs
@@ -4476,17 +4776,12 @@ msgstr ""
 msgid "Only in the district your office serves: {0}"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
 msgid "You"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
 msgid "A party colleague"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
-#, csharp-format
-msgid "Player {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
@@ -4517,6 +4812,16 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
 #, csharp-format
 msgid "{0} left office as {1} with the outgoing team"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} dropped out: the game runs {1} until they return"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
+#, csharp-format
+msgid "{0} is back as {1}"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Governance/GovernanceText.cs
@@ -8808,6 +9113,11 @@ msgstr ""
 msgid "The mayor takes homes into social housing"
 msgstr ""
 
+#: Assets/OpenSkylines/Scripting/MultiplayerContent.cs
+#, csharp-format
+msgid "Too many packages are switched on for a multiplayer game ({0}). Switch some off on the Content page."
+msgstr ""
+
 #: Assets/OpenSkylines/Scripting/Plugin.cs Assets/OpenSkylines/Scripting/PluginEventHooks.cs
 #, csharp-format
 msgid "Plugin {0} failed"
@@ -9414,6 +9724,69 @@ msgstr ""
 #: Assets/OpenSkylines/Simulation/Economy/AgreementSystem.cs
 #, csharp-format
 msgid "It offers {0}. The offer stands for {1} months; see 'agreements'."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+msgid "Desync at turn "
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+msgid "unknown sections (their hashes did not come)"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+msgid "none of the sections hashed this turn"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+#, csharp-format
+msgid "The game went out of sync at turn {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+#, csharp-format
+msgid "{0} no longer matched {1}. Differing: {2}. Report: {3}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+msgid "not written"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+#, csharp-format
+msgid "{0} keeps going out of sync"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+#, csharp-format
+msgid "{0} times in {1} minutes: the simulation is not deterministic on that machine."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+#, csharp-format
+msgid "This machine went out of sync {0} times in {1} minutes: the simulation is not deterministic on it, so it leaves the game. The others play on; you can join again."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+msgid "Determinism is broken on this machine"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+#, csharp-format
+msgid "out of sync at turn {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+msgid "This machine went out of sync"
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+#, csharp-format
+msgid "It reloads the game from {0} and catches up."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Multiplayer/MultiplayerDesync.cs
+msgid "It cannot reload by itself: leave the game and join it again."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/People/EvacuationSystem.cs Assets/OpenSkylines/UI/Console/EvacuationConsole.cs
@@ -15236,7 +15609,7 @@ msgstr ""
 msgid "Economy"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
+#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
 msgid "Close"
 msgstr ""
 
@@ -15641,11 +16014,6 @@ msgid "Goods last month: price, made, used, imported, exported"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
-#, csharp-format
-msgid "{0} ({1})"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
 msgid "Industries: firms, workers, profit last month"
 msgstr ""
 
@@ -16020,7 +16388,7 @@ msgstr ""
 msgid "Name of the district"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
 msgid "Rename"
 msgstr ""
 
@@ -16794,6 +17162,16 @@ msgid "Overlays"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "{0} (not your office's)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "{0} (not your office's: {1})"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Paused"
 msgstr ""
 
@@ -16895,11 +17273,6 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 #, csharp-format
 msgid "{0} (locked by the scenario)"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-#, csharp-format
-msgid "{0} (not your office's)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -22163,6 +22536,131 @@ msgstr ""
 msgid "Open the saves folder"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "the server"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Multiplayer lobby"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Waiting for the lobby from the coordinator..."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Leave"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Server game, on a dedicated server."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+#, csharp-format
+msgid "Server game, hosted by {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+#, csharp-format
+msgid "Serverless game. {0} coordinates: the lowest-numbered player connected."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Players"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Neighbouring municipalities"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Choose the game and start"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Then choose a new game or a saved one on the menu. The others join from your game once it starts."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Not ready"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Ready"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+#, csharp-format
+msgid "{0} (you)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "coordinator"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "away"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "ready"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "not ready"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+#, csharp-format
+msgid "What {0} does in the game. Offices nobody takes are run by the game."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "elsewhere"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Watching"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "AI mayors govern the neighbours: simulated in full."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "The neighbours are simulated as a whole, as in single player."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Simulated as a whole"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "AI mayors, in full detail"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Give up my role"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Choose the game on the menu: a new game or a saved one. The other players join once it starts."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Back to the lobby"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+#, csharp-format
+msgid "Waiting for {0} to start the game..."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Menu/MainMenu.cs
 msgid "A city builder at real scale, on real places."
 msgstr ""
@@ -22179,12 +22677,40 @@ msgstr ""
 msgid "Scenario editor"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Menu/MainMenu.cs Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Multiplayer"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Menu/MainMenu.cs Assets/OpenSkylines/UI/Menu/ModsPage.cs
 msgid "Content"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/MainMenu.cs
 msgid "Quit"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs
+msgid "Could not join the game"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs
+msgid "You cannot join: the host runs another version of the game."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs
+msgid "Install the same version of the game as the host, then try again."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs
+msgid "The host refused the join."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs
+msgid "Copy the list"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs
+msgid "Open the Content page"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/ModsPage.cs
@@ -22228,6 +22754,76 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/ModsPage.cs
 msgid "All"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Play one city together, live. Players connect to each other directly by address: on the same network, through a forwarded port, or over a VPN such as NetBird, Tailscale or ZeroTier."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+#, csharp-format
+msgid "Hosting on port {0}. Start a game from New game or Load: everyone who joined receives it."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+#, csharp-format
+msgid "In a game as player {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Leave the game"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Your name"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Host a game"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Serverless"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "With a server"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Port"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Host"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "A port is a number from 1 to 65535."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Join a game"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "The address of any player of the game (or its server), as host:port."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Address"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "Join"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "No server: every player connects to every other, so each must be reachable at their address. Best for a few friends, up to about 8. The game goes on when its creator leaves."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/MultiplayerPage.cs
+msgid "This machine is the server: players connect only to it, so only it needs a reachable address. For more players, or players behind routers. The game ends when the server leaves."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -23133,6 +23729,66 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/TutorialsPage.cs
 msgid "Start again"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "Connecting…"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "Connecting to the other players…"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "Connected. The city comes when the game starts."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "Receiving the city…"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "Opening the city…"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "Lost contact with most of the other players: the game cannot go on here. Save it, and join again when the connection is back."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "Catching up with the others…"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+#, csharp-format
+msgid "Waiting for {0}…"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+#, csharp-format
+msgid "The game refused to let you in: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+#, csharp-format
+msgid "Could not connect: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "The server is gone. The city stays here, paused: you can save it and play on alone."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "The other players went on without this machine. The city stays here, paused: save it, or join again."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+msgid "This machine's city no longer matches the others'. Join again to get theirs."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/MultiplayerNotices.cs
+#, csharp-format
+msgid "The connection broke: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Politics/PoliticsHud.State.cs

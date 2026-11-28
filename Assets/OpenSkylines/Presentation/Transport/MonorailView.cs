@@ -220,14 +220,14 @@ namespace OpenSkylines.Presentation.Transport
                     m_Buffer[n++] = Matrix4x4.TRS(new Vector3(x, y + lift, z), Quaternion.Euler(0f, math.degrees(yaw), 0f), size);
                     if (n == Batch)
                     {
-                        Graphics.RenderMeshInstanced(material, m_Cube, 0, m_Buffer, n);
+                        GraphicsGuard.RenderMeshInstanced(material, m_Cube, 0, m_Buffer, n);
                         n = 0;
                     }
                 }
 
                 if (n > 0)
                 {
-                    Graphics.RenderMeshInstanced(material, m_Cube, 0, m_Buffer, n);
+                    GraphicsGuard.RenderMeshInstanced(material, m_Cube, 0, m_Buffer, n);
                 }
             }
         }

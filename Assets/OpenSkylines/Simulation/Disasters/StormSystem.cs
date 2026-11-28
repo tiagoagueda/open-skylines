@@ -114,6 +114,9 @@ namespace OpenSkylines.Simulation.Disasters
 
         uint m_SeenRevision;
 
+        /// <summary>The downed lines <see cref="m_SeenRevision"/> is of: a new set (a new game, a load, another map) is taken as it is, not as a change.</summary>
+        StormLines m_SeenLines;
+
         protected override void OnCreate()
         {
             RequireForUpdate<SimClock>();
@@ -140,8 +143,17 @@ namespace OpenSkylines.Simulation.Disasters
 
             if (clock.StartedNewDay) PayTrimming(clock);
 
+            // Only a change to the lines this game has had re-solves the power network. A set this
+            // system has not seen yet (the first tick of a game, or of one just loaded) is the state
+            // the network was saved or started with: bumping the network's version for it would make
+            // a machine that loaded the game differ from the one that ran on (#373).
             StormLines lines = StormSession.Lines;
-            if (lines.Revision != m_SeenRevision)
+            if (lines != m_SeenLines)
+            {
+                m_SeenLines = lines;
+                m_SeenRevision = lines.Revision;
+            }
+            else if (lines.Revision != m_SeenRevision)
             {
                 m_SeenRevision = lines.Revision;
                 BumpNetworks(EntityManager);

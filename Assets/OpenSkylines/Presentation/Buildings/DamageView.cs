@@ -223,7 +223,7 @@ namespace OpenSkylines.Presentation.Buildings
                 int count = Mathf.Min(Batch, boxes.Count - start);
                 boxes.CopyTo(start, m_Buffer, 0, count);
                 parameters.worldBounds = Rendering.InstanceBounds.Of(box, m_Buffer, 0, count);
-                Graphics.RenderMeshInstanced(parameters, box, subMesh, m_Buffer, count);
+                GraphicsGuard.RenderMeshInstanced(parameters, box, subMesh, m_Buffer, count);
             }
         }
 
@@ -242,7 +242,7 @@ namespace OpenSkylines.Presentation.Buildings
                 int count = Mathf.Min(Batch, m_Flames.Count - start);
                 m_Flames.CopyTo(start, m_Buffer, 0, count);
                 parameters.worldBounds = Rendering.InstanceBounds.Of(m_FlameQuad, m_Buffer, 0, count);
-                Graphics.RenderMeshInstanced(parameters, m_FlameQuad, 0, m_Buffer, count);
+                GraphicsGuard.RenderMeshInstanced(parameters, m_FlameQuad, 0, m_Buffer, count);
             }
 
             m_Flames.Clear();

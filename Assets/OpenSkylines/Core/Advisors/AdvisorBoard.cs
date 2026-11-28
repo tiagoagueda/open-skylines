@@ -213,6 +213,22 @@ namespace OpenSkylines.Core.Advisors
         public abstract bool Evaluate(AdvisorReadings readings, out Advice advice);
     }
 
+    /// <summary>Whether advice reaches the player on this machine (co-op roles, issue #375: <c>CoopRoles.Hears</c>).</summary>
+    public enum AdvisorHearing : byte
+    {
+        /// <summary>Theirs to fix (and always outside co-op).</summary>
+        Heard,
+
+        /// <summary>A teammate's to fix, heard by the head of the team because it got serious.</summary>
+        Summary,
+
+        /// <summary>Another role's: not posted on this machine.</summary>
+        NotHeard,
+    }
+
+    /// <summary>Routes a check's advice to the player on this machine, given the check, its area and the severity it found.</summary>
+    public delegate AdvisorHearing AdvisorRoute(string checkId, NotificationArea area, int severity);
+
     /// <summary>Advice the board decided to post, ready for the notification feed.</summary>
     public readonly struct PostedAdvice
     {
@@ -221,12 +237,16 @@ namespace OpenSkylines.Core.Advisors
         public readonly long CalendarMs;
         public readonly Advice Advice;
 
-        public PostedAdvice(string checkId, NotificationArea area, long calendarMs, Advice advice)
+        /// <summary>Heard as the player's own, or as a summary of a teammate's (co-op).</summary>
+        public readonly AdvisorHearing Hearing;
+
+        public PostedAdvice(string checkId, NotificationArea area, long calendarMs, Advice advice, AdvisorHearing hearing = AdvisorHearing.Heard)
         {
             CheckId = checkId;
             Area = area;
             CalendarMs = calendarMs;
             Advice = advice;
+            Hearing = hearing;
         }
 
         /// <summary>The notification's source: the advisor's id, <see cref="AdvisorBoard.SourceOf"/>.</summary>
@@ -330,8 +350,12 @@ namespace OpenSkylines.Core.Advisors
         /// Runs the checks due at <see cref="AdvisorReadings.CalendarMs"/> (daily
         /// ones on a new day, monthly ones on a new month) and returns the advice
         /// to post, in check order. <paramref name="isMuted"/> may be null.
+        /// <paramref name="route"/> (co-op roles, may be null: everything is
+        /// heard) drops advice that is another role's; such advice is
+        /// forgotten, so it is news when it does reach this player (their
+        /// role changed, or it got serious enough for the head to hear).
         /// </summary>
-        public List<PostedAdvice> Run(AdvisorReadings readings, Func<NotificationArea, bool> isMuted = null)
+        public List<PostedAdvice> Run(AdvisorReadings readings, Func<NotificationArea, bool> isMuted = null, AdvisorRoute route = null)
         {
             var posted = new List<PostedAdvice>();
             long now = readings.CalendarMs;
@@ -364,6 +388,13 @@ namespace OpenSkylines.Core.Advisors
                     continue;
                 }
 
+                AdvisorHearing hearing = route?.Invoke(check.Id, check.Area, advice.Severity) ?? AdvisorHearing.Heard;
+                if (hearing == AdvisorHearing.NotHeard)
+                {
+                    m_Memory.Remove(check.Id);
+                    continue;
+                }
+
                 if (m_Memory.TryGetValue(check.Id, out Memory m) && advice.Severity <= m.Severity && now - m.PostedMs < check.CooldownMs)
                 {
                     // Same or better: stay quiet, but remember the lower level so a relapse is news.
@@ -373,7 +404,7 @@ namespace OpenSkylines.Core.Advisors
                 }
 
                 m_Memory[check.Id] = new Memory { Severity = advice.Severity, PostedMs = now };
-                posted.Add(new PostedAdvice(check.Id, check.Area, now, advice));
+                posted.Add(new PostedAdvice(check.Id, check.Area, now, advice, hearing));
             }
 
             return posted;

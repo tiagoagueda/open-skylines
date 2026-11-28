@@ -147,7 +147,14 @@ namespace OpenSkylines.Core.Saving
             return h;
         }
 
-        public void Write(Stream stream)
+        public void Write(Stream stream) => Write(stream, CompressionLevel.Optimal);
+
+        /// <summary>
+        /// Writes the save with the given compression: files use the default
+        /// (optimal); a multiplayer snapshot, written while every player waits,
+        /// uses <see cref="CompressionLevel.Fastest"/>.
+        /// </summary>
+        public void Write(Stream stream, CompressionLevel level)
         {
             using var w = new BinaryWriter(stream, Encoding.UTF8, leaveOpen: true);
             w.Write(Magic);
@@ -165,7 +172,7 @@ namespace OpenSkylines.Core.Saving
             }
 
             w.Flush();
-            using (var deflate = new DeflateStream(stream, CompressionLevel.Optimal, leaveOpen: true))
+            using (var deflate = new DeflateStream(stream, level, leaveOpen: true))
             using (var bw = new BinaryWriter(deflate, Encoding.UTF8, leaveOpen: true))
             {
                 bw.Write(Chunks.Count);
@@ -181,7 +188,16 @@ namespace OpenSkylines.Core.Saving
             }
         }
 
-        public static SaveFile Read(Stream stream)
+        public static SaveFile Read(Stream stream) => Read(stream, long.MaxValue);
+
+        /// <summary>
+        /// Reads a save whose compressed part may unpack to at most
+        /// <paramref name="maxContentBytes"/>: for saves from elsewhere (a
+        /// multiplayer snapshot, docs/MULTIPLAYER.md "Join in progress"), so a
+        /// damaged or hostile one is refused before anything big is allocated.
+        /// Throws <see cref="InvalidDataException"/> past the limit.
+        /// </summary>
+        public static SaveFile Read(Stream stream, long maxContentBytes)
         {
             using var r = new BinaryReader(stream, Encoding.UTF8, leaveOpen: true);
             var file = new SaveFile
@@ -193,7 +209,8 @@ namespace OpenSkylines.Core.Saving
             try
             {
                 using var deflate = new DeflateStream(stream, CompressionMode.Decompress, leaveOpen: true);
-                using var br = new BinaryReader(deflate, Encoding.UTF8, leaveOpen: true);
+                var limited = new LimitedReadStream(deflate, maxContentBytes);
+                using var br = new BinaryReader(limited, Encoding.UTF8, leaveOpen: true);
                 int count = br.ReadInt32();
                 if (count < 0 || count > 100_000)
                 {
@@ -205,6 +222,11 @@ namespace OpenSkylines.Core.Saving
                     string id = br.ReadString();
                     int version = br.ReadInt32();
                     int length = br.ReadInt32();
+                    if (length < 0 || length > limited.Remaining)
+                    {
+                        throw new InvalidDataException(length < 0 ? "The save is damaged (bad section length)." : "The save is bigger than allowed.");
+                    }
+
                     byte[] data = br.ReadBytes(length);
                     if (data.Length != length)
                     {
@@ -282,6 +304,48 @@ namespace OpenSkylines.Core.Saving
             byte[] bytes = r.ReadBytes(length);
             using var header = new BinaryReader(new MemoryStream(bytes), Encoding.UTF8);
             return SaveHeader.Read(header);
+        }
+
+        /// <summary>Reads at most a number of bytes from another stream, then refuses (a save that unpacks too big).</summary>
+        sealed class LimitedReadStream : Stream
+        {
+            readonly Stream m_Inner;
+            long m_Remaining;
+
+            public LimitedReadStream(Stream inner, long limit)
+            {
+                m_Inner = inner;
+                m_Remaining = limit < 0 ? 0 : limit;
+            }
+
+            public long Remaining => m_Remaining;
+
+            public override int Read(byte[] buffer, int offset, int count)
+            {
+                if (count <= 0)
+                {
+                    return 0;
+                }
+
+                if (m_Remaining <= 0)
+                {
+                    throw new InvalidDataException("The save is bigger than allowed.");
+                }
+
+                int n = m_Inner.Read(buffer, offset, (int)Math.Min(count, m_Remaining));
+                m_Remaining -= n;
+                return n;
+            }
+
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
     }
 

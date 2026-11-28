@@ -258,7 +258,9 @@ namespace OpenSkylines.Core.Modding
         /// <summary>
         /// Packs a package folder into a .osmod file. Entries are written in
         /// sorted order with a fixed timestamp, so the same folder always gives
-        /// the same bytes.
+        /// the same bytes. Like opening the folder, it leaves out <c>.meta</c>
+        /// files and a <c>.git/</c> folder, so the packed package has exactly
+        /// the files the folder package has (and the same signature and content hash).
         /// </summary>
         public static void Pack(string folder, string outputFile)
         {
@@ -274,6 +276,7 @@ namespace OpenSkylines.Core.Modding
             var entries = Directory.GetFiles(folder, "*", SearchOption.AllDirectories)
                 .Where(f => !f.EndsWith(".meta", StringComparison.OrdinalIgnoreCase))
                 .Select(f => (full: f, name: Path.GetFullPath(f).Substring(root.Length).Replace('\\', '/')))
+                .Where(e => !e.name.StartsWith(".git/", StringComparison.Ordinal)) // like the folder listing: a git clone's own history is not content
                 .OrderBy(e => e.name, StringComparer.Ordinal)
                 .ToList();
 

@@ -134,7 +134,7 @@ namespace OpenSkylines.Presentation.Traffic
                 int count = Mathf.Min(m_Buffer.Length, matrices.Count - start);
                 matrices.CopyTo(start, m_Buffer, 0, count);
                 parameters.worldBounds = InstanceBounds.Of(m_Cube, m_Buffer, 0, count);
-                Graphics.RenderMeshInstanced(parameters, m_Cube, 0, m_Buffer, count);
+                GraphicsGuard.RenderMeshInstanced(parameters, m_Cube, 0, m_Buffer, count);
             }
         }
     }

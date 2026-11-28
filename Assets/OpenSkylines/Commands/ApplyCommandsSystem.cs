@@ -37,6 +37,13 @@ namespace OpenSkylines.Commands
             ulong tick = clock.Tick;
             while (CommandQueue.TryDequeue(out ISimCommand command, out int issuer))
             {
+                // A player who dropped out of a live game acts no more until they return (issue #376):
+                // what they still had in flight when the drop was applied is refused, not applied.
+                if (GovernanceSession.Current != null && GovernanceSession.Current.IsDropped(issuer))
+                {
+                    continue;
+                }
+
                 if (command is IIssuedCommand issued && issuer != GovernanceActors.Rules)
                 {
                     // Rules-issued copies (approved by politics) keep the player who asked.

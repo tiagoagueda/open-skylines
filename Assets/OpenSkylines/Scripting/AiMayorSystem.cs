@@ -69,23 +69,38 @@ namespace OpenSkylines.Scripting
         {
             SimClock clock = SystemAPI.GetSingleton<SimClock>();
             ReportSent(clock.CalendarMs);
-            if (!clock.StartedNewDay || clock.Date.Day != BuildDayOfMonth || GameSession.IsScenarioEditor)
+            if (!clock.StartedNewDay || GameSession.IsScenarioEditor)
             {
                 return;
             }
 
             PoliticsWorld politics = PoliticsSession.Current;
-            if (politics == null || !politics.Started || politics.PlayerIsMayor || politics.MayorParty == null)
+            if (politics == null || !politics.Started || politics.MayorParty == null)
             {
                 return;
             }
 
-            Act(EntityManager, politics, (int)clock.DayNumber);
+            // A mayor who dropped out of a live game (issue #376): the AI mayor governs for them by their party's line,
+            // and decides what is the mayor's to decide before it lapses.
+            bool covering = politics.PlayerIsMayor && GovernanceSession.Current != null && GovernanceSession.Current.HeadCovered;
+            if (covering)
+            {
+                foreach (Proposal p in AiCover.DecisionsDue(politics))
+                {
+                    CommandQueue.Enqueue(new DecideProposalCommand(p.Id, AiCover.Approves(politics, p)), GovernanceActors.Ai);
+                }
+            }
+
+            if (clock.Date.Day != BuildDayOfMonth || (politics.PlayerIsMayor && !covering))
+            {
+                return;
+            }
+
+            Act(EntityManager, politics, (int)clock.DayNumber, covering ? AiCover.Agenda(politics) : politics.MayorAgenda);
         }
 
-        void Act(EntityManager em, PoliticsWorld politics, int today)
+        void Act(EntityManager em, PoliticsWorld politics, int today, IReadOnlyList<string> agenda)
         {
-            IReadOnlyList<string> agenda = politics.MayorAgenda;
             Ideology stance = MayorPlanner.StanceOf(agenda);
             MunicipalBudget budget = EconomySession.Current?.Budget;
             long money = budget?.BalanceCents ?? long.MaxValue;

@@ -32,6 +32,7 @@ namespace OpenSkylines.Commands
             }
         }
 
+        static int s_Isolations;
         static Queue<(ISimCommand command, int issuer)> s_Pending = new Queue<(ISimCommand, int)>();
         static List<Entry> s_History = new List<Entry>();
 
@@ -41,8 +42,36 @@ namespace OpenSkylines.Commands
         /// <summary>Queues an action of the player on this machine.</summary>
         public static void Enqueue(ISimCommand command) => Enqueue(command, GovernanceSession.LocalPlayer);
 
+        /// <summary>
+        /// Set by the multiplayer runtime while a session runs: takes a command
+        /// queued outside a simulation tick (a player's action on this
+        /// machine) to send it to the others, and returns true; it then
+        /// applies on every machine from the session's turn, decoded, never
+        /// from this object (docs/MULTIPLAYER.md, "The game loop"). Commands
+        /// queued during a tick come from the simulation itself, the same on
+        /// every machine, and stay local.
+        /// </summary>
+        public static System.Func<ISimCommand, int, bool> Outgoing;
+
         /// <summary>Queues an action of <paramref name="issuer"/>.</summary>
         public static void Enqueue(ISimCommand command, int issuer)
+        {
+            if (command == null)
+            {
+                throw new System.ArgumentNullException(nameof(command));
+            }
+
+            // A second world (a replay) feeds its own queue: never the session's.
+            if (Outgoing != null && s_Isolations == 0 && !OpenSkylines.Simulation.SimTickGate.InTick && Outgoing(command, issuer))
+            {
+                return;
+            }
+
+            s_Pending.Enqueue((command, issuer));
+        }
+
+        /// <summary>Queues a command that came out of the multiplayer session's turn, for this tick, with its issuer. The runtime's only.</summary>
+        public static void EnqueueFromTurn(ISimCommand command, int issuer)
         {
             if (command == null)
             {
@@ -92,6 +121,7 @@ namespace OpenSkylines.Commands
             var history = s_History;
             s_Pending = new Queue<(ISimCommand, int)>();
             s_History = new List<Entry>();
+            s_Isolations++;
             return new Isolation(pending, history);
         }
 
@@ -116,11 +146,17 @@ namespace OpenSkylines.Commands
                 s_Pending = m_Pending;
                 s_History = m_History;
                 m_Pending = null;
+                s_Isolations--;
             }
         }
 
         // Enter Play Mode runs without a domain reload, so static state must be reset by hand.
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => Clear();
+        static void ResetStatics()
+        {
+            Clear();
+            Outgoing = null;
+            s_Isolations = 0;
+        }
     }
 }

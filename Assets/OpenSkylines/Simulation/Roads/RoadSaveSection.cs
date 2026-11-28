@@ -20,13 +20,16 @@ namespace OpenSkylines.Simulation.Roads
     /// Version 4 adds each segment's bridge spans (curve parameters, type, arch
     /// over the deck); elevated roads saved before get their bridges designed
     /// afresh when drawn. Version 5 adds when each segment was built (-1
-    /// unknown), for demolition refunds.
+    /// unknown), for demolition refunds. Version 6 ends with whether the
+    /// network singleton exists: a city that never had one loads without one
+    /// (older saves always get one), so a loaded game has the same lanes and
+    /// traffic as the one that ran on (issue #373).
     /// </summary>
     [SaveSection]
     public sealed class RoadSaveSection : SaveSection
     {
         public override string Id => "core.roads";
-        public override int Version => 5;
+        public override int Version => 6;
         public override int Order => 100;
 
         public override ComponentType[] OwnedComponents => new[]
@@ -139,6 +142,11 @@ namespace OpenSkylines.Simulation.Roads
 
                 w.Out.Write(em.HasComponent<RoadBuilt>(segment) ? em.GetComponentData<RoadBuilt>(segment).CalendarMs : -1L);
             }
+
+            // Version 6: whether the road network exists at all. A city that never built a road has
+            // none, so it has no lane network and no traffic; a load must not make an empty one (#373).
+            using EntityQuery networks = em.CreateEntityQuery(typeof(RoadNetwork));
+            w.Out.Write(!networks.IsEmpty);
         }
 
         public override void Read(SaveReader r)
@@ -266,6 +274,14 @@ namespace OpenSkylines.Simulation.Roads
                         em.AddComponentData(segment, new RoadBuilt { CalendarMs = built });
                     }
                 }
+            }
+
+            // Version 6: a city saved without a road network loads without one, exactly as it ran
+            // (an empty one would start an empty traffic and lane network the saved city did not have).
+            // Older saves always had one made here, as before.
+            if (r.Version >= 6 && !r.In.ReadBoolean())
+            {
+                em.DestroyEntity(network);
             }
         }
 

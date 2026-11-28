@@ -77,6 +77,21 @@ entries whose source is `advisor.<area>`). The UI installs
 depending on the UI. Muting stops new advice from that area; entries already
 in the timeline stay.
 
+## Co-op: who hears which advisor
+
+In co-op (several players sharing one government, issue #375) each advisor
+speaks to the role that can fix what it found: `AdvisorBoard.Run` takes a
+route (`AdvisorRoute`), and `AdvisorSystem` passes `CoopRoles.Hears` for the
+local player. Advice is `Heard` by a player whose offices hold one of the
+check's fixing permissions (`CoopRoles.FixersOf`); the mayor also hears what
+no person can fix, and a teammate's advice from severity 2 as a `Summary`
+(posted with a line naming who is responsible); anyone else does not hear it
+(`NotHeard`: not posted, and forgotten, so it is news when it does reach
+them). Outside co-op everything is heard, as before; mutes are checked first
+and still win. A new check should get an entry in `CoopRoles.FixersOf` when
+its area's permissions are too broad (otherwise it goes by its area). The
+rules in full: "Co-op roles" in [MULTIPLAYER.md](MULTIPLAYER.md#co-op-roles).
+
 ## The checks
 
 | Id | Area | Cadence | Says something when | Severity |
@@ -164,3 +179,6 @@ their own alerts in `UtilitySystem`; the advisor adds the standing advice.
    threshold to that system or say what the alert does not (the fix).
 7. Test it in `Tests/EditMode/AdvisorTests.cs`: quiet below the threshold,
    advice above it, the severity steps.
+8. Co-op: if the fix needs a narrower permission than the area's, add the
+   check's id to `CoopRoles.FixersOf` (`Core/Politics/CoopRoles.cs`), so it
+   reaches the role that can act on it.

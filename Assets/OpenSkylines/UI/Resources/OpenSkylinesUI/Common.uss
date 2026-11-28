@@ -617,6 +617,9 @@
 
 /* A tool a scenario keeps locked: shown, greyed, does nothing. */
 .os-root .unity-button.os-locked { opacity: 0.3; }
+/* Co-op roles (issue #375): another role's panel opens, to look, but reads as not the player's; their groups come last, set apart. */
+.os-root .unity-button.os-other-role { opacity: 0.6; }
+.os-tool-group.os-other-roles { margin-left: 10px; border-left-width: 1px; border-color: var(--os-line); }
 /* Camera: follow chip, short messages, photo mode */
 .os-follow {
     position: absolute;

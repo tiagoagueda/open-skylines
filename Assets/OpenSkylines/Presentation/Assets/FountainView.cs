@@ -122,7 +122,7 @@ namespace OpenSkylines.Presentation.Assets
                 int count = Mathf.Min(Batch, s_Drops.Count - start);
                 s_Drops.CopyTo(start, s_Buffer, 0, count);
                 parameters.worldBounds = Rendering.InstanceBounds.Of(s_Drop, s_Buffer, 0, count);
-                Graphics.RenderMeshInstanced(parameters, s_Drop, 0, s_Buffer, count);
+                GraphicsGuard.RenderMeshInstanced(parameters, s_Drop, 0, s_Buffer, count);
             }
 
             s_Drops.Clear();

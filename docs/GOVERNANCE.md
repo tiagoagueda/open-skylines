@@ -24,11 +24,17 @@ The game ships three hierarchies:
 - **Co-op.** Several players share a municipality, each in an office. Empty
   offices are run by the AI (which acts in them: [The game in its offices](#the-game-in-its-offices)), so each player has only their office's tools;
   everything else is visible but greyed ("not your office's"). The mayor
-  appoints, reshuffles and dismisses the team.
+  appoints, reshuffles and dismisses the team. Who starts in which office
+  is set in the lobby ([MULTIPLAYER.md](MULTIPLAYER.md#lobby)); the mayor
+  may be a player or the AI. Each player sees their own role's panels first
+  and hears the advisors of what they can fix: "Co-op roles" in
+  [MULTIPLAYER.md](MULTIPLAYER.md#co-op-roles).
 - **Elections.** Winning gives the head office. Losing gives the AI the head
   office, ends the term of everyone the head appointed, and seats the
   player in the opposition office (a councillor, a vereador): politics, not
-  the town's tools.
+  the town's tools. In multiplayer "the player" is the head the lobby
+  seated, the same person on every machine (an AI head: elections move no
+  person; [MULTIPLAYER.md](MULTIPLAYER.md#lobby)).
 - **God mode.** The player also holds the state's head office, with its
   `state.*` permissions.
 - **Delegation.** Some offices (a vereador with a pelouro, an adjoint, a
@@ -152,7 +158,7 @@ A grant is a permission id, an area (`finance.*`) or everything (`*`).
 | `politics.agreements` | Negotiate, sign and end agreements with neighbouring municipalities and the region (issue #336; signing is decided by the ruleset's `agreement` approvals). Covered by the mayors' `politics.*` | `NegotiateAgreementCommand`, `SignAgreementCommand`, `EndAgreementCommand`; the `agreements` console command |
 | `team.appoint`, `team.dismiss`, `team.delegate` | The team | `AppointCommand`, `DismissCommand`, `DelegateCommand` (also checked against the hierarchy) |
 | `state.roads`, `state.rail`, `state.grid`, `state.services`, `state.taxes`, `state.oversight` | The central government's (issue #329: each is checked on the commands it covers). `state.roads`: build, rebuild and remove state roads (trunk roads, motorways by default; the ruleset's road class owners), instead of `roads.build` and `roads.demolish`. `state.rail`: the same for the state's railways (main, commuter and high-speed lines by default; the ruleset's `networks.rail` owners), and for the junction commands at a level crossing of one. `state.grid`: the dams, power lines and substations the ruleset gives the state. `state.services`: build and run the services the ruleset gives the state or a private concession (below), instead of `services.build` and `services.level`. `state.taxes`: set a tax the state sets (`set_by = "state"`: VAT, IMT, the state's income tax), instead of `finance.taxes`; no municipal vote. `state.oversight`: the state's say on local decisions, deciding proposals the ruleset leaves to the state (`by = "state"`) and giving the state's opinion where an approval asks for it (`state_opinion`) | God mode; `BuildRoadCommand`, `SetCrossSectionCommand`, `BulldozeRoadCommand`, `BuildRoundaboutCommand`, `AddStructureDeckCommand` and the junction and lane commands on state roads and railways, their presets (`state.roads`, `state.rail`); `BuildDamCommand`, `SetDamRulesCommand`, `BreakDamCommand`, `PlaceUtilityFacilityCommand`, `BuildUtilityLineCommand` asked of the state (`state.grid`); the service commands (`state.services`); `SetTaxRateCommand` on a state tax (`state.taxes`); `DecideAsStateCommand`, `GiveStateOpinionCommand`, the politics panel's state buttons (`state.oversight`); `TransferNationalAssetCommand` (buying and selling national assets, issue #330: the asset's own, `state.roads`, `state.rail`, `state.grid` or `state.services`; see "National assets" in [POLITICS.md](POLITICS.md)) |
-| `game.pace`, `game.weather`, `game.roles` | The game itself: always the host's | `SetCalendarPaceCommand`, `SetWeatherCommand`, `TakeOfficeCommand` |
+| `game.pace`, `game.weather`, `game.roles` | The game itself: always the host's | `SetCalendarPaceCommand`, `SetGameSpeedCommand` (multiplayer pace), `SetWeatherCommand`, `TakeOfficeCommand` |
 
 **Services by who runs them.** A public service's permission follows the
 ruleset's `services` table (`ServiceOwnership`, from `Rules.Activate`): a
@@ -191,7 +197,10 @@ neither. God mode's disasters (`TriggerDisasterCommand`,
 `EndDisasterCommand`, issue #343) are among them: the
 `GodModeDisasters` cheat chosen at the start is their permission. So is a
 tunnel fire set off from the console or a scenario (`StartTunnelFireCommand`,
-issue #235), an event like a flood. Looking is never restricted.
+issue #235), an event like a flood. So are a player dropping out of a live
+game and returning (`PlayerDroppedCommand`, `PlayerReturnedCommand`,
+issue #376, "AI cover" below): the rules' only, and a copy a player issues is
+refused by the command itself. Looking is never restricted.
 
 ## Territory
 
@@ -339,6 +348,52 @@ Other offices (services, transport, planning) do nothing yet.
 3 (loyalties, former members, changed parties, candidacies); older saves
 start with a loyal team and nobody fired.
 
+## AI cover
+
+When a player drops out of a live game (issue #376,
+[MULTIPLAYER.md](MULTIPLAYER.md#ai-cover)), the game runs their offices
+until they return, as if those offices were vacant under
+`VacancyPolicy.Ai`, while the player keeps them (`GovernanceState.Drop`,
+`Return`, `IsDropped`, `HeadCovered`, `CoveredOffices`;
+`Core/Politics/Governance/GovernanceCover.cs`):
+
+- **Who acts.** A dropped player has no permissions and acts as no office.
+  `GovernanceActors.Ai` gets their seats' powers (own grants and what was
+  delegated to them, a territorial seat's only in its district), so
+  `RunByAi` is true there and `OfficeAi` does the monthly duties. Vacant
+  offices they ran as appointer go to the game too. The AI does not appoint,
+  dismiss or delegate in their name (`ActsAs` stays false for it).
+- **A dropped head.** `AiMayorSystem` governs: it builds by the governing
+  party's own line and open build promises (`AiCover.Agenda`), and decides
+  proposals awaiting the mayor's decision on the day before their deadline
+  (`AiCover.Approves`), rather than let them lapse as refused. Politics' own
+  AI mayor (`PoliticsWorld`'s monthly agenda, and in January tax changes
+  towards the party's economic line, tabled as the mayor's proposals) runs
+  too while `HeadCovered`, as it does when the player is in opposition.
+- **What was in flight.** Their proposals stay open and go through politics
+  as usual (votes, consultations, the state). Commands they had queued that
+  apply after the drop are refused by `ApplyCommandsSystem` and never
+  applied.
+- **Return.** They act again in every office they still hold; one lost
+  meanwhile by the rules (an election, the head's term ending, a dismissal)
+  stays lost. What the game did while covering stays.
+- **News.** Each covered office records a `CoveredByAi` event ("Player 2
+  dropped out: the game runs Treasurer until they return"), each office
+  taken back a `Returned` one; `GovernanceSystem` posts them to the timeline.
+- **Saves.** The `governance` section keeps who has dropped out from
+  version 4; older saves read with nobody dropped. In single player nobody
+  ever drops, so nothing changes.
+
+**Where drops come from.** Only the rules issue the two commands, and
+nobody sends them over the network: each machine enqueues them with
+`CommandQueue.EnqueueFromRules` when the lockstep session's turn for a tick
+carries its own `PlayerDropped(P)` or `PlayerReturned(P)` entry, so every
+machine applies them at the same tick. A copy with a player as issuer
+(every command decoded from a peer carries its sender) is refused.
+
+Not covered yet: a dropped player with no government running (no ruleset)
+has nothing to cover and their commands are not refused.
+
 ## Where it lives
 
 | Where | What |
@@ -348,6 +403,7 @@ start with a loyal team and nobody fired.
 | `Scripting/GovernanceSystem.cs` | Starts the government with the ruleset's hierarchy, follows elections and god mode, posts changes to the timeline |
 | `Scripting/GovernanceSaveSection.cs` | Saved games (section `governance`) |
 | `Commands/CommandQueue.cs`, `ApplyCommandsSystem.cs` | Every command carries its issuer; a command the issuer may not do is refused and posted to the timeline |
+| `Core/Politics/Governance/GovernanceCover.cs`, `Commands/MultiplayerCommands.cs` | AI cover for players who drop out of a live game ("AI cover"): `PlayerDroppedCommand`, `PlayerReturnedCommand` |
 | `Commands/GovernanceCommands.cs` | `AppointCommand`, `DismissCommand`, `ResignCommand`, `DelegateCommand`, `TakeOfficeCommand`; a member's own politics: `SpeakOutCommand`, `ChangePartyCommand`, `RunAgainstMayorCommand` |
 | `Core/Politics/Governance/GovernanceTeamPolitics.cs`, `OfficeAi.cs` | The team's politics (loyalty, speaking out, former members) and the game's duties in the offices it runs (below) |
 | `UI/Hud/Hud.cs` | Tools outside the local player's offices are greyed |
@@ -364,7 +420,8 @@ For other systems:
 | Whether a player may | `GovernanceSession.Allows(player, permission)` |
 | Who holds an office | `GovernanceSession.Current.HoldersOf("treasurer")` |
 | A command that is the rules' doing | `CommandQueue.EnqueueFromRules(command)` |
-| The next game in co-op | `GovernanceSession.NextVacancies = VacancyPolicy.Ai` (the lobby, when it exists) |
+| The next game in co-op | `LobbyStart.Arm(LobbyStart.Plan(lobby, localPlayer))`: sets `GovernanceSession.LocalPlayer` and `NextVacancies` (`VacancyPolicy.Ai` when the municipality is shared) and seats the lobby's head and roles when the government starts ([MULTIPLAYER.md](MULTIPLAYER.md#lobby)) |
+| A player dropped out of or returned to a live game | `CommandQueue.EnqueueFromRules(new PlayerDroppedCommand(player))`, `PlayerReturnedCommand`, from the session's turn entries on every machine ("AI cover") |
 
 The municipality's own territory exists (the governed municipality and its
 neighbours, [MAPS.md](MAPS.md#municipality-boundary-and-territory)): outside

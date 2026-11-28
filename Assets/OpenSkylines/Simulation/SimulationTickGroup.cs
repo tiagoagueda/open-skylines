@@ -38,9 +38,15 @@ namespace OpenSkylines.Simulation
     }
 
     /// <summary>
-    /// Game speed and pause. Local to this machine: speed decides how many ticks
-    /// run per real second, never what a tick does, so it cannot desync a
-    /// replay. (In multiplayer the host will set it for everyone.)
+    /// Game speed and pause. Speed decides how many ticks run per real second,
+    /// never what a tick does, so it cannot desync a replay.
+    ///
+    /// In a multiplayer session the pace is shared (<see cref="Shared"/>): it
+    /// changes only through a command applied at the same tick everywhere
+    /// (<see cref="ApplyShared"/>), the speed button and keys ask for one
+    /// (<see cref="RequestPace"/>), and local writes to <see cref="Paused"/>
+    /// or <see cref="Multiplier"/> (a menu that pauses, photo mode) change
+    /// nothing: a live game does not stop for one player's menu.
     /// </summary>
     public static class GameSpeed
     {
@@ -51,33 +57,98 @@ namespace OpenSkylines.Simulation
         public const int MaxMultiplier = 16;
 
         static int s_Multiplier = 1;
+        static bool s_Paused;
+        static bool s_SharedPaused;
+        static int s_SharedMultiplier = 1;
+
+        /// <summary>A multiplayer session sets the pace for everyone (docs/MULTIPLAYER.md, "Pace").</summary>
+        public static bool Shared { get; private set; }
+
+        /// <summary>
+        /// Set by the multiplayer runtime: the local player asks for a pace
+        /// (paused, multiplier). It travels as a command; nothing changes until
+        /// that command applies.
+        /// </summary>
+        public static System.Action<bool, int> RequestPace;
 
         /// <summary>Tick-rate multiplier while running (1 = 30 ticks per second).</summary>
         public static int Multiplier
         {
-            get => s_Multiplier;
-            set => s_Multiplier = value < 1 ? 1 : value > MaxMultiplier ? MaxMultiplier : value;
+            get => Shared ? s_SharedMultiplier : s_Multiplier;
+            set
+            {
+                if (!Shared)
+                {
+                    s_Multiplier = Clamp(value);
+                }
+            }
         }
 
-        public static bool Paused { get; set; }
+        public static bool Paused
+        {
+            get => Shared ? s_SharedPaused : s_Paused;
+            set
+            {
+                if (!Shared)
+                {
+                    s_Paused = value;
+                }
+            }
+        }
+
+        static int Clamp(int value) => value < 1 ? 1 : value > MaxMultiplier ? MaxMultiplier : value;
+
+        /// <summary>Starts sharing the pace (a session began): paused, at 1x, until a command says otherwise.</summary>
+        public static void BeginShared()
+        {
+            Shared = true;
+            s_SharedPaused = true;
+            s_SharedMultiplier = 1;
+        }
+
+        /// <summary>Back to this machine's own pace (the session ended), paused.</summary>
+        public static void EndShared()
+        {
+            Shared = false;
+            RequestPace = null;
+            s_Paused = true;
+        }
+
+        /// <summary>The shared pace, from the pace command (the same tick on every machine).</summary>
+        public static void ApplyShared(bool paused, int multiplier)
+        {
+            s_SharedPaused = paused;
+            s_SharedMultiplier = Clamp(multiplier);
+        }
+
+        static void Set(bool paused, int multiplier)
+        {
+            if (Shared)
+            {
+                RequestPace?.Invoke(paused, Clamp(multiplier));
+                return;
+            }
+
+            s_Paused = paused;
+            s_Multiplier = Clamp(multiplier);
+        }
 
         /// <summary>Ticks per real second right now, 0 when paused.</summary>
-        public static int TicksPerRealSecond => Paused ? 0 : SimConstants.TicksPerSecond * s_Multiplier;
+        public static int TicksPerRealSecond => Paused ? 0 : SimConstants.TicksPerSecond * Multiplier;
 
-        public static void TogglePause() => Paused = !Paused;
+        public static void TogglePause() => Set(!Paused, Multiplier);
 
         /// <summary>Moves one step up or down <see cref="Steps"/>, and unpauses.</summary>
         public static void Step(int direction)
         {
-            int i = System.Array.IndexOf(Steps, s_Multiplier);
+            int i = System.Array.IndexOf(Steps, Multiplier);
             if (i < 0)
             {
                 i = 0;
             }
 
             i = System.Math.Clamp(i + direction, 0, Steps.Length - 1);
-            s_Multiplier = Steps[i];
-            Paused = false;
+            Set(false, Steps[i]);
         }
 
         /// <summary>
@@ -88,29 +159,17 @@ namespace OpenSkylines.Simulation
         /// </summary>
         public static void Cycle(int direction)
         {
-            int position = Paused ? 0 : 1 + StepIndex(s_Multiplier);
-            int count = Steps.Length + 1;
-            position = ((position + System.Math.Sign(direction)) % count + count) % count;
-            if (position == 0)
-            {
-                Paused = true;
-                return;
-            }
-
-            s_Multiplier = Steps[position - 1];
-            Paused = false;
+            int? target = CycleTarget(direction);
+            Set(target == null, target ?? Multiplier);
         }
 
         /// <summary>What <see cref="Cycle"/> would choose next, without changing anything: null for paused, else the multiplier.</summary>
         public static int? CycleTarget(int direction)
         {
-            bool paused = Paused;
-            int multiplier = s_Multiplier;
-            Cycle(direction);
-            int? target = Paused ? (int?)null : s_Multiplier;
-            Paused = paused;
-            s_Multiplier = multiplier;
-            return target;
+            int position = Paused ? 0 : 1 + StepIndex(Multiplier);
+            int count = Steps.Length + 1;
+            position = ((position + System.Math.Sign(direction)) % count + count) % count;
+            return position == 0 ? (int?)null : Steps[position - 1];
         }
 
         static int StepIndex(int multiplier)
@@ -124,14 +183,55 @@ namespace OpenSkylines.Simulation
             return index;
         }
 
+        /// <summary>This machine's own pace back to 1x, running. A shared pace is left alone.</summary>
         public static void Reset()
         {
             s_Multiplier = 1;
-            Paused = false;
+            s_Paused = false;
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => Reset();
+        static void ResetStatics()
+        {
+            Reset();
+            Shared = false;
+            RequestPace = null;
+            s_SharedPaused = false;
+            s_SharedMultiplier = 1;
+        }
+    }
+
+    /// <summary>
+    /// Where a multiplayer session holds the simulation to the network
+    /// (docs/MULTIPLAYER.md, "The game loop"). Null outside a session.
+    /// </summary>
+    public static class SimTickGate
+    {
+        /// <summary>
+        /// Asked before each tick the clock wants to run: false while the
+        /// session does not yet hold that tick's turn (the tick waits; the
+        /// frame ends). True means the tick runs now, its commands queued.
+        /// </summary>
+        public static System.Func<bool> BeforeTick;
+
+        /// <summary>Extra ticks this frame may run to catch up with the others (asked once a frame).</summary>
+        public static System.Func<int> CatchUpTicks;
+
+        /// <summary>
+        /// True while a simulation tick is running (between the group's start
+        /// and end). Commands queued then come from the simulation itself, the
+        /// same on every machine; commands queued outside it come from this
+        /// machine's player.
+        /// </summary>
+        public static bool InTick { get; set; }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            BeforeTick = null;
+            CatchUpTicks = null;
+            InTick = false;
+        }
     }
 
     /// <summary>
@@ -149,6 +249,7 @@ namespace OpenSkylines.Simulation
         double m_Accumulated;
         long m_TicksRun;
         int m_TicksThisFrame;
+        int m_ExtraThisFrame;
         bool m_InFrame;
         bool m_DidPushTime;
         DoubleRewindableAllocators* m_OldGroupAllocators;
@@ -161,6 +262,7 @@ namespace OpenSkylines.Simulation
 
         public bool ShouldGroupUpdate(ComponentSystemGroup group)
         {
+            SimTickGate.InTick = false;
             if (m_DidPushTime)
             {
                 group.World.PopTime();
@@ -171,6 +273,7 @@ namespace OpenSkylines.Simulation
                 // First call this frame: add the frame's real time, scaled by speed.
                 m_InFrame = true;
                 m_TicksThisFrame = 0;
+                m_ExtraThisFrame = 0;
                 if (!GameSpeed.Paused)
                 {
                     double delta = group.World.Time.DeltaTime;
@@ -180,13 +283,29 @@ namespace OpenSkylines.Simulation
                     }
 
                     m_Accumulated += delta * GameSpeed.Multiplier;
+
+                    // Multiplayer: behind the others, run extra ticks to catch up.
+                    m_ExtraThisFrame = System.Math.Max(0, SimTickGate.CatchUpTicks?.Invoke() ?? 0);
+                    m_Accumulated += m_ExtraThisFrame * SimConstants.TickSeconds;
                 }
             }
 
-            int maxTicks = MaxTicksPerFramePerSpeed * GameSpeed.Multiplier;
-            if (GameSpeed.Paused || m_Accumulated < SimConstants.TickSeconds || m_TicksThisFrame >= maxTicks)
+            int maxTicks = MaxTicksPerFramePerSpeed * GameSpeed.Multiplier + m_ExtraThisFrame;
+            bool gateRefused = false;
+            if (!GameSpeed.Paused && m_Accumulated >= SimConstants.TickSeconds && m_TicksThisFrame < maxTicks && SimTickGate.BeforeTick != null && !SimTickGate.BeforeTick())
             {
-                if (m_TicksThisFrame >= maxTicks && m_Accumulated > SimConstants.TickSeconds)
+                // Multiplayer: the tick's turn is not here yet. Keep at most a frame's worth of backlog.
+                gateRefused = true;
+                double cap = maxTicks * (double)SimConstants.TickSeconds;
+                if (m_Accumulated > cap)
+                {
+                    m_Accumulated = cap;
+                }
+            }
+
+            if (gateRefused || GameSpeed.Paused || m_Accumulated < SimConstants.TickSeconds || m_TicksThisFrame >= maxTicks)
+            {
+                if (!gateRefused && m_TicksThisFrame >= maxTicks && m_Accumulated > SimConstants.TickSeconds)
                 {
                     // Too far behind: drop the backlog rather than spiral.
                     m_Accumulated = 0;
@@ -205,6 +324,7 @@ namespace OpenSkylines.Simulation
             m_Accumulated -= SimConstants.TickSeconds;
             m_TicksThisFrame++;
             m_TicksRun++;
+            SimTickGate.InTick = true;
 
             group.World.PushTime(new TimeData(m_TicksRun * (double)SimConstants.TickSeconds, SimConstants.TickSeconds));
             if (!m_DidPushTime)

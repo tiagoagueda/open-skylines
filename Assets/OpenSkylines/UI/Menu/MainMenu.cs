@@ -18,7 +18,7 @@ namespace OpenSkylines.UI
     ///
     /// Developer switches: any map switch of <see cref="DevCommandLine"/>
     /// (-osmap, -osnewmap, -osrealmap, -osdemo) skips the menu straight to the
-    /// city. -osuipage new|editor|load|mods|achievements|tutorials|settings|credits opens a page, -osuitab
+    /// city. -osuipage new|editor|load|multiplayer|mods|achievements|tutorials|settings|credits opens a page, -osuitab
     /// real|generated|existing a new-game tab (graphics|sound|music a settings
     /// tab, licence|credits|thirdparty a credits tab), -osuiconsole "command" opens the console and runs it, -osuistart presses Start on
     /// it, and -osuishot file.png saves a screenshot after a few seconds and quits.
@@ -36,6 +36,7 @@ namespace OpenSkylines.UI
             ScenarioEditor,
             Achievements,
             Tutorials,
+            Multiplayer,
         }
 
         VisualElement m_Root;
@@ -102,6 +103,7 @@ namespace OpenSkylines.UI
                 case "credits": Show(Page.Credits); break;
                 case "achievements": Show(Page.Achievements); break;
                 case "tutorials": Show(Page.Tutorials); break;
+                case "multiplayer": Show(Page.Multiplayer); break;
             }
         }
 
@@ -145,6 +147,7 @@ namespace OpenSkylines.UI
             AddNav(sidebar, Page.Tutorials, "Tutorials");
             AddNav(sidebar, Page.ScenarioEditor, "Scenario editor");
             AddNav(sidebar, Page.Load, "Load");
+            AddNav(sidebar, Page.Multiplayer, "Multiplayer");
             AddNav(sidebar, Page.Mods, "Content");
             AddNav(sidebar, Page.Achievements, "Achievements");
             AddNav(sidebar, Page.Settings, "Settings");
@@ -199,6 +202,9 @@ namespace OpenSkylines.UI
                     break;
                 case Page.Achievements:
                     m_Content.Add(AchievementsPage.Build());
+                    break;
+                case Page.Multiplayer:
+                    m_Content.Add(MultiplayerPage.Build(() => Show(Page.Multiplayer)));
                     break;
                 case Page.Tutorials:
                     // Start opens the new-game page with the tutorial chosen, on a generated map (quick, needs no download).

@@ -236,6 +236,17 @@ an entry with a location moves the camera there when clicked. Advisors post
 through the advisor board, which skips muted areas, and their entries carry a
 "Mute this advisor" button; see [ADVISORS.md](ADVISORS.md).
 
+Co-op roles (issue #375): a tool whose permission the local player lacks is
+greyed and, in co-op, its tooltip names who holds it; a panel button that
+needs no permission but belongs to an area (`CoopRoles.GrantsOfTool`: the
+`economy.*` panels are finance's, `politics.panel` politics') is dimmed
+(`.os-other-role`) when it is another role's, and still opens. Groups that
+are wholly another role's go to the end of the toolbar, the first of them
+marked `.os-other-roles`. The HUD rebuilds the toolbar when
+`CoopRoles.Signature` changes. A new panel tied to an area should get an
+entry in `CoopRoles.GrantsOfTool`. Outside co-op nothing of this shows. See
+"Co-op roles" in [MULTIPLAYER.md](MULTIPLAYER.md#co-op-roles).
+
 Saved games appear on the load page through `GameCatalog.ListSaves`, `Open`
 and `Delete`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
 scenarios will set `ListScenarios` (M3). The pause menu's Save and Load pages

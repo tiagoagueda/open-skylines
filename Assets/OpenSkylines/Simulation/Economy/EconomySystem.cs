@@ -170,7 +170,8 @@ namespace OpenSkylines.Simulation.Economy
 
                     links.Add(new ExternalLinkView
                     {
-                        Id = entities[i].Index,
+                        // The node's persistent id, the same after a load and on every machine (an entity's index is neither).
+                        Id = (int)(Core.Saving.PersistentIds.Of(EntityManager, entities[i]) & int.MaxValue),
                         Mode = TransportMode.Road,
                         Position = new MapPoint((int)math.round(p.x), (int)math.round(p.z)),
                         RegionId = 0,

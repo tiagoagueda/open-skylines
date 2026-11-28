@@ -85,7 +85,7 @@ namespace OpenSkylines.Presentation.Disasters
         void Draw(RenderParams parameters, int count)
         {
             parameters.worldBounds = Rendering.InstanceBounds.Of(m_Quad, m_Buffer, 0, count);
-            Graphics.RenderMeshInstanced(parameters, m_Quad, 0, m_Buffer, count);
+            GraphicsGuard.RenderMeshInstanced(parameters, m_Quad, 0, m_Buffer, count);
         }
 
         bool EnsureResources()

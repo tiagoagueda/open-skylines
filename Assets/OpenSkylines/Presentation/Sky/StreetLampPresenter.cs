@@ -132,7 +132,7 @@ namespace OpenSkylines.Presentation.Sky
             {
                 int count = Mathf.Min(batch, matrices.Count - start);
                 rp.worldBounds = Rendering.InstanceBounds.Of(mesh, matrices, start, count);
-                Graphics.RenderMeshInstanced(rp, mesh, 0, matrices, count, start);
+                GraphicsGuard.RenderMeshInstanced(rp, mesh, 0, matrices, count, start);
             }
         }
 

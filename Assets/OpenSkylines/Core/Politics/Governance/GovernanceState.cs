@@ -114,6 +114,12 @@ namespace OpenSkylines.Core.Politics
 
         /// <summary>The head lost office, so everyone they appointed leaves with them.</summary>
         TermEnded,
+
+        /// <summary>The holder dropped out of a live game; the game runs the office until they return (issue #376).</summary>
+        CoveredByAi,
+
+        /// <summary>The holder is back from a drop and acts in the office again.</summary>
+        Returned,
     }
 
     /// <summary>A change of who holds what, for the news, the UI and saves.</summary>
@@ -144,8 +150,8 @@ namespace OpenSkylines.Core.Politics
     /// </summary>
     public sealed partial class GovernanceState
     {
-        /// <summary>2: each holder's territory (issue #327). 3: the team's politics, after the history (issue #328, GovernanceTeamPolitics.cs).</summary>
-        public const int SaveVersion = 3;
+        /// <summary>2: each holder's territory (issue #327). 3: the team's politics, after the history (issue #328, GovernanceTeamPolitics.cs). 4: players who dropped out, after the team (issue #376, GovernanceCover.cs).</summary>
+        public const int SaveVersion = 4;
         const int MaxHistory = 200;
 
         readonly SortedDictionary<string, List<OfficeHolder>> m_Holders = new SortedDictionary<string, List<OfficeHolder>>(StringComparer.Ordinal);
@@ -209,9 +215,9 @@ namespace OpenSkylines.Core.Politics
 
         public bool IsVacant(string officeId) => HoldersOf(officeId).Count == 0;
 
-        /// <summary>No human holds it, so the game runs it.</summary>
+        /// <summary>No human holds it (or every one who does dropped out, issue #376), so the game runs it.</summary>
         public bool RunByAi(string officeId) =>
-            !HoldersOf(officeId).Any(h => GovernanceActors.IsHuman(h.Player)) && ActingPlayers(officeId).Count == 0;
+            !HoldersOf(officeId).Any(h => GovernanceActors.IsHuman(h.Player) && !m_Dropped.Contains(h.Player)) && ActingPlayers(officeId).Count == 0;
 
         /// <summary>The single holder of the head office, or <see cref="GovernanceActors.Ai"/>.</summary>
         public int Head => HoldersOf(Definition.HeadOffice).Select(h => h.Player).DefaultIfEmpty(GovernanceActors.Ai).First();
@@ -222,8 +228,11 @@ namespace OpenSkylines.Core.Politics
         /// <summary>Vacant offices <paramref name="player"/> runs as appointer (<see cref="VacancyPolicy.AppointerActs"/>).</summary>
         public IEnumerable<OfficeDefinition> ActingFor(int player) => Definition.Offices.Where(o => !Holds(player, o.Id) && ActingPlayers(o.Id).Contains(player));
 
-        /// <summary>Humans running a vacant appointed office because they hold (or run) its appointer.</summary>
-        public IReadOnlyList<int> ActingPlayers(string officeId)
+        /// <summary>Humans running a vacant appointed office because they hold (or run) its appointer (not those who dropped out: the AI runs it for them).</summary>
+        public IReadOnlyList<int> ActingPlayers(string officeId) => ActingPlayersCounting(officeId, int.MinValue);
+
+        // As ActingPlayers, counting `present` even if they dropped out (what the game covers for them).
+        IReadOnlyList<int> ActingPlayersCounting(string officeId, int present)
         {
             if (Vacancies != VacancyPolicy.AppointerActs)
             {
@@ -238,7 +247,7 @@ namespace OpenSkylines.Core.Politics
                 {
                     if (o.Id != officeId)
                     {
-                        result.AddRange(HoldersOf(o.Id).Select(h => h.Player).Where(GovernanceActors.IsHuman));
+                        result.AddRange(HoldersOf(o.Id).Select(h => h.Player).Where(p => GovernanceActors.IsHuman(p) && (p == present || !m_Dropped.Contains(p))));
                     }
 
                     break;
@@ -274,9 +283,16 @@ namespace OpenSkylines.Core.Politics
                 return result;
             }
 
+            if (m_Dropped.Contains(player))
+            {
+                // Dropped out (issue #376): the game acts in their offices until they return.
+                return result;
+            }
+
             foreach (OfficeDefinition o in Definition.Offices)
             {
-                List<OfficeHolder> seats = HoldersOf(o.Id).Where(h => h.Player == player).ToList();
+                // The AI also acts with the seats of players who dropped out, as they would.
+                List<OfficeHolder> seats = HoldersOf(o.Id).Where(h => h.Player == player || (player == GovernanceActors.Ai && m_Dropped.Contains(h.Player))).ToList();
                 if (seats.Count > 0)
                 {
                     // Several seats only for the AI, a party colleague in each district of a territorial office.
@@ -323,7 +339,7 @@ namespace OpenSkylines.Core.Politics
 
         /// <summary>True when <paramref name="actor"/> holds, or runs, <paramref name="officeId"/>.</summary>
         public bool ActsAs(int actor, string officeId) =>
-            actor == GovernanceActors.Rules || Holds(actor, officeId) || ActingPlayers(officeId).Contains(actor);
+            actor == GovernanceActors.Rules || (!m_Dropped.Contains(actor) && (Holds(actor, officeId) || ActingPlayers(officeId).Contains(actor)));
 
         // ---- elections ---------------------------------------------------------
 
@@ -838,6 +854,7 @@ namespace OpenSkylines.Core.Politics
             }
 
             WriteTeam(o);
+            WriteCover(o);
         }
 
         /// <summary>
@@ -903,6 +920,11 @@ namespace OpenSkylines.Core.Politics
             if (version >= 3)
             {
                 s.ReadTeam(i);   // versions 1 and 2: the team starts loyal, nobody fired yet
+            }
+
+            if (version >= 4)
+            {
+                s.ReadCover(i);   // versions 1 to 3: nobody dropped out
             }
 
             return s;

@@ -85,8 +85,8 @@ namespace OpenSkylines.Core.Politics
                     continue;
                 }
 
-                // Its own powers, and what was delegated to a party colleague the game plays there (a pelouro).
-                IEnumerable<string> grants = o.Grants.Concat(s.HoldersOf(o.Id).Where(h => h.Player == GovernanceActors.Ai).SelectMany(h => h.Delegated));
+                // Its own powers, and what was delegated to a party colleague the game plays there (a pelouro), or to a holder who dropped out (issue #376).
+                IEnumerable<string> grants = o.Grants.Concat(s.HoldersOf(o.Id).Where(h => h.Player == GovernanceActors.Ai || s.IsDropped(h.Player)).SelectMany(h => h.Delegated));
                 if (Permissions.Expand(grants, d.KnownPermissions).Contains(permission) && s.Allows(GovernanceActors.Ai, permission))
                 {
                     return o.Id;

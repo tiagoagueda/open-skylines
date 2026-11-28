@@ -74,6 +74,9 @@ namespace OpenSkylines.UI
         /// <summary>How many autosaves are kept; the oldest is overwritten.</summary>
         public int AutosaveSlots = 3;
 
+        /// <summary>Multiplayer: when this machine goes out of sync, also save its state next to the desync report (docs/MULTIPLAYER.md, "Desync detection").</summary>
+        public bool MultiplayerSaveOnDesync;
+
         /// <summary>Lowest importance the notification timeline shows by default.</summary>
         public Importance TimelineMinimum = Importance.Info;
 

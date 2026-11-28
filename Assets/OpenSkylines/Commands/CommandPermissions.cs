@@ -209,6 +209,7 @@ namespace OpenSkylines.Commands
 
             // The game itself: the host's.
             { typeof(SetCalendarPaceCommand), Permissions.GamePace },
+            { typeof(SetGameSpeedCommand), Permissions.GamePace }, // a multiplayer game's shared pace (#371)
             { typeof(SetWeatherCommand), Permissions.GameWeather },
         };
 
@@ -313,6 +314,9 @@ namespace OpenSkylines.Commands
             "StartEpidemicCommand",
             // God mode's disasters (issues #342, #343): the GodModeDisasters cheat is the permission (or a scenario's script).
             "TriggerDisasterCommand", "EndDisasterCommand",
+            // A player dropping out of a live game and returning (issue #376): the rules' only (each machine enqueues them
+            // from the session's own turn entries, never from the network); a player's copy is refused by the command itself.
+            "PlayerDroppedCommand", "PlayerReturnedCommand",
         };
 
         /// <summary>Every command type the table governs, with its permission, for docs and tests.</summary>

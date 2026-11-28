@@ -112,6 +112,11 @@ namespace OpenSkylines.UI.Economy
             header.Add(Ui.IconButton(IconKind.Close, "Close", () => Show(Page.None)));
             m_Panel.Add(header);
 
+            // Co-op roles (issue #375): another role's panel says whose it is.
+            string roleNote = Core.Politics.CoopRoles.PanelNote(Core.Politics.GovernanceSession.Current, Core.Politics.GovernanceSession.LocalPlayer,
+                m_Page == Page.Budget ? "economy.budget" : "economy.economy");
+            if (roleNote != null) m_Panel.Add(Ui.Raw(roleNote, "os-dim", "os-wrap"));
+
             var scroll = new ScrollView(ScrollViewMode.Vertical);
             scroll.AddToClassList("os-grow");
             m_Body = scroll.contentContainer;

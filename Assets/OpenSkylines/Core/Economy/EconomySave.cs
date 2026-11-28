@@ -49,7 +49,9 @@ namespace OpenSkylines.Core.Economy
             w.Write(m_DayStarted);
             w.Write(m_NextShipmentId);
             w.Write(m_NextInCommuterId);
-            w.Write(m_ConnectionsVersion);
+            // The connections' version is this process's (it mixes in object hashes), not the game's: a machine that
+            // loaded the game has another for the same links (#373). Written as 0; the links themselves follow below.
+            w.Write(0);
             w.Write(Founded);
             w.Write(Closed);
             foreach (SkillMarket m in Labour)
@@ -154,7 +156,15 @@ namespace OpenSkylines.Core.Economy
             for (int slot = 0; slot < ServiceSlots; slot++)
             {
                 object service = GetService(slot);
-                if (service is IEconomySaveable saveable && StandIn(service.GetType().Name) != null)
+                if (m_AwaitingReal[slot] && ReferenceEquals(service, m_LoadedStandIn[slot]))
+                {
+                    // Loaded from a game that ran this slot on its real system, which hooks up on the first
+                    // tick: until then the stand-in is only holding the place, and the game is still the saved
+                    // one, so it is written as the saved one was (#373: a machine that loaded a game saves and
+                    // hashes as the one it joined, from its first moment).
+                    w.Write(string.Empty);
+                }
+                else if (service is IEconomySaveable saveable && StandIn(service.GetType().Name) != null)
                 {
                     w.Write(service.GetType().Name);
                     saveable.Write(w);
@@ -190,6 +200,15 @@ namespace OpenSkylines.Core.Economy
         }
 
         const int ServiceSlots = 5;
+
+        /// <summary>
+        /// Per service slot: the save read into this economy ran it on a real system (it wrote no
+        /// stand-in), and <see cref="m_LoadedStandIn"/> is the service that was in place when it was
+        /// read. While that same service is still there (the real one hooks up on the first tick), the
+        /// slot is written empty, as the saved game wrote it. Not saved itself.
+        /// </summary>
+        readonly bool[] m_AwaitingReal = new bool[ServiceSlots];
+        readonly object[] m_LoadedStandIn = new object[ServiceSlots];
 
         object GetService(int slot) => slot switch
         {
@@ -237,7 +256,10 @@ namespace OpenSkylines.Core.Economy
             m_DayStarted = r.ReadBoolean();
             m_NextShipmentId = r.ReadInt64();
             m_NextInCommuterId = r.ReadInt64();
-            m_ConnectionsVersion = r.ReadInt32();
+            // Whatever version the save names was another process's: the first hour reads the links from the
+            // connections again, keeping each saved link's use today by id (RefreshLinks), as the saved game had them.
+            r.ReadInt32();
+            m_ConnectionsVersion = int.MinValue;
             Founded = r.ReadInt32();
             Closed = r.ReadInt32();
             for (int s = 0; s < Labour.Length; s++)
@@ -378,6 +400,8 @@ namespace OpenSkylines.Core.Economy
             for (int slot = 0; slot < ServiceSlots; slot++)
             {
                 string standIn = r.ReadString();
+                m_AwaitingReal[slot] = standIn.Length == 0;
+                m_LoadedStandIn[slot] = standIn.Length == 0 ? GetService(slot) : null;
                 if (standIn.Length == 0) continue;
                 // A game saved with a stand-in (the demo, or before a system existed) gets it back.
                 object current = GetService(slot);

@@ -484,7 +484,7 @@ namespace OpenSkylines.Presentation.Assets
                 int count = Mathf.Min(Batch, halos.Count - start);
                 halos.CopyTo(start, s_Buffer, 0, count);
                 parameters.worldBounds = Rendering.InstanceBounds.Of(s_HaloQuad, s_Buffer, 0, count);
-                Graphics.RenderMeshInstanced(parameters, s_HaloQuad, 0, s_Buffer, count);
+                GraphicsGuard.RenderMeshInstanced(parameters, s_HaloQuad, 0, s_Buffer, count);
             }
 
             halos.Clear();
@@ -576,7 +576,7 @@ namespace OpenSkylines.Presentation.Assets
                     int count = Mathf.Min(Batch, matrices.Count - start);
                     matrices.CopyTo(start, s_Buffer, 0, count);
                     parameters.worldBounds = Rendering.InstanceBounds.Of(mesh, s_Buffer, 0, count);
-                    Graphics.RenderMeshInstanced(parameters, mesh, subMesh, s_Buffer, count);
+                    GraphicsGuard.RenderMeshInstanced(parameters, mesh, subMesh, s_Buffer, count);
                 }
 
                 matrices.Clear();

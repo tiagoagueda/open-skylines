@@ -46,7 +46,7 @@ namespace OpenSkylines.Commands
                 return;
             }
 
-            TrafficNetwork network = GridNetwork.Build(new GridNetwork.Options
+            var grid = new GridNetwork.Options
             {
                 Columns = Size,
                 Rows = Size,
@@ -54,9 +54,11 @@ namespace OpenSkylines.Commands
                 DriveOnRight = GameSetup.Current.TrafficSides.Road == TrafficSide.Right,
                 Priority = Priority,
                 PedestriansFirstAtCrossings = PedestriansFirstAtCrossings,
-            });
+            };
+            TrafficNetwork network = GridNetwork.Build(grid);
             var sim = new TrafficSim(network);
-            system.StartDemo(sim);
+            system.StartDemo(sim, grid); // with its grid, so the demo is saved and a loaded game (a joiner) runs it too
+
             AddRandomTripsCommand.AddRandomTrips(entityManager, sim, Trips, tick);
         }
     }

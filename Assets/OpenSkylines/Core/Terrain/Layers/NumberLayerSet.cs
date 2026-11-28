@@ -81,13 +81,18 @@ namespace OpenSkylines.Core.Terrain.Layers
         /// <summary>Drops every layer (the map closes, or a save is opened without any).</summary>
         public void Clear() => m_Layers.Clear();
 
-        /// <summary>Writes every saved layer, by name, empty ones included (so a layer emptied in play reads back empty).</summary>
+        /// <summary>
+        /// Writes every saved layer that holds something, by name. An empty one is left out: a layer
+        /// emptied in play still reads back empty (<see cref="Read"/> empties saved layers the save does not
+        /// have), and the bytes do not depend on which empty layers some system happened to make already,
+        /// so a game loaded into a world that had others writes as the one it was saved from (#373).
+        /// </summary>
         public void Write(BinaryWriter writer)
         {
             var saved = new List<NumberLayer>();
             foreach (NumberLayer layer in All)
             {
-                if (layer.Kind == NumberLayerKind.Saved) saved.Add(layer);
+                if (layer.Kind == NumberLayerKind.Saved && !layer.WritesNoTiles) saved.Add(layer);
             }
 
             writer.Write(saved.Count);

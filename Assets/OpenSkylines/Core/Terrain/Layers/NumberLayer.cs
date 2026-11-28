@@ -198,6 +198,21 @@ namespace OpenSkylines.Core.Terrain.Layers
         /// <summary>Whether every cell is at the baseline.</summary>
         public bool IsEmpty => m_TileCount == 0;
 
+        /// <summary>Whether <see cref="Write"/> would write no tile: every cell at the baseline, tiles brought back to it included.</summary>
+        public bool WritesNoTiles
+        {
+            get
+            {
+                if (m_TileCount == 0) return true;
+                for (int t = 0; t < m_Tiles.Length; t++)
+                {
+                    if (m_Tiles[t] != null && !IsBlank(m_Tiles[t])) return false;
+                }
+
+                return true;
+            }
+        }
+
         /// <summary>
         /// Whether tile (<paramref name="ti"/>, <paramref name="tj"/>) holds cells
         /// (cells i, j with i &gt;&gt; <see cref="TileShift"/> == ti): a system that

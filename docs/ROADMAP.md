@@ -588,6 +588,10 @@ Two ways to play: each human or AI governs its own municipality, or
 co-op, where several humans share the government of one municipality in
 different roles (mayor, treasurer, transport manager, ...).
 
+Built: the network transport and lockstep sessions, serverless (mesh, the
+default) or with a server (star), with joins in progress, drops and hash
+exchange; not yet wired into the game loop (#371, [MULTIPLAYER.md](MULTIPLAYER.md)).
+
 ## Decisions
 
 From Tiago, 19 November 2026.
