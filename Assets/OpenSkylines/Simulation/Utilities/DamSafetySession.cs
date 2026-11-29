@@ -48,6 +48,8 @@ namespace OpenSkylines.Simulation.Utilities
                     s_Previews.Clear();
                 }
 
+                // Every way a dam breaks comes through here: the game's choice (#765) is read each time.
+                s_Works.NoFailures = !DisasterChoices.Allows(Core.Setup.GameSetup.Current, DisasterIds.DamBreak);
                 return s_Works;
             }
         }
@@ -286,7 +288,7 @@ namespace OpenSkylines.Simulation.Utilities
                     case DamAlertKind.Failing:
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("Dam failing"),
                             Translations.T("{0} may break: the valley below is being evacuated, {1} down from the wall.", name, Core.Setup.DisplayUnits.Length(e.LengthM)),
-                            where);
+                            where, alert: AlertKind.DisasterWarning);
                         break;
                     case DamAlertKind.Forecast:
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Warning, Translations.T("Dam release forecast"),
@@ -334,7 +336,8 @@ namespace OpenSkylines.Simulation.Utilities
                         body += " " + (w.Warned
                             ? Translations.T("The sirens have sounded: evacuate the valley below now.")
                             : Translations.T("There was no warning plan: the valley below had no warning."));
-                        NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("Dam break"), body, where);
+                        NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("Dam break"), body, where,
+                            alert: AlertKind.DisasterWarning);
                         Disasters.DamBreakKind.Record(e.DamId, w, nowMs);   // so warnings, response and damage hear of it (issue #342)
                         break;
                     case DamSafetyEventKind.SlideWave:

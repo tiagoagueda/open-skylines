@@ -13,14 +13,18 @@ using UnityEngine;
 
 namespace OpenSkylines.UI
 {
-    /// <summary>The <c>assets</c> console command: god mode buys and sells national assets (issue #330; see docs/COMMANDS.md).</summary>
+    /// <summary>
+    /// The <c>nationalassets</c> console command: god mode buys and sells national assets (issue #330; see
+    /// docs/COMMANDS.md). Not <c>assets</c>, which lists the packages' assets (issue #618).
+    /// </summary>
     public static class NationalAssetConsole
     {
+        const string Command = "nationalassets";
         const string Usage = "[value <asset> | sell <asset> <municipality|region|private> [euros] | buy <asset> [euros]]";
 
         public static void Register() => ConsoleCommands.Register(new ConsoleCommand
         {
-            Name = "assets",
+            Name = "nationalassets",
             Usage = Usage,
             Help = "God mode: lists who holds the national assets (roads.trunk, roads.motorway, rail.high_speed, grid, services.health...) and what they are worth; the state sells one to the municipality, a region or a company, or buys it back, at its book value or a price in euros.",
             Run = Run,
@@ -49,12 +53,12 @@ namespace OpenSkylines.UI
                     return Translations.T("{0}: {1}, worth {2}.", NationalAssetValuation.Name(key),
                         NationalAssetValuation.HolderName(NationalAssets.HolderOf(key)), Worth(em, key));
                 case "sell" when args.Length >= 3:
-                    if (!TryHolder(args[2], out AssetHolder to)) return "Usage: assets " + Usage;
+                    if (!TryHolder(args[2], out AssetHolder to)) return "Usage: " + Command + " " + Usage;
                     return Queue(args[1], to, args.Length >= 4 ? args[3] : null);
                 case "buy" when args.Length >= 2:
                     return Queue(args[1], AssetHolder.State, args.Length >= 3 ? args[2] : null);
                 default:
-                    return "Usage: assets " + Usage;
+                    return "Usage: " + Command + " " + Usage;
             }
         }
 

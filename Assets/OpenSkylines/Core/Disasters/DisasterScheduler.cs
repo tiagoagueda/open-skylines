@@ -163,6 +163,9 @@ namespace OpenSkylines.Core.Disasters
         /// <summary>The ruleset's multiplier for one kind (<c>disasters.kinds[id]</c>), or null for 1 each.</summary>
         public Func<string, double> KindFactor;
 
+        /// <summary>The player's choice per kind (<c>GameSetup.DisasterKinds</c>, #765, <see cref="DisasterChoices"/>); null or empty: all as usual.</summary>
+        public string[] Chosen;
+
         public static DisasterSettings Off => new DisasterSettings { Natural = false, Frequency = 1d };
     }
 
@@ -251,8 +254,9 @@ namespace OpenSkylines.Core.Disasters
 
         /// <summary>
         /// Disasters a year of a kind with these settings on this map: the
-        /// kind's rate here, times the frequency and the ruleset's factor; 0
-        /// when disasters are off, for god-mode-only kinds and where it cannot happen.
+        /// kind's rate here, times the frequency, the ruleset's factor and the
+        /// player's choice for the kind; 0 when disasters are off, for a kind
+        /// switched off, for god-mode-only kinds and where it cannot happen.
         /// </summary>
         public double YearlyRate(DisasterKind kind)
         {
@@ -260,8 +264,15 @@ namespace OpenSkylines.Core.Disasters
             if (kind == null || !s.Natural || kind.GodModeOnly) return 0d;
             double rate = kind.RateAt(Site) * Math.Max(0d, s.Frequency);
             if (s.KindFactor != null) rate *= Math.Max(0d, s.KindFactor(kind.Id));
+            rate *= ChosenFactor(kind.Id);
             return double.IsNaN(rate) || rate < 0 ? 0d : rate;
         }
+
+        /// <summary>The player's choice for a kind as a factor on how often it happens (#765): 1 as usual, 0 never.</summary>
+        public double ChosenFactor(string kindId) => DisasterChoices.PercentOf(Settings.Chosen, kindId) / (double)DisasterChoices.Usual;
+
+        /// <summary>Whether a kind happens in this game at all (#765): by itself, or brought on by another disaster.</summary>
+        public bool Allows(string kindId) => DisasterChoices.PercentOf(Settings.Chosen, kindId) > DisasterChoices.Never;
 
         /// <summary>The chance of a kind in one game hour.</summary>
         public double HourlyChance(DisasterKind kind)
@@ -290,8 +301,11 @@ namespace OpenSkylines.Core.Disasters
         /// one; a null <paramref name="place"/> lets the kind pick (a place
         /// with radius 0 gets the kind's). It is in its warning phase for the
         /// kind's lead time, then strikes (at once with no lead time). Null,
-        /// with <paramref name="reason"/>, when it cannot: an unknown kind, or
-        /// nowhere for it on the map. Does not check god mode: callers do
+        /// with <paramref name="reason"/>, when it cannot: an unknown kind, a
+        /// chained one of a kind the game has switched off (#765), or nowhere
+        /// for it on the map. One set off by hand or by a script, and a natural
+        /// one (the draws leave switched-off kinds out; what the game's own
+        /// models did is recorded), is not checked. Does not check god mode: callers do
         /// (<see cref="CannotTrigger"/>).
         /// </summary>
         public Disaster Start(string kindId, double severity, DisasterPlace? place, DisasterOrigin origin, long nowMs, out string reason, int causeId = 0)
@@ -301,6 +315,12 @@ namespace OpenSkylines.Core.Disasters
             if (kind == null)
             {
                 reason = Translations.Mark("There is no such disaster.");
+                return null;
+            }
+
+            if (origin == DisasterOrigin.Chained && !Allows(kind.Id))
+            {
+                reason = Translations.Mark("That disaster is switched off in this game.");
                 return null;
             }
 

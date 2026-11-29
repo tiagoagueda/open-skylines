@@ -23,6 +23,9 @@ namespace OpenSkylines.Core.Localization
 
         readonly Node m_Root;
 
+        /// <summary>The longest real rules are about 150 characters.</summary>
+        const int MaxExpressionChars = 1000;
+
         PluralRule(string text, int count, Node root)
         {
             Text = text;
@@ -73,6 +76,12 @@ namespace OpenSkylines.Core.Localization
             if (count < 1 || expression == null)
             {
                 throw new FormatException($"Plural-Forms needs nplurals and plural: '{pluralForms}'");
+            }
+
+            if (expression.Length > MaxExpressionChars)
+            {
+                // The parser calls itself for each bracket: an endless rule would overflow the stack.
+                throw new FormatException($"plural rule longer than {MaxExpressionChars} characters");
             }
 
             var parser = new Parser(expression);
@@ -364,7 +373,12 @@ namespace OpenSkylines.Core.Localization
                         m_Pos++;
                     }
 
-                    return new Constant(long.Parse(m_Text.Substring(start, m_Pos - start), CultureInfo.InvariantCulture));
+                    if (!long.TryParse(m_Text.Substring(start, m_Pos - start), NumberStyles.None, CultureInfo.InvariantCulture, out long value))
+                    {
+                        throw Error("number too big");
+                    }
+
+                    return new Constant(value);
                 }
 
                 throw Error($"unexpected '{c}'");

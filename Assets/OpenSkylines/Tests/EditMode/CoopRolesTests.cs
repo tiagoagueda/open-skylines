@@ -266,15 +266,18 @@ namespace OpenSkylines.Tests
 
             hearing = AdvisorHearing.Summary;
             r.CalendarMs = GameCalendar.MsPerDay;
+            r.PlayTick = AdvisorBoard.LookTicks;
             List<PostedAdvice> posted = board.Run(r, null, route);
             Assert.That(posted.Count, Is.EqualTo(1), "heard for the first time: news, even within the cool-down");
             Assert.That(posted[0].Hearing, Is.EqualTo(AdvisorHearing.Summary));
 
             hearing = AdvisorHearing.Heard;
             r.CalendarMs = 2 * GameCalendar.MsPerDay;
+            r.PlayTick = 2 * AdvisorBoard.LookTicks;
             Assert.That(board.Run(r, null, route), Is.Empty, "already said, same severity");
 
-            Assert.That(board.Run(new AdvisorReadings { CalendarMs = 3 * GameCalendar.MsPerDay }, area => true, route), Is.Empty, "mutes still win");
+            Assert.That(board.Run(new AdvisorReadings { CalendarMs = 3 * GameCalendar.MsPerDay, PlayTick = 3 * AdvisorBoard.LookTicks }, area => true, route),
+                Is.Empty, "mutes still win");
         }
     }
 }

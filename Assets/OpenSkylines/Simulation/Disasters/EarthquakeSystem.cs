@@ -303,7 +303,7 @@ namespace OpenSkylines.Simulation.Disasters
             {
                 NotificationFeed.Post(now, NotificationArea.Services, Importance.Critical, Translations.T("Earthquake early warning"),
                     Translations.T("The seismic sensors raised the alarm {0} seconds before the strong shaking: people took cover and the gas was shut off.",
-                        DisplayUnits.Number(strike.WarningSeconds)), epicentre);
+                        DisplayUnits.Number(strike.WarningSeconds)), epicentre, alert: AlertKind.DisasterWarning);
             }
 
             string title = q.IsAftershock ? Translations.T("Aftershock") : Translations.T("Earthquake");
@@ -327,7 +327,8 @@ namespace OpenSkylines.Simulation.Disasters
             if (l.Fires > 0) body += " " + Translations.T("{0} fires broke out.", DisplayUnits.Count(l.Fires));
             if (l.LinesDamaged > 0) body += " " + Translations.T("{0} pipes and cables broken.", DisplayUnits.Count(l.LinesDamaged));
             bool serious = damaged > 0 || l.DamsBroken > 0 || bridgesClosed > 0;
-            NotificationFeed.Post(now, NotificationArea.Services, serious ? Importance.Critical : Importance.Notable, title, body, epicentre);
+            NotificationFeed.Post(now, NotificationArea.Services, serious ? Importance.Critical : Importance.Notable, title, body, epicentre,
+                alert: serious && !strike.Warned ? AlertKind.DisasterWarning : AlertKind.None);
 
             // The aftershock forecast, after a main shock strong enough to have dangerous ones.
             if (!q.IsAftershock && q.Magnitude >= 5.5)

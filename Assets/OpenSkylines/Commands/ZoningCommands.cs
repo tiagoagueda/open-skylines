@@ -60,25 +60,31 @@ namespace OpenSkylines.Commands
             if (ZoneId != null && (zone = ZoneCatalog.Find(ZoneId)) == null)
             {
                 CellsChanged = -1;
+                Reason = Translations.Mark("The rules have no such zone.");
                 return;
             }
 
             if (zone != null && !Core.Rules.RulesStateAccess.IsUnlocked(entityManager, Core.Rules.Features.ZonePrefix + zone.Id))
             {
                 CellsChanged = -2;
+                Reason = Translations.Mark("The scenario has not unlocked this zone yet.");
                 return;
             }
 
             CellsChanged = ZoningMap.Paint(MapSession.Current, Centre, Radius, zone, InScenarioEditor);
             if (CellsChanged == 0)
             {
-                Reason = ZoningMap.Refusal(MapSession.Current, zone, Centre);
+                Reason = !TerritoryLayer.MayPlan(MapSession.Current, Centre, InScenarioEditor)
+                    ? Translations.Mark("Outside the city's boundary.")
+                    : ZoningMap.Refusal(MapSession.Current, zone, Centre);
             }
         }
 
         /// <summary>
-        /// When nothing was zoned, why not at the brush's centre (English,
-        /// marked for translation: a protected area or the land-use plan), or null.
+        /// When nothing was zoned, why not (English, marked for translation):
+        /// no such zone, one the scenario still locks, or, at the brush's centre,
+        /// the city's boundary, a protected area or the land-use plan. Null when
+        /// something changed or there was nothing to change.
         /// </summary>
         public string Reason { get; private set; }
     }
@@ -405,6 +411,9 @@ namespace OpenSkylines.Commands
 
         public Entity Placed { get; private set; }
 
+        /// <summary>Why nothing was started (translatable), or null.</summary>
+        public string Reason { get; private set; }
+
         public PlaceBuildingCommand(float2 point) => Point = point;
 
         public void Apply(EntityManager entityManager, ulong tick)
@@ -419,6 +428,7 @@ namespace OpenSkylines.Commands
             int index = layout.PlotAt(Point);
             if (index < PlotService.OccupiedCount)
             {
+                Reason = Translations.Mark("There is no free plot there.");
                 return;
             }
 
@@ -485,6 +495,7 @@ namespace OpenSkylines.Commands
             }
 
             Removed = BuildingPlacement.Demolish(entityManager, Point);
+            if (!Removed) Reason = Translations.Mark("There is no building to demolish there.");   // issue #632
             if (Removed && cost > 0) CostCents = ExpropriationOps.PayHeritageDemolition(cost);
         }
 
@@ -514,6 +525,21 @@ namespace OpenSkylines.Commands
 
 namespace OpenSkylines.Commands
 {
+    /// <summary>
+    /// Turns "clear ruins automatically" on or off (issue #690,
+    /// <c>GameSetup.ClearRuins</c>): while on, abandoned, burnt-out and
+    /// destroyed buildings are pulled down once a game day
+    /// (<c>Simulation.Zoning.RuinClearanceSystem</c>).
+    /// </summary>
+    public sealed class SetClearRuinsCommand : ISimCommand
+    {
+        public readonly bool Clear;
+
+        public SetClearRuinsCommand(bool clear) => Clear = clear;
+
+        public void Apply(EntityManager entityManager, ulong tick) => Core.Setup.GameSetup.Current.ClearRuins = Clear;
+    }
+
     /// <summary>
     /// Cheat and developer demo: moves every building site back in time by a
     /// random number of days up to a maximum (one seeded stream), so some

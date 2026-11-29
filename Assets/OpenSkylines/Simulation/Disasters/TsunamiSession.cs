@@ -208,7 +208,9 @@ namespace OpenSkylines.Simulation.Disasters
             TsunamiStation first = t.First;
             var where = first != null ? new float3(first.X, 0f, first.Z) : new float3(d.Place.X, 0f, d.Place.Z);
             Importance importance = what == TsunamiNotice.Over ? Importance.Info : Importance.Critical;
-            NotificationFeed.Post(nowMs, NotificationArea.Environment, importance, TsunamiReadout.Title(what), TsunamiReadout.Body(t, what, d.Toll, d.Warned), where);
+            bool warning = what == TsunamiNotice.Coming || (what == TsunamiNotice.FirstWave && !d.Warned);
+            NotificationFeed.Post(nowMs, NotificationArea.Environment, importance, TsunamiReadout.Title(what), TsunamiReadout.Body(t, what, d.Toll, d.Warned), where,
+                alert: warning ? AlertKind.DisasterWarning : AlertKind.None);
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

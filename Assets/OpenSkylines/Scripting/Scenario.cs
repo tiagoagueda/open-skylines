@@ -99,7 +99,24 @@ namespace OpenSkylines.Scripting
             }
         }
 
-        public bool IsEmpty => AtLeast.Count == 0 && AtMost.Count == 0 && Stats == null && After.Count == 0 && FromCalendarMs == long.MinValue && When.Type != LuaValueType.Function;
+        /// <summary>The condition in the player's words (<see cref="UnlockHints"/>); a Lua function is only mentioned.</summary>
+        public string Hint()
+        {
+            var parts = new List<string>();
+            parts.AddRange(AtLeast.Select(s => UnlockHints.One(new Comparison(s.stat, ComparisonOp.AtLeast, s.value))));
+            parts.AddRange(AtMost.Select(s => UnlockHints.One(new Comparison(s.stat, ComparisonOp.AtMost, s.value))));
+            if (Stats != null) parts.Add(UnlockHints.Conditions(Stats.AnyOf));
+            if (FromCalendarMs != long.MinValue)
+            {
+                parts.Add(Core.Localization.Translations.T("from {0}", ScenarioDay.FromMilliseconds(FromCalendarMs).ToString()));
+            }
+
+            if (After.Count > 0) parts.Add(Core.Localization.Translations.T("after other unlocks"));
+            if (When.Type == LuaValueType.Function) parts.Add(Core.Localization.Translations.T("when the scenario's own condition holds"));
+            return UnlockHints.All(parts);
+        }
+
+        public bool IsEmpty =>AtLeast.Count == 0 && AtMost.Count == 0 && Stats == null && After.Count == 0 && FromCalendarMs == long.MinValue && When.Type != LuaValueType.Function;
 
         /// <summary>The condition as the scenario editor holds it (a <c>when</c> function cannot be shown, only flagged).</summary>
         public ScenarioDraftCondition ToDraft() => new ScenarioDraftCondition
@@ -163,6 +180,9 @@ namespace OpenSkylines.Scripting
         public string Feature { get; internal set; }
         public string Message { get; internal set; }
         internal ScenarioCondition Condition;
+
+        /// <summary>What unlocks it, as a locked button says it ("at 2,000 residents"), translated; null when it cannot be put in words.</summary>
+        public string Hint() => Condition?.Hint();
     }
 
     /// <summary>A goal of a scenario. Non-optional objectives decide whether it is won or lost.</summary>
@@ -196,6 +216,12 @@ namespace OpenSkylines.Scripting
         public long? StartCalendarMs { get; private set; }
         /// <summary>Money the municipality starts with, in cents, or null for the economy's default.</summary>
         public long? StartMoneyCents { get; private set; }
+        /// <summary>The city's name (<c>start.city_name</c>, #626), or empty to keep the new-game screen's or the map's.</summary>
+        public string CityName { get; private set; } = string.Empty;
+        /// <summary>The calendar pace it sets (<c>pace</c>, #653), or null to keep the new-game setting.</summary>
+        public CalendarPace? Pace { get; private set; }
+        /// <summary>The construction speed it sets (<c>construction_speed</c>, #653), or null to keep the new-game setting.</summary>
+        public Core.Setup.ConstructionSpeed? ConstructionSpeed { get; private set; }
         public IReadOnlyList<UnlockRule> Unlocks { get; private set; }
         public IReadOnlyList<Objective> Objectives { get; private set; }
         /// <summary>
@@ -370,6 +396,22 @@ namespace OpenSkylines.Scripting
                     {
                         s.StartMoneyCents = start.Fixed("money", 100, 0, -(1L << 52), 1L << 52);
                     }
+
+                    // The city's name (issue #626): left out, the new-game screen's or the map's.
+                    s.CityName = Core.Naming.CityNameCatalog.Clean(start.String("city_name", string.Empty));
+                }
+
+                string pace = reader.String("pace", null);
+                if (pace != null)
+                {
+                    s.Pace = ScenarioTimes.ParsePace(pace) ?? throw reader.Error($"'pace' must be {ScenarioTimes.PaceWords}, not '{pace}'");
+                }
+
+                string speed = reader.String("construction_speed", null);
+                if (speed != null)
+                {
+                    s.ConstructionSpeed = ScenarioTimes.ParseSpeed(speed)
+                        ?? throw reader.Error($"'construction_speed' must be {ScenarioTimes.SpeedWords}, not '{speed}'");
                 }
 
                 var unlocks = new List<UnlockRule>();
@@ -482,6 +524,8 @@ namespace OpenSkylines.Scripting
             ContinueWith = ContinueWith,
             StartDate = StartCalendarMs is long start ? ScenarioDay.FromMilliseconds(start) : (ScenarioDay?)null,
             StartMoneyCents = StartMoneyCents,
+            Pace = Pace,
+            ConstructionSpeed = ConstructionSpeed,
             HadHooks = HasHooks,
             Unlocks = Unlocks.Select(u => new ScenarioDraftUnlock { Feature = u.Feature, Message = u.Message ?? string.Empty, Condition = u.Condition.ToDraft() }).ToList(),
             Objectives = Objectives.Select(o => new ScenarioDraftObjective
@@ -492,6 +536,7 @@ namespace OpenSkylines.Scripting
                 By = o.DeadlineMs == long.MaxValue ? (ScenarioDay?)null : ScenarioDay.FromMilliseconds(o.DeadlineMs),
                 Condition = o.Condition.ToDraft(),
             }).ToList(),
+            CityName = CityName,
         };
 
         /// <summary>The command that starts this scenario's rule state: its features locked.</summary>

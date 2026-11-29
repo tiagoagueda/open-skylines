@@ -4,7 +4,9 @@ using System.IO;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Presentation;
 using OpenSkylines.Presentation.Audio;
+using OpenSkylines.Presentation.Cameras;
 using OpenSkylines.Scripting;
 using UnityEngine;
 
@@ -30,6 +32,27 @@ namespace OpenSkylines.UI
 
         /// <summary>Accessibility: shows the keyboard key beside each button that has one. Off by default (the tooltips always name it).</summary>
         public bool ShowKeyHints;
+
+        /// <summary>The camera glances at what earned an achievement and comes back (docs/ACHIEVEMENTS.md "Celebration").</summary>
+        public bool AchievementCameraGlance = true;
+
+        /// <summary>The next-goal card of a sandbox (docs/UI.md "Next-goal card").</summary>
+        public bool SandboxGoalCard = true;
+
+        /// <summary>The year in review opens when a year ends (docs/UI.md "Year in review").</summary>
+        public bool YearInReview = true;
+
+        /// <summary>Accessibility: lightning glows faintly and rarely, and the camera cuts instead of flying (<see cref="MotionComfort"/>). Off by default.</summary>
+        public bool ReducedMotion;
+
+        // Camera (<see cref="CameraPreferences"/>): speeds are multiples of the normal one.
+        public float CameraPanSpeed = 1f;
+        public float CameraTurnSpeed = 1f;
+        public float CameraZoomSpeed = 1f;
+        public bool EdgeScrolling = true;
+        public bool InvertTurn;
+        public bool InvertTilt;
+        public bool InvertZoom;
 
         // Graphics.
         /// <summary>Quality level by name (Unity quality settings); empty for the project's default.</summary>
@@ -65,9 +88,6 @@ namespace OpenSkylines.UI
         /// <summary>Tracks left out of the playlist (<see cref="MusicTrack.Key"/>).</summary>
         public string[] ExcludedMusic = Array.Empty<string>();
 
-        /// <summary>Whether the new-game screen shows the cheats. Off until switched on from the console.</summary>
-        public bool ShowCheats;
-
         /// <summary>Minutes of play (unpaused) between autosaves; 0 switches autosave off.</summary>
         public int AutosaveMinutes = 10;
 
@@ -77,8 +97,28 @@ namespace OpenSkylines.UI
         /// <summary>Multiplayer: when this machine goes out of sync, also save its state next to the desync report (docs/MULTIPLAYER.md, "Desync detection").</summary>
         public bool MultiplayerSaveOnDesync;
 
+        // Markers over the city (UI/Markers/CityMarkers.cs).
+        /// <summary>Icons over buildings with problems.</summary>
+        public bool ShowProblemIcons = true;
+        /// <summary>The kinds of problem whose icons are left out (<see cref="BuildingProblem"/> bits).</summary>
+        public int HiddenProblems;
+        /// <summary>Progress bars over building sites and road works.</summary>
+        public bool ShowSiteProgress = true;
+        /// <summary>A short card on the building or road under the cursor.</summary>
+        public bool ShowHoverCard = true;
+
         /// <summary>Lowest importance the notification timeline shows by default.</summary>
         public Importance TimelineMinimum = Importance.Info;
+
+        // The auto-pause rules (issue #709): which new alerts pause the game.
+        public bool PauseOnDisasterWarnings = true;
+        public bool PauseOnElections = true;
+        public bool PauseOnBankruptcyWarnings = true;
+
+        /// <summary>The least important notification "run to the next notification" stops at (issue #710).</summary>
+        public Importance RunUntilMinimum = Importance.Warning;
+
+        public PauseChoices PauseChoices => new PauseChoices(PauseOnDisasterWarnings, PauseOnElections, PauseOnBankruptcyWarnings);
 
         /// <summary>Advisors that are switched off, by area. The advisor system skips them (<see cref="InstallAdvisorMutes"/>).</summary>
         public NotificationArea[] MutedAdvisors = Array.Empty<NotificationArea>();
@@ -95,7 +135,7 @@ namespace OpenSkylines.UI
         public string SearchServer = "https://nominatim.openstreetmap.org/search";
 
         /// <summary>The choices of the last new game, offered again.</summary>
-        public GameSetup LastSetup = new GameSetup();
+        public GameSetup LastSetup = GameSetup.ForNewGame();
 
         /// <summary>Last real place picked: latitude, longitude, width and length in metres.</summary>
         public double LastLatitude = 38.7223;
@@ -105,21 +145,6 @@ namespace OpenSkylines.UI
         public float LastCellSize = 8f;
 
         static UserSettings s_Current;
-
-        /// <summary>Raised after <see cref="ShowCheats"/> changes.</summary>
-        public static event Action CheatsVisibilityChanged;
-
-        public void SetShowCheats(bool shown)
-        {
-            if (ShowCheats == shown)
-            {
-                return;
-            }
-
-            ShowCheats = shown;
-            Save();
-            CheatsVisibilityChanged?.Invoke();
-        }
 
         public static UserSettings Current => s_Current ??= Load();
 
@@ -160,7 +185,13 @@ namespace OpenSkylines.UI
             {
                 if (File.Exists(Path))
                 {
-                    JsonUtility.FromJsonOverwrite(File.ReadAllText(Path), settings);
+                    string json = File.ReadAllText(Path);
+                    JsonUtility.FromJsonOverwrite(json, settings);
+                    // Settings from before the construction speed (#633) offer the new game's default.
+                    if (settings.LastSetup != null && !json.Contains("\"" + nameof(GameSetup.ConstructionSpeed) + "\""))
+                    {
+                        settings.LastSetup.ConstructionSpeed = GameSetup.NewGameConstructionSpeed;
+                    }
                 }
             }
             catch (Exception e)
@@ -169,9 +200,13 @@ namespace OpenSkylines.UI
             }
 
             settings.Language = NormaliseLanguage(settings.Language);
-            settings.LastSetup ??= new GameSetup();
+            settings.LastSetup ??= GameSetup.ForNewGame();
+            if (!ConstructionSpeeds.IsValid(settings.LastSetup.ConstructionSpeed)) settings.LastSetup.ConstructionSpeed = GameSetup.NewGameConstructionSpeed;
             settings.MutedAdvisors ??= Array.Empty<NotificationArea>();
             settings.ExcludedMusic ??= Array.Empty<string>();
+            settings.CameraPanSpeed = CameraPreferences.ClampSpeed(settings.CameraPanSpeed);
+            settings.CameraTurnSpeed = CameraPreferences.ClampSpeed(settings.CameraTurnSpeed);
+            settings.CameraZoomSpeed = CameraPreferences.ClampSpeed(settings.CameraZoomSpeed);
             if (!Enum.IsDefined(typeof(MusicSource), settings.MusicSource)) settings.MusicSource = MusicSource.Game;
             return settings;
         }
@@ -258,6 +293,7 @@ namespace OpenSkylines.UI
             }
 
             GraphicsOptions.Apply(this);
+            ApplyCamera();
 
             GameAudio.Master = MasterVolume;
             GameAudio.SetVolume(AudioChannel.Effects, EffectsVolume);
@@ -272,11 +308,23 @@ namespace OpenSkylines.UI
             MusicPlayer.Excluded.UnionWith(ExcludedMusic ?? Array.Empty<string>());
         }
 
+        /// <summary>Puts the camera and reduced-motion choices in force.</summary>
+        public void ApplyCamera()
+        {
+            CameraPreferences.PanSpeed = CameraPanSpeed;
+            CameraPreferences.TurnSpeed = CameraTurnSpeed;
+            CameraPreferences.ZoomSpeed = CameraZoomSpeed;
+            CameraPreferences.EdgeScroll = EdgeScrolling;
+            CameraPreferences.InvertTurn = InvertTurn;
+            CameraPreferences.InvertTilt = InvertTilt;
+            CameraPreferences.InvertZoom = InvertZoom;
+            MotionComfort.Reduced = ReducedMotion;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
             s_Current = null;
-            CheatsVisibilityChanged = null;
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]

@@ -125,6 +125,17 @@ of 20 m). While placing:
   cursor has moved 10 m; with the straight-line reach, or where there is
   no network for the type yet, two rings: the edge of its range and, inside,
   where it serves at full strength (half the range);
+- **who it would reach** (#677, `Core/Services/CoveragePreview.cs`): the
+  hint counts the households in its reach that have clients for it (and the
+  pupils, students, infants or residents among them, beside its capacity)
+  and how many of them are **new**, reached by no open building of the
+  category that takes the same clients; those homes are dotted yellow on
+  the ground (at most 1500 dots; the counts are of all of them). It also
+  says how many households another building reaches but had no place for at
+  the last monthly assignment. A service whose clients are not homes
+  (courts, cemeteries, waste sites...) says it serves the whole city. It is
+  reach as the simulation measures it, not a forecast of who gets a place.
+  Asked again with the area; the homes are read again every 5 s;
 - it turns to face the nearest road; R turns it by hand 15° (Shift+R 1°),
   O faces the road again; Esc or a right click leaves the tool;
 - the hint gives the build cost, the upkeep a month and the range.
@@ -152,7 +163,9 @@ pull it down.
 
 Not yet: dragging a row of buildings, snapping to a road's edge (the
 building faces the road but is not moved onto it), the reach drawn as one
-shape rather than overlapping rings, and an upgrade or relocate action.
+shape rather than overlapping rings, a forecast of who would get its
+places (the preview counts reach, not the capacity-limited assignment),
+and an upgrade or relocate action.
 
 ## Staff and upkeep
 

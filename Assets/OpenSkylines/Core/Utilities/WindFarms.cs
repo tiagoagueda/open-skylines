@@ -128,7 +128,7 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>A wind farm's substation: a transformer with the array cables' voltage on its low side.</summary>
         public static bool IsSubstation(FacilityType type) => type != null && type.Role == FacilityRole.Transformer && type.LowRating == ArrayRating;
 
-        /// <summary>The models that may stand where the ground is land (water false) or sea, in catalogue order: what the placement tool offers there.</summary>
+        /// <summary>The models that may stand where the ground is land (water false) or sea, in catalogue order.</summary>
         public static List<FacilityType> ModelsFor(bool sea)
         {
             var models = new List<FacilityType>();
@@ -169,7 +169,7 @@ namespace OpenSkylines.Core.Utilities
             {
                 if (!water || !sea)
                 {
-                    return Translations.Mark("An offshore turbine stands in the sea: use an onshore model on land.");
+                    return Translations.Mark("Needs open water: an offshore turbine stands in the sea. On land, use an onshore one.");
                 }
 
                 if (type.MaxWaterDepthM > 0f && depth > type.MaxWaterDepthM)

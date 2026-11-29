@@ -31,16 +31,18 @@ panels, no IMGUI). The design they follow is in
   test fails when a console command is missing from it.
 - **All player-facing text is British English and goes through the
   translations** (Tiago, 19 November 2026): see "Text" below. Other languages
-  are community files; none ship yet.
+  are community files, contributed on Weblate ([TRANSLATING.md](TRANSLATING.md)).
 - **The UI never changes the simulation directly.** It reads it (the
   `SimClock` singleton, `MapSession`, `GameSession`) and acts through
   commands (`CommandQueue.Enqueue`), exactly like a tool. The only exceptions
   are the two moments a world is set up or thrown away, in `GameFlow`:
   starting a game (reset the clocks to the setup's seed, date and pace) and
   returning to the menu (dispose the ECS world and create a fresh one).
-- **Game speed is local.** Pause and 1×/2×/4× change how many ticks run per
-  real second (`GameSpeed`), never what a tick does. The calendar pace does
-  change results, so it is a command (`SetCalendarPaceCommand`).
+- **Game speed is local.** Pause and 1×/2×/4×/8×/16× change how many ticks run
+  per real second (`GameSpeed`), never what a tick does. The calendar pace does
+  change results, so it is a command (`SetCalendarPaceCommand`). A new game
+  starts at a month an hour (`GameCalendar.DefaultPace`, see "Pace and
+  speed").
 - **Game settings and player preferences are kept apart.** `GameSetup`
   (Core/Setup) is what the new-game screen chooses and belongs to the game:
   mode, cheats, pace, traffic side per mode, disasters, seed, start date,
@@ -76,13 +78,52 @@ on the sandbox scene still goes straight into a city (default setup), which
 is the quickest way to test tools. Press Play on the menu scene to test the
 menu.
 
+## The new-game screen
+
+- **A generated map first** (issue #641): the screen opens on the generated
+  map tab with an 8 by 8 km map (`NewGamePage.DefaultSource`,
+  `DefaultGeneratedSide`), which opens at once and starts with a road to the
+  outside ([MAPS.md](MAPS.md)). A real place is one click away on its tab;
+  the first time, its data takes minutes to download, and both tabs say so.
+- **Cheats** (issue #616) have their own section, **Off** on every visit
+  whatever the last game had. **On** lists every `Cheats` value with a line
+  explaining it (`GameFlow.CheatName`, `GameFlow.CheatExplanation`; god
+  mode's says what it lifts and what it does not, see "God mode" in
+  [RULESETS.md](RULESETS.md)); switching back to Off drops them all. They
+  are fixed for the game. While a game runs with any, the status bar shows a
+  **Cheats** badge beside the player's role, whose tooltip names them (god
+  mode also shows as the role "God").
+- **Construction speed** (issue #633): Realistic, Brisk or Fast, under the
+  pace; Fast is offered first and the last choice is remembered. The pace's
+  explanation times a house at the chosen speed. The pause menu has the same
+  three buttons (issue #714), which send `SetConstructionSpeedCommand`; in a
+  shared game only an office with `game.pace` can press them. See
+  [design/LAND.md](design/LAND.md) "Construction speed".
+- **Package lists are read once** (issue #813). Rulesets, scenarios,
+  tutorials, the content counts and the packages' maps are kept between
+  visits (`Core/Modding/PackageListingCache`) until a file in the shipped or
+  user package folders is added, removed, renamed, resized or written, so an
+  install, a git update, an exported scenario or an edit by hand shows on
+  the next visit. Checking that reads only names, sizes and times. The first
+  visit still reads everything, and the player's own maps folder is listed
+  each time.
+- **The generated map's preview is computed off the main thread** (issue
+  #815): `MapCreation.PreviewPixels` runs on a worker through
+  `UI/Common/LatestJob`, where a newer choice cancels the one before, and
+  the picture is made on the main thread when it is ready; the previous one
+  stays until then.
+
 ## Scenarios
 
 The new-game screen lists the scenarios of the installed packages
 (`ScenarioCatalog`), and so does Load › Scenarios, whose Play button opens
 the new-game screen with that scenario selected. A scenario sets the
 ruleset (the rules dropdown is disabled), the start date and the starting
-money (`GameSetup.StartMoneyCents`, for the budget to read). The player
+money (`GameSetup.StartMoneyCents`, for the budget to read). It may also
+set the calendar pace and the construction speed (issue #653): its card
+shows them and the screen's buttons for what it sets are disabled (the
+player's own choices come back with Sandbox, and can still be changed during
+the game). The player
 picks the map unless the scenario brings its own (`map`, and maybe a
 starting `city`; see "A scenario's map and city" in
 [RULESETS.md](RULESETS.md)). Starting calls `GameContent.StartScenario`, which imposes the
@@ -120,6 +161,99 @@ that brings its own map ignores the map tabs: the card says "Own map" (or
 F9 (or `-oseditor`) stays as a developer shortcut that switches editor
 pricing on and off in any city; without `-oseditor` the city keeps the mode
 it was opened or loaded in.
+
+## Pausing
+
+A **new game starts with time running** at 1× (`GameFlow` resets the pace). A
+loaded save, a multiplayer game before it begins, and anything else that
+stops time show the **"Paused" banner** under the top bar (issue #639): "Paused:
+press Space to run", with what stopped the game when a notification did
+("Paused (Tornado warning): press Space to run"). A click on it is Space. In a
+multiplayer game, a player who may not set the shared pace sees it without the
+key, and a click does nothing.
+
+**Auto-pause** (issue #709): Settings, General, "Pause the game for" chooses
+among disaster warnings, elections and bankruptcy warnings (all on at first;
+kept in `settings.json`, never in a save). What posts the notification says
+what it warns of (`NotificationFeed.Post(..., alert: AlertKind...)`):
+
+| Rule | Notifications |
+| --- | --- |
+| Disaster warnings | A disaster's warning, and the strike itself when it had none: floods (river and coastal), orange and red storms, tornadoes, tsunamis, volcano alerts and the eruption, meteors, landslides, earthquakes (the early warning, or a damaging quake without one), drought from its warning level, an epidemic's report from abroad, a wildfire threatening or reaching the city, a dam failing or breaking, and warnings from the city's warning network |
+| Elections | The campaign opening and the result of a municipal election |
+| Bankruptcy warnings | Debt passing the legal limit, the first month overdrawn, and insolvency |
+
+A new warning added to the game should be posted with its `AlertKind`.
+`Simulation.AutoPause` listens to the timeline while a city is open;
+`PauseChoices` and `PauseBanner` (`Core/Notifications/PauseRules.cs`) hold the
+rules. It only sets the pace, never what a tick does. In a multiplayer game
+only a player who may set the shared pace (`game.pace`) pauses it, for
+everyone, from their own settings; the others' rules do nothing.
+
+**Run to the next notification** (issue #710) is the button beside the speed
+button, or `/`: the fastest speed until a notification of the chosen
+importance or higher arrives (everything, notable, warnings, which is the
+default, or critical), then pause, with the earlier speed ready to resume at.
+A right-click on the button, or Settings, General, chooses the importance. It
+is the "run until something needs me" of issue #635 (`Simulation.RunUntil`);
+advisors the player muted do not stop it. An auto-pause during a run ends it
+too.
+
+## Pace and speed
+
+**The calendar pace** (a day, a week or 30 days of calendar per hour of play at
+1×) belongs to the game. A new game starts at **a month an hour** (issue #634),
+the pace that fits growth: under the default ruleset's realistic times a
+house, permit and works, takes under six hours of play at 1× and about twenty
+minutes at 16×, against about a week of play at a day an hour at 1×; with the
+new-game screen's fast construction it takes minutes. The player's last choice
+is remembered, and saved games keep their own pace. A clock no game has set up
+(content checks, tests) runs at a day an hour (`GameCalendar.ClockPace`). At
+faster paces trips are sampled (one in 7 or 30, [PEOPLE.md](PEOPLE.md)
+"Sampling and statistics"), so the streets look quieter than the figures.
+
+**What a pace means** (issue #713) is said in play terms by
+`Core/Calendar/PaceExplanation` (Unity-free, `PaceExplanationTests`): how long
+a calendar day and 30 days take to play, how long a typical house takes at 1×
+and 16× (two floors, 150 m², from the ruleset's `construction` and
+`building_permits` at the game's construction speed), and what happens to
+trips. It shows under the pace choice on the new-game screen, in the clock
+button's tooltip (which also names F6 and the next pace), in the timeline
+entry posted when the pace changes, and from the console's `pace`.
+
+**Speed** steps are 1×, 2×, 4×, 8× and 16× (issue #635). A frame stops running
+ticks once they have used 20 ms (`FrameTickBudget`, after four ticks, all that
+1× ever asks for) and drops what is left over, so on a city whose ticks are
+slow a fast speed runs slower than asked instead of stalling the picture. How
+many ticks a frame runs never changes what they do. In a multiplayer game the
+speed is the shared pace ([MULTIPLAYER.md](MULTIPLAYER.md), "Pace"); a machine
+that cannot keep up catches up as it can and the others wait for it. For
+running until a notification, see "Pausing". Not yet: showing the speed
+actually reached when the frame budget holds it back.
+
+## Refusals at the pointer
+
+When the game refuses something the player did, the reason shows by the
+pointer for a few seconds (issue #632; `UI/Hud/CursorRefusalHud`,
+`CursorMessage`: 3.5 s, longer for a longer text, up to 8 s; the same text
+again starts over, so a brush held where it may not paint keeps one message).
+
+Tools do nothing for it. `SentCommands` listens to every command that applies
+and raises `SentCommands.RefusalRaised` for this machine's player's, both in a
+single-player game and in multiplayer (read from the copy that applied):
+
+- **A command's own reason.** A public string property the command sets itself,
+  named `Reason`, `Refusal` or `Error` (`CommandRefusalText`), English marked
+  for translation or already translated; null when nothing stopped it. It also
+  carries "Proposed: ..." when politics takes the request first. **A new
+  command that can be refused needs such a property** and nothing else.
+- **The office does not allow it**, or a cheat is off: `ApplyCommandsSystem`
+  tells the same text as the timeline entry.
+
+A tool that checks before it sends (a red preview) still says why in its hint.
+A before and after replay says nothing. Not yet: commands that still do nothing
+without a reason (many changes to a thing that is gone, `SetCrossSectionCommand`
+clicked off a road, utility and mall removal that finds nothing).
 
 ## Adding to the HUD
 
@@ -196,7 +330,43 @@ bands and a note of the generations (see [NETWORKS.md](design/NETWORKS.md),
 The demand indicator (`ZoningHud`) is a `MapLegend` titled Demand, shown
 while a zoning tool is in hand or the zoning map is on: homes, shops,
 offices, industry (and farms when one looked for land), each with its
-demand and what is still wanted (see [LAND.md](design/LAND.md), "Who builds: demand").
+demand and what is still wanted, and one line under them with the single
+biggest reason (see [LAND.md](design/LAND.md), "Who builds: demand").
+
+The **top problems list** (City problems in the City group, `CityProblemsPanel`,
+issue #665) is a `PanelFrame` in the `Manage` slot with the five worst
+problems ranked by people affected (then by places). Each row has the
+problem, how many it affects, its commonest reason, **Go to** (the place
+with the most people) and **Lens** (the map mode that explains it). It
+counts again every three seconds while open. People are a building's
+residents and the workers of the firm in it. What is wrong with a building
+follows the same rules as the icons over the city (`ProblemFacts`, see
+"Markers over the city"), so the two agree. The kinds: electricity,
+water and sewage (for a building never connected, the lens is that map
+mode), heating cut off, flood damage, households without a home,
+residents looking for work (once unemployment passes the planning
+advisor's threshold; lens: jobs within 30 minutes), high crime, traffic
+gridlock (vehicles taken off the road in the last hour of play, one person
+each) and abandoned buildings (they affect nobody, so they rank by number,
+under every problem with people). The counting is `CityProblemTally`
+(`UI/Inspect/CityProblems.cs`, Unity-free, `CityProblemsTests`). Not yet:
+pollution and noise, missing public services, road access, and the list
+for one district.
+
+The **tool search** (Ctrl+F or the magnifier on the toolbar, `ToolSearchBox`,
+issue #693) finds what is in `HudRegistry` as you type: toolbar tools and
+panel buttons, submenu options (road presets among them), map modes, and
+the panels with no button (residents, notifications, pause menu). Every
+word must be in the name (the translated one or the English), the group or
+the id; accents and case do not matter. Up, Down and Enter choose, Esc
+closes. Choosing a tool takes it in hand (never off), an option opens its
+menu and picks it, a map mode turns on (the others off). What the
+scenario, an achievement or the player's office locks, and map modes still
+to come, are listed greyed with the reason and cannot be chosen. A new
+tool, option or overlay is found without doing anything. The matching is
+`HudSearch` (Unity-free, `HudSearchTests`). Not yet: finding console
+commands, settings, or things in the city (streets, lines, buildings).
+
 Parking and buses (`TransportHud`) are two more menus: surface, multi-storey
 and underground car parks; and bus depot, stop, stop with a shelter, tram
 depot (pictogram: tram front), bus line;
@@ -252,10 +422,56 @@ marked `.os-other-roles`. The HUD rebuilds the toolbar when
 entry in `CoopRoles.GrantsOfTool`. Outside co-op nothing of this shows. See
 "Co-op roles" in [MULTIPLAYER.md](MULTIPLAYER.md#co-op-roles).
 
-Saved games appear on the load page through `GameCatalog.ListSaves`, `Open`
+Saved games appear on the load page through `GameCatalog.ListCities`, `Open`
 and `Delete`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
 scenarios will set `ListScenarios` (M3). The pause menu's Save and Load pages
-use the same code.
+use the same code. The page groups saves by city, the city saved last first:
+a picture of the city, its name, residents, date and when it was saved, then
+its saves (Delete, Open), and **Earlier versions** behind a button
+([SAVES.md](SAVES.md) "Saves of a city"). A save from before pictures shows an
+empty frame and no resident count.
+
+The start menu has **Continue** above its pages (#640, `MainMenu`): one
+click opens the newest save (`SaveGames.Newest`), named under the button,
+through the same `GameCatalog.Open` as the load page, so the content
+pre-flight asks first when it has to. Without a save there is no button.
+
+The start menu's **Content** page (`ModsPage`, #593) has three tabs and
+opens on the first each time: **Installed** ("Open the content folder",
+"Refresh", the set's health check, the package list with its category tabs,
+search and filter, and whether the set will load), **Browse repositories**
+(`RepositoryPanel`) and **Git** (`GitContentPanel`, "Add from git"). A tab is
+built when it opens. A job started from an installed item ("Update to",
+"Update now") shows its progress on the Installed tab, with the question
+before a Git LFS download.
+
+## Pick from the world, and measuring
+
+**Pick from the world** (#694, `Presentation/Tools/PickTool.cs`, the choice
+between candidates in `PickChoice.cs`): the key left of 1 (`Key.Backquote`,
+by position; the hint shows what the player's layout prints on it) takes up
+the tool and options for what is under the cursor, as listed in
+[COMMANDS.md](COMMANDS.md). It sends no commands. Locks and co-op roles
+work as for the toolbar: the HUD puts a locked tool down again. The HUD adds
+a line naming the key under the hint of the road, zoning, props, public
+service and utility tools. Not yet: parking, stops and depots, lines,
+cable cars, ferries, walls, canals, dams and the other tools of their own;
+a road's retaining walls, dig method, tunnel bores and end height are left
+as the road tool had them; a prop's row spacing is not read back.
+
+**Measure** (#705, `Presentation/Tools/MeasureTool.cs`, maths in
+`MeasureMath.cs`): a ruler button in the planning group of the toolbar.
+Click point after point; the hint gives, with the point under the cursor,
+the distance on the map and along the ground, the height difference from the
+first point to the last, the slope, the straight line through the air, the
+climbing and falling on the way and the range of heights, and from three
+points the area inside the outline and the outline's length (none when it
+crosses itself). All in the player's units (`DisplayUnits`; small areas by
+`SurveyArea`). Heights are the ground's, the bed under water, sampled every
+4 m. It changes nothing and needs no permission; while it is on, clicks do
+not inspect and Esc is its own. Not yet: snapping to roads or buildings,
+measuring on a bridge's deck or in a tunnel, figures drawn beside the lines
+on the map, and keeping a measurement.
 
 ## Slots
 
@@ -288,7 +504,17 @@ with a document of their own (1: statistics, budget and economy), the
 camera's (10), the modal layer (80), multiplayer notices (90) and the
 console (100). The pause menu and its pages live in the modal layer
 (`HudLayout.ModalRoot`), so no window covers its backdrop; tools ignore
-clicks on it.
+clicks on it. That order only counts between documents on GameObjects with
+no `UIDocument` above them: Unity nests a document under its parent's, where
+it is ordered only among its siblings and shares the parent root's height. So
+the modal layer's GameObject has no parent (issue #597, where the pause menu
+sat low, behind the toolbar). The camera overlay and the photo panel are
+still nested in the HUD's document (photo mode hides the HUD through it).
+Every modal is a `.os-modal-backdrop`: the pause menu and its pages, the
+save question and the scenario's end are in the modal layer; the content
+pre-flight has a document of its own (95), the lobby one at 50, and the
+new-game screen's map building and the join refusal sit on top of their
+screen's own document.
 
 In slots now: the selected card (`Selected`), and the statistics window and
 the notification feed (`Manage`: opening one closes the other). Not yet
@@ -296,6 +522,36 @@ the notification feed (`Manage`: opening one closes the other). Not yet
 economy, politics and team, people, lines, junction, lane editor,
 districts, plugin panels, the scenario editor, the follow chip and photo
 mode), and the status bar, dock, lens box and toasts as slots.
+
+## Next-goal card
+
+In a sandbox (not in a scenario, the scenario editor or while a tutorial
+runs), a small card in the bottom left (`NextGoalsHud`) offers **up to three
+soft suggestions** from the city's state. Nothing requires or rewards them.
+Each has a cross ("not this one": not offered again while the city is open),
+those about a place have a button that moves the camera there, the card's
+own cross hides it until the city is opened again, and **Settings →
+Next-goal card** turns it off for good. It steps aside while the selected
+card is open. It reads the simulation every five seconds and changes nothing;
+nothing of it is saved.
+
+What it says is `NextGoals.Suggest` (`UI/Hud/NextGoals.cs`, Unity-free,
+`RewardsTests`), the most pressing first:
+
+1. a first road, then zones beside it;
+2. electricity and water for the first buildings;
+3. buildings never connected to a network the city has, by their side of the
+   city ("Connect water to the north block");
+4. power, water or sewers short of demand (below 98 %);
+5. jobs (more than 10 % out of work, from 200 residents);
+6. a fire station (from 300 residents), health care, a first transit line
+   and a park (500), police (1 000), a district (2 000).
+
+The next population to reach ("Reach 500 residents": 100, 500, 1 000,
+2 500 ... 1 000 000) always keeps one of the three places once there are
+buildings. A service category the loaded packages do not have is never asked
+for. Not yet: weighing each city's ruleset (what its residents expect), and
+suggestions about traffic or the budget (the advisors warn about those).
 
 ## Panel frame
 
@@ -344,7 +600,10 @@ than the tooltips (12 k, 3.5 M). The arithmetic is in `ChartMaths`
 (`UI/Common/ChartMaths.cs`), Unity-free and tested in .NET
 (`ChartMathsTests`). The look is `.os-chart` in `Common.uss`: the plot's
 height, and the series, grid and zero-line colours as `--os-chart-1` to
-`--os-chart-6`, `--os-chart-grid` and `--os-chart-zero`, read by the chart.
+`--os-chart-6`, `--os-chart-grid`, `--os-chart-zero` and `--os-chart-mark`,
+read by the chart. `SetMarks` (after `SetData`) takes a note per column (or
+null): a marked column gets a thin line with a flag, its tooltip ends with
+the note, and the legend says so.
 
 ## Inspecting
 
@@ -500,6 +759,55 @@ camera's own follow button and the citizen cam reach the same vehicles,
 people and buildings through `UI/Camera/CityCameraTargets.cs` (see
 docs/CAMERA.md).
 
+## Markers over the city
+
+`UI/Markers/CityMarkers.cs` draws three things over the city in a HUD layer
+that takes no clicks (photo mode and screenshots hide it with the interface;
+the underground views hide it too). Markers over the city, in the City group,
+opens a window that turns each of them off, and each kind of problem icon on
+its own; the choices are this machine's (`UserSettings`), not the city's.
+
+- **Problem icons** (issue #662) over finished buildings: abandoned, no road
+  access, no power, water problems, sewage problems, not enough workers, too
+  few customers, high crime. A building shows the icon of its most urgent shown
+  problem, with "+2" for further ones; red where the inspect panel's line is
+  bad, amber where it is a warning. An abandoned building shows only that. The
+  rules are `ProblemFacts` (Unity-free, `CityMarkersTests`), which the city
+  problems list uses too. A utility is in trouble when the inspect panel's
+  line about it is a warning or bad (so low, high or short water counts); not
+  connected counts only once the building is "never connected" by the game's
+  rule (`UtilityHookup.Missing`: a network the city has, 12 hours after
+  finishing) or after the network had reached it. Workers under half the jobs the firm
+  wants, a week or more after it was founded; for a shop, last month's sales
+  under `Firm.WeakSalesCents`, and for a service no takings last month, once it
+  has traded 62 days; the crime index from the High level (30). No road access
+  is worked out by the interface only: no street's edge within 30 m of the
+  middle of the plot's front or of the building (`RoadReachGrid`; rail and
+  tram track of their own and tunnels do not count).
+- **Sites and road works** (issue #670): a bar and the days left over every
+  building site (waiting for its permit, it is empty), demolition, road works
+  (`RoadWorks`) and tunnel being dug (`SiteProgress`). Works on several
+  segments close together share one bar on screen.
+- **The hover card** (issue #663, `HoverCard`): with the pointer and camera
+  still for a quarter of a second where a click would inspect, a short card on
+  the building or road under it. A building: its zone, use and storeys, homes
+  and jobs, then its site's stage and days left or its most urgent problem, in
+  the inspect panel's words (and how many more). A road: its name, class,
+  speed limit and length, then its works, a tunnel being dug or closed by a
+  fire, or a worn surface. A vehicle in front gets no card.
+
+The cost does not grow with the screen: 200 buildings are looked at a frame,
+in rounds at least a second apart; five times a second `MarkerSelector` picks
+what is drawn (on screen, within 1.2 km for icons and 2 km for bars, nearest
+first, none on top of another, at most 150 icons and 40 bars); only those,
+from pools, move each frame. The streets grid is rebuilt only when the road
+network changes. The hover card searches the city once each time the pointer
+comes to rest.
+
+Not yet: icons hidden behind hills or taller buildings (they show through),
+clusters when zoomed far out, and bars over works other than building,
+demolition, road and tunnel works.
+
 ## Statistics window
 
 The Statistics button in the City group (`UI/Hud/StatisticsWindow.cs`) opens
@@ -526,6 +834,61 @@ trips walked through traffic that arrived (`HouseholdTrafficStats.WalksArrived`,
 saved with them in `people.trips-in-traffic` version 4); trips by road vehicle
 are the arrivals that were neither bike rides nor on foot. Months from before
 history version 3 show no trips on foot (a gap in the chart).
+
+### Events marked on the charts
+
+Every chart whose columns are months marks what happened (issue #672):
+elections (the winning party and the turnout), disasters that struck,
+policies enacted, changed or repealed (city-wide or in a district) and big
+builds. A big build is one project paid for at 5 % of the ruleset's
+starting cash or more (`CityChronicle.BigBuildBp`; one command's payment,
+so a long road drawn in several pieces counts piece by piece). The charts of
+"now" figures, the age pyramid and the before-and-after tab are not marked.
+A tooltip names up to six events of a month and counts the rest.
+
+The events are the city's chronicle (`Core/Chronicle/CityChronicle.cs`,
+Unity-free, `ChronicleTests`). `ChronicleSystem`
+(`Simulation/Chronicle/ChronicleSystem.cs`) feeds it every five seconds of
+play from the politics' elections, the disaster scheduler and the policy
+book; big builds come from `MunicipalBudget.ProjectReported` for the local
+municipality's budget. Nothing in the simulation reads it. It keeps the last
+2 000 events and is saved (`statistics.chronicle`), each machine's own.
+Loading a save from before it marks again the elections, the disasters the
+scheduler still remembers (the last 32) and the policies still in force;
+earlier repeals and big builds are not known. A policy enacted and repealed
+between two looks is not marked.
+
+## Year in review
+
+When a calendar year ends while playing, one screen shows it
+(`UI/Hud/YearInReviewPanel.cs`, issue #655): the residents and their change,
+the year's income, spending and what is left (loans taken and repaid left
+out) and the cash at its end, approval of the mayor now and a year ago, the
+happiest and unhappiest district (the average satisfaction of the households
+living in it; a district needs five households, the unhappiest needs two
+districts), and the year's events from the chronicle (up to 20, the rest
+counted). It is a frame in the Manage slot: it does not pause the game, and
+its close button or Esc dismisses it. "Do not show this each year", or the
+General setting "Year in review", switches it off; the Statistics window's
+Population tab opens the last one again either way. The figures are in
+`Core/Chronicle/YearReview.cs` (Unity-free), taken at the first look of the
+new year and saved with the chronicle, so loading a save does not open it.
+A record that began part way through a year (a new game, an older save)
+says so.
+
+| Grade | A | B | C | D | E |
+| --- | --- | --- | --- | --- | --- |
+| Population, change over the year | +5 % or more | +2 % | no loss | down to -3 % | less |
+| Budget, what is left of the income | 10 % or more | in balance | down to -5 % | down to -15 % | less, or overdrawn |
+| Approval at the year's end | 65 % or more | 55 % | 45 % | 35 % | less |
+
+The year as a whole is the average of the grades there are, a half going to
+the worse. The budget is not graded with unlimited money or when no month of
+the year closed, nor approval without politics.
+
+Not yet: grading what the city was aiming for (a scenario's objectives),
+comparing with earlier years, and a list of past reviews (only the last is
+kept).
 
 ### Before and after
 
@@ -614,11 +977,15 @@ no Unity) tests the localisation code and fails on:
 - an interpolated string given to `T`, `TC`, `N` or a `[Localised]` member;
 - a template that is out of date with the code: run
   `dotnet run --project DotNet/OpenSkylines.I18n -- extract` and commit
-  `openskylines.pot` with your change;
-- a shipped language file with broken placeholders or plural forms.
+  `openskylines.pot` with your change (the template only: the `.po` files
+  come from Weblate).
+
+A language file with broken placeholders or plural forms does not fail
+anything (issue #594): it is a warning, and the game leaves the broken entry
+out and shows the English.
 
 `dotnet run --project DotNet/OpenSkylines.I18n -- check` prints the same
-problems with file and line; `-- audit` also lists word-like literals it cannot
+problems with file and line, and the language files' warnings; `-- audit` also lists word-like literals it cannot
 classify, to look over by hand. In the game, the console command
 `language qps-ploc` switches to a made-up language that shows every translated
 text accented and in brackets: anything still in plain English skipped the
@@ -633,7 +1000,7 @@ the render scale, each step of 5 %) and writes `settings.json` once it has
 rested for 0.4 s or the page closes; the map server fields save on Enter or
 on leaving the field, not on every key (issue #561):
 
-- **General**: language (English plus every installed translation, see [TRANSLATING.md](TRANSLATING.md)), units, interface size, keys on buttons (accessibility, off by default: shows each button's keyboard key beside its pictogram; the key is always in the tooltip), advisors, notification filter, map data servers.
+- **General**: language (English plus every installed translation, see [TRANSLATING.md](TRANSLATING.md)), units, interface size, keys on buttons (accessibility, off by default: shows each button's keyboard key beside its pictogram; the key is always in the tooltip), the year in review, advisors, notification filter, what pauses the game and where a run to the next notification stops (see "Pausing"), map data servers.
 - **Graphics**: full screen, resolution, vertical sync, frame rate limit, quality preset, render scale, shadow distance, antialiasing. Render scale, shadows and antialiasing change the URP asset, so they only apply in a player build; the editor keeps the project's asset untouched.
 - **Sound**: master volume and the mixer's channels (city sounds, ambience, interface), mute in the background; problems in sound packages are listed here. See [AUDIO.md](AUDIO.md).
 - **Music**: on or off, volume, shuffle, the music source (pictograms: game music, system media, automatic) and the playlist: previous, play/pause, next, tracks to leave out, click a track to play it. `MusicPlayer` plays the music of the loaded packages and the player's own files in `<persistent data>/Music`. On the top bar a music button (a note, or headphones for the system media source) opens a mini player beside it with the track's name and previous, play/pause and next; with the system media source they pause and skip the music another app plays (see [AUDIO.md](AUDIO.md)). The top bar also shows the city's name and the player's role beside it: their office ("Mayor"), "Acting …" for one they run until someone is appointed, or "God" in god mode.
@@ -650,31 +1017,32 @@ files where they are, so there is one copy to keep up to date. The page's
 own words are translated; the licence texts are legal documents and are shown
 as written, one label per paragraph with rich text off.
 
-The fourth, **Support the project** (issue #407), shows how to donate: the
-Bitcoin address (`Core/Licences/Donations.cs`), its QR code and a **Copy
-address** button. The QR code is stored in `Donations.BitcoinQr` as rows of
-modules and drawn into a small point-filtered texture at run time, so it stays
-sharp at any scale and needs no texture asset; `docs/images/donate-bitcoin.svg`
-is the same code for the README. Both were made offline with a standard QR
-encoder (error correction M) and checked to decode back to the `bitcoin:`
-link; `DonationsTests` checks the address's bech32 checksum, the code's
-structure and format information, and that the README, CONTRIBUTING and the
-SVG carry the same address and code. If the address ever changes, regenerate
-both from the new `bitcoin:` link and update all three places.
+The fourth, **Support the project** (issues #407, #623), shows how to donate:
+the Buy Me a Coffee address with a button that opens it, a button that opens
+FUNDING.md (every way to give), the Bitcoin address
+(`Core/Licences/Donations.cs`), its QR code and a **Copy address** button. The
+QR code is stored in `Donations.BitcoinQr` as rows of modules and drawn into a
+small point-filtered texture at run time, so it stays sharp at any scale and
+needs no texture asset; `docs/images/donate-bitcoin.svg` is the same code for
+FUNDING.md. Both were made offline with a standard QR encoder (error
+correction M) and checked to decode back to the `bitcoin:` link;
+`DonationsTests` checks the address's bech32 checksum, the code's structure and
+format information, that FUNDING.md and the SVG carry the same address and
+code, and that the README, CONTRIBUTING and `.github/FUNDING.yml` lead there.
+If the address ever changes, regenerate the code and the SVG from the new
+`bitcoin:` link and update FUNDING.md.
 
 ## Console
 
 **Ctrl+Shift+C** opens and closes the console, in the menu and in a city.
 Enter runs a command, Up and Down walk the history, Tab completes, Esc
-closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
+closes. `help` lists the commands: `cheats`, `pause`, `speed`,
 `pace day|week|month`, `date`, `notify`, `language`, `version`, `clear`,
 `save`, `load`, `saves`, `autosave`, `statehash`, and the utilities'
 `power`, `water` and `utility`.
 
-- **Cheats are hidden by default.** The cheats section of the new-game
-  screen appears only after `cheats on`; the choice is saved in
-  `settings.json`. While they are hidden, a new game starts with no cheats,
-  whatever was ticked before.
+- **Cheats are not chosen in the console.** `cheats` only says which cheats
+  the running game has; they are chosen on the new-game screen (above).
 - **Commands that change the simulation go through the command queue**
   (`pace` enqueues `SetCalendarPaceCommand`); local things (game speed,
   what the menus show) change directly. Systems add commands with
@@ -689,7 +1057,7 @@ closes. `help` lists the commands: `cheats on|off`, `pause`, `speed`,
 | --- | --- |
 | `-osuipage new\|editor\|load\|content\|achievements\|tutorials\|settings\|credits` | Open a menu page (`mods` still opens Content; `editor` is the Scenario editor) |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
-| `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
+| `-osuitab graphics\|camera\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
 | `-osuitab licence\|credits\|thirdparty\|support` | Open a credits tab (with `-osuipage credits`) |
 | `-osuiconsole "command"` | Open the console and run a command |
 | `-osuiconsoleclose` | With `-osuiconsole`: close the console once the command has run (to screenshot what it did) |

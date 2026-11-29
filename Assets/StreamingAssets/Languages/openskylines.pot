@@ -290,7 +290,7 @@ msgstr ""
 msgid "Visitors or places (shoppers, pupils, beds) at once"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/UndergroundHud.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs Assets/OpenSkylines/UI/Hud/UndergroundHud.cs
 msgid "Underground"
 msgstr ""
 
@@ -315,11 +315,11 @@ msgstr ""
 msgid "Unique: at most one on a map, as a real building exists once"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/DisasterHud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Off"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/DisasterHud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "On"
 msgstr ""
 
@@ -764,7 +764,7 @@ msgstr ""
 msgid "Version range, such as ^2.1, >=1.0, <2.0 or * for any"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs Assets/OpenSkylines/UI/Menu/GitContentPanel.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 msgid "Remove"
 msgstr ""
 
@@ -812,7 +812,7 @@ msgstr ""
 msgid "Made in {0}"
 msgstr ""
 
-#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/AssetEditor/FileBrowser.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/PreflightDialog.cs Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
+#: Assets/OpenSkylines/AssetEditor/AssetEditorApp.cs Assets/OpenSkylines/AssetEditor/FileBrowser.cs Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs Assets/OpenSkylines/UI/Hud/CityRenameDialog.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/PreflightDialog.cs Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs
 msgid "Cancel"
 msgstr ""
 
@@ -998,6 +998,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/Commands/BoundaryCommands.cs
 msgid "It goes to the municipality's politics: see the proposals."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/CityNameCommands.cs
+msgid "A city needs a name."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/CoastalFloodCommands.cs
@@ -1400,7 +1404,7 @@ msgstr ""
 msgid "There is no map."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/LorryBanCommands.cs Assets/OpenSkylines/Commands/StreetNameCommands.cs
+#: Assets/OpenSkylines/Commands/LorryBanCommands.cs Assets/OpenSkylines/Commands/RoadCommands.cs Assets/OpenSkylines/Commands/StreetNameCommands.cs
 msgid "There is no road there."
 msgstr ""
 
@@ -1671,11 +1675,33 @@ msgid "The city cannot afford this road."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/RoadCommands.cs
+msgid "The road cannot be built there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/RoadCommands.cs
 msgid "The city cannot afford to rebuild this road."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/RoadCommands.cs
 msgid "The city cannot afford this roundabout."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/RoadCommands.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Part of {0}: remove the landmark to remove its road."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/RoadCommands.cs
+msgid "The city cannot afford this grid."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/RoadCommands.cs
+msgid "None of the grid's streets can be built there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/RoadCommands.cs
+#, csharp-format
+msgid "{0} of the grid's {1} streets could not be built there."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/RooftopSolarCommands.cs
@@ -1873,7 +1899,7 @@ msgstr ""
 msgid "There is no road tunnel there."
 msgstr ""
 
-#: Assets/OpenSkylines/Commands/TunnelCommands.cs
+#: Assets/OpenSkylines/Commands/TunnelCommands.cs Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
 msgid "The tunnel is still being built."
 msgstr ""
 
@@ -1930,11 +1956,159 @@ msgid "No water there to rise."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/ZoningCommands.cs
+msgid "The rules have no such zone."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ZoningCommands.cs
+msgid "The scenario has not unlocked this zone yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ZoningCommands.cs
+msgid "Outside the city's boundary."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ZoningCommands.cs
 msgid "Proposed: the plan changes once it is approved."
 msgstr ""
 
 #: Assets/OpenSkylines/Commands/ZoningCommands.cs
 msgid "In a game the plan changes only through politics."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ZoningCommands.cs
+msgid "There is no free plot there."
+msgstr ""
+
+#: Assets/OpenSkylines/Commands/ZoningCommands.cs
+msgid "There is no building to demolish there."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "achievement: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "achievement: {0} ({1})"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "{0} or {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "at {0} residents"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "at {0} buildings"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "with {0} in the bank"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "at {0} of income in a month"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "with {0} of road"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "with {0} district"
+msgid_plural "with {0} districts"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "with {0} transit line"
+msgid_plural "with {0} transit lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "with {0} bus line"
+msgid_plural "with {0} bus lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "with {0} tram line"
+msgid_plural "with {0} tram lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "with {0} metro line"
+msgid_plural "with {0} metro lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "with {0} train line"
+msgid_plural "with {0} train lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "with {0} ferry line"
+msgid_plural "with {0} ferry lines"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "after {0} term as mayor"
+msgid_plural "after {0} terms as mayor"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "after {0} year"
+msgid_plural "after {0} years"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "at {0}% approval"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "when {0} is at least {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "when {0} is at most {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "when {0} is above {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Achievements/AchievementContent.cs
+#, csharp-format
+msgid "when {0} is below {1}"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Advisors/AdvisorBoard.cs
@@ -2219,6 +2393,19 @@ msgid "Raise taxes or fees, trim service budgets, or grow the tax base by zoning
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Standing costs are high for our cash"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+#, csharp-format
+msgid "Upkeep, services and loans cost about {0} a month, and the cash covers {1} full months of them. The first month's accounts are not closed yet."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
+msgid "Hold back on what costs upkeep until the town pays for it: zone land first, so residents and firms bring in taxes."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
 msgid "Debt near the legal limit"
 msgstr ""
 
@@ -2250,7 +2437,7 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
 #, csharp-format
-msgid "{0} trips yesterday were given up in gridlock: {1} of all trips."
+msgid "{0} trips in the last {2} minutes of play were given up in gridlock: {1} of all trips."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Advisors/FirstChecks.cs
@@ -2804,7 +2991,7 @@ msgctxt "unit"
 msgid "{0} m"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs
+#: Assets/OpenSkylines/Core/Assets/AssetChecks.cs Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
 #, csharp-format
 msgctxt "unit"
 msgid "{0} m²"
@@ -2859,12 +3046,150 @@ msgstr ""
 msgid "'{0}' points outside the model's folder; export as .glb or keep its files next to it."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Calendar/PaceExplanation.cs
+#, csharp-format
+msgid "{0} second"
+msgid_plural "{0} seconds"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Calendar/PaceExplanation.cs Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
+#, csharp-format
+msgid "{0} minute"
+msgid_plural "{0} minutes"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Calendar/PaceExplanation.cs
+#, csharp-format
+msgid "{0} hour"
+msgid_plural "{0} hours"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/Core/Calendar/PaceExplanation.cs
+#, csharp-format
+msgid "{0:0.0} hours"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Calendar/PaceExplanation.cs
+#, csharp-format
+msgid "At 1× speed a day on the calendar takes {0} of play and 30 days take {1}; budgets, rents and growth follow the calendar."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Calendar/PaceExplanation.cs
+#, csharp-format
+msgid "Once someone wants to build one, a new house takes about {0} of play, or {1} at {2}× speed."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Calendar/PaceExplanation.cs
+msgid "Cars and people move at their real speed at any pace; every trip people plan is made."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Calendar/PaceExplanation.cs
+#, csharp-format
+msgid "Cars and people move at their real speed at any pace; one trip in {0} is made on the streets and stands for {0} in the figures."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+#, csharp-format
+msgid "Election: {0} won the mayor's office (turnout {1})"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+#, csharp-format
+msgid "Disaster: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+#, csharp-format
+msgid "Policy in force: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+#, csharp-format
+msgid "Policy in force in {1}: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+#, csharp-format
+msgid "Policy changed: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+#, csharp-format
+msgid "Policy changed in {1}: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+#, csharp-format
+msgid "Policy repealed: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+#, csharp-format
+msgid "Policy repealed in {1}: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+#, csharp-format
+msgid "Big build: {0} ({1})"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+msgid "roads and tracks"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs Assets/OpenSkylines/Core/Politics/Agreements.cs
+msgid "transport"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+msgid "utilities"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+msgid "a service building"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Chronicle/CityChronicle.cs
+msgid "social housing"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Disasters/CoastalFlood.cs
 msgid "Coastal flood"
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Disasters/DisasterRules.cs
+msgid "Never"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/DisasterRules.cs
+msgid "Rarely"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/DisasterRules.cs
+msgid "Less often"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/DisasterRules.cs
+msgid "As usual"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/DisasterRules.cs Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "More often"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/DisasterRules.cs
+msgid "Very often"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Disasters/DisasterScheduler.cs
 msgid "There is no such disaster."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/DisasterScheduler.cs
+msgid "That disaster is switched off in this game."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Disasters/DisasterScheduler.cs
@@ -2968,13 +3293,6 @@ msgstr ""
 msgid "Tsunami"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs
-#, csharp-format
-msgid "{0} minute"
-msgid_plural "{0} minutes"
-msgstr[0] ""
-msgstr[1] ""
-
 #: Assets/OpenSkylines/Core/Disasters/TsunamiKind.cs Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
 #, csharp-format
 msgid "{0} hours"
@@ -3047,6 +3365,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
 #, csharp-format
+msgid "{0}: {1} left"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#, csharp-format
 msgid "{0} seconds"
 msgstr ""
 
@@ -3055,7 +3378,7 @@ msgstr ""
 msgid "{0} minutes"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs
+#: Assets/OpenSkylines/Core/Disasters/WarningReadout.cs Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
 #, csharp-format
 msgid "{0} days"
 msgstr ""
@@ -3170,7 +3493,7 @@ msgstr ""
 msgid "The balance and the debt are back within bounds; bankruptcy is off the table."
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#: Assets/OpenSkylines/Core/Economy/BudgetDepartments.cs Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Roads"
 msgstr ""
 
@@ -3922,7 +4245,7 @@ msgstr ""
 msgid "Maps"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Modding/ModCategory.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
 msgid "Buildings"
 msgstr ""
 
@@ -3930,7 +4253,7 @@ msgstr ""
 msgid "Vehicles"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Modding/ModCategory.cs
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs
 msgid "Props"
 msgstr ""
 
@@ -3938,7 +4261,7 @@ msgstr ""
 msgid "Sounds"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Modding/ModCategory.cs
+#: Assets/OpenSkylines/Core/Modding/ModCategory.cs Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
 msgid "Rules"
 msgstr ""
 
@@ -4163,7 +4486,7 @@ msgstr ""
 msgid "{0} {1} is left out: {2} and {3} from it will be missing from this city."
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Modding/ModPreflight.cs
+#: Assets/OpenSkylines/Core/Modding/ModPreflight.cs Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs
 #, csharp-format
 msgid "{0} building"
 msgid_plural "{0} buildings"
@@ -4483,6 +4806,34 @@ msgstr ""
 msgid "{0}'s C# code changed since you allowed version {1}. Allow it again to load it."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Multiplayer/Chat.cs Assets/OpenSkylines/UI/Common/Chart.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/WarningConsole.cs Assets/OpenSkylines/UI/Hud/WellbeingOverlay.cs Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
+#, csharp-format
+msgid "{0}: {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/Chat.cs Assets/OpenSkylines/Core/Politics/CoopRoles.cs Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs
+#, csharp-format
+msgid "{0} ({1})"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/Chat.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Watching"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/Chat.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Mayor"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/Chat.cs Assets/OpenSkylines/Presentation/Tools/AnnexTool.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+#, csharp-format
+msgid "Neighbour {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/Chat.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+#, csharp-format
+msgid "{0}, {1}"
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Multiplayer/DedicatedSeating.cs
 msgid "Waiting for the mayor the seating plan names."
 msgstr ""
@@ -4600,6 +4951,18 @@ msgstr ""
 msgid "Only the coordinator starts the game."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyController.cs
+msgid "Only players can chat."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyController.cs
+msgid "There is nothing to send."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Multiplayer/LobbyController.cs
+msgid "You are sending messages too fast. Wait a moment."
+msgstr ""
+
 #: Assets/OpenSkylines/Core/Multiplayer/LobbyState.cs
 msgid "Nobody is coordinating the game."
 msgstr ""
@@ -4683,6 +5046,24 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Networks/ParallelStrandCatalog.cs
 #, csharp-format
 msgid "Unknown prop '{0}'. Type assets props for the list."
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Notifications/PauseRules.cs
+msgid "Paused: press Space to run"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Notifications/PauseRules.cs Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Paused"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Notifications/PauseRules.cs
+#, csharp-format
+msgid "Paused ({0}): press Space to run"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Notifications/PauseRules.cs
+#, csharp-format
+msgid "Paused ({0})"
 msgstr ""
 
 #. name of the asset core.europe-vehicles/cruise-ship-expedition.
@@ -4809,10 +5190,6 @@ msgid "the partner pays {0} % of the city's {1} construction, up to {2}, for {3}
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/Agreements.cs
-msgid "transport"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Politics/Agreements.cs
 msgid "utility"
 msgstr ""
 
@@ -4881,11 +5258,6 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Politics/ContestedProjects.cs
 #, csharp-format
 msgid "Build a contested project: {0}"
-msgstr ""
-
-#: Assets/OpenSkylines/Core/Politics/CoopRoles.cs Assets/OpenSkylines/UI/Economy/EconomyPanels.cs
-#, csharp-format
-msgid "{0} ({1})"
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Politics/CoopRoles.cs
@@ -6722,6 +7094,12 @@ msgstr ""
 #: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
 #, csharp-format
 msgctxt "unit"
+msgid "{0} ft²"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/DisplayUnits.cs
+#, csharp-format
+msgctxt "unit"
 msgid "{0} yd³"
 msgstr ""
 
@@ -8143,7 +8521,7 @@ msgstr ""
 msgid "no dangerous goods"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#: Assets/OpenSkylines/Core/Underground/TunnelHazards.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
 msgid "as the tunnel rules suggest"
 msgstr ""
 
@@ -8772,7 +9150,7 @@ msgstr ""
 msgid "Industry (100 jobs, stand-in)"
 msgstr ""
 
-#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs
+#: Assets/OpenSkylines/Core/Utilities/UtilityCatalog.cs Assets/OpenSkylines/UI/Hud/UtilityHud.cs
 msgid "Wind farm array cable, 30 kV"
 msgstr ""
 
@@ -8809,7 +9187,7 @@ msgid "The neighbour will not contract for that much."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/WindFarms.cs
-msgid "An offshore turbine stands in the sea: use an onshore model on land."
+msgid "Needs open water: an offshore turbine stands in the sea. On land, use an onshore one."
 msgstr ""
 
 #: Assets/OpenSkylines/Core/Utilities/WindFarms.cs
@@ -8998,11 +9376,6 @@ msgstr ""
 msgid "Point at a neighbour's land bordering the municipality. [ and ] resize; right click stops."
 msgstr ""
 
-#: Assets/OpenSkylines/Presentation/Tools/AnnexTool.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
-#, csharp-format
-msgid "Neighbour {0}"
-msgstr ""
-
 #: Assets/OpenSkylines/Presentation/Tools/AnnexTool.cs
 msgid "Proposed: it goes ahead once approved."
 msgstr ""
@@ -9010,6 +9383,48 @@ msgstr ""
 #: Assets/OpenSkylines/Presentation/Tools/AnnexTool.cs
 #, csharp-format
 msgid "Annex about {0} ha of {1}: about {2} residents and {3} jobs move in. Its assembly votes first, then the municipality's politics."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/AreaBulldozeTool.cs
+#, csharp-format
+msgid "{0} by {1}. Let go to see what is inside."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/AreaBulldozeTool.cs
+msgid "Press Enter or use the panel to remove what is lit. Esc to drag again."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/AreaBulldozeTool.cs
+#, csharp-format
+msgid "Drag a rectangle over what to clear, up to {0} a side. Nothing goes until you confirm."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/MeasureTool.cs
+msgid "Click to add points: on the first one to close the outline, Enter to finish. Right click takes one back; Esc clears, then leaves."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/MeasureTool.cs
+#, csharp-format
+msgid "Distance: {0} on the map, {1} along the ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/MeasureTool.cs
+#, csharp-format
+msgid "Height difference, first to last point: {0} (slope {1}); {2} straight through the air."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/MeasureTool.cs
+#, csharp-format
+msgid "On the way: {0} of climbing, {1} of falling; {2} between the lowest and highest ground."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/MeasureTool.cs
+msgid "The outline crosses itself, so it has no area."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/MeasureTool.cs
+#, csharp-format
+msgid "Area inside the outline: {0}; {1} round it."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/ParallelTool.cs
@@ -9078,6 +9493,11 @@ msgstr ""
 msgid "Path {0}."
 msgstr ""
 
+#: Assets/OpenSkylines/Presentation/Tools/PickTool.cs
+#, csharp-format
+msgid "{0} picks the tool for what is under the cursor."
+msgstr ""
+
 #: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
 msgid "No props in the loaded packages"
 msgstr ""
@@ -9112,6 +9532,15 @@ msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
 #, csharp-format
+msgid "{0}: click where it goes. R turns 15°, Shift+R 1°, G changes the grid; right-click leaves it where it was."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+msgid "Click a prop, a tree or a placed building to pick it up."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/PropTool.cs
+#, csharp-format
 msgid "Click to remove the props and trees within {0}. [ and ] change the reach."
 msgstr ""
 
@@ -9130,6 +9559,47 @@ msgstr ""
 #: Assets/OpenSkylines/Presentation/Tools/ProtectedViewTool.cs
 #, csharp-format
 msgid "Protected view {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.Grid.cs
+#, csharp-format
+msgid "Blocks of {0}. [ and ] change the size."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.Grid.cs
+msgid "Click a corner of the street grid."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.Grid.cs
+msgid "Click along the grid's first side. Esc to stop."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.Grid.cs
+#, csharp-format
+msgid "{0} by {1} blocks, {2} by {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.Grid.cs
+msgid "The state's roads are asked for one at a time: choose another road."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.Grid.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Costs {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.Grid.cs Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
+#, csharp-format
+msgid "Upkeep {0} a year."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.Grid.cs
+#, csharp-format
+msgid "{0} of {1} streets cannot be built (red)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/RoadTool.Grid.cs
+msgid "Click to build the grid. Esc to stop."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -9159,12 +9629,11 @@ msgid "Dig method suggested by the ground"
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-msgid "Click where the road starts."
+msgid "Lines under this road that are not the municipality's stay as they are."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-#, csharp-format
-msgid "Part of {0}: remove the landmark to remove its road."
+msgid "Click where the road starts."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -9215,16 +9684,6 @@ msgstr ""
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
 #, csharp-format
 msgid "{0} roads join it."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-#, csharp-format
-msgid "Costs {0}."
-msgstr ""
-
-#: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
-#, csharp-format
-msgid "Upkeep {0} a year."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/RoadTool.cs
@@ -9613,6 +10072,58 @@ msgstr ""
 #: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
 #, csharp-format
 msgid "Built for {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+msgid "It serves the whole city, not the homes near it."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+msgid "No households in its reach that it could serve."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+#, csharp-format
+msgid "Households in reach: {0}; new to {1}: {2}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+#, csharp-format
+msgid "{0} in reach: {1}, new: {2}; it has room for {3}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+#, csharp-format
+msgid "It has room for {0} households."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+#, csharp-format
+msgid "Households another one reaches but has no place for: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
+msgid "Pupils"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+msgid "Pupils in basic education"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+msgid "Pupils in upper secondary"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+msgid "Students"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
+msgid "Infants in day care"
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
+msgid "Residents"
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Tools/ServiceTool.cs
@@ -10062,6 +10573,10 @@ msgid "Wind farms: {0}, with {1} turbines cabled to them, {2} now of {3}."
 msgstr ""
 
 #: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
+msgid "A wind farm needs its turbines joined by array cable to a wind farm substation, and the substation joined to the grid by a 60 kV line (30/60 kV) or a 15 kV line (30/15 kV)."
+msgstr ""
+
+#: Assets/OpenSkylines/Presentation/Utilities/UtilityTool.cs
 msgid "Click where the line goes next. Esc to stop."
 msgstr ""
 
@@ -10147,6 +10662,15 @@ msgid "Unlocked by {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/Scripting/AchievementSystem.cs
+msgid "locked by the scenario"
+msgstr ""
+
+#: Assets/OpenSkylines/Scripting/AchievementSystem.cs
+#, csharp-format
+msgid "{0}; it does not count in this game"
+msgstr ""
+
+#: Assets/OpenSkylines/Scripting/AchievementSystem.cs
 #, csharp-format
 msgid "Achievement unlocked: {0}"
 msgstr ""
@@ -10180,6 +10704,19 @@ msgstr ""
 #: Assets/OpenSkylines/Scripting/Plugin.cs Assets/OpenSkylines/Scripting/PluginEventHooks.cs
 #, csharp-format
 msgid "Plugin {0} failed"
+msgstr ""
+
+#: Assets/OpenSkylines/Scripting/Scenario.cs
+#, csharp-format
+msgid "from {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/Scripting/Scenario.cs
+msgid "after other unlocks"
+msgstr ""
+
+#: Assets/OpenSkylines/Scripting/Scenario.cs
+msgid "when the scenario's own condition holds"
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Disasters/CoastalFloodSession.cs
@@ -11248,6 +11785,10 @@ msgstr ""
 msgid "Street lifts: running costs"
 msgstr ""
 
+#: Assets/OpenSkylines/Simulation/Transport/TransitLineNames.cs Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
+msgid "There is no such line."
+msgstr ""
+
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/Simulation/Transport/TransportSystem.cs
 msgid "trains"
 msgstr ""
@@ -11359,10 +11900,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/UI/Hud/TransportHud.cs
 msgid "No vehicle for this kind of line is made yet."
-msgstr ""
-
-#: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs Assets/OpenSkylines/UI/Console/TransportConsoleCommands.cs
-msgid "There is no such line."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Transport/TransportEditor.cs
@@ -12071,6 +12608,10 @@ msgid "Electricity and water bought from neighbours"
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
+msgid "Unknown line type."
+msgstr ""
+
+#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Too close to another facility."
 msgstr ""
 
@@ -12096,10 +12637,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
 msgid "Must stand by a river or lake."
-msgstr ""
-
-#: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
-msgid "Unknown line type."
 msgstr ""
 
 #: Assets/OpenSkylines/Simulation/Utilities/UtilityEditor.cs
@@ -12195,7 +12732,7 @@ msgstr ""
 msgid "{0} wells closed by polluted groundwater, {1} dry."
 msgstr ""
 
-#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.FloodDamage.cs
+#: Assets/OpenSkylines/Simulation/Utilities/UtilitySystem.FloodDamage.cs Assets/OpenSkylines/UI/Inspect/CityProblems.cs
 msgid "Flood damage"
 msgstr ""
 
@@ -12674,7 +13211,7 @@ msgstr ""
 msgid "Pedestrian"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Camera/CityCameraTargets.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
+#: Assets/OpenSkylines/UI/Camera/CityCameraTargets.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
 msgid "Building"
 msgstr ""
 
@@ -12740,6 +13277,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Camera/PhotoMode.cs
 msgid "H shows the panel again."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/ChatView.cs
+msgid "Send"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/CityImport.cs
@@ -12815,16 +13356,15 @@ msgstr ""
 msgid "Paused: the import goes on when time runs."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Common/Chart.cs Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Console/WarningConsole.cs Assets/OpenSkylines/UI/Hud/WellbeingOverlay.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs
-#, csharp-format
-msgid "{0}: {1}"
+#: Assets/OpenSkylines/UI/Common/Chart.cs
+msgid "Events (point at a mark)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Common/PanelFrame.cs
 msgid "Pin: keep it open while playing"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Common/PanelFrame.cs Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs Assets/OpenSkylines/UI/Menu/PreflightDialog.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
+#: Assets/OpenSkylines/UI/Common/PanelFrame.cs Assets/OpenSkylines/UI/Economy/EconomyPanels.cs Assets/OpenSkylines/UI/Hud/CelebrationHud.cs Assets/OpenSkylines/UI/Hud/LaneConnectorHud.cs Assets/OpenSkylines/UI/Hud/LaneEditorHud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/Timeline.cs Assets/OpenSkylines/UI/Hud/ToolSearchBox.cs Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/WaterworksInspector.cs Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs Assets/OpenSkylines/UI/Menu/PreflightDialog.cs Assets/OpenSkylines/UI/Politics/TeamHud.cs Assets/OpenSkylines/UI/Tutorials/TutorialHud.cs
 msgid "Close"
 msgstr ""
 
@@ -13285,28 +13825,20 @@ msgid "Developer overlay hidden (F3 shows it)."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
-msgid "Shows or hides the cheats on the new-game screen."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
-msgid "Use: cheats on, or cheats off."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
-msgid "Cheats are shown on the new-game screen."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
-msgid "Cheats are hidden on the new-game screen."
+msgid "Says which cheats this game has."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
 msgid "This game has no cheats."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs Assets/OpenSkylines/UI/Hud/Hud.cs
 #, csharp-format
 msgid "This game's cheats: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+msgid "Cheats are chosen on the new-game screen and stay for that game."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
@@ -13332,7 +13864,7 @@ msgid "Running at {0}×."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
-msgid "Sets the game speed on this computer (the top bar's speed button cycles through pause, 1, 2 and 4)."
+msgid "Sets the game speed on this computer (the top bar's speed button cycles through pause, 1, 2, 4, 8 and 16)."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
@@ -13360,6 +13892,23 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
 #, csharp-format
 msgid "Time will run at {0} from the next tick."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+msgid "Runs at the fastest speed until a notification of that importance or more, then pauses (warning when not said)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+msgid "Not running to a notification."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+msgid "Use: run-until info, notable, warning, critical or off."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
+#, csharp-format
+msgid "Running at {0}× until a notification of this importance or more: {1}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Console/ConsoleCommands.cs
@@ -16094,12 +16643,12 @@ msgstr ""
 msgid "Look at a road tunnel first."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
 #, csharp-format
 msgid "Dangerous goods category {0} ({1}): {2}."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs
+#: Assets/OpenSkylines/UI/Console/TunnelConsoleCommands.cs Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
 msgid "set by the traffic office"
 msgstr ""
 
@@ -17555,6 +18104,18 @@ msgid "Cheats on: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "A road to the outside world"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "A main road leaves the map from here. At this end stand a connection to the national grid with its transformer, and a bulk water connection: cables and mains under streets joined here are fed."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "A main road leaves the map from here."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
 #, csharp-format
 msgid "The scenario's starting city could not be read: {0}"
 msgstr ""
@@ -17569,16 +18130,28 @@ msgstr ""
 msgid "Loaded {0}"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "1 week per hour"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "1 month per hour"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "1 day per hour"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Brisk"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Fast"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Realistic"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/GameFlow.cs
@@ -17607,6 +18180,34 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/GameFlow.cs
 msgid "Every asset at any date"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "The budget never runs out."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "Natural resources never run out or limit where they are worked: deposits are shown as they are, gas wells go anywhere and wells do not lower the water table. Money is not included."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "You keep the mayor's office whatever the elections say. Elections still fill the assembly."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "Roads, tunnels and buildings are finished the moment they are placed."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "Set off any disaster by hand, even one that could not happen on this map."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "What the rules give the state becomes yours, such as national roads and motorways, heavy rail, the national grid, state services and taxes, and its decisions are yours. Services, utility works, dams, expropriations and heritage listings need no approval. It does not lift a scenario's locked features, what achievements unlock, other players' co-op roles or the first year a type of railway track is built."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/GameFlow.cs
+msgid "Buildings, props and vehicles of any year, whatever the date. Policy bans still hold, and a type of railway track still waits for its first year."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/AccessibilityOverlay.cs
@@ -17723,6 +18324,42 @@ msgstr ""
 msgid "Take down a launch site"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs
+msgid "Clear an area"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs
+msgid "Trees"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs
+msgid "Choose what to take, then drag a rectangle on the map."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs
+#, csharp-format
+msgid "To remove: {0}. There is no undo."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs
+msgid "Nothing of what is chosen is inside."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs
+#, csharp-format
+msgid "{0} more are over the limit of one go: drag again for them."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs
+#, csharp-format
+msgid "{0} are not your office's to remove."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/AreaBulldozeHud.cs
+#, csharp-format
+msgid "{0} lie right on something else and stay this time."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/BeforeAfterSession.cs
 msgid "Not in a multiplayer game: the city cannot stop for one player while the day is played again."
 msgstr ""
@@ -17741,6 +18378,108 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/BeforeAfterSession.cs
 msgid "The before and after comparison failed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CelebrationHud.cs
+msgid "Achievement unlocked"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CelebrationHud.cs Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
+#, csharp-format
+msgid "Unlocks: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CelebrationHud.cs
+#, csharp-format
+msgid "And {0} more, on the timeline."
+msgid_plural "And {0} more, on the timeline."
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Hud/CelebrationHud.cs
+msgid "Stay here"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CelebrationHud.cs
+msgid "Go back"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CelebrationHud.cs Assets/OpenSkylines/UI/Hud/NextGoalsHud.cs
+msgid "Show me"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ChatHud.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Chat"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs
+msgid "City problems"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs
+msgid "No problems found."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
+msgid "Go to"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
+msgid "Lens"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs
+#, csharp-format
+msgid "{0} person affected"
+msgid_plural "{0} people affected"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs
+#, csharp-format
+msgid "{0} resident looking for work"
+msgid_plural "{0} residents looking for work"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs
+#, csharp-format
+msgid "{0} vehicle taken off the road in the last hour of play"
+msgid_plural "{0} vehicles taken off the road in the last hour of play"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
+#, csharp-format
+msgid "{0} · {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs
+msgid "Water inside now"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CityProblemsPanel.cs
+msgid "Being repaired after a flood"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CityRenameDialog.cs
+msgid "Rename the city"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/CityRenameDialog.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/LinesPanel.cs Assets/OpenSkylines/UI/Inspect/RoadInspector.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
+msgid "Rename"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ConnectionLabels.cs
+msgid "Grid connection"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ConnectionLabels.cs
+msgid "Water connection"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ConnectionLabels.cs
+msgid "Road to the outside"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/ContaminationOverlay.cs
@@ -17771,7 +18510,7 @@ msgstr ""
 msgid "Where the camera looks: {0}. Cleaning up {1} m around costs {2}."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/CrimeOverlay.cs
+#: Assets/OpenSkylines/UI/Hud/CrimeOverlay.cs Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
 msgid "Crime"
 msgstr ""
 
@@ -17818,6 +18557,38 @@ msgid "Remove a dam"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "Disasters and ruins"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/MallHud.cs Assets/OpenSkylines/UI/Hud/MapLegend.cs Assets/OpenSkylines/UI/Hud/PluginPanelsHud.cs
+msgid "Hide"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "CLEAR RUINS AUTOMATICALLY"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "Abandoned, burnt-out and destroyed buildings are pulled down on their own. Buildings being repaired and protected heritage are left standing."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "DISASTERS"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "How often"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "WHICH KINDS"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
+msgid "A kind set to never does not happen, not even after another disaster. Those already coming run their course."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
 msgid "Disasters (god mode)"
 msgstr ""
 
@@ -17832,10 +18603,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
 msgid "Disasters"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/DisasterHud.cs Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/MallHud.cs Assets/OpenSkylines/UI/Hud/MapLegend.cs Assets/OpenSkylines/UI/Hud/PluginPanelsHud.cs
-msgid "Hide"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DisasterHud.cs
@@ -17894,10 +18661,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
 msgid "Name of the district"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Inspect/RoadInspector.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
-msgid "Rename"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
@@ -17987,7 +18750,8 @@ msgid "Kerb parking: {0} · {1} · {2}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
-msgid "Change what the kerbs charge (the city's, free, €1, €2, €3 an hour)"
+#, csharp-format
+msgid "Change what the kerbs charge (the city's, free, {0}, {1}, {2} an hour)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
@@ -18031,10 +18795,6 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs
 #, csharp-format
 msgid "Outside any district: {0} residents, {1} buildings."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
-msgid "Residents"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/DistrictsHud.cs Assets/OpenSkylines/UI/Inspect/BuildingFacts.cs
@@ -18343,6 +19103,26 @@ msgstr ""
 msgid "Tree cover"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/GridHud.cs
+msgid "Street grid"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GridHud.cs
+msgid "Smaller grid blocks ([)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GridHud.cs
+msgid "Grid block size"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GridHud.cs
+msgid "Larger grid blocks (])"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/GridHud.cs
+msgid "Keep the road chosen now for the streets round the grid; then choose the road inside"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/HeatIslandOverlay.cs
 msgid "Heat island"
 msgstr ""
@@ -18526,6 +19306,18 @@ msgid "Tunnels: immersed tube, sunk into a trench in the river or sea bed (M)"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnel bores: as the tunnel rules suggest (Shift+M)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnel bores: one bore (Shift+M)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Tunnel bores: twin bores, one per direction (Shift+M)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Tunnels carry only the road's own lines"
 msgstr ""
 
@@ -18637,6 +19429,10 @@ msgid "Protected views"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Measure distance, height and area"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Annex land"
 msgstr ""
 
@@ -18657,6 +19453,14 @@ msgid "Not built anywhere yet in this year."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Notifications"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Pause menu"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Menu (Esc)"
 msgstr ""
 
@@ -18666,11 +19470,15 @@ msgid "City"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "The city's name: click to rename it"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Your role: click for the team"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Calendar pace: how much calendar time passes in an hour of play. Click to change (F6)."
+msgid "Cheats"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -18678,10 +19486,10 @@ msgid "Residents (H): who lives here"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Notifications"
+msgid "Find a tool or panel (Ctrl+F)"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/ToolSearchBox.cs
 msgid "Overlays"
 msgstr ""
 
@@ -18696,7 +19504,13 @@ msgid "{0} (not your office's: {1})"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
-msgid "Paused"
+#, csharp-format
+msgid "{0} (locked)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "{0} (locked: {1})"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
@@ -18725,6 +19539,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "Quit the game"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Construction speed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "What is being built changes too: the share done stays, and the rest takes the new speed."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs Assets/OpenSkylines/UI/Inspect/InspectPanel.cs Assets/OpenSkylines/UI/Saves/ScenarioExportPage.cs
@@ -18796,11 +19618,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 #, csharp-format
-msgid "{0} (locked by the scenario)"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/Hud.cs
-#, csharp-format
 msgid "{0} (the state's)"
 msgstr ""
 
@@ -18857,6 +19674,20 @@ msgid "Time now runs at {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "F6, or the clock button on the top bar, changes it again."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "Calendar pace: {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "Click or press F6 for {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
 #, csharp-format
 msgid "{0}. Click for {1}, right-click for {2}. Space pauses; comma and period slow down and speed up."
 msgstr ""
@@ -18868,6 +19699,20 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Hud.cs
 msgid "pause"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+msgid "Running to the next notification. Click or press / to stop."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "Run to the next notification: {0}× until one arrives, then pause (/)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/Hud.cs
+#, csharp-format
+msgid "Stops at: {0}. Right-click to change."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/JunctionHud.cs
@@ -19512,6 +20357,18 @@ msgid "Stops, in order"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "The line's name, shown on its stops and on the map; leave it empty for the number alone"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Any colour, as #RRGGBB"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
+msgid "Set colour"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
 #, csharp-format
 msgid "{0} m"
 msgstr ""
@@ -19619,10 +20476,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
 msgid "Run this period later (the next starts later)"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
-msgid "More often"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/LinesPanel.cs
@@ -19841,6 +20694,134 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/MusicWidget.cs
 msgid "Hide the music player"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "Draw your first road"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "Zone land beside a road so buildings can rise"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "Bring electricity to the first buildings"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "Bring water to the first buildings"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+#, csharp-format
+msgid "Connect electricity to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+#, csharp-format
+msgid "Connect water to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+#, csharp-format
+msgid "Connect sewers to {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+#, csharp-format
+msgid "Make more electricity: {0}% of demand is met"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+#, csharp-format
+msgid "Supply more water: {0}% of demand is met"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+#, csharp-format
+msgid "Improve the sewers: {0}% of wastewater is carried away"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+#, csharp-format
+msgid "Make room for jobs: {0}% are looking for work"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "Build a fire station"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "Give residents a place to see a doctor"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "Start a first transit line"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "Lay out a park"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "Build a police station"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "Draw a district to give a neighbourhood its name"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+#, csharp-format
+msgid "Reach {0} residents"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "the central block"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "the north block"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "the north-east block"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "the east block"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "the south-east block"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "the south block"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "the south-west block"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "the west block"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoals.cs
+msgid "the north-west block"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoalsHud.cs
+msgid "Ideas for what next"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoalsHud.cs
+msgid "Hide these ideas (Settings turns them off for good)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/NextGoalsHud.cs
+msgid "Not this one"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/NoiseOverlay.cs
@@ -20153,6 +21134,15 @@ msgid "Take down monorail {0}."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs
+msgid "Click a funicular's track or station to take it up."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs
+#, csharp-format
+msgid "Take up funicular {0}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.Edit.cs
 msgid "Click a street lift to take it down."
 msgstr ""
 
@@ -20244,6 +21234,18 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.Robotaxi.cs
 msgid "Click anywhere to let the robotaxis serve the whole municipality again."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Funicular: in the street"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Funicular: on its own track up a hill"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Take up a funicular"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
@@ -20361,6 +21363,14 @@ msgid "Drainage channel"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Mill race: water led to a mill"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Storm channel: also carries floodwater"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
 msgid "Reshape a canal: its width and depth at a point"
 msgstr ""
 
@@ -20457,6 +21467,23 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
 #, csharp-format
 msgid "Flight corridor {0} is taken away."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "Click one station, then the other: the lower becomes the bottom station. The track runs straight between them."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "This kind of funicular is not in the loaded content."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+#, csharp-format
+msgid "{0} of track climbing {1}, {2} % on average, {3} riders an hour, {4}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
+msgid "The funicular is open."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PathToolsHud.cs
@@ -20596,10 +21623,6 @@ msgid "Under school age"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
-msgid "Pupils"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs
 msgid "University students"
 msgstr ""
 
@@ -20711,11 +21734,6 @@ msgctxt "skill"
 msgid "Expert"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/DamInspector.cs
-#, csharp-format
-msgid "{0} · {1}"
-msgstr ""
-
 #: Assets/OpenSkylines/UI/Hud/PeoplePanel.cs Assets/OpenSkylines/UI/Hud/WellbeingOverlay.cs
 #, csharp-format
 msgid "{0}: {1} ({2})"
@@ -20807,6 +21825,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PropsHud.cs
 msgid "Remove props and trees"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/PropsHud.cs
+msgid "Move placed props and buildings"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/PropsHud.cs Assets/OpenSkylines/UI/Hud/ServicesHud.cs
@@ -21106,6 +22128,18 @@ msgstr ""
 msgid "Dates are year-month-day (2026-01-01); money is in euros. Leave either empty to keep the new-game setting."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "City name"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Pace"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
+msgid "Player's choice"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/ScenarioEditorPanel.cs
 msgid "After a win"
 msgstr ""
@@ -21379,6 +22413,13 @@ msgstr ""
 msgid "Statistics"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+#, csharp-format
+msgid "and {0} more event"
+msgid_plural "and {0} more events"
+msgstr[0] ""
+msgstr[1] ""
+
 #. a month under a chart: {0} the month's number (1 to 12), {1} the year's last two digits.
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
 #, csharp-format
@@ -21411,6 +22452,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
 msgid "No month has ended yet: the charts fill in as months go by."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
+msgid "Show the last year in review"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/StatisticsWindow.cs
@@ -21718,6 +22763,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/Timeline.cs
 msgid "Click to look"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ToolSearchBox.cs
+msgid "Type the name of a tool, an option, a map mode or a panel."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ToolSearchBox.cs Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Nothing found."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/TrafficHud.cs
@@ -22029,7 +23082,15 @@ msgid "Municipal power plant"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
-msgid "Wind farm: turbines, substation, array cables"
+msgid "Wind turbine, on land or offshore"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Wind farm substation, 30/60 kV"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
+msgid "Wind farm substation, 30/15 kV"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/UtilityHud.cs
@@ -22387,6 +23448,78 @@ msgstr ""
 msgid "satisfaction {0} of 100"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+#, csharp-format
+msgid "{0} in review"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+msgid "The record began part way through the year."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+msgid "The year as a whole"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+#, csharp-format
+msgid "Population: {0} residents ({1} over the year)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+#, csharp-format
+msgid "Budget: took in {0}, spent {1}, leaving {2}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+msgid "Budget: no month of the year was closed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+#, csharp-format
+msgid "In the bank at the end of the year: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+msgid "Approval: no politics in this game"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+#, csharp-format
+msgid "Approval of the mayor: {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+#, csharp-format
+msgid "Approval of the mayor: {0}, from {1}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+#, csharp-format
+msgid "Happiest district: {0} (satisfaction {1} of 100)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+#, csharp-format
+msgid "Unhappiest district: {0} (satisfaction {1} of 100)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+msgid "Draw districts to see which does best and worst."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+msgid "The year's events"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+msgid "A quiet year: no elections, disasters, policy changes or big builds."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/YearInReviewPanel.cs
+msgid "Do not show this each year"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
 msgid "Remove zoning"
 msgstr ""
@@ -22426,6 +23559,50 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
 #, csharp-format
 msgid "Farms: {0} ({1} wanted)"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Nobody wants to move in: too few jobs here"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Nobody wants to move in: life is better elsewhere"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Mostly homes: households have none"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Mostly homes: households want to move in"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Mostly homes: too few stand empty for people to move"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Mostly no jobs: residents are looking for work"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Mostly no shops: firms found no space"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Mostly no offices: firms found no space"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Mostly no industrial space: firms found none"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Mostly no farm space: farms found none"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
+msgid "Little demand: what is wanted is empty or being built"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Hud/ZoningHud.cs
@@ -22697,7 +23874,7 @@ msgstr ""
 msgid "Flood repairs: {0} of damage, {1} more days"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
 #, csharp-format
 msgid "{0} storey"
 msgid_plural "{0} storeys"
@@ -22793,7 +23970,7 @@ msgstr ""
 msgid "Gone on {0}. Nobody lives or works in it meanwhile."
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
 msgid "Waiting for its building permit"
 msgstr ""
 
@@ -22817,7 +23994,7 @@ msgstr ""
 msgid "Last renovated in {0}"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
 msgid "Abandoned: nobody lives or works in it"
 msgstr ""
 
@@ -22899,7 +24076,7 @@ msgstr ""
 msgid "Footprint and height to the top of the roof"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
 #, csharp-format
 msgid "{0} home"
 msgid_plural "{0} homes"
@@ -22914,7 +24091,7 @@ msgstr ""
 msgid "Municipal homes, let to households under the income ceiling at a rent from their income"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs Assets/OpenSkylines/UI/Inspect/FirmInspector.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
 #, csharp-format
 msgid "{0} job"
 msgid_plural "{0} jobs"
@@ -23052,6 +24229,42 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/BuildingInspector.cs
 msgid "Noise and air pollution are not simulated yet."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/CityProblems.cs
+msgid "Electricity problems"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/CityProblems.cs Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Water problems"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/CityProblems.cs Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Sewage problems"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/CityProblems.cs
+msgid "Heating cut off"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/CityProblems.cs
+msgid "Households without a home"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/CityProblems.cs
+msgid "Out of work"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/CityProblems.cs
+msgid "High crime"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/CityProblems.cs
+msgid "Traffic gridlock"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/CityProblems.cs
+msgid "Abandoned buildings"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/DamInspector.cs
@@ -23252,7 +24465,7 @@ msgstr ""
 msgid "Shut today by an outage"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs
+#: Assets/OpenSkylines/UI/Inspect/FirmFacts.cs Assets/OpenSkylines/UI/Inspect/MovableBridgeInspector.cs
 msgid "Open now"
 msgstr ""
 
@@ -23997,11 +25210,6 @@ msgstr ""
 msgid "someone who left"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/HouseholdInspector.cs Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
-#, csharp-format
-msgid "{0}, {1}"
-msgstr ""
-
 #: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
 msgid "Forward"
 msgstr ""
@@ -24012,14 +25220,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
 msgid "Follow"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
-msgid "Go to"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
-msgid "Lens"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/InspectPanel.cs
@@ -24043,6 +25243,14 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Inspect/MovableBridgeInspector.cs
 #, csharp-format
 msgid "Boats through: {0}. Most vehicles held at once: {1}."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/MovableBridgeInspector.cs
+msgid "An opening has been asked for: it opens once the span is clear and its rules allow."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/MovableBridgeInspector.cs
+msgid "Open once: the barriers come down, it opens when its span is clear and its rules allow, and shuts again"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/MovableBridgeInspector.cs
@@ -24251,6 +25459,86 @@ msgstr ""
 msgid "{0}, {1}: vacant"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Road being built"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Road being rebuilt"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Road being repaired"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Bridge inspection"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Bridge repairs"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Tunnel maintenance"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Tunnel repairs after a fire"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Damaged road being repaired"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Blocked road being cleared"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Road works"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Abandoned"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "No road access"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "No power"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Not enough workers"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Too few customers"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
+msgid "No problems"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "No road access: no road reaches its plot"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Short of workers: under half its jobs are filled"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "Too few customers: it sold little last month"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/ProblemFacts.cs
+msgid "High crime in this area"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Inspect/RiverInspector.cs
 msgid "River"
 msgstr ""
@@ -24376,22 +25664,57 @@ msgstr ""
 msgid "Leaves the map or reaches the sea here"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
 msgid "Unnamed road"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
 #, csharp-format
 msgid "{0}, {1} km/h"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
 #, csharp-format
 msgid "{0} long"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
 msgid "Renaming names the whole street: every road joined to it that had the same name."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+#, csharp-format
+msgid "Tunnel {0} long"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+msgid "Follow the tunnel rules: by length, and whether it is under water"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+msgid "Closed after a fire."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+#, csharp-format
+msgid "Half its lanes closed for works: {0} days left."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+#, csharp-format
+msgid "Closed for works: {0} days left."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+msgid "How long the works take: click for the next"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+msgid "Close for works"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/RoadInspector.cs
+msgid "Close half at a time"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs
@@ -24550,11 +25873,11 @@ msgstr ""
 msgid "{0}: {1} points"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "Pull it down"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
+#: Assets/OpenSkylines/UI/Inspect/ServiceBuildingInspector.cs Assets/OpenSkylines/UI/Inspect/WindFarmInspector.cs
 msgid "Pull down"
 msgstr ""
 
@@ -24738,6 +26061,14 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/SolarPlantInspector.cs
 msgid "Draw its site again with the solar plant tool, starting inside it, to lay the panels out again."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/TransitStopInspector.cs
+msgid "Lines calling here"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Inspect/TransitStopInspector.cs
+msgid "No line calls here yet."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Inspect/VehicleFacts.cs
@@ -25235,6 +26566,60 @@ msgstr ""
 msgid "Turbines are cabled to its 30 kV side; its other side takes a {0} line to the grid."
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Markers/CityMarkers.cs
+msgid "Markers over the city"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Markers/CityMarkers.cs
+msgid "Problem icons over buildings"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Markers/CityMarkers.cs
+msgid "Days left over building sites and road works"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Markers/CityMarkers.cs
+msgid "Facts about what is under the cursor"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Markers/CityMarkers.cs Assets/OpenSkylines/UI/Markers/HoverCard.cs
+#, csharp-format
+msgid "{0} day left"
+msgid_plural "{0} days left"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Markers/HoverCard.cs
+msgid "Being demolished"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Markers/HoverCard.cs
+#, csharp-format
+msgid "and {0} more problem"
+msgid_plural "and {0} more problems"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Markers/HoverCard.cs
+msgid "Tunnel being built: closed to traffic"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Markers/HoverCard.cs
+msgid "Half the road is closed at a time"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Markers/HoverCard.cs
+msgid "Closed to traffic"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Markers/HoverCard.cs
+msgid "Tunnel closed by a fire"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Markers/HoverCard.cs
+msgid "Worn surface: traffic is slowed"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs Assets/OpenSkylines/UI/Menu/MainMenu.cs
 msgid "Achievements"
 msgstr ""
@@ -25263,11 +26648,6 @@ msgstr ""
 #: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
 #, csharp-format
 msgid "Unlocked on {0}, in game on {1}."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
-#, csharp-format
-msgid "Unlocks: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/AchievementsPage.cs
@@ -25433,7 +26813,19 @@ msgid "The licence files are missing from this copy of the game. They come with 
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
-msgid "If you like OpenSkylines but can't contribute code, art or testing, you can help with a donation. The project accepts Bitcoin at this address."
+msgid "If you like OpenSkylines but can't contribute code, art or testing, you can help with a donation: through Buy Me a Coffee, or in Bitcoin."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
+msgid "Open Buy Me a Coffee"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
+msgid "All the ways to give"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
+msgid "The project accepts Bitcoin at this address."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
@@ -25562,11 +26954,15 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
 #, csharp-format
-msgid "Installed {0} {1} into the folder {2}. Switch it on below to use it."
+msgid "Installed {0} {1} into the folder {2}. Switch it on in the Installed tab to use it."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
 msgid "The token is kept only until the game closes."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
+msgid "Update content from git when the game starts"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
@@ -25575,10 +26971,6 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
 msgid "Stops downloading Git LFS files; what was downloaded is kept, and the next try goes on from there."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
-msgid "Update content from git when the game starts"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/GitContentPanel.cs
@@ -25647,14 +27039,6 @@ msgid "Loading games is not available yet."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
-msgid "No saved games yet. Save a city from its menu (Esc), or wait for an autosave; your saves will be listed here."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
-msgid "No scenarios installed yet. Scenarios come in packages, with a starting point and objectives; installed ones will be listed here."
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
 msgid "Delete"
 msgstr ""
 
@@ -25664,6 +27048,31 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
 msgid "Play"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
+#, csharp-format
+msgid "{0} resident"
+msgid_plural "{0} residents"
+msgstr[0] ""
+msgstr[1] ""
+
+#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
+#, csharp-format
+msgid "saved {0}"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
+#, csharp-format
+msgid "Earlier versions ({0})"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
+msgid "No saved games yet. Save a city from its menu (Esc), or wait for an autosave; your saves will be listed here."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/LoadPage.cs
+msgid "No scenarios installed yet. Scenarios come in packages, with a starting point and objectives; installed ones will be listed here."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LoadPage.cs
@@ -25759,14 +27168,6 @@ msgid "elsewhere"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
-msgid "Mayor"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
-msgid "Watching"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/LobbyScreen.cs
 msgid "AI mayors govern the neighbours: simulated in full."
 msgstr ""
 
@@ -25847,6 +27248,10 @@ msgstr ""
 msgid "Quit"
 msgstr ""
 
+#: Assets/OpenSkylines/UI/Menu/MainMenu.cs
+msgid "Continue"
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs
 msgid "Could not join the game"
 msgstr ""
@@ -25873,6 +27278,18 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/ModsPage.cs
 msgid "Packages add maps, buildings, vehicles, rules and plugins. The game's own content is a package too, always on. Community packages go in the content folder (named Mods on disk)."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/ModsPage.cs
+msgid "Installed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/ModsPage.cs
+msgid "Browse repositories"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/ModsPage.cs
+msgid "Git"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/ModsPage.cs
@@ -26153,10 +27570,6 @@ msgstr ""
 msgid "Searching…"
 msgstr ""
 
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Nothing found."
-msgstr ""
-
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 msgid "Search"
 msgstr ""
@@ -26225,6 +27638,10 @@ msgid "An invented landscape of hills, valleys, rivers and coast, made from a se
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "It opens at once, with a main road to the outside world. For a real place, open its tab; the first time, its data takes a few minutes to download."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Width (km)"
 msgstr ""
 
@@ -26242,6 +27659,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "Climate"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Another name"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -26271,6 +27692,14 @@ msgid "grid {0} m"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "CHEATS"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+msgid "Chosen now, fixed for the game. Cheats turn off some achievements."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "GAME"
 msgstr ""
 
@@ -26279,15 +27708,15 @@ msgid "TIME"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "How much calendar time passes in an hour of play. Cars and people always move at their real speed. You can change it during the game."
+msgid "You can change it during the game: F6, or the clock button on the top bar."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "CHEATS"
+msgid "CONSTRUCTION SPEED"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "Chosen now, fixed for the game. Cheats turn off some achievements."
+msgid "How long building permits and works take. Realistic: a house takes months. Brisk: a fifth of that. Fast: a house takes a few days. You can change it during the game from the pause menu."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -26299,11 +27728,7 @@ msgid "Heavy rail"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "DISASTERS"
-msgstr ""
-
-#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
-msgid "How often"
+msgid "Which kinds"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -26367,6 +27792,11 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
 msgid "No scenarios are installed yet. Scenarios come from packages, with a starting point and objectives."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
+#, csharp-format
+msgid "Construction: {0}"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/NewGamePage.cs
@@ -26746,7 +28176,7 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
 #, csharp-format
-msgid "Installed {0}. Switch it on in the list to use it."
+msgid "Installed {0}. Switch it on in the Installed tab to use it."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/RepositoryPanel.cs
@@ -26831,6 +28261,10 @@ msgid "Graphics"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Camera"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Sound"
 msgstr ""
 
@@ -26875,6 +28309,38 @@ msgid "Shows the keyboard key beside each button that has one. The key is always
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Reduced motion"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Lightning glows faintly and rarely instead of flashing, and the camera cuts to a bookmark or a place instead of flying there."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Look at achievements"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "When an achievement is earned somewhere in the city, the camera glances at the place and comes back. Move the camera or press Stay to keep it where you are."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Next-goal card"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "In a sandbox, suggests up to three things to try next. Nothing depends on them."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Year in review"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "When a year ends, one screen shows how it went, with grades. The statistics window opens the last one again."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "AUTOSAVE"
 msgstr ""
 
@@ -26904,6 +28370,34 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "What the timeline shows by default. You can change the filter in the timeline at any time."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "PAUSE THE GAME FOR"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Disaster warnings"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Elections"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Bankruptcy warnings"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Elections pause when the campaign opens and at the result; a disaster that strikes without a warning pauses as it strikes. In a multiplayer game only the player who may set the shared pace pauses it, for everyone."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "RUN TO THE NEXT NOTIFICATION"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "What stops a run started with the button beside the speed button or with the / key. A right-click on that button changes it too."
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
@@ -26972,6 +28466,46 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Render scale, shadow distance and antialiasing are saved here and apply in the built game; the editor keeps the project's settings."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "SPEED"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Pan speed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Turn sensitivity"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Zoom speed"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Pan speed is for the keys and the screen edges; a middle-drag always keeps the ground under the pointer."
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "MOUSE"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Edge scrolling"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Invert turning"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Invert tilt"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Invert zoom"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs

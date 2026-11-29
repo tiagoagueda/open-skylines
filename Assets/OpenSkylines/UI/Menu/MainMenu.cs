@@ -43,7 +43,7 @@ namespace OpenSkylines.UI
         VisualElement m_Content;
         readonly Dictionary<Page, Button> m_Nav = new Dictionary<Page, Button>();
         Page m_Page = Page.Home;
-        NewGamePage.Source m_NewGameSource = NewGamePage.Source.RealPlace;
+        NewGamePage.Source m_NewGameSource = NewGamePage.DefaultSource;
         NewGamePage m_NewGamePage;
         string m_PendingScenario;
         string m_PendingTutorial;
@@ -90,6 +90,7 @@ namespace OpenSkylines.UI
 
             string page = DevCommandLine.Value("-osuipage");
             string tab = DevCommandLine.Value("-osuitab");
+            if (tab == "real") m_NewGameSource = NewGamePage.Source.RealPlace;
             if (tab == "generated") m_NewGameSource = NewGamePage.Source.Generated;
             if (tab == "existing") m_NewGameSource = NewGamePage.Source.Existing;
             switch (page)
@@ -143,6 +144,7 @@ namespace OpenSkylines.UI
             var sidebar = Ui.Box("os-sidebar", "os-col");
             sidebar.Add(Ui.Raw("Open<color=#F2B544>Skylines</color>", "os-title")); // i18n-ignore: the name
             sidebar.Add(Ui.Text("A city builder at real scale, on real places.", "os-subtitle"));
+            sidebar.Add(BuildContinue());
             AddNav(sidebar, Page.NewGame, "New game");
             AddNav(sidebar, Page.Tutorials, "Tutorials");
             AddNav(sidebar, Page.ScenarioEditor, "Scenario editor");
@@ -164,6 +166,50 @@ namespace OpenSkylines.UI
             Show(m_Page);
         }
 
+        VisualElement m_Continue;
+        Label m_ContinueDetail;
+        Label m_ContinueError;
+
+        /// <summary>
+        /// "Continue" (issue #640): one click opens the newest save of any city
+        /// (<see cref="SaveGames.Newest"/>), named under the button. Hidden when
+        /// there is none.
+        /// </summary>
+        VisualElement BuildContinue()
+        {
+            m_Continue = Ui.Box("os-col", "os-continue");
+            m_ContinueDetail = Ui.Raw(string.Empty, "os-note");
+            m_ContinueError = Ui.Raw(string.Empty, "os-error", "os-wrap");
+            m_Continue.With(Ui.Button("Continue", Continue, "os-big", "os-primary"), m_ContinueDetail, m_ContinueError);
+            return m_Continue;
+        }
+
+        // Read again whenever a page opens: saves may have been deleted on the load page.
+        void RefreshContinue()
+        {
+            GameEntry newest = SaveGames.Newest();
+            m_Continue.SetShown(newest != null);
+            m_ContinueDetail.text = newest == null ? string.Empty : newest.Title + "\n" + newest.Detail;
+            m_ContinueError.text = string.Empty;
+        }
+
+        void Continue()
+        {
+            // Looked up again: the file may be gone since the button was drawn.
+            GameEntry newest = SaveGames.Newest();
+            if (newest == null)
+            {
+                RefreshContinue();
+                return;
+            }
+
+            var errors = new List<string>();
+            if (!GameCatalog.Open(newest, errors))
+            {
+                m_ContinueError.text = string.Join(" ", errors);
+            }
+        }
+
         void AddNav(VisualElement parent, Page page, [Localised] string english)
         {
             Button b = Ui.Button(english, () => Show(m_Page == page ? Page.Home : page), "os-nav");
@@ -174,6 +220,7 @@ namespace OpenSkylines.UI
         public void Show(Page page)
         {
             m_Page = page;
+            RefreshContinue();
             foreach (KeyValuePair<Page, Button> pair in m_Nav)
             {
                 pair.Value.SetSelected(pair.Key == page);
@@ -219,6 +266,7 @@ namespace OpenSkylines.UI
                     SettingsPage.Tab? tab = DevCommandLine.Value("-osuitab") switch
                     {
                         "graphics" => SettingsPage.Tab.Graphics,
+                        "camera" => SettingsPage.Tab.Camera,
                         "sound" => SettingsPage.Tab.Sound,
                         "music" => SettingsPage.Tab.Music,
                         _ => null,

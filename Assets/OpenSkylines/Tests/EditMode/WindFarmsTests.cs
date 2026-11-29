@@ -161,7 +161,7 @@ namespace OpenSkylines.Tests
             var none = new List<(FacilityType, float, float)>();
             Assert.That(WindFarms.PlacementRefusal(Onshore, 0f, 0f, false, false, 0f, none), Is.Null);
             Assert.That(WindFarms.PlacementRefusal(Onshore, 0f, 0f, true, true, 10f, none), Is.Not.Null, "onshore at sea");
-            Assert.That(WindFarms.PlacementRefusal(Offshore, 0f, 0f, false, false, 0f, none), Is.Not.Null, "offshore on land");
+            Assert.That(WindFarms.PlacementRefusal(Offshore, 0f, 0f, false, false, 0f, none), Does.StartWith("Needs open water"), "offshore on land (#605)");
             Assert.That(WindFarms.PlacementRefusal(Offshore, 0f, 0f, true, false, 10f, none), Is.Not.Null, "offshore in a lake");
             Assert.That(WindFarms.PlacementRefusal(Offshore, 0f, 0f, true, true, 30f, none), Is.Null);
             Assert.That(WindFarms.PlacementRefusal(Offshore, 0f, 0f, true, true, 80f, none), Is.Not.Null, "too deep for the foundation");

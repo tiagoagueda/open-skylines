@@ -353,6 +353,98 @@ def make_city():
         write(f"sounds/city/terraform-{v + 1}.ogg", normalise(fade(x, 0.002, 0.05), -4))
 
 
+# ---------------------------------------------------------------------------- the other build actions
+
+def make_actions():
+    """One short sound for each kind of building work besides roads, demolition and terraforming."""
+    print("build actions")
+
+    # Zoning and areas: a brush of paint on a plan.
+    r = rng("zone")
+    n = seconds(0.28)
+    t = timeline(n)
+    brush = spectrum_filter(r.standard_normal(n), bandpass(900, 4200, 1)) * np.sin(np.pi * t / t[-1]) ** 2
+    pop = np.sin(glide(520, 760, n)) * np.exp(-t / 0.05)
+    x = 0.5 * brush / np.max(np.abs(brush)) + 0.5 * pop
+    write("sounds/city/zone.ogg", normalise(fade(x, 0.004, 0.04), -8))
+
+    # Anything built: two hammer blows on timber.
+    r = rng("build")
+    blows = []
+    for k, at in enumerate((0.0, 0.17)):
+        m = seconds(0.2)
+        tt = timeline(m)
+        knock = spectrum_filter(r.standard_normal(m), bandpass(500, 2600)) * np.exp(-tt / 0.012)
+        body = sine(190 + 25 * k, tt) * np.exp(-tt / 0.04) + 0.5 * sine(470, tt) * np.exp(-tt / 0.025)
+        blows.append((at, 0.7 * knock / np.max(np.abs(knock)) + body))
+    write("sounds/city/build.ogg", normalise(fade(reverb(sequence(blows), 0.5, 0.35, 0.15, r)[0], 0.001, 0.05), -4))
+
+    # A public service opens: a thud, then two warm notes going up.
+    r = rng("service")
+    tt = timeline(seconds(0.25))
+    thud = sine(75, tt) * np.exp(-tt / 0.05)
+    x = sequence([(0, thud), (0.06, 0.6 * mallet(587, 0.4, brightness=0.5)), (0.17, 0.6 * mallet(880, 0.55, brightness=0.5))])
+    write("sounds/city/service.ogg", normalise(fade(reverb(x, 0.6, 0.4, 0.18, r)[0], 0.001, 0.08), -5))
+
+    # Utilities: a length of pipe laid down, and a spanner on it.
+    r = rng("utility")
+    pipe = mallet(310, 0.45, partials=((1.0, 1.0, 1.2), (2.76, 0.6, 2.0), (5.4, 0.3, 3.5)))
+    spanner = mallet(1480, 0.18, partials=((1.0, 0.6, 2.0), (2.76, 0.3, 4.0)))
+    x = sequence([(0, pipe), (0.2, 0.5 * spanner), (0.29, 0.35 * spanner)])
+    write("sounds/city/utility.ogg", normalise(fade(reverb(x, 0.5, 0.35, 0.15, r)[0], 0.001, 0.06), -6))
+
+    # Transit: the two soft notes before a stop is called.
+    r = rng("transit")
+    x = sequence([(0, mallet(784, 0.45, brightness=0.35)), (0.19, mallet(659, 0.65, brightness=0.35))])
+    write("sounds/city/transit.ogg", normalise(fade(reverb(x, 0.7, 0.5, 0.2, r)[0], 0.002, 0.1), -6))
+
+    # Something taken away that is no building: a soft falling pop.
+    r = rng("remove")
+    n = seconds(0.22)
+    t = timeline(n)
+    drop = np.sin(glide(640, 220, n)) * np.exp(-t / 0.07)
+    grit = spectrum_filter(r.standard_normal(n), bandpass(300, 1800)) * np.exp(-t / 0.05)
+    x = drop + 0.35 * grit / np.max(np.abs(grit))
+    write("sounds/city/remove.ogg", normalise(fade(x, 0.002, 0.04), -7))
+
+
+# ---------------------------------------------------------------------------- sirens and bells
+
+def siren_tone(freq):
+    """A siren's horn speaker following a frequency curve (Hz per sample) round a loop."""
+    # Stretched a little so a whole number of cycles fits: the loop's end runs into its start.
+    cycles = np.sum(freq) / RATE
+    phase = 2 * np.pi * np.cumsum(freq * (np.round(cycles) / cycles)) / RATE
+    x = sum(np.sin(k * phase) / k ** 1.4 for k in range(1, 6))
+    return spectrum_filter(x, bandpass(400, 3800, 1))
+
+
+def make_alerts():
+    print("sirens and bells")
+    # Two tones, high and low, half a second each: the siren of most of the world's emergency vehicles.
+    n = seconds(2.0)
+    t = timeline(n)
+    step = 0.5 + 0.5 * np.tanh(np.sin(2 * np.pi * t / 1.0) * 14)
+    two = siren_tone(450 + 150 * step)
+    write("sounds/alerts/siren.ogg", normalise(two, -6, rms_db=-16))
+
+    # A wail, sweeping up and down: the police's.
+    n = seconds(4.0)
+    t = timeline(n)
+    wail = siren_tone(620 + 680 * (0.5 - 0.5 * np.cos(2 * np.pi * t / 4.0)))
+    write("sounds/alerts/siren-wail.ogg", normalise(wail, -6, rms_db=-16))
+
+    # A level crossing's bell, struck two and a half times a second.
+    r = rng("crossing-bell")
+    n = seconds(2.0)
+    x = np.zeros(n)
+    strike = mallet(988, 1.1, partials=((1.0, 1.0, 1.0), (2.4, 0.55, 1.5), (3.9, 0.3, 2.2), (6.1, 0.15, 3.5)))
+    for k in range(5):
+        add_wrapped(x, strike * (1.0 if k % 2 == 0 else 0.85), int(k * 0.4 * RATE))
+    x = reverb(x, 0.4, 0.3, 0.1, r, circular=True)
+    write("sounds/alerts/crossing-bell.ogg", normalise(x, -4, rms_db=-18))
+
+
 # ---------------------------------------------------------------------------- ambience loops
 
 LOOP = 32.0
@@ -893,7 +985,8 @@ def make_music():
         make_track(*entry)
 
 
-GROUPS = {"ui": make_ui, "city": make_city, "ambience": make_ambience, "music": make_music, "rain": make_rain}
+GROUPS = {"ui": make_ui, "city": make_city, "ambience": make_ambience, "music": make_music, "rain": make_rain,
+          "actions": make_actions, "alerts": make_alerts}
 
 
 def main(args):

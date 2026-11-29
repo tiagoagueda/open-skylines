@@ -45,15 +45,16 @@ Inside a tick:
 - **Calendar clock** (`SimClock.CalendarMs`, milliseconds since 1 January 1970,
   decoded by `Core/Calendar/GameCalendar.cs`). It advances by a fixed number
   of milliseconds per tick set by the `CalendarPace`: 1 hour of play = 1 day
-  (800 ms per tick, the default), 1 week (5 600 ms) or 1 month of 30 days
-  (24 000 ms). The pace changes only through `SetCalendarPaceCommand`, so it
-  replays the same. Integer arithmetic throughout.
+  (800 ms per tick), 1 week (5 600 ms) or 1 month of 30 days (24 000 ms, a
+  new game's default). The pace changes only through `SetCalendarPaceCommand`,
+  so it replays the same. Integer arithmetic throughout.
 
-Game speed (`GameSpeed`: pause, 1x, 2x, 4x) only changes how many ticks run
-per real second, never what a tick does. `SimTickRateManager` runs the ticks
-and drops the backlog after a long stall instead of catching up for seconds.
-Until the game UI exists: Space pauses, `.` and `,` change speed, F6 cycles
-the pace.
+Game speed (`GameSpeed`: pause, 1x, 2x, 4x, 8x, 16x) only changes how many
+ticks run per real second, never what a tick does. `SimTickRateManager` runs
+the ticks, drops the backlog after a long stall instead of catching up for
+seconds, and ends a frame once its ticks have used `FrameTickBudget`. Space
+pauses, `.` and `,` change speed, `/` runs until something needs the player
+(`RunUntil`), F6 cycles the pace.
 
 ## Determinism
 
@@ -95,7 +96,8 @@ included, its base classes' first, each class's sorted by name. These are
   the scenario editor may set. That is `Approved` (politics' approved copy),
   `Editor` and `InScenarioEditor`, `Context` (a `TerraformContext`),
   `Authority` (a `PlanAuthority`), `Scripted` (a script's disaster),
-  `CapacityOverride`, `Instant` and `ByPolitics`. A decoded command has the
+  `CapacityOverride`, `Instant`, `ByPolitics` and `TestCity` (the console's free
+  street grid). A decoded command has the
   attribute's peer value (`TerraformContext.Game`, `PlanAuthority.Player`) or
   the type's default, whatever the sender put there. The constructor's value
   is never used, since a constructor reads this machine's editor flag. So a

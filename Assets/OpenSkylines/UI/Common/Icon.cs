@@ -236,6 +236,8 @@ namespace OpenSkylines.UI
         Vacant,
         /// <summary>Named districts of the municipality.</summary>
         District,
+        /// <summary>Run until something needs the player (#635).</summary>
+        RunUntil,
     }
 
     /// <summary>
@@ -466,6 +468,7 @@ namespace OpenSkylines.UI
             [IconKind.RunByGame] = "bot",
             [IconKind.Vacant] = "circle-dashed",
             [IconKind.District] = "map-pinned",
+            [IconKind.RunUntil] = "timer",
         };
 
         /// <summary>A Lucide icon by name instead of a kind (content such as goods names its own icon).</summary>

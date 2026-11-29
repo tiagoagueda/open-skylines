@@ -214,6 +214,29 @@ namespace OpenSkylines.Core.Zoning
         static int Clamp(int v, int min, int max) => v < min ? min : v > max ? max : v;
     }
 
+    /// <summary>
+    /// Which buildings the "clear ruins automatically" option pulls down
+    /// (issue #690, <c>GameSetup.ClearRuins</c>): abandoned, burnt-out and
+    /// destroyed ones. Not one that is still burning, nor one a disaster
+    /// damaged short of destroying it (it stands empty only while it is
+    /// repaired), nor protected heritage (only politics pulls that down).
+    /// </summary>
+    public static class RuinRules
+    {
+        /// <param name="abandoned"><c>BuildingCondition.Abandoned</c>.</param>
+        /// <param name="burntOut">A fire left it a shell.</param>
+        /// <param name="burning">It is on fire now.</param>
+        /// <param name="underRepair">It has a disaster's damage record: assessed or being repaired.</param>
+        /// <param name="destroyed">That damage destroyed it (rebuilt from the ground up).</param>
+        /// <param name="heritage">Listed, or in a protected heritage area.</param>
+        public static bool ShouldClear(bool abandoned, bool burntOut, bool burning, bool underRepair, bool destroyed, bool heritage)
+        {
+            if (burning || heritage) return false;
+            if (underRepair) return destroyed;
+            return abandoned || burntOut;
+        }
+    }
+
     /// <summary>What happened to a building in a month (<see cref="BuildingAgeing.Step"/>).</summary>
     public enum AgeingOutcome : byte
     {

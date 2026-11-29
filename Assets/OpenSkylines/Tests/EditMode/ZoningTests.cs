@@ -89,6 +89,7 @@ namespace OpenSkylines.Tests
             Rules.Clear();
             CommandQueue.Clear();
             MapSession.Close();
+            GameSetup.Current = new GameSetup();
         }
 
         // ------------------------------------------------------------------ rules
@@ -199,6 +200,7 @@ namespace OpenSkylines.Tests
         public void ZonesArePaintedOnlyWhereThePlanAllows()
         {
             ZoneCatalog.Set(new[] { Houses(0), Blocks(1) }, null);
+            GameSetup.Current = new GameSetup { Mode = GameMode.Scenario };
             using TerrainMap map = FlatMap();
             map.LandUsePlan.Paint(new float2(-200f, 0f), 120f, (byte)LandUse.Residential);
             map.LandUsePlan.Paint(new float2(200f, 0f), 120f, (byte)LandUse.IndustrialHeavy);
@@ -210,6 +212,24 @@ namespace OpenSkylines.Tests
 
             Assert.That(ZoningMap.Paint(map, new float2(-200f, 0f), 30f, null), Is.GreaterThan(0));
             Assert.That(ZoningMap.ZoneAt(map, new float2(-200f, 0f)), Is.Null);
+        }
+
+        [Test]
+        public void InSandboxUnplannedLandTakesAnyZoneButPlannedLandKeepsItsRule()
+        {
+            ZoneCatalog.Set(new[] { Houses(0) }, null);
+            GameSetup.Current = new GameSetup { Mode = GameMode.Sandbox };
+            using TerrainMap map = FlatMap();
+            map.LandUsePlan.Paint(new float2(200f, 0f), 120f, (byte)LandUse.IndustrialHeavy);
+            ZoneRules houses = ZoneCatalog.Find("houses");
+
+            Assert.That(ZoningMap.Paint(map, new float2(0f, 300f), 60f, houses), Is.GreaterThan(0), "a new map has no plan yet");
+            Assert.That(ZoningMap.ZoneAt(map, new float2(0f, 300f))?.Id, Is.EqualTo("houses"));
+            Assert.That(ZoningMap.Paint(map, new float2(200f, 0f), 30f, houses), Is.EqualTo(0), "the plan says heavy industry there");
+            Assert.That(ZoningMap.Refusal(map, houses, new float2(200f, 0f)), Is.Not.Null);
+
+            GameSetup.Current = new GameSetup { Mode = GameMode.Scenario };
+            Assert.That(ZoningMap.Refusal(map, houses, new float2(0f, -300f)), Is.Not.Null, "a scenario zones planned land only");
         }
 
         [Test]

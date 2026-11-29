@@ -441,7 +441,7 @@ time runs out, as outside god mode.
 
 **National assets** (issue #330). In god mode the player, as the state,
 also buys and sells national assets, outside the political process (no
-vote): `TransferNationalAssetCommand` (console `assets`). Ownership in the
+vote): `TransferNationalAssetCommand` (console `nationalassets`). Ownership in the
 game is by kind, from the ruleset, so a deal moves a whole kind, as a
 privatisation or a nationalisation does:
 

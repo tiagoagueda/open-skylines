@@ -71,8 +71,9 @@ namespace OpenSkylines.Presentation.Utilities
         float2? m_RedrawAt;
 
         Mesh m_Mesh;
-        readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(3);
-        Material m_Ok, m_No, m_Snap;
+        readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(Buckets);
+        const int Buckets = 4, GreyBucket = 3;
+        Material m_Ok, m_No, m_Snap, m_Grey;
 
         public bool IsActive => CurrentMode != Mode.None;
 
@@ -83,6 +84,7 @@ namespace OpenSkylines.Presentation.Utilities
             m_Ok = CityMaterials.Unlit(new Color(0.35f, 0.65f, 1f));
             m_No = CityMaterials.Unlit(new Color(1f, 0.35f, 0.3f));
             m_Snap = CityMaterials.Unlit(new Color(1f, 0.85f, 0.2f));
+            m_Grey = CityMaterials.Unlit(new Color(0.55f, 0.55f, 0.55f));
         }
 
         void OnDestroy() => Destroy(m_Mesh);
@@ -115,8 +117,14 @@ namespace OpenSkylines.Presentation.Utilities
         public static readonly string[] Plants = { SolarFarm.FacilityTypeId, "power.waste_to_energy", "power.small_hydro",
             "power.gas_ccgt", "power.gas_peaker", "power.coal", "power.nuclear", "power.biomass", "power.oil", "power.large_hydro" };
 
-        /// <summary>A wind farm's parts (issue #43): turbines one by one, the substation, and the array cables between them.</summary>
-        public static readonly string[] WindFarmParts = { "power.wind_turbine", "power.wind_turbine_offshore", "power.wind_substation", "power.wind_substation_mv", WindFarms.ArrayCableId };
+        /// <summary>
+        /// A wind farm's parts (issue #43), each its own button: turbines one by one
+        /// (on land or offshore), the array cables between them, and the two substations.
+        /// </summary>
+        public static readonly string[] WindTurbines = { "power.wind_turbine", "power.wind_turbine_offshore" };
+        public static readonly string[] WindArrayCables = { WindFarms.ArrayCableId };
+        public static readonly string[] WindSubstations = { "power.wind_substation" };
+        public static readonly string[] WindSubstationsMv = { "power.wind_substation_mv" };
         public static readonly string[] Mains = { "water.pipe_100", "water.pipe_150", "water.pipe_200", "water.pipe_300", "water.pipe_400", "water.pipe_600", "water.pipe_800" };
         public static readonly string[] WaterSources = { "water.bulk_connection", "water.river_works", "water.river_intake", "water.lake_intake", "water.reservoir_intake", "water.well", "water.wellfield", "water.desalination" };
         public static readonly string[] WaterTreatment = { "water.treatment_works" };
@@ -205,6 +213,36 @@ namespace OpenSkylines.Presentation.Utilities
         }
 
         public bool InFamily(object family) => CurrentMode != Mode.None && ReferenceEquals(m_Family, family);
+
+        /// <summary>
+        /// Picks the line or facility type of something standing in the city
+        /// (the pick key, issue #694): its family at that variant, so [ and ]
+        /// go on from it, and a facility's heading (radians).
+        /// </summary>
+        public void PickType(string id, float yaw = 0f)
+        {
+            foreach (string[] family in new[]
+            {
+                OverheadLines, Cables, Transformers, Connections, Plants, WindTurbines, WindArrayCables, WindSubstations, WindSubstationsMv,
+                Mains, WaterSources, WaterTreatment, Storage, Pumps, Demand,
+                Sewers, Treatment, LiftStations, RisingMains, StormDrains, StormOutlets, GasMains, GasConnections, GasRegulators, GasWellheads,
+                GasLngTerminals, FibreCables, FibreExchanges, CopperCables, CopperExchanges, CoaxCables, CoaxHeadends, TvTransmitters, MobileMasts,
+                HeatPipes, HeatPlants,
+            })
+            {
+                int i = System.Array.IndexOf(family, id);
+                if (i < 0) continue;
+                m_Picked[family] = i;
+                SelectFamily(family);
+                m_Yaw = yaw;
+                return;
+            }
+
+            // A type no menu family lists (a package's own).
+            if (UtilityCatalog.Line(id) != null) SelectLine(id);
+            else SelectFacility(id);
+            m_Yaw = yaw;
+        }
 
         void Cycle(int direction)
         {
@@ -364,7 +402,7 @@ namespace OpenSkylines.Presentation.Utilities
                 {
                     LineType type = UtilityCatalog.Line(TypeId);
                     m_Hover = UtilityEditor.SnapLineEnd(em, ground, type.Kind, type.Rating, out _);
-                    m_Reason = m_HasStart ? UtilityEditor.CheckLine(em, type, m_Start, m_Hover, editor) : null;
+                    m_Reason = m_HasStart ? UtilityEditor.PreviewLine(em, type, m_Start, m_Hover, editor, AsState) : null;
                     m_Valid = m_Reason == null;
                     if (mouse.leftButton.wasPressedThisFrame)
                     {
@@ -386,19 +424,7 @@ namespace OpenSkylines.Presentation.Utilities
                 case Mode.Facility:
                 {
                     FacilityType type = UtilityCatalog.Facility(TypeId);
-                    // Wind turbines: only the models that fit where the cursor is, onshore on land, offshore at sea.
-                    if (WindFarms.IsTurbine(type))
-                    {
-                        bool sea = MapSession.HasMap && MapSession.Current.IsWater(ground.xz);
-                        System.Collections.Generic.List<FacilityType> fit = WindFarms.ModelsFor(sea);
-                        if (fit.Count > 0 && !fit.Contains(type))
-                        {
-                            type = fit[0];
-                            TypeId = type.Id;
-                        }
-                    }
-
-                    m_Reason = UtilityEditor.CheckFacility(em, type, ground, editor);
+                    m_Reason = UtilityEditor.PreviewFacility(em, type, ground, editor, AsState);
                     m_Valid = m_Reason == null;
                     if (mouse.leftButton.wasPressedThisFrame && m_Valid)
                     {
@@ -411,8 +437,9 @@ namespace OpenSkylines.Presentation.Utilities
                 case Mode.RoadModule:
                 {
                     Entity segment = RoadNetworkEditor.FindSegment(em, ground, RoadSpec.HalfWidth + 4f, out _);
-                    m_Valid = segment != Entity.Null;
-                    m_Reason = m_Valid ? null : Translations.Mark("No road here.");
+                    m_Reason = segment == Entity.Null ? Translations.Mark("No road here.")
+                        : UtilityEditor.CheckRoadModule(em, ground, ModuleKind, ModuleRating, !keyboard.shiftKey.isPressed, editor, AsState);
+                    m_Valid = m_Reason == null;
                     if (!mouse.leftButton.isPressed)
                     {
                         m_LastModuleSegment = Entity.Null;
@@ -420,7 +447,7 @@ namespace OpenSkylines.Presentation.Utilities
                     else if (m_Valid && segment != m_LastModuleSegment)
                     {
                         // Dragging lays the cable or main along every road the cursor passes over.
-                        Send(new LayRoadUtilityCommand(ground, ModuleKind, ModuleRating, !keyboard.shiftKey.isPressed));
+                        Send(new LayRoadUtilityCommand(ground, ModuleKind, ModuleRating, !keyboard.shiftKey.isPressed) { AsState = AsState });
                         m_LastModuleSegment = segment;
                     }
 
@@ -431,10 +458,12 @@ namespace OpenSkylines.Presentation.Utilities
                 {
                     bool utility = UtilityEditor.FindFacility(em, ground, 4f) != Entity.Null || UtilityEditor.FindLine(em, ground, 8f) != Entity.Null;
                     bool gallery = !utility && UtilityGalleryEditor.Find(em, ground, 6f) != Entity.Null;
-                    m_Valid = utility || gallery;
+                    // The state's lines and facilities are not the town's to take out (issue #818): said before the click.
+                    m_Reason = utility ? UtilityEditor.CheckRemove(em, ground, 8f, editor, AsState) : null;
+                    m_Valid = (utility || gallery) && m_Reason == null;
                     if (mouse.leftButton.wasPressedThisFrame && m_Valid)
                     {
-                        Send(utility ? new RemoveUtilityCommand(ground) : (ISimCommand)new RemoveUtilityGalleryCommand(ground));
+                        Send(utility ? new RemoveUtilityCommand(ground) { AsState = AsState } : (ISimCommand)new RemoveUtilityGalleryCommand(ground));
                     }
 
                     break;
@@ -659,7 +688,10 @@ namespace OpenSkylines.Presentation.Utilities
                 case Mode.Facility:
                 {
                     FacilityType type = UtilityCatalog.Facility(TypeId);
-                    m_Builder.AddBox(bucket, m_Hover, m_Yaw, new float3(type.Size, math.min(6f, UtilityView.FacilityHeight(type)), type.Size));
+                    // An offshore turbine over land is greyed (the hint says it needs open water) and stays the one chosen.
+                    bool needsWater = WindFarms.IsOffshore(type) && MapSession.HasMap && !MapSession.Current.IsWater(m_Hover.xz);
+                    m_Builder.AddBox(needsWater ? GreyBucket : bucket, m_Hover, m_Yaw,
+                        new float3(type.Size, math.min(6f, UtilityView.FacilityHeight(type)), type.Size));
                     break;
                 }
                 case Mode.SolarSite:
@@ -693,8 +725,8 @@ namespace OpenSkylines.Presentation.Utilities
             }
 
             m_Builder.ToMesh(m_Mesh);
-            Material[] materials = { m_Ok, m_No, m_Snap };
-            for (int i = 0; i < 3; i++)
+            Material[] materials = { m_Ok, m_No, m_Snap, m_Grey };
+            for (int i = 0; i < Buckets; i++)
             {
                 if (m_Mesh.GetSubMesh(i).indexCount > 0)
                 {
@@ -736,6 +768,10 @@ namespace OpenSkylines.Presentation.Utilities
 
         static string Megawatts(long watts) => $"{watts / 1_000_000.0:0.0} MW";
 
+        /// <summary>What a wind farm needs before it gives any power, said with each of its parts.</summary>
+        static string WindFarmNeeds() => Translations.T(
+            "A wind farm needs its turbines joined by array cable to a wind farm substation, and the substation joined to the grid by a 60 kV line (30/60 kV) or a 15 kV line (30/15 kV).");
+
         /// <summary>One line for the HUD: what to do now, and why the cursor spot is refused.</summary>
         public string Hint()
         {
@@ -745,12 +781,17 @@ namespace OpenSkylines.Presentation.Utilities
                 case Mode.Line:
                     what = (m_HasStart ? Translations.T("Click where the line goes next. Esc to stop.") : Translations.T("Click where the line starts."))
                            + " " + LineName(UtilityCatalog.Line(TypeId));
+                    if (TypeId == WindFarms.ArrayCableId)
+                    {
+                        what += "\n" + WindFarmNeeds() + "\n" + DescribeWindFarms();
+                    }
+
                     break;
                 case Mode.Facility:
                     what = Translations.T("Click to place. R turns it.") + " " + (UtilityCatalog.Facility(TypeId) is FacilityType f ? Translations.T(f.Name) : string.Empty);
                     if (UtilityCatalog.Facility(TypeId) is FacilityType windPart && (WindFarms.IsTurbine(windPart) || WindFarms.IsSubstation(windPart)))
                     {
-                        what += "\n" + DescribeWindFarms();
+                        what += "\n" + WindFarmNeeds() + "\n" + DescribeWindFarms();
                     }
 
                     if (UtilityCatalog.Facility(TypeId) is FacilityType contested && !GameSession.IsScenarioEditor && !AsState &&
@@ -817,7 +858,7 @@ namespace OpenSkylines.Presentation.Utilities
                     return null;
             }
 
-            if (m_Family != null)
+            if (m_Family != null && !(m_Family is System.Array variants && variants.Length < 2))
             {
                 what += " " + Translations.T("[ and ] change the size or type.");
             }

@@ -92,18 +92,8 @@ especially the rules on third-party code and assets.
 
 ## Support the project
 
-If you like OpenSkylines but can't contribute code, art or testing, you can
-help with a donation. The project accepts Bitcoin at:
-
-```text
-bc1qey658w906vzystkg4946dfngz9azkq4stc84fr
-```
-
-![QR code for bitcoin:bc1qey658w906vzystkg4946dfngz9azkq4stc84fr](https://source.tiagoagueda.com/tiagoagueda/open-skylines/raw/branch/main/docs/images/donate-bitcoin.svg)
-
-Scan the code with a wallet, or copy the address. Before sending, check that
-the address your wallet shows matches the one above character for character.
-The same address and code are in the game, on the Credits page.
+You can help with a donation, by Bitcoin or Buy Me a Coffee: see
+[FUNDING.md](https://source.tiagoagueda.com/tiagoagueda/open-skylines/src/branch/main/FUNDING.md).
 
 ## License
 

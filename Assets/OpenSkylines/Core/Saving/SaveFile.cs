@@ -40,7 +40,28 @@ namespace OpenSkylines.Core.Saving
         /// <summary>True for autosaves, which the game rotates and may overwrite.</summary>
         public bool IsAutosave;
 
-        public DateTime SavedUtc => new DateTime(SavedUtcTicks, DateTimeKind.Utc);
+        // What follows came later, after the fields above, so older builds
+        // skip it and older saves simply end before it.
+
+        /// <summary>The city's id (<see cref="CitySaves.NewCityId"/>); empty in saves from before (<see cref="CitySaves.CityIdOf"/>).</summary>
+        public string CityId = string.Empty;
+
+        /// <summary>Residents when saved; -1 when not recorded.</summary>
+        public long Population = -1;
+
+        /// <summary>A small JPEG of the city (<see cref="SaveThumbnail"/>), or null.</summary>
+        public byte[] Thumbnail;
+
+        /// <summary>The city's own name when saved (issue #626, extension version 2); empty in saves from before, which go by <see cref="MapName"/>.</summary>
+        public string CityName = string.Empty;
+
+        /// <summary>What the load page calls the city: its own name, else the map's.</summary>
+        public string CityOrMapName => string.IsNullOrEmpty(CityName) ? MapName : CityName;
+
+        const byte ExtensionVersion = 2;
+
+        /// <summary>When it was written; a date out of range (a damaged or made-up save) is clamped.</summary>
+        public DateTime SavedUtc => new DateTime(Math.Max(0, Math.Min(SavedUtcTicks, DateTime.MaxValue.Ticks)), DateTimeKind.Utc);
 
         internal void Write(BinaryWriter w)
         {
@@ -55,22 +76,76 @@ namespace OpenSkylines.Core.Saving
             w.Write(RulesetId ?? string.Empty);
             w.Write(RulesetImposed);
             w.Write(IsAutosave);
+
+            w.Write(ExtensionVersion);
+            w.Write(CityId ?? string.Empty);
+            w.Write(Population);
+            byte[] picture = SaveThumbnail.IsUsable(Thumbnail) ? Thumbnail : Array.Empty<byte>();
+            w.Write(picture.Length);
+            w.Write(picture);
+            w.Write(CityName ?? string.Empty);
         }
 
-        internal static SaveHeader Read(BinaryReader r) => new SaveHeader
+        internal static SaveHeader Read(BinaryReader r)
         {
-            GameVersion = r.ReadString(),
-            SavedUtcTicks = r.ReadInt64(),
-            Title = r.ReadString(),
-            MapName = r.ReadString(),
-            Tick = r.ReadUInt64(),
-            CalendarMs = r.ReadInt64(),
-            WorldSeed = r.ReadUInt32(),
-            ModSet = r.ReadString(),
-            RulesetId = r.ReadString(),
-            RulesetImposed = r.ReadBoolean(),
-            IsAutosave = r.ReadBoolean(),
-        };
+            var header = new SaveHeader
+            {
+                GameVersion = r.ReadString(),
+                SavedUtcTicks = r.ReadInt64(),
+                Title = r.ReadString(),
+                MapName = r.ReadString(),
+                Tick = r.ReadUInt64(),
+                CalendarMs = r.ReadInt64(),
+                WorldSeed = r.ReadUInt32(),
+                ModSet = r.ReadString(),
+                RulesetId = r.ReadString(),
+                RulesetImposed = r.ReadBoolean(),
+                IsAutosave = r.ReadBoolean(),
+            };
+            header.ReadExtension(r);
+            return header;
+        }
+
+        /// <summary>
+        /// The later fields. They are only for the load page and the save
+        /// slots, so bad ones are dropped and the save still opens.
+        /// </summary>
+        void ReadExtension(BinaryReader r)
+        {
+            if (BoundedRead.Remaining(r) == 0)
+            {
+                return;
+            }
+
+            try
+            {
+                byte version = r.ReadByte();
+                if (version < 1)
+                {
+                    return;
+                }
+
+                string city = BoundedRead.String(r, 64);
+                CityId = CitySaves.IsCityId(city) ? city : string.Empty;
+                long population = r.ReadInt64();
+                Population = population < 0 ? -1 : population;
+                int length = r.ReadInt32();
+                if (length > 0 && length <= SaveThumbnail.MaxBytes)
+                {
+                    byte[] picture = BoundedRead.Bytes(r, length, SaveThumbnail.MaxBytes);
+                    Thumbnail = SaveThumbnail.IsUsable(picture) ? picture : null;
+                }
+
+                if (version >= 2 && length >= 0 && length <= SaveThumbnail.MaxBytes)
+                {
+                    CityName = Naming.CityNameCatalog.Clean(BoundedRead.String(r, 256));
+                }
+            }
+            catch (Exception e) when (e is IOException || e is InvalidDataException)
+            {
+                // What was read before the damage stands.
+            }
+        }
     }
 
     /// <summary>One section's bytes, with the layout version they were written in.</summary>

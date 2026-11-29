@@ -1113,6 +1113,9 @@ def asset_toml(a, lo, hi, script):
         f"height_m = {num(height)}",
         f"storeys = {a['storeys']}",
     ] + ([f"icon = {quote(a['icon'])}"] if a["icon"] else []) + (
+        # Offered by the props menu whatever its type (issue #618).
+        ["props_menu = true"] if a.get("props_menu") else []
+    ) + (
         [f"season = {quote(a['season'])}", f"variant_of = {quote(a['variant_of'])}"] if a.get("variant_of") else []
     ) + date_lines(a["id"]) + [
         "",

@@ -16,7 +16,7 @@ namespace OpenSkylines.Commands
     {
         public readonly bool Paused;
 
-        /// <summary>The tick-rate multiplier (1, 2, 4; up to <see cref="GameSpeed.MaxMultiplier"/>).</summary>
+        /// <summary>The tick-rate multiplier (one of <see cref="GameSpeed.Steps"/>; up to <see cref="GameSpeed.MaxMultiplier"/>).</summary>
         public readonly int Multiplier;
 
         public SetGameSpeedCommand(bool paused, int multiplier)

@@ -236,6 +236,9 @@ namespace OpenSkylines.Commands
 
         public bool Removed { get; private set; }
 
+        /// <summary>Why it still stands (translatable), or null.</summary>
+        public string Reason { get; private set; }
+
         public RemoveServiceBuildingCommand(int id) => Id = id;
 
         public string PermissionIn(EntityManager em) => ServiceOwnership.BuildPermission(ServiceCommandTypes.Of(em, Id));
@@ -244,7 +247,12 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
-            if (!ServiceCommandTypes.PlayerRuns(entityManager, Id)) return;
+            if (!ServiceCommandTypes.PlayerRuns(entityManager, Id))
+            {
+                Reason = Translations.Mark("The state runs this service.");   // issue #632
+                return;
+            }
+
             Removed = ServiceBuildings.Remove(entityManager, Id);
         }
     }

@@ -65,6 +65,7 @@ namespace OpenSkylines.Presentation.Sky
         float m_Cloud = -1f, m_Fog, m_Wet, m_Snow, m_Rain;
         float m_Flash;
         float m_NextFlash;
+        float m_LastShownFlash = float.NegativeInfinity;
         readonly System.Random m_FlashRandom = new System.Random(1);
 
         // Photo mode's preview: the calendar moment and weather shown instead of the city's while it is open.
@@ -404,7 +405,7 @@ namespace OpenSkylines.Presentation.Sky
 
         void UpdateLightning(in WeatherState weather)
         {
-            m_Flash = Mathf.Max(0f, m_Flash - Time.unscaledDeltaTime * 8f);
+            m_Flash = Mathf.Max(0f, m_Flash - Time.unscaledDeltaTime * MotionComfort.FlashFade);
             if (weather.LightningStrikes <= 0 || Time.timeScale == 0f)
             {
                 return;
@@ -419,7 +420,14 @@ namespace OpenSkylines.Presentation.Sky
             }
 
             m_NextFlash = (float)(0.5 + m_FlashRandom.NextDouble() * 2.0);
-            m_Flash = 0.6f + (float)m_FlashRandom.NextDouble() * 0.4f;
+            float strength = 0.6f + (float)m_FlashRandom.NextDouble() * 0.4f;
+            // With reduced motion a strike lights the scene faintly and not often; every strike still thunders.
+            if (MotionComfort.ShowsFlash(Time.unscaledTime, m_LastShownFlash))
+            {
+                m_LastShownFlash = Time.unscaledTime;
+                m_Flash = strength * MotionComfort.FlashStrength;
+            }
+
             Camera camera = Camera.main;
             Vector3 centre = camera != null ? camera.transform.position : Vector3.zero;
             double angle = m_FlashRandom.NextDouble() * Math.PI * 2;

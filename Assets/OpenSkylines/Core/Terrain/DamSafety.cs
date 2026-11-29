@@ -935,6 +935,9 @@ namespace OpenSkylines.Core.Terrain
     {
         const byte FormatVersion = 4;
 
+        /// <summary>Dams do not fail by themselves (the game's choice, <c>GameSetup.DisasterKinds</c>). Not saved: set from the setup by the session.</summary>
+        public bool NoFailures { get; set; }
+
         /// <summary>The save format (<see cref="Write"/>): 2 adds each dam's last landslide wave (issue #584); 3 its spillway gates and how they are worked; 4 the valley's release and failing alerts (<see cref="DamAlerts"/>). Older formats read as none and ungated.</summary>
         public const int SaveFormat = FormatVersion;
 
@@ -1188,6 +1191,8 @@ namespace OpenSkylines.Core.Terrain
             Action<Dam> released = null)
         {
             if (d == null || !d.Built || works.Get(d.Id) != d) return null;
+            // Dam breaks switched off in this game (#765): only one set off by hand or by a script happens.
+            if (NoFailures && cause != DamFailureCause.Triggered) return null;
             WaterBody body = d.BodyId != 0 ? water.Get(d.BodyId) : null;
             DamSafety s = d.Safety ?? Of(d.Id);
             float level = (body?.Level ?? d.BedLevel) + (float)(s?.HeadM ?? 0);

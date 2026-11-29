@@ -63,12 +63,27 @@ namespace OpenSkylines.Core.Zoning
         public static ZoneRules ZoneAt(TerrainMap map, float2 xz) => ZoneCatalog.FromValue(map.Zoning.At(xz));
 
         /// <summary>
+        /// Whether land the plan says nothing about takes any zone: in a
+        /// sandbox game (issue #631), so a new generated or empty map can be
+        /// zoned at once. In a scenario only planned land is zoned. Read from
+        /// the game's setup, which is saved and the same on every machine.
+        /// </summary>
+        public static bool UnplannedIsOpen => Setup.GameSetup.Current?.Mode == Setup.GameMode.Sandbox;
+
+        static bool PlanAllows(TerrainMap map, ZoneRules zone, float2 xz)
+        {
+            var use = (LandUse)map.LandUsePlan.At(xz);
+            return zone.AllowedOn(use) || (use == LandUse.Unplanned && UnplannedIsOpen);
+        }
+
+        /// <summary>
         /// Whether a zone may be painted at a point under the current land-use
-        /// plan and protected areas (<see cref="ProtectedAreas"/>; the scenario
-        /// editor too: protection is the rule its zoning must follow).
+        /// plan (unplanned land: <see cref="UnplannedIsOpen"/>) and protected
+        /// areas (<see cref="ProtectedAreas"/>; the scenario editor too:
+        /// protection is the rule its zoning must follow).
         /// </summary>
         public static bool Allowed(TerrainMap map, ZoneRules zone, float2 xz) =>
-            zone == null || (zone.AllowedOn((LandUse)map.LandUsePlan.At(xz)) && ProtectedAreas.ZoneRefusal(map, zone.Group, xz) == null);
+            zone == null || (PlanAllows(map, zone, xz) && ProtectedAreas.ZoneRefusal(map, zone.Group, xz) == null);
 
         /// <summary>
         /// Why a zone may not be painted at a point (English, marked for
@@ -80,7 +95,7 @@ namespace OpenSkylines.Core.Zoning
             if (zone == null) return null;
             string protectedReason = ProtectedAreas.ZoneRefusal(map, zone.Group, xz);
             if (protectedReason != null) return protectedReason;
-            return zone.AllowedOn((LandUse)map.LandUsePlan.At(xz)) ? null : Localization.Translations.Mark("The land-use plan does not allow this zone here.");
+            return PlanAllows(map, zone, xz) ? null : Localization.Translations.Mark("The land-use plan does not allow this zone here.");
         }
 
         /// <summary>

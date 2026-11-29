@@ -51,6 +51,9 @@ namespace OpenSkylines.Simulation.Transport
             return query.TryGetSingleton(out MonorailNetwork n) ? n.Version : 0u;
         }
 
+        /// <summary>Marks the lines as changed, for the views (a line's new name).</summary>
+        public static void Touch(EntityManager em) => Bump(em);
+
         static void Bump(EntityManager em)
         {
             Entity e = GetOrCreateNetwork(em);

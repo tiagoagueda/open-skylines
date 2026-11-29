@@ -214,7 +214,10 @@ namespace OpenSkylines.Simulation.Transport
             long opens = long.MinValue;
             using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>()))
             {
-                if (!editor && type.ConstructionDays > 0 && q.TryGetSingleton(out SimClock clock)) opens = clock.DayNumber + type.ConstructionDays;
+                if (!editor && type.ConstructionDays > 0 && q.TryGetSingleton(out SimClock clock))
+                {
+                    opens = clock.DayNumber + OpenSkylines.Core.Setup.ConstructionSpeeds.Days(type.ConstructionDays, OpenSkylines.Core.Setup.GameSetup.Current.ConstructionSpeed);
+                }
             }
 
             return system.Book.Add(new Airport

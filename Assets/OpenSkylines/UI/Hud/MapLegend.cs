@@ -52,6 +52,22 @@ namespace OpenSkylines.UI
 
         public VisualElement Root { get; }
 
+        Label m_Headline;
+
+        /// <summary>One line that stands out between the rows and the note (the demand's main reason); hidden when empty.</summary>
+        public void SetHeadline(string text)
+        {
+            if (m_Headline == null)
+            {
+                if (string.IsNullOrEmpty(text)) return;
+                m_Headline = Ui.Raw(string.Empty, "os-legend-headline");
+                Root.Insert(Root.IndexOf(m_Note), m_Headline);
+            }
+
+            m_Headline.text = text ?? string.Empty;
+            m_Headline.SetShown(!string.IsNullOrEmpty(text));
+        }
+
         public void SetEntries(IEnumerable<Entry> entries)
         {
             m_Rows.Clear();

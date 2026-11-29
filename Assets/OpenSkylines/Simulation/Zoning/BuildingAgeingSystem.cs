@@ -208,4 +208,70 @@ namespace OpenSkylines.Simulation.Zoning
             IncentivePermille = 1000;
         }
     }
+
+    /// <summary>
+    /// Clears ruins on their own (issue #690), once a game day while the
+    /// game's <c>GameSetup.ClearRuins</c> is on (<c>SetClearRuinsCommand</c>):
+    /// every building <see cref="RuinRules.ShouldClear"/> picks, in
+    /// persistent-id order, starts coming down as when the player demolishes
+    /// it (<see cref="BuildingPlacement.Demolish(EntityManager, Entity)"/>).
+    /// As with any demolition, a destroyed one's repair is no longer owed. No state of its own: the
+    /// switch is saved with the setup, the rest is the buildings'.
+    /// </summary>
+    [UpdateInGroup(typeof(SimulationTickGroup))]
+    [UpdateAfter(typeof(BuildingAgeingSystem))]
+    [UpdateAfter(typeof(Disasters.DamageSystem))]
+    public sealed partial class RuinClearanceSystem : SystemBase
+    {
+        protected override void OnCreate()
+        {
+            RequireForUpdate<SimClock>();
+        }
+
+        protected override void OnUpdate()
+        {
+            if (!Core.Setup.GameSetup.Current.ClearRuins || !SystemAPI.GetSingleton<SimClock>().StartedNewDay) return;
+            CompleteDependency();
+            Run(EntityManager);
+        }
+
+        /// <summary>Starts clearing every ruin there is now; returns how many.</summary>
+        public static int Run(EntityManager em)
+        {
+            var finished = new EntityQueryDesc
+            {
+                All = new[] { ComponentType.ReadOnly<Building>(), ComponentType.ReadOnly<PersistentId>() },
+                None = new[] { ComponentType.ReadOnly<UnderConstruction>(), ComponentType.ReadOnly<UnderDemolition>() },
+            };
+            using EntityQuery query = em.CreateEntityQuery(finished);
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<PersistentId> ids = query.ToComponentDataArray<PersistentId>(Allocator.Temp);
+            var ruins = new List<(ulong id, Entity e)>();
+            for (int i = 0; i < entities.Length; i++)
+            {
+                Entity e = entities[i];
+                if (IsRuin(em, e, ids[i].Value)) ruins.Add((ids[i].Value, e));
+            }
+
+            ruins.Sort((a, b) => a.id.CompareTo(b.id));
+            int cleared = 0;
+            foreach ((ulong id, Entity e) in ruins)
+            {
+                if (BuildingPlacement.Demolish(em, e)) cleared++;
+            }
+
+            return cleared;
+        }
+
+        static bool IsRuin(EntityManager em, Entity e, ulong id)
+        {
+            Core.Services.FireState fire = BuildingFire.StateOf(em, e);
+            bool abandoned = BuildingCondition.IsAbandoned(em, e);
+            Core.Disasters.DamageRecord damage = Disasters.DisasterDamage.City.Record(Core.Disasters.DamageTarget.Building, id);
+            bool destroyed = damage != null && damage.PeakPermille >= Core.Disasters.DamageRules.DestroyedFrom;
+            if (!abandoned && !destroyed && fire != Core.Services.FireState.BurntOut) return false; // most buildings
+            return RuinRules.ShouldClear(abandoned, fire == Core.Services.FireState.BurntOut, fire == Core.Services.FireState.Burning,
+                damage != null, destroyed, HeritageProtection.IsProtected(em, e));
+        }
+    }
 }

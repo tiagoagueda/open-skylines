@@ -145,6 +145,26 @@ the frame), and add spots in a fixed order: the picks depend on it.
 - **Limits.** At most `MaxActive` natural ones of a kind and
   `MaxNaturalAtOnce` (3) natural ones in all. By-hand and chained ones are
   not limited.
+- **Switches per kind** (issue #765). `GameSetup.DisasterKinds` holds a
+  percent per kind (`DisasterChoices`; "id=percent" lines, only those not
+  100; saved in `core.game`, older saves have every kind as usual). The
+  percent multiplies the kind's rate (and the hourly chance of a
+  rain-triggered landslide). 0 is never: not drawn, not chained
+  (`Start` refuses a chained one, so a quake brings no tsunami or slide and a
+  storm no tornado or surge), no landslide from rain; wildfires off also
+  means a building fire's sparks light none, with no fire danger notices,
+  and dam breaks off means no dam fails by itself
+  (`DamSafetyWorks.NoFailures`). A kind set off by hand (god mode, the
+  Break dam command) or by a script still happens, and so do the hazards
+  that are not disasters of this scheduler (ordinary illness, weather).
+  Chosen on the new-game screen ("Which kinds", the choices never, rarely
+  25 %, less often 50 %, as usual, more often 200 %, very often 400 %; dam
+  breaks only never or as usual; god-mode-only kinds are not offered) and in
+  a game in the toolbar's City group, **Disasters and ruins**
+  (`UI/Hud/DisasterHud.cs`, `CityOptionsHud`), which also turns natural
+  disasters on or off and sets how often. Changes are `SetDisastersCommand`
+  and `SetDisasterKindCommand` (`game.pace`); those already coming run
+  their course.
 - **Severity and place** are drawn from a stream keyed by the new
   disaster's id (`DrawSeverity`, `TryPlace`).
 - **Start** is the one entry point:
@@ -301,6 +321,14 @@ readily (#288).
   thing's value, plus 10 % to clear the ruins of a destroyed one. Value:
   a service building's build cost, else 1 200 a m² of floor, 1 500 a
   metre of road (five times on a viaduct), 200 a metre of line.
+- **A building that goes** (demolished by the player, an area bulldoze, an
+  expropriation or a dam's clearing, redeveloped, cleared as a ruin, dug
+  out by a meteor) has its record dropped at once
+  (`DisasterDamage.BuildingGoing`, issue #819): the repair stops, what was
+  paid stays paid (and counts for the state's refunds), the rest is not
+  owed; the event keeps the loss it recorded. A repair never changes a
+  building coming down, and a save from before drops such a record on
+  loading.
 - **Who pays**, a day at a time (`Instalment`): the city for roads,
   lines, service buildings and municipal housing, on the budget lines
   `damage:buildings`, `damage:roads` and `damage:networks`; a day it
@@ -1191,7 +1219,7 @@ Severity 0 to 1 scales the roaming time (240 s at 0.5) and radius
 (450 m at 0.5) from half to one and a half times. It walks at 6 m/s on
 the **movement clock**, like vehicles, whatever the calendar's pace: the
 kind turns the step's calendar ms into movement seconds
-(`MonsterKind.MovementSeconds`), so at the default pace an attack is some
+(`MonsterKind.MovementSeconds`), so at a day an hour an attack is some
 ten minutes of play and a few game days. It turns at 12° a second and
 slows while turning round; every choice comes from the disaster's stream
 (`ctx.Random`), in half-second sub-steps, so it replays alike at any
@@ -1736,11 +1764,22 @@ Each type has its model in `core.europe-services` (`warning-siren`,
 `river-gauge`, `fire-watch-camera`, `seismic-station`, `tide-gauge`,
 `weather-radar`, `civil-protection-centre`; docs/ASSETS.md).
 
+**On the map** (issue #766): while a warning is out and the hazard has not
+got there, its area is outlined in orange over the ground or water
+(`DisasterMarksPresenter`; the part beyond the map is left out; at least
+100 m across the radius) and a label over it says the hazard and the time
+left, on the warning's own clock ("Storm: 5 hours left",
+`WarningLabelsHud`). A travelling hazard (a
+dam's wave) also outlines each place still to be reached, with one label
+on the next (`WarningCountdowns`, Unity-free). Nothing before the warning
+goes out, or once it has struck everywhere it threatens.
+
 **Not yet:** the range circles the placement tool draws are the
 type's `range`, not the sensing range; no false alarms or sensor
 failures; sirens need no power; the weather radar and seismic network are
 the municipality's to build, where in reality they are national; no
-warnings map mode or HUD panel (the notices and the console say it).
+warnings map mode or HUD panel listing them (the map, the notices and the
+console say it).
 
 ## God mode (issue #343)
 
@@ -1760,7 +1799,8 @@ a severity slider, **Where it would happen** (no point: the kind picks),
 and the disasters going on, each with a button to end it. With a kind
 picked, a click on the map sets it off there
 (`Presentation/Tools/DisasterTool.cs`, which draws the kind's reach under
-the pointer); right click or Escape stops. The console has the same:
+the pointer as a warned area is outlined, `AreaOutline`: over the ground
+or the water, issue #820); right click or Escape stops. The console has the same:
 
 ```text
 disaster                          the kinds, how often each happens here, the disasters going on

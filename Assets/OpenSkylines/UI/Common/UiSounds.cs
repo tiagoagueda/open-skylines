@@ -20,6 +20,7 @@ namespace OpenSkylines.UI
     /// <item><c>ui.open</c>, <c>ui.close</c>: a menu opens or closes.</item>
     /// <item><c>ui.notify.info</c>, <c>.notable</c>, <c>.warning</c>, <c>.critical</c>: a notification arrives.</item>
     /// <item><c>ui.error</c>: something cannot be done.</item>
+    /// <item><c>ui.achievement</c>: an achievement is earned.</item>
     /// </list>
     /// </summary>
     public static class UiSounds
@@ -109,6 +110,12 @@ namespace OpenSkylines.UI
         {
             // Only what the player asked to see on the timeline makes a sound.
             if (n.Importance < UserSettings.Current.TimelineMinimum || UserSettings.Current.IsAdvisorMuted(n.Area))
+            {
+                return;
+            }
+
+            // An achievement earned is celebrated with its own sound (CelebrationHud).
+            if (n.MessageId == "Achievement unlocked: {0}")
             {
                 return;
             }

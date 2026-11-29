@@ -116,6 +116,65 @@ namespace OpenSkylines.Tests
             Assert.That(d.ForMix(new long[] { 500, 500, 0, 0, 0 }), Is.EqualTo(1000));
         }
 
+        // ---------------- The main reason (issue #678) ----------------
+
+        [Test]
+        public void ACityNobodyWantsToMoveToSaysWhetherJobsOrLifeKeepThemAway()
+        {
+            DevelopmentDemand.Inputs input = City(attraction: DevelopmentDemand.MinAttraction - 1);
+            input.ReferenceUnemploymentPermille = 60;
+            input.UnemploymentPermille = 200; // 35 points off
+            input.ReferenceQualityOfLife = 60;
+            input.QualityOfLife = 50; // 10 points off
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(), Is.EqualTo(DemandReason.NewcomersWantJobs));
+
+            input.UnemploymentPermille = 80; // 5 off
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(out int use), Is.EqualTo(DemandReason.NewcomersWantQualityOfLife));
+            Assert.That(use, Is.EqualTo(Housing));
+        }
+
+        [Test]
+        public void HomesAreExplainedByTheLargestPartOfWhatIsWanted()
+        {
+            // 24 would arrive, 40 homes kept empty for moves.
+            Assert.That(DevelopmentDemand.Compute(City()).MainReason(), Is.EqualTo(DemandReason.EmptyHomesForMoves));
+            Assert.That(DevelopmentDemand.Compute(City(households: 0, homes: 0)).MainReason(), Is.EqualTo(DemandReason.HouseholdsMovingIn));
+            DevelopmentDemand.Inputs input = City();
+            input.Homeless = 100;
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(), Is.EqualTo(DemandReason.HomelessHouseholds));
+        }
+
+        [Test]
+        public void BusinessDemandSaysNoJobsOrWhichPremisesFirmsLack()
+        {
+            DevelopmentDemand.Inputs input = City(vacant: 100); // homes are plentiful
+            input.PremisesWantedM2[Shops] = 3000;
+            input.JobSeekers = 40; // 400 m² of shops
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(out int use), Is.EqualTo(DemandReason.NoShops));
+            Assert.That(use, Is.EqualTo(Shops));
+
+            input.PremisesWantedM2[Shops] = 100;
+            input.JobSeekers = 400; // 4000 m² of shops and of industry: shops come first on an equal shortfall
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(), Is.EqualTo(DemandReason.NoJobs));
+
+            input.JobSeekers = 0;
+            input.PremisesWantedM2[Industry] = 5000;
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(), Is.EqualTo(DemandReason.NoIndustry), "equal demand: the larger shortfall");
+        }
+
+        [Test]
+        public void TheReasonFollowsWhatIsBuiltAndIsNoneWithoutACity()
+        {
+            Assert.That(DevelopmentDemand.Compute(City(vacant: 100)).MainReason(), Is.EqualTo(DemandReason.EnoughBuilt));
+            DevelopmentDemand.Inputs input = City();
+            input.PremisesWantedM2[Offices] = 200;
+            DevelopmentDemand d = DevelopmentDemand.Compute(input);
+            input.PremisesWantedM2[Offices] = 0; // the caller's array is its own
+            d.Supply(1000, new long[5]);
+            Assert.That(d.MainReason(), Is.EqualTo(DemandReason.NoOffices), "homes are met by today's sites");
+            Assert.That(DevelopmentDemand.Everything().MainReason(), Is.EqualTo(DemandReason.None));
+        }
+
         // ---------------- The economy's side ----------------
 
         /// <summary>A town without any premises: every firm that wants to open finds nowhere.</summary>

@@ -202,8 +202,38 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>Removes the hand-placed assets standing within a radius of a map point.</summary>
-    public sealed class RemovePlacedAssetsCommand : ISimCommand, IPlacedCommand, IValidatedCommand
+    public sealed class RemovePlacedAssetsCommand : ISimCommand, IPlacedCommand, IValidatedCommand, IMultiGovernedCommand
     {
+        // A structure's decks go with it (#591), and with them any line buried there: another level's is not the town's to destroy (#818).
+        [Net.RulesOnly] public readonly bool Editor = Core.GameSession.IsScenarioEditor;
+
+        /// <summary>Done as the state: needs <c>state.grid</c> when a line of the state's would go with a deck.</summary>
+        public bool AsState { get; set; }
+
+        /// <summary>Why nothing was removed (translatable), or null.</summary>
+        public string Reason { get; private set; }
+
+        /// <summary>The ids of the assets this would remove.</summary>
+        public static System.Collections.Generic.HashSet<int> IdsNear(EntityManager em, float2 centre, float radius)
+        {
+            var ids = new System.Collections.Generic.HashSet<int>();
+            foreach (PlacedAsset a in PlacedAssets.All(em))
+            {
+                if (math.distancesq(a.Position, centre) <= radius * radius) ids.Add(a.Id);
+            }
+
+            return ids;
+        }
+
+        public System.Collections.Generic.IEnumerable<string> PermissionsIn(EntityManager em)
+        {
+            yield return Core.Politics.Permissions.PropsPlace;
+            if (AsState && !Editor && Simulation.Utilities.UtilityEditor.DeckRemovalRefusal(em, IdsNear(em, Centre, Radius)) != null)
+            {
+                yield return Core.Politics.Permissions.StateGrid;
+            }
+        }
+
         /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
         public string Validate() => CommandLimits.Range("Radius", Radius, 0.1f, MaxRadius);
 
@@ -238,8 +268,16 @@ namespace OpenSkylines.Commands
             return places;
         }
 
-        public void Apply(EntityManager entityManager, ulong tick) =>
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            if (!Editor && !AsState &&
+                (Reason = Simulation.Utilities.UtilityEditor.DeckRemovalRefusal(entityManager, IdsNear(entityManager, Centre, Radius))) != null)
+            {
+                return;
+            }
+
             Removed = PlacedAssets.RemoveNear(entityManager, Centre, Radius);
+        }
     }
 
     /// <summary>
@@ -248,8 +286,22 @@ namespace OpenSkylines.Commands
     /// again where it now stands, joined to what is there. Off the map, or
     /// under a bridge where it does not fit, it stays where it is.
     /// </summary>
-    public sealed class MovePlacedAssetCommand : ISimCommand, IPlacedCommand, IValidatedCommand
+    public sealed class MovePlacedAssetCommand : ISimCommand, IPlacedCommand, IValidatedCommand, IMultiGovernedCommand
     {
+        [Net.RulesOnly] public readonly bool Editor = Core.GameSession.IsScenarioEditor;
+
+        /// <summary>Done as the state: needs <c>state.grid</c> when a line of the state's under its decks would go (#818).</summary>
+        public bool AsState { get; set; }
+
+        public System.Collections.Generic.IEnumerable<string> PermissionsIn(EntityManager em)
+        {
+            yield return Core.Politics.Permissions.PropsPlace;
+            if (AsState && !Editor && Simulation.Utilities.UtilityEditor.DeckRemovalRefusal(em, new[] { Id }) != null)
+            {
+                yield return Core.Politics.Permissions.StateGrid;
+            }
+        }
+
         /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
         public string Validate() => CommandLimits.First(CommandLimits.Range("Id", Id, 1, int.MaxValue), CommandLimits.Range("Yaw", Yaw, 0f, 360f));
 
@@ -311,6 +363,20 @@ namespace OpenSkylines.Commands
                 return;
             }
 
+            // A port facility moves only to where it could be placed (issue #618; the placing rule of #213).
+            if (asset != null && !asset.Definition.Unique && Simulation.Transport.PortSession.Refusal(entityManager, asset, Position, Yaw) is string notHere)
+            {
+                Reason = notHere;
+                return;
+            }
+
+            // Its decks are taken out and put in again, without what was buried under them (#818).
+            if (!Editor && !AsState && Simulation.Utilities.UtilityEditor.DeckRemovalRefusal(entityManager, new[] { Id }) is string states)
+            {
+                Reason = states;
+                return;
+            }
+
             Moved = PlacedAssets.Move(entityManager, Id, Position, Yaw, out PlacedAsset moved);
             if (!Moved || asset == null || asset.Definition.Decks.Count == 0) return;
 
@@ -332,10 +398,39 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>Removes every hand-placed asset in the city.</summary>
-    public sealed class ClearPlacedAssetsCommand : ISimCommand
+    public sealed class ClearPlacedAssetsCommand : ISimCommand, IMultiGovernedCommand
     {
+        [Net.RulesOnly] public readonly bool Editor = Core.GameSession.IsScenarioEditor;
+
+        /// <summary>Done as the state: needs <c>state.grid</c> when a line of the state's under a structure's decks would go (#818).</summary>
+        public bool AsState { get; set; }
+
         public int Removed { get; private set; }
 
-        public void Apply(EntityManager entityManager, ulong tick) => Removed = PlacedAssets.RemoveAll(entityManager);
+        /// <summary>Why nothing was removed (translatable), or null.</summary>
+        public string Reason { get; private set; }
+
+        static string DeckRefusal(EntityManager em)
+        {
+            var ids = new System.Collections.Generic.HashSet<int>();
+            foreach (PlacedAsset a in PlacedAssets.All(em)) ids.Add(a.Id);
+            return Simulation.Utilities.UtilityEditor.DeckRemovalRefusal(em, ids);
+        }
+
+        public System.Collections.Generic.IEnumerable<string> PermissionsIn(EntityManager em)
+        {
+            yield return Core.Politics.Permissions.PropsPlace;
+            if (AsState && !Editor && DeckRefusal(em) != null) yield return Core.Politics.Permissions.StateGrid;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            if (!Editor && !AsState && (Reason = DeckRefusal(entityManager)) != null)
+            {
+                return;
+            }
+
+            Removed = PlacedAssets.RemoveAll(entityManager);
+        }
     }
 }

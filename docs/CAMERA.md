@@ -28,6 +28,35 @@ and bookmarks. Every key and command is in [COMMANDS.md](COMMANDS.md).
 `CameraView` (focus, yaw, distance, tilt) is a whole view; `CurrentView`,
 `GoTo(view)` (smooth) and `SetView` (instant, for scripts) use it.
 
+### Settings
+
+Settings, Camera (`UserSettings`, put in force in `CameraPreferences`, which
+is Unity-free and tested in `CameraPreferencesTests`; they belong to the
+player, not the save):
+
+- **Pan speed**, **turn sensitivity** and **zoom speed**, 25 % to 300 % of
+  normal. Pan speed is for the keys and screen edges (a middle-drag keeps the
+  ground under the pointer); turn sensitivity for turning and tilting with the
+  mouse and the keys; zoom speed for the wheel and the zoom keys.
+- **Edge scrolling**, on by default. Whatever the setting, the edges never pan
+  in photo mode, while picking something to follow, with the window in the
+  background, or during a scripted screenshot (`-osscreenshot`, `-osuishot`);
+  in the editor only if the camera's `Edge Scroll In Editor` is ticked
+  (`CameraPreferences.EdgeScrollAllowed`).
+- **Invert turning**, **invert tilt** (right-drag) and **invert zoom** (the
+  wheel). The keys are not inverted.
+
+**Reduced motion** (Settings, General; `MotionComfort`): bookmarks, "go to"
+and jumps from notifications and lists cut to the place instead of flying or
+gliding there; following starts at the target with no glide; and the chase
+view swings round a turning target much more gently. The player's own panning,
+turning and zooming keep their light smoothing, and the cinematic camera,
+which the player starts, plays as recorded. It also tones down lightning (see
+[SKY.md](SKY.md)).
+
+Not yet: rebinding the camera's keys, a smoothing setting, and reduced motion
+for the interface's own transitions.
+
 ## Following things
 
 `Core/Cameras/CameraTargets.cs` is the seam for every system that has things

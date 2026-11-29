@@ -63,7 +63,8 @@ namespace OpenSkylines.Presentation.Transport
             Render(m_Fence, FenceColor);
         }
 
-        static AirportSiteStage StageOf(Airport a, long day) => AirportWorks.StageOn(day, a.OpensDay, a.Type?.ConstructionDays ?? 1);
+        static AirportSiteStage StageOf(Airport a, long day) => AirportWorks.StageOn(day, a.OpensDay,
+            OpenSkylines.Core.Setup.ConstructionSpeeds.Days(a.Type?.ConstructionDays ?? 1, OpenSkylines.Core.Setup.GameSetup.Current.ConstructionSpeed));
 
         /// <summary>A stamp of every airport's stage today, so a site is drawn again when its works move on.</summary>
         static int Stages(AirportBook book)

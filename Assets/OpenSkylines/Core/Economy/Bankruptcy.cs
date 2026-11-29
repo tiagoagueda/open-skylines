@@ -262,7 +262,7 @@ namespace OpenSkylines.Core.Economy
                 {
                     Standing = FiscalStanding.Insolvent;
                     m_InsolventMonths = 0;
-                    Notify(3, Translations.Mark("The municipality is insolvent"),
+                    WarnOfBankruptcy(3, Translations.Mark("The municipality is insolvent"),
                         Translations.Mark("It cannot pay its way: {0} overdrawn, debt {1} against a limit of {2}. Accept bankruptcy and the state takes over the finances, or put them right; the assembly may declare it."),
                         new object[] { Money(Math.Max(0, -BalanceCents)), Money(DebtCents), Money(DebtLimitCents) });
                 }

@@ -232,7 +232,7 @@ paths: commands, lobby data, mod digests and saves are opaque bytes here.
 | PeerHello | mesh joiner, peer (and back) | player, token, listen port |
 | Admitted | coordinator, mesh peers | a joiner's number, name, address, token |
 | Linked, Ready | joiner, coordinator | (none) |
-| Lobby | anyone | opaque lobby bytes (the sender is set from the connection) |
+| Lobby | anyone | opaque lobby bytes (the sender is set from the connection): the lobby's messages, and the chat's ("Chat") |
 | SnapshotBegin / Chunk / End | coordinator, joiner | the save's tick, first turn, size and membership table; chunks; FNV-1a checksum |
 | Input | mesh peer, all (or relayed) | player, turn, controls (joins), commands (issuer, bytes) |
 | ClientCommands | star client, server | commands (the issuer is always the sender) |
@@ -450,6 +450,15 @@ the coordinator, or on a dedicated server the seated mayor); it applies at the
 same tick everywhere and from the next tick on the game runs at that pace.
 Local writes to `GameSpeed.Paused` or `Multiplier` (a menu that pauses,
 photo mode) change nothing: a live game does not stop for one player's menu.
+The auto-pause rules (issue #709, [UI.md](UI.md) "Pausing") are each player's
+own settings, but only a player who may set the pace acts on theirs, asking
+for the pause outside the tick that posted the alert.
+The shared speed may be any of the steps up to 16×. A machine whose ticks are
+too slow for it ends its frames early (`FrameTickBudget`, [UI.md](UI.md),
+"Pace and speed"), falls behind and holds the others to what it can run.
+"Run until something needs me" (`Simulation.RunUntil`) asks for the shared
+pace like the speed button, so only the host's request is carried out; another
+pace applied for everyone ends it.
 While paused, turns keep running (decision 6): the runtime runs them as
 ticks that only apply commands (`ApplyCommandsSystem` alone, at 1x), so the
 simulation does not advance but the command that resumes it arrives. Which
@@ -743,7 +752,9 @@ So each hash round covers a **rotating window** (`DesyncHashPlan`):
   about 130 sections each one is hashed every 17 rounds (17 s at 1x);
 - never a machine's own state: `core.notifications` (translated and routed
   per player, the gap noted under "Join in progress"), `camera.bookmarks`,
-  `camera.cinematic` (`DesyncHashPlan.LocalOnly`; a mod adds its own there);
+  `camera.cinematic`, `statistics.chronicle` (events and the year in
+  review of this machine's municipality)
+  (`DesyncHashPlan.LocalOnly`; a mod adds its own there);
 - `core.map` with its folder made portable (`SaveSnapshot.MakeMapFolderPortable`),
   since each machine keeps its maps elsewhere.
 
@@ -1334,6 +1345,65 @@ plan, both are the local player as before.
 
 Single player calls none of this; a one-player lobby
 (`LobbyState.SinglePlayer`) plans exactly the single-player defaults.
+
+## Chat
+
+Players talk in text (#805), in the lobby, while they wait for the
+coordinator's game, and in the city.
+
+**Never part of the simulation.** A message is not a command: it takes no
+turn, applies at no tick, is not saved and is not hashed, so it cannot cause
+a desync. A message goes to the machines its sender is linked to at that
+moment, so a joiner sees only what is said once it is linked (in a mesh, to
+each peer in turn); a rejoin
+(a resync included) starts with an empty chat. The log keeps the last 100
+lines (`ChatLog`).
+
+**Over the session.** A message travels in the session's existing Lobby
+message, as lobby bytes of kind `LobbyEnvelopeKind.Chat` (7): the kind, a
+16-bit length and that much strict UTF-8, at most 600 bytes, nothing after
+(`ChatWire`). The protocol is unchanged. The sender is the connection's
+player (a star server stamps it, within its relay budget, "Lobby"); the
+bytes name nobody. `LobbyController` sends (`Say`) and receives; a
+dedicated server passes messages on and cannot say any.
+
+**Network input is untrusted**, so every listener does for itself what an
+honest sender already did:
+
+- **Text** (`ChatText.Clean`): one line of at most 200 characters (UTF-16
+  units). Control characters, bidirectional marks, overrides and isolates,
+  and other invisible format characters and fillers are removed (the zero
+  width joiner and non-joiner stay: some scripts and emoji need them),
+  unpaired surrogates too; runs of spaces and line breaks become one space,
+  and at most 8 combining marks stack in a row. A message with nothing left
+  to read is dropped. Names are cleaned the same way (32 characters).
+- **Rate:** a player may say 5 messages at once, then one a second ("You are
+  sending messages too fast"). A listener shows up to 10 at once from one
+  sender, then two a second, and drops the rest.
+- **Who:** only players the lobby or the session knows. A line from anyone
+  else, or an echo of one's own, is dropped.
+- **Display:** plain text, with rich text off (`enableRichText = false`), so
+  markup shows as typed.
+
+**Names and roles.** Each line reads "Name (role): text". Both come from what
+the listening machine holds when the line arrives, never from the sender:
+the name from the lobby, the role (`ChatRoles.Of`) from the lobby's seat
+before the game runs, then from the offices the player holds in their
+municipality's government (the head's first), or "Watching".
+
+**The screens** (`UI/ChatView.cs`): in the lobby and under the "waiting for
+the coordinator" banner (`LobbyScreen`); in the city, the toolbar's Chat
+button opens a panel in the manage slot (`UI/Hud/ChatHud.cs`; Enter sends,
+Esc leaves the field, and game keys stay quiet while typing). With the panel
+closed, the latest line another player wrote shows for 8 seconds in the
+multiplayer notice line.
+
+**Not yet:** muting a player, private or per-municipality messages, a key
+that opens the chat, and M12's HUD layout for it.
+
+Code: `Core/Multiplayer/Chat.cs`, `LobbyController.cs`. Tests: `ChatTests`
+(cleaning, the bytes, roles) and `LobbySessionTests` (a mesh and a dedicated
+server on the in-memory network).
 
 **Still to do.** Territorial roles in the lobby (and in a dedicated server's
 seating plan), and a players panel in the city. What a neighbour shares with

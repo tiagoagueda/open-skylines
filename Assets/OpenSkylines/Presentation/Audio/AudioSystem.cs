@@ -85,6 +85,7 @@ namespace OpenSkylines.Presentation.Audio
 
             gameObject.AddComponent<AmbiencePlayer>();
             gameObject.AddComponent<VehicleSoundPlayer>();
+            gameObject.AddComponent<AlertSoundPlayer>();
             m_CommandsSeen = CommandQueue.History.Count;
         }
 
@@ -125,6 +126,7 @@ namespace OpenSkylines.Presentation.Audio
             {
                 s_Instance.ForgetClips();
                 s_Instance.Preload("ui.");
+                s_Instance.Preload("city."); // build actions: the first one is heard too
             }
 
             CatalogChanged?.Invoke();

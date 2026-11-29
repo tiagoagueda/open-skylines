@@ -55,24 +55,53 @@ At each place every source adds what is heard there:
 | --- | --- |
 | `TerrainAmbience` | the sea (tidal water) and rivers and lakes, from the map's water |
 | `LandUseAmbience` | birds by day and insects at night on natural, protected, park, farm and unplanned land (fewer near roads); industry on industrial and transport land |
-| `ActivityAmbience` | crowds and traffic from `AmbienceSources.Activity` |
+| `ActivityAmbience` | crowds and traffic from `AmbienceSources.Activity`: the people and vehicles really out |
 
 The share of places where a layer is heard sets its volume, and where they lie
 (left or right of the camera) its stereo position. Close to the ground every
 layer is at its full level; from high up the crowds and nature fade, the city
 becomes a hum and the wind rises (more over hills and the open sea). The hour
-of the game day matters: traffic follows the morning and evening rush, birds
-sing by day, insects at night. The weather (`WeatherReport`, from the sky
+of the game day matters: birds sing by day, insects at night, and the streets
+are as busy as the city's own day makes them. The weather (`WeatherReport`, from the sky
 system) sets the rain and the strength of the wind; rain keeps birds and
-crowds quieter, and thunder claps follow the lightning strikes of a storm.
+crowds quieter. The rain loop follows the weather hour by hour, easing in and
+out as the volumes glide (in photo mode the sound keeps the city's real
+weather, not the previewed one).
+
+**Thunder** belongs to the flashes on screen. Each strike the sky shows raises
+`SkyPresenter.LightningFlashed` with its place and distance; `ThunderQueue`
+(`ThunderRules.cs`, Unity-free, `ThunderRulesTests`) plays
+`ambience.rain.detail` once the sound has had time to arrive (343 m/s: about
+1 to 18 s), quieter and deeper from further off (full within 300 m, 30 % from
+6 km) and from the side the flash was on. Claps due within 2 s of one another
+are heard as one. It needs no rain, so a dry storm is heard too. With reduced
+motion the flashes are toned down (see [SKY.md](SKY.md)) but every strike
+still thunders.
 
 Each layer can also have a detail sound played now and then on top, more often
-the louder the layer: gulls over the sea, a bird, a frog, a horn, a clang.
+the louder the layer: gulls over the sea, a bird, a frog, a clang. (Horns are
+no longer a random detail of the traffic: see [Sirens, horns and
+bells](#sirens-horns-and-bells). A package may still give
+`ambience.traffic.detail` a sound of its own.)
 
-**Stand-ins.** People and vehicles do not exist yet. Until they do,
-`PlannedActivity` estimates them: vehicles wherever there are roads (from the
-road network, `AmbienceSources.Roads`), people where the plan allows homes,
-shops or parks next to a road. The people and traffic systems replace it:
+**The real city.** The crowd and traffic layers are the traffic simulation's
+own agents (read only). Twice a second the ambience player counts those around
+the listening square into `AmbienceSources.Agents` (`ActivityGrid` in
+`CityNoise.cs`, 48 m cells, each agent also heard at 35 % in the eight cells
+around):
+
+- **Crowd**: people walking. Five in and around a cell are a busy shopping
+  street. People indoors, in vehicles or waiting at stops are not counted.
+- **Traffic**: cars, vans, lorries, buses, trams and trains. Six moving cars
+  in and around a cell are as loud as it gets; a lorry or bus counts 1.5, a
+  train 2, a standing vehicle (and everyone while paused) 45 %, a bicycle
+  nothing. Parked vehicles and buses standing at their stops are out of
+  traffic and not counted.
+
+Beyond 3,000 agents in view every few stand for the rest. Empty streets are
+silent, whatever the plan allows. The road density
+(`AmbienceSources.Roads`) now only keeps birds away. Traffic beyond the
+governed municipality that runs as summed flows has no agents and is not heard.
 
 ```csharp
 AmbienceSources.Activity = new MyActivity();      // implements ICityActivity: People(xz), Vehicles(xz)
@@ -113,8 +142,35 @@ id a file (best a seamless loop recorded at a steady cruising speed), or
 silences it with an empty list. The rules, the voice picking and the
 synthesis are Unity-free and tested in `Tests/EditMode/VehicleSoundsTests.cs`.
 
-Later, perhaps: horns and brakes as one-shots, sirens for the emergency
-services, electric cars with their own whine, Doppler shift for fast trains.
+Later, perhaps: brakes as one-shots, electric cars with their own whine,
+Doppler shift for fast trains.
+
+## Sirens, horns and bells
+
+`AlertSoundPlayer` looks at the traffic five times a second (read only; the
+rules are in `CityNoise.cs`). All play on the Effects channel, from the camera,
+and are silent while the game is paused.
+
+| Sound | When | At once | Heard to |
+| --- | --- | --- | --- |
+| `alert.siren`, or `alert.siren.<vehicle kind>` | A service vehicle drives to an emergency call (`ServiceDispatcher.IsEmergency`, the blue lights): not on its way back, not on site, and not one with no vehicle on the road (a helicopter, or a leg timed by estimate) | 3 loops, the loudest | 600 m |
+| `alert.crossing-bell` | A level crossing's barriers are down (`TrafficSim.IsCrossingClosed`) | 2 loops, the loudest | 250 m |
+| `vehicle.horn` | A driver of a car, van or lorry is stuck in a jam | 1 blast every 1.5 s at most | 220 m |
+
+**Horns** (`JamHorns`): a driver loses patience after 30 simulation seconds
+standing in a lane with at least 4 standing vehicles. Where the first of the
+queue waits at a red light it takes 90 s, longer than a red, so queuing at
+lights is silent; nobody honks in a queue at a level crossing's barriers, and
+vehicles loading at the kerb, stopped by a crash or on an emergency call never
+do. Standing is timed from when the vehicle comes within earshot. The more
+impatient drivers, the more horns (0.03 a second each, up to 0.35), and one
+driver waits 20 s before honking again.
+
+The base siren is a two-tone, with a wail for `police`. These differ from
+country to country: a package replaces them by their ids (or silences a kind
+with an empty list).
+
+The sirens of warning facilities (disasters, dams) have no sound yet.
 
 ## Interface sounds
 
@@ -213,6 +269,11 @@ replace = true           # drop the music of the packages loaded before this one
 BulldozeRoadCommand = "city.bulldoze"
 ```
 
+The base game gives every command that builds or removes something a sound;
+settings, policies and the economy make none. `CityNoiseTests.EveryBuildActionHasASound`
+fails for a new command whose name starts with Build, Place, Paint, Remove,
+Demolish, Bulldoze, Dig or Lay and has none (or is not listed there as silent).
+
 Files are .ogg (best), .wav or .mp3, inside the package. Packages are read in
 load order, so a mod replaces a base sound by using its id; a sound mod should
 `[dependencies] "core.audio" = ">=1.0"` so it loads after the base sounds.
@@ -232,7 +293,16 @@ licence of each file.
 | `ui.open`, `ui.close` | The pause menu |
 | `ui.notify.info`, `ui.notify.notable`, `ui.notify.warning`, `ui.notify.critical` | A notification arrives |
 | `ui.error` | Something cannot be done |
-| `city.road.build`, `city.bulldoze`, `city.terraform` | Road built, road removed, ground shaped (through `[commands]`) |
+| `ui.achievement` | An achievement is earned (the celebration banner, [ACHIEVEMENTS.md](ACHIEVEMENTS.md) "Celebration") |
+| `city.road.build` | A road or rail built or changed (this and the rows below through `[commands]`) |
+| `city.bulldoze` | A road, building or structure demolished |
+| `city.terraform` | The ground shaped, canals dug, the map editor's rock painted |
+| `city.zone` | Zones, the land-use plan, districts, protected areas and territory painted or drawn |
+| `city.build` | Buildings, props, dams and walls placed, repaired or moved |
+| `city.service`, `city.utility`, `city.transit` | A service building; utility lines, facilities and pipelines; stops, stations, hubs, lines and vehicles |
+| `city.remove` | A transit line, utility line, pipeline, district, hub or protected view taken away |
+| `alert.siren`, `alert.siren.police`, `alert.crossing-bell` | Emergency sirens and level crossing bells |
+| `vehicle.horn` | A horn in a jam |
 | `ambience.wind`, `.sea`, `.water`, `.birds`, `.insects`, `.crowd`, `.traffic`, `.industry`, `.rain` | Ambience loops |
 | `ambience.<layer>.detail` | Occasional sounds on top of a layer; `ambience.rain.detail` is thunder |
 | `vehicle.car`, `.truck`, `.bus`, `.tram`, `.train` | Loops of the vehicles near the camera, pitched by speed (synthesised in the game unless a package gives a file) |
@@ -250,7 +320,8 @@ base sound; its `CREDITS.md` names the author, source and licence of each:
 - three tracks by Kevin MacLeod (CC BY 3.0, his name in the track titles);
 - everything else synthesised from noise and sine waves by
   `Tools/audio/synth.py` (CC0): wind, sea, crowd, traffic, industry, rain and thunder, the
-  detail sounds, the city action sounds, two alerts and three music tracks.
+  detail sounds, the horns (their files are still named `ambience/traffic-detail-*`),
+  the city action sounds, sirens and the crossing bell, two alerts and three music tracks.
   It is deterministic; run it from the repository root (numpy and ffmpeg with
   libvorbis).
 

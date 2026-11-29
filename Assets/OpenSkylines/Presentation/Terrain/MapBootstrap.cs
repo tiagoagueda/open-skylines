@@ -109,6 +109,12 @@ namespace OpenSkylines.Presentation.Terrain
             // Named for the year the city starts; the seed is in the map's settings, not its name.
             int year = Core.Calendar.GameCalendar.YearOf(Core.Setup.GameSetup.Current.StartCalendarMs);
             MapSession.Open(map, Translations.T("Established {0}", year));
+            // The city itself gets a proper name (#626), when the packages' styles are loaded by now.
+            Core.Setup.GameSetup setup = Core.Setup.GameSetup.Current;
+            if (string.IsNullOrEmpty(setup.CityName))
+            {
+                setup.CityName = Core.Naming.CityNameCatalog.Current.Generate(Core.Naming.CityNameCatalog.RulesetCountry, seed);
+            }
         }
 
         /// <summary>Spirals out from the centre until it finds dry land that is not steep.</summary>

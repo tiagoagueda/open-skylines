@@ -538,15 +538,18 @@ namespace OpenSkylines.Simulation.Disasters
             {
                 case VolcanoEventKind.AlertRaised when ev.Alert == VolcanoAlert.Advisory:
                     NotificationFeed.Post(ev.AtMs, NotificationArea.Environment, Importance.Warning, Translations.T("Volcano unrest: alert yellow"),
-                        Translations.T("The volcano observatory reports unrest under the volcano: swarms of small earthquakes, the ground swelling, gas. It may erupt."), where);
+                        Translations.T("The volcano observatory reports unrest under the volcano: swarms of small earthquakes, the ground swelling, gas. It may erupt."), where,
+                        alert: AlertKind.DisasterWarning);
                     break;
                 case VolcanoEventKind.AlertRaised when ev.Alert == VolcanoAlert.Watch:
                     NotificationFeed.Post(ev.AtMs, NotificationArea.Environment, Importance.Critical, Translations.T("Volcano alert orange"),
-                        Translations.T("The unrest is growing: an eruption is likely within days. Get ready to evacuate everyone within {0} of the vent.", zone), where);
+                        Translations.T("The unrest is growing: an eruption is likely within days. Get ready to evacuate everyone within {0} of the vent.", zone), where,
+                        alert: AlertKind.DisasterWarning);
                     break;
                 case VolcanoEventKind.AlertRaised:
                     NotificationFeed.Post(ev.AtMs, NotificationArea.Environment, Importance.Critical, Translations.T("Volcano alert red"),
-                        Translations.T("An eruption is about to begin. Evacuate everyone within {0} of the vent now.", zone), where);
+                        Translations.T("An eruption is about to begin. Evacuate everyone within {0} of the vent now.", zone), where,
+                        alert: AlertKind.DisasterWarning);
                     break;
                 case VolcanoEventKind.EruptionBegan:
                     NotificationFeed.Post(ev.AtMs, NotificationArea.Environment, Importance.Critical, Translations.T("Volcanic eruption"),

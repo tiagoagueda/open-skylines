@@ -75,8 +75,7 @@ namespace OpenSkylines.UI
             view.Note(Translations.T("Draw its site again with the solar plant tool, starting inside it, to lay the panels out again."));
 
             Unity.Mathematics.float3 at = facility.Position;
-            VisualElement remove = view.Row(IconKind.Bulldoze, Translations.T("Pull it down"));
-            remove.Add(Ui.Button("Pull down", () => CommandQueue.Enqueue(new RemoveUtilityCommand(at, 2f))));
+            WindFarmInspector.PullDownRow(em, at, view);
         }
 
         static string Megawatts(long watts) => DisplayUnits.Number(watts / 1_000_000.0, "0.0") + " MW";

@@ -57,7 +57,7 @@ namespace OpenSkylines.Presentation.Tools
         /// </summary>
         public static Func<ServiceType, string> Refusal;
 
-        const int Ok = 0, No = 1, Reach = 2, Full = 3;
+        const int Ok = 0, No = 1, Reach = 2, Full = 3, NewHomes = 4;
 
         public Mode CurrentMode { get; private set; }
 
@@ -82,7 +82,7 @@ namespace OpenSkylines.Presentation.Tools
         /// <summary>What the last command said: its cost, or why it was refused. Already translated.</summary>
         public string LastMessage { get; private set; }
 
-        readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(4);
+        readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(5);
         Mesh m_Mesh;
         Material[] m_Materials;
         ISimCommand m_Pending;
@@ -101,6 +101,7 @@ namespace OpenSkylines.Presentation.Tools
                 CityMaterials.Unlit(new Color(1f, 0.35f, 0.3f)),
                 CityMaterials.Unlit(new Color(0.35f, 0.65f, 1f)),
                 CityMaterials.Unlit(new Color(0.6f, 0.8f, 1f)),
+                CityMaterials.Unlit(new Color(1f, 0.85f, 0.2f)),
             };
         }
 
@@ -398,6 +399,7 @@ namespace OpenSkylines.Presentation.Tools
             if (FacesRoad && RoadHeading(em, Hover, SizeOf(asset).z) is float heading) Yaw = heading;
             bool editor = GameSession.IsScenarioEditor;
             Reason = Check(em, type, asset, Hover, Yaw, editor, out _);
+            if (type != null) UpdatePreview(em, type);
             if (mouse.leftButton.wasPressedThisFrame && Reason == null)
             {
                 // The asset's full id names both the service and the model; a type with no model goes by its own id.
@@ -438,10 +440,108 @@ namespace OpenSkylines.Presentation.Tools
         /// <summary>How far the cursor moves, metres, or how long passes, seconds, before the travel-time reach is asked again.</summary>
         const float AreaMoveMetres = 10f, AreaSeconds = 0.25f;
 
+        /// <summary>How often the homes are read again while the tool is held, seconds.</summary>
+        const float SitesSeconds = 5f;
+
+        /// <summary>Newly reached homes marked on the ground at most.</summary>
+        const int MarkedHomes = 1500;
+
         readonly System.Collections.Generic.List<(float x, float z, float radius)> m_Area = new System.Collections.Generic.List<(float, float, float)>();
         float2 m_AreaAt = new float2(float.NaN);
         uint m_AreaType;
         float m_AreaTime;
+
+        /// <summary>Who the building would reach, and who newly (issue #677).</summary>
+        readonly CoveragePreview m_Coverage = new CoveragePreview();
+        System.Collections.Generic.List<ServiceSite> m_Sites;
+        float m_SitesTime;
+        World m_SitesWorld;
+
+        /// <summary>
+        /// Asks again what the building would reach, its area and its homes,
+        /// when the cursor has moved on, the type changed or the homes are old.
+        /// Both are asked from the same spot, so the travel-time search runs once.
+        /// </summary>
+        void UpdatePreview(EntityManager em, ServiceType type)
+        {
+            float now = Time.unscaledTime;
+            bool old = m_Sites == null || m_SitesWorld != em.World || now >= m_SitesTime + SitesSeconds;
+            bool moved = !(math.distance(m_AreaAt, Hover) <= AreaMoveMetres) && now >= m_AreaTime + AreaSeconds;
+            if (m_AreaType == type.Key && !moved && !old) return;
+
+            if (old)
+            {
+                m_Sites = ServiceMonthSystem.Sites(em);
+                m_SitesTime = now;
+                m_SitesWorld = em.World;
+                m_Coverage.Forget();
+            }
+
+            m_AreaAt = Hover;
+            m_AreaType = type.Key;
+            m_AreaTime = now;
+            var point = new ServicePoint { Id = PreviewId, TypeKey = type.Key, X = Hover.x, Z = Hover.y, StaffingBp = 10_000, Open = true };
+            if (ServiceBuildings.Reach is IServiceReachArea area) area.Area(type, point, m_Area);
+            else m_Area.Clear();
+            m_Coverage.Count(type, point, CoverageOf(em), m_Sites, ServiceBuildings.Reach, (ServiceBuildings.Reach as TravelTimeReach)?.Revision ?? 0);
+        }
+
+        /// <summary>The city's coverage; before the services have run, one with the buildings and nobody assigned.</summary>
+        static ServiceCoverageMap CoverageOf(EntityManager em)
+        {
+            // Only read: the tool makes no entities.
+            using EntityQuery q = em.CreateEntityQuery(typeof(ServiceCoverageState));
+            return q.IsEmpty
+                ? ServiceCoverageMap.Empty(ServiceRegistry.Current, ServiceBuildings.Points(em), ServiceBuildings.Reach)
+                : ServiceBuildings.Coverage(em);
+        }
+
+        /// <summary>The hint's lines on who the building would reach (issue #677).</summary>
+        string ReachedText(ServiceType type)
+        {
+            if (m_Sites == null || m_AreaType != type.Key) return null;
+            if (m_Coverage.CityWide) return Translations.T("It serves the whole city, not the homes near it.");
+            if (m_Coverage.Households == 0) return Translations.T("No households in its reach that it could serve.");
+            string text = Translations.T("Households in reach: {0}; new to {1}: {2}.",
+                DisplayUnits.Count(m_Coverage.Households), Translations.T(CategoryName(type)), DisplayUnits.Count(m_Coverage.NewHouseholds));
+            if (type.Demand != ServiceDemand.Households)
+            {
+                text += " " + Translations.T("{0} in reach: {1}, new: {2}; it has room for {3}.", ClientsName(type.Demand),
+                    DisplayUnits.Count(m_Coverage.Clients), DisplayUnits.Count(m_Coverage.NewClients), DisplayUnits.Count(type.Capacity));
+            }
+            else
+            {
+                text += " " + Translations.T("It has room for {0} households.", DisplayUnits.Count(type.Capacity));
+            }
+
+            if (m_Coverage.WaitingHouseholds > 0)
+            {
+                text += " " + Translations.T("Households another one reaches but has no place for: {0}.", DisplayUnits.Count(m_Coverage.WaitingHouseholds));
+            }
+
+            return text;
+        }
+
+        static string CategoryName(ServiceType type)
+        {
+            foreach (ServiceCategory c in ServiceRegistry.Current.Categories)
+            {
+                if (c.Id == type.CategoryId) return c.Name;
+            }
+
+            return type.Name;
+        }
+
+        /// <summary>What a demand's clients are called, translated.</summary>
+        static string ClientsName(ServiceDemand demand) => demand switch
+        {
+            ServiceDemand.Pupils => Translations.T("Pupils"),
+            ServiceDemand.PrimaryPupils => Translations.T("Pupils in basic education"),
+            ServiceDemand.SecondaryPupils => Translations.T("Pupils in upper secondary"),
+            ServiceDemand.Students => Translations.T("Students"),
+            ServiceDemand.Infants => Translations.T("Infants in day care"),
+            _ => Translations.T("Residents"),
+        };
 
         /// <summary>
         /// The reach of the building being placed. With coverage by travel time
@@ -449,21 +549,22 @@ namespace OpenSkylines.Presentation.Tools
         /// the networks: the walk round it and a ring round every network node
         /// it reaches, as wide as the walk left there. Otherwise, or where
         /// there is no network yet, the straight-line rings: its range and,
-        /// inside, where it serves at full strength.
+        /// inside, where it serves at full strength. The homes it would newly
+        /// reach are dotted.
         /// </summary>
         void ReachPreview(ServiceType type)
         {
-            if (ServiceBuildings.Reach is IServiceReachArea area && !(ServiceBuildings.Reach is StraightLineReach))
+            if (m_AreaType == type.Key)
             {
-                if (m_AreaType != type.Key || math.distance(m_AreaAt, Hover) > AreaMoveMetres && Time.unscaledTime >= m_AreaTime + AreaSeconds)
+                for (int i = 0; i < m_Coverage.Newly.Count && i < MarkedHomes; i++)
                 {
-                    var point = new ServicePoint { Id = PreviewId, TypeKey = type.Key, X = Hover.x, Z = Hover.y, StaffingBp = 10_000, Open = true };
-                    area.Area(type, point, m_Area);
-                    m_AreaAt = Hover;
-                    m_AreaType = type.Key;
-                    m_AreaTime = Time.unscaledTime;
+                    ServiceSite s = m_Coverage.Newly[i];
+                    m_Builder.AddDisc(NewHomes, new float3(s.X, 0f, s.Z), 3.5f, 0.8f);
                 }
+            }
 
+            if (ServiceBuildings.Reach is IServiceReachArea && !(ServiceBuildings.Reach is StraightLineReach) && m_AreaType == type.Key)
+            {
                 // One disc is the fallback (no network for the type yet): the plain rings say more.
                 if (m_Area.Count > 1)
                 {
@@ -579,6 +680,7 @@ namespace OpenSkylines.Presentation.Tools
                         what += "\n" + Translations.T("A contested project: it goes to politics for consent before it is built.");   // issue #315
                     }
 
+                    if (HasHover && ReachedText(type) is string reached) what += "\n" + reached;   // issue #677
                     break;
                 }
 

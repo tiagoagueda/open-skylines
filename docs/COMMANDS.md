@@ -16,10 +16,11 @@ closes. Commands are not case sensitive.
 | `help [command]` | Lists the commands, or explains one | Console |
 | `clear` | Empties the console | Console |
 | `debug [on\|off]` | Shows or hides the developer overlay (frame time, tick, map, terrain streaming), as F3 does; without an argument, switches it. Hidden at start, for the session only | This computer |
-| `cheats [on\|off]` | Shows or hides the cheats on the new-game screen (hidden by default, saved in `settings.json`); without an argument, says whether they are shown and which cheats the running game has | This computer |
+| `cheats` | Says which cheats the running game has; they are chosen on the new-game screen (see [UI.md](UI.md), "The new-game screen") | This computer |
 | `pause` | Pauses or resumes the game | This computer (game speed) |
-| `speed <1-16>` | Sets the game speed; the top bar's speed button cycles through pause, 1, 2 and 4 | This computer (game speed) |
-| `pace day\|week\|month` | Calendar time per hour of play: 1 day, 1 week or 1 month | Simulation, through the command queue (`SetCalendarPaceCommand`) |
+| `speed <1-16>` | Sets the game speed; the top bar's speed button cycles through pause, 1, 2, 4, 8 and 16 | This computer (game speed) |
+| `run-until [info\|notable\|warning\|critical\|off]` | Runs at 16× until a notification of that importance or more, then pauses (warning when not said); `off` stops and goes back to the earlier pace (see [UI.md](UI.md), "Pausing") | This computer (game speed) |
+| `pace day\|week\|month` | Calendar time per hour of play: 1 day, 1 week or 1 month (the default); without an argument, says what the pace in force means in play terms | Simulation, through the command queue (`SetCalendarPaceCommand`) |
 | `date` | Shows the calendar date, the simulation tick and the pace | Read only |
 | `notify info\|notable\|warning\|critical <text>` | Posts a test notification to the timeline | Notification timeline |
 | `language [code]` | Lists the languages, or switches to one (`language en-GB`, `language pt-PT`), saved in `settings.json`. `language qps-ploc` is a made-up test language: translated text comes out accented and in brackets, so anything still in plain English skipped the translations | This computer |
@@ -228,15 +229,15 @@ closes. Commands are not case sensitive.
 | `gov run` | Stands against the head at the next election (for the party you changed to, if any), leaving the team | Simulation, through the command queue (`RunAgainstMayorCommand`) |
 | `gov team` | The team's politics: each party colleague's loyalty, former members and what they do | Read only |
 | `gov role <office> [district]` | Moves you into an office outside the rules, to try its tools (the host only; a territorial office in the district numbered, `gov role presidente_junta 2`); `gov role mayor` takes you back | Simulation, through the command queue (`TakeOfficeCommand`) |
-| `assets` | The national assets (trunk roads, motorways, each kind of railway, the high-voltage grid, power generation, gas transmission, every service), who holds each and its book value, and the deals god mode made (issue #330; see "National assets" in [POLITICS.md](POLITICS.md)) | Read only |
-| `assets value <asset>` | One asset's holder and book value: half of what building again what stands of it would cost | Read only |
-| `assets sell <asset> <municipality\|region\|private> [euros]` | God mode: the state sells an asset it holds (`roads.motorway`, `rail.high_speed`, `grid`, `services.health`...) at its book value or the price given | Simulation, through the command queue (`TransferNationalAssetCommand`, needs `state.roads`, `state.rail`, `state.grid` or `state.services`) |
-| `assets buy <asset> [euros]` | God mode: the state buys an asset back, or takes over one the municipality, a region or a company holds | Simulation, through the command queue (`TransferNationalAssetCommand`) |
+| `nationalassets` | The national assets (trunk roads, motorways, each kind of railway, the high-voltage grid, power generation, gas transmission, every service), who holds each and its book value, and the deals god mode made (issue #330; see "National assets" in [POLITICS.md](POLITICS.md)) | Read only |
+| `nationalassets value <asset>` | One asset's holder and book value: half of what building again what stands of it would cost | Read only |
+| `nationalassets sell <asset> <municipality\|region\|private> [euros]` | God mode: the state sells an asset it holds (`roads.motorway`, `rail.high_speed`, `grid`, `services.health`...) at its book value or the price given | Simulation, through the command queue (`TransferNationalAssetCommand`, needs `state.roads`, `state.rail`, `state.grid` or `state.services`) |
+| `nationalassets buy <asset> [euros]` | God mode: the state buys an asset back, or takes over one the municipality, a region or a company holds | Simulation, through the command queue (`TransferNationalAssetCommand`) |
 | `zones` | Lists the zone types of the ruleset in force with their height, floor area ratio, coverage and uses | Read only |
 | `zone <zone\|none> <x> <z> [radius]` | Paints a zone (or removes zoning) around a map point, where the land-use plan allows | Simulation, through the command queue (`PaintZoneCommand`) |
 | `build <x> <z>` | Starts a building on the free plot at a map point | Simulation, through the command queue (`PlaceBuildingCommand`) |
 | `growth [on\|off]` | Turns developers building on zoned plots on or off | This computer |
-| `demand` | Shows what developers are asked to build, by use (design/LAND.md, "Who builds: demand") | Read only |
+| `demand` | Shows what developers are asked to build, by use, and the single biggest reason (design/LAND.md, "Who builds: demand") | Read only |
 | `buildings` | Counts buildings, building sites, homes, jobs and free plots | Read only |
 | `assets [buildings\|props\|vehicles\|errors]` | Counts the assets of the loaded packages (buildings that grow on zoned land, props and trees, vehicles, others) and the models loaded; or lists one kind, or the assets and models that could not be read | Read only |
 | `prop <asset> <x> <z> [heading]` | Places a prop or tree at a map point, its front turned to a heading in degrees clockwise from north. The asset is its full id (`core.europe-starter/tree-plane`) or, when only one package has it, its own id (`tree-plane`) | Simulation, through the command queue (`PlaceAssetsCommand`) |
@@ -263,7 +264,7 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | Keys | Action |
 | --- | --- |
 | W A S D, arrow keys | Move the camera |
-| Mouse at the screen edge | Move the camera (not in photo mode) |
+| Mouse at the screen edge | Move the camera (not in photo mode; can be switched off in Settings, Camera, with speeds and inverted mouse) |
 | Middle button drag | Grab the ground and drag it |
 | Q, E | Turn the camera |
 | Right button drag | Turn (sideways) and tilt (up and down) the camera; when following, look around |
@@ -273,6 +274,8 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | - and = (also on the keypad) | Zoom on the middle of the screen |
 | Shift (held) | Move the camera faster |
 | F | Follow the vehicle, person or building under the cursor; over nothing, click something to follow (again: stop) |
+| Ctrl+F (or the magnifier on the toolbar) | Tool search: type to find any tool, submenu option, map mode or panel; Up and Down pick, Enter chooses, Esc closes. What is locked is listed greyed with the reason |
+| City problems (toolbar, City group) | The five worst problems by people affected, each with Go to and Lens (the map mode that explains it) |
 | V | While following: change the view (around, behind, through the eyes) |
 | C | Citizen cam: through the eyes of a resident; again for another one |
 | Mouse wheel in, all the way, while following a person or vehicle | Through their eyes; wheel out steps back behind them |
@@ -283,13 +286,14 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | F12 | Screenshot without the interface (`<persistent data>/Screenshots`) |
 | Shift+F12 | Screenshot with the interface |
 | Space | Pause or resume |
-| , and . | Slower or faster game speed (1×, 2×, 4×) |
-| Speed button (top bar) | Shows the speed now (pause, or one to three arrows); click for the next (pause, 1×, 2×, 4×, pause...), right-click for the one before |
-| F6 | Change the calendar pace (1 day, 1 week or 1 month per hour) |
+| , and . | Slower or faster game speed (1×, 2×, 4×, 8×, 16×) |
+| / | Run at 16× until something needs you (a notification of the importance chosen, warnings at first), or stop doing so; also the button beside the speed button |
+| Speed button (top bar) | Shows the speed now (pause, or one to three arrows, with the figure past 4×); click for the next (pause, 1×, 2×, 4×, 8×, 16×, pause...), right-click for the one before |
+| F6 | Change the calendar pace (1 day, 1 week or 1 month per hour); the clock button's tooltip says what each means in play terms |
 | Esc | Cancel the current road or tool; with no tool on, close the open toolbar menu, or else open the pause menu |
 | F10 | Open or close the pause menu (its Quit buttons ask to save first if the city has changed) |
-| F5 | Quicksave (to the save called Quicksave) |
-| F8 | Open the quicksave (asks to save the running city first if it has changed) |
+| F5 | Quicksave (to the city's save called Quicksave) |
+| F8 | Open the city's quicksave (asks to save the running city first if it has changed) |
 | 1 | Road tool (straight); opens the roads menu on the toolbar |
 | 2 | Road tool (curved) |
 | 3 | Bulldoze |
@@ -346,6 +350,9 @@ are greyed, with "not your office's" in their tooltip. Systems add commands with
 | R, Shift+R (public services) | Turn the building 15°, or 1° (it stops facing the road by itself) |
 | O (public services) | Turn the building to face the nearest road again |
 | Right click, Esc (public services) | Leave the tool |
+| \` (the key left of 1, whatever the layout prints on it) | Pick from the world: take up the tool, with its options, for what is under the cursor (also with no tool in hand). A prop or tree (and its heading when placing one at a time), a public service building, a utility facility or line (its family at that variant; a facility's heading), a road or track (its cross-section, how it meets the ground and its bridge type; the road tool stays straight or curved) or, on open ground, the painted zone. When several are there, the first of that list wins. Buried lines and tunnels are picked only while a utility map mode (lines) or the underground view shows them. The hint under these tools names the key |
+| Left button (measure tool) | Add a point; on the first point, close the outline. The hint gives distance on the map and along the ground, the height difference and slope, climbing and falling, and the area inside the outline, in your units. Enter finishes the path open; the next click starts another |
+| Right click, Esc (measure tool) | Right click takes back the last point (a finished measurement is cleared); Esc clears it; with no points, either leaves the tool |
 | F9 | Switch between scenario-editor and game pricing (developer shortcut; players open the editor from the start menu's Scenario editor) |
 | F3 | Shows or hides the developer overlay: frame time, tick, map and terrain streaming (hidden at start; console `debug`) |
 | U | Underground view: see through the ground, then cut it away to a depth, then back to normal (also the underground menu on the toolbar, and the overlays) |
@@ -414,7 +421,7 @@ Given to the game's executable, for scripted checks.
 | `-osfollow kind[,view]` | Follow a `vehicle`, `citizen` or `building` near the view; view `orbit`, `chase` or `eyes` |
 | `-osuipage new\|editor\|load\|content\|achievements\|tutorials\|settings\|credits` | Open a menu page (`mods` still opens Content; `editor` is the Scenario editor) |
 | `-osuitab real\|generated\|existing` | Open a new-game tab |
-| `-osuitab graphics\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
+| `-osuitab graphics\|camera\|sound\|music` | Open a settings tab (with `-osuipage settings`) |
 | `-osuitab licence\|credits\|thirdparty\|support` | Open a credits tab (with `-osuipage credits`) |
 | `-osuiconsole "command"` | Open the console and run a command |
 | `-osuiconsoleclose` | With `-osuiconsole`: close the console once the command has run (to screenshot what it did) |

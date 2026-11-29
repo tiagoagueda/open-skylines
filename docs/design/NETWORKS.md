@@ -832,16 +832,21 @@ replacement, and a gas grid losing customers' upkeep share.
 
 ### Wind farms, on land and offshore (issue #43, 28 November 2026)
 
-A wind farm is built part by part from the Electricity menu's **Wind farm**
-button (`UtilityTool.WindFarmParts`, `[` and `]` step through them); the
-maths is in `Core/Utilities/WindFarms.cs`.
+A wind farm is built part by part from four named buttons of the Electricity
+menu: **Wind turbine, on land or offshore** (`UtilityTool.WindTurbines`, `[`
+and `]` switch between the two), **Wind farm array cable, 30 kV**, and
+**Wind farm substation** at 30/60 kV and at 30/15 kV (issue #605). With any of
+them on, the hint says the farm needs the array cable, a substation and a
+line from it to the grid, and shows what is cabled. The maths is in
+`Core/Utilities/WindFarms.cs`.
 
 - **Turbines, one by one.** `power.wind_turbine` (3 MW, 80 m hub, 100 m
   rotor) stands on land only; `power.wind_turbine_offshore` (8 MW, 110 m
   hub above the sea, 164 m rotor, on a monopile, dearer to build and keep)
-  stands in the sea only, in water no deeper than 50 m. The tool swaps to
-  the model that fits under the cursor; the editor refuses the wrong one
-  (`UtilityEditor.CheckFacility` through `WindFarms.PlacementRefusal`). Two
+  stands in the sea only, in water no deeper than 50 m. The tool keeps the
+  model chosen: the wrong one for the ground under the cursor is refused
+  (`UtilityEditor.CheckFacility` through `WindFarms.PlacementRefusal`), and
+  the offshore one over land is drawn grey with "needs open water". Two
   turbines keep at least three rotor diameters of the larger apart
   (`WindFarms.Spacing`). Protected areas refuse them like any utility (#118).
   A turbine's site (`Size`) is its rotor's span, so nothing else stands
@@ -1072,6 +1077,40 @@ in Portugal; `Core/Utilities/Transmission.cs`, tested in `TransmissionTests`):
   `utilities.build` (`IWorldGovernedCommand`). The same holds for any power
   layer a ruleset gives the state (Portugal's 60 kV and 15 kV), so god mode
   can build those too; without `AsState` such work is refused as before.
+  The utility tool's preview decides by the same rule
+  (`UtilityEditor.PreviewLine` and `PreviewFacility`, through
+  `Transmission.IsStateWork`), so what the command would accept can be
+  clicked (issue #606). Cables and mains laid under roads go the same way
+  (`LayRoadUtilityCommand` with `AsState`, checked by
+  `UtilityEditor.CheckRoadModule`), so god mode lays Portugal's 15 kV road
+  cables. A road holds one module of each utility, so the check covers what
+  already lies there as well as what is laid: replacing or taking out the
+  state's module needs the state too, whatever rating is sent.
+- **Not the town's to take out** (issue #818). What the municipality may not
+  build, it may not destroy: any line or facility on a layer another level
+  keeps (`Transmission.StateOwns`, every utility; grid connections and
+  transmitters are the player's, as when building). Only the scenario
+  editor, or a command sent with `AsState` from an issuer holding
+  `state.grid` (the command asks for it whenever something of the state's
+  would go; the flag alone does nothing), may:
+  - `RemoveUtilityCommand`: refused with building's words. Taking out the
+    town's own facility leaves the state's lines on it, ending at a joint.
+    The utility remove tool, the solar and wind panels' "Pull down" and the
+    area bulldoze say so, or leave the item out, before the click.
+  - Rebuilding a road (`SetCrossSectionCommand`: upgrades, lanes, speeds)
+    goes through, but **keeps** the state's buried line, and adds none: the
+    line is relaid with the road, so a town can still rebuild its streets.
+  - Bulldozing a road or tunnel with such a line under it is **refused**
+    (there is no road left to keep it under), as is a roundabout whose ring
+    would not carry it on, and removing, moving or clearing a structure
+    whose deck roads hold one. The road, roundabout and prop tools and the
+    junction panel say so first. Console commands that do not act as the
+    state are refused like a town's.
+  - Left to the water: a dam's reservoir takes what it covers, the state's
+    lines, facilities and roads included (`DamClearing`): the dam's approval
+    is where that is weighed. Expropriation and disasters remove no
+    networks. A landmark's own pipe and cable bridges still go with it, and
+    a utility gallery goes only when empty. There is no undo.
   Grid connections stay the player's to request where the national grid
   reaches the map; what they bring in is bought as at 60 kV
   (`UtilityCosts.SupplyLayer`).
@@ -1162,6 +1201,27 @@ map modes; console `gas`, `heating`, `fibre`.
 - **Ownership** from the ruleset's `gas` (`transmission`, `distribution`),
   `telecom` (`backbone`, `access`) and `heating` (`production`,
   `distribution`); the municipality may always build heating plants.
+- **Who builds the 20 bar tier** (issue #607). The steel pipeline
+  (`gas.steel_300`) and the LNG regasification terminal
+  (`gas.regasification`) stand on `gas.transmission`, which every shipped
+  ruleset gives the state. They go the same way as the national power grid
+  ("The state's" below): an office holding `state.grid` (god mode) asks the
+  state, which builds and pays (`Transmission.StateBuilds`, `AsState`); a
+  line can also be asked of the state by the mayor (`LobbyForGridCommand`);
+  otherwise it is refused. Where a ruleset gives the layer to the town, the
+  town builds it itself. City gates stay the player's to request. The
+  regulating station and the mains are on `gas.distribution`, whose owner
+  decides who builds them.
+- **Gas distribution run privately** (France and Portugal,
+  `gas.distribution = "private"`). A ruleset's `private` owner counts with
+  the state (`Rules.UtilityRulesOf`), and no private operator builds
+  anything on its own. So the 4 bar mains, drawn or under roads, the 20/4
+  bar regulating station and gas wells go the state's way too: an office
+  holding `state.grid` (god mode) builds them, at no cost to the city. In a
+  normal game the town cannot build them ("The national operator builds and
+  runs this"); the mayor may ask the state for a drawn main
+  (`LobbyForGridCommand`; there is no request for a road main or a
+  regulator). Not yet: a private operator that lays its own network.
 - **Demand.** Heat: hot water all year and space heating per degree below
   15.5 °C (a home 250 W and 180 W/°C; a job 40 to 150 W and 35 to 50 W/°C).
   A building within reach of district heating pipes is heated by them, else

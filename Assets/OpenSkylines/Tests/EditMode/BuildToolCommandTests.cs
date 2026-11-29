@@ -1,0 +1,123 @@
+using System.Linq;
+using NUnit.Framework;
+using OpenSkylines.Commands;
+using OpenSkylines.Core;
+using OpenSkylines.Core.Notifications;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Terrain;
+using Unity.Entities;
+using Unity.Mathematics;
+
+namespace OpenSkylines.Tests
+{
+    /// <summary>The priced street grid (issue #686), clearing an area (issue #689) and refusal reasons (issue #632), on a world.</summary>
+    public class BuildToolCommandTests
+    {
+        static World NewWorld(string name)
+        {
+            var world = new World(name);
+            Entity clock = world.EntityManager.CreateEntity(typeof(SimClock));
+            world.EntityManager.SetComponentData(clock, SimClock.Create(1, Core.Calendar.GameCalendar.DefaultStartMs));
+            return world;
+        }
+
+        static int Segments(EntityManager em)
+        {
+            using EntityQuery q = em.CreateEntityQuery(typeof(RoadSegment));
+            return q.CalculateEntityCount();
+        }
+
+        [Test]
+        public void APlayersGridIsBuiltOfItsRoadAndPaidFor()
+        {
+            using World world = NewWorld("street grid");
+            EntityManager em = world.EntityManager;
+            double roads = GameSession.RoadSpent, state = GameSession.StateRoadSpent, ground = GameSession.TerraformSpent;
+            try
+            {
+                var command = new BuildRoadGridCommand(new StreetGrid(0f, 0f, 0f, 2, 1, 100f), RoadPresets.Get(RoadPresets.LocalStreet), null,
+                    TerraformContext.Game);
+                command.Apply(em, 0);
+
+                // Two blocks by one: 2 x 2 pieces along, 3 across.
+                Assert.That(command.SegmentsCreated, Is.GreaterThan(0));
+                Assert.That(Segments(em), Is.EqualTo(7));
+                Assert.That(command.StreetsRefused, Is.EqualTo(0));
+                Assert.That(command.Reason, Is.Null);
+                Assert.That(command.CostCents, Is.GreaterThan(0));
+            }
+            finally
+            {
+                GameSession.RoadSpent = roads;
+                GameSession.StateRoadSpent = state;
+                GameSession.TerraformSpent = ground;
+            }
+        }
+
+        [Test]
+        public void TheTestCityIsStillFreeAndAGridOfNoRowsIsOutOfBounds()
+        {
+            using World world = NewWorld("test grid");
+            var command = new BuildRoadGridCommand(float3.zero, 2, 100f);
+            command.Apply(world.EntityManager, 0);
+            Assert.That(Segments(world.EntityManager), Is.EqualTo(12));
+            Assert.That(command.CostCents, Is.EqualTo(0));
+            Assert.That(command.Validate(), Is.Null);
+            Assert.That(new BuildRoadGridCommand(new StreetGrid(0f, 0f, 0f, 2, 0, 100f), null).Validate(), Is.Not.Null);
+        }
+
+        [Test]
+        public void ClearingAnAreaTakesOnlyWhatIsWhollyInsideByTheFilter()
+        {
+            using World world = NewWorld("area bulldoze");
+            EntityManager em = world.EntityManager;
+            new BuildRoadGridCommand(float3.zero, 1, 100f).Apply(em, 0);
+            new BuildRoadGridCommand(new float3(500f, 0f, 0f), 1, 100f).Apply(em, 0);
+
+            AreaBulldoze.Found found = AreaBulldoze.Find(em, AreaSelection.Drag(-60f, -60f, 60f, 60f));
+            Assert.That(found.Count(DemolitionFilter.Roads), Is.EqualTo(4));
+            Assert.That(found.Select(DemolitionFilter.Buildings | DemolitionFilter.Trees, out _), Is.Empty);
+
+            foreach (AreaBulldoze.Item item in found.Select(DemolitionFilter.Roads, out int leftOut))
+            {
+                item.Command.Apply(em, 0);
+                Assert.That(((BulldozeRoadCommand)item.Command).Removed, Is.True);
+            }
+
+            Assert.That(Segments(em), Is.EqualTo(4), "the other grid stays");
+        }
+
+        [Test]
+        public void ACommandThatDoesNothingSaysWhy()
+        {
+            using World world = NewWorld("refusals");
+            var bulldoze = new BulldozeRoadCommand(new float3(9000f, 0f, 9000f));
+            bulldoze.Apply(world.EntityManager, 0);
+            Assert.That(CommandRefusalText.Of(bulldoze), Is.EqualTo("There is no road there."));
+        }
+
+        [Test]
+        public void TheRefusalOfThePlayersOwnCommandReachesThePointer()
+        {
+            var told = new System.Collections.Generic.List<string>();
+            System.Action<string> hear = told.Add;
+            SentCommands.RefusalRaised += hear;
+            try
+            {
+                SentCommands.Tell("There is no road there.");
+                SentCommands.Tell(null);
+                using (CommandQueue.Isolate())
+                {
+                    SentCommands.Tell("A replay says nothing.");
+                }
+
+                Assert.That(told.Single(), Is.Not.Empty);
+            }
+            finally
+            {
+                SentCommands.RefusalRaised -= hear;
+            }
+        }
+    }
+}

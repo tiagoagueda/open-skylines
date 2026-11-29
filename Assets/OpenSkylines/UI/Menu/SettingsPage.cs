@@ -6,6 +6,7 @@ using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Presentation.Audio;
+using OpenSkylines.Presentation.Cameras;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -13,8 +14,8 @@ namespace OpenSkylines.UI
 {
     /// <summary>
     /// The player's own preferences, one tab each: general (language, units,
-    /// interface, advisors, notifications, map servers), graphics, sound and
-    /// music. Used by the start menu and the in-game pause menu. A choice is
+    /// interface, advisors, notifications, map servers), graphics, camera,
+    /// sound and music. Used by the start menu and the in-game pause menu. A choice is
     /// applied and saved at once; a slider applies only its own setting while
     /// it moves and saves once it rests, a text field once it is left or
     /// Enter is pressed (issue #561).
@@ -27,6 +28,7 @@ namespace OpenSkylines.UI
             Graphics,
             Sound,
             Music,
+            Camera,
         }
 
         /// <summary>The advisor areas the player experience design names.</summary>
@@ -74,6 +76,7 @@ namespace OpenSkylines.UI
                 {
                     (Tab.General, "General"),
                     (Tab.Graphics, "Graphics"),
+                    (Tab.Camera, "Camera"),
                     (Tab.Sound, "Sound"),
                     (Tab.Music, "Music"),
                 },
@@ -84,6 +87,7 @@ namespace OpenSkylines.UI
                     switch (t)
                     {
                         case Tab.Graphics: BuildGraphics(scroll); break;
+                        case Tab.Camera: BuildCamera(scroll); break;
                         case Tab.Sound: BuildSound(scroll); break;
                         case Tab.Music: BuildMusic(scroll); break;
                         default: BuildGeneral(scroll, languageChanged); break;
@@ -237,6 +241,14 @@ namespace OpenSkylines.UI
             scroll.Add(Ui.Field("Interface size", Ui.Box("os-row").With(scale, scaleValue)));
             scroll.Add(Ui.Field("Keys on buttons", Check(() => settings.ShowKeyHints, v => settings.ShowKeyHints = v)));
             scroll.Add(Ui.Text("Shows the keyboard key beside each button that has one. The key is always in the button's tooltip.", "os-note"));
+            scroll.Add(Ui.Field("Reduced motion", Check(() => settings.ReducedMotion, v => settings.ReducedMotion = v)));
+            scroll.Add(Ui.Text("Lightning glows faintly and rarely instead of flashing, and the camera cuts to a bookmark or a place instead of flying there.", "os-note"));
+            scroll.Add(Ui.Field("Look at achievements", Check(() => settings.AchievementCameraGlance, v => settings.AchievementCameraGlance = v)));
+            scroll.Add(Ui.Text("When an achievement is earned somewhere in the city, the camera glances at the place and comes back. Move the camera or press Stay to keep it where you are.", "os-note"));
+            scroll.Add(Ui.Field("Next-goal card", Check(() => settings.SandboxGoalCard, v => settings.SandboxGoalCard = v)));
+            scroll.Add(Ui.Text("In a sandbox, suggests up to three things to try next. Nothing depends on them.", "os-note"));
+            scroll.Add(Ui.Field("Year in review", Check(() => settings.YearInReview, v => settings.YearInReview = v)));
+            scroll.Add(Ui.Text("When a year ends, one screen shows how it went, with grades. The statistics window opens the last one again.", "os-note"));
 
             scroll.Add(Ui.Text("AUTOSAVE", "os-h3"));
             scroll.Add(Ui.Segmented(new List<(int, string)>
@@ -280,6 +292,23 @@ namespace OpenSkylines.UI
                 },
                 () => settings.TimelineMinimum, v => { settings.TimelineMinimum = v; Changed(); }));
             scroll.Add(Ui.Text("What the timeline shows by default. You can change the filter in the timeline at any time.", "os-note"));
+
+            scroll.Add(Ui.Text("PAUSE THE GAME FOR", "os-h3"));
+            scroll.Add(Ui.Field("Disaster warnings", Check(() => settings.PauseOnDisasterWarnings, v => settings.PauseOnDisasterWarnings = v)));
+            scroll.Add(Ui.Field("Elections", Check(() => settings.PauseOnElections, v => settings.PauseOnElections = v)));
+            scroll.Add(Ui.Field("Bankruptcy warnings", Check(() => settings.PauseOnBankruptcyWarnings, v => settings.PauseOnBankruptcyWarnings = v)));
+            scroll.Add(Ui.Text("Elections pause when the campaign opens and at the result; a disaster that strikes without a warning pauses as it strikes. In a multiplayer game only the player who may set the shared pace pauses it, for everyone.", "os-note"));
+
+            scroll.Add(Ui.Text("RUN TO THE NEXT NOTIFICATION", "os-h3"));
+            scroll.Add(Ui.Segmented(new List<(Importance, string)>
+                {
+                    (Importance.Info, "Everything"),
+                    (Importance.Notable, "Notable and up"),
+                    (Importance.Warning, "Warnings and up"),
+                    (Importance.Critical, "Critical only"),
+                },
+                () => settings.RunUntilMinimum, v => { settings.RunUntilMinimum = v; Changed(); }));
+            scroll.Add(Ui.Text("What stops a run started with the button beside the speed button or with the / key. A right-click on that button changes it too.", "os-note"));
 
             scroll.Add(Ui.Text("MAP DATA SERVERS", "os-h3"));
             // Delayed: the value changes (and is saved) on Enter or on leaving the field, not on every key.
@@ -355,6 +384,43 @@ namespace OpenSkylines.UI
             scroll.Add(Ui.Text(GraphicsOptions.CanChangePipeline
                 ? "Render scale draws the city at a lower or higher resolution than the screen; the interface stays sharp."
                 : "Render scale, shadow distance and antialiasing are saved here and apply in the built game; the editor keeps the project's settings.", "os-note"));
+        }
+
+        // ---------- Camera ----------
+
+        static void BuildCamera(VisualElement scroll)
+        {
+            UserSettings s = UserSettings.Current;
+            scroll.Add(Ui.Text("SPEED", "os-h3"));
+            scroll.Add(CameraSpeed("Pan speed", () => s.CameraPanSpeed, v => s.CameraPanSpeed = v));
+            scroll.Add(CameraSpeed("Turn sensitivity", () => s.CameraTurnSpeed, v => s.CameraTurnSpeed = v));
+            scroll.Add(CameraSpeed("Zoom speed", () => s.CameraZoomSpeed, v => s.CameraZoomSpeed = v));
+            scroll.Add(Ui.Text("Pan speed is for the keys and the screen edges; a middle-drag always keeps the ground under the pointer.", "os-note"));
+
+            scroll.Add(Ui.Text("MOUSE", "os-h3"));
+            scroll.Add(Ui.Field("Edge scrolling", Check(() => s.EdgeScrolling, v => s.EdgeScrolling = v)));
+            scroll.Add(Ui.Field("Invert turning", Check(() => s.InvertTurn, v => s.InvertTurn = v)));
+            scroll.Add(Ui.Field("Invert tilt", Check(() => s.InvertTilt, v => s.InvertTilt = v)));
+            scroll.Add(Ui.Field("Invert zoom", Check(() => s.InvertZoom, v => s.InvertZoom = v)));
+        }
+
+        /// <summary>A camera speed slider, as a percentage of the normal speed, in steps of 5.</summary>
+        static VisualElement CameraSpeed([Localised] string english, Func<float> get, Action<float> set)
+        {
+            Slider slider = SavedSlider(CameraPreferences.MinSpeed, CameraPreferences.MaxSpeed, get());
+            var value = Ui.Raw($"{get() * 100f:0}%", "os-dim");
+            value.AddToClassList("os-slider-value");
+            slider.AddToClassList("os-grow");
+            slider.RegisterValueChangedCallback(e =>
+            {
+                float speed = (float)Math.Round(e.newValue * 20f) / 20f;
+                if (speed == get()) return; // between two steps: nothing to do
+                set(speed);
+                value.text = $"{speed * 100f:0}%";
+                UserSettings.Current.ApplyCamera();
+                SaveSoon(slider);
+            });
+            return Ui.Field(english, Ui.Box("os-row").With(slider, value));
         }
 
         // ---------- Sound ----------

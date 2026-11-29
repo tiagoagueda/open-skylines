@@ -51,10 +51,23 @@ namespace OpenSkylines.Simulation
     public static class GameSpeed
     {
         /// <summary>The speeds the UI offers, as tick-rate multipliers.</summary>
-        public static readonly int[] Steps = { 1, 2, 4 };
+        public static readonly int[] Steps = { 1, 2, 4, 8, 16 };
 
-        /// <summary>Highest multiplier accepted, for debugging and benchmarks.</summary>
+        /// <summary>Highest multiplier accepted.</summary>
         public const int MaxMultiplier = 16;
+
+        /// <summary>The fastest of <see cref="Steps"/>.</summary>
+        public static int Fastest => Steps[Steps.Length - 1];
+
+        /// <summary>
+        /// The player chose a pace (the speed button or keys, <see cref="Set"/>)
+        /// or the pace was reset (a new or loaded game): what runs on the old
+        /// pace's account, as <see cref="RunUntil"/>, ends.
+        /// </summary>
+        public static event System.Action Chosen;
+
+        /// <summary>A multiplayer game's pace command applied: paused, multiplier. Raised inside a tick.</summary>
+        public static event System.Action<bool, int> SharedPaceApplied;
 
         static int s_Multiplier = 1;
         static bool s_Paused;
@@ -119,10 +132,18 @@ namespace OpenSkylines.Simulation
         {
             s_SharedPaused = paused;
             s_SharedMultiplier = Clamp(multiplier);
+            SharedPaceApplied?.Invoke(paused, s_SharedMultiplier);
         }
 
-        static void Set(bool paused, int multiplier)
+        /// <summary>
+        /// Sets the pace as the player does: at once on this machine, or, in a
+        /// multiplayer game, as a request to everyone
+        /// (<see cref="RequestPace"/>; call it outside simulation ticks there,
+        /// or the command counts as the simulation's own and stays here).
+        /// </summary>
+        public static void Set(bool paused, int multiplier)
         {
+            Chosen?.Invoke();
             if (Shared)
             {
                 RequestPace?.Invoke(paused, Clamp(multiplier));
@@ -154,7 +175,7 @@ namespace OpenSkylines.Simulation
         /// <summary>
         /// The top bar's one speed button: paused, then each of <see cref="Steps"/>,
         /// then paused again (<paramref name="direction"/> -1 goes the other way).
-        /// A speed set from the console off the steps (8, 16) counts as the
+        /// A speed set from the console off the steps (3, 12) counts as the
         /// nearest step below it.
         /// </summary>
         public static void Cycle(int direction)
@@ -186,6 +207,7 @@ namespace OpenSkylines.Simulation
         /// <summary>This machine's own pace back to 1x, running. A shared pace is left alone.</summary>
         public static void Reset()
         {
+            Chosen?.Invoke();
             s_Multiplier = 1;
             s_Paused = false;
         }
@@ -193,6 +215,8 @@ namespace OpenSkylines.Simulation
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
+            Chosen = null;
+            SharedPaceApplied = null;
             Reset();
             Shared = false;
             RequestPace = null;
@@ -239,7 +263,9 @@ namespace OpenSkylines.Simulation
     /// sees a delta time of exactly <see cref="SimConstants.TickSeconds"/>, so the
     /// movement clock stays real-time per tick whatever the speed. If the game
     /// falls far behind (a long frame, a breakpoint), the backlog is dropped
-    /// instead of running hundreds of ticks in one frame.
+    /// instead of running hundreds of ticks in one frame; a frame also stops
+    /// once its ticks have used <see cref="FrameTickBudget"/>, so a fast speed
+    /// on a heavy city runs slower than asked rather than stalling.
     /// </summary>
     public unsafe sealed class SimTickRateManager : IRateManager
     {
@@ -248,6 +274,7 @@ namespace OpenSkylines.Simulation
 
         double m_Accumulated;
         long m_TicksRun;
+        long m_FrameStarted;
         int m_TicksThisFrame;
         int m_ExtraThisFrame;
         bool m_InFrame;
@@ -272,6 +299,7 @@ namespace OpenSkylines.Simulation
             {
                 // First call this frame: add the frame's real time, scaled by speed.
                 m_InFrame = true;
+                m_FrameStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 m_TicksThisFrame = 0;
                 m_ExtraThisFrame = 0;
                 if (!GameSpeed.Paused)
@@ -291,8 +319,11 @@ namespace OpenSkylines.Simulation
             }
 
             int maxTicks = MaxTicksPerFramePerSpeed * GameSpeed.Multiplier + m_ExtraThisFrame;
+            // Asked before the multiplayer gate: a tick the gate has granted must run.
+            double spent = (System.Diagnostics.Stopwatch.GetTimestamp() - m_FrameStarted) / (double)System.Diagnostics.Stopwatch.Frequency;
+            bool frameFull = m_TicksThisFrame >= maxTicks || !Core.Calendar.FrameTickBudget.MayRunAnother(m_TicksThisFrame, spent);
             bool gateRefused = false;
-            if (!GameSpeed.Paused && m_Accumulated >= SimConstants.TickSeconds && m_TicksThisFrame < maxTicks && SimTickGate.BeforeTick != null && !SimTickGate.BeforeTick())
+            if (!GameSpeed.Paused && m_Accumulated >= SimConstants.TickSeconds && !frameFull && SimTickGate.BeforeTick != null && !SimTickGate.BeforeTick())
             {
                 // Multiplayer: the tick's turn is not here yet. Keep at most a frame's worth of backlog.
                 gateRefused = true;
@@ -303,9 +334,9 @@ namespace OpenSkylines.Simulation
                 }
             }
 
-            if (gateRefused || GameSpeed.Paused || m_Accumulated < SimConstants.TickSeconds || m_TicksThisFrame >= maxTicks)
+            if (gateRefused || GameSpeed.Paused || m_Accumulated < SimConstants.TickSeconds || frameFull)
             {
-                if (!gateRefused && m_TicksThisFrame >= maxTicks && m_Accumulated > SimConstants.TickSeconds)
+                if (!gateRefused && frameFull && m_Accumulated > SimConstants.TickSeconds)
                 {
                     // Too far behind: drop the backlog rather than spiral.
                     m_Accumulated = 0;

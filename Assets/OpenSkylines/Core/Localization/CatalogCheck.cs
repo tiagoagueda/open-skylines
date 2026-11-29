@@ -6,10 +6,12 @@ using System.Text.RegularExpressions;
 namespace OpenSkylines.Core.Localization
 {
     /// <summary>
-    /// Checks a translation file against the English, so a broken community
-    /// file is caught by the tests and the tools rather than by players:
-    /// placeholders kept, the right number of plural forms, a sane plural
-    /// rule, a language header that matches the file name.
+    /// Checks a translation file against the English: placeholders kept,
+    /// braces a format string can be read with, the right number of plural
+    /// forms, a sane plural rule, a language header that matches the file
+    /// name. The tools report what they find as warnings, and the game leaves
+    /// a broken entry out (<see cref="EntryProblems"/>, <see cref="Catalog.Merge(PoFile, List{string})"/>):
+    /// a translation never blocks a build and never garbles a release.
     /// </summary>
     public static class CatalogCheck
     {
@@ -59,40 +61,80 @@ namespace OpenSkylines.Core.Localization
                     continue;
                 }
 
-                string where = e.Context == null ? $"\"{e.Id}\"" : $"\"{e.Id}\" ({e.Context})";
-                if (e.IsPlural)
-                {
-                    if (e.Strings.Count != rule.Count)
-                    {
-                        problems.Add($"{where}: {e.Strings.Count} plural forms, the language's rule has {rule.Count}");
-                    }
+                problems.AddRange(EntryProblems(e, rule));
+            }
 
-                    // A form may drop {0} (e.g. "one household" for 1), but must not invent placeholders.
-                    SortedSet<int> allowed = Placeholders(e.Id);
-                    allowed.UnionWith(Placeholders(e.IdPlural));
-                    foreach (string s in e.Strings)
+            return problems;
+        }
+
+        /// <summary>What is wrong with one translated entry under <paramref name="rule"/>, one line each; empty when the game can use it.</summary>
+        public static List<string> EntryProblems(PoEntry e, PluralRule rule)
+        {
+            var problems = new List<string>();
+            string where = e.Context == null ? $"\"{e.Id}\"" : $"\"{e.Id}\" ({e.Context})";
+            if (e.IsPlural)
+            {
+                if (e.Strings.Count != rule.Count)
+                {
+                    problems.Add($"{where}: {e.Strings.Count} plural forms, the language's rule has {rule.Count}");
+                }
+
+                // A form may drop {0} (e.g. "one household" for 1), but must not invent placeholders.
+                SortedSet<int> allowed = Placeholders(e.Id);
+                allowed.UnionWith(Placeholders(e.IdPlural));
+                foreach (string s in e.Strings)
+                {
+                    bool invented = false;
+                    foreach (int p in Placeholders(s))
                     {
-                        foreach (int p in Placeholders(s))
+                        if (!allowed.Contains(p))
                         {
-                            if (!allowed.Contains(p))
-                            {
-                                problems.Add($"{where}: the translation uses {{{p}}}, which the English does not have");
-                            }
+                            invented = true;
+                            problems.Add($"{where}: the translation uses {{{p}}}, which the English does not have");
                         }
                     }
-                }
-                else
-                {
-                    SortedSet<int> english = Placeholders(e.Id);
-                    SortedSet<int> translated = Placeholders(e.Strings[0]);
-                    if (!english.SetEquals(translated))
+
+                    if (!invented && allowed.Count > 0 && !IsFormat(s, allowed.Max))
                     {
-                        problems.Add($"{where}: placeholders {Show(translated)} in the translation, {Show(english)} in the English");
+                        problems.Add($"{where}: a brace of the translation is unmatched or misplaced");
                     }
+                }
+            }
+            else
+            {
+                string translation = e.Strings.Count > 0 ? e.Strings[0] : string.Empty;
+                SortedSet<int> english = Placeholders(e.Id);
+                SortedSet<int> translated = Placeholders(translation);
+                if (!english.SetEquals(translated))
+                {
+                    problems.Add($"{where}: placeholders {Show(translated)} in the translation, {Show(english)} in the English");
+                }
+                else if (english.Count > 0 && !IsFormat(translation, english.Max))
+                {
+                    problems.Add($"{where}: a brace of the translation is unmatched or misplaced");
                 }
             }
 
             return problems;
+        }
+
+        // Whether the game can format it with values 0 to highest (no values given: only the braces count).
+        static bool IsFormat(string text, int highest)
+        {
+            if (highest > 99)
+            {
+                return true;   // the English itself is not a format string anyone fills in
+            }
+
+            try
+            {
+                string.Format(System.Globalization.CultureInfo.InvariantCulture, text, new object[highest + 1]);
+                return true;
+            }
+            catch (System.FormatException)
+            {
+                return false;
+            }
         }
 
         static string Show(SortedSet<int> set) => set.Count == 0 ? "none" : string.Join(" ", set.Select(i => "{" + i + "}"));

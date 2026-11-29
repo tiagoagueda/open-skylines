@@ -44,6 +44,8 @@ return {
   id = "france",
   name = "France",
   country = "FR",
+  -- The euro, which the game's prices are in (docs/RULESETS.md "Currency"): shown after the amount.
+  currency = { code = "EUR", symbol = "€", format = "{amount} {symbol}" },
   description = "French communes: a conseil municipal elected every six years that elects the maire and the adjoints, " ..
     "taxe foncière set locally, intercommunal transport, and the préfet checking decisions for the État.",
 

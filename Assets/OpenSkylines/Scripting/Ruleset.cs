@@ -37,6 +37,9 @@ namespace OpenSkylines.Scripting
         /// <summary>The country these rules model, as an ISO 3166 code ("PT"), or empty for a generic ruleset.</summary>
         public string Country { get; private set; }
 
+        /// <summary>The money shown, from the <c>currency</c> table (issue #772, docs/RULESETS.md "Currency"); <c>Currency.None</c> when left out. Display only.</summary>
+        public Core.Setup.Currency Currency { get; private set; } = Core.Setup.Currency.None;
+
         public ElectionRules Elections { get; private set; }
 
         /// <summary>The government hierarchy: tiers, offices, who appoints whom, what each office may do (docs/GOVERNANCE.md).</summary>
@@ -228,6 +231,7 @@ namespace OpenSkylines.Scripting
                 r.Name = reader.String("name", r.Id);
                 r.Description = reader.String("description", string.Empty);
                 r.Country = reader.String("country", string.Empty);
+                r.Currency = ReadCurrency(reader);
                 r.Elections = ReadElections(reader);
                 r.Governance = ReadGovernance(reader, packageId);
                 if (reader.Has("governance"))
@@ -277,6 +281,21 @@ namespace OpenSkylines.Scripting
         }
 
         // ---- reading ---------------------------------------------------------
+
+        static Core.Setup.Currency ReadCurrency(LuaTableReader root)
+        {
+            LuaTableReader c = root.Table("currency");
+            if (c == null) return Core.Setup.Currency.None;
+            try
+            {
+                return Core.Setup.Currency.Create(c.String("code", string.Empty), c.String("symbol", string.Empty), c.String("format", null),
+                    c.Fixed("price_scale", 10_000, 10_000, 1, 10_000_000_000L) / 10_000.0);
+            }
+            catch (ArgumentException e)
+            {
+                throw root.Error("currency: " + e.Message);
+            }
+        }
 
         /// <summary>The <c>governance</c> entry: a hierarchy's id, an inline table, or nothing for the generic one.</summary>
         static Core.Politics.GovernanceDefinition ReadGovernance(LuaTableReader root, string packageId)

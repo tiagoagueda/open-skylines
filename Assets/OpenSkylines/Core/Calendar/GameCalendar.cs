@@ -10,13 +10,13 @@ namespace OpenSkylines.Core.Calendar
     /// </summary>
     public enum CalendarPace : byte
     {
-        /// <summary>1 hour of play = 1 simulated day. The default.</summary>
+        /// <summary>1 hour of play = 1 simulated day.</summary>
         DayPerHour = 1,
 
         /// <summary>1 hour of play = 1 simulated week.</summary>
         WeekPerHour = 7,
 
-        /// <summary>1 hour of play = 30 simulated days (a month, counted as 30 days so every tick advances the same amount).</summary>
+        /// <summary>1 hour of play = 30 simulated days (a month, counted as 30 days so every tick advances the same amount). A new game's default.</summary>
         MonthPerHour = 30,
     }
 
@@ -80,7 +80,28 @@ namespace OpenSkylines.Core.Calendar
         /// </summary>
         public const int MsPerTickPerDayOfPace = (int)(MsPerDay / (3600L * SimConstants.TicksPerSecond));
 
-        public const CalendarPace DefaultPace = CalendarPace.DayPerHour;
+        /// <summary>
+        /// The pace a new game starts with unless the player picks another: a
+        /// month an hour (issue #634), the one at which a first house goes up in
+        /// an evening's play (<see cref="PaceExplanation"/>). Saved games keep
+        /// their own pace.
+        /// </summary>
+        public const CalendarPace DefaultPace = CalendarPace.MonthPerHour;
+
+        /// <summary>
+        /// The pace of a clock no game has set up (<see cref="SimClock.Create"/>
+        /// without one: the world before a game starts, content checks, tests):
+        /// the slowest, one tick being <see cref="MsPerTickPerDayOfPace"/>.
+        /// </summary>
+        public const CalendarPace ClockPace = CalendarPace.DayPerHour;
+
+        /// <summary>The pace the clock button and F6 go to after <paramref name="pace"/>.</summary>
+        public static CalendarPace NextPace(CalendarPace pace) => pace switch
+        {
+            CalendarPace.DayPerHour => CalendarPace.WeekPerHour,
+            CalendarPace.WeekPerHour => CalendarPace.MonthPerHour,
+            _ => CalendarPace.DayPerHour,
+        };
 
         /// <summary>
         /// Where a new game's calendar starts until the new-game screen lets the

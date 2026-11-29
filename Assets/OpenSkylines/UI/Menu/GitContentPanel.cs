@@ -236,7 +236,7 @@ namespace OpenSkylines.UI
             });
         }
 
-        /// <summary>The "Add from git" form and the auto-update switch. <paramref name="refresh"/> fills the list again once a job ends.</summary>
+        /// <summary>The "Git" tab: the "Add from git" form and the auto-update switch. <paramref name="refresh"/>, when given, runs once a job ends.</summary>
         public static VisualElement Build(Action refresh)
         {
             var box = Ui.Box("os-col", "os-mt-m");
@@ -258,7 +258,6 @@ namespace OpenSkylines.UI
                 ? Ui.Raw(Translations.T("A token is saved in {0} and used only for its repository.", Installer.CredentialStore.Name), "os-tiny", "os-faint")
                 : Ui.Text("This system has no credential store the game can use: a token is kept only until the game closes.", "os-tiny", "os-faint"));
 
-            var status = Ui.Raw(string.Empty, "os-note");
             Button install = Ui.Button("Install", () =>
             {
                 if (Busy) return;
@@ -284,7 +283,7 @@ namespace OpenSkylines.UI
                     GitInstallResult result = Installer.Install(u, r, credential, allowPrompts: true);
                     if (result.Success) ModsPage.VerifyWhenShown(System.IO.Path.Combine(Installer.ModsFolder, result.Source.Folder)); // #409
                     string text = result.Success
-                        ? Translations.T("Installed {0} {1} into the folder {2}. Switch it on below to use it.", result.Manifest.Id, result.Manifest.Version, result.Source.Folder) + LfsSummary()
+                        ? Translations.T("Installed {0} {1} into the folder {2}. Switch it on in the Installed tab to use it.", result.Manifest.Id, result.Manifest.Version, result.Source.Folder) + LfsSummary()
                         : result.Error;
                     if (result.CredentialPersisted == false) text += " " + Translations.T("The token is kept only until the game closes.");
                     Report(text, !result.Success);
@@ -304,19 +303,36 @@ namespace OpenSkylines.UI
                 }
             });
 
+            box.Add(Ui.Box("os-row").With(install));
+            box.Add(Ui.Field("Update content from git when the game starts", auto));
+            box.Add(Status(refresh));
+            box.schedule.Execute(() => install.SetEnabled(!Busy)).Every(250);
+            return box;
+        }
+
+        /// <summary>
+        /// The git job's progress, "Stop the download" and the question before a
+        /// Git LFS download. On the Git tab, and on the Installed tab, where
+        /// "Update now" on an item starts a job that may ask it.
+        /// <paramref name="refresh"/>, when given, runs once a job ends.
+        /// </summary>
+        public static VisualElement Status(Action refresh)
+        {
+            var box = Ui.Box("os-col");
+            var status = Ui.Raw(string.Empty, "os-note");
             Button cancel = Ui.Button("Stop the download", () => Installer.Lfs?.Cancel());
             Ui.LocaliseTooltip(cancel, "Stops downloading Git LFS files; what was downloaded is kept, and the next try goes on from there.");
-            box.Add(Ui.Box("os-row").With(install, cancel));
-            box.Add(Ui.Field("Update content from git when the game starts", auto));
-            box.Add(status);
             Button approve = Ui.Button("Download", () => Answer(true), "os-primary");
             Button decline = Ui.Button("Do not download", () => Answer(false));
             VisualElement approval = Ui.Box("os-row").With(approve, decline);
+            VisualElement stop = Ui.Box("os-row").With(cancel);
+            box.Add(status);
             box.Add(approval);
+            box.Add(stop);
 
-            // Poll the background job; refresh the list once when it ends.
+            // Poll the background job.
             bool wasBusy = Busy;
-            box.schedule.Execute(() =>
+            void Poll()
             {
                 lock (s_Lock)
                 {
@@ -325,12 +341,15 @@ namespace OpenSkylines.UI
                     approval.SetShown(s_PendingPlan != null);
                 }
 
-                install.SetEnabled(!Busy);
-                cancel.SetShown(Busy);
+                status.SetShown(status.text.Length > 0);
                 bool busy = Busy;
+                stop.SetShown(busy);
                 if (wasBusy && !busy) refresh?.Invoke();
                 wasBusy = busy;
-            }).Every(250);
+            }
+
+            Poll();
+            box.schedule.Execute(Poll).Every(250);
             return box;
         }
 

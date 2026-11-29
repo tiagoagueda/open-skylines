@@ -404,7 +404,9 @@ cycle, its openings and the traffic stopped, and its opening rules: on a
 boat's request or only at its timetable, whether a waiting train and an
 emergency vehicle hold an opening back, and for how long at most (1, 2, 5 or
 10 minutes; 5 by default). Each change sends `SetMovableBridgeRulesCommand`;
-bans and timetables stay with the console.
+bans and timetables stay with the console. "Open now" (#617) sends
+`OpenMovableBridgeCommand`: one opening, once the span is clear and the rules
+allow; while it is asked for, the card says so.
 
 Bridges that open for boats (#39), as along the Chicago River. Three more
 types the bridge tool builds (`BridgeStyle` and `BridgeType` `Bascule`,
@@ -594,7 +596,8 @@ masts: the landmark's model is the bridge).
   owner: the Ponte's motorway and railway are the state's).
 - **Moved with the asset.** `MovePlacedAssetCommand` (an id, a position and a
   heading; `props.place`) moves a placed asset; its decks are removed and put
-  in again where it now stands, joined to what is there.
+  in again where it now stands, joined to what is there. In the game: the
+  props menu's move tool (docs/ASSETS.md, "In the game").
 - **Removed with the asset.** Removing the placed asset (the bulldozer's
   asset removal, `PlacedAssets.RemoveNear`, `RemoveAll`) removes its decks as
   a demolished road: their segments and the nodes left with nothing; roads
@@ -694,6 +697,69 @@ deep as each road's half-width; no road loses more than 45 % of its length.
 The outline joins the trimmed ends and the kerb corners, counter-clockwise.
 The road editor stores the trims on `RoadSegment` and the outline in the node's
 `JunctionOutline` buffer.
+
+## Street grid
+
+The roads menu's **Street grid** (issue #686; `RoadTool.Grid.cs`) draws a
+rectangle of streets with three clicks: a corner, a point along the first side,
+and any point on the other side's reach. The corner and the first side snap to
+roads, so a grid can start on the road it adjoins, at any angle. It takes whole
+square blocks, the nearest number to what was drawn, from 1 to 32 a side
+(`Core/Roads/StreetGrid`, tested in .NET).
+
+- **Block size:** 40, 60, 80, 100, 120, 150, 200 or 300 m, from the menu or
+  <kbd>[</kbd> and <kbd>]</kbd>.
+- **Roads:** the road chosen in the roads menu, with its supplements. To give
+  the four streets round the grid another road, choose it, press "Keep the road
+  chosen now for the streets round the grid", then choose the road inside.
+- **Preview:** before the last click every street is planned as the road tool
+  plans one; those that cannot be built are red, and the hint gives the blocks,
+  size, price and upkeep. The price adds each street's own plan, so it is an
+  estimate where earthworks of crossing streets overlap.
+- **Building:** one `BuildRoadGridCommand`, which builds each street as a
+  `BuildRoadCommand` does: priced, paid, with the same construction time, and
+  following the ground. The whole grid is refused when the city cannot pay for
+  its roads. A street that cannot be built is left out and the reason says how
+  many. State roads need the state's office (`state.roads`); unlike the road
+  tool, the grid does not send a request to the state. There is no one-step
+  undo; "Clear an area" removes it.
+
+The console and the developer switches use the command's short constructor, a
+free square test grid of the default road, which is never sent to other
+players.
+
+Not yet: oblong blocks, streets on a constant slope or on structures, curved
+grids, one-way streets alternating in direction, and planning the grid as a
+whole (each street is planned alone).
+
+## Clearing an area
+
+**Clear an area** in the roads menu (issue #689; `AreaBulldozeTool`,
+`Commands/AreaBulldoze`) removes what a rectangle holds. Drag it along the
+map's axes, up to 1000 m a side. Its panel chooses what to take and counts each
+kind; what will go is lit. Nothing goes until **Remove** or <kbd>Enter</kbd>;
+<kbd>Esc</kbd> or a right click drops the rectangle, then the tool.
+
+| Filter | What it takes | Command |
+| --- | --- | --- |
+| Roads | Roads and tracks on the ground or on structures, wholly inside | `BulldozeRoadCommand` |
+| Buildings | Zoned buildings and public service buildings with their centre inside | `DemolishBuildingCommand`, `RemoveServiceBuildingCommand` |
+| Props, Trees | Placed assets with their position inside; trees are the placed assets that count as tree cover (`GreenCover.IsTree`) | `RemovePlacedAssetsCommand` |
+| Underground (off at first) | Road and rail tunnels, buried utility lines, utility galleries and underground malls, wholly inside | `BulldozeRoadCommand`, `RemoveUtilityCommand`, `RemoveUtilityGalleryCommand`, `RemoveUndergroundMallCommand` |
+
+Each thing goes by its ordinary command, so refunds, demolition costs, the vote
+on a protected building and the player's offices are as when it is removed by
+hand. Things none of the player's offices may remove are counted and left out;
+a territorial office's limits are checked as each command applies, and a
+refusal shows at the pointer ([UI.md](UI.md), "Refusals at the pointer"). One
+confirmation removes at most 500 things (`AreaSelection.MaxItems`); drag again
+for the rest. Where one thing lies exactly on another (a tunnel under a road
+along the same line, a tree and a prop at one point), only the one a command
+can name goes, and the panel counts the other.
+
+Not yet: overhead lines, utility facilities, transport stops and stations, oil
+pipelines, walls and canals, natural woodland (only placed trees), a rectangle
+turned to the streets, the price or refund shown before confirming, and undo.
 
 ## Roundabouts
 
@@ -1468,7 +1534,7 @@ condition in the road inspector; widened decks are priced but not timed.
   it are reached as soon as it opens.
 - Phased works cost nothing more than closing the road (only time), and
   the player cannot yet choose between phasing and closing it all.
-- A roundabout's ring, the scripted road grid and streets imported from
+- A roundabout's ring, the console's test grid and streets imported from
   OpenStreetMap are built at once; so are junctions made where a new road
   crosses an old one (the old road stays open).
 - The lane editor edits the road the tool builds, not a built road in

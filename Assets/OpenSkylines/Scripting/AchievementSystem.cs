@@ -8,7 +8,9 @@ using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Rules;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Simulation;
+using OpenSkylines.Simulation.Transport;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace OpenSkylines.Scripting
 {
@@ -47,10 +49,10 @@ namespace OpenSkylines.Scripting
         /// unlock something. Deterministic: reads only the game's statistics
         /// and setup, never the local profile.
         /// </summary>
-        public static void EarnInGame(AchievementTracker tracker, Func<string, double?> read, long calendarMs)
+        public static void EarnInGame(AchievementTracker tracker, Func<string, double?> read, long calendarMs, Func<Achievement, bool> consider = null)
         {
             GameSetup setup = GameSetup.Current;
-            List<Achievement> earned = tracker.EarnedInGame(setup.Achievements, read);
+            List<Achievement> earned = tracker.EarnedInGame(setup.Achievements, read, consider);
             if (earned.Count == 0)
             {
                 return;
@@ -69,6 +71,126 @@ namespace OpenSkylines.Scripting
                     new Core.Politics.LocalText("Unlocked by {0}", new Core.Politics.LocalText(a.Name)), // with its message id (#513)
                     string.Join(", ", System.Linq.Enumerable.Select(a.Unlocks, UnlockName)), source: "achievements");
             }
+        }
+
+        /// <summary>
+        /// Raised when the local player's profile unlocks an achievement in
+        /// the running game, with the place that earned it where one is known:
+        /// the HUD celebrates it (docs/ACHIEVEMENTS.md "Celebration"). Local to
+        /// this machine; nothing in the simulation listens.
+        /// </summary>
+        public static event Action<Achievement, float3?> Celebrated;
+
+        internal static void Celebrate(Achievement achievement, float3? cause) => Celebrated?.Invoke(achievement, cause);
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics() => Celebrated = null;
+
+        /// <summary>
+        /// Where the cause of an achievement is, for the camera to glance at:
+        /// for one about transit lines, the first stop of the newest line of
+        /// that kind. Null when there is no one place (residents, money, a
+        /// share of demand). Reads saved state only.
+        /// </summary>
+        public static float3? CauseOf(EntityManager em, Achievement achievement)
+        {
+            foreach (string stat in achievement.Condition.Stats)
+            {
+                CityRuleStatsSystem.LineGroup? group;
+                switch (stat)
+                {
+                    case "transit_lines": group = null; break;
+                    case "bus_lines": group = CityRuleStatsSystem.LineGroup.Bus; break;
+                    case "tram_lines": group = CityRuleStatsSystem.LineGroup.Tram; break;
+                    case "metro_lines": group = CityRuleStatsSystem.LineGroup.Metro; break;
+                    case "rail_lines": group = CityRuleStatsSystem.LineGroup.Rail; break;
+                    default: continue;
+                }
+
+                int newest = int.MinValue;
+                float3? at = null;
+                foreach ((Entity e, BusLine line) in TransportEditor.Lines(em))
+                {
+                    if (line.Number <= newest || group.HasValue && CityRuleStatsSystem.GroupOf(line.Mode) != group.Value)
+                    {
+                        continue;
+                    }
+
+                    DynamicBuffer<BusLineStop> stops = em.GetBuffer<BusLineStop>(e, true);
+                    if (stops.Length > 0 && em.Exists(stops[0].Stop) && em.HasComponent<TransportFacility>(stops[0].Stop))
+                    {
+                        newest = line.Number;
+                        at = em.GetComponentData<TransportFacility>(stops[0].Stop).Position;
+                    }
+                }
+
+                if (at.HasValue)
+                {
+                    return at;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// What a locked feature says unlocks it, translated: the achievements
+        /// that do, and the scenario's own unlock condition ("at 2,000
+        /// residents") when it locks it too. Null when nothing locks it.
+        /// </summary>
+        public static string WhyLocked(EntityManager em, string featureId)
+        {
+            if (string.IsNullOrEmpty(featureId))
+            {
+                return null;
+            }
+
+            var parts = new List<string>();
+            if (AchievementContent.Current.IsFeatureLocked(featureId))
+            {
+                parts.Add(AchievementHint(ContentUnlock.Feature(featureId)));
+            }
+
+            if (RulesStateAccess.IsLockedByScenario(em, featureId))
+            {
+                string hint = null;
+                if (Scenarios.Current != null)
+                {
+                    foreach (UnlockRule rule in Scenarios.Current.Unlocks)
+                    {
+                        if (rule.Feature == featureId)
+                        {
+                            hint = rule.Hint();
+                            break;
+                        }
+                    }
+                }
+
+                parts.Add(hint ?? Translations.T("locked by the scenario"));
+            }
+
+            return UnlockHints.All(parts);
+        }
+
+        /// <summary>What a locked asset says unlocks it; null when no achievement locks it.</summary>
+        public static string WhyAssetLocked(string assetFullId) =>
+            AchievementContent.Current.IsAssetLocked(assetFullId) ? AchievementHint(ContentUnlock.Asset(assetFullId)) : null;
+
+        static string AchievementHint(ContentUnlock unlock)
+        {
+            IReadOnlyList<Achievement> by = AchievementContent.Current.UnlockedBy(unlock);
+            var counting = new List<Achievement>();
+            foreach (Achievement a in by)
+            {
+                if (a.CountsWith(GameSetup.Current.Cheats, ModdedKinds))
+                {
+                    counting.Add(a);
+                }
+            }
+
+            return counting.Count > 0
+                ? UnlockHints.Achievements(counting)
+                : Translations.T("{0}; it does not count in this game", UnlockHints.Achievements(by));
         }
 
         /// <summary>An unlock as the player reads it: the asset's or feature's name where known, else its id.</summary>
@@ -129,10 +251,11 @@ namespace OpenSkylines.Scripting
     }
 
     /// <summary>
-    /// Checks the achievements on the first tick of every calendar month,
+    /// Checks the achievements on the ticks of <see cref="AchievementSchedule"/>
+    /// (every day, and every few seconds those about what the player built),
     /// after the scenario's checks, and records what unlocks in the player's
     /// profile (outside the save). Reads simulation statistics only, so the
-    /// same game unlocks the same achievements on the same day on every
+    /// same game unlocks the same achievements on the same tick on every
     /// machine. The only game state it changes is the achievements whose
     /// unlocks the game has (<see cref="GameSetup.Achievements"/>), from the
     /// game's statistics alone (<see cref="GameAchievements.EarnInGame"/>).
@@ -141,6 +264,8 @@ namespace OpenSkylines.Scripting
     [UpdateAfter(typeof(ScenarioSystem))]
     public partial class AchievementSystem : SystemBase
     {
+        static readonly Func<Achievement, bool> s_LiveOnly = AchievementSchedule.IsLive;
+
         protected override void OnCreate()
         {
             RequireForUpdate<SimClock>();
@@ -149,7 +274,7 @@ namespace OpenSkylines.Scripting
         protected override void OnUpdate()
         {
             SimClock clock = SystemAPI.GetSingleton<SimClock>();
-            if (!clock.StartedNewMonth || AchievementCatalog.Current.Count == 0)
+            if (!AchievementSchedule.Due(clock.StartedNewDay, clock.Tick, out bool liveOnly) || AchievementCatalog.Current.Count == 0)
             {
                 return;
             }
@@ -161,8 +286,11 @@ namespace OpenSkylines.Scripting
             }
 
             EntityManager em = EntityManager;
-            GameAchievements.EarnInGame(tracker, name => GameAchievements.Read(em, clock, name), clock.CalendarMs);
-            List<Achievement> unlocked = tracker.Check(name => GameAchievements.Read(em, clock, name), clock.CalendarMs, DateTime.UtcNow);
+            // Each statistic is read once however many conditions name it.
+            Func<string, double?> read = AchievementSchedule.Cached(name => GameAchievements.Read(em, clock, name));
+            Func<Achievement, bool> consider = liveOnly ? s_LiveOnly : null;
+            GameAchievements.EarnInGame(tracker, read, clock.CalendarMs, consider);
+            List<Achievement> unlocked = tracker.Check(read, clock.CalendarMs, DateTime.UtcNow, consider);
             if (unlocked.Count == 0)
             {
                 return;
@@ -179,9 +307,14 @@ namespace OpenSkylines.Scripting
 
             foreach (Achievement a in unlocked)
             {
+                float3? cause = GameAchievements.CauseOf(em, a);
                 NotificationFeed.Post(clock.CalendarMs, NotificationArea.General, Importance.Notable,
                     new Core.Politics.LocalText("Achievement unlocked: {0}", new Core.Politics.LocalText(a.Name)), // with its message id (#513)
-                    string.IsNullOrEmpty(a.Description) ? null : Translations.T(a.Description), source: "achievements");
+                    string.IsNullOrEmpty(a.Description) ? null : Translations.T(a.Description), cause, "achievements");
+                if (!NotificationFeed.Silent)
+                {
+                    GameAchievements.Celebrate(a, cause);
+                }
             }
         }
     }

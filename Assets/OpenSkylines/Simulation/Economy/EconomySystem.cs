@@ -148,7 +148,7 @@ namespace OpenSkylines.Simulation.Economy
             }
 
             NotificationFeed.Post(calendarMs, NotificationArea.Finance, (Importance)math.clamp(e.Importance, 0, 3),
-                Translations.T(e.Title, args), e.Body == null ? null : Translations.T(e.Body, args), where, "finance");
+                Translations.T(e.Title, args), e.Body == null ? null : Translations.T(e.Body, args), where, "finance", e.Alert);
         }
 
         /// <summary>The district at a place (0 for none, or with no map), for the districts' policies.</summary>

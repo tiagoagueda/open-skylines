@@ -244,6 +244,55 @@ namespace OpenSkylines.I18n.Tests
         }
 
         [Test]
+        public void ABrokenEntryIsLeftOutAndShowsInEnglish()
+        {
+            File.WriteAllText(Path.Combine(m_Folder, "fr.po"),
+                "msgid \"\"\nmsgstr \"\"\n\"Language: fr\\n\"\n\"Plural-Forms: nplurals=2; plural=(n > 1);\\n\"\n\n" +
+                "msgid \"Welcome to {0}\"\nmsgstr \"Bienvenue\"\n\n" +
+                "msgid \"Hello {0}\"\nmsgstr \"Salut {0} {1}\"\n\n" +
+                "msgid \"Day {0}\"\nmsgstr \"Jour {0} {\"\n\n" +
+                "msgid \"Bus\"\nmsgstr \"Autobus\"\n\n" +
+                "msgid \"{0} bus\"\nmsgid_plural \"{0} buses\"\nmsgstr[0] \"{0} autobus\"\n\n" +
+                "msgid \"{0} car\"\nmsgid_plural \"{0} cars\"\nmsgstr[0] \"{0} voiture\"\nmsgstr[1] \"{2} voitures\"\n\n" +
+                "msgid \"{0} tram\"\nmsgid_plural \"{0} trams\"\nmsgstr[0] \"un tram\"\nmsgstr[1] \"{0} trams\"\n");
+            var warnings = new List<string>();
+            Translations.Load("fr", new[] { TranslationSource.Folder(m_Folder) }, warnings);
+
+            Assert.AreEqual("Welcome to Lisboa", Translations.T("Welcome to {0}", "Lisboa"));
+            Assert.AreEqual("Hello Ana", Translations.T("Hello {0}", "Ana"));
+            Assert.AreEqual("Day 3", Translations.T("Day {0}", 3));
+            Assert.AreEqual("3 buses", Translations.N(3, "{0} bus", "{0} buses"));
+            Assert.AreEqual("3 cars", Translations.N(3, "{0} car", "{0} cars"));
+            Assert.AreEqual("Autobus", Translations.T("Bus"), "sound entries stay");
+            Assert.AreEqual("un tram", Translations.N(1, "{0} tram", "{0} trams"));
+            Assert.AreEqual(5, warnings.Count, string.Join("\n", warnings));
+            StringAssert.Contains("fr.po: left out:", warnings[0]);
+        }
+
+        [Test]
+        public void ABrokenEntryOverASoundOneKeepsTheSoundOne()
+        {
+            var catalog = new Catalog("fr");
+            catalog.Merge(PoFile.Parse("msgid \"Welcome to {0}\"\nmsgstr \"Bienvenue à {0}\"\n"));
+            catalog.Merge(PoFile.Parse("msgid \"Welcome to {0}\"\nmsgstr \"Bienvenue\"\n"));
+            Assert.AreEqual("Bienvenue à {0}", catalog.Get(null, "Welcome to {0}"));
+        }
+
+        [TestCase("nplurals=2; plural=n > 99999999999999999999999;")]
+        [TestCase("nplurals=2; plural=@;")]
+        public void ABrokenPluralRuleFallsBackAndNeverThrows(string rule)
+        {
+            Assert.AreSame(PluralRule.OneOther, PluralRule.TryParse(rule, PluralRule.OneOther));
+        }
+
+        [Test]
+        public void AnEndlessPluralRuleIsRefused()
+        {
+            string rule = "nplurals=2; plural=" + new string('(', 100000) + "n" + new string(')', 100000) + ";";
+            Assert.AreSame(PluralRule.OneOther, PluralRule.TryParse(rule, PluralRule.OneOther));
+        }
+
+        [Test]
         public void BrokenTranslationsDoNotThrow()
         {
             Translations.Use("pl", new Dictionary<string, string> { ["Welcome to {0}"] = "Witaj w {0} {1}" });

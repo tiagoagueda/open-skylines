@@ -150,6 +150,7 @@ namespace OpenSkylines.UI
                 legend.Root.SetShown(wanted && !closed);
                 if (!wanted || closed) return;
                 legend.SetEntries(DemandEntries(DevelopmentSystem.LastDemand));
+                legend.SetHeadline(DemandReasonLine(DevelopmentSystem.LastDemand));
                 legend.SetNote(DemandNote(DevelopmentSystem.LastDemand));
             }
 
@@ -190,6 +191,23 @@ namespace OpenSkylines.UI
                 yield return new MapLegend.Entry { Colour = c, Name = name };
             }
         }
+
+        /// <summary>The single biggest reason in one line (issue #678, <see cref="DevelopmentDemand.MainReason()"/>), or null when there is none to give.</summary>
+        public static string DemandReasonLine(DevelopmentDemand demand) => (demand?.MainReason() ?? DemandReason.None) switch
+        {
+            DemandReason.NewcomersWantJobs => Translations.T("Nobody wants to move in: too few jobs here"),
+            DemandReason.NewcomersWantQualityOfLife => Translations.T("Nobody wants to move in: life is better elsewhere"),
+            DemandReason.HomelessHouseholds => Translations.T("Mostly homes: households have none"),
+            DemandReason.HouseholdsMovingIn => Translations.T("Mostly homes: households want to move in"),
+            DemandReason.EmptyHomesForMoves => Translations.T("Mostly homes: too few stand empty for people to move"),
+            DemandReason.NoJobs => Translations.T("Mostly no jobs: residents are looking for work"),
+            DemandReason.NoShops => Translations.T("Mostly no shops: firms found no space"),
+            DemandReason.NoOffices => Translations.T("Mostly no offices: firms found no space"),
+            DemandReason.NoIndustry => Translations.T("Mostly no industrial space: firms found none"),
+            DemandReason.NoFarmBuildings => Translations.T("Mostly no farm space: farms found none"),
+            DemandReason.EnoughBuilt => Translations.T("Little demand: what is wanted is empty or being built"),
+            _ => null,
+        };
 
         /// <summary>What the demand means, or why there is none to show.</summary>
         public static string DemandNote(DevelopmentDemand demand)
@@ -287,6 +305,8 @@ namespace OpenSkylines.UI
                 {
                     DevelopmentDemand demand = DevelopmentSystem.LastDemand;
                     string rows = string.Join("\n", ZoningHud.DemandEntries(demand).Select(e => e.Name));
+                    string reason = ZoningHud.DemandReasonLine(demand);
+                    if (reason != null) rows += "\n" + reason;
                     return rows.Length == 0 ? ZoningHud.DemandNote(demand) : rows;
                 },
             });

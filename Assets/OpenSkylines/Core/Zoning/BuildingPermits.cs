@@ -106,11 +106,13 @@ namespace OpenSkylines.Core.Zoning
 
         /// <summary>
         /// When a site applied for at <paramref name="appliedMs"/> may start
-        /// work: the permit's days later (at once with <paramref name="instant"/>,
+        /// work: the permit's days later, scaled by the game's construction
+        /// <paramref name="speed"/> (at once with <paramref name="instant"/>,
         /// the instant-construction cheat).
         /// </summary>
-        public long StartMs(long appliedMs, int grossFloorAreaM2, bool instant = false) =>
-            instant ? appliedMs : appliedMs + Days(grossFloorAreaM2) * Calendar.GameCalendar.MsPerDay;
+        public long StartMs(long appliedMs, int grossFloorAreaM2, bool instant = false,
+            Setup.ConstructionSpeed speed = Setup.ConstructionSpeed.Realistic) =>
+            instant ? appliedMs : appliedMs + Setup.ConstructionSpeeds.Days(Days(grossFloorAreaM2), speed) * Calendar.GameCalendar.MsPerDay;
 
         /// <summary>A site whose work starts at <paramref name="startMs"/> is still waiting for its permit at <paramref name="nowMs"/>.</summary>
         public static bool AwaitingPermit(long startMs, long nowMs) => nowMs < startMs;

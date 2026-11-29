@@ -21,8 +21,9 @@ namespace OpenSkylines.Core.Utilities
     /// <see cref="UtilityLayer.PowerTransmission"/>, which every shipped ruleset
     /// gives the state: the state builds and pays for them, and only an
     /// office holding <c>state.grid</c> (god mode) may ask it to
-    /// (<c>StateBuilds</c>). Grid connections stay the player's to
-    /// request where the national grid reaches the map.</item>
+    /// (<c>StateBuilds</c>; gas the ruleset gives the state or a private operator goes the same way).
+    /// Grid connections stay the player's to request where the national grid
+    /// reaches the map.</item>
     /// </list>
     /// </summary>
     public static class Transmission
@@ -93,14 +94,16 @@ namespace OpenSkylines.Core.Utilities
         }
 
         /// <summary>
-        /// Whether power work on <paramref name="layer"/> is the state's to
-        /// build: the ruleset gives the layer to the state and the
-        /// municipality may not build its own there. Such work needs
-        /// <c>state.grid</c> and costs the city nothing.
+        /// Whether power or gas work on <paramref name="layer"/> is the state's
+        /// to build: the ruleset gives the layer to the state (or to a private
+        /// operator, which <see cref="UtilityRules"/> counts with the state: no
+        /// private operator builds on its own) and the municipality may not
+        /// build its own there. Such work needs <c>state.grid</c> and costs the
+        /// city nothing.
         /// </summary>
         public static bool StateBuilds(UtilityRules rules, UtilityKind kind, UtilityLayer layer)
         {
-            if (rules == null || kind != UtilityKind.Power)
+            if (rules == null || (kind != UtilityKind.Power && kind != UtilityKind.Gas))
             {
                 return false;
             }
@@ -113,10 +116,42 @@ namespace OpenSkylines.Core.Utilities
         public static bool StateBuilds(UtilityRules rules, LineType type) => type != null && StateBuilds(rules, type.Kind, type.Layer);
 
         /// <summary>
-        /// Whether a power facility is the state's to build. Grid connections
-        /// never are: the player requests them and the operator builds them.
+        /// Whether a facility is the state's to build. Grid connections and
+        /// gas city gates never are: the player requests them and the operator
+        /// builds them.
         /// </summary>
         public static bool StateBuilds(UtilityRules rules, FacilityType type) =>
             type != null && type.Role != FacilityRole.OutsideConnection && type.Role != FacilityRole.Consumer && StateBuilds(rules, type.Kind, type.Layer);
+
+        /// <summary>
+        /// Whether a line is another level's, so the municipality may neither
+        /// build it nor take it out: the rule building refuses by
+        /// (<see cref="UtilityRules.PlayerMayBuild"/>), for every utility
+        /// (issue #818).
+        /// </summary>
+        public static bool StateOwns(UtilityRules rules, LineType type) => rules != null && type != null && !rules.PlayerMayBuild(type.Layer);
+
+        /// <summary>
+        /// As <see cref="StateOwns(UtilityRules, LineType)"/> for a facility,
+        /// with building's exceptions: grid connections and transmitters are
+        /// asked for by the player wherever their owner is, and stand-ins are
+        /// nobody's.
+        /// </summary>
+        public static bool StateOwns(UtilityRules rules, FacilityType type) =>
+            rules != null && type != null && type.Role != FacilityRole.OutsideConnection && type.Role != FacilityRole.Transmitter &&
+            type.Role != FacilityRole.Consumer && !rules.PlayerMayBuild(type.Layer);
+
+        /// <summary>
+        /// Whether this is the state's work: asked of the state (the player
+        /// acts as it), outside the scenario editor, on something the state
+        /// builds. The commands and the utility tool's preview decide with the
+        /// same rule: such work skips the municipality's checks and budget.
+        /// </summary>
+        public static bool IsStateWork(UtilityRules rules, bool asState, bool editor, LineType type) =>
+            asState && !editor && StateBuilds(rules, type);
+
+        /// <inheritdoc cref="IsStateWork(UtilityRules, bool, bool, LineType)"/>
+        public static bool IsStateWork(UtilityRules rules, bool asState, bool editor, FacilityType type) =>
+            asState && !editor && StateBuilds(rules, type);
     }
 }

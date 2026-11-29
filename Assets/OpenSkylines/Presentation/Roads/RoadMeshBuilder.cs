@@ -727,11 +727,32 @@ namespace OpenSkylines.Presentation.Roads
             }
         }
 
-        /// <summary>A flat ring draped on the ground, for brush outlines.</summary>
-        public void AddRing(float3 centre, float radius, float width, float y, int subMesh = AsphaltSubMesh)
+        /// <summary>A flat ring at the centre's own height, not laid on the ground: a mark in the air (a sight line's).</summary>
+        public void AddAloftRing(float3 centre, float radius, float width, int subMesh = AsphaltSubMesh)
+        {
+            bool was = m_OnDeck;
+            m_OnDeck = true;
+            try
+            {
+                AddRingAt(centre, radius, width, 0f, subMesh);
+            }
+            finally
+            {
+                m_OnDeck = was;
+            }
+        }
+
+        /// <summary>
+        /// A ring draped on the ground, <paramref name="y"/> above it (the centre's
+        /// own height is not used), for brush outlines. Only its corners follow
+        /// the ground: a very wide one cuts through hills between them.
+        /// </summary>
+        public void AddRing(float3 centre, float radius, float width, float y, int subMesh = AsphaltSubMesh) =>
+            AddRingAt(Flat(centre), radius, width, y, subMesh);
+
+        void AddRingAt(float3 centre, float radius, float width, float y, int subMesh)
         {
             int sides = math.clamp((int)(radius * 0.5f), 32, 128);
-            centre = Flat(centre);
             float inner = math.max(0f, radius - width * 0.5f), outer = radius + width * 0.5f;
             for (int i = 0; i < sides; i++)
             {

@@ -76,6 +76,16 @@ namespace OpenSkylines.Core.Setup
                 : Unit("{0} km²", squareMetres / 1_000_000, "#,0.#");
         }
 
+        /// <summary>A measured area (issue #705): square metres or feet below a hectare or an acre, else as <see cref="Area"/>.</summary>
+        public static string SurveyArea(double squareMetres, UnitSystem? system = null)
+        {
+            bool imperial = (system ?? System) == UnitSystem.Imperial;
+            if (Math.Abs(squareMetres) >= (imperial ? SquareMetresPerAcre : 10_000)) return Area(squareMetres, system);
+            return imperial
+                ? Unit("{0} ft²", squareMetres / (MetresPerFoot * MetresPerFoot), "#,0")
+                : Unit("{0} m²", squareMetres, "#,0");
+        }
+
         /// <summary>A volume of earth or water: "1,250 m³" or "1,635 yd³".</summary>
         public static string Volume(double cubicMetres, UnitSystem? system = null) =>
             (system ?? System) == UnitSystem.Imperial
@@ -100,8 +110,37 @@ namespace OpenSkylines.Core.Setup
                 ? Unit("{0} °F", celsiusDegrees * 9 / 5, "+#,0.#;-#,0.#;0")
                 : Unit("{0} °C", celsiusDegrees, "+#,0.#;-#,0.#;0");
 
-        /// <summary>Money, with the language's thousands separators and no currency symbol (currency comes with the ruleset).</summary>
-        public static string Money(double amount) => amount.ToString("#,0", Translations.Culture);
+        /// <summary>
+        /// An amount of the simulation's money as the ruleset's currency shows
+        /// it (<see cref="Currency.Current"/>: price scale, symbol and its
+        /// place), with the language's thousands and decimal separators. A
+        /// ruleset without a currency shows the bare number.
+        /// </summary>
+        public static string Money(double amount, string numberFormat = "#,0")
+        {
+            Currency currency = Currency.Current;
+            double value = currency.Convert(amount);
+            string number = Math.Abs(value).ToString(numberFormat, Translations.Culture);
+            return currency.Wrap(number, IsNegative(value, number), Translations.Culture.NumberFormat.NegativeSign);
+        }
+
+        /// <summary>
+        /// An amount kept short (a card, a chart's axis): converted to the
+        /// ruleset's currency, written by <paramref name="shorten"/> without
+        /// its sign, then given the symbol as <see cref="Money"/> does.
+        /// </summary>
+        public static string ShortMoney(double amount, Func<double, string> shorten)
+        {
+            Currency currency = Currency.Current;
+            double value = currency.Convert(amount);
+            string number = shorten(Math.Abs(value));
+            return currency.Wrap(number, IsNegative(value, number), Translations.Culture.NumberFormat.NegativeSign);
+        }
+
+        // An amount that rounds away to nothing has no sign.
+        static bool IsNegative(double value, string written) => value < 0 && written.IndexOfAny(s_Digits) >= 0;
+
+        static readonly char[] s_Digits = { '1', '2', '3', '4', '5', '6', '7', '8', '9' };
 
         /// <summary>A plain number in the language's style: "12,345" or "12 345".</summary>
         public static string Number(double value, string format = "#,0") => value.ToString(format, Translations.Culture);

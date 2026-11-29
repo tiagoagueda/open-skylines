@@ -150,7 +150,40 @@ class Screen
         }
     }
 
-    /// <summary>The repository itself: no hard-coded text, an up-to-date template, sound language files.</summary>
+    /// <summary>Language files only warn (issue #594): they come from Weblate and never block a build.</summary>
+    public class TranslationWarningTests
+    {
+        [Test]
+        public void ABrokenLanguageFileWarnsAndPassesTheCheck()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "osi18n-warn-" + System.Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(Path.Combine(root, "Assets", "OpenSkylines"));
+            Directory.CreateDirectory(Path.Combine(root, "Assets", "StreamingAssets", "Packages"));
+            Directory.CreateDirectory(Program.LanguagesFolder(root));
+            try
+            {
+                File.WriteAllText(Program.TemplatePath(root), Program.TemplateText(root));
+                File.WriteAllText(Path.Combine(Program.LanguagesFolder(root), "fr-FR.po"),
+                    "msgid \"\"\nmsgstr \"\"\n\"Language: fr-FR\\n\"\n\nmsgid \"Welcome to {0}\"\nmsgstr \"Bienvenue\"\n");
+
+                var output = new StringWriter();
+                Assert.AreEqual(0, Program.Check(root, output), output.ToString());
+                CollectionAssert.IsEmpty(Program.Problems(root));
+                Assert.AreEqual(1, Program.TranslationWarnings(root).Count);
+                StringAssert.Contains("warning: Assets/StreamingAssets/Languages/fr-FR.po", output.ToString());
+
+                // The template is the code's side: it still fails.
+                File.WriteAllText(Program.TemplatePath(root), "stale");
+                Assert.AreEqual(1, Program.Check(root, new StringWriter()));
+            }
+            finally
+            {
+                Directory.Delete(root, true);
+            }
+        }
+    }
+
+    /// <summary>The repository itself: no hard-coded text and an up-to-date template. Its language files are only reported.</summary>
     public class RepositoryTests
     {
         static readonly string Root = Program.FindRoot(Directory.GetCurrentDirectory());
@@ -159,6 +192,11 @@ class Screen
         public void HasNoStringProblems()
         {
             Assert.IsNotNull(Root);
+            foreach (string warning in Program.TranslationWarnings(Root))
+            {
+                TestContext.Progress.WriteLine("warning: " + warning);
+            }
+
             List<string> problems = Program.Problems(Root);
             Assert.IsTrue(problems.Count == 0, "Run `dotnet run --project DotNet/OpenSkylines.I18n -- check` for details:\n" + string.Join("\n", problems));
         }

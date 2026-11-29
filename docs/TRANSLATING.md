@@ -1,19 +1,23 @@
 # Translating OpenSkylines
 
-OpenSkylines is written in **British English (en-GB)**. Every other language
-is a community file: anyone can write one, share it as a mod package, or offer
-it to the base game. This page is for translators; programmers adding text
-should read "Text" in [UI.md](UI.md).
+OpenSkylines is written in **British English (en-GB)**, the game's own
+language. Every other language is a community file: anyone can translate the
+game, or share a file of their own as a mod package. This page is for
+translators; programmers adding text should read "Text" in [UI.md](UI.md).
 
-Which languages ship with the game depends on the workload and on
-contributions (Tiago, 19 November 2026). The game ships English and European
-Portuguese (pt-PT); French (fr-FR) and others are welcome as contributions.
-
-**Translate on Weblate:**
+**Translations of the base game come from contributions on Weblate**
+(issue #594):
 [translate.tiagoagueda.com/projects/open-skylines](https://translate.tiagoagueda.com/projects/open-skylines/).
 Sign in, pick a language (or start one), and translate in the browser; your work
 reaches the game through the repository on its own (see "How Weblate is wired"
-below). Editing the files by hand still works and is described here too.
+below). How complete a language is depends only on those contributions, and no
+language is promised. A translation never blocks a build or a release: each
+release ships what Weblate has at the time, with no completeness gate. What is
+not translated shows in English, and so does an entry the game cannot use
+(see "Broken entries").
+
+Editing PO files by hand, as the sections below describe, is for mod packages
+and your own personal files, not for the base game's files.
 
 ## How it works
 
@@ -44,7 +48,9 @@ Choose the language in **Settings > General**, or in the console
 
 ## Start a language
 
-With the .NET 8 SDK (no Unity needed), from the repository:
+For a package or a file of your own (for the base game, start the language on
+Weblate). With the .NET 8 SDK (no Unity needed), from a clone of the
+repository:
 
 ```
 dotnet run --project DotNet/OpenSkylines.I18n -- update pt-PT --name "Português"
@@ -154,22 +160,32 @@ Before offering a file, run the checks:
 dotnet run --project DotNet/OpenSkylines.I18n -- check
 ```
 
-They report missing or extra placeholders, plural forms that do not match the
-plural rule, a broken rule, and a `Language` header that does not match the
-file name. Fuzzy entries (`#, fuzzy`) are not used by the game until you remove
-the flag.
+They report missing or extra placeholders, unmatched braces, plural forms that
+do not match the plural rule, a broken rule, and a `Language` header that does
+not match the file name. For language files these are lines starting with
+`warning:` and do not fail the command (it fails only on the code's side:
+hard-coded text and a stale template). Fuzzy entries (`#, fuzzy`) are not used
+by the game until you remove the flag.
+
+### Broken entries
+
+When the game loads a language it leaves out every entry with different
+placeholders from the English (a plural form may drop one, never add one), an
+unmatched brace in a text it fills in, or the wrong number of plural forms. That
+text shows in English (or as an earlier file in the load order translates it),
+the rest of the file works, and the log names each entry left out. A
+`Plural-Forms` header that cannot be read is replaced by the language's usual
+rule.
 
 ## Share it
 
 - **For the base game: on Weblate.** Translate at
   [translate.tiagoagueda.com/projects/open-skylines](https://translate.tiagoagueda.com/projects/open-skylines/).
   A new language is started from the template there ("Start new translation").
-  Weblate's checks (placeholders, plurals) run as you type, and the project's
-  instructions on Weblate say how the game likes to be translated. A language
-  ships once it is complete enough to play in and has someone to look after it.
-- **For the base game, by hand:** a pull request that adds or changes
-  `Assets/StreamingAssets/Languages/<code>.po` still works. Run the checks
-  above first.
+  Weblate's checks (placeholders, plurals) run as you type, so problems are
+  caught at the source, and the project's instructions on Weblate say how the
+  game likes to be translated. A wrong or odd translation is fixed there too,
+  and so are choices of words (the glossary above).
 - **As a mod package**: put the file in your package's `languages/` folder
   (`languages/pt-PT.po`). It also translates the package's own text. Packages
   that are not part of the base game are translated by their authors, not on
@@ -190,18 +206,21 @@ same server:
   the lines that changed.
 - **Into Weblate:** a webhook on the Forgejo repository (Settings > Webhooks,
   `https://translate.tiagoagueda.com/hooks/gitea/`, push events) makes Weblate
-  pull after every push. New texts reach Weblate once the files in `main` have
-  them: after changing text, run `extract` and `update <code>` for every
-  language, and push.
+  pull after every push. Code changes bring only the new template
+  (`openskylines.pot`); merging it into each language is Weblate's job, with
+  the add-on "Update PO files to match POT (msgmerge)" on the component.
+  **Still to do on the server:** that add-on was not installed when Weblate was
+  set up; until it is, existing languages do not get new texts.
 - **Out of Weblate:** Weblate commits translations an hour after the last
   change and pushes them, as the `weblate` account, to the `weblate` branch,
   then opens (or updates) a pull request into `main`. Review and merge it like
-  any other. Its commits only touch `*.po` files; run `check` if in doubt.
-- **If the pull request conflicts** (a language was updated on `main` and on
-  Weblate at once): merge it anyway after resolving in favour of Weblate's
-  translations, run `update <code>`, push, and Weblate rebases on the next
-  pull. Or, on Weblate, *Repository maintenance > Reset* to throw its pending
-  changes away (only if nothing there is worth keeping).
+  any other. Its commits only touch `*.po` files, whose problems are only
+  warnings in CI.
+- **If the pull request conflicts** (a `.po` was changed on `main` outside
+  Weblate): resolve in favour of Weblate's translations, and Weblate rebases on
+  the next pull. Or, on Weblate, *Repository maintenance > Reset* to throw its
+  pending changes away (only if nothing there is worth keeping). Feature work
+  does not edit `.po` files, so this should not happen.
 - **A new language started on Weblate** arrives as a new `.po` without a Unity
   `.meta` file; Unity writes one the next time the project is opened, and it
   should be committed with the merge.
@@ -210,10 +229,13 @@ same server:
 
 - `dotnet run --project DotNet/OpenSkylines.I18n -- extract` rewrites the
   template from the code. Run it after adding or changing text; the test
-  `dotnet test DotNet/OpenSkylines.Pure.sln` fails while it is out of date.
-- `... -- update <code>` refreshes a language file after the template changes.
-  Do it for every language before pushing, so Weblate sees the new texts (it
-  does not merge the template itself: no msgmerge add-on is installed, to keep
-  one tool writing the files).
+  `dotnet test DotNet/OpenSkylines.Pure.sln` fails while it is out of date,
+  or on hard-coded text. Commit the template only: do not edit or `update` the
+  base game's `<code>.po` files in feature work.
+- Problems in a language file are warnings: `check` prints them (CI has a step
+  that shows them), and neither the tests nor a release wait for them.
+- Releases ship whatever Weblate has merged; there is no completeness gate.
+- `... -- update <code>` refreshes a language file after the template changes,
+  for package and personal files.
 - `... -- audit` lists word-like strings in the code that are neither
   translated nor clearly technical, to look over by hand.

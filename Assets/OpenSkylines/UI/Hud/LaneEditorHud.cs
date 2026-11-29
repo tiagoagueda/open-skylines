@@ -142,7 +142,7 @@ namespace OpenSkylines.UI
 
         /// <summary>The road tool's modes the editor shows in: drawing and upgrading roads.</summary>
         static bool Shows(RoadTool.Mode mode) =>
-            mode == RoadTool.Mode.StraightRoad || mode == RoadTool.Mode.CurvedRoad || mode == RoadTool.Mode.Upgrade;
+            mode == RoadTool.Mode.StraightRoad || mode == RoadTool.Mode.CurvedRoad || mode == RoadTool.Mode.Upgrade || mode == RoadTool.Mode.Grid;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()

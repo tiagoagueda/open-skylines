@@ -341,6 +341,59 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void AWarnedAreaCountsDownUntilTheHazardGetsThere()
+        {
+            var marks = new List<WarningCountdown>();
+            var centre = new WarningCentre();
+            // A storm in 10 hours, warned 6 hours ahead (the national notice).
+            DisasterWarning w = centre.Announce(DisasterIds.Storm, 1, WarningClock.Calendar, 100, 200, 3_000, Start + 10 * Hour, Start, WarningNetwork.None);
+            WarningCountdowns.Collect(centre.Active, Start, 0, marks);
+            Assert.That(marks, Is.Empty, "not yet warned");
+
+            centre.Step(Start + 5 * Hour, 0, WarningNetwork.None);
+            Assert.That(w.WasIssued, Is.True);
+            WarningCountdowns.Collect(centre.Active, Start + 5 * Hour, 0, marks);
+            Assert.That(marks.Count, Is.EqualTo(1));
+            Assert.That(marks[0].X, Is.EqualTo(100));
+            Assert.That(marks[0].Z, Is.EqualTo(200));
+            Assert.That(marks[0].RadiusM, Is.EqualTo(3_000));
+            Assert.That(marks[0].LeftMs, Is.EqualTo(5 * Hour));
+            Assert.That(marks[0].Labelled, Is.True);
+            Assert.That(WarningCountdowns.Text(marks[0]), Does.EndWith("5 hours left"));
+
+            centre.Step(Start + 10 * Hour, 0, WarningNetwork.None);
+            WarningCountdowns.Collect(centre.Active, Start + 10 * Hour, 0, marks);
+            Assert.That(marks, Is.Empty, "it has struck");
+        }
+
+        [Test]
+        public void ATravellingHazardShowsThePlacesStillToBeReachedWithOneLabelOnTheNext()
+        {
+            var marks = new List<WarningCountdown>();
+            var centre = new WarningCentre();
+            var path = new List<WarningPoint>
+            {
+                new WarningPoint { X = 1_000, Z = 0, RadiusM = 20, AfterMs = Hour },
+                new WarningPoint { X = 2_000, Z = 0, RadiusM = 300, AfterMs = 2 * Hour },
+            };
+            centre.Announce(DisasterIds.DamBreak, 1, WarningClock.Calendar, 0, 0, 500, Start, Start, WarningNetwork.None, path, issueNow: true);
+            centre.Step(Start, 0, WarningNetwork.None);
+            WarningCountdowns.Collect(centre.Active, Start + Hour / 2, 0, marks);
+            Assert.That(marks.Count, Is.EqualTo(2), "the wall's own area is reached already");
+            Assert.That(marks[0].RadiusM, Is.EqualTo(WarningCountdowns.MinRadiusM));
+            Assert.That(marks[0].LeftMs, Is.EqualTo(Hour / 2));
+            Assert.That(marks[0].Labelled, Is.True);
+            Assert.That(marks[1].Labelled, Is.False);
+
+            // A warning on the movement clock counts on that clock.
+            var movement = new WarningCentre();
+            movement.Announce(DisasterIds.Tornado, 2, WarningClock.Movement, 0, 0, 400, 100_000, 90_000, WarningNetwork.None, issueNow: true);
+            WarningCountdowns.Collect(movement.Active, Start, 70_000, marks);
+            Assert.That(marks.Count, Is.EqualTo(1));
+            Assert.That(marks[0].LeftMs, Is.EqualTo(30_000));
+        }
+
+        [Test]
         public void TheReadoutSaysWhatAFacilityDoes()
         {
             Assert.That(WarningReadout.Duration(10), Is.EqualTo("10 seconds"));

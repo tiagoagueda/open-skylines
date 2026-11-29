@@ -69,8 +69,8 @@ namespace OpenSkylines.Core.Advisors
         public override NotificationArea Area => AreaOf(m_Department);
         public override AdvisorCadence Cadence => AdvisorCadence.Monthly;
 
-        /// <summary>Monthly runs; a two-month cool-down keeps a standing overrun from being told every month.</summary>
-        public override long CooldownMs => 60L * GameCalendar.MsPerDay;
+        /// <summary>An hour of play before a standing overrun is told again (and only about a new month).</summary>
+        public override long CooldownTicks => AdvisorBoard.Minutes(60);
 
         public static NotificationArea AreaOf(string departmentId) => departmentId switch
         {
@@ -268,7 +268,7 @@ namespace OpenSkylines.Core.Advisors
 
         public override string Id => "transport.snow";
         public override NotificationArea Area => NotificationArea.Transport;
-        public override long CooldownMs => 7L * GameCalendar.MsPerDay;
+        public override long CooldownTicks => AdvisorBoard.Minutes(15);
 
         public override bool Evaluate(AdvisorReadings r, out Advice advice)
         {
@@ -334,7 +334,7 @@ namespace OpenSkylines.Core.Advisors
         public override string Id => "transport.quiet_lines";
         public override NotificationArea Area => NotificationArea.Transport;
         public override AdvisorCadence Cadence => AdvisorCadence.Monthly;
-        public override long CooldownMs => 90L * GameCalendar.MsPerDay;
+        public override long CooldownTicks => AdvisorBoard.Minutes(90);
 
         public override bool Evaluate(AdvisorReadings r, out Advice advice)
         {
@@ -367,7 +367,7 @@ namespace OpenSkylines.Core.Advisors
         public override string Id => "transport.fares";
         public override NotificationArea Area => NotificationArea.Transport;
         public override AdvisorCadence Cadence => AdvisorCadence.Monthly;
-        public override long CooldownMs => 90L * GameCalendar.MsPerDay;
+        public override long CooldownTicks => AdvisorBoard.Minutes(90);
 
         public override bool Evaluate(AdvisorReadings r, out Advice advice)
         {
@@ -406,7 +406,7 @@ namespace OpenSkylines.Core.Advisors
         public override string Id => "utilities.broadband";
         public override NotificationArea Area => NotificationArea.Utilities;
         public override AdvisorCadence Cadence => AdvisorCadence.Monthly;
-        public override long CooldownMs => 90L * GameCalendar.MsPerDay;
+        public override long CooldownTicks => AdvisorBoard.Minutes(90);
 
         public override bool Evaluate(AdvisorReadings r, out Advice advice)
         {
@@ -496,7 +496,7 @@ namespace OpenSkylines.Core.Advisors
 
         public override string Id => "politics.decisions";
         public override NotificationArea Area => NotificationArea.Politics;
-        public override long CooldownMs => 7L * GameCalendar.MsPerDay;
+        public override long CooldownTicks => AdvisorBoard.Minutes(20);
 
         public override bool Evaluate(AdvisorReadings r, out Advice advice)
         {

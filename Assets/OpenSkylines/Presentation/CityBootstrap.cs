@@ -98,6 +98,7 @@ namespace OpenSkylines.Presentation
             AddIfMissing<NetworkLinesView>(city);   // oil pipelines, walls, canals and irrigation canals on the map (#569)
             AddIfMissing<MonorailView>(city);   // monorails (#199)
             AddIfMissing<ZoningTool>(city);
+            AddIfMissing<AreaBulldozeTool>(city); // rectangle demolition with filters (#689)
             AddIfMissing<Buildings.BuildingPresenter>(city);
             AddIfMissing<Buildings.FieldPresenter>(city);   // farm fields and their crops (#310)
             AddIfMissing<Assets.PlacedAssetPresenter>(city);
@@ -105,6 +106,8 @@ namespace OpenSkylines.Presentation
             AddIfMissing<PropTool>(city);
             AddIfMissing<ServiceTool>(city);
             AddIfMissing<ParallelTool>(city);
+            AddIfMissing<PickTool>(city);   // the pick key: the tool for what is under the cursor (#694)
+            AddIfMissing<MeasureTool>(city);   // distances, heights and areas (#705)
             AddIfMissing<DevCommandLine>(city);
             AddIfMissing<GameSpeedControls>(city);
             AddIfMissing<SkyPresenter>(city);

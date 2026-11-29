@@ -28,7 +28,7 @@ namespace OpenSkylines.Commands
                 case BuildRoundaboutCommand roundabout:
                     return CommandPermissions.Circle(roundabout.Point.xz, 40f);
                 case BuildRoadGridCommand grid:
-                    return CommandPermissions.Circle(grid.Centre.xz, grid.Blocks * grid.BlockSize * 0.5f * math.SQRT2);
+                    return Corners(grid.Grid);
                 case PaintZoneCommand zone:
                     return CommandPermissions.Circle(zone.Centre, zone.Radius);
                 case PlaceBuildingCommand building:
@@ -39,6 +39,21 @@ namespace OpenSkylines.Commands
                     return CommandPermissions.Circle(district.Centre, district.Radius);
                 default:
                     return null;
+            }
+        }
+
+        // Every corner and crossing of the grid's blocks.
+        static IEnumerable<float2> Corners(OpenSkylines.Core.Roads.StreetGrid grid)
+        {
+            var along = new float2(math.cos(grid.Angle), math.sin(grid.Angle));
+            var across = new float2(-along.y, along.x);
+            var from = new float2(grid.CentreX, grid.CentreZ) - along * (grid.Width * 0.5f) - across * (grid.Depth * 0.5f);
+            for (int i = 0; i <= grid.Columns; i++)
+            {
+                for (int j = 0; j <= grid.Rows; j++)
+                {
+                    yield return from + along * (i * grid.BlockSize) + across * (j * grid.BlockSize);
+                }
             }
         }
 

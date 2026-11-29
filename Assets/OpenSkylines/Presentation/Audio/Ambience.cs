@@ -74,36 +74,23 @@ namespace OpenSkylines.Presentation.Audio
 
         /// <summary>1 in full daylight, 0 at night, with an hour of dawn and dusk.</summary>
         public float Daylight => math.saturate(math.min(Hour - 5.5f, 20.5f - Hour));
-
-        /// <summary>
-        /// How busy the roads are at this hour, 0.15 at night to 1 in the
-        /// morning and evening rush, from typical urban traffic counts.
-        /// </summary>
-        public float TrafficByHour
-        {
-            get
-            {
-                float morning = math.exp(-math.square((Hour - 8f) / 1.5f));
-                float evening = math.exp(-math.square((Hour - 18f) / 2f));
-                float day = math.saturate(math.min(Hour - 6f, 22f - Hour) / 2f);
-                return math.saturate(0.15f + 0.5f * day + 0.35f * math.max(morning, evening));
-            }
-        }
     }
 
     /// <summary>
     /// Where systems plug into the ambience. The built-in sources read the map
-    /// (water, height), the land-use plan and the road network; until people and
-    /// traffic exist, <see cref="Activity"/> estimates them from the plan and the
-    /// roads (<see cref="PlannedActivity"/>). The people and traffic systems
-    /// replace it with real counts.
+    /// (water, height), the land-use plan and the road network; the crowds and
+    /// the traffic come from <see cref="Activity"/>, by default the people and
+    /// vehicles really out (<see cref="Agents"/>).
     /// </summary>
     public static class AmbienceSources
     {
         static readonly List<IAmbienceSource> s_Extra = new List<IAmbienceSource>();
 
-        /// <summary>People and vehicles at a place. Replace the stand-in when the real data exists.</summary>
-        public static ICityActivity Activity { get; set; } = new PlannedActivity();
+        /// <summary>The traffic's people and vehicles around the camera, counted by the ambience player.</summary>
+        public static AgentActivity Agents { get; } = new AgentActivity();
+
+        /// <summary>People and vehicles at a place: <see cref="Agents"/> unless something replaces it.</summary>
+        public static ICityActivity Activity { get; set; } = Agents;
 
         /// <summary>Road density near places, kept up to date by the ambience player from the road network.</summary>
         public static RoadDensityGrid Roads { get; } = new RoadDensityGrid();
@@ -131,7 +118,8 @@ namespace OpenSkylines.Presentation.Audio
         static void ResetStatics()
         {
             s_Extra.Clear();
-            Activity = new PlannedActivity();
+            Activity = Agents;
+            Agents.Grid.Clear();
             Roads.Clear();
         }
     }
@@ -221,32 +209,16 @@ namespace OpenSkylines.Presentation.Audio
     }
 
     /// <summary>
-    /// Stand-in for people and traffic until those systems exist: vehicles
-    /// wherever there are roads (busier by day), people where the plan allows
-    /// homes and shops next to a road.
+    /// The people on foot and the vehicles really out (#791), as counted into
+    /// its <see cref="Grid"/>: empty streets are silent, a jam is loud.
     /// </summary>
-    public sealed class PlannedActivity : ICityActivity
+    public sealed class AgentActivity : ICityActivity
     {
-        public float People(float2 xz, in AmbienceContext context)
-        {
-            float roads = AmbienceSources.Roads.Density(xz);
-            if (roads <= 0f || context.Map == null)
-            {
-                return 0f;
-            }
+        public ActivityGrid Grid { get; } = new ActivityGrid();
 
-            float planned = (LandUse)context.Map.LandUsePlan.At(xz) switch
-            {
-                LandUse.Commercial => 1f,
-                LandUse.Residential => 0.45f,
-                LandUse.Park => 0.35f,
-                _ => 0.05f,
-            };
-            return planned * math.sqrt(roads) * (0.2f + 0.8f * context.Daylight);
-        }
+        public float People(float2 xz, in AmbienceContext context) => Grid.People(xz.x, xz.y);
 
-        public float Vehicles(float2 xz, in AmbienceContext context) =>
-            AmbienceSources.Roads.Density(xz) * context.TrafficByHour;
+        public float Vehicles(float2 xz, in AmbienceContext context) => Grid.Vehicles(xz.x, xz.y);
     }
 
     /// <summary>

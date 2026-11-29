@@ -19,6 +19,9 @@ namespace OpenSkylines.UI
         public string RulesetId;
         public long? StartCalendarMs;
         public long? StartMoneyCents;
+        /// <summary>The calendar pace and construction speed it sets (#653), or null to keep the player's.</summary>
+        public CalendarPace? Pace;
+        public Core.Setup.ConstructionSpeed? ConstructionSpeed;
         public List<(string Text, bool Optional)> Objectives = new List<(string, bool)>();
         public int LockedFeatures;
         /// <summary>True when the scenario brings its own map (<c>map</c>): the new-game screen's map choice is not used.</summary>
@@ -57,6 +60,8 @@ namespace OpenSkylines.UI
                         RulesetId = s.RulesetId,
                         StartCalendarMs = s.StartCalendarMs,
                         StartMoneyCents = s.StartMoneyCents,
+                        Pace = s.Pace,
+                        ConstructionSpeed = s.ConstructionSpeed,
                         Objectives = s.Objectives.Select(o => (o.Text, o.Optional)).ToList(),
                         LockedFeatures = s.LockedFeatures.Count,
                         HasMap = s.MapPath != null,

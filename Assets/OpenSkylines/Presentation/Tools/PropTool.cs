@@ -9,6 +9,7 @@ using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Assets;
 using OpenSkylines.Presentation.Rendering;
 using OpenSkylines.Presentation.Roads;
+using OpenSkylines.Simulation.Assets;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -31,6 +32,9 @@ namespace OpenSkylines.Presentation.Tools
             Single,
             Line,
             Remove,
+
+            /// <summary>Pick up a placed asset and put it down elsewhere (issue #618).</summary>
+            Move,
         }
 
         public const float CoarseTurn = 15f;
@@ -44,8 +48,27 @@ namespace OpenSkylines.Presentation.Tools
         /// <summary>Full id of the asset placed (<c>core.europe-starter/tree-plane</c>).</summary>
         public string AssetId { get; private set; }
 
-        /// <summary>Heading of a single prop, or the turn from the line's direction in a row, degrees clockwise.</summary>
-        public float Yaw { get; private set; }
+        /// <summary>
+        /// Heading of a single prop, or the turn from the line's direction in a row, degrees clockwise;
+        /// while a placed asset is held to be moved, its heading (the placing one is kept).
+        /// </summary>
+        public float Yaw
+        {
+            get => MovingId != 0 ? m_MoveYaw : m_Yaw;
+            private set
+            {
+                if (MovingId != 0) m_MoveYaw = value;
+                else m_Yaw = value;
+            }
+        }
+
+        /// <summary>Id of the placed asset picked up to be moved, 0 for none.</summary>
+        public int MovingId { get; private set; }
+
+        float m_Yaw, m_MoveYaw;
+        CatalogAsset m_Moving;
+        /// <summary>The last move sent: its reason is shown when it was refused.</summary>
+        MovePlacedAssetCommand m_LastMove;
 
         /// <summary>Grid the position snaps to, metres; 0 for none.</summary>
         public float Grid { get; private set; }
@@ -98,6 +121,8 @@ namespace OpenSkylines.Presentation.Tools
         {
             CurrentMode = mode;
             LineStart = null;
+            Drop();
+            m_LastMove = null;
             if (mode != Mode.None) ToolCoordinator.Activate(this);
         }
 
@@ -107,7 +132,43 @@ namespace OpenSkylines.Presentation.Tools
         public void Pick(string fullId)
         {
             AssetId = fullId;
-            if (CurrentMode == Mode.None || CurrentMode == Mode.Remove) SetMode(Mode.Single);
+            if (CurrentMode == Mode.None || CurrentMode == Mode.Remove || CurrentMode == Mode.Move) SetMode(Mode.Single);
+        }
+
+        /// <summary>Lets go of the asset held to be moved; it stays where it stands.</summary>
+        void Drop()
+        {
+            MovingId = 0;
+            m_Moving = null;
+        }
+
+        /// <summary>
+        /// Picks up the placed asset at a map point (the smallest footprint there, <see cref="PlacedPicking"/>),
+        /// keeping its heading. False when nothing is there, or its package is not loaded.
+        /// </summary>
+        public bool PickUp(Unity.Entities.EntityManager em, float2 point)
+        {
+            float best = float.MaxValue;
+            PlacedAsset found = default;
+            CatalogAsset foundAsset = null;
+            foreach (PlacedAsset placed in PlacedAssets.All(em))
+            {
+                CatalogAsset a = AssetCatalog.Current.Find(placed.AssetKey);
+                if (a == null) continue;
+                float score = PlacedPicking.Score(point.x, point.y, placed.Position.x, placed.Position.y, placed.Yaw,
+                    (float)a.Definition.WidthMetres, (float)a.Definition.DepthMetres);
+                if (score < 0f || score >= best) continue;
+                best = score;
+                found = placed;
+                foundAsset = a;
+            }
+
+            if (foundAsset == null) return false;
+            m_LastMove = null;
+            m_MoveYaw = found.Yaw;
+            MovingId = found.Id;
+            m_Moving = foundAsset;
+            return true;
         }
 
         public void Turn(float degrees) => Yaw = Wrap360(Yaw + degrees);
@@ -166,11 +227,34 @@ namespace OpenSkylines.Presentation.Tools
                         : Translations.T("click where the row starts");
                     return Translations.T("{0}: click the start and the end of a row. [ and ] change the spacing, R turns them, G changes the grid.", name) +
                            $"\n{row}, {Translations.T("every {0}", DisplayUnits.Length(Spacing))}, {heading}, {grid}";
+                case Mode.Move:
+                    if (MovingId != 0)
+                    {
+                        return Translations.T("{0}: click where it goes. R turns 15°, Shift+R 1°, G changes the grid; right-click leaves it where it was.",
+                                   Translations.T(m_Moving.Definition.Name)) + $"\n{at}, {heading}, {grid}" + PortHint(m_Moving);
+                    }
+
+                    string moved = Translations.T("Click a prop, a tree or a placed building to pick it up.");
+                    return m_LastMove?.Reason is string why ? moved + "\n" + Translations.T(why) : moved;
                 case Mode.Remove:
-                    return Translations.T("Click to remove the props and trees within {0}. [ and ] change the reach.", DisplayUnits.Length(RemoveRadius));
+                    return Translations.T("Click to remove the props and trees within {0}. [ and ] change the reach.", DisplayUnits.Length(RemoveRadius))
+                           + RemovalRefusalHint();
                 default:
                     return null;
             }
+        }
+
+        /// <summary>The player acts as the state (<c>state.grid</c>); the commands check it again for the issuer (issue #818).</summary>
+        static bool ActsAsState => OpenSkylines.Core.Politics.GovernanceSession.LocalMay(OpenSkylines.Core.Politics.Permissions.StateGrid);
+
+        /// <summary>Why a structure under the cursor may not be removed, for another level's line under its decks (issue #818); empty otherwise.</summary>
+        string RemovalRefusalHint()
+        {
+            Unity.Entities.World world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+            if (ActsAsState || OpenSkylines.Core.GameSession.IsScenarioEditor || !HasHover || world == null || !world.IsCreated) return string.Empty;
+            var ids = RemovePlacedAssetsCommand.IdsNear(world.EntityManager, PlacedAssets.Snap(Hover), RemoveRadius);
+            string why = OpenSkylines.Simulation.Utilities.UtilityEditor.DeckRemovalRefusal(world.EntityManager, ids);
+            return why == null ? string.Empty : "\n" + Translations.T(why);
         }
 
         /// <summary>A port facility's berths where it would stand, or why it cannot (issue #213); empty for anything else.</summary>
@@ -196,6 +280,7 @@ namespace OpenSkylines.Presentation.Tools
                 if (keyboard.escapeKey.wasPressedThisFrame)
                 {
                     if (LineStart.HasValue) LineStart = null;
+                    else if (MovingId != 0) Drop();
                     else SetMode(Mode.None);
                     return;
                 }
@@ -218,6 +303,7 @@ namespace OpenSkylines.Presentation.Tools
             if (mouse.rightButton.wasPressedThisFrame)
             {
                 if (LineStart.HasValue) LineStart = null;
+                else if (MovingId != 0) Drop();
                 else SetMode(Mode.None);
                 return;
             }
@@ -228,11 +314,11 @@ namespace OpenSkylines.Presentation.Tools
             Ray ray = camera.ScreenPointToRay(pointer);
             if (!MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out float3 hit)) return;
             HasHover = true;
-            Hover = CurrentMode == Mode.Remove ? hit.xz : SnapPoint(hit.xz);
+            Hover = CurrentMode == Mode.Remove || CurrentMode == Mode.Move && MovingId == 0 ? hit.xz : SnapPoint(hit.xz);
 
             m_Points.Clear();
             m_Yaws.Clear();
-            if (CurrentMode == Mode.Single)
+            if (CurrentMode == Mode.Single || CurrentMode == Mode.Move && MovingId != 0)
             {
                 m_Points.Add(Hover);
                 m_Yaws.Add(Yaw);
@@ -263,7 +349,21 @@ namespace OpenSkylines.Presentation.Tools
 
                     break;
                 case Mode.Remove:
-                    CommandQueue.Enqueue(new RemovePlacedAssetsCommand(Hover, RemoveRadius));
+                    CommandQueue.Enqueue(new RemovePlacedAssetsCommand(Hover, RemoveRadius) { AsState = ActsAsState });
+                    break;
+                case Mode.Move:
+                    if (MovingId == 0)
+                    {
+                        Unity.Entities.World world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+                        if (world != null && world.IsCreated) PickUp(world.EntityManager, Hover);
+                    }
+                    else
+                    {
+                        m_LastMove = new MovePlacedAssetCommand(MovingId, Hover, Yaw) { AsState = ActsAsState };
+                        CommandQueue.Enqueue(m_LastMove);
+                        Drop();
+                    }
+
                     break;
             }
         }
@@ -271,19 +371,20 @@ namespace OpenSkylines.Presentation.Tools
         void LateUpdate()
         {
             if (!HasHover || CurrentMode == Mode.None) return;
-            if (CurrentMode == Mode.Remove || CurrentMode == Mode.Line && !LineStart.HasValue)
+            bool picking = CurrentMode == Mode.Move && MovingId == 0;
+            if (CurrentMode == Mode.Remove || picking || CurrentMode == Mode.Line && !LineStart.HasValue)
             {
                 float3 centre = new float3(Hover.x, MapSession.GroundHeight(Hover.x, Hover.y), Hover.y);
-                float radius = CurrentMode == Mode.Remove ? RemoveRadius : 0.5f;
+                float radius = CurrentMode == Mode.Remove ? RemoveRadius : picking ? PlacedPicking.Reach : 0.5f;
                 m_Ring.Clear();
                 m_Ring.AddRing(centre, radius, math.max(0.1f, radius * 0.08f), 0.3f);
                 m_Ring.ToMesh(m_RingMesh);
                 Graphics.RenderMesh(new RenderParams(CityMaterials.Unlit(new Color(1f, 0.85f, 0.2f))), m_RingMesh, RoadMeshBuilder.AsphaltSubMesh, Matrix4x4.identity);
-                if (CurrentMode == Mode.Remove) return;
+                if (CurrentMode == Mode.Remove || picking) return;
             }
 
             // The ghost: the models themselves, where they will stand.
-            CatalogAsset asset = Asset;
+            CatalogAsset asset = CurrentMode == Mode.Move ? m_Moving : Asset;
             if (asset == null) return;
             for (int i = 0; i < m_Points.Count; i++)
             {

@@ -1,0 +1,21 @@
+# French place names (issue #626; docs/MAPS.md "City names"): an invented
+# village name and where it stands, from invented rivers and woods, so the
+# result is not meant to be any real commune's name. NOT checked against the
+# list of French communes: the game's data has none. "taken" holds only the
+# communes the French ruleset names.
+country = "FR"
+patterns = ["{stem}{ending}-{where}"]
+taken = ["Paris", "Lyon", "Marseille"]
+
+[parts]
+stem = [
+  "Aubel", "Brumen", "Clairon", "Corvel", "Doraine", "Esclar", "Fauvel", "Grisel",
+  "Houssel", "Jonquer", "Lorvain", "Mirebel", "Noiselle", "Orvanne", "Pervan", "Rosemar",
+  "Sorbel", "Tilloy", "Valmor", "Verdel",
+]
+ending = ["court", "ville", "mont", "val", "champ", "bourg"]
+where = [
+  "sur-Vivelle", "sur-Argentine", "sur-Lizonne-Claire", "sur-Auveline", "sur-Merelle",
+  "les-Coudrettes", "les-Aulnettes", "les-Genestes", "en-Brumois", "en-Valorais",
+  "aux-Trois-Sorbiers", "la-Fontenelle-Neuve",
+]

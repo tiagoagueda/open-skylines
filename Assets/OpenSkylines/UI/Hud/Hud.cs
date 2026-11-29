@@ -40,6 +40,8 @@ namespace OpenSkylines.UI
         VisualElement m_Root;
         Label m_CityName;
         Label m_PlayerRole;
+        Label m_CheatsBadge;
+        Cheats m_CheatsShown;
         Label m_Date;
         Label m_Time;
         int m_TimeOffset = int.MinValue;
@@ -51,6 +53,14 @@ namespace OpenSkylines.UI
         Button m_SpeedButton;
         Icon m_SpeedIcon;
         int? m_SpeedShown;
+        Label m_SpeedLabel;
+        Button m_RunUntilButton;
+        (bool running, Importance target)? m_RunUntilShown;
+        Button m_PausedBanner;
+        (bool mayResume, string reason)? m_BannerShown;
+        bool m_RunStopped;
+        CalendarPace? m_PaceTooltipShown;
+        ConstructionSpeed m_PaceTooltipConstruction;
         Label m_Money;
         VisualElement m_MoneyTooltip;
         Label m_PaceLabel;
@@ -139,6 +149,15 @@ namespace OpenSkylines.UI
             HudRegistry.Changed += MarkToolbarDirty;
             Translations.Changed += Rebuild;
 
+            // "Run until something needs me" (#635) does not stop for advisors the player muted, and shows what stopped it.
+            RunUntil.Wanted = n => !(Core.Advisors.AdvisorBoard.IsAdvisorSource(n.Source, out NotificationArea advisor) && UserSettings.Current.IsAdvisorMuted(advisor));
+            RunUntil.Stopped += OnRunStopped;
+            RunUntil.Preferred = () => UserSettings.Current.RunUntilMinimum; // the button and the / key (#710)
+
+            // The auto-pause rules chosen in the settings (#709).
+            AutoPause.Choices = () => UserSettings.Current.PauseChoices;
+            AutoPause.Attach();
+
             // Follow, citizen cam, photo mode, screenshots and the camera's console commands.
             gameObject.AddComponent<CameraHud>();
 
@@ -173,9 +192,22 @@ namespace OpenSkylines.UI
             if (GameFlow.AskBeforeLeaving == (System.Action<System.Action>)AskToSave) GameFlow.AskBeforeLeaving = null;
             HudRegistry.Changed -= MarkToolbarDirty;
             Translations.Changed -= Rebuild;
+            RunUntil.Stopped -= OnRunStopped;
+            RunUntil.Wanted = null;
+            RunUntil.Preferred = null;
+            RunUntil.Abandon();
+            AutoPause.Detach();
+            AutoPause.Choices = null;
 
             // The tools these entries drive belong to this city; a new city registers its own.
             HudRegistry.Clear();
+        }
+
+        // Raised in the middle of whatever posted the notification: the timeline opens at the next refresh.
+        void OnRunStopped(Notification n)
+        {
+            m_RunStopped = true;
+            AutoPause.Explain(n);
         }
 
         void MarkToolbarDirty()
@@ -238,6 +270,8 @@ namespace OpenSkylines.UI
                 Road("road.upgrade", "Upgrade a road to the chosen road", IconKind.RoadUpgrade, "U", RoadTool.Mode.Upgrade);
                 Road("road.junction", "Junctions: lights, priority, crossings, tolls", IconKind.Junction, "J", RoadTool.Mode.Junction);
                 Road("road.roundabout", "Roundabout", IconKind.Roundabout, "O", RoadTool.Mode.Roundabout);
+                GridHud.Register(road); // a rectangle of streets (#686)
+                AreaBulldozeHud.Register(FindAnyObjectByType<AreaBulldozeTool>()); // rectangle demolition with filters (#689)
                 HudRegistry.Register(new HudMenu { Group = "Roads", Name = "Roads", Icon = IconKind.Road });
 
                 // The road the tool builds: a pictogram per preset, the name in the tooltip.
@@ -385,6 +419,25 @@ namespace OpenSkylines.UI
                 DigOption("road.dig.tbm", "Tunnels: tunnel boring machine, dear to set up, fast in soft ground (M)", "cog", Core.Underground.DigMethod.TunnelBoring, 302);
                 DigOption("road.dig.blast", "Tunnels: drill and blast, for rock (M)", "pickaxe", Core.Underground.DigMethod.DrillAndBlast, 303);
                 DigOption("road.dig.immersed", "Tunnels: immersed tube, sunk into a trench in the river or sea bed (M)", "waves", Core.Underground.DigMethod.ImmersedTube, 304);
+
+                // How a tunnel's bores are laid out (#617): a row beside the dig method's. Shift+M cycles it while drawing.
+                void BoreOption(string id, [Localised] string name, string lucide, string count, Core.Underground.TunnelLayout layout, int order) => HudRegistry.Register(new HudMenuOption
+                {
+                    Id = id, Group = "Roads", Row = "bores", Order = order, Name = name, LucideIcon = lucide, Value = count == null ? null : () => count,
+                    IsSelected = () => RoadTool.Vertical == RoadVerticalMode.ConstantSlopeTunnel && RoadTool.Layout == layout,
+                    Select = () =>
+                    {
+                        RoadTool.SetVertical(RoadVerticalMode.ConstantSlopeTunnel);
+                        RoadTool.Layout = layout;
+                        if (road.CurrentMode != RoadTool.Mode.StraightRoad && road.CurrentMode != RoadTool.Mode.CurvedRoad)
+                        {
+                            road.SetMode(RoadTool.Mode.StraightRoad);
+                        }
+                    },
+                });
+                BoreOption("road.bores.auto", "Tunnel bores: as the tunnel rules suggest (Shift+M)", "sparkles", null, Core.Underground.TunnelLayout.Auto, 305);
+                BoreOption("road.bores.one", "Tunnel bores: one bore (Shift+M)", "circle", "1", Core.Underground.TunnelLayout.SingleBore, 306);
+                BoreOption("road.bores.twin", "Tunnel bores: twin bores, one per direction (Shift+M)", "circle", "2", Core.Underground.TunnelLayout.TwinBore, 307);
 
                 // What tunnels carry besides traffic: utility lines through the bore.
                 void ServicesOption(string id, [Localised] string name, TunnelServices services, int order) => HudRegistry.Register(new HudMenuOption
@@ -640,7 +693,10 @@ namespace OpenSkylines.UI
             });
 
             DistrictsHud.Register(FindAnyObjectByType<DistrictTool>());
+            ConnectionLabels.Register(); // where a new town meets the outside world (#637)
             DisasterHud.Register(FindAnyObjectByType<DisasterTool>()); // god mode's disaster trigger (#343)
+            CityOptionsHud.Register(); // which disasters happen (#765) and clearing ruins (#690)
+            WarningLabelsHud.Register(); // the countdowns over warned areas (#766)
             MallHud.Register(FindAnyObjectByType<MallTool>()); // underground malls (#572)
             PluginToolsHud.Register(FindAnyObjectByType<ScriptedTool>()); // Lua plugins' tools (#366)
             PluginPanelsHud.Register(); // Lua plugins' panels (#367)
@@ -678,6 +734,18 @@ namespace OpenSkylines.UI
                     Hint = () => views.Last?.Reason is string refused && !views.HasEye ? Translations.T(refused) + " " + views.Hint() : views.Hint(),
                 });
             }
+            MeasureTool measure = FindAnyObjectByType<MeasureTool>();
+            if (measure != null)
+            {
+                // Distances, height differences and areas (#705); looking only, so it needs no permission.
+                HudRegistry.Register(new HudTool
+                {
+                    Id = "planning.measure", Group = "Planning", Order = 23, Name = "Measure distance, height and area", Icon = IconKind.Ruler,
+                    IsActive = () => measure.Armed,
+                    Toggle = () => measure.Arm(!measure.Armed),
+                    Hint = () => measure.Hint(),
+                });
+            }
             Presentation.Tools.AnnexTool annex = FindAnyObjectByType<Presentation.Tools.AnnexTool>();
             if (annex != null)
             {
@@ -701,6 +769,7 @@ namespace OpenSkylines.UI
             FireRiskOverlay.Register(); // fire spread risk and wildfires (#125, #347)
             CrimeOverlay.Register(); // crime index from its causes, held down by police (#287)
             WellbeingOverlay.Register(); // the other layers and households' satisfaction blended into one index (#126)
+            CityProblemsPanel.Register(); // the five worst problems, each with Go to and its map mode (#665)
         }
 
         /// <summary>
@@ -893,6 +962,15 @@ namespace OpenSkylines.UI
             m_ActiveGroups.Clear();
             m_OverlayPopup = Ui.Box("os-panel", "os-popup", "os-hidden");
             hud.Add(m_OverlayPopup);
+            // The tool search (#693), with the panels that have no toolbar button.
+            m_Search?.Close();
+            m_Search = new ToolSearchBox(SetOpenMenu, new[]
+            {
+                new ToolSearchBox.Window("people", "Residents", IconKind.Residents, () => m_People.SetOpen(true)),
+                new ToolSearchBox.Window("notifications", "Notifications", IconKind.Bell, () => m_Timeline.SetOpen(true)),
+                new ToolSearchBox.Window("pause", "Pause menu", IconKind.Menu, () => SetPauseMenu(true)),
+            });
+            hud.Add(m_Search.Root);
             // Follow the button when the screen is resized or the toolbar wraps differently.
             hud.RegisterCallback<GeometryChangedEvent>(_ => PlaceOverlayPopupIfShown());
             m_Toolbar.RegisterCallback<GeometryChangedEvent>(_ => PlaceOverlayPopupIfShown());
@@ -911,6 +989,21 @@ namespace OpenSkylines.UI
             m_PlayerRole.text = role ?? string.Empty;
             m_PlayerRole.SetShown(!string.IsNullOrEmpty(role));
             m_PlayerRole.EnableInClassList("os-god", god);
+            RefreshCheatsBadge();
+        }
+
+        /// <summary>"Cheats" on the status bar while the game runs with any (issue #616), naming them in its tooltip.</summary>
+        void RefreshCheatsBadge()
+        {
+            if (m_CheatsBadge == null) return;
+            Cheats cheats = GameSetup.Current.Cheats; // a loaded save brings its own
+            if (cheats != m_CheatsShown)
+            {
+                m_CheatsShown = cheats;
+                m_CheatsBadge.tooltip = Translations.T("This game's cheats: {0}", GameFlow.CheatList(cheats));
+            }
+
+            m_CheatsBadge.SetShown(cheats != Cheats.None);
         }
 
         VisualElement BuildTopBar()
@@ -921,13 +1014,18 @@ namespace OpenSkylines.UI
 
             var menu = Ui.Box("os-topbar-section");
             menu.Add(Ui.IconButton(IconKind.Menu, "Menu (Esc)", () => SetPauseMenu(true)));
-            m_CityName = Ui.Raw(MapSession.Name ?? Translations.T("City"), "os-city-name");
+            m_CityName = Ui.Raw(GameSetup.Current.CityNameOr(MapSession.Name) ?? Translations.T("City"), "os-city-name");
+            m_CityName.tooltip = Translations.T("The city's name: click to rename it");
+            m_CityName.RegisterCallback<ClickEvent>(_ => CityRenameDialog.Open(m_CityName.text));
             menu.Add(m_CityName);
             m_PlayerRole = Ui.Raw(string.Empty, "os-player-role");
             m_PlayerRole.tooltip = Translations.T("Your role: click for the team");
             // The role opens the team panel (TeamHud), like its toolbar button.
             m_PlayerRole.RegisterCallback<ClickEvent>(_ => HudRegistry.Tools.FirstOrDefault(t => t.Id == TeamHud.ToolId)?.Toggle());
             menu.Add(m_PlayerRole);
+            m_CheatsBadge = Ui.Text("Cheats", "os-cheats-badge");
+            m_CheatsShown = Cheats.None;
+            menu.Add(m_CheatsBadge);
             RefreshPlayerRole();
             bar.Add(menu);
 
@@ -945,7 +1043,7 @@ namespace OpenSkylines.UI
             m_PaceLabel = Ui.Raw(string.Empty);
             m_PaceLabel.pickingMode = PickingMode.Ignore;
             m_Pace.Add(m_PaceLabel);
-            Ui.LocaliseTooltip(m_Pace, "Calendar pace: how much calendar time passes in an hour of play. Click to change (F6).");
+            m_PaceTooltipShown = null; // what the pace means in play terms, set with the clock (#713)
             date.Add(m_Pace);
             bar.Add(date);
 
@@ -958,7 +1056,7 @@ namespace OpenSkylines.UI
             bar.Add(m_Weather);
 
             // One button for pause and speed: it shows the current state; a click goes to the
-            // next (pause, 1x, 2x, 4x, pause...), a right-click to the one before.
+            // next (pause, 1x, 2x, 4x, 8x, 16x, pause...), a right-click to the one before.
             var speed = Ui.Box("os-topbar-section");
             m_SpeedButton = new Button(() => GameSpeed.Cycle(+1));
             m_SpeedButton.AddToClassList("os-icon-button");
@@ -969,8 +1067,19 @@ namespace OpenSkylines.UI
             {
                 if (e.button == 1) GameSpeed.Cycle(-1);
             });
+            // Past 4x the three arrows say no more, so the figure is written on the button.
+            m_SpeedLabel = Ui.Raw(string.Empty, "os-speed-figure");
+            m_SpeedLabel.pickingMode = PickingMode.Ignore;
+            m_SpeedButton.Add(m_SpeedLabel);
             m_SpeedShown = null;
             speed.Add(m_SpeedButton);
+            m_RunUntilButton = Ui.IconButton(IconKind.RunUntil, string.Empty, () => RunUntil.Toggle());
+            m_RunUntilButton.RegisterCallback<PointerDownEvent>(e =>
+            {
+                if (e.button == 1) NextRunTarget();
+            });
+            m_RunUntilShown = null;
+            speed.Add(m_RunUntilButton);
             bar.Add(speed);
 
             var stats = Ui.Box("os-topbar-section");
@@ -1001,6 +1110,14 @@ namespace OpenSkylines.UI
             bar.Add(right);
 
             top.Add(bar);
+
+            // A stopped city says so (#639), with what stopped it; a click is Space.
+            m_PausedBanner = Ui.Button(string.Empty, () =>
+            {
+                if (AutoPause.MayPause) GameSpeed.TogglePause();
+            }, "os-paused-banner", "os-hidden");
+            m_BannerShown = null;
+            top.Add(m_PausedBanner);
             return top;
         }
 
@@ -1092,6 +1209,15 @@ namespace OpenSkylines.UI
                 m_Toolbar.Add(box);
             }
 
+            // The tool search (#693).
+            var search = new Button(OpenToolSearch);
+            search.AddToClassList("os-tool");
+            search.Add(new Icon(IconKind.Search));
+            Ui.LocaliseTooltip(search, "Find a tool or panel (Ctrl+F)");
+            var searchGroup = Ui.Box("os-tool-group");
+            searchGroup.Add(Ui.Box("os-tool-group-buttons").With(search));
+            m_Toolbar.Add(searchGroup);
+
             // Overlays (map modes).
             var overlays = Ui.Box("os-tool-group");
             m_OverlayButton = new Button(ToggleOverlayPopup);
@@ -1160,7 +1286,12 @@ namespace OpenSkylines.UI
                 : Translations.T("{0} (not your office's: {1})", translatedName, holders);
         }
 
-        static string NotYoursTool(string translatedName, string toolId) => NotYours(translatedName, new[] { toolId });
+        internal static string NotYoursTool(string translatedName, string toolId) => NotYours(translatedName, new[] { toolId });
+
+        /// <summary>"Metro line (locked: achievement: …)": a locked thing says what unlocks it (docs/ACHIEVEMENTS.md).</summary>
+        internal static string LockedBecause(string translatedName, string translatedWhy) => string.IsNullOrEmpty(translatedWhy)
+            ? Translations.T("{0} (locked)", translatedName)
+            : Translations.T("{0} (locked: {1})", translatedName, translatedWhy);
 
         /// <summary>Rebuilds the toolbar when offices change hands (appointments, elections, AI cover), checked a few times a second.</summary>
         void FollowRoles()
@@ -1180,6 +1311,17 @@ namespace OpenSkylines.UI
                 m_RoleSignature = signature;
                 m_ToolbarDirty = true;
             }
+        }
+
+        // ---------- Tool search (#693) ----------
+
+        ToolSearchBox m_Search;
+
+        void OpenToolSearch()
+        {
+            if (m_Search == null) return;
+            m_OverlayPopup?.SetShown(false);
+            m_Search.Toggle();
         }
 
         // ---------- Group submenus ----------
@@ -1397,11 +1539,49 @@ namespace OpenSkylines.UI
                 panel.Add(Ui.Button("Export scenario", ShowExportScenario, "os-menu-item"));
             }
 
+            AddConstructionSpeed(panel);
             panel.Add(Ui.Button("Quit to the main menu", GameFlow.AskThenReturnToMenu, "os-menu-item"));
             panel.Add(Ui.Button("Quit the game", GameFlow.AskThenQuit, "os-menu-item", "os-quiet"));
             m_PauseMenu.Add(panel);
-            HudLayout.ModalRoot(gameObject).Add(m_PauseMenu);   // over every window's document (#454)
+            HudLayout.ModalRoot().Add(m_PauseMenu);   // over every window's document (#454)
         }
+
+        // The construction speed asked for from the pause menu, until a tick has applied it
+        // (nothing ticks while the menu pauses a single player's game).
+        ConstructionSpeed? m_AskedConstructionSpeed;
+        ulong m_AskedConstructionTick;
+
+        /// <summary>The pause menu's construction speed (#714): sent as a command; the host's office only in a shared game.</summary>
+        void AddConstructionSpeed(VisualElement panel)
+        {
+            panel.Add(Ui.Text("Construction speed", "os-h3"));
+            VisualElement choice = Ui.Segmented(new List<(ConstructionSpeed, string)>
+                {
+                    (ConstructionSpeed.Realistic, "Realistic"),
+                    (ConstructionSpeed.Brisk, "Brisk"),
+                    (ConstructionSpeed.Fast, "Fast"),
+                },
+                () =>
+                {
+                    if (m_AskedConstructionSpeed.HasValue && CurrentTick() != m_AskedConstructionTick)
+                    {
+                        m_AskedConstructionSpeed = null;
+                    }
+
+                    return m_AskedConstructionSpeed ?? GameSetup.Current.ConstructionSpeed;
+                },
+                speed =>
+                {
+                    m_AskedConstructionSpeed = speed;
+                    m_AskedConstructionTick = CurrentTick();
+                    CommandQueue.Enqueue(new SetConstructionSpeedCommand(speed));
+                });
+            choice.SetEnabled(Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.GamePace));
+            panel.Add(choice);
+            panel.Add(Ui.Text("What is being built changes too: the share done stays, and the rest takes the new speed.", "os-note"));
+        }
+
+        ulong CurrentTick() => TryGetClock(out SimClock clock) ? clock.Tick : 0;
 
         void ShowSettings()
         {
@@ -1415,7 +1595,9 @@ namespace OpenSkylines.UI
             panel.AddToClassList("os-modal-wide");
             panel.Add(SettingsPage.Build(() =>
             {
-                // The HUD rebuilds itself on the language change; reopen the menu on top.
+                // The HUD rebuilds itself on the language change; reopen the menu on top
+                // (the modal layer is not rebuilt, so the old menu is taken out here).
+                m_PauseMenu?.RemoveFromHierarchy();
                 m_PauseMenu = null;
                 SetPauseMenu(true);
                 ShowSettings();
@@ -1659,7 +1841,16 @@ namespace OpenSkylines.UI
             Keyboard keyboard = GameConsole.OwnsKeyboard || ToolCoordinator.TextInputActive ? null : Keyboard.current;
             if (keyboard != null)
             {
-                if (keyboard.escapeKey.wasPressedThisFrame && (m_PauseMenu != null || !m_AnyToolWasActive))
+                if (m_PauseMenu == null && keyboard.ctrlKey.isPressed && keyboard.fKey.wasPressedThisFrame)
+                {
+                    OpenToolSearch(); // the tool search (#693)
+                }
+
+                if (keyboard.escapeKey.wasPressedThisFrame && m_Search != null && m_Search.IsOpen)
+                {
+                    m_Search.Close();
+                }
+                else if (keyboard.escapeKey.wasPressedThisFrame && !(m_Search?.JustClosed ?? false) && (m_PauseMenu != null || !m_AnyToolWasActive))
                 {
                     if (!m_OverlayPopup.ClassListContains("os-hidden")) m_OverlayPopup.SetShown(false);
                     else if (m_OpenMenu != null && m_PauseMenu == null) SetOpenMenu(null);
@@ -1699,7 +1890,7 @@ namespace OpenSkylines.UI
             // Co-op roles: a tool outside the local player's offices stays visible, greyed.
             bool Allowed(string toolId) => Core.Politics.GovernanceSession.LocalMay(Core.Politics.ToolPermissions.For(toolId));
             string LockedTooltip(string name, string feature, string toolId) =>
-                !Unlocked(feature) ? Translations.T("{0} (locked by the scenario)", Translations.T(name))
+                !Unlocked(feature) ? LockedBecause(Translations.T(name), Scripting.GameAchievements.WhyLocked(world.EntityManager, feature))
                 : !Allowed(toolId) ? NotYoursTool(Translations.T(name), toolId)
                 : Translations.T(name);
 
@@ -1734,6 +1925,7 @@ namespace OpenSkylines.UI
             m_ActiveGroups = activeGroups;
             m_ToolsScratch.Clear();
             hint = firstActive?.Hint();
+            if (!string.IsNullOrEmpty(hint) && PickTool.HintLine() is string pickKey) hint += "\n" + pickKey;   // #694
 
             // A tool turned on by its key opens its group's submenu, so its options are at hand.
             if (newlyActiveGroup != null && newlyActiveGroup != m_OpenMenu)
@@ -1784,7 +1976,8 @@ namespace OpenSkylines.UI
                     button.EnableInClassList("os-locked", !unlocked);
                     button.tooltip = unlocked || anyFeature
                         ? (unlocked ? Translations.T(menu.Name) : NotYours(Translations.T(menu.Name), groupTools.Select(t => t.Id)))
-                        : Translations.T("{0} (locked by the scenario)", Translations.T(menu.Name));
+                        : LockedBecause(Translations.T(menu.Name), groupTools.Count > 0 && world != null && world.IsCreated
+                            ? Scripting.GameAchievements.WhyLocked(world.EntityManager, groupTools[0].Feature) : null);
                     if (!unlocked && m_OpenMenu == menu.Group) SetOpenMenu(null);
                 }
             }
@@ -1793,13 +1986,15 @@ namespace OpenSkylines.UI
             {
                 string needs = option.Permission?.Invoke();
                 bool allowed = needs == null ? Allowed(option.Id) : Core.Politics.GovernanceSession.LocalMay(needs);
-                bool unlocked = Unlocked(option.Feature) && allowed;
+                bool unlocked = option.LockedWhy == null && Unlocked(option.Feature) && allowed;
                 if (element.ClassListContains("os-locked") == unlocked)
                 {
                     element.EnableInClassList("os-locked", !unlocked);
-                    element.tooltip = !Unlocked(option.Feature) || allowed
-                        ? LockedTooltip(option.Name, option.Feature, option.Id)
-                        : Translations.T("{0} (the state's)", Translations.T(option.Name));
+                    element.tooltip = option.LockedWhy != null
+                        ? LockedBecause(Translations.T(option.Name), option.LockedWhy())
+                        : !Unlocked(option.Feature) || allowed
+                            ? LockedTooltip(option.Name, option.Feature, option.Id)
+                            : Translations.T("{0} (the state's)", Translations.T(option.Name));
                 }
 
                 element.EnableInClassList("os-on", option.IsSelected != null && option.IsSelected());
@@ -1817,13 +2012,14 @@ namespace OpenSkylines.UI
             m_SpeedButton?.EnableInClassList("os-highlight", HudRegistry.IsHighlighted("speed"));
 
             RefreshSpeedButton();
+            RefreshPausedBanner();
 
             // A player seated in a neighbour sees their own municipality's figures where the game has them (issue #442).
             bool neighbour = Core.Politics.LocalMunicipality.IsNeighbour;
             Core.Territory.NeighbourSet neighbours = neighbour ? Core.Territory.NeighbourSession.Current : null;
             m_CityName.text = neighbour
                 ? Core.Politics.LocalMunicipality.NeighbourName(neighbours) ?? Translations.T("Neighbour {0}", Core.Politics.LocalMunicipality.Number - 1)
-                : MapSession.Name ?? Translations.T("City");
+                : GameSetup.Current.CityNameOr(MapSession.Name) ?? Translations.T("City");
             // Texts are formatted again only when their figure or the language changes (issue #558).
             if (!ReferenceEquals(m_LanguageShown, Translations.Language))
             {
@@ -1910,7 +2106,9 @@ namespace OpenSkylines.UI
         {
             bool any = false;
             IReadOnlyList<HudTool> tools = HudRegistry.Tools;
-            for (int i = 0; i < tools.Count && !any; i++) any = tools[i].Group != "Planning" && tools[i].IsActive();
+            // Planning tools leave Esc to the pause menu, all but the measure tool, which uses it.
+            // Nor does the open problems list (#665) hold Esc, which closes it like any frame in a slot.
+            for (int i = 0; i < tools.Count && !any; i++) any = (tools[i].Group != "Planning" || tools[i].Id == "planning.measure") && tools[i].Id != CityProblemsPanel.ToolId && tools[i].IsActive();
             m_AnyToolWasActive = any;
         }
 
@@ -1953,7 +2151,16 @@ namespace OpenSkylines.UI
             if (m_LastPace.HasValue && m_LastPace.Value != clock.Pace)
             {
                 NotificationFeed.Post(clock.CalendarMs, NotificationArea.General, Importance.Info,
-                    Translations.T("Time now runs at {0}.", GameFlow.PaceName(clock.Pace)));
+                    Translations.T("Time now runs at {0}.", GameFlow.PaceName(clock.Pace)),
+                    GameFlow.PaceMeaning(clock.Pace) + "\n" + Translations.T("F6, or the clock button on the top bar, changes it again."));
+            }
+
+            if (m_PaceTooltipShown != clock.Pace || m_PaceTooltipConstruction != GameSetup.Current.ConstructionSpeed)
+            {
+                m_PaceTooltipShown = clock.Pace;
+                m_PaceTooltipConstruction = GameSetup.Current.ConstructionSpeed; // it says how long a house takes (#714)
+                m_Pace.tooltip = Translations.T("Calendar pace: {0}.", GameFlow.PaceName(clock.Pace)) + "\n" + GameFlow.PaceMeaning(clock.Pace) + "\n" +
+                    Translations.T("Click or press F6 for {0}.", GameFlow.PaceName(GameCalendar.NextPace(clock.Pace)));
             }
 
             m_LastDay = day;
@@ -2008,6 +2215,7 @@ namespace OpenSkylines.UI
         /// <summary>The speed button's pictogram (pause, or one to three arrows) and tooltip, when the speed changes.</summary>
         void RefreshSpeedButton()
         {
+            RefreshRunUntilButton();
             int? now = GameSpeed.Paused ? (int?)null : GameSpeed.Multiplier;
             if (now == m_SpeedShown && m_SpeedButton.tooltip != null && m_SpeedButton.tooltip.Length > 0)
             {
@@ -2017,12 +2225,68 @@ namespace OpenSkylines.UI
             m_SpeedShown = now;
             m_SpeedIcon.Kind = now == null ? IconKind.Pause : SpeedIcon(now.Value);
             m_SpeedButton.EnableInClassList("os-paused", now == null);
+            bool figure = now > 4;
+            m_SpeedLabel.text = figure ? SpeedName(now) : string.Empty;
+            m_SpeedLabel.SetShown(figure);
             m_SpeedButton.tooltip = Translations.T("{0}. Click for {1}, right-click for {2}. Space pauses; comma and period slow down and speed up.",
                 now == null ? Translations.T("Paused") : Translations.T("Speed {0}×", now.Value),
                 SpeedName(GameSpeed.CycleTarget(+1)), SpeedName(GameSpeed.CycleTarget(-1)));
         }
 
         static string SpeedName(int? speed) => speed == null ? Translations.T("pause") : speed.Value + "×";
+
+        /// <summary>The "run until something needs me" button (#635), and the timeline opened on what ended a run.</summary>
+        void RefreshRunUntilButton()
+        {
+            if (m_RunStopped)
+            {
+                m_RunStopped = false;
+                m_Timeline?.SetOpen(true);
+            }
+
+            bool running = RunUntil.Active;
+            (bool, Importance) shown = (running, UserSettings.Current.RunUntilMinimum);
+            if (m_RunUntilShown == shown)
+            {
+                return;
+            }
+
+            m_RunUntilShown = shown;
+            m_RunUntilButton.EnableInClassList("os-on", running);
+            string target = SettingsPage.ImportanceName(UserSettings.Current.RunUntilMinimum);
+            m_RunUntilButton.tooltip = (running
+                ? Translations.T("Running to the next notification. Click or press / to stop.")
+                : Translations.T("Run to the next notification: {0}× until one arrives, then pause (/).", GameSpeed.Fastest))
+                + "\n" + Translations.T("Stops at: {0}. Right-click to change.", target);
+        }
+
+        /// <summary>A right-click on the run button: the next importance to run to (#710), also for a run that is on.</summary>
+        void NextRunTarget()
+        {
+            UserSettings settings = UserSettings.Current;
+            settings.RunUntilMinimum = RunTargets.Next(settings.RunUntilMinimum);
+            settings.Save();
+            if (RunUntil.Active) RunUntil.Start(settings.RunUntilMinimum);
+        }
+
+        /// <summary>The "paused" banner under the top bar (#639), and the auto-pause's end of frame work.</summary>
+        void RefreshPausedBanner()
+        {
+            AutoPause.Flush();
+            bool paused = GameSpeed.Paused;
+            m_PausedBanner.SetShown(paused);
+            if (!paused)
+            {
+                return;
+            }
+
+            (bool, string) shown = (AutoPause.MayPause, AutoPause.Reason);
+            if (m_BannerShown != shown)
+            {
+                m_BannerShown = shown;
+                m_PausedBanner.text = PauseBanner.Words(shown.Item1, shown.Item2);
+            }
+        }
 
         /// <summary>One, two or three arrows, by the speed's place among <see cref="GameSpeed.Steps"/> (a faster console speed shows three).</summary>
         static IconKind SpeedIcon(int multiplier)
@@ -2056,13 +2320,7 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            CalendarPace next = clock.Pace switch
-            {
-                CalendarPace.DayPerHour => CalendarPace.WeekPerHour,
-                CalendarPace.WeekPerHour => CalendarPace.MonthPerHour,
-                _ => CalendarPace.DayPerHour,
-            };
-            CommandQueue.Enqueue(new SetCalendarPaceCommand(next));
+            CommandQueue.Enqueue(new SetCalendarPaceCommand(GameCalendar.NextPace(clock.Pace)));
         }
 
         void FocusOn(Notification n)

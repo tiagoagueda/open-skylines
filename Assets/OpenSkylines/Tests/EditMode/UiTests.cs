@@ -46,16 +46,24 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
-        public void ShippedLanguageFilesAreSoundAndTheTemplateIsThere()
+        public void ShippedLanguageFilesLoadAndTheTemplateIsThere()
         {
             // The full checks run in .NET (dotnet test DotNet/OpenSkylines.Pure.sln); this one guards the shipped folder.
+            // A language file's problems are warnings (issue #594): it must only load, broken entries left out.
             string folder = Path.Combine(Application.streamingAssetsPath, "Languages");
             PoFile template = PoFile.Parse(File.ReadAllText(Path.Combine(folder, "openskylines.pot")));
             Assert.That(template.Messages.Count, Is.GreaterThan(200));
             Assert.That(template.Messages.Any(m => m.Context == "unit" && m.Id == "{0} km"), Is.True);
             foreach (string po in Directory.GetFiles(folder, "*.po"))
             {
-                Assert.That(CatalogCheck.Problems(PoFile.Parse(File.ReadAllText(po)), Path.GetFileNameWithoutExtension(po)), Is.Empty, po);
+                string code = Path.GetFileNameWithoutExtension(po);
+                var warnings = new System.Collections.Generic.List<string>();
+                Catalog catalog = Translations.Build(code, new[] { TranslationSource.Folder(folder) }, warnings);
+                Assert.That(catalog.Language, Is.Not.Empty, po);
+                foreach (string warning in warnings)
+                {
+                    Debug.LogWarning(warning);
+                }
             }
 
             Assert.That(Translations.Available(folder), Does.Contain(Translations.English));
@@ -189,7 +197,7 @@ namespace OpenSkylines.Tests
         {
             var setup = new GameSetup();
             Assert.That(setup.Mode, Is.EqualTo(GameMode.Sandbox));
-            Assert.That(setup.Pace, Is.EqualTo(CalendarPace.DayPerHour));
+            Assert.That(setup.Pace, Is.EqualTo(CalendarPace.MonthPerHour), "a month an hour (#634)");
             Assert.That(setup.Cheats, Is.EqualTo(Cheats.None));
             Assert.That(setup.TrafficSides.Road, Is.EqualTo(TrafficSide.Right));
             Assert.That(setup.TrafficSides.HeavyRail, Is.EqualTo(TrafficSide.Left));
@@ -300,6 +308,52 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheContentPageOpensOnTheInstalledTab()
+        {
+            VisualElement page = ModsPage.Build();
+            TabView view = page.Q<TabView>();
+            Assert.That(view.activeTab.userData, Is.EqualTo(ModsPage.Section.Installed));
+            Assert.That(page.Query<Button>().Where(b => b.text == "Refresh").ToList().Count, Is.EqualTo(1), "the toolbar is with the list");
+            Assert.That(page.Query<Button>().Where(b => b.text == "Check repositories").ToList(), Is.Empty);
+            Ui.OpenTab(view, ModsPage.Section.Repositories);
+            Assert.That(page.Query<Button>().Where(b => b.text == "Check repositories").ToList().Count, Is.EqualTo(1));
+            Assert.That(page.Query<Button>().Where(b => b.text == "Refresh").ToList(), Is.Empty);
+            Ui.OpenTab(view, ModsPage.Section.Git);
+            Assert.That(page.Query<TextField>().ToList().Count, Is.EqualTo(4), "address, branch, user name and token");
+        }
+
+        /// <summary>
+        /// Issue #597: nested under the HUD's document, the modal layer shared
+        /// the HUD root's height (dialogs sat low, behind the toolbar) and its
+        /// sorting order did not count against other documents. Layout is not
+        /// computed in edit mode, so this checks what decides it.
+        /// </summary>
+        [Test]
+        public void TheModalLayerIsADocumentOfItsOwnOverTheWholeScreen()
+        {
+            var host = new GameObject("HUD");
+            UIDocument modalDocument = null;
+            try
+            {
+                VisualElement hud = Ui.CreateDocument(host, HudLayers.Hud);
+                VisualElement modal = HudLayout.ModalRoot();
+                modalDocument = Object.FindObjectsByType<UIDocument>(FindObjectsSortMode.None).Single(d => d.rootVisualElement == modal);
+                Assert.That(modalDocument.transform.parent, Is.Null);
+                Assert.That(hud.Contains(modal), Is.False);
+                Assert.That(modal.parent, Is.SameAs(hud.parent), "beside the HUD's root in the panel, not inside it");
+                Assert.That(modalDocument.sortingOrder, Is.EqualTo((float)HudLayers.Modal));
+                Assert.That(HudLayers.Modal, Is.GreaterThan(HudLayers.Camera).And.GreaterThan(HudLayers.Windows));
+                Assert.That(modal.ClassListContains("os-fill"), Is.True);
+                Assert.That(HudLayout.ModalRoot(), Is.SameAs(modal));
+            }
+            finally
+            {
+                if (modalDocument != null) Object.DestroyImmediate(modalDocument.gameObject);
+                Object.DestroyImmediate(host);
+            }
+        }
+
+        [Test]
         public void IconsCoverEveryKind()
         {
             foreach (IconKind kind in System.Enum.GetValues(typeof(IconKind)))
@@ -318,19 +372,12 @@ namespace OpenSkylines.Tests
 
     public class ConsoleTests
     {
-        bool m_ShowCheats;
-
         [SetUp]
-        public void Remember()
-        {
-            m_ShowCheats = UserSettings.Current.ShowCheats;
-            CommandQueue.Clear();
-        }
+        public void Remember() => CommandQueue.Clear();
 
         [TearDown]
         public void Restore()
         {
-            UserSettings.Current.SetShowCheats(m_ShowCheats);
             CommandQueue.Clear();
             GameSpeed.Reset();
         }
@@ -350,37 +397,35 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
-        public void CheatsAreHiddenByDefaultAndToggleFromTheConsole()
+        public void TheCheatsCommandSaysWhichCheatsTheGameHas()
         {
-            Assert.That(new UserSettings().ShowCheats, Is.False);
-            int changes = 0;
-            void Count() => changes++;
-            UserSettings.CheatsVisibilityChanged += Count;
+            Core.Setup.Cheats before = Core.Setup.GameSetup.Current.Cheats;
             try
             {
-                UserSettings.Current.SetShowCheats(false);
-                ConsoleCommands.Execute("cheats on");
-                Assert.That(UserSettings.Current.ShowCheats, Is.True);
-                ConsoleCommands.Execute("cheats OFF");
-                Assert.That(UserSettings.Current.ShowCheats, Is.False);
-                StringAssert.Contains("Use:", ConsoleCommands.Execute("cheats maybe"));
-                Assert.That(changes, Is.GreaterThanOrEqualTo(2));
+                Core.Setup.GameSetup.Current.Cheats = Core.Setup.Cheats.None;
+                StringAssert.Contains("no cheats", ConsoleCommands.Execute("cheats"));
+                Core.Setup.GameSetup.Current.Cheats = Core.Setup.Cheats.InstantConstruction;
+                StringAssert.Contains(GameFlow.CheatName(Core.Setup.Cheats.InstantConstruction), ConsoleCommands.Execute("cheats"));
             }
             finally
             {
-                UserSettings.CheatsVisibilityChanged -= Count;
+                Core.Setup.GameSetup.Current.Cheats = before;
             }
         }
 
         [Test]
-        public void NewGameShowsCheatsOnlyWhenSwitchedOn()
+        public void NewGameOffersEveryCheatExplainedAndOff()
         {
-            int CheatToggles(NewGamePage page) => page.Root.Query<Toggle>().Where(t => t.text == GameFlow.CheatName(Core.Setup.Cheats.UnlimitedMoney)).ToList()
-                .Count(t => t.parent.resolvedStyle.display != DisplayStyle.None && !t.parent.ClassListContains("os-hidden"));
-            UserSettings.Current.SetShowCheats(false);
-            Assert.That(CheatToggles(new NewGamePage(() => new VisualElement(), NewGamePage.Source.Generated)), Is.EqualTo(0));
-            UserSettings.Current.SetShowCheats(true);
-            Assert.That(CheatToggles(new NewGamePage(() => new VisualElement(), NewGamePage.Source.Generated)), Is.EqualTo(1));
+            var page = new NewGamePage(() => new VisualElement(), NewGamePage.Source.Generated);
+            VisualElement list = page.Root.Q("cheat-list");
+            Assert.That(list.ClassListContains("os-hidden"), Is.True, "the section starts off");
+            var toggles = list.Query<Toggle>().ToList();
+            Assert.That(toggles.Count, Is.EqualTo(System.Enum.GetValues(typeof(Core.Setup.Cheats)).Length - 1));
+            Assert.That(toggles.Exists(t => t.value), Is.False);
+            foreach (Core.Setup.Cheats cheat in System.Enum.GetValues(typeof(Core.Setup.Cheats)))
+            {
+                if (cheat != Core.Setup.Cheats.None) Assert.That(GameFlow.CheatExplanation(cheat), Is.Not.Empty, cheat.ToString());
+            }
         }
 
         [Test]
@@ -417,6 +462,15 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheNewGamePageOpensOnASmallGeneratedMap()
+        {
+            var page = new NewGamePage(() => new VisualElement());
+            Assert.That(page.Root.Q<TabView>().activeTab?.userData, Is.EqualTo(NewGamePage.Source.Generated));
+            Assert.That(NewGamePage.DefaultGeneratedSide, Is.EqualTo(8_000f));
+            Assert.That(page.Root.Query<FloatField>().ToList().Count(f => f.value == NewGamePage.DefaultGeneratedSide / 1000f), Is.GreaterThanOrEqualTo(2));
+        }
+
+        [Test]
         public void TheNewGamePageOpensTheAskedForMapSource()
         {
             foreach (NewGamePage.Source source in System.Enum.GetValues(typeof(NewGamePage.Source)))
@@ -445,6 +499,21 @@ namespace OpenSkylines.Tests
             foreach (ConsoleCommand command in ConsoleCommands.All)
             {
                 StringAssert.Contains("`" + command.Name, doc, $"docs/COMMANDS.md does not describe the console command '{command.Name}'");
+            }
+        }
+
+        [Test]
+        public void EveryInspectCardCanBeCreated()
+        {
+            // A card's shared instance is built in its static constructor: a static field declared
+            // after it, but read while it is built, throws there and the card never opens (#617).
+            var cards = typeof(InspectPanel).Assembly.GetTypes()
+                .Where(t => !t.IsAbstract && typeof(IInspector).IsAssignableFrom(t))
+                .ToList();
+            Assert.That(cards, Is.Not.Empty);
+            foreach (System.Type card in cards)
+            {
+                Assert.DoesNotThrow(() => System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(card.TypeHandle), card.Name);
             }
         }
 

@@ -360,7 +360,8 @@ namespace OpenSkylines.Simulation.Disasters
             }
 
             DisasterScheduler scheduler = DisasterSession.Scheduler;
-            if (scheduler == null || !scheduler.Settings.Natural || !(fs < LandslideTriggers.SlideFs)) return;
+            if (scheduler == null || !scheduler.Settings.Natural || !scheduler.Allows(DisasterIds.Landslide) || !(fs < LandslideTriggers.SlideFs)) return;
+            double often = scheduler.ChosenFactor(DisasterIds.Landslide);   // the game's choice of how often (#765)
             List<int> seeds = LandslideTriggers.Seeds(hazard, rise, null, s_Resting.Keys, MaxRainSlidesPerHour);
             int maxActive = scheduler.Registry.Get(DisasterIds.Landslide)?.MaxActive ?? 1;
             foreach (int key in seeds)
@@ -368,7 +369,7 @@ namespace OpenSkylines.Simulation.Disasters
                 if (!hazard.TryGet(key, out SlipSurface s)) continue;
                 double chance = LandslideTriggers.ChancePerHour(LandslideRisk.FactorOfSafety(s, rise, 0f));
                 DisasterRandom draw = DisasterRandom.For(worldSeed, RainStream, hour, (ulong)key);
-                if (draw.NextDouble() >= chance) continue;
+                if (draw.NextDouble() >= chance * often) continue;
                 if (scheduler.CountActive(DisasterIds.Landslide) >= maxActive) break;
                 Start(scheduler, hazard, key, LandslideTrigger.Rain, rise, 0f, DisasterOrigin.Natural, null, nowMs);
             }
@@ -390,6 +391,9 @@ namespace OpenSkylines.Simulation.Disasters
         static Disaster Start(DisasterScheduler scheduler, LandslideHazard hazard, int seedKey, LandslideTrigger trigger, float rise, float seismicK,
             DisasterOrigin origin, Disaster cause, long nowMs)
         {
+            // Switched off (#765): no quake brings the slope down either, and nothing rests or is announced.
+            if (origin == DisasterOrigin.Chained && !scheduler.Allows(DisasterIds.Landslide)) return null;
+
             // How big it will be: the cells that would go with it now.
             Func<int, float> k = seismicK > 0f ? (_ => seismicK) : (Func<int, float>)null;
             LandslidePlan preview = LandslidePlanner.Plan(hazard, seedKey, LandslideTriggers.MaxCells(1), rise, k, s_World.HeightAt, s_World.IsWater);
@@ -409,7 +413,7 @@ namespace OpenSkylines.Simulation.Disasters
             {
                 NotificationFeed.Post(nowMs, NotificationArea.Environment, Importance.Critical, Translations.T("Landslide threat"),
                     Translations.T("Cracks are opening on a soaked hillside and the ground has begun to move: it may give way within the hour. Keep people away from the slope and the ground below it."),
-                    new float3(preview.X, 0f, preview.Z), DisasterIds.Landslide);
+                    new float3(preview.X, 0f, preview.Z), DisasterIds.Landslide, AlertKind.DisasterWarning);
             }
 
             return d;
@@ -462,7 +466,7 @@ namespace OpenSkylines.Simulation.Disasters
                     ? Translations.T("The slope was watched: people below had been warned to leave.")
                     : Translations.T("Nobody was warned: a landslide sensor on the slope would have given an hour's warning."));
             NotificationFeed.Post(nowMs, NotificationArea.Environment, Importance.Critical, Translations.T("Landslide"), body,
-                new float3(plan.X, 0f, plan.Z), DisasterIds.Landslide);
+                new float3(plan.X, 0f, plan.Z), DisasterIds.Landslide, warned ? AlertKind.None : AlertKind.DisasterWarning);
         }
 
         // ------------------------------------------------------------------ saving

@@ -190,6 +190,40 @@ chunks; a street-level view a few hundred.
 | `TileFileHeightSource` | Maps written to disk, e.g. imported from real elevation data |
 | `FlatHeightSource` | Tests |
 
+## The road to the outside
+
+A new game on a generated map (not in the scenario editor, nor on a
+scenario's own map or starting city) begins with a **main road** to the
+outside world (issue #637, `MapCreation.QueueOutsideRoad`): a rural road,
+free and already built, from the dry ground nearest the middle of the map to
+the edge, where its end is within the 40 m that make a road end a link to
+the outside ([ECONOMY.md](ECONOMY.md)). At its town end stand a 15 kV
+**grid connection** (`power.grid_mv`), a **transformer kiosk**
+(`power.transformer`) with a 15 kV line from it, and a **bulk water
+connection** (`water.bulk_connection`). The kiosk and the water connection
+are within 20 m of the road's end junction, so a 400 V cable and a water
+main under any road joined there are fed; the player still lays both under
+the streets, in an unbroken run back to that junction. (Buildings take only
+400 V, which the 15 kV connection never feeds without a transformer.) All
+are ordinary commands issued as the rules, so they are saved with the city,
+replayed with it and not counted by tutorials.
+
+`Core/Setup/OutsideRoadPlan` (tested in .NET) finds the route from the
+ground's heights alone, so the same map gets the same road: a cheapest-path
+search on a coarse grid (100 m, coarser past 25 km a side) that stays 1.5 m
+above the sea and avoids steep ground, straightened where the straight line
+stays dry and cut into pieces of at most 250 m. A start is looked for within
+a third of the shorter side of the middle; a map where no dry route leads out
+from there gets no road. Where the ground at the end is wet, the
+connections stand at one of the next few corners; one with no dry spot is
+left out.
+
+On the map, a notification at the road's town end leads to it, and while the
+city has no building yet, labels name the grid connection, the water
+connection and the road ends leaving the map (`UI/Hud/ConnectionLabels.cs`).
+
+Not yet: a road that bridges water to leave an island.
+
 ## Real places
 
 `MapImporter` cuts a rectangle out of real elevation data and writes it as a
@@ -793,8 +827,8 @@ after the dams, saved in `utilities.waterworks`), the commands in
 `Commands/WaterworksCommands.cs` and the `wall`, `canal` and `highwater`
 console commands ([COMMANDS.md](COMMANDS.md)), and click tools in the
 "Walls and canals" menu (issue #569, `UI/Hud/PathToolsHud.cs` on `PathTool`):
-a flood wall, a levee, a retaining wall, a quay, a navigation canal and a
-drainage channel; click the line, Enter builds, the length, height and price
+a flood wall, a levee, a retaining wall, a quay, a navigation canal, a
+drainage channel, a mill race and a storm channel (#617); click the line, Enter builds, the length, height and price
 show as it is drawn (`WaterworksSession.PlanWall`, `PlanCanal`). The
 submenu's "sizes" row sets them within the commands' limits
 (`WaterworksDesign`): the height of flood walls and levees over the ground (1
@@ -1042,10 +1076,17 @@ larger areas first so smaller ones inside win, and protected areas last so
 nothing overrides them. Every map has a plan; invented maps start
 unplanned.
 
+**Zoning unplanned land** (issue #631): in a **sandbox** game any zone may
+be painted on unplanned land (`ZoningMap.UnplannedIsOpen`), so a new
+generated or empty map can be zoned at once; the same holds for the gaps a
+real place's seeded plan leaves. Land planned for a class keeps that class's
+rule, and protected areas still apply. In a **scenario** only planned land
+is zoned, so its author's plan decides.
+
 In play, L shows the plan over the terrain with a legend. In the scenario
 editor (start menu › Scenario editor, or F9) a class picked in the legend can be painted with the
-mouse; in a game the plan changes only through politics, which does not exist
-yet, so painting is refused there.
+mouse; in a game each stroke is a proposal politics decides as the ruleset
+says (`land_use_plan_change`).
 
 ## Municipality boundary and territory
 
@@ -1112,6 +1153,61 @@ console command stands in), neighbours simulated in full (with buildings
 and households),
 statistics for the governed municipality alone, boundary changes through
 politics, and sub-municipal territories (parishes) for governance.
+
+### City names
+
+The city has a name of its own, apart from the map's (issue #626): the status
+bar, the saves and screenshots show it. It is `GameSetup.CityName`, saved in
+`core.game`; empty, the city goes by the map's name, as a real place's does and
+every save from before.
+
+- **Chosen** on the new-game screen's generated-map tab: a field filled with a
+  name made from the seed, a die for another, and the player's own text
+  accepted. A real or existing map keeps its own name. A scenario may set it
+  (`start.city_name`); one that brings its own map keeps its starting city's
+  name, or the map's. The scenario editor's start page edits `start.city_name`; an
+  exported starting city also carries the city's name.
+- **Renamed** in the game by a click on the name in the status bar
+  (`SetCityNameCommand`, `politics.decide`: the head's). A player who governs a
+  neighbour renames that neighbour. Names are cleaned as street names are
+  (control and direction characters dropped, spaces joined) and cut to 40
+  characters.
+- **Generated** (`Core/Naming/CityNames.cs`) from the seed, the same on every
+  machine, in the style of the ruleset's country (a map's own country first,
+  for its neighbours); the neutral style for every other country. A map's
+  neighbours with no name of their own (an invented map's) are named the same
+  way, none twice and none the city's first name.
+- **The parts are data:** every package's `city-names/*.toml` is read; a later
+  package's file for a country replaces that country's style (`country = ""`
+  is the neutral one). `core.rules` has the neutral parts, `core.rules-portugal`
+  and `core.rules-france` theirs.
+
+```toml
+country = "PT"
+patterns = ["{head} {place}", "{saint} {place}"]
+taken = ["Vila Nova de Gaia"]       # real municipalities the patterns could give: never given
+
+[parts]
+head = ["Vila Nova", "Aldeia Velha"]
+saint = ["São Martinho"]
+place = ["do Carvalhal", "da Fonte Fria"]
+```
+
+No generated name may be a real municipality's: write parts that do not
+combine into one, and list in `taken` any they could (the municipalities the
+game ships census figures for are always taken). What is guaranteed, and
+tested, is that no generated name is in `taken`. **The shipped `taken` lists
+are not complete:** the repository has no list of Portugal's 308
+municipalities or of France's communes. Portugal's holds the municipalities
+with census figures in the game and some real names close to its patterns;
+France's only those its ruleset names. Beyond them, the protection is that the
+parts are chosen or invented so as not to combine into a real name, which has
+not been checked against an official list. Add one to `taken` when it is in
+the repository.
+
+The multiplayer lobby shows no city name: it opens before the game (and so the
+city) is chosen. In the game every player's status bar and the snapshot's save
+header carry it.
 
 ## Protected areas
 

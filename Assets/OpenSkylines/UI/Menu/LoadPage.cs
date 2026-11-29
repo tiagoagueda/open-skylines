@@ -3,6 +3,9 @@ using System.IO;
 using UnityEngine;
 using UnityEngine.UIElements;
 using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Saving;
+using OpenSkylines.Core.Setup;
+using Object = UnityEngine.Object;
 
 namespace OpenSkylines.UI
 {
@@ -13,6 +16,27 @@ namespace OpenSkylines.UI
         public string Detail;
         public string Path;
         public System.DateTime Modified;
+
+        /// <summary>A saved game's date in the city, in words.</summary>
+        public string GameDay;
+    }
+
+    /// <summary>One city's saved games, as the load page groups them.</summary>
+    public sealed class CityEntry
+    {
+        public string Name;
+
+        /// <summary>Residents in its newest save that records them; -1 when none does.</summary>
+        public long Population = -1;
+
+        /// <summary>A small JPEG of the city, size-checked (<c>SaveThumbnail.IsUsable</c>), or null.</summary>
+        public byte[] Thumbnail;
+
+        /// <summary>Its saves, newest first.</summary>
+        public List<GameEntry> Saves = new List<GameEntry>();
+
+        /// <summary>Earlier versions of its saves (what later saves replaced), newest first.</summary>
+        public List<GameEntry> Earlier = new List<GameEntry>();
     }
 
     /// <summary>
@@ -28,6 +52,9 @@ namespace OpenSkylines.UI
 
         /// <summary>Saved games, newest first.</summary>
         public static System.Func<List<GameEntry>> ListSaves = () => new List<GameEntry>();
+
+        /// <summary>Saved games by city, the city saved last first.</summary>
+        public static System.Func<List<CityEntry>> ListCities = () => new List<CityEntry>();
 
         /// <summary>Scenarios from the installed packages (Path is the scenario's "package/id").</summary>
         public static System.Func<List<GameEntry>> ListScenarios = () =>
@@ -53,6 +80,16 @@ namespace OpenSkylines.UI
 
     public static class LoadPage
     {
+        static string When(System.DateTime time) => time.ToString("g", System.Globalization.CultureInfo.CurrentCulture);
+
+        // Names read from files are shown as they are, tags and all.
+        static Label Plain(string text, string classes)
+        {
+            Label label = Ui.Raw(text, classes);
+            label.enableRichText = false;
+            return label;
+        }
+
         /// <summary>The load page. <paramref name="onOpened"/> runs after a save opened (the pause menu closes itself with it).</summary>
         public static VisualElement Build(System.Action onOpened = null)
         {
@@ -62,15 +99,131 @@ namespace OpenSkylines.UI
             var body = Ui.Box("os-col", "os-grow");
             var error = Ui.Raw(string.Empty, "os-error");
             Button saves = null, scenarios = null;
+            var pictures = new List<Texture2D>();
+            var openedEarlier = new HashSet<string>(); // earlier versions stay open over a delete
+
+            void DropPictures()
+            {
+                foreach (Texture2D picture in pictures)
+                {
+                    if (Application.isPlaying) Object.Destroy(picture);
+                    else Object.DestroyImmediate(picture);
+                }
+
+                pictures.Clear();
+            }
+
+            VisualElement Item(GameEntry e, bool showSaves)
+            {
+                var item = Ui.Box("os-list-item");
+                string when = e.Modified == default ? string.Empty : " · " + When(e.Modified);
+                item.Add(Ui.Box("os-col", "os-grow").With(Plain(e.Title, "os-list-item-title"), Plain(e.Detail + when, "os-note")));
+                if (showSaves && GameCatalog.Delete != null)
+                {
+                    Button delete = null;
+                    delete = Ui.Button("Delete", () =>
+                    {
+                        // Two presses: the first asks, the second deletes.
+                        if (!delete.ClassListContains("os-danger"))
+                        {
+                            delete.AddToClassList("os-danger");
+                            Ui.Localise(delete, "Delete?");
+                            return;
+                        }
+
+                        if (GameCatalog.Delete(e.Path))
+                        {
+                            Show(true);
+                        }
+                    }, "os-quiet");
+                    item.Add(delete);
+                }
+
+                item.Add(Ui.Button(showSaves ? "Open" : "Play", () =>
+                {
+                    var errors = new List<string>();
+                    if (!(showSaves ? GameCatalog.Open(e, errors) : GameCatalog.OpenScenario(e, errors)))
+                    {
+                        error.text = OpenSkylines.Core.Localization.Translations.T(string.Join(" ", errors));
+                    }
+                    else
+                    {
+                        onOpened?.Invoke();
+                    }
+                }, "os-primary"));
+                return item;
+            }
+
+            // A city: its picture, name, residents and date, its saves, and its earlier versions behind a button.
+            VisualElement City(CityEntry city)
+            {
+                var box = Ui.Box("os-city");
+                var picture = Ui.Box("os-city-picture");
+                if (city.Thumbnail != null && SaveThumbnail.IsUsable(city.Thumbnail))
+                {
+                    var texture = new Texture2D(2, 2, TextureFormat.RGB24, false) { wrapMode = TextureWrapMode.Clamp };
+                    if (texture.LoadImage(city.Thumbnail, true))
+                    {
+                        picture.style.backgroundImage = new StyleBackground(texture);
+                        pictures.Add(texture);
+                    }
+                    else if (Application.isPlaying) Object.Destroy(texture);
+                    else Object.DestroyImmediate(texture);
+                }
+
+                var facts = new List<string>();
+                if (city.Population >= 0)
+                {
+                    int residents = (int)System.Math.Min(city.Population, int.MaxValue);
+                    facts.Add(Translations.N(residents, "{0} resident", "{0} residents", DisplayUnits.Count(residents)));
+                }
+
+                GameEntry newest = city.Saves.Count > 0 ? city.Saves[0] : city.Earlier[0];
+                facts.Add(newest.GameDay);
+                facts.Add(Translations.T("saved {0}", When(newest.Modified)));
+                box.Add(Ui.Box("os-city-head").With(picture,
+                    Ui.Box("os-col", "os-grow").With(Plain(city.Name, "os-city-title"), Plain(string.Join(" · ", facts), "os-note"))));
+
+                foreach (GameEntry e in city.Saves)
+                {
+                    box.Add(Item(e, true));
+                }
+
+                if (city.Earlier.Count > 0)
+                {
+                    var earlier = Ui.Box("os-col");
+                    foreach (GameEntry e in city.Earlier)
+                    {
+                        earlier.Add(Item(e, true));
+                    }
+
+                    string key = System.IO.Path.GetDirectoryName(city.Earlier[0].Path); // the city's history folder
+                    earlier.SetShown(openedEarlier.Contains(key));
+                    var toggle = new Button(() =>
+                    {
+                        bool show = !openedEarlier.Contains(key);
+                        if (show) openedEarlier.Add(key);
+                        else openedEarlier.Remove(key);
+                        earlier.SetShown(show);
+                    }) { text = Translations.T("Earlier versions ({0})", city.Earlier.Count) };
+                    toggle.AddToClassList("os-quiet");
+                    box.Add(toggle);
+                    box.Add(earlier);
+                }
+
+                return box;
+            }
 
             void Show(bool showSaves)
             {
                 saves.SetSelected(showSaves);
                 scenarios.SetSelected(!showSaves);
                 body.Clear();
+                DropPictures();
                 error.text = string.Empty;
-                List<GameEntry> entries = showSaves ? GameCatalog.ListSaves() : GameCatalog.ListScenarios();
-                if (entries.Count == 0)
+                List<CityEntry> cities = showSaves ? GameCatalog.ListCities() : null;
+                List<GameEntry> entries = showSaves ? null : GameCatalog.ListScenarios();
+                if ((showSaves ? cities.Count : entries.Count) == 0)
                 {
                     body.Add(Ui.Box("os-empty").With(Ui.Text(showSaves
                         ? "No saved games yet. Save a city from its menu (Esc), or wait for an autosave; your saves will be listed here."
@@ -79,50 +232,25 @@ namespace OpenSkylines.UI
                 }
 
                 var list = new ScrollView(ScrollViewMode.Vertical);
-                foreach (GameEntry entry in entries)
+                if (showSaves)
                 {
-                    GameEntry e = entry;
-                    var item = Ui.Box("os-list-item");
-                    string when = e.Modified == default ? string.Empty : " · " + e.Modified.ToString("g", System.Globalization.CultureInfo.CurrentCulture);
-                    item.Add(Ui.Box("os-col", "os-grow").With(Ui.Raw(e.Title, "os-list-item-title"), Ui.Raw(e.Detail + when, "os-note")));
-                    if (showSaves && GameCatalog.Delete != null)
+                    foreach (CityEntry city in cities)
                     {
-                        Button delete = null;
-                        delete = Ui.Button("Delete", () =>
-                        {
-                            // Two presses: the first asks, the second deletes.
-                            if (!delete.ClassListContains("os-danger"))
-                            {
-                                delete.AddToClassList("os-danger");
-                                Ui.Localise(delete, "Delete?");
-                                return;
-                            }
-
-                            if (GameCatalog.Delete(e.Path))
-                            {
-                                Show(true);
-                            }
-                        }, "os-quiet");
-                        item.Add(delete);
+                        list.Add(City(city));
                     }
-
-                    item.Add(Ui.Button(showSaves ? "Open" : "Play", () =>
+                }
+                else
+                {
+                    foreach (GameEntry entry in entries)
                     {
-                        var errors = new List<string>();
-                        if (!(showSaves ? GameCatalog.Open(e, errors) : GameCatalog.OpenScenario(e, errors)))
-                        {
-                            error.text = OpenSkylines.Core.Localization.Translations.T(string.Join(" ", errors));
-                        }
-                        else
-                        {
-                            onOpened?.Invoke();
-                        }
-                    }, "os-primary"));
-                    list.Add(item);
+                        list.Add(Item(entry, false));
+                    }
                 }
 
                 body.Add(list);
             }
+
+            page.RegisterCallback<DetachFromPanelEvent>(_ => DropPictures());
 
             saves = Ui.Button("Saved games", () => Show(true));
             scenarios = Ui.Button("Scenarios", () => Show(false));

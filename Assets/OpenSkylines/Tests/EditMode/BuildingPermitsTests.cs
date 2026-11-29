@@ -1,6 +1,7 @@
 using System;
 using NUnit.Framework;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Zoning;
 
 namespace OpenSkylines.Tests
@@ -66,6 +67,58 @@ namespace OpenSkylines.Tests
             Assert.Throws<ArgumentException>(() => new BuildingPermitRules(new[] { new PermitTier(500, 30) }, 0, 0));
             Assert.Throws<ArgumentException>(() => new BuildingPermitRules(new[] { new PermitTier(int.MaxValue, 30), new PermitTier(int.MaxValue, 60) }, 0, 0));
             Assert.Throws<ArgumentException>(() => BuildingPermitRules.Flat(-1));
+        }
+
+        // ---------- Construction speed (#633, #714) ----------
+
+        [Test]
+        public void TheConstructionSpeedScalesDaysRoundedUp()
+        {
+            Assert.That(ConstructionSpeeds.Days(122, ConstructionSpeed.Realistic), Is.EqualTo(122));
+            Assert.That(ConstructionSpeeds.Days(122, ConstructionSpeed.Brisk), Is.EqualTo(25));
+            Assert.That(ConstructionSpeeds.Days(122, ConstructionSpeed.Fast), Is.EqualTo(3));
+            Assert.That(ConstructionSpeeds.Days(1, ConstructionSpeed.Fast), Is.EqualTo(1), "never nothing");
+            Assert.That(ConstructionSpeeds.Days(0, ConstructionSpeed.Fast), Is.EqualTo(0), "no works stay none");
+            Assert.That(ConstructionSpeeds.IsValid((ConstructionSpeed)3), Is.False);
+        }
+
+        [Test]
+        public void ThePermitComesSoonerAtAFasterSpeed()
+        {
+            BuildingPermitRules rules = Rjue();
+            long applied = GameCalendar.ToMilliseconds(2026, 3, 1);
+            Assert.That(rules.StartMs(applied, 150, speed: ConstructionSpeed.Fast) - applied, Is.EqualTo(3 * GameCalendar.MsPerDay));
+            Assert.That(rules.StartMs(applied, 150, speed: ConstructionSpeed.Brisk) - applied, Is.EqualTo(24 * GameCalendar.MsPerDay));
+            Assert.That(rules.FeeCents(150), Is.EqualTo(1_200_00L), "the fee does not change");
+        }
+
+        [Test]
+        public void ANewGameBuildsAHouseInDaysAndAnUnchosenSetupIsRealistic()
+        {
+            Assert.That(new GameSetup().ConstructionSpeed, Is.EqualTo(ConstructionSpeed.Realistic), "older saves and tests");
+            Assert.That(GameSetup.ForNewGame().ConstructionSpeed, Is.EqualTo(ConstructionSpeed.Fast));
+            // The default ruleset's house: a 45-day permit and about 122 days of works.
+            int days = ConstructionSpeeds.Days(45, GameSetup.NewGameConstructionSpeed) + ConstructionSpeeds.Days(122, GameSetup.NewGameConstructionSpeed);
+            Assert.That(days, Is.LessThanOrEqualTo(5));
+            Assert.That(PaceExplanation.RealSeconds(days, GameCalendar.DefaultPace, 4), Is.LessThan(300.0), "minutes of play at the default pace");
+        }
+
+        [Test]
+        public void ChangingTheSpeedKeepsTheShareDone()
+        {
+            long now = GameCalendar.ToMilliseconds(2026, 3, 1);
+            long start = now - 50 * GameCalendar.MsPerDay, end = now + 150 * GameCalendar.MsPerDay;
+            long newStart = ConstructionSpeeds.Rescale(start, now, ConstructionSpeed.Realistic, ConstructionSpeed.Fast);
+            long newEnd = ConstructionSpeeds.Rescale(end, now, ConstructionSpeed.Realistic, ConstructionSpeed.Fast);
+            Assert.That(now - newStart, Is.EqualTo(GameCalendar.MsPerDay));
+            Assert.That(newEnd - now, Is.EqualTo(3 * GameCalendar.MsPerDay));
+            Assert.That(ConstructionSpeeds.Rescale(newEnd, now, ConstructionSpeed.Fast, ConstructionSpeed.Realistic), Is.EqualTo(end));
+
+            int worksDays = 200;
+            long worksStart = start;
+            ConstructionSpeeds.Rescale(ref worksStart, ref worksDays, now, ConstructionSpeed.Realistic, ConstructionSpeed.Fast);
+            Assert.That(worksDays, Is.EqualTo(4));
+            Assert.That(now - worksStart, Is.EqualTo(GameCalendar.MsPerDay), "a quarter done, still");
         }
     }
 }

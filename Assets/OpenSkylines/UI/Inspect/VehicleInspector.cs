@@ -427,7 +427,7 @@ namespace OpenSkylines.UI
             }
 
             string label = string.IsNullOrEmpty(line.Def?.Label) ? line.Number.ToString(Translations.Culture) : line.Def.Label;
-            view.Section(IconKind.BusLine, Translations.T("Line {0}", label));
+            view.Section(IconKind.BusLine, Translations.T("Line {0}", LineLabels.Of(label, TransitLineNames.Get(world.EntityManager, NamedLineKind.Transit, line.Number))));
             if (line.Operator != null)
             {
                 view.Row(IconKind.Briefcase, Translations.T("Run by: {0}", Translations.T(line.Operator.Name)));

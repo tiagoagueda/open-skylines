@@ -151,7 +151,9 @@ namespace OpenSkylines.Scripting
             NotificationArea area = n.Kind == NewsKind.Citizens ? NotificationArea.Citizens : NotificationArea.Politics;
             Importance importance = n.Importance >= 3 ? Importance.Critical : n.Importance == 2 ? Importance.Warning : n.Importance == 1 ? Importance.Notable : Importance.Info;
             // As LocalText: shown translated, and kept with its English headline and values (#513).
-            NotificationFeed.Post(m_LastCalendarMs, area, importance, new LocalText(n.Headline, n.Args), source: "politics");
+            // The campaign opening and the result (not the smaller election stories) can pause the game (issue #709).
+            AlertKind alert = n.Kind == NewsKind.Election && n.Importance >= 2 ? AlertKind.Election : AlertKind.None;
+            NotificationFeed.Post(m_LastCalendarMs, area, importance, new LocalText(n.Headline, n.Args), source: "politics", alert: alert);
         }
 
         /// <summary>

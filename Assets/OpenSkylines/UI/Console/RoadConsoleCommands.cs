@@ -305,7 +305,10 @@ namespace OpenSkylines.UI
                 return what;
             }
 
-            CommandQueue.Enqueue(new BuildRoundaboutCommand(ViewCentre(), spec.Size));
+            CommandQueue.Enqueue(new BuildRoundaboutCommand(ViewCentre(), spec.Size)
+            {
+                AsState = Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateGrid),
+            });
             return what + " " + Translations.T("Placing it where the camera looks.");
         }
 

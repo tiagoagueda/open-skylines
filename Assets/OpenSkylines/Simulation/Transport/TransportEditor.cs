@@ -67,6 +67,9 @@ namespace OpenSkylines.Simulation.Transport
             em.SetComponentData(e, n);
         }
 
+        /// <summary>Marks the lines as changed, for the views (a line's new name).</summary>
+        public static void Touch(EntityManager em) => Bump(em);
+
         // ------------------------------------------------------------ queries
 
         /// <summary>Every facility, in persistent-id order (the order saves, lines and the parking supply see them in).</summary>

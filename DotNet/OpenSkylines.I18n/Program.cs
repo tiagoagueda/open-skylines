@@ -10,7 +10,7 @@ namespace OpenSkylines.I18n
     /// <summary>
     /// osi18n: the string tools.
     ///   extract           write Assets/StreamingAssets/Languages/openskylines.pot from the code
-    ///   check             report hard-coded text, a stale template and broken language files
+    ///   check             fail on hard-coded text and a stale template; warn about broken language files
     ///   audit             also list word-like literals that are neither translated nor clearly technical
     ///   update CODE [--name "Native name"]
     ///                     create or refresh Assets/StreamingAssets/Languages/CODE.po from the template
@@ -115,7 +115,11 @@ namespace OpenSkylines.I18n
             return 0;
         }
 
-        /// <summary>Every problem, one line each; also the exit code of "check" (0 when there are none).</summary>
+        /// <summary>
+        /// The code-side problems, one line each: hard-coded text and a stale
+        /// template. They fail the tests and "check". The language files'
+        /// are <see cref="TranslationWarnings"/>.
+        /// </summary>
         public static List<string> Problems(string root)
         {
             var problems = new List<string>();
@@ -130,6 +134,17 @@ namespace OpenSkylines.I18n
                 problems.Add($"{Relative(root, path)} is out of date with the code: run  dotnet run --project DotNet/OpenSkylines.I18n -- extract");
             }
 
+            return problems;
+        }
+
+        /// <summary>
+        /// What is wrong in the language files, one line each. Warnings only
+        /// (issue #594): translations come from Weblate, never block a build,
+        /// and the game leaves a broken entry out.
+        /// </summary>
+        public static List<string> TranslationWarnings(string root)
+        {
+            var problems = new List<string>();
             string folder = LanguagesFolder(root);
             if (Directory.Exists(folder))
             {
@@ -149,8 +164,13 @@ namespace OpenSkylines.I18n
             return problems;
         }
 
-        static int Check(string root, TextWriter output)
+        public static int Check(string root, TextWriter output)
         {
+            foreach (string warning in TranslationWarnings(root))
+            {
+                output.WriteLine("warning: " + warning);
+            }
+
             List<string> problems = Problems(root);
             foreach (string p in problems)
             {

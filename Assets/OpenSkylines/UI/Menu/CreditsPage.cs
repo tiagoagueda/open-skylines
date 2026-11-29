@@ -16,8 +16,9 @@ namespace OpenSkylines.UI
     /// Above the tabs, whichever is open, is the notice that the project is not
     /// affiliated with any other city-building game (issue #621), the same
     /// sentence as at the top of the README, so it travels with every build.
-    /// A last tab, "Support the project", shows how to donate (issue #407):
-    /// the Bitcoin address, its QR code and a button that copies the address.
+    /// A last tab, "Support the project", shows how to donate (issues #407,
+    /// #623): Buy Me a Coffee, the Bitcoin address, its QR code and a button
+    /// that copies the address, and a link to FUNDING.md.
     /// </summary>
     public static class CreditsPage
     {
@@ -96,11 +97,22 @@ namespace OpenSkylines.UI
             return page;
         }
 
-        /// <summary>The donation address, its QR code and a button that copies the address.</summary>
+        /// <summary>Buy Me a Coffee, the donation address with its QR code and a button that copies it, and the page with both.</summary>
         static void AddSupport(VisualElement parent)
         {
             parent.Add(Ui.Text("Support the project", "os-h3"));
-            parent.Add(Ui.Text("If you like OpenSkylines but can't contribute code, art or testing, you can help with a donation. The project accepts Bitcoin at this address.", "os-note", "os-mt-s"));
+            parent.Add(Ui.Text("If you like OpenSkylines but can't contribute code, art or testing, you can help with a donation: through Buy Me a Coffee, or in Bitcoin.", "os-note", "os-mt-s"));
+
+            Label coffee = Ui.Raw(Donations.BuyMeACoffeeUrl, "os-mt-s");
+            coffee.enableRichText = false;
+            coffee.selection.isSelectable = true;
+            parent.Add(coffee);
+            var links = Ui.Box("os-row", "os-mt-s");
+            links.Add(Ui.Button("Open Buy Me a Coffee", () => Application.OpenURL(Donations.BuyMeACoffeeUrl)));
+            links.Add(Ui.Button("All the ways to give", () => Application.OpenURL(Donations.FundingPageUrl)));
+            parent.Add(links);
+
+            parent.Add(Ui.Text("The project accepts Bitcoin at this address.", "os-note", "os-mt-s"));
 
             int side = (Donations.BitcoinQr.Length + 2 * QrQuietModules) * QrModulePixels;
             var qr = new VisualElement { name = "donation-qr" };

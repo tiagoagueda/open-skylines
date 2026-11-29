@@ -58,14 +58,14 @@ MATERIALS.update({
 })
 
 
-def service(id, name, description, storeys=1, jobs=0, visitors=0, basement_levels=0, depth_m=None, icon=None):
-    """Registers the builder of a service building."""
+def service(id, name, description, storeys=1, jobs=0, visitors=0, basement_levels=0, depth_m=None, icon=None, props_menu=False):
+    """Registers the builder of a service building. props_menu: no service type puts it up, so the props menu offers it."""
     def wrap(fn):
         PACK["assets"].append(dict(
             id=id, name=name, description=description, type="service", zones=[], storeys=storeys,
             households=0, jobs=jobs, visitors=visitors, basement_levels=basement_levels,
             depth_m=depth_m if depth_m is not None else basement_levels * 3.5 + 1.5,
-            footing=None, centred=False, icon=icon, build=fn))
+            footing=None, centred=False, icon=icon, props_menu=props_menu, build=fn))
         return fn
     return wrap
 
@@ -264,7 +264,7 @@ def medical_clinic(m):
 
 @service("pharmacy", "Pharmacy",
          "A single-storey high-street pharmacy with a glazed shopfront, an awning and the green cross sign.",
-         storeys=1, jobs=6, visitors=60, basement_levels=0, icon="pill")
+         storeys=1, jobs=6, visitors=60, basement_levels=0, icon="pill", props_menu=True)
 def pharmacy(m):
     w, d, h = 12.0, 14.0, 4.4
     block(m, "render_cream", 0.0, 0.0, w, d, h, cap="trim_white", parapet=0.4)

@@ -1,12 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Chronicle;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.People;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Utilities;
 using OpenSkylines.Presentation.Cameras;
+using OpenSkylines.Simulation.Chronicle;
 using OpenSkylines.Simulation.People;
 using OpenSkylines.Simulation.Traffic;
 using OpenSkylines.Simulation.Utilities;
@@ -24,7 +27,9 @@ namespace OpenSkylines.UI
     /// <see cref="BudgetMonth"/>, three years), the economy its own
     /// (<see cref="EconomyWorld.History"/>, three years), traffic and the
     /// utilities theirs (<see cref="NetworkHistorySession"/>, ten years, issue
-    /// #590), each beside the figures now. Read-only, like every panel.
+    /// #590), each beside the figures now. The month charts mark what happened
+    /// (<see cref="ChronicleSession"/>, #672): elections, disasters, policies
+    /// and big builds. Read-only, like every panel.
     /// </summary>
     public sealed partial class StatisticsWindow : MonoBehaviour
     {
@@ -171,6 +176,7 @@ namespace OpenSkylines.UI
         {
             if (m_Page == null || !m_Open) return;
             string now = Signature(m_Area);
+            if (m_Area != Area.Compare) now += "/" + ChronicleSession.Current.Revision;
             if (!force && now == m_Shown) return;
             m_Shown = now;
 
@@ -269,6 +275,27 @@ namespace OpenSkylines.UI
             return chart;
         }
 
+        /// <summary>The most events a column's tooltip names; the rest are counted.</summary>
+        const int MaxMarkLines = 6;
+
+        /// <summary>Marks the chronicle's events on a chart whose columns are the months <paramref name="months"/>.</summary>
+        static void MarkEvents(Chart chart, IReadOnlyList<int> months)
+        {
+            List<ChronicleEvent>[] columns = CityChronicle.ByColumn(ChronicleSession.Current.Events, months);
+            var notes = new string[columns.Length];
+            for (int i = 0; i < columns.Length; i++)
+            {
+                List<ChronicleEvent> events = columns[i];
+                if (events == null) continue;
+                var lines = new List<string>();
+                for (int k = 0; k < events.Count && k < MaxMarkLines; k++) lines.Add(events[k].Describe());
+                if (events.Count > MaxMarkLines) lines.Add(Translations.N(events.Count - MaxMarkLines, "and {0} more event", "and {0} more events"));
+                notes[i] = string.Join("\n", lines);
+            }
+
+            chart.SetMarks(notes);
+        }
+
         /// <summary>A month on a chart's axis, short: "3/27".</summary>
         static string MonthLabel(int monthNumber)
         {
@@ -300,7 +327,7 @@ namespace OpenSkylines.UI
             return DisplayUnits.Number(value, "#,0.##");
         }
 
-        static string ShortMoney(double cents) => Short(cents / 100.0);
+        static string ShortMoney(double cents) => DisplayUnits.ShortMoney(cents / 100.0, Short); // the ruleset's currency (#772)
 
         static string Percent(double value) => DisplayUnits.Permille((int)Math.Round(value * 10));
 
@@ -319,15 +346,21 @@ namespace OpenSkylines.UI
             StatTile(top, IconKind.Home, DisplayUnits.Count(stats.Households), "Households");
             StatTile(top, IconKind.JobSeeking, DisplayUnits.Permille(stats.UnemploymentPermille), "Unemployment");
             if (history.Length == 0) Note(body, "No month has ended yet: the charts fill in as months go by.");
+            if (ChronicleSession.Current.LastReview != null)
+            {
+                body.Add(Ui.Button("Show the last year in review", YearInReviewPanel.ShowLast, "os-quiet"));
+            }
 
             // Every month kept, then now.
             int n = history.Length + 1;
             var labels = new string[n];
             var titles = new string[n];
+            var at = new int[n];
             double[] residents = new double[n], households = new double[n], workers = new double[n], seekers = new double[n];
             for (int i = 0; i < history.Length; i++)
             {
                 PopulationMonth m = history[i];
+                at[i] = m.Month;
                 labels[i] = MonthLabel(m.Month);
                 titles[i] = MonthTitle(m.Month);
                 residents[i] = m.Residents;
@@ -336,6 +369,7 @@ namespace OpenSkylines.UI
                 seekers[i] = m.JobSeekers;
             }
 
+            at[n - 1] = (int)GameCalendar.MonthNumber(stats.Day * GameCalendar.MsPerDay);
             labels[n - 1] = Translations.T("Now");
             titles[n - 1] = Translations.T("Now");
             residents[n - 1] = stats.Residents;
@@ -344,12 +378,12 @@ namespace OpenSkylines.UI
             seekers[n - 1] = stats.JobSeekers;
 
             Heading(body, IconKind.Residents, "Residents and households");
-            AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
-                new ChartSeries("Residents", residents), new ChartSeries("Households", households));
+            MarkEvents(AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
+                new ChartSeries("Residents", residents), new ChartSeries("Households", households)), at);
 
             Heading(body, IconKind.Work, "Workers and job seekers");
-            AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
-                new ChartSeries("Workers", workers), new ChartSeries("Job seekers", seekers));
+            MarkEvents(AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
+                new ChartSeries("Workers", workers), new ChartSeries("Job seekers", seekers)), at);
 
             // Births, deaths and migration: closed months only, the last two years.
             int from = Math.Max(0, history.Length - BarMonths);
@@ -367,10 +401,10 @@ namespace OpenSkylines.UI
                 }
 
                 Heading(body, IconKind.Arrivals, "Births, deaths and moves, by month");
-                AddChart(body, ChartKind.Bar, labels.Skip(from).Take(months).ToArray(), titles.Skip(from).Take(months).ToArray(),
+                MarkEvents(AddChart(body, ChartKind.Bar, labels.Skip(from).Take(months).ToArray(), titles.Skip(from).Take(months).ToArray(),
                     v => DisplayUnits.Count((long)v), Short,
                     new ChartSeries("Births", births), new ChartSeries("Deaths", deaths),
-                    new ChartSeries("Moved in", arrivals), new ChartSeries("Moved away", departures));
+                    new ChartSeries("Moved in", arrivals), new ChartSeries("Moved away", departures)), at.Skip(from).Take(months).ToArray());
             }
 
             // The age pyramid as columns: men and women by five-year band.
@@ -444,10 +478,12 @@ namespace OpenSkylines.UI
             var labels = new string[n];
             var titles = new string[n];
             double[] income = new double[n], spending = new double[n], net = new double[n], balance = new double[n];
+            var at = new int[n];
             for (int i = 0; i < n; i++)
             {
                 BudgetMonth m = history[i];
                 int month = (m.Year - 1970) * 12 + m.Month - 1;
+                at[i] = month;
                 labels[i] = MonthLabel(month);
                 titles[i] = MonthTitle(month);
                 income[i] = m.TotalIncome;
@@ -457,16 +493,16 @@ namespace OpenSkylines.UI
             }
 
             Heading(body, IconKind.Income, "Income and spending, by month");
-            AddChart(body, ChartKind.Line, labels, titles, Money, ShortMoney,
-                new ChartSeries("Income", income), new ChartSeries("Spending", spending));
+            MarkEvents(AddChart(body, ChartKind.Line, labels, titles, Money, ShortMoney,
+                new ChartSeries("Income", income), new ChartSeries("Spending", spending)), at);
 
             Heading(body, IconKind.Finance, "Surplus or deficit, by month");
-            AddChart(body, ChartKind.Bar, labels, titles, Money, ShortMoney, new ChartSeries("Surplus or deficit", net));
+            MarkEvents(AddChart(body, ChartKind.Bar, labels, titles, Money, ShortMoney, new ChartSeries("Surplus or deficit", net)), at);
 
             if (!b.UnlimitedMoney)
             {
                 Heading(body, IconKind.Money, "Balance at the end of each month");
-                AddChart(body, ChartKind.Line, labels, titles, Money, ShortMoney, new ChartSeries("Balance", balance));
+                MarkEvents(AddChart(body, ChartKind.Line, labels, titles, Money, ShortMoney, new ChartSeries("Balance", balance)), at);
             }
         }
 
@@ -497,9 +533,11 @@ namespace OpenSkylines.UI
             var labels = new string[n];
             var titles = new string[n];
             double[] firms = new double[n], employed = new double[n], commuters = new double[n], vacancies = new double[n], seekers = new double[n], imports = new double[n];
+            var at = new int[n];
             for (int i = 0; i < n; i++)
             {
                 EconomyMonth m = history[i];
+                at[i] = m.Month;
                 labels[i] = MonthLabel(m.Month);
                 titles[i] = MonthTitle(m.Month);
                 firms[i] = m.Firms;
@@ -511,15 +549,15 @@ namespace OpenSkylines.UI
             }
 
             Heading(body, IconKind.Building, "Firms");
-            AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short, new ChartSeries("Firms", firms));
+            MarkEvents(AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short, new ChartSeries("Firms", firms)), at);
 
             Heading(body, IconKind.Jobs, "Jobs, by month");
-            AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
+            MarkEvents(AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
                 new ChartSeries("Residents working", employed), new ChartSeries("Commuting in", commuters),
-                new ChartSeries("Jobs open", vacancies), new ChartSeries("Looking for work", seekers));
+                new ChartSeries("Jobs open", vacancies), new ChartSeries("Looking for work", seekers)), at);
 
             Heading(body, IconKind.Freight, "Imports, by month");
-            AddChart(body, ChartKind.Bar, labels, titles, Money, ShortMoney, new ChartSeries("Imports", imports));
+            MarkEvents(AddChart(body, ChartKind.Bar, labels, titles, Money, ShortMoney, new ChartSeries("Imports", imports)), at);
         }
 
         // ---------- Traffic ----------
@@ -569,9 +607,11 @@ namespace OpenSkylines.UI
             var titles = new string[n];
             double[] driven = new double[n], bikes = new double[n], riders = new double[n], givenUp = new double[n], gridlocks = new double[n], minutes = new double[n],
                 speed = new double[n], walks = new double[n];
+            var at = new int[n];
             for (int i = 0; i < n; i++)
             {
                 TrafficMonth m = history[i];
+                at[i] = m.Month;
                 labels[i] = MonthLabel(m.Month);
                 titles[i] = MonthTitle(m.Month);
                 driven[i] = m.Driven;
@@ -585,24 +625,24 @@ namespace OpenSkylines.UI
             }
 
             Heading(body, IconKind.Traffic, "Trips by mode, by month");
-            AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
+            MarkEvents(AddChart(body, ChartKind.Line, labels, titles, v => DisplayUnits.Count((long)v), Short,
                 new ChartSeries("By road vehicle", driven), new ChartSeries("By bike", bikes), new ChartSeries("On foot", walks),
-                new ChartSeries("By public transport", riders));
+                new ChartSeries("By public transport", riders)), at);
 
             Heading(body, IconKind.Clock, "Average trip, by month");
-            AddChart(body, ChartKind.Line, labels, titles, v => Translations.T("{0} min", DisplayUnits.Number(v, "0.#")), v => DisplayUnits.Number(v, "0.#"),
-                new ChartSeries("Average trip", minutes));
+            MarkEvents(AddChart(body, ChartKind.Line, labels, titles, v => Translations.T("{0} min", DisplayUnits.Number(v, "0.#")), v => DisplayUnits.Number(v, "0.#"),
+                new ChartSeries("Average trip", minutes)), at);
 
             // #590: how fast road vehicles go against their lanes' limits; months from before it was kept are gaps.
             if (speed.Any(v => !double.IsNaN(v)))
             {
                 Heading(body, IconKind.Traffic, "Speed against the limit, by month");
-                AddChart(body, ChartKind.Line, labels, titles, Percent, Percent, new ChartSeries("Average speed against the limit", speed));
+                MarkEvents(AddChart(body, ChartKind.Line, labels, titles, Percent, Percent, new ChartSeries("Average speed against the limit", speed)), at);
             }
 
             Heading(body, IconKind.Warning, "Trips given up and gridlocks, by month");
-            AddChart(body, ChartKind.Bar, labels, titles, v => DisplayUnits.Count((long)v), Short,
-                new ChartSeries("Trips given up", givenUp), new ChartSeries("Gridlocks", gridlocks));
+            MarkEvents(AddChart(body, ChartKind.Bar, labels, titles, v => DisplayUnits.Count((long)v), Short,
+                new ChartSeries("Trips given up", givenUp), new ChartSeries("Gridlocks", gridlocks)), at);
         }
 
         // ---------- Utilities ----------
@@ -669,9 +709,11 @@ namespace OpenSkylines.UI
             var met = new double[UtilitySample.Kinds][];
             for (int k = 0; k < UtilitySample.Kinds; k++) met[k] = new double[n];
             double[] tripped = new double[n], shed = new double[n], dry = new double[n], problems = new double[n];
+            var at = new int[n];
             for (int i = 0; i < n; i++)
             {
                 UtilityMonth m = history[i];
+                at[i] = m.Month;
                 labels[i] = MonthLabel(m.Month);
                 titles[i] = MonthTitle(m.Month);
                 for (int k = 0; k < UtilitySample.Kinds; k++) met[k][i] = m.Met(k) * 100.0;
@@ -695,13 +737,13 @@ namespace OpenSkylines.UI
             if (series.Count > 0)
             {
                 Heading(body, IconKind.Utilities, "Share of demand met, by month");
-                AddChart(body, ChartKind.Line, labels, titles, Percent, Percent, series.ToArray());
+                MarkEvents(AddChart(body, ChartKind.Line, labels, titles, Percent, Percent, series.ToArray()), at);
             }
 
             Heading(body, IconKind.Warning, "Outages at their worst, by month");
-            AddChart(body, ChartKind.Bar, labels, titles, v => DisplayUnits.Count((long)v), Short,
+            MarkEvents(AddChart(body, ChartKind.Bar, labels, titles, v => DisplayUnits.Count((long)v), Short,
                 new ChartSeries("Lines tripped", tripped), new ChartSeries("Loads shed", shed),
-                new ChartSeries("Buildings without water", dry), new ChartSeries("Buildings with a supply problem", problems));
+                new ChartSeries("Buildings without water", dry), new ChartSeries("Buildings with a supply problem", problems)), at);
         }
     }
 }

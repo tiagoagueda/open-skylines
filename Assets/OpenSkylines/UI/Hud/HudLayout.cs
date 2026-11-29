@@ -88,16 +88,22 @@ namespace OpenSkylines.UI
 
         /// <summary>
         /// The modal layer: a UI document drawn over every other panel
-        /// (<see cref="HudLayers.Modal"/>), made on first use under
-        /// <paramref name="host"/> (the HUD). The pause menu and its pages go
-        /// here, so no window's document covers its backdrop.
+        /// (<see cref="HudLayers.Modal"/>), made on first use and gone with its
+        /// scene. The pause menu and its pages go here, so no window's document
+        /// covers its backdrop.
+        ///
+        /// Its GameObject has no parent on purpose (issue #597): a UIDocument
+        /// under another one is nested in that document's root, where its
+        /// sorting order counts only among that root's children and it shares
+        /// the root's height with its siblings (the dialog sat low, behind the
+        /// toolbar).
         /// </summary>
-        public static VisualElement ModalRoot(GameObject host)
+        public static VisualElement ModalRoot()
         {
             if (s_Modal != null && s_Modal.panel != null) return s_Modal;
             var go = new GameObject("Modal layer");
-            if (host != null) go.transform.SetParent(host.transform, false);
             s_Modal = Ui.CreateDocument(go, HudLayers.Modal);
+            s_Modal.AddToClassList("os-fill"); // the whole screen, so a backdrop centres on it
             Tooltips.Enable(s_Modal);
             return s_Modal;
         }

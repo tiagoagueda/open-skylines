@@ -154,7 +154,7 @@ namespace OpenSkylines.Simulation.Utilities
                         s_WarnedThisFlood = true;
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Warning, Translations.T("Flood warning"),
                             Translations.T("The river is rising and is expected to burst its banks in about {0} hours. Keep away from the riverside; roads under water will close.",
-                                Hours(e.LeadHours)), where);
+                                Hours(e.LeadHours)), where, alert: AlertKind.DisasterWarning);
                         break;
                     case RiverFloodEventKind.Flooding:
                         WarnDisasters(nowMs);
@@ -162,7 +162,8 @@ namespace OpenSkylines.Simulation.Utilities
                         s_FloodedThisFlood = true;
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("River flood"),
                             Translations.T("The river has burst its banks and is flooding the plain, {0} above them. Roads under water are closed; buildings in the water are damaged.",
-                                Core.Setup.DisplayUnits.Height(e.RiseM)), where);
+                                Core.Setup.DisplayUnits.Height(e.RiseM)), where,
+                            alert: s_WarnedThisFlood ? AlertKind.None : AlertKind.DisasterWarning);
                         break;
                     case RiverFloodEventKind.Over:
                         s_WarnedThisFlood = s_FloodedThisFlood = false;

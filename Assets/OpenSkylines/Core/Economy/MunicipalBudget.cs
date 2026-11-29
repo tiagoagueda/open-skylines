@@ -138,6 +138,12 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Raised for notifications: importance 0-3, English title and body formats, their arguments.</summary>
         internal Action<int, string, string, object[]> Notify = (_, _, _, _) => { };
 
+        /// <summary>As <see cref="Notify"/>, for a warning that bankruptcy is coming (the auto-pause rules, issue #709); unset, such warnings go to <see cref="Notify"/>.</summary>
+        internal Action<int, string, string, object[]> NotifyBankruptcyWarning;
+
+        void WarnOfBankruptcy(int importance, string title, string body, object[] args) =>
+            (NotifyBankruptcyWarning ?? Notify)(importance, title, body, args);
+
         public MunicipalBudget(IFiscalRules rules, long calendarMs)
         {
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
@@ -456,6 +462,7 @@ namespace OpenSkylines.Core.Economy
         public void ReportProject(long costCents, params string[] tags)
         {
             if (tags == null || tags.Length == 0) return;
+            ProjectReported?.Invoke(this, costCents, tags[0]);
             foreach (Grant g in m_Grants)
             {
                 if (g.Status != GrantStatus.Approved || Array.IndexOf(tags, g.Rule.Requires) < 0) continue;
@@ -469,6 +476,13 @@ namespace OpenSkylines.Core.Economy
                 return;
             }
         }
+
+        /// <summary>
+        /// Raised for every project reported: the budget that paid, the cost in
+        /// cents and the first (broad) tag. Output only, for the city's
+        /// chronicle (#672); nothing in the simulation may listen.
+        /// </summary>
+        public static event Action<MunicipalBudget, long, string> ProjectReported;
 
         // ---------- Month end ----------
 
@@ -547,13 +561,15 @@ namespace OpenSkylines.Core.Economy
             DebtLimitCents = ComputeDebtLimit();
             if (OverDebtLimit && !wasOver)
             {
-                Notify(3, Translations.Mark("Over the legal debt limit"), Translations.Mark("Debt of {0} is above the limit of {1}. No new loans until it is back under; bankruptcy can follow."),
+                WarnOfBankruptcy(3, Translations.Mark("Over the legal debt limit"), Translations.Mark("Debt of {0} is above the limit of {1}. No new loans until it is back under; bankruptcy can follow."),
                     new object[] { Money(DebtCents), Money(DebtLimitCents) });
             }
 
             if (Overdrawn)
             {
-                Notify(2, Translations.Mark("The municipality is overdrawn"), Translations.Mark("The bank charges overdraft interest every month. Raise revenue, cut costs or take a loan."), Array.Empty<object>());
+                // Told every month, but a warning only in the first (the months are counted just below).
+                Action<int, string, string, object[]> tell = OverdrawnMonths == 0 ? WarnOfBankruptcy : Notify;
+                tell(2, Translations.Mark("The municipality is overdrawn"), Translations.Mark("The bank charges overdraft interest every month. Raise revenue, cut costs or take a loan."), Array.Empty<object>());
             }
 
             // Insolvency and the state's recovery programme (issue #306, Bankruptcy.cs).

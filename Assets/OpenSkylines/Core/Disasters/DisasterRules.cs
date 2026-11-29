@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Setup;
 
 namespace OpenSkylines.Core.Disasters
@@ -44,10 +45,85 @@ namespace OpenSkylines.Core.Disasters
                 Frequency = double.IsNaN(frequency) ? 1d : frequency,
                 GodMode = setup.Has(Cheats.GodModeDisasters),
                 KindFactor = Kinds.Count == 0 ? (Func<string, double>)null : KindFactor,
+                Chosen = setup.DisasterKinds,
             };
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics() => s_Current = null;
+    }
+
+    /// <summary>
+    /// The player's choice of which kinds of disaster happen and how often
+    /// (issue #765, <see cref="GameSetup.DisasterKinds"/>): a percent per kind,
+    /// 100 when not listed, 0 for never. Lines are "kind id=percent".
+    /// </summary>
+    public static class DisasterChoices
+    {
+        public const int Never = 0, Usual = 100, Most = 400;
+
+        /// <summary>The choices offered, percent.</summary>
+        public static readonly int[] Steps = { Never, 25, 50, Usual, 200, Most };
+
+        /// <summary>Their names, English, in the order of <see cref="Steps"/>.</summary>
+        public static readonly string[] StepNames =
+        {
+            Translations.Mark("Never"), Translations.Mark("Rarely"), Translations.Mark("Less often"),
+            Translations.Mark("As usual"), Translations.Mark("More often"), Translations.Mark("Very often"),
+        };
+
+        /// <summary>
+        /// Whether the player may choose for this kind: not one that only god mode sets off.
+        /// </summary>
+        public static bool Offered(DisasterKind kind) => kind != null && !kind.GodModeOnly;
+
+        /// <summary>A kind's percent in these lines (100 when not listed or not readable).</summary>
+        public static int PercentOf(IReadOnlyList<string> lines, string kindId)
+        {
+            if (lines == null || string.IsNullOrEmpty(kindId)) return Usual;
+            for (int i = 0; i < lines.Count; i++)
+            {
+                string line = lines[i];
+                if (line == null || line.Length <= kindId.Length + 1 || line[kindId.Length] != '=' || !line.StartsWith(kindId, StringComparison.Ordinal)) continue;
+                return int.TryParse(line.Substring(kindId.Length + 1), System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out int percent) ? Math.Min(Most, percent) : Usual;
+            }
+
+            return Usual;
+        }
+
+        /// <summary>The lines with a kind set to a percent (a new array, in ordinal order; 100 takes its line away).</summary>
+        public static string[] With(IReadOnlyList<string> lines, string kindId, int percent)
+        {
+            percent = Math.Max(Never, Math.Min(Most, percent));
+            var all = new List<string>();
+            string prefix = kindId + "=";
+            if (lines != null)
+            {
+                foreach (string line in lines)
+                {
+                    if (!string.IsNullOrEmpty(line) && !line.StartsWith(prefix, StringComparison.Ordinal)) all.Add(line);
+                }
+            }
+
+            if (percent != Usual) all.Add(prefix + percent.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            all.Sort(StringComparer.Ordinal);
+            return all.ToArray();
+        }
+
+        /// <summary>Whether a kind happens at all in a game with this setup.</summary>
+        public static bool Allows(GameSetup setup, string kindId) => PercentOf(setup?.DisasterKinds, kindId) > Never;
+
+        /// <summary>The offered step nearest a percent, as an index into <see cref="Steps"/>.</summary>
+        public static int StepOf(int percent)
+        {
+            int best = 0;
+            for (int i = 1; i < Steps.Length; i++)
+            {
+                if (Math.Abs(Steps[i] - percent) < Math.Abs(Steps[best] - percent)) best = i;
+            }
+
+            return best;
+        }
     }
 }

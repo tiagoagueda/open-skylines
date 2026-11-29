@@ -1,0 +1,20 @@
+# The parts city names are built from where no country has its own (issue #626;
+# docs/MAPS.md "City names"). A package replaces a country's style with a
+# city-names/*.toml of its own of the same country. Two invented words, so the
+# result is no real town's name.
+country = ""
+patterns = ["{first} {last}"]
+taken = []
+
+[parts]
+first = [
+  "Alder", "Amberlin", "Ashwyn", "Bellwether", "Bramble", "Brightwell", "Cinder", "Cobalt",
+  "Copperleaf", "Dunmarrow", "Elderfen", "Fallowmere", "Fernlight", "Foxglove", "Goldrush", "Greyheron",
+  "Hollyhock", "Juniper", "Kestrel", "Larkspur", "Lindenfall", "Marigold", "Mossgate", "Nettlewood",
+  "Oakenshaw", "Pennyroyal", "Quillan", "Rowanmoor", "Saltmarten", "Silverreed", "Sorrel", "Starling",
+  "Teasel", "Thistledown", "Umberfield", "Vesper", "Whinberry", "Wrenfold", "Yarrow", "Zephyrine",
+]
+last = [
+  "Reach", "Hollow", "Haven", "Crest", "Landing", "Vale", "Rise", "Crossing",
+  "Heights", "Wharf", "Meadows", "Fields", "Gate", "Bend", "Ridge", "Common",
+]

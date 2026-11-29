@@ -850,7 +850,12 @@ namespace OpenSkylines.Core.Terrain
             plan.WallM3 = wall[(int)chosen];
             plan.ExcavationM3 = dig[(int)chosen];
             plan.CostCents = plan.CostOf(chosen);
-            (plan.DiversionDays, plan.FoundationDays, plan.BuildDays) = days[(int)chosen];
+            // The stages at the game's construction speed (#633); the wall keeps at least a day of its own.
+            Setup.ConstructionSpeed speed = Setup.GameSetup.Current.ConstructionSpeed;
+            (int diversionDays, int foundationDays, int buildDays) = days[(int)chosen];
+            plan.DiversionDays = Setup.ConstructionSpeeds.Days(diversionDays, speed);
+            plan.FoundationDays = Setup.ConstructionSpeeds.Days(foundationDays, speed);
+            plan.BuildDays = Math.Max(Setup.ConstructionSpeeds.Days(buildDays, speed), plan.DiversionDays + plan.FoundationDays + 1);
             plan.FullLevel = plan.CrestLevel - DamDesign.FreeboardM(chosen, plan.HeightM);
         }
 
@@ -1372,6 +1377,26 @@ namespace OpenSkylines.Core.Terrain
 
         /// <summary>Upkeep each month, cents.</summary>
         public long UpkeepCentsPerMonth => CostCents * DamDesign.UpkeepPermillePerYear / 12_000;
+
+        /// <summary>
+        /// A dam still being built takes the new construction speed (#633) for
+        /// what is left: the share done stays, and so does the stage.
+        /// </summary>
+        public void Reschedule(long nowMs, Setup.ConstructionSpeed from, Setup.ConstructionSpeed to)
+        {
+            if (Built || from == to || BuildDays <= 0 || nowMs >= DoneMs) return;
+            long start = StartMs;
+            int days = BuildDays;
+            Setup.ConstructionSpeeds.Rescale(ref start, ref days, nowMs, from, to);
+            // The first two stages keep their shares of the whole.
+            int diversion = Math.Max(1, (int)((long)DiversionDays * days / BuildDays));
+            int foundation = Math.Max(1, (int)((long)FoundationDays * days / BuildDays));
+            days = Math.Max(days, diversion + foundation + 1);
+            StartMs = start;
+            DiversionDays = diversion;
+            FoundationDays = foundation;
+            BuildDays = days;
+        }
     }
 
     /// <summary>

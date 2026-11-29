@@ -57,6 +57,10 @@ namespace OpenSkylines.UI
             });
 
             string buses = Translations.Mark("Buses");
+            // Funiculars (#611), with the cable cars (RopewayHud, the same order): the two stations, and taking one up.
+            AddPathTool(Funicular("funicular.street"), buses, 41, "Funicular: in the street", IconKind.Mountain);
+            AddPathTool(Funicular("funicular.hill"), buses, 41, "Funicular: on its own track up a hill", IconKind.Mountain);
+            AddPathTool(RemoveFunicular(), buses, 41, "Take up a funicular", IconKind.Remove);
             AddPathTool(Monorail(MonorailCatalog.Straddle), buses, 42, "Monorail: straddle beam", IconKind.Train, MonorailEditor.Feature);
             AddPathTool(Monorail(MonorailCatalog.Suspended), buses, 42, "Monorail: suspended", IconKind.Train, MonorailEditor.Feature);
             AddPathTool(Lift("lift.tower"), buses, 43, "Street lift: tower and footbridge", IconKind.Raise);
@@ -98,6 +102,8 @@ namespace OpenSkylines.UI
             AddPathTool(Wall(WallKind.Quay), waterworks, 70, "Quay", IconKind.Water);
             AddPathTool(Canal(CanalUse.Navigation), waterworks, 71, "Navigation canal", IconKind.Water);
             AddPathTool(Canal(CanalUse.Drainage), waterworks, 71, "Drainage channel", IconKind.StormDrain);
+            AddPathTool(Canal(CanalUse.MillRace), waterworks, 71, "Mill race: water led to a mill", IconKind.Water);
+            AddPathTool(Canal(CanalUse.StormChannel), waterworks, 71, "Storm channel: also carries floodwater", IconKind.StormDrain);
             AddPathTool(ReshapeCanal(), waterworks, 71, "Reshape a canal: its width and depth at a point", IconKind.Ruler);
             AddPathTool(AddGate(), waterworks, 72, "Add a flood gate to a wall", IconKind.Link);
             AddPathTool(SwitchGates(), waterworks, 72, "Open or close a wall's gates", IconKind.Link);
@@ -240,6 +246,28 @@ namespace OpenSkylines.UI
             },
             Result = c => c is RemoveHeliCorridorCommand rm && rm.Removed ? Translations.T("Flight corridor {0} is taken away.", rm.Number) : null,
             Overlay = (em, _) => CorridorSegments(em),
+        };
+
+        static PathToolSpec Funicular(string typeId) => new PathToolSpec
+        {
+            Id = "transport." + typeId,
+            MaxPoints = 2,
+            HalfWidth = FunicularLines.ClearHalfWidthM,
+            Instructions = Translations.Mark("Click one station, then the other: the lower becomes the bottom station. The track runs straight between them."),
+            Check = (em, points, _) =>
+            {
+                FunicularType type = Funiculars.Type(typeId);
+                if (type == null) return (Translations.Mark("This kind of funicular is not in the loaded content."), null);
+                string reason = FunicularLines.Check(em, type, points[0], points[1], Editor, out FunicularProfile p, out float3 _, out float3 _);
+                if (reason != null) return (reason, null);
+                return (null, Translations.T("{0} of track climbing {1}, {2} % on average, {3} riders an hour, {4}.",
+                    DisplayUnits.Length(p.LengthM), DisplayUnits.Height(p.RiseM), DisplayUnits.Number(p.AverageGradientPct, "0.#"),
+                    Funiculars.CapacityPerHour(type, p.LengthM), Money(Funiculars.BuildCostCents(type, p))));
+            },
+            Make = (points, _) => new PlaceFunicularCommand(typeId, points[0], points[1]),
+            Result = c => c is PlaceFunicularCommand place && (place.Placed != Entity.Null || place.Reason != null)
+                ? place.Reason != null ? Translations.T(place.Reason) : Translations.T("The funicular is open.") + Cost(place.CostCents)
+                : null,
         };
 
         static PathToolSpec Monorail(string typeId) => new PathToolSpec

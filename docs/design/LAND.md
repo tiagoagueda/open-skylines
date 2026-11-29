@@ -162,6 +162,34 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   from building firms, who hire workers and buy materials, and the share
   nobody could do holds it up (issue #276, `PrivateConstructionWork`; see
   "Private construction" in [ECONOMY.md](../ECONOMY.md)).
+- **Construction speed** (issues #633, #714, `GameSetup.ConstructionSpeed`,
+  `ConstructionSpeeds` in `Core/Setup/GameSetup.cs`). The ruleset's times
+  are the realistic ones; the game builds at one of three speeds:
+
+  | Speed | Time taken | A default-ruleset house (45-day permit, about 122 days of works) |
+  | --- | --- | --- |
+  | Realistic | the ruleset's | about 167 days |
+  | Brisk | a fifth | about 34 days |
+  | Fast | a fiftieth | about 4 days: a couple of minutes at a month an hour and 4× |
+
+  Days are rounded up, never below one. It scales building permits, private
+  building and demolition (redevelopment too), road building and
+  rebuilding, tunnels, dams' building stages (not the filling) and
+  airports. It does not change the calendar, permit fees, building prices,
+  repairs, inspections and maintenance closures, disaster repairs or
+  political and environmental approvals. A building keeps its realistic
+  days (`Building.BuildDays`): its builders buy a realistic day's work each
+  day of the shorter site, so a faster speed also buys less building work
+  in all, and local builders are not asked for fifty times as much a day.
+  The new-game screen offers **Fast** first and remembers the choice; a
+  scenario may set it. Older saves, and a setup nobody chose (tests), are
+  Realistic. During the game the pause menu changes it
+  (`SetConstructionSpeedCommand`, the host's `game.pace`): what is under way
+  takes the new speed too, the share done staying and the rest getting
+  shorter or longer (kept in saved times, by integer arithmetic; whole-day
+  works are rounded up, so switching back and forth can add days). The
+  instant-construction cheat still finishes everything at once. Not yet: a
+  script or console command to change it.
 - **Building permits** (issue #323, `Core/Zoning/BuildingPermits.cs`, the
   ruleset's `building_permits`). Before work starts the developer waits for
   the permit: the site's `UnderConstruction.StartMs` is placement plus the
@@ -209,7 +237,18 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   `demand` prints the demand. **The demand indicator**: a legend titled
   Demand, shown while a zoning tool is in hand or the zoning map is on, has
   a row per use with its demand and what is still wanted (farms only when
-  a farm looked for land); its swatch fades as the demand falls. Not yet:
+  a farm looked for land); its swatch fades as the demand falls. Under
+  the rows, one line gives **the single biggest reason** (issue #678,
+  `DevelopmentDemand.MainReason`; `demand` prints it too): when attraction
+  is under 30, whichever pulls it down more, too few jobs or a worse life
+  than elsewhere; else, for the use in most demand (homes first on a tie,
+  then the larger shortfall), the largest part of what is wanted: for
+  homes the homeless, those who would move in or the empty homes moves
+  need; for business no jobs (the job seekers' share outweighs the firms')
+  or no shops, offices, industrial or farm space; or that what is wanted
+  is empty or being built. High taxes are never the reason: taxes are not
+  an input of the demand (a household's satisfaction does not count them
+  either). Not yet: taxes weighing on demand and so in that line,
   land value and rents deciding which plots pay best (M4), developers
   choosing what to build on a plot by its return (the building still comes
   from the zone's rules), and demand by district.
@@ -280,6 +319,18 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   near the bottom; an abandoned one is boarded up and its windows stay dark
   at night; renovation makes it clean again (see "Degradation" in
   [ASSETS.md](../ASSETS.md)).
+- **Clearing ruins automatically** (issue #690, `GameSetup.ClearRuins`, off
+  by default, saved in `core.game`; turned on or off in the toolbar's City
+  group, **Disasters and ruins**, by `SetClearRuinsCommand`, permission
+  `buildings.demolish`). While on, once a game day `RuinClearanceSystem`
+  starts demolishing, in persistent-id order, every abandoned or burnt-out
+  building and every one a disaster destroyed (its repair is then dropped);
+  it comes down over the usual demolition days and frees its plot
+  (`RuinRules.ShouldClear`). Left standing: a building still burning, one
+  a disaster damaged short of destroying it (empty only while it is
+  repaired), and protected heritage. An abandoned building that goes this
+  way can no longer be brought back. Service buildings are not touched
+  (damaged ones are closed while the city repairs them).
 - **Land value** (issue #109, `Core/Economy/LandValue.cs`,
   `Simulation/Zoning/LandValueSession.cs`, map mode
   `UI/Hud/LandValueOverlay.cs`). A derived number layer, `land-value`, in €

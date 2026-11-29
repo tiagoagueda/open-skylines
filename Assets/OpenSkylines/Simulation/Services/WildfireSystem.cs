@@ -183,7 +183,8 @@ namespace OpenSkylines.Simulation.Services
                         break;
                     case WildfireEventKind.ReachedCity:
                         Post(clock, Importance.Critical, Translations.T("Wildfire in the city"),
-                            Translations.T("The wildfire has reached the buildings: they are catching fire. Fire engines are on their way."), e.X, e.Z);
+                            Translations.T("The wildfire has reached the buildings: they are catching fire. Fire engines are on their way."), e.X, e.Z,
+                            AlertKind.DisasterWarning);
                         break;
                     case WildfireEventKind.Out:
                         Out(clock, fires.Incident(e.Incident));
@@ -230,7 +231,8 @@ namespace OpenSkylines.Simulation.Services
             if (best > ThreatMetres * ThreatMetres) return;
             m_Threatened.Add(inc.Id);
             Post(clock, Importance.Critical, Translations.T("Wildfire threatens the city"),
-                Translations.T("A wildfire is {0} m from the nearest buildings. Keep fire engines free and clear the way.", (int)System.Math.Round(System.Math.Sqrt(best))), bx, bz);
+                Translations.T("A wildfire is {0} m from the nearest buildings. Keep fire engines free and clear the way.", (int)System.Math.Round(System.Math.Sqrt(best))), bx, bz,
+                AlertKind.DisasterWarning);
             DisasterScheduler scheduler = DisasterSession.Scheduler;
             Disaster d = inc.DisasterId != 0 ? scheduler?.Get(inc.DisasterId) : null;
             if (d != null) scheduler.Warn(d, clock.CalendarMs);
@@ -264,6 +266,8 @@ namespace OpenSkylines.Simulation.Services
         {
             CityFires city = FireSystem.Of(World);
             if (city == null || city.Count == 0) return;
+            // Wildfires switched off (#765): a building fire does not become one.
+            if (DisasterSession.Scheduler?.Allows(DisasterIds.Wildfire) == false) return;
             long step = (long)(clock.Tick / ((ulong)WildfireRules.StepSeconds * SimConstants.TicksPerSecond));
             foreach (BuildingFireRecord f in city.Fires)
             {
@@ -300,7 +304,7 @@ namespace OpenSkylines.Simulation.Services
         void DangerNotice(in SimClock clock)
         {
             DisasterScheduler scheduler = DisasterSession.Scheduler;
-            if (scheduler == null || !scheduler.Settings.Natural) return;
+            if (scheduler == null || !scheduler.Settings.Natural || !scheduler.Allows(DisasterIds.Wildfire)) return;
             NumberLayer fuel = FireRiskSession.Fuel(EntityManager);
             if (fuel == null || fuel.IsEmpty) return;
             FireDanger now = FireRisk.ClassOf(m_Danger);
@@ -327,9 +331,9 @@ namespace OpenSkylines.Simulation.Services
             _ => Translations.T("low"),
         };
 
-        static void Post(in SimClock clock, Importance importance, string title, string body, float x, float z) =>
+        static void Post(in SimClock clock, Importance importance, string title, string body, float x, float z, AlertKind alert = AlertKind.None) =>
             NotificationFeed.Post(clock.CalendarMs, NotificationArea.Services, importance, title, body,
-                float.IsNaN(x) ? (float3?)null : new float3(x, 0f, z), "wildfire");
+                float.IsNaN(x) ? (float3?)null : new float3(x, 0f, z), "wildfire", alert);
 
         /// <summary>Every finished building by persistent id, and those that can catch fire as sites, in id order.</summary>
         static Dictionary<ulong, Entity> Sites(EntityManager em, out List<FireSite> sites)

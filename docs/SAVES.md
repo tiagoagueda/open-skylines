@@ -10,7 +10,7 @@ sections, migrations), `Simulation/Roads/RoadSaveSection.cs`, `UI/Saves`
 | --- | --- | --- |
 | Both clocks | `core.clock` | Tick, calendar time, previous calendar time, pace |
 | Random state | `core.clock` | Nothing extra: every stream is derived from the world seed, a stream id and the tick (`SimRandom`, Lua's `math.random`), so seed and tick are the whole state |
-| Game setup | `core.game` | Mode, scenario, cheats, pace, traffic sides, disasters, seed, start date, ruleset, mods switched on; editor or game, terraforming spent; (version 2) the achievements whose unlocks the game has (`GameSetup.Achievements`, see [ACHIEVEMENTS.md](ACHIEVEMENTS.md) "Unlocks"; a version 1 save takes the local player's profile) |
+| Game setup | `core.game` | Mode, scenario, cheats, pace, traffic sides, disasters, seed, start date, ruleset, mods switched on; editor or game, terraforming spent; (version 2) the achievements whose unlocks the game has (`GameSetup.Achievements`, see [ACHIEVEMENTS.md](ACHIEVEMENTS.md) "Unlocks"; a version 1 save takes the local player's profile); (version 3) which disaster kinds happen and how often (`GameSetup.DisasterKinds`, issue #765) and whether ruins are cleared on their own (`GameSetup.ClearRuins`, issue #690; an older save has every kind as usual and leaves ruins standing); (version 4) how long building takes (`GameSetup.ConstructionSpeed`, issue #633; older saves are realistic; see [design/LAND.md](design/LAND.md) "Construction speed"); (version 5) the city's own name (`GameSetup.CityName`, issue #626) |
 | Layer 0 | `core.map` | **Referenced, never copied**: the map's folder and its `map.json` text (an invented map's `map.json` is just its generator settings, so it is rebuilt exactly). A scenario's starting city exported by the scenario editor refers to the map exported with it, with no folder and layer 1 empty (`MapChunk.Rebase`; see "Exporting from the scenario editor" in [RULESETS.md](RULESETS.md)); games started from it refer to the scenario package's map folder |
 | Layer 1 | `core.map` | **Delta**: only the terraformed 256x256 tiles (`MapStorage.WriteLayer1`) |
 | Terrain detail | `core.map` | From version 2, after the category layers: the detail layer's 64 m tiles at 4, 2 or 1 m, each with its spacing and residual heights, by Z then X (`MapStorage.WriteDetail`, issue #127; see "The detail layer" in [MAPS.md](MAPS.md)). A version 1 save has no detail |
@@ -74,6 +74,7 @@ sections, migrations), `Simulation/Roads/RoadSaveSection.cs`, `UI/Saves`
 | Flights | `air.flights` | The planes (issue #220, `AirTraffic.Write`): the air traffic's clock (movement seconds), next plane id, seed, take-offs and landings so far; each airport by id with its next arrival, chance counter and whether its stands were filled, and each runway's direction, last take-off and arrival, the sound energy a second of its take-offs and landings either way and what the noise layer last heard of them; then every plane by id with its type key, airport, runway and direction, stand, air route bearing, phase, distance and speed along the phase's path and time left parked (`Simulation/Transport/AirTrafficSaveSection.cs`, version 1, Order 170). The paths are derived again. A save without it opens with no planes. See "Flights" in [AVIATION.md](AVIATION.md) |
 | Traffic noise | `traffic.noise` | The calendar hour last counted, how many hourly counts are pending, then each segment's mean traffic (cars, lorries and buses, trains, trams on it at a time) and each segment's pending counts, by persistent id (`Simulation/Traffic/NoiseSaveSection.cs`, version 1, Order 161). The noise layers are derived and rebuilt from these after a load. A save without it starts quiet |
 | Traffic and utility history | `statistics.networks` | The statistics window's monthly history (issue #590, `Core/Utilities/NetworkHistory.cs` version 3, written by `Simulation/Utilities/NetworkHistorySystem.cs`): the traffic totals last seen and the month so far, the utilities' sums over the month's solves and its worst outages, then up to 120 closed months of traffic (trips arrived, by bike, by public transport, given up, gridlocks, average trip; version 2 the average speed against the limit, with its sum and samples in the totals; version 3 trips on foot, in the totals and each month) and of the utilities (average demand and supply of power, water, sewers, gas, heat and fibre; lines tripped, loads shed, buildings dry, buildings with a supply problem). One machine's own figures, never hashed in a multiplayer game (`DesyncHashPlan.LocalOnly`). Older layouts load: their months show no speed (version 1) or no trips on foot (before version 3). A save without it starts with no history |
+| City chronicle | `statistics.chronicle` | The events marked on the statistics charts and the year in review (#672, #655; version 1, `Core/Chronicle/CityChronicle.cs`, written by `Simulation/Chronicle/ChronicleSystem.cs`): the municipality it is of, up to 2 000 events (time, kind, name, district name, cost or turnout), the policies in force when last looked, the numbers of the disasters already told, the last election's day, the figures at the start of the running year and the last year's review. One machine's own, never hashed in a multiplayer game (`DesyncHashPlan.LocalOnly`); a joiner governing another municipality starts its own. A save without it starts with none and marks again the elections, the remembered disasters and the policies in force |
 | Road settings | `core.junctions` | Junction control, right of way, crossings, signal timings and tolls per node; then, per segment that has any, its overhead wires, (version 2) tram gauge, (version 3) kerb parking layout and reserved bays and (version 4, issue #111) its noise walls: which edges and their height; per node (version 5, issue #162) the signals' mode (fixed time, actuated, adaptive) and the player's signal stages: each stage's green, then each movement (stage, from and to segment, crossing, giving way); per node (version 6, issue #160) the player's lane rules in order: from segment (none for any) and lane index (255 for any), to segment and lane, kind (connect, disconnect) and the vehicles it is for (none for all); per node (version 7, #430), right after the signals' mode, its transit priority (as the rules say, none, trams, trams and buses) (`Simulation/Roads/JunctionSaveSection.cs`, Order 101). A save before version 4 has no noise walls; before version 5, fixed-time signals with the game's stages; before version 6, the game's lane connections; before version 7, transit priority as the rules say everywhere |
 | Air pollution | `environment.air` | The calendar hour the air was last stepped (`Simulation/Air/AirPollutionSaveSection.cs`, version 1, Order 170). The field itself is the saved number layer `air-pollution`, written by `core.number-layers` (issue #112, see [design/ENVIRONMENT.md](design/ENVIRONMENT.md)). A save without it starts stepping from the hour it opens at |
 | Boats | `shipping.boats` | The water network's additions and the boats on it (issue #214, `ShippingSession.Write`; `Simulation/Shipping/ShippingSaveSection.cs`, version 1, Order 175): the length of a block holding what facilities added to the network (`WaterwayNetwork.WriteAdded`, with its own format number: each added node's key, place, depth and edge flag, then each added lane's ends (an added node by its place in that list, or a map node by id), key, kind, width, depth, speed limit and the points between its ends), then the boats (`BoatTraffic.Write`, with its own format number): the next boat id, then each boat in id order: id, type id, owner, tag, state, metres along its route, speed, the node it is bound for, seconds waited at bridges and under way, its route's points with each piece's speed limit, and the movable bridges on it (metres along, key, let through) with the next one not yet passed. The map's own network and the bridges over it are rebuilt, never saved. Boats of a type the game no longer has are left out with a warning. A save without it opens with no boats |
@@ -92,9 +93,9 @@ sections, migrations), `Simulation/Roads/RoadSaveSection.cs`, `UI/Saves`
 | Asset date overrides | `assets.dates` | The scenario's and policies' overrides of asset dates, in deciding order: source, source id, assets, value (`Core/Saving/AssetDateSaveSection.cs`, Order 25, after `core.game`). The packages', the cheat's and the achievements' are not written: they follow the loaded packages and the setup. A save without it has none (see [ASSETS.md](ASSETS.md) "Overriding dates") |
 | Policies | `politics.policies` | The policies in force (issue #318): id, district (0 for the town), value, the day enacted; then the modal filters each low-traffic neighbourhood put up, by district (road key, which end) (`PolicyBook.Write`; `Core/Saving/PolicySaveSection.cs`, version 1, Order 26). Policies no loaded package defines are dropped with a warning. A save without it has none in force (see [POLITICS.md](POLITICS.md) "Policies") |
 | Rule state | `rules.state` | The `RulesState` singleton (`Core/Rules/RulesSaveSection.cs`, Order 550): sandbox or scenario unlocks, the scenario's outcome and whether the player chose to keep playing after it (version 2; a version 1 save that was won or lost asks again), the features it locked and those unlocked since (with when), objectives met or failed (with when) and the tax rates the municipality set. A save without it opens with no rule state: everything unlocked, default tax rates |
-| Scenario being made | `rules.scenario-draft` | In the scenario editor, the scenario's start, objectives and unlocks as the Scenario panel edits them (`ScenarioDraft`, written by `Core/Rules/ScenarioDraftSaveSection.cs`, Order 555; layout `ScenarioDraft.SaveVersion`). Not read while playing. A save without it opens with no draft; the panel then starts one from the game's setup |
+| Scenario being made | `rules.scenario-draft` | In the scenario editor, the scenario's start, objectives and unlocks as the Scenario panel edits them (`ScenarioDraft`, written by `Core/Rules/ScenarioDraftSaveSection.cs`, Order 555; layout `ScenarioDraft.SaveVersion`: version 2 adds the pace and construction speed, version 3 the city's name, #626; older layouts leave them unset). Not read while playing. A save without it opens with no draft; the panel then starts one from the game's setup |
 | Scenario running | `scripting.scenario` | The full id of the scenario the game plays, empty for a sandbox game or the editor (`Scripting/Scenario.cs`, `ScenarioSaveSection`, version 1, Order 560, after the rule state). Reading an id starts its script again (`Scenarios.Resume`, #443); reading empty changes nothing. A save without it runs the scenario its game setup names |
-| Advisors' memory | `advisors.board` | Whether there were advisors; (version 2) the player whose memory it is, so another player's board starts afresh; the board's last day and month, each check's last severity and posting time by id (ordinal order), the daily traffic baselines and the departments over their share now and the month before (`Simulation/Advisors/AdvisorSystem.cs`, `AdvisorSaveSection`, version 2, Order 910, after the timeline, whose restore starts the advisors afresh; #447). One machine's own: left out of the multiplayer hash. A save without it starts the advisors afresh |
+| Advisors' memory | `advisors.board` | Whether there were advisors; (version 2) the player whose memory it is, so another player's board starts afresh; (version 3, #669) the tick the board last looked on, each check's last severity, posting tick and month and calm-since tick by id (ordinal order), the traffic window (its start tick and totals and the last full window's figures) and the departments over their share now and the month before; versions 1 and 2 held the board's last day and month, posting times and daily traffic baselines: their cool-downs count from the first look after the load and the traffic window starts afresh (`Simulation/Advisors/AdvisorSystem.cs`, `AdvisorSaveSection`, version 3, Order 910, after the timeline, whose restore starts the advisors afresh; #447). One machine's own: left out of the multiplayer hash. A save without it starts the advisors afresh |
 | Notification timeline | `core.notifications` | The newest 200 entries (`NotificationSaveSection.Kept`), each with its id, calendar time, area, importance, title, body, place and advisor, and the id counter; version 2 (issue #513) adds each entry's language-free message: its English id and up to 16 values (strings, numbers, booleans; `NotificationMessage`), a version 1 entry having none. Texts are translated when posted, so they are saved as they read. A save without it opens with an empty timeline |
 | Camera bookmarks | `camera.bookmarks` | The nine slots: empty, or name and view (`Presentation/Cameras/CameraBookmarksSaveSection.cs`). A save without it opens with the map's bookmarks from this computer (see [CAMERA.md](CAMERA.md)) |
 | Cinematic camera path | `camera.cinematic` | Whether the path loops, the seconds back to the first keyframe, and each keyframe with its time and view (`CinematicPath.Write`, with its own layout version; `Presentation/Cameras/CinematicSaveSection.cs`, Order 951). A save without it opens with no path |
@@ -124,6 +125,7 @@ sections, migrations), `Simulation/Roads/RoadSaveSection.cs`, `UI/Saves`
 | Ferry lines | `transport.ferries` | Issue #215 (`Simulation/Transport/FerrySaveSection.cs`, version 1, Order 164, after the transport facilities and the other people movers): the network's version, next line number and the calendar month riders are counted for; then every line by persistent id with its number, ferry type, colour, the cost of its piers, riders, cars and fares (passengers' and cars') this month and last, the hour its car decks are booked for and the cars booked then, its way over the water as built (each point, piers marked) and its timetable's periods (day, clock-face or headway, start and end minute, headway). Vessels are not saved: where they are follows from the clock. A save without it opens with no ferry lines |
 | Balloons and airships | `transport.air_tours` | Issue #222 (`Simulation/Transport/AirTourSaveSection.cs`, version 1, Order 162, after the cable cars): the network's version, next site number and the calendar month the counts are for; then every balloon field and airship mast by persistent id with its number, type, position, heading, cost, the tourists it has served so far (those beyond it in the tourism log are waiting for a flight), its last round (verdict, launch time), its flights, grounded rounds, passengers, people turned away and tickets this month and last, its passengers since it opened, and every craft in the air: its take-off on the calendar and the movement clock, which craft, passengers, and the wind it flies in (where it is follows from these and the clock). A save without it opens with no launch sites |
 | Monorails | `transport.monorails` | Issue #199 (`Simulation/Transport/MonorailSaveSection.cs`, version 1, Order 163, after the transport facilities and cable cars): the network's version, next line number and the calendar month riders are counted for; then every line by persistent id with its number, type, colour, trains, price, riders, fares and running costs this month and last, and its beam as built (each point's position and running-surface height, whether it is a station and whether a pier stands there; the points of curves carry the beam between piers). Trains are not saved: where they are follows from the clock and the line's train count. A save without it opens with no monorails |
+| Line names | `transport.line-names` | Issue #721 (`Simulation/Transport/TransitLineNames.cs`, version 1, Order 900, after the lines): each named bus, rail or monorail line's persistent id and name, in id order (the street names' format, `StreetNames.Write`; names are cleaned again on reading). A save without it opens with no line names |
 | Public transport in motion | `transport.runs` | Each line's vehicles (on their way, as a trip of the saved traffic, or standing at a stop or depot), learnt leg times, departures, riders aboard and the track blocks they hold (each block's holders in the order they took it: several metro trains on moving blocks, #205, in the same layout); the people waiting at each stop; riders whose journey just ended; fares and costs not yet booked; the trip each rider stands for; cut lines and the wires' load; (version 2, issue #194) the stop-bay totals and the bay each vehicle stands in or the wait for one, at the end of the lines' block, so version 1 saves read with every bus out of a bay; (version 3, issue #211) after the bays, the totals of passengers to and from beyond the map (`BusStats.OutsideIn`, `OutsideOut`, `OutsideTurnedAway`), older saves reading with none so far (their groups aboard are riders, tagged in their trip id); (version 4, issue #207) at the end, the freight trains' goods (`RailFreightBook`: waiting at the yards and the map edge, aboard each train by line and run, unloaded and not yet handed on, lorries on their way to a yard, and the totals), older saves reading with none (the freight services themselves are built from the network, so they are not saved); (version 5, issue #567) at the end, the day's statistics (`TransitStatsBook.Write`: its format byte 1, the day, trips per rider, today's and yesterday's mode split as a count and that many figures, then today's and yesterday's lines by number with their hourly tables and day totals; read last, so they are the saved ones) and the budget service level last told (`TransportSystem.NoticedServiceLevelBp`), older saves starting the statistics afresh (`Simulation/Transport/TransitRunsSaveSection.cs`, version 5, Order 530). A line that came back different starts afresh and its riders are set down. A save without it opens with every vehicle at its depot. Loaded into a game being played (a load from the menu, a multiplayer resync), the saved riders replace the game's own (issue #534, `BusService.DropRiders`): nobody of the game before the load stays queued, aboard or riding, and a save without the section (`ReadMissing`) opens with nobody waiting or aboard, as in a fresh process; no format change |
 | Cargo ships | `freight.sea` | The cargo ships (issue #216, `SeaFreightFleet.Write`): its layout byte (1), the totals (port calls, kilograms off and on, waits at anchor and their seconds, voyages), the sea services in line order (line, sea link id and position, the port's key, quay, gate, berths, cranes a berth, seconds a move, depth, lorry gates, ships, voyage seconds), each ship by line and index (phase, since and until ticks), then the goods in the freight book's layout (`RailFreightBook.Write`: waiting at the sea links and port gates, aboard each ship, unloaded, on lorries to a port) (`Simulation/Traffic/SeaFreightSaveSection.cs`, version 1, Order 531, after `transport.runs`). The services are saved so the goods keep their service on reading; the next sea shipment checks them against the sea links again. A save without it starts the ships from the next sea shipment. See "Cargo ships" in [TRANSIT.md](TRANSIT.md) |
 | Taxis | `transport.taxis` | The taxi fleet (issue #184, `TaxiFleet.Write`; `Simulation/Transport/TaxiSystem.cs`, Order 535, after the traffic and the transit runs): next taxi and ride ids, the licences in force, the totals (hails, pick-ups, rides, gave up, fares, waiting time, legs by estimate); every taxi (id, status, rank, ride, the traffic agent driving it, when an estimated leg ends, where it is or goes); every ride not over (id, status, from, to, when hailed and picked up, its taxi); rides ended but not yet reported; the trip each ride stands for; and whether the agents are on the saved traffic. The ranks are read again from the kerbs. A save without it had no taxis out: they take the ranks at the next tick |
@@ -176,6 +178,20 @@ deflate:
   chunk   string id, int32 version, int32 length, bytes     (one per section)
   uint64  FNV-1a hash of the chunks                           (catches damaged files)
 ```
+
+The header ends with fields added later, without a new format version: older
+builds stop before them and older saves end before them. A byte (their version,
+2), the city's id, the residents (int64, -1 unknown), the city's picture (int32
+length and bytes) and, since version 2, the city's own name (#626; the load page
+and the saves by city show it, or the map's name when it is empty). The picture
+is a JPEG of 320x180 from the city camera, without the interface, taken when
+the game saves to a file (a snapshot kept in memory has none). They are
+read as untrusted, like the rest (a header is at most 1 MiB): an id that is not
+32 hex digits is dropped; a picture is kept only if it is a JPEG of at most
+96 KiB that declares at most 640x360 pixels, so a small file cannot decode to
+gigabytes; damage in these fields drops them and the save still opens. A date
+out of range is clamped. The load page shows names as plain text, cut to 120
+characters.
 
 The first chunk, `core.entities`, lists the persistent id of every entity a
 section owns, and the id counter. Files are written to `name.ossave.tmp`,
@@ -356,10 +372,10 @@ this way.
 ## Autosave and quick saves
 
 - **Autosave** every 10 minutes of play (time while not paused) into
-  `Autosave 1` to `Autosave 3`, overwriting the oldest. Settings > General >
-  Autosave sets the interval or switches it off; the `autosave` console
-  command too.
-- **F5** saves to `Quicksave`, **F8** opens it.
+  the city's `Autosave 1` to `Autosave 3`, overwriting the oldest. Settings >
+  General > Autosave sets the interval or switches it off; the `autosave`
+  console command too.
+- **F5** saves to the city's `Quicksave`, **F8** opens it.
 - The pause menu (Esc) has **Save** (a name, the map and date by default;
   pressing again replaces an existing save) and **Load** (the same list as the
   start menu's Load page, with Delete).
@@ -372,6 +388,50 @@ this way.
   those at that moment. The HUD shows the question
   (`GameFlow.AskBeforeLeaving`); unattended runs (`-batchmode`,
   `-osscreenshot`) quit without asking.
+
+## Saves of a city
+
+The logic is in `Core/Saving/CitySaves.cs` (Unity-free, `CitySavesTests`).
+
+**Which city.** A new game (a scenario's starting city too) gets a random id of
+32 hex digits, written in the header of every save of it; opening a save takes
+its id (`SaveGames.CityId`). A save from before has none: its id is made from
+its map's name and world seed, so an old city's saves stay together, also once
+it is saved again. Two old cities on one map with one seed cannot be told
+apart, and so share a group, slots and history. The id is not simulation
+state: nothing in a tick reads it and no section holds it.
+
+**Slots.** `Autosave N` and `Quicksave` belong to the city:
+`<map> <first 8 digits of the id> - Autosave 1.ossave`, found again by the id
+if the map's name reads otherwise. A second city no longer overwrites the
+first's. With a city open, typing one of these names in Save or `load` means
+that city's slot. The old shared files (`Quicksave.ossave`,
+`Autosave 1.ossave`) are never written again from a city; they stay on the load
+page and open as any save. F8 opens the old shared quicksave when the city has
+none of its own and the file is this city's.
+
+**Earlier versions** (#803). Before a save replaces a file (the same name saved
+again, a quicksave, an autosave slot coming round), the old file is copied to
+`Saves/History/<its city's id>/<UTC date it was saved>-auto|-manual.ossave`
+(through a temporary file, like a save). Once the new save is written, the
+folder is cut to the newest 5 autosaves and the newest 5 other saves (apart, so
+autosaves do not push the others out) and to 256 MB per city, the newest always
+kept; only files named like these are deleted. If the copy fails (a full disk,
+permissions), the save still goes ahead and the log says so. The load page
+lists them under the city's **Earlier versions**, to open or delete; opening
+one rolls the city back to it, and saving then keeps what it replaces. Deleting
+a save is final: nothing is copied. The `saves` and `load` commands and
+Continue do not look in the history.
+
+**Newest save.** `SaveGames.Newest()` gives the newest save of any city that
+this build can read (autosaves and quicksaves count, earlier versions do not),
+or null. The main menu's **Continue** (#640) opens it in one click
+(`ContinueSaveTests`): the button sits above the pages with the save's name,
+map and game date under it, and is hidden when there is none. It goes by when
+a save was written, so a save only opened and left unsaved does not move it.
+
+**Not yet:** renaming a city's group (it is called by its map's name), and
+deleting a whole city's saves in one step.
 
 ## Determinism checks
 
@@ -400,6 +460,7 @@ no command reaches them in that test; each has its own round-trip test:
 | `core.roadworks` | the test opens its roads as they are built, for its bus line and traffic | `RoadWorksTests.WorksUnderWaySurviveSaveAndLoad` |
 | `core.modal-filters` | no command puts a filter there | `ModalFilterTests.TheCommandPutsAFilterOnTheRoadAndItIsSavedAndSurvivesASplit` |
 | `core.street-names` | no street is named there | `StreetNamesTests.NamesAreSavedByRoadInIdOrderAndReadBack`, `StreetNamesTests.AHostileSaveIsRefusedOrCleaned` (the format) |
+| `transport.line-names` | no line is named there | `TransportTests.ALineKeepsItsNameCleanedThroughASave` |
 | `utilities.galleries` | no gallery is built there | `UtilityGalleryTests` |
 | `utilities.trade` | no contract is signed there | `UtilityTradeTests.ContractsSurviveSaveAndLoad` (the book's write and read) |
 | `politics.agreements` | no agreement is negotiated there | `AgreementTests.AgreementsAndTalksSurviveSaveAndLoad`, `AgreementTests.AgreementsWithANeighbourMergedIntoTheCityEndCleanlyAfterALoad` (the book's write and read) |

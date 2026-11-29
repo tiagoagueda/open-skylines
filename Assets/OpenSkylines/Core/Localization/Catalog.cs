@@ -39,8 +39,14 @@ namespace OpenSkylines.Core.Localization
         public static string KeyOf(string context, string english) =>
             string.IsNullOrEmpty(context) ? english : context + ContextSeparator + english;
 
-        /// <summary>Adds a file's translations over the ones already here. Its plural rule wins when it states one.</summary>
-        public void Merge(PoFile file)
+        /// <summary>
+        /// Adds a file's translations over the ones already here. Its plural
+        /// rule wins when it states one. A broken entry (placeholders, braces,
+        /// plural forms: <see cref="CatalogCheck.EntryProblems"/>) is left
+        /// out, so its text shows as it did without this file (in English, or
+        /// an earlier file's translation); each problem goes to <paramref name="warnings"/>.
+        /// </summary>
+        public void Merge(PoFile file, List<string> warnings = null)
         {
             if (file.Headers.TryGetValue("Plural-Forms", out string forms))
             {
@@ -52,14 +58,37 @@ namespace OpenSkylines.Core.Localization
                 NativeName = name;
             }
 
+            var broken = new HashSet<string>(StringComparer.Ordinal);
+            foreach (PoEntry entry in file.Messages)
+            {
+                // The entries the file offers (fuzzy and untranslated ones are not in them anyway).
+                if (entry.IsFuzzy || !(entry.IsPlural ? entry.IsTranslated : entry.Strings.Count > 0 && entry.Strings[0].Length > 0))
+                {
+                    continue;
+                }
+
+                List<string> problems = CatalogCheck.EntryProblems(entry, Rule);
+                if (problems.Count > 0)
+                {
+                    broken.Add(entry.Key);
+                    warnings?.AddRange(problems);
+                }
+            }
+
             foreach (KeyValuePair<string, string> e in file.Entries)
             {
-                m_Singular[e.Key] = e.Value;
+                if (!broken.Contains(e.Key))
+                {
+                    m_Singular[e.Key] = e.Value;
+                }
             }
 
             foreach (KeyValuePair<string, string[]> e in file.Plurals)
             {
-                m_Plural[e.Key] = e.Value;
+                if (!broken.Contains(e.Key))
+                {
+                    m_Plural[e.Key] = e.Value;
+                }
             }
         }
 

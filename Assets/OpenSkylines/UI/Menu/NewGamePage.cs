@@ -35,7 +35,13 @@ namespace OpenSkylines.UI
         readonly Func<VisualElement> m_ModalHost;
         readonly bool m_Editor;
 
-        Source m_Source = Source.RealPlace;
+        /// <summary>The tab the screen opens on (issue #641): a generated map starts at once, a real place downloads for minutes the first time.</summary>
+        public const Source DefaultSource = Source.Generated;
+
+        /// <summary>Each side of the generated map offered at first, in metres: small, so it opens quickly.</summary>
+        public const float DefaultGeneratedSide = 8_000f;
+
+        Source m_Source = DefaultSource;
         TabView m_SourceTabs;
         Label m_Error;
         Button m_Start;
@@ -48,10 +54,16 @@ namespace OpenSkylines.UI
         float m_RealCellSize = Core.Terrain.Import.GridSpacing.Default;
 
         // Generated.
-        float m_GenWidth = 24_000f, m_GenLength = 16_000f;
+        float m_GenWidth = DefaultGeneratedSide, m_GenLength = DefaultGeneratedSide;
         string m_GenClimate = Core.Sky.ClimateCatalog.StationNames[0];
         Image m_Preview;
         IVisualElementScheduledItem m_PreviewUpdate;
+        readonly LatestJob<MapCreation.PreviewImage> m_PreviewJob = new LatestJob<MapCreation.PreviewImage>();
+        Texture2D m_PreviewTexture;
+
+        // What the screen reads from the installed packages, kept between visits until the package folders change (issue #813).
+        static readonly PackageListingCache s_Listings = new PackageListingCache();
+        string m_PackagesStamp;
 
         // Existing.
         MapListing m_SelectedMap;
@@ -68,14 +80,19 @@ namespace OpenSkylines.UI
         /// scenario's rules, date and money without its locks and objectives).
         /// </param>
         /// <param name="tutorialId">A tutorial to start with chosen ("package/id"), or null for none.</param>
-        public NewGamePage(Func<VisualElement> modalHost, Source startSource = Source.RealPlace, string scenarioId = null, bool editor = false, string tutorialId = null)
+        public NewGamePage(Func<VisualElement> modalHost, Source startSource = DefaultSource, string scenarioId = null, bool editor = false, string tutorialId = null)
         {
             m_TutorialId = editor ? null : tutorialId;
             m_ModalHost = modalHost;
             m_Editor = editor;
-            m_Setup = (m_Settings.LastSetup ?? new GameSetup()).Clone();
+            m_Setup = (m_Settings.LastSetup ?? GameSetup.ForNewGame()).Clone();
+            m_SandboxPace = m_Setup.Pace;
+            m_SandboxSpeed = m_Setup.ConstructionSpeed;
             m_Setup.Mode = string.IsNullOrEmpty(scenarioId) ? GameMode.Sandbox : GameMode.Scenario;
             m_Setup.ScenarioId = scenarioId ?? string.Empty;
+            m_Setup.Cheats = Cheats.None; // off by default on every visit, whatever the last game had (issue #616)
+            m_Setup.CityName = string.Empty; // each game has its own (#626): see ShownCityName
+            m_PackagesStamp = PackagesStamp();
             m_CellSize = MapCreation.CellSizes.Contains(m_Settings.LastCellSize) ? m_Settings.LastCellSize : 8f;
             if (Core.Terrain.Import.GridSpacing.IsRealPlaceChoice(m_Settings.LastCellSize)) m_RealCellSize = m_Settings.LastCellSize;
             m_Source = startSource;
@@ -313,6 +330,7 @@ namespace OpenSkylines.UI
         void BuildGenerated(VisualElement body)
         {
             body.Add(Ui.Text("An invented landscape of hills, valleys, rivers and coast, made from a seed. The same seed always makes the same map.", "os-note"));
+            body.Add(Ui.Text("It opens at once, with a main road to the outside world. For a real place, open its tab; the first time, its data takes a few minutes to download.", "os-note"));
             var width = new FloatField { value = m_GenWidth / 1000f };
             var length = new FloatField { value = m_GenLength / 1000f };
             var seed = new IntegerField { value = (int)m_Setup.Seed };
@@ -327,7 +345,8 @@ namespace OpenSkylines.UI
 
             width.RegisterValueChangedCallback(e => { m_GenWidth = Mathf.Clamp(e.newValue * 1000f, 1_000f, MapDefinition.MaxSide); QueuePreview(); });
             length.RegisterValueChangedCallback(e => { m_GenLength = Mathf.Clamp(e.newValue * 1000f, 1_000f, MapDefinition.MaxSide); QueuePreview(); });
-            seed.RegisterValueChangedCallback(e => { m_Setup.Seed = (uint)e.newValue; QueuePreview(); });
+            seed.RegisterValueChangedCallback(e => { m_Setup.Seed = (uint)e.newValue; ShowCityName(); QueuePreview(); });
+            BuildCityName(body);
 
             body.Add(Ui.Field("Width (km)", width));
             body.Add(Ui.Field("Length (km)", length));
@@ -343,22 +362,111 @@ namespace OpenSkylines.UI
             body.Add(Ui.Field("Climate", climate));
             body.Add(CellSizeChooser());
             body.Add(m_Preview);
+            Image preview = m_Preview;
+            preview.image = m_PreviewTexture; // the last one, until the new one is ready
+            preview.schedule.Execute(() => TakePreview(preview)).Every(50);
+            preview.RegisterCallback<DetachFromPanelEvent>(_ =>
+            {
+                // Leaving the tab or the page: the next visit computes it again.
+                if (preview != m_Preview) return;
+                m_PreviewJob.Cancel();
+                DestroyPreview();
+            });
             UpdatePreview();
         }
 
+        /// <summary>Asks for the preview of the choices as they are, computed off the main thread (issue #815).</summary>
         void UpdatePreview()
         {
-            if (m_Preview == null)
+            float width = m_GenWidth, length = m_GenLength;
+            uint seed = m_Setup.Seed;
+            m_PreviewJob.Run(cancel => MapCreation.PreviewPixels(width, length, seed, 320, cancel));
+        }
+
+        void TakePreview(Image preview)
+        {
+            if (preview != m_Preview || !m_PreviewJob.TryTake(out MapCreation.PreviewImage image, out Exception error))
             {
                 return;
             }
 
-            if (m_Preview.image != null)
+            if (error != null)
             {
-                UnityEngine.Object.Destroy(m_Preview.image);
+                Debug.LogException(error);
+                return;
             }
 
-            m_Preview.image = MapCreation.Preview(m_GenWidth, m_GenLength, m_Setup.Seed, 320);
+            DestroyPreview();
+            m_PreviewTexture = MapCreation.PreviewTexture(image);
+            preview.image = m_PreviewTexture;
+        }
+
+        void DestroyPreview()
+        {
+            if (m_PreviewTexture != null)
+            {
+                UnityEngine.Object.Destroy(m_PreviewTexture);
+                m_PreviewTexture = null;
+            }
+        }
+
+        // ---------- The city's name (issue #626) ----------
+
+        /// <summary>Each ruleset's country, filled as the rulesets are listed (<see cref="FindRulesets"/>).</summary>
+        static readonly Dictionary<string, string> s_RulesetCountries = new Dictionary<string, string>();
+
+        TextField m_CityNameField;
+        string m_TypedCityName;
+        int m_NameRoll;
+
+        void BuildCityName(VisualElement body)
+        {
+            var field = new TextField { maxLength = Core.Naming.CityNameCatalog.MaxChars };
+            field.AddToClassList("os-grow");
+            m_CityNameField = field;
+            field.RegisterValueChangedCallback(e => m_TypedCityName = e.newValue);
+            body.Add(Ui.Field("City name", Ui.Box("os-row").With(field, Ui.IconButton(IconKind.Dice, "Another name", () =>
+            {
+                m_TypedCityName = null;
+                m_NameRoll++;
+                ShowCityName();
+            }))));
+            ShowCityName();
+        }
+
+        /// <summary>Puts the name in the field again after the seed or the rules change; the player's own stays.</summary>
+        void ShowCityName() => m_CityNameField?.SetValueWithoutNotify(ShownCityName());
+
+        /// <summary>The player's own name, else one made from the seed in the style of the ruleset's country.</summary>
+        string ShownCityName()
+        {
+            string typed = Core.Naming.CityNameCatalog.Clean(m_TypedCityName);
+            if (typed.Length > 0) return typed;
+            string ruleset = m_Setup.Mode == GameMode.Scenario && SelectedScenario != null ? SelectedScenario.RulesetId
+                : string.IsNullOrEmpty(m_Setup.RulesetId) ? Rules.DefaultRulesetId : m_Setup.RulesetId;
+            s_RulesetCountries.TryGetValue(ruleset ?? string.Empty, out string country);
+            string[] enabled = m_Setup.EnabledMods ?? new string[0];
+            Core.Naming.CityNameCatalog names = s_Listings.Get("city names:" + string.Join("\n", enabled), m_PackagesStamp, () => LoadCityNames(enabled));
+            return names.Generate(country, m_Setup.Seed, m_NameRoll);
+        }
+
+        /// <summary>The name styles of the packages a game started now would load.</summary>
+        static Core.Naming.CityNameCatalog LoadCityNames(string[] enabledMods)
+        {
+            var enabled = new HashSet<string>(enabledMods);
+            List<ModPackage> installed = GameContent.FindInstalled(new List<string>());
+            try
+            {
+                return Core.Naming.CityNameCatalog.Load(
+                    installed.Where(p => p.Manifest.IsCore || enabled.Contains(p.Id)).GroupBy(p => p.Id)
+                        .Select(g => g.OrderByDescending(p => p.Version).First())
+                        .OrderBy(p => p.Manifest.IsCore ? 0 : 1).ThenBy(p => p.Id, StringComparer.Ordinal),
+                    new List<string>());
+            }
+            finally
+            {
+                installed.ForEach(p => p.Dispose());
+            }
         }
 
         // ---------- An existing map ----------
@@ -366,7 +474,7 @@ namespace OpenSkylines.UI
         void BuildExisting(VisualElement body)
         {
             List<MapListing> maps = MapCreation.ListExisting();
-            maps.AddRange(MapCreation.ListPackaged()); // maps that came as packages (issue #574), after the player's own
+            maps.AddRange(PackagedMaps()); // maps that came as packages (issue #574), after the player's own
             // The note has the column to itself (it used to share a row with the folder button and
             // push it out over the game options); the folder button sits under the list.
             body.Add(Ui.Text("Maps you made or downloaded before. The ground is kept as it was made; the grid is the map's own.", "os-note"));
@@ -410,6 +518,44 @@ namespace OpenSkylines.UI
             items[0].Item1.SetSelected(true);
         }
 
+        // ---------- Cheats ----------
+
+        /// <summary>
+        /// The cheats (issue #616): off, with the list closed, until chosen;
+        /// each is explained. Switching the section off drops them all.
+        /// </summary>
+        void BuildCheats(VisualElement side)
+        {
+            side.Add(Ui.Text("CHEATS", "os-h3"));
+            var list = new VisualElement { name = "cheat-list" };
+            list.AddToClassList("os-col");
+            var toggles = new List<Toggle>();
+            bool on = m_Setup.Cheats != Cheats.None;
+            side.Add(Ui.Segmented(new List<(bool, string)> { (false, "Off"), (true, "On") },
+                () => on, v =>
+                {
+                    on = v;
+                    list.SetShown(v);
+                    if (v) return;
+                    m_Setup.Cheats = Cheats.None;
+                    toggles.ForEach(t => t.SetValueWithoutNotify(false));
+                }));
+            side.Add(list);
+            foreach (Cheats cheat in (Cheats[])Enum.GetValues(typeof(Cheats)))
+            {
+                if (cheat == Cheats.None) continue;
+                Cheats c = cheat;
+                var toggle = new Toggle { value = m_Setup.Has(c), text = GameFlow.CheatName(c) };
+                toggle.RegisterValueChangedCallback(e => m_Setup.Cheats = e.newValue ? m_Setup.Cheats | c : m_Setup.Cheats & ~c);
+                toggles.Add(toggle);
+                list.Add(toggle);
+                list.Add(Ui.Raw(GameFlow.CheatExplanation(c), "os-note"));
+            }
+
+            list.SetShown(on);
+            side.Add(Ui.Text("Chosen now, fixed for the game. Cheats turn off some achievements.", "os-note"));
+        }
+
         // ---------- The rules ----------
 
         void BuildRules(VisualElement side)
@@ -420,7 +566,7 @@ namespace OpenSkylines.UI
             }
 
             side.Add(Ui.Text("GAME", "os-h3"));
-            m_Scenarios = ScenarioCatalog.List();
+            m_Scenarios = s_Listings.Get("scenarios", m_PackagesStamp, () => ScenarioCatalog.List());
             var scenarioPanel = Ui.Box("os-col");
             side.Add(Ui.Segmented(new List<(GameMode, string)> { (GameMode.Sandbox, "Sandbox"), (GameMode.Scenario, "Scenario") },
                 () => m_Setup.Mode, v =>
@@ -437,32 +583,33 @@ namespace OpenSkylines.UI
             BuildScenarioList(scenarioPanel);
 
             side.Add(Ui.Text("TIME", "os-h3"));
-            side.Add(Ui.Segmented(new List<(CalendarPace, string)>
+            VisualElement pace = Ui.Segmented(new List<(CalendarPace, string)>
                 {
                     (CalendarPace.DayPerHour, "1 day per hour"),
                     (CalendarPace.WeekPerHour, "1 week per hour"),
                     (CalendarPace.MonthPerHour, "1 month per hour"),
                 },
-                () => m_Setup.Pace, v => m_Setup.Pace = v));
-            side.Add(Ui.Text("How much calendar time passes in an hour of play. Cars and people always move at their real speed. You can change it during the game.", "os-note"));
+                () => m_Setup.Pace, v => { m_Setup.Pace = m_SandboxPace = v; m_ShowPace?.Invoke(); });
+            side.Add(pace);
+            // What the chosen pace means in play terms (#634, #713), shown again when the pace or a scenario changes it.
+            Label paceMeaning = Ui.Raw(string.Empty, "os-note");
+            side.Add(paceMeaning);
+            m_ShowPace = () => paceMeaning.text = GameFlow.PaceMeaning(m_Setup.Pace, m_Setup.ConstructionSpeed);
+            m_ShowPace();
+            side.Add(Ui.Text("You can change it during the game: F6, or the clock button on the top bar.", "os-note"));
 
-            // Hidden until switched on from the console ("cheats on").
-            var cheats = Ui.Box("os-col");
-            side.Add(cheats);
-            cheats.Add(Ui.Text("CHEATS", "os-h3"));
-            foreach (Cheats cheat in new[] { Cheats.UnlimitedMoney, Cheats.UnlimitedResources, Cheats.TakeMunicipalityWithoutElection, Cheats.InstantConstruction, Cheats.GodModeDisasters, Cheats.GodModeGovernment, Cheats.AnyEraAssets })
-            {
-                Cheats c = cheat;
-                var toggle = new Toggle { value = m_Setup.Has(c), text = GameFlow.CheatName(c) };
-                toggle.RegisterValueChangedCallback(e => m_Setup.Cheats = e.newValue ? m_Setup.Cheats | c : m_Setup.Cheats & ~c);
-                cheats.Add(toggle);
-            }
+            side.Add(Ui.Text("CONSTRUCTION SPEED", "os-h3"));
+            VisualElement construction = Ui.Segmented(new List<(ConstructionSpeed, string)>
+                {
+                    (ConstructionSpeed.Realistic, "Realistic"),
+                    (ConstructionSpeed.Brisk, "Brisk"),
+                    (ConstructionSpeed.Fast, "Fast"),
+                },
+                () => m_Setup.ConstructionSpeed, v => { m_Setup.ConstructionSpeed = m_SandboxSpeed = v; m_ShowPace?.Invoke(); });
+            side.Add(construction);
+            side.Add(Ui.Text("How long building permits and works take. Realistic: a house takes months. Brisk: a fifth of that. Fast: a house takes a few days. You can change it during the game from the pause menu.", "os-note"));
 
-            cheats.Add(Ui.Text("Chosen now, fixed for the game. Cheats turn off some achievements.", "os-note"));
-            void ShowCheats() => cheats.SetShown(UserSettings.Current.ShowCheats);
-            ShowCheats();
-            UserSettings.CheatsVisibilityChanged += ShowCheats;
-            cheats.RegisterCallback<DetachFromPanelEvent>(_ => UserSettings.CheatsVisibilityChanged -= ShowCheats);
+            BuildCheats(side);
 
             side.Add(Ui.Text("TRAFFIC SIDE", "os-h3"));
             AddSide(side, "Roads", () => m_Setup.TrafficSides.Road, v => m_Setup.TrafficSides.Road = v);
@@ -484,6 +631,11 @@ namespace OpenSkylines.UI
                 () => m_Setup.Disasters, v => { m_Setup.Disasters = v; frequencyRow.SetShown(v == DisasterSetting.On); }));
             frequencyRow.SetShown(m_Setup.Disasters == DisasterSetting.On);
             side.Add(frequencyRow);
+            // Which kinds happen, and how often (#765); kept folded.
+            var kinds = new Foldout { text = Translations.T("Which kinds"), value = false, name = "disaster-kinds" };
+            kinds.Add(CityOptionsHud.KindRows(() => m_Setup.DisasterKinds,
+                (id, percent) => m_Setup.DisasterKinds = Core.Disasters.DisasterChoices.With(m_Setup.DisasterKinds, id, percent), out _));
+            side.Add(kinds);
             side.Add(Ui.Text("1 is a realistic rate for the place; disasters that cannot happen there (a tsunami far from the sea) never do. God mode disasters can set any off by hand.", "os-note"));
 
             side.Add(Ui.Text("CLIMATE CHANGE", "os-h3"));
@@ -492,7 +644,7 @@ namespace OpenSkylines.UI
             side.Add(Ui.Text("When on, the climate warms over the decades: hotter, drier summers and heavier storms.", "os-note"));
 
             side.Add(Ui.Text("RULES", "os-h3"));
-            List<(string id, string name)> rulesets = FindRulesets();
+            List<(string id, string name)> rulesets = s_Listings.Get("rulesets", m_PackagesStamp, FindRulesets);
             if (!rulesets.Any(r => r.id == m_Setup.RulesetId))
             {
                 m_Setup.RulesetId = string.Empty;
@@ -504,7 +656,7 @@ namespace OpenSkylines.UI
             {
                 name = "ruleset",
             };
-            dropdown.RegisterValueChangedCallback(_ => m_Setup.RulesetId = rules[dropdown.index].Item1);
+            dropdown.RegisterValueChangedCallback(_ => { m_Setup.RulesetId = rules[dropdown.index].Item1; ShowCityName(); });
             side.Add(dropdown);
             var imposed = Ui.Raw(string.Empty, "os-note");
             side.Add(imposed);
@@ -517,7 +669,9 @@ namespace OpenSkylines.UI
                 : Translations.T("{0} community packages switched on (see Content).", community), "os-note"));
             // What will load, grouped by category as on the Content page's tabs.
             var contentRow = Ui.Box("os-row", "os-wrap-items");
-            foreach ((ModCategory category, int count) in ContentByCategory(m_Setup.EnabledMods))
+            string[] enabledMods = m_Setup.EnabledMods;
+            foreach ((ModCategory category, int count) in s_Listings.Get("content:" + string.Join("\n", enabledMods ?? new string[0]),
+                m_PackagesStamp, () => ContentByCategory(enabledMods)))
             {
                 contentRow.Add(Ui.Raw($"{Translations.T(ModCategories.EnglishName(category))} {count}", "os-badge"));
             }
@@ -558,19 +712,37 @@ namespace OpenSkylines.UI
                 }
 
                 year.SetValueWithoutNotify(GameCalendar.ToDate(m_Setup.StartCalendarMs).Year);
+                // A scenario may set its pace and construction speed too (#653); otherwise the player's choice stands.
+                CalendarPace? setPace = scenario ? chosen?.Pace : null;
+                ConstructionSpeed? setSpeed = scenario ? chosen?.ConstructionSpeed : null;
+                m_Setup.Pace = setPace ?? m_SandboxPace;
+                m_Setup.ConstructionSpeed = setSpeed ?? m_SandboxSpeed;
+                pace.SetEnabled(setPace == null);
+                construction.SetEnabled(setSpeed == null);
+                (pace.userData as Action)?.Invoke();
+                m_ShowPace?.Invoke();
+                (construction.userData as Action)?.Invoke();
                 m_RefreshScenarioList?.Invoke();
+                ShowCityName(); // a scenario's ruleset names in its own country's style
             };
             m_ModeChanged();
         }
 
         List<ScenarioInfo> m_Scenarios = new List<ScenarioInfo>();
+
+        // Writes what the chosen pace means under the pace buttons.
+        Action m_ShowPace;
+
+        // The player's own pace and construction speed, kept while a scenario sets others.
+        CalendarPace m_SandboxPace;
+        ConstructionSpeed m_SandboxSpeed;
         Core.Tutorials.TutorialCatalog m_Tutorials = Core.Tutorials.TutorialCatalog.Empty;
         string m_TutorialId;
 
         /// <summary>The tutorial to play in the new city: none, or one of the installed packages' (docs/TUTORIALS.md).</summary>
         void BuildTutorialChoice(VisualElement side)
         {
-            m_Tutorials = TutorialsPage.Installed(null);
+            m_Tutorials = s_Listings.Get("tutorials", m_PackagesStamp, () => TutorialsPage.Installed(null));
             if (m_Tutorials.Count == 0)
             {
                 m_TutorialId = null;
@@ -626,6 +798,16 @@ namespace OpenSkylines.UI
                 }
 
                 facts.Add(Fact(IconKind.Politics, s.RulesetId));
+                if (s.Pace.HasValue)
+                {
+                    facts.Add(Fact(IconKind.Pace, GameFlow.PaceName(s.Pace.Value)));
+                }
+
+                if (s.ConstructionSpeed.HasValue)
+                {
+                    facts.Add(Fact(IconKind.Building, Translations.T("Construction: {0}", GameFlow.ConstructionSpeedName(s.ConstructionSpeed.Value))));
+                }
+
                 if (s.HasMap)
                 {
                     facts.Add(Fact(s.HasCity ? IconKind.Building : IconKind.Mountain,
@@ -701,6 +883,22 @@ namespace OpenSkylines.UI
             }
         }
 
+        static string PackagesStamp() => PackageListingCache.FolderStamp(ModPaths.BasePackagesFolder, ModPaths.UserModsFolder);
+
+        /// <summary>The packages' maps, read again when the package folders changed or an unpacked map is gone.</summary>
+        List<MapListing> PackagedMaps()
+        {
+            m_PackagesStamp = PackagesStamp();
+            List<MapListing> maps = s_Listings.Get("maps", m_PackagesStamp, MapCreation.ListPackaged);
+            if (maps.Any(m => !Directory.Exists(m.Folder)))
+            {
+                s_Listings.Clear();
+                maps = s_Listings.Get("maps", m_PackagesStamp, MapCreation.ListPackaged);
+            }
+
+            return maps;
+        }
+
         static List<(string id, string name)> FindRulesets()
         {
             var found = new List<(string, string)>();
@@ -712,6 +910,7 @@ namespace OpenSkylines.UI
                 foreach (Ruleset r in Ruleset.LoadAll(installed, clock, errors))
                 {
                     found.Add((r.FullId, $"{r.Name} ({r.FullId})"));
+                    s_RulesetCountries[r.FullId] = r.Country;
                     r.Dispose();
                 }
             }
@@ -732,6 +931,8 @@ namespace OpenSkylines.UI
         {
             m_Error.text = string.Empty;
             m_Settings.LastSetup = m_Setup.Clone();
+            m_Settings.LastSetup.Pace = m_SandboxPace; // a scenario's own are not the player's choice
+            m_Settings.LastSetup.ConstructionSpeed = m_SandboxSpeed;
             m_Settings.Save();
             GameSetup setup = m_Setup.Clone();
             if (setup.Mode == GameMode.Scenario && SelectedScenario == null)
@@ -750,15 +951,11 @@ namespace OpenSkylines.UI
                 setup.RulesetId = SelectedScenario.RulesetId;
             }
 
-            if (!m_Settings.ShowCheats)
-            {
-                // Hidden cheats are off, whatever was chosen while they were shown.
-                setup.Cheats = Cheats.None;
-            }
-
             setup.EnabledMods = m_Settings.LastSetup.EnabledMods ?? new string[0];
             // The import option is shown on the real-place tab only.
             if (m_Source != Source.RealPlace) setup.ImportExistingCity = false;
+            // A generated map's city has the name in the field (#626); a real or existing map's goes by the map's.
+            setup.CityName = m_Source == Source.Generated ? ShownCityName() : string.Empty;
 
             if (setup.Mode == GameMode.Scenario && SelectedScenario.HasMap)
             {

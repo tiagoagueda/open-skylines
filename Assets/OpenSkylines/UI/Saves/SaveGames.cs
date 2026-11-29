@@ -2,15 +2,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Text;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Modding;
+using OpenSkylines.Core.People;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Presentation.Cameras;
 using OpenSkylines.Scripting;
+using OpenSkylines.Simulation.People;
 using Unity.Entities;
 using UnityEngine;
 
@@ -24,10 +26,24 @@ namespace OpenSkylines.UI
     /// </summary>
     public static class SaveGames
     {
-        public const string QuicksaveTitle = "Quicksave";
-        public const string AutosavePrefix = "Autosave ";
+        public const string QuicksaveTitle = CitySaves.QuicksaveSlot;
+        public const string AutosavePrefix = CitySaves.AutosaveSlotPrefix;
+
+        /// <summary>The longest title or map name shown; a save from elsewhere may hold a huge one.</summary>
+        const int MaxShownText = 120;
 
         public static string Folder => GameCatalog.SavesFolder;
+
+        static string s_CityId;
+
+        /// <summary>
+        /// The running city's id, written in every save of it: its autosave and
+        /// quicksave slots, earlier versions and place on the load page go by it.
+        /// </summary>
+        public static string CityId => s_CityId ?? (s_CityId = CitySaves.NewCityId());
+
+        /// <summary>The city now running: a loaded save's (<see cref="CitySaves.CityIdOf"/>), or null for a new city.</summary>
+        public static void UseCity(string cityId) => s_CityId = cityId;
 
         /// <summary>
         /// Builds a save of the running city: the header (packages, ruleset,
@@ -45,6 +61,7 @@ namespace OpenSkylines.UI
                     SavedUtcTicks = DateTime.UtcNow.Ticks,
                     Title = title,
                     MapName = MapSession.Name ?? string.Empty,
+                    CityName = Core.Setup.GameSetup.Current.CityName,
                     Tick = clock.Tick,
                     CalendarMs = clock.CalendarMs,
                     WorldSeed = clock.WorldSeed,
@@ -52,13 +69,27 @@ namespace OpenSkylines.UI
                     RulesetId = Rules.Current?.FullId ?? string.Empty,
                     RulesetImposed = Rules.ImposedByScenario,
                     IsAutosave = autosave,
+                    CityId = CityId,
+                    Population = Residents(em),
                 },
             };
             file.Chunks = WorldSaver.Capture(em, SaveRegistry.Sections, warnings);
             return file;
         }
 
-        /// <summary>Saves the running city under <paramref name="title"/>. Returns the file's path, or null with errors.</summary>
+        static long Residents(EntityManager em)
+        {
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<PeopleSingleton>());
+            return query.TryGetSingletonEntity<PeopleSingleton>(out Entity e) && em.HasComponent<PopulationStats>(e)
+                ? em.GetComponentData<PopulationStats>(e).Residents
+                : -1;
+        }
+
+        /// <summary>
+        /// Saves the running city under <paramref name="title"/>, with its
+        /// picture; a save this replaces is kept among its city's earlier
+        /// versions. Returns the file's path, or null with errors.
+        /// </summary>
         public static string Save(string title, List<string> errors, bool autosave = false)
         {
             World world = World.DefaultGameObjectInjectionWorld;
@@ -69,13 +100,17 @@ namespace OpenSkylines.UI
             }
 
             title = string.IsNullOrWhiteSpace(title) ? DefaultTitle() : title.Trim();
+            title = CitySaves.SlotName(title) ?? title;
             try
             {
                 var warnings = new List<string>();
                 SaveFile file = Capture(world.EntityManager, title, autosave, warnings);
+                file.Header.Thumbnail = Screenshots.CityThumbnail(SaveThumbnail.Width, SaveThumbnail.Height, SaveThumbnail.MaxBytes);
                 string path = PathFor(title);
+                string history = KeepEarlier(path);
                 file.WriteFile(path);
                 MarkSaved();
+                PruneEarlier(history);
                 foreach (string w in warnings)
                 {
                     Debug.LogWarning("OpenSkylines: " + w);
@@ -88,6 +123,38 @@ namespace OpenSkylines.UI
                 Debug.LogException(e);
                 errors.Add(Translations.T("Could not save: {0}", e.Message));
                 return null;
+            }
+        }
+
+        // Keeping the earlier version must never stop the save itself.
+        static string KeepEarlier(string path)
+        {
+            try
+            {
+                return CitySaves.KeepEarlier(Folder, path);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"OpenSkylines: could not keep the earlier version of {path} ({e.Message})");
+                return null;
+            }
+        }
+
+        /// <summary>
+        /// The save the player asked to open: saving the running city first
+        /// must not prune it away when it is an earlier version.
+        /// </summary>
+        public static string AboutToOpen;
+
+        static void PruneEarlier(string folder)
+        {
+            try
+            {
+                CitySaves.Prune(folder, spare: AboutToOpen);
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"OpenSkylines: could not delete old versions in {folder} ({e.Message})");
             }
         }
 
@@ -151,24 +218,23 @@ namespace OpenSkylines.UI
             return query.TryGetSingleton(out SimClock clock) ? clock.Tick : 0;
         }
 
-        /// <summary>The file a save with this title goes to (characters a file name cannot hold are replaced).</summary>
+        /// <summary>
+        /// The file a save with this title goes to (characters a file name
+        /// cannot hold are replaced). With a city running, a slot's title
+        /// ("Quicksave", "Autosave 2") means that city's slot.
+        /// </summary>
         public static string PathFor(string title)
         {
-            var name = new StringBuilder(title.Length);
-            char[] invalid = Path.GetInvalidFileNameChars();
-            foreach (char ch in title.Trim())
-            {
-                name.Append(Array.IndexOf(invalid, ch) >= 0 ? '_' : ch);
-            }
-
-            string file = name.Length == 0 ? "Save" : name.ToString();
-            return Path.Combine(Folder, file + SaveFile.Extension);
+            string slot = MapSession.HasMap ? CitySaves.SlotName(title) : null;
+            return slot != null
+                ? CitySaves.SlotPath(Folder, MapSession.Name, CityId, slot)
+                : Path.Combine(Folder, CitySaves.SafeFileName(title) + SaveFile.Extension);
         }
 
         /// <summary>"Map name, 3 March 2027".</summary>
         public static string DefaultTitle()
         {
-            string map = MapSession.Name ?? Translations.T("City");
+            string map = Core.Setup.GameSetup.Current.CityNameOr(MapSession.Name) ?? Translations.T("City");
             World world = World.DefaultGameObjectInjectionWorld;
             if (world != null && world.IsCreated)
             {
@@ -183,62 +249,104 @@ namespace OpenSkylines.UI
             return map;
         }
 
-        /// <summary>Saves in the oldest of the autosave slots.</summary>
+        /// <summary>Saves in the oldest of the running city's autosave slots.</summary>
         public static string Autosave(List<string> errors, int slots)
         {
-            slots = Math.Max(1, slots);
-            int oldest = 1;
-            DateTime oldestTime = DateTime.MaxValue;
-            for (int i = 1; i <= slots; i++)
+            var paths = new string[Math.Max(1, slots)];
+            for (int i = 0; i < paths.Length; i++)
             {
-                string path = PathFor(AutosavePrefix + i);
-                DateTime time = File.Exists(path) ? File.GetLastWriteTimeUtc(path) : DateTime.MinValue;
-                if (time < oldestTime)
-                {
-                    oldestTime = time;
-                    oldest = i;
-                }
+                paths[i] = PathFor(AutosavePrefix + (i + 1));
             }
 
-            return Save(AutosavePrefix + oldest, errors, autosave: true);
+            return Save(AutosavePrefix + (CitySaves.OldestSlot(paths) + 1), errors, autosave: true);
         }
 
-        /// <summary>Saved games in the saves folder, newest first.</summary>
-        public static List<GameEntry> List()
+        /// <summary>The running city's quicksave (or the one from before slots were per city, if it is this city's); null when none.</summary>
+        public static string QuickloadPath() => CitySaves.QuickloadPath(Folder, MapSession.Name, CityId);
+
+        /// <summary>Saved games in the saves folder, newest first (earlier versions are not listed).</summary>
+        public static List<GameEntry> List() => Entries(Scan(withEarlier: false));
+
+        /// <summary>
+        /// The save to continue with: the newest saved game of any city (an
+        /// autosave or quicksave counts, an earlier version does not) that this
+        /// build can read, or null when there is none. Reads headers only, and
+        /// works from the main menu. Open it with <see cref="GameCatalog.Open"/>.
+        /// </summary>
+        public static GameEntry Newest()
         {
-            var entries = new List<GameEntry>();
-            if (!Directory.Exists(Folder))
-            {
-                return entries;
-            }
-
-            foreach (string path in Directory.GetFiles(Folder, "*" + SaveFile.Extension))
-            {
-                try
-                {
-                    SaveHeader header = SaveFile.ReadHeader(path, out int format);
-                    string detail = $"{header.MapName} · {GameDates.Day(header.CalendarMs)}";
-                    if (format > SaveFile.CurrentFormatVersion)
-                    {
-                        detail += " · " + Translations.T("needs a newer version of the game");
-                    }
-
-                    entries.Add(new GameEntry
-                    {
-                        Title = header.Title,
-                        Detail = detail,
-                        Path = path,
-                        Modified = header.SavedUtc.ToLocalTime(),
-                    });
-                }
-                catch (Exception e)
-                {
-                    Debug.LogWarning($"OpenSkylines: skipping save {path} ({e.Message})");
-                }
-            }
-
-            return entries.OrderByDescending(e => e.Modified).ToList();
+            SaveListing newest = CitySaves.Newest(Scan(withEarlier: false));
+            return newest == null ? null : Entry(newest);
         }
+
+        /// <summary>The saves by city for the load page, the city saved last first.</summary>
+        public static List<CityEntry> Cities()
+        {
+            var cities = new List<CityEntry>();
+            foreach (CitySaveGroup group in CitySaves.Group(Scan(withEarlier: true)))
+            {
+                var city = new CityEntry
+                {
+                    Name = Shown(group.Name),
+                    Population = group.Population,
+                    Thumbnail = group.Thumbnail,
+                    Saves = Entries(group.Saves),
+                    Earlier = Entries(group.Earlier),
+                };
+                if (city.Saves.Count > 0 || city.Earlier.Count > 0)
+                {
+                    cities.Add(city);
+                }
+            }
+
+            return cities;
+        }
+
+        static List<SaveListing> Scan(bool withEarlier)
+        {
+            try
+            {
+                return CitySaves.Scan(Folder, withEarlier, (path, e) => Debug.LogWarning($"OpenSkylines: skipping save {path} ({e.Message})"));
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"OpenSkylines: could not list the saves ({e.Message})");
+                return new List<SaveListing>();
+            }
+        }
+
+        static List<GameEntry> Entries(List<SaveListing> listings) => listings.Select(Entry).Where(e => e != null).ToList();
+
+        // Null for a header whose values cannot be shown (a date no calendar has).
+        static GameEntry Entry(SaveListing listing)
+        {
+            try
+            {
+                SaveHeader header = listing.Header;
+                string day = GameDates.Day(header.CalendarMs);
+                string detail = $"{Shown(header.CityOrMapName)} · {day}";
+                if (listing.NeedsNewerGame)
+                {
+                    detail += " · " + Translations.T("needs a newer version of the game");
+                }
+
+                return new GameEntry
+                {
+                    Title = Shown(header.Title),
+                    Detail = detail,
+                    GameDay = day,
+                    Path = listing.Path,
+                    Modified = header.SavedUtc.ToLocalTime(),
+                };
+            }
+            catch (Exception e)
+            {
+                Debug.LogWarning($"OpenSkylines: skipping save {listing.Path} ({e.Message})");
+                return null;
+            }
+        }
+
+        static string Shown(string text) => text.Length <= MaxShownText ? text : text.Substring(0, MaxShownText);
 
         /// <summary>Finds a save by title or file name (as typed in the console).</summary>
         public static string Find(string name)
@@ -290,10 +398,19 @@ namespace OpenSkylines.UI
             return ModSetRecord.Deserialise(header.ModSet).ToRequests().ToList();
         }
 
+        // Enter Play Mode runs without a domain reload.
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        static void ResetStatics()
+        {
+            s_CityId = null;
+            AboutToOpen = null;
+        }
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
         {
             GameCatalog.ListSaves = List;
+            GameCatalog.ListCities = Cities;
             GameCatalog.Open = (entry, errors) => GameFlow.AskThenLoadGame(entry.Path, entry.Title, errors);
             GameCatalog.Delete = Delete;
         }

@@ -145,7 +145,9 @@ namespace OpenSkylines.Simulation.Zoning
             Building b = em.GetComponentData<Building>(e);
             long days = GameSetup.Current.Has(Cheats.InstantConstruction)
                 ? 0
-                : ZoneCatalog.Construction.DemolitionDays(b.Floors, b.BasementLevels, b.FloorArea + b.BasementArea);
+                : ConstructionSpeeds.Days(ZoneCatalog.Construction.DemolitionDays(b.Floors, b.BasementLevels, b.FloorArea + b.BasementArea),
+                    GameSetup.Current.ConstructionSpeed);
+            Disasters.DisasterDamage.BuildingGoing(em, e); // nobody repairs what is coming down
             em.AddComponentData(e, new UnderDemolition
             {
                 StartMs = clock.CalendarMs,

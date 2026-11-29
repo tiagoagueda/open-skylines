@@ -8,10 +8,79 @@ using OpenSkylines.Core.Transit;
 namespace OpenSkylines.Core.Advisors
 {
     /// <summary>
+    /// The trips that ended, and those given up as jammed, over the last full
+    /// window of play: the traffic totals only grow, so the window is their
+    /// growth. A window rather than the time since the last look, so the
+    /// thresholds do not depend on how often the advisors look, nor the
+    /// figures on the calendar's pace.
+    /// </summary>
+    public sealed class AdvisorTrafficWindow
+    {
+        /// <summary>How long a window is: ten minutes of play.</summary>
+        public static readonly long WindowTicks = AdvisorBoard.Minutes(10);
+
+        // The totals and tick the running window started at (a start of -1: none yet), and the last full window's figures.
+        long m_StartTick = -1, m_StartEnded, m_StartJammed;
+        int m_Ended, m_Jammed, m_Minutes;
+
+        public void Reset()
+        {
+            m_StartTick = -1;
+            m_StartEnded = m_StartJammed = 0;
+            m_Ended = m_Jammed = m_Minutes = 0;
+        }
+
+        /// <summary>Takes the totals at a look and fills the readings with the last full window's figures (nothing before the first).</summary>
+        public void Observe(AdvisorReadings r, long tick, long totalEnded, long totalJammed)
+        {
+            // The first look, and totals that went down (a new traffic after a load), only start a window.
+            if (m_StartTick < 0 || tick < m_StartTick || totalEnded < m_StartEnded || totalJammed < m_StartJammed)
+            {
+                m_StartTick = tick;
+                m_StartEnded = totalEnded;
+                m_StartJammed = totalJammed;
+            }
+            else if (tick - m_StartTick >= WindowTicks)
+            {
+                m_Ended = (int)Math.Min(int.MaxValue, totalEnded - m_StartEnded);
+                m_Jammed = (int)Math.Min(int.MaxValue, totalJammed - m_StartJammed);
+                m_Minutes = (int)Math.Min(int.MaxValue, (tick - m_StartTick) / AdvisorBoard.Minutes(1));
+                m_StartTick = tick;
+                m_StartEnded = totalEnded;
+                m_StartJammed = totalJammed;
+            }
+
+            r.TripsEnded = m_Ended;
+            r.TripsJammed = m_Jammed;
+            r.TrafficMinutes = m_Minutes;
+        }
+
+        public void Write(System.IO.BinaryWriter w)
+        {
+            w.Write(m_StartTick);
+            w.Write(m_StartEnded);
+            w.Write(m_StartJammed);
+            w.Write(m_Ended);
+            w.Write(m_Jammed);
+            w.Write(m_Minutes);
+        }
+
+        public void Read(System.IO.BinaryReader r)
+        {
+            m_StartTick = r.ReadInt64();
+            m_StartEnded = r.ReadInt64();
+            m_StartJammed = r.ReadInt64();
+            m_Ended = r.ReadInt32();
+            m_Jammed = r.ReadInt32();
+            m_Minutes = r.ReadInt32();
+        }
+    }
+
+    /// <summary>
     /// Fills parts of <see cref="AdvisorReadings"/> from the Unity-free models
     /// (budget, economy, politics, transit statistics, gridlock log), so the
-    /// gathering is tested in .NET; <c>AdvisorSystem</c> calls these once a
-    /// day. Each pass is over short lists (departments, budget lines, lines,
+    /// gathering is tested in .NET; <c>AdvisorSystem</c> calls these on each
+    /// look. Each pass is over short lists (departments, budget lines, lines,
     /// proposals, promises, remembered gridlock spots).
     /// </summary>
     public static class AdvisorGather
@@ -36,9 +105,14 @@ namespace OpenSkylines.Core.Advisors
                 r.HasClosedMonth = false;
                 r.LastMonthNetCents = r.LastMonthRevenueCents = r.LastMonthUncollectedCents = 0;
                 r.LastMonthFaresCents = r.LastMonthTransitCostCents = 0;
+                r.CommittedMonthlyCents = 0;
                 return;
             }
 
+            long committed = 0;
+            foreach (RecurringCost cost in budget.RecurringCosts) committed += cost.MonthlyCents;
+            foreach (Loan loan in budget.Loans) committed += loan.MonthlyPaymentCents;
+            r.CommittedMonthlyCents = committed;
             r.UnlimitedMoney = budget.UnlimitedMoney;
             r.BalanceCents = budget.BalanceCents;
             r.DebtCents = budget.DebtCents;

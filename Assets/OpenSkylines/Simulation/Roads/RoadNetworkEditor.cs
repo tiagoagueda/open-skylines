@@ -394,7 +394,9 @@ namespace OpenSkylines.Simulation.Roads
                                 plan.OnStructure.Count == plan.Profile.Count ? plan.OnStructure.ToArray() : null, 0f)
                             : 10_000,
                     };
-                    plan.BuildDays = works.Length > 0.5 ? RoadWorksRules.Current.BuildDays(works) : 0;
+                    plan.BuildDays = works.Length > 0.5
+                        ? OpenSkylines.Core.Setup.ConstructionSpeeds.Days(RoadWorksRules.Current.BuildDays(works), OpenSkylines.Core.Setup.GameSetup.Current.ConstructionSpeed)
+                        : 0;
                 }
             }
 

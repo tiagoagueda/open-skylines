@@ -223,6 +223,9 @@ namespace OpenSkylines.UI
         {
             public Entity Entity;
             public BusLine Line;
+
+            /// <summary>The name the player gave it (issue #721), empty for none.</summary>
+            public string Name;
             public TransitVehicleType Type;
             public TransitMode Mode;
             public Timetable Timetable;
@@ -241,6 +244,7 @@ namespace OpenSkylines.UI
             {
                 Entity = e,
                 Line = line,
+                Name = TransitLineNames.Get(em, e),
                 Type = TransitVehicleCatalog.Type(line.VehicleTypeId) ?? TransitVehicleCatalog.DefaultFor(TransitMode.Bus),
                 Timetable = TransportEditor.TimetableOf(em, e, line),
                 Running = service?.LineByNumber(line.Number),
@@ -342,7 +346,7 @@ namespace OpenSkylines.UI
             chip.style.backgroundColor = ColourOf(info.Line);
             chip.Add(new Icon(ModeIcon(info.Type)).Classes("os-icon-sm", "os-lead-sm"));
             chip.Add(Ui.Raw(number.ToString(Translations.Culture), "os-line-chip-number"));
-            chip.tooltip = Translations.T("Line {0}: {1}", number, Translations.T(info.Type.Name));
+            chip.tooltip = Translations.T("Line {0}: {1}", LineLabels.Of(number.ToString(Translations.Culture), info.Name), Translations.T(info.Type.Name));
             return chip;
         }
 
@@ -407,6 +411,8 @@ namespace OpenSkylines.UI
             head.Add(Ui.Box("os-grow"));
             head.Add(Ui.IconButton(IconKind.Remove, "Close this line", () => CommandQueue.Enqueue(new RemoveBusLineCommand(number))));
             m_Detail.Add(head);
+            BuildNameAndColour(NamedLineKind.Transit, number, info.Name, info.Line.ColourRgb,
+                colour => CommandQueue.Enqueue(new SetBusLineServiceCommand(number, colour: colour)));
 
             // A line its depot cannot reach every stop of runs nothing: say which leg is cut.
             if (info.Running?.CutReason != null)
@@ -433,6 +439,17 @@ namespace OpenSkylines.UI
                 }
 
                 cards.Add(VehicleCard(number, e, e.Type.Id == info.Type.Id));
+            }
+
+            // Those an achievement still locks follow, greyed, saying which one unlocks them.
+            if (today.HasValue)
+            {
+                foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
+                {
+                    string locked = TransitModes.GuidewayOf(t.Mode) == guideway && t.Id != info.Type.Id
+                        ? TransitVehicleCatalog.LockedAsset(t, today.Value) : null;
+                    if (locked != null) cards.Add(LockedVehicleCard(t, locked));
+                }
             }
 
             m_Detail.Add(cards);
@@ -484,6 +501,62 @@ namespace OpenSkylines.UI
             m_Detail.Add(m_Stats);
         }
 
+        // The name and colour fields keep what the player is typing across the panel's redraws.
+        TextField m_LineName, m_LineHex;
+        (NamedLineKind kind, int number, string name, int colour)? m_FieldsShow;
+
+        /// <summary>
+        /// A line's name and colour, freely chosen (issue #721): a field for
+        /// the name, the palette's colours as buttons, and any colour as
+        /// #RRGGBB.
+        /// </summary>
+        void BuildNameAndColour(NamedLineKind kind, int number, string name, int colour, Action<int> setColour)
+        {
+            m_LineName ??= new TextField { maxLength = Core.Roads.StreetNames.MaxChars };
+            m_LineHex ??= new TextField { maxLength = 7 };
+            var shows = (kind, number, name, colour);
+            if (m_FieldsShow != shows)
+            {
+                (NamedLineKind kind, int number, string name, int colour)? before = m_FieldsShow;
+                bool other = !before.HasValue || before.Value.kind != kind || before.Value.number != number;
+                if (other || before.Value.name != name) m_LineName.SetValueWithoutNotify(name);
+                if (other || before.Value.colour != colour) m_LineHex.SetValueWithoutNotify(LineColours.Hex(colour));
+                m_FieldsShow = shows;
+            }
+
+            var names = Ui.Box("os-row", "os-lines-section");
+            names.Add(new Icon(IconKind.Tag).Classes("os-lead-sm"));
+            m_LineName.AddToClassList("os-grow");
+            Ui.LocaliseTooltip(m_LineName, "The line's name, shown on its stops and on the map; leave it empty for the number alone");
+            names.Add(m_LineName);
+            names.Add(Ui.Button("Rename", () => CommandQueue.Enqueue(new SetTransitLineNameCommand(kind, number, m_LineName.value))));
+            m_Detail.Add(names);
+
+            var colours = Ui.Box("os-row", "os-lines-section");
+            foreach (int preset in LineColours.Palette)
+            {
+                int chosen = preset;
+                var swatch = new Button(() => setColour(chosen));
+                swatch.AddToClassList("os-line-chip");
+                swatch.style.backgroundColor = ToColor(chosen);
+                swatch.style.width = swatch.style.height = swatch.style.minWidth = 18;
+                swatch.style.paddingLeft = swatch.style.paddingRight = 0;
+                swatch.SetSelected(chosen == colour);
+                swatch.tooltip = LineColours.Hex(chosen);
+                colours.Add(swatch);
+            }
+
+            m_LineHex.style.width = 90;
+            Ui.LocaliseTooltip(m_LineHex, "Any colour, as #RRGGBB");
+            colours.Add(m_LineHex);
+            colours.Add(Ui.Button("Set colour", () =>
+            {
+                if (LineColours.TryParse(m_LineHex.value, out int typed)) setColour(typed);
+                else m_LineHex.SetValueWithoutNotify(LineColours.Hex(colour));
+            }));
+            m_Detail.Add(colours);
+        }
+
         static VisualElement SectionTitle(IconKind icon, [Localised] string tooltip)
         {
             var row = Ui.Box("os-row", "os-lines-title");
@@ -498,6 +571,22 @@ namespace OpenSkylines.UI
             Button b = Ui.IconButton(icon, tooltip, clicked);
             b.EnableInClassList("os-on", on);
             return b;
+        }
+
+        /// <summary>A vehicle an achievement locks: greyed, not to be chosen, its tooltip saying what unlocks it.</summary>
+        VisualElement LockedVehicleCard(TransitVehicleType t, string lockedAsset)
+        {
+            var card = new Button();
+            card.AddToClassList("os-vehicle-card");
+            card.AddToClassList("os-locked");
+            var top = Ui.Box("os-row");
+            top.Add(new Icon(ModeIcon(t)));
+            if (t.IsElectric) top.Add(new Icon(IconKind.Electric).Classes("os-icon-sm"));
+            top.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(t.LengthMetres, "0.#")), "os-vehicle-card-small"));
+            card.Add(top);
+            card.Add(Figure(IconKind.Residents, DisplayUnits.Count(t.Capacity)));
+            card.tooltip = Hud.LockedBecause(Translations.T(t.Name), Scripting.GameAchievements.WhyAssetLocked(lockedAsset));
+            return card;
         }
 
         VisualElement VehicleCard(int number, FleetEstimate e, bool chosen)
@@ -610,13 +699,12 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>Money in thousands or millions, for small cards: 840k, 1.2M.</summary>
-        static string Short(long cents)
-        {
-            double euros = cents / 100.0;
-            return euros >= 1_000_000 ? Translations.T("{0}M", DisplayUnits.Number(euros / 1_000_000, "0.0"))
-                : euros >= 1_000 ? Translations.T("{0}k", DisplayUnits.Number(euros / 1_000, "0"))
-                : DisplayUnits.Number(euros, "0");
-        }
+        static string Short(long cents) => DisplayUnits.ShortMoney(cents / 100.0, Shortened); // the ruleset's currency (#772)
+
+        static string Shortened(double amount) =>
+            amount >= 1_000_000 ? Translations.T("{0}M", DisplayUnits.Number(amount / 1_000_000, "0.0"))
+            : amount >= 1_000 ? Translations.T("{0}k", DisplayUnits.Number(amount / 1_000, "0"))
+            : DisplayUnits.Number(amount, "0");
 
         // ---------- Timetable ----------
 
@@ -925,6 +1013,46 @@ namespace OpenSkylines.UI
             }
         }
 
+        /// <summary>The most lines written under one stop on the map; the rest are counted.</summary>
+        const int StopTagsShown = 4;
+
+        /// <summary>Under a stop's pictogram, the lines calling there, each in its colour with its number and name.</summary>
+        static VisualElement StopTags(List<LineMapView.DrawnLine> lines)
+        {
+            var column = new VisualElement { pickingMode = PickingMode.Ignore };
+            column.style.position = Position.Absolute;
+            column.style.top = 18;
+            column.style.left = 0;
+            column.style.alignItems = Align.FlexStart;
+            for (int i = 0; i < lines.Count && i < StopTagsShown; i++)
+            {
+                column.Add(MapTag(LineLabels.Of(lines[i].Number.ToString(Translations.Culture), lines[i].Name), lines[i].Colour));
+            }
+
+            if (lines.Count > StopTagsShown)
+            {
+                column.Add(MapTag("+" + (lines.Count - StopTagsShown).ToString(Translations.Culture), 0x333340));
+            }
+
+            return column;
+        }
+
+        static Label MapTag(string text, int colour)
+        {
+            Label tag = Ui.Raw(text);
+            tag.pickingMode = PickingMode.Ignore;
+            tag.enableRichText = false; // a player's text, shown as typed
+            tag.style.backgroundColor = ToColor(colour);
+            tag.style.color = LineColours.Dark(colour) ? Color.black : Color.white;
+            tag.style.fontSize = 11;
+            tag.style.unityFontStyleAndWeight = FontStyle.Bold;
+            tag.style.whiteSpace = WhiteSpace.NoWrap;
+            tag.style.paddingLeft = tag.style.paddingRight = 3;
+            tag.style.borderTopLeftRadius = tag.style.borderTopRightRadius =
+                tag.style.borderBottomLeftRadius = tag.style.borderBottomRightRadius = 3;
+            return tag;
+        }
+
         /// <summary>One pictogram per stop of the lines drawn (in the colour of the first line calling there), kept over it on the screen.</summary>
         void PlaceMapStops()
         {
@@ -933,6 +1061,7 @@ namespace OpenSkylines.UI
             {
                 key = key * 31 + line.Number;
                 key = key * 31 + line.Colour;
+                key = key * 31 + line.Name.GetHashCode();
                 foreach (float3 s in line.Stops) key = key * 31 + (int)math.round(s.x) * 7 + (int)math.round(s.z);
             }
 
@@ -943,6 +1072,18 @@ namespace OpenSkylines.UI
                 m_MapStopsBuiltFor = key;
                 m_MapLayer.Clear();
                 m_MapStops.Clear();
+                // The lines calling at each stop, written under it (issue #721).
+                var calling = new Dictionary<(int, int), List<LineMapView.DrawnLine>>();
+                foreach (LineMapView.DrawnLine line in LineMapView.Lines)
+                {
+                    foreach (float3 s in line.Stops)
+                    {
+                        var at = ((int)math.round(s.x), (int)math.round(s.z));
+                        if (!calling.TryGetValue(at, out List<LineMapView.DrawnLine> there)) calling[at] = there = new List<LineMapView.DrawnLine>();
+                        if (!there.Contains(line)) there.Add(line);
+                    }
+                }
+
                 var seen = new HashSet<(int, int)>();
                 foreach (LineMapView.DrawnLine line in LineMapView.Lines)
                 {
@@ -967,9 +1108,23 @@ namespace OpenSkylines.UI
                         var icon = new Icon(ModeIcon(line.Mode));
                         icon.style.width = icon.style.height = 12;
                         pictogram.Add(icon);
+                        pictogram.Add(StopTags(calling[((int)math.round(s.x), (int)math.round(s.z))]));
                         m_MapLayer.Add(pictogram);
                         m_MapStops.Add((pictogram, s));
                     }
+                }
+
+                // A named line's name along it, half way (issue #721).
+                foreach (LineMapView.DrawnLine line in LineMapView.Lines)
+                {
+                    if (line.Name.Length == 0 || line.Path.Count < 2) continue;
+                    var holder = Ui.Box("os-lines-map-name");
+                    holder.pickingMode = PickingMode.Ignore;
+                    holder.style.position = Position.Absolute;
+                    holder.Add(MapTag(LineLabels.Of(line.Number.ToString(Translations.Culture), line.Name), line.Colour));
+                    m_MapLayer.Add(holder);
+                    float3 a = line.Path[(line.Path.Count - 1) / 2], b = line.Path[(line.Path.Count - 1) / 2 + 1];
+                    m_MapStops.Add((holder, (a + b) * 0.5f));
                 }
 
                 // The fare zones' numbers (#567), in the zone they name.

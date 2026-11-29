@@ -148,35 +148,14 @@ namespace OpenSkylines.UI
 
             Register(new ConsoleCommand
             {
-                Name = "cheats", Usage = "[on|off]", Help = "Shows or hides the cheats on the new-game screen.",
-                Run = args =>
+                Name = "cheats", Help = "Says which cheats this game has.",
+                Run = _ =>
                 {
-                    UserSettings settings = UserSettings.Current;
-                    if (args.Length > 0)
-                    {
-                        bool? on = args[0].ToLowerInvariant() switch
-                        {
-                            "on" or "show" or "1" or "true" => true,
-                            "off" or "hide" or "0" or "false" => false,
-                            _ => null,
-                        };
-                        if (on == null)
-                        {
-                            return Translations.T("Use: cheats on, or cheats off.");
-                        }
-
-                        settings.SetShowCheats(on.Value);
-                    }
-
-                    string shown = settings.ShowCheats
-                        ? Translations.T("Cheats are shown on the new-game screen.")
-                        : Translations.T("Cheats are hidden on the new-game screen.");
                     Cheats active = GameSetup.Current.Cheats;
                     string inGame = active == Cheats.None
                         ? Translations.T("This game has no cheats.")
-                        : Translations.T("This game's cheats: {0}", string.Join(", ",
-                            Enum.GetValues(typeof(Cheats)).Cast<Cheats>().Where(c => c != Cheats.None && (active & c) == c).Select(GameFlow.CheatName)));
-                    return shown + "\n" + inGame;
+                        : Translations.T("This game's cheats: {0}", GameFlow.CheatList(active));
+                    return inGame + "\n" + Translations.T("Cheats are chosen on the new-game screen and stay for that game.");
                 },
             });
 
@@ -199,7 +178,7 @@ namespace OpenSkylines.UI
 
             Register(new ConsoleCommand
             {
-                Name = "speed", Usage = "<1-16>", Help = "Sets the game speed on this computer (the top bar's speed button cycles through pause, 1, 2 and 4).",
+                Name = "speed", Usage = "<1-16>", Help = "Sets the game speed on this computer (the top bar's speed button cycles through pause, 1, 2, 4, 8 and 16).",
                 Run = args =>
                 {
                     if (args.Length == 0 || !int.TryParse(args[0].TrimEnd('x', '×'), NumberStyles.Integer, CultureInfo.InvariantCulture, out int speed))
@@ -208,6 +187,7 @@ namespace OpenSkylines.UI
                     }
 
                     speed = Math.Clamp(speed, 1, GameSpeed.MaxMultiplier);
+                    RunUntil.Abandon(); // a speed chosen here ends a run, as the speed button does (#635)
                     if (GameSpeed.Shared)
                     {
                         // Issue #549: a multiplayer game's pace is shared; local writes change nothing, so ask through the session.
@@ -241,13 +221,45 @@ namespace OpenSkylines.UI
                     if (pace == null)
                     {
                         return TryGetClock(out SimClock clock)
-                            ? Translations.T("Time runs at {0}. Use: pace week", GameFlow.PaceName(clock.Pace))
+                            ? Translations.T("Time runs at {0}. Use: pace week", GameFlow.PaceName(clock.Pace)) + "\n" + GameFlow.PaceMeaning(clock.Pace)
                             : Translations.T("Use: pace day, pace week or pace month.");
                     }
 
                     // The pace changes simulation results, so it goes through the command queue.
                     CommandQueue.Enqueue(new SetCalendarPaceCommand(pace.Value));
                     return Translations.T("Time will run at {0} from the next tick.", GameFlow.PaceName(pace.Value));
+                },
+            });
+
+            Register(new ConsoleCommand
+            {
+                Name = "run-until", Usage = "[info|notable|warning|critical|off]",
+                Help = "Runs at the fastest speed until a notification of that importance or more, then pauses (warning when not said).",
+                Run = args =>
+                {
+                    string word = args.Length == 0 ? "warning" : args[0].ToLowerInvariant();
+                    if (word == "off")
+                    {
+                        RunUntil.Cancel();
+                        return Translations.T("Not running to a notification.");
+                    }
+
+                    Core.Notifications.Importance? minimum = word switch
+                    {
+                        "info" => Core.Notifications.Importance.Info,
+                        "notable" => Core.Notifications.Importance.Notable,
+                        "warning" => Core.Notifications.Importance.Warning,
+                        "critical" => Core.Notifications.Importance.Critical,
+                        _ => (Core.Notifications.Importance?)null,
+                    };
+                    if (minimum == null)
+                    {
+                        return Translations.T("Use: run-until info, notable, warning, critical or off.");
+                    }
+
+                    return RunUntil.Start(minimum.Value)
+                        ? Translations.T("Running at {0}× until a notification of this importance or more: {1}.", GameSpeed.Fastest, SettingsPage.ImportanceName(minimum.Value))
+                        : Translations.T("The game speed cannot be changed now.");
                 },
             });
 

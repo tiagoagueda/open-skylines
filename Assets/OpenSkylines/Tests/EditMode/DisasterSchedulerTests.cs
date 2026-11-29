@@ -459,6 +459,82 @@ namespace OpenSkylines.Tests
             Assert.Throws<InvalidDataException>(() => DisasterSite.Read(r));
         }
 
+        [Test]
+        public void ChoicesPerKindKeepOnlyWhatDiffersAndOldGamesHaveEveryKindAsUsual()
+        {
+            Assert.That(new Core.Setup.GameSetup().DisasterKinds, Is.Empty);
+            Assert.That(DisasterChoices.PercentOf(null, DisasterIds.Storm), Is.EqualTo(100));
+            Assert.That(DisasterChoices.PercentOf(new string[0], DisasterIds.Storm), Is.EqualTo(100));
+
+            string[] lines = DisasterChoices.With(null, "test.storm", 200);
+            lines = DisasterChoices.With(lines, "test.often", 0);
+            Assert.That(lines, Is.EqualTo(new[] { "test.often=0", "test.storm=200" }));
+            Assert.That(DisasterChoices.PercentOf(lines, "test.often"), Is.EqualTo(0));
+            Assert.That(DisasterChoices.PercentOf(lines, "test.storm"), Is.EqualTo(200));
+            Assert.That(DisasterChoices.PercentOf(lines, "test.stor"), Is.EqualTo(100), "an id is not its prefix's");
+            Assert.That(DisasterChoices.With(lines, "test.often", 100), Is.EqualTo(new[] { "test.storm=200" }));
+            Assert.That(DisasterChoices.With(null, "test.storm", 9000), Is.EqualTo(new[] { "test.storm=400" }));
+            Assert.That(DisasterChoices.PercentOf(new[] { "test.storm=lots" }, "test.storm"), Is.EqualTo(100));
+
+            var setup = new Core.Setup.GameSetup { DisasterKinds = lines };
+            Assert.That(DisasterChoices.Allows(setup, "test.often"), Is.False);
+            Assert.That(DisasterChoices.Allows(setup, "test.storm"), Is.True);
+            Assert.That(new DisasterRules().SettingsFor(setup).Chosen, Is.EqualTo(lines));
+            Core.Setup.GameSetup copy = setup.Clone();
+            Assert.That(copy.DisasterKinds, Is.Not.SameAs(setup.DisasterKinds));
+        }
+
+        [Test]
+        public void AKindSwitchedOffNeverHappensByItselfAndItsChoiceScalesHowOften()
+        {
+            var often = new Often();
+            DisasterScheduler s = Scheduler(Registry(often));
+            double usual = s.YearlyRate(often);
+            Assert.That(usual, Is.GreaterThan(0));
+
+            DisasterSettings settings = s.Settings;
+            settings.Chosen = new[] { "test.often=200" };
+            s.Settings = settings;
+            Assert.That(s.YearlyRate(often), Is.EqualTo(usual * 2).Within(1e-9));
+
+            settings.Chosen = new[] { "test.often=0" };
+            s.Settings = settings;
+            Assert.That(s.Allows("test.often"), Is.False);
+            Assert.That(s.YearlyRate(often), Is.EqualTo(0));
+            Assert.That(Run(s, 2, 6), Is.Empty);
+
+            DisasterScheduler on = Scheduler(Registry(new Often()));
+            Assert.That(Run(on, 2, 6), Is.Not.Empty, "the same two years do make some when it is on");
+        }
+
+        [Test]
+        public void SwitchingOneKindOffLeavesTheOthersDrawsAlone()
+        {
+            List<(string kind, long at)> both = Run(Scheduler(Registry(new Often(), new Coastal())), 2, 6);
+            DisasterScheduler s = Scheduler(Registry(new Often(), new Coastal()));
+            DisasterSettings settings = s.Settings;
+            settings.Chosen = new[] { "test.coastal=0" };
+            s.Settings = settings;
+            Assert.That(Run(s, 2, 6), Is.EqualTo(both.Where(d => d.kind == "test.often").ToList()));
+        }
+
+        [Test]
+        public void AKindSwitchedOffIsNotBroughtOnByAnotherButCanStillBeSetOffByHand()
+        {
+            var storm = new Storm { ChainTo = "test.often" };
+            DisasterScheduler s = Scheduler(Registry(storm, new Often()), god: true);
+            DisasterSettings settings = s.Settings;
+            settings.Chosen = new[] { "test.often=0" };
+            s.Settings = settings;
+
+            Disaster cause = s.Start("test.storm", 0.5, new DisasterPlace(0, 0), DisasterOrigin.ByHand, Start, out _);
+            s.Step(Start + 3 * DisasterTime.Hour);
+            Assert.That(storm.Calls, Has.Member("impact"));
+            Assert.That(s.CountActive("test.often"), Is.EqualTo(0));
+            Assert.That(s.StartChained(cause, "test.often", 0.5, new DisasterPlace(0, 0), Start), Is.Null);
+            Assert.That(s.Start("test.often", 0.5, new DisasterPlace(0, 0), DisasterOrigin.ByHand, Start, out string reason), Is.Not.Null, reason);
+        }
+
         static byte[] SaveSite(DisasterSite site)
         {
             var ms = new MemoryStream();

@@ -12,6 +12,7 @@ using OpenSkylines.Simulation.Zoning;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Disasters = OpenSkylines.Simulation.Disasters;
 
 namespace OpenSkylines.Tests
 {
@@ -117,6 +118,118 @@ namespace OpenSkylines.Tests
             foreach (Entity e in households)
             {
                 Assert.That(em.GetComponentData<Household>(e).HomeBuilding, Is.Not.EqualTo(doomed));
+            }
+        }
+
+        [Test]
+        public void RuinsStartComingDownAndTheRestStand()
+        {
+            World w = NewWorld();
+            EntityManager em = w.EntityManager;
+            using (EntityQuery q = em.CreateEntityQuery(typeof(SimClock))) q.SetSingleton(Clock(2030));
+            Entity ruin = Block(em, new float2(0f, 0f), 4, 2000);
+            Entity kept = Block(em, new float2(100f, 0f), 4, 2000);
+            Entity site = Block(em, new float2(200f, 0f), 4, 2030);
+            em.AddComponentData(ruin, new BuildingCondition { ConditionPermille = 0, Abandoned = true });
+            em.AddComponentData(kept, new BuildingCondition { ConditionPermille = BuildingAgeing.Full });
+            em.AddComponentData(site, new UnderConstruction { StartMs = 0, EndMs = long.MaxValue });
+
+            Assert.That(RuinClearanceSystem.Run(em), Is.EqualTo(1));
+            Assert.That(em.HasComponent<UnderDemolition>(ruin), Is.True);
+            Assert.That(em.HasComponent<UnderDemolition>(kept), Is.False);
+            Assert.That(em.HasComponent<UnderDemolition>(site), Is.False);
+            Assert.That(RuinClearanceSystem.Run(em), Is.EqualTo(0), "already coming down");
+        }
+
+        /// <summary>A building a gale put out of use (emptied, with a damage record).</summary>
+        static Entity Damaged(EntityManager em, float2 at)
+        {
+            Entity e = Block(em, at, 4, 2020);
+            Disasters.DisasterDamage.Hit(em, e, 600, Core.Disasters.DisasterHazard.Wind);
+            Assert.That(Disasters.DisasterDamage.RecordOf(em, e), Is.Not.Null);
+            Assert.That(em.GetComponentData<BuildingCondition>(e).Abandoned, Is.True);
+            return e;
+        }
+
+        [Test]
+        public void DemolishingADamagedBuildingDropsItsRepair()
+        {
+            Disasters.DisasterDamage.Reset();
+            try
+            {
+                World w = NewWorld();
+                EntityManager em = w.EntityManager;
+                using (EntityQuery q = em.CreateEntityQuery(typeof(SimClock))) q.SetSingleton(Clock(2030));
+                Entity byPoint = Damaged(em, new float2(0f, 0f));
+                Entity redeveloped = Damaged(em, new float2(100f, 0f));
+
+                Assert.That(BuildingPlacement.Demolish(em, new float2(0f, 0f)), Is.True);
+                RedevelopmentSystem.Start(em, redeveloped, 1, 100f, Clock(2030));
+
+                Assert.That(Disasters.DisasterDamage.City.Count, Is.EqualTo(0));
+                Assert.That(em.HasComponent<Disasters.DamageMark>(byPoint), Is.False);
+                Assert.That(em.HasComponent<Disasters.DamageMark>(redeveloped), Is.False);
+                var hit = Disasters.DisasterDamage.Hit(em, byPoint, 600, Core.Disasters.DisasterHazard.Wind);
+                Assert.That(hit.Worse, Is.False, "nothing coming down is damaged anew");
+            }
+            finally
+            {
+                Disasters.DisasterDamage.Reset();
+            }
+        }
+
+        [Test]
+        public void ARepairNeverChangesABuildingComingDownNotEvenFromAnOlderSave()
+        {
+            Disasters.DisasterDamage.Reset();
+            try
+            {
+                SaveSection[] sections = { new BuildingSaveSection(), new Disasters.DamageSaveSection() };
+                World a = NewWorld();
+                EntityManager ea = a.EntityManager;
+                Entity doomed = Damaged(ea, new float2(0f, 0f));
+                // As an older game saved it: coming down, its record still there.
+                ea.AddComponentData(doomed, new UnderDemolition { StartMs = 0, EndMs = long.MaxValue });
+                short left = ea.GetComponentData<BuildingCondition>(doomed).ConditionPermille;
+
+                // A day of repairs settles it before anything is paid or restored.
+                a.CreateSystemManaged<Disasters.DamageSystem>().Run(ea, Clock(2030));
+                Assert.That(Disasters.DisasterDamage.City.Count, Is.EqualTo(0));
+                Assert.That(ea.GetComponentData<BuildingCondition>(doomed).Abandoned, Is.True);
+                Assert.That(ea.GetComponentData<BuildingCondition>(doomed).ConditionPermille, Is.EqualTo(left));
+
+                // And so does loading one.
+                Disasters.DisasterDamage.Reset();
+                Entity second = Damaged(ea, new float2(100f, 0f));
+                ea.AddComponentData(second, new UnderDemolition { StartMs = 0, EndMs = long.MaxValue });
+                var warnings = new List<string>();
+                List<SaveChunk> saved = WorldSaver.Capture(ea, sections, warnings);
+                World b = NewWorld();
+                WorldSaver.Restore(b.EntityManager, saved, sections, warnings);
+                Assert.That(warnings, Is.Empty);
+                Assert.That(Disasters.DisasterDamage.City.Count, Is.EqualTo(0));
+            }
+            finally
+            {
+                Disasters.DisasterDamage.Reset();
+            }
+        }
+
+        [Test]
+        public void ClearingRuinsIsAGameChoiceMadeByCommand()
+        {
+            World w = NewWorld();
+            bool before = Core.Setup.GameSetup.Current.ClearRuins;
+            try
+            {
+                new SetClearRuinsCommand(true).Apply(w.EntityManager, 0);
+                Assert.That(Core.Setup.GameSetup.Current.ClearRuins, Is.True);
+                new SetClearRuinsCommand(false).Apply(w.EntityManager, 0);
+                Assert.That(Core.Setup.GameSetup.Current.ClearRuins, Is.False);
+            }
+            finally
+            {
+                Core.Setup.GameSetup.Current.ClearRuins = before;
             }
         }
 

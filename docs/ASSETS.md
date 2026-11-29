@@ -214,6 +214,7 @@ footprint = [[-6.0, -9.0], [6.0, -9.0], [6.0, 9.0], [-6.0, 9.0]]
 | Key | Meaning |
 | --- | --- |
 | `icon` | Optional: the pictogram the game's menus show for it, a [Lucide](https://lucide.dev) icon name such as `trees` or `lamp`. The game draws only the icons it carries (`UI/Common/LucideIcons.cs`); any other name falls back to a generic one |
+| `props_menu` | Optional, `true`: the props menu offers it whatever its type, for a building no service type, network or other menu puts up (the base game's railway signal box and high-street pharmacy). Placed so, it is scenery: it gives no service |
 | `type` | `residential`, `commercial`, `office`, `industrial`, `agricultural`, `service`, `transport`, `utility`, `landmark`, `prop` (street furniture and trees) or `vehicle`. The first five grow on zoned land and need `zones` |
 | `zones` | Land-use groups it fits: `residential`, `commercial`, `industrial`, `mixed`, `agricultural`, `natural`, `protected` (the ruleset groups; a test keeps them in step) |
 | `placement` | Optional, for growables in zones of attached buildings (no side gap): where in a row it goes, left and right as seen from the street. `middle` (party walls both sides), `end-left`, `end-right` (the last of a row, its gable windowed on that side), `corner-left`, `corner-right` (a corner building, its second street front on that side). Empty: anywhere, detached or attached. Detached zones grow only models without one |
@@ -768,7 +769,14 @@ with the trees pictogram, or T): one at a time, or a row at an exact
 spacing; turned in 15° or 1° steps; snapped to a 0.5 to 5 m grid if wanted;
 the hint reads out position, heading, spacing and count. Any asset that is
 not a vehicle or a growable building can be placed this way
-(`PlaceAssetsCommand`); the menu lists the `prop` type. Placed assets are
+(`PlaceAssetsCommand`); the menu lists the `prop` type, landmarks, port
+facilities and assets that say `props_menu = true`. The menu's move tool
+picks up any hand-placed asset (click it: of several under the pointer, the
+smallest footprint), keeps its heading (R and G work as in placing) and puts
+it down at the next click (`MovePlacedAssetCommand`; a structure's decks go
+with it, docs/ROADS.md); right-click or Escape lets go. A move off the map,
+under a bridge where it does not fit, or of a port facility to where it
+could not be placed, is refused and the tool says why. Placed assets are
 saved (section `assets.placed`) with their full id; a save opened without
 the package keeps them, hidden, until it is back.
 

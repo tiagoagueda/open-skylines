@@ -1,0 +1,4 @@
+# The GitHub mirror's Sponsor button (issue #623). GitHub has no Bitcoin field,
+# so the custom link points at FUNDING.md on the mirror, which has the address.
+buy_me_a_coffee: tiagoagueda
+custom: ["https://github.com/tiagoagueda/open-skylines/blob/main/FUNDING.md"]

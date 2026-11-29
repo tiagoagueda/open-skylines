@@ -99,6 +99,12 @@ namespace OpenSkylines.Simulation.Roads
                 return false;
             }
 
+            // Building and rebuilding go at the game's construction speed (#633); repairs and inspections keep their time.
+            if (kind == RoadWorksKind.Construction || kind == RoadWorksKind.Rebuild)
+            {
+                days = ConstructionSpeeds.Days(days, GameSetup.Current.ConstructionSpeed);
+            }
+
             Schedule(em, context, days, out long startMs, out int worksDays);
             if (worksDays <= 0)
             {

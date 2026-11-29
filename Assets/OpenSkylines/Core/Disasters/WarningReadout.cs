@@ -7,6 +7,63 @@ using OpenSkylines.Core.Setup;
 namespace OpenSkylines.Core.Disasters
 {
     /// <summary>
+    /// One area of a warning still to be reached (issue #766), drawn on the
+    /// map: where it is, how far it reaches, and how long until the hazard gets
+    /// there, ms of the warning's clock. One per warning is
+    /// <see cref="Labelled"/> (the soonest), with the name and the time left.
+    /// </summary>
+    public struct WarningCountdown
+    {
+        public int WarningId;
+        public string Kind;
+        public float X, Z, RadiusM;
+        public long LeftMs;
+        public bool Labelled;
+    }
+
+    /// <summary>
+    /// The warned areas and their countdowns (issue #766), from the warnings
+    /// that are out: the area each threatens until the hazard strikes it, and
+    /// the places a travelling hazard (a dam's wave) has still to reach.
+    /// Nothing for a warning not yet out, over, or already there. Unity-free.
+    /// </summary>
+    public static class WarningCountdowns
+    {
+        /// <summary>The smallest area drawn, metres.</summary>
+        public const float MinRadiusM = 100f;
+
+        public static void Collect(IReadOnlyList<DisasterWarning> warnings, long calendarMs, long movementMs, List<WarningCountdown> into)
+        {
+            into.Clear();
+            if (warnings == null) return;
+            foreach (DisasterWarning w in warnings)
+            {
+                if (!w.WasIssued || w.Stage == WarningStage.Over) continue;
+                long now = w.Clock == WarningClock.Movement ? movementMs : calendarMs;
+                int soonest = -1;
+                void Add(float x, float z, float radius, long arrivalMs)
+                {
+                    long left = arrivalMs - now;
+                    if (left <= 0) return;
+                    if (soonest < 0 || left < into[soonest].LeftMs) soonest = into.Count;
+                    into.Add(new WarningCountdown { WarningId = w.Id, Kind = w.Kind, X = x, Z = z, RadiusM = Math.Max(MinRadiusM, radius), LeftMs = left });
+                }
+
+                Add(w.X, w.Z, w.RadiusM, w.ImpactMs);
+                foreach (WarningPoint p in w.Path) Add(p.X, p.Z, p.RadiusM, w.ImpactMs + p.AfterMs);
+                if (soonest < 0) continue;
+                WarningCountdown first = into[soonest];
+                first.Labelled = true;
+                into[soonest] = first;
+            }
+        }
+
+        /// <summary>The label on the map: the hazard and the time left ("Storm: 5 hours left").</summary>
+        public static string Text(in WarningCountdown c) =>
+            Translations.T("{0}: {1} left", WarningReadout.KindName(c.Kind), WarningReadout.Duration(c.LeftMs / 1000d));
+    }
+
+    /// <summary>
     /// What the warnings say (issue #357): lead times in words, a warning
     /// facility's lines for the service building inspector, and the notices'
     /// texts. Translated; Unity-free so it can be tested.

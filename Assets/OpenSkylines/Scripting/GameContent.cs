@@ -124,6 +124,11 @@ namespace OpenSkylines.Scripting
             Core.Transport.TransportContent.Current = Core.Transport.TransportContent.Load(resolution.LoadOrder, transportErrors);
             foreach (string e in transportErrors) Debug.LogWarning("OpenSkylines: " + e);
 
+            // City names by country (issue #626, docs/MAPS.md "City names"). A broken file is left out and reported.
+            var nameErrors = new List<string>();
+            Core.Naming.CityNameCatalog.Current = Core.Naming.CityNameCatalog.Load(resolution.LoadOrder, nameErrors);
+            foreach (string e in nameErrors) Debug.LogWarning("OpenSkylines: " + e);
+
             // Achievements from every package (docs/ACHIEVEMENTS.md). A broken file is left out and reported.
             var achievementErrors = new List<string>();
             Core.Achievements.AchievementCatalog.Current = Core.Achievements.AchievementCatalog.Build(resolution.LoadOrder, achievementErrors);
@@ -175,6 +180,7 @@ namespace OpenSkylines.Scripting
             ModRuntimeErrors.RecordAll("assets", AssetErrors, loadedIds);
             ModRuntimeErrors.RecordAll("road presets", presetErrors, loadedIds);
             ModRuntimeErrors.RecordAll("transport types", transportErrors, loadedIds);
+            ModRuntimeErrors.RecordAll("city names", nameErrors, loadedIds);
             ModRuntimeErrors.RecordAll("achievements", achievementErrors, loadedIds);
             ModRuntimeErrors.RecordAll("services", serviceErrors, loadedIds);
             ModRuntimeErrors.RecordAll("utilities", utilityErrors, loadedIds);

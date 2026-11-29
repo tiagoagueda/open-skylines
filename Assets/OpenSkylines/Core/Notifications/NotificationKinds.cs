@@ -72,6 +72,19 @@ namespace OpenSkylines.Core.Notifications
         Critical,
     }
 
+    /// <summary>
+    /// What a new notification warns of, for the auto-pause rules
+    /// (<see cref="PauseWatch"/>, issue #709). Only heard as it is posted:
+    /// not saved with the timeline.
+    /// </summary>
+    public enum AlertKind : byte
+    {
+        None,
+        DisasterWarning,
+        Election,
+        BankruptcyWarning,
+    }
+
     /// <summary>The part of the city a notification is about, for filtering and for advisors.</summary>
     public enum NotificationArea : byte
     {

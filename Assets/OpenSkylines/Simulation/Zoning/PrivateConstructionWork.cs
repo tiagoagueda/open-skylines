@@ -64,7 +64,10 @@ namespace OpenSkylines.Simulation.Zoning
                     SiteId = ids[i].Value,
                     Position = new MapPoint((int)math.round(b.Footprint.Centre.x), (int)math.round(b.Footprint.Centre.y)),
                     FloorAreaM2 = (int)math.round(b.FloorArea + b.BasementArea),
-                    BuildDays = (int)math.max(1L, (s.EndMs - s.StartMs + Core.Calendar.GameCalendar.MsPerDay / 2) / Core.Calendar.GameCalendar.MsPerDay),
+                    // A faster construction speed (#633) makes the site shorter, not its day's work heavier: the day's
+                    // purchase goes by the building's realistic days, or local builders could never keep up.
+                    BuildDays = (int)math.max(math.max(1L, b.BuildDays),
+                        (s.EndMs - s.StartMs + Core.Calendar.GameCalendar.MsPerDay / 2) / Core.Calendar.GameCalendar.MsPerDay),
                 });
             }
 

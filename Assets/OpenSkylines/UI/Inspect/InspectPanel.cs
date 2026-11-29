@@ -206,7 +206,7 @@ namespace OpenSkylines.UI
         /// </summary>
         public static readonly HashSet<string> Windows = new HashSet<string>
         {
-            "statistics", "economy.budget", "economy.economy", "politics.panel", "politics.team", "transport.lines.panel",
+            "statistics", "economy.budget", "economy.economy", "politics.panel", "politics.team", "transport.lines.panel", CityMarkers.ToolId, CityProblemsPanel.ToolId,
         };
 
         /// <summary>Entries of the trail shown under the header.</summary>
@@ -517,7 +517,7 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>Turns the map mode on (the others off), or off when it is on.</summary>
-        static void ShowLens(HudOverlay lens)
+        internal static void ShowLens(HudOverlay lens)
         {
             bool now = !lens.IsShown();
             foreach (HudOverlay other in HudRegistry.Overlays.Where(o => o != lens && o.Available && o.IsShown()).ToList())
@@ -609,8 +609,15 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            IInspector best = null;
-            InspectTarget bestTarget = default;
+            if (TryPickNearest(em, ray, groundDistance, out IInspector best, out InspectTarget bestTarget)) Show(best, bestTarget);
+            else if (IsOpen) HudLayout.CloseUnpinned(HudSlot.Selected);
+        }
+
+        /// <summary>The nearest thing along the ray over every inspector, as a click takes it (the hover card asks too).</summary>
+        public static bool TryPickNearest(EntityManager em, Ray ray, float groundDistance, out IInspector best, out InspectTarget bestTarget)
+        {
+            best = null;
+            bestTarget = default;
             float bestDistance = float.MaxValue;
             foreach (IInspector inspector in s_Inspectors)
             {
@@ -622,8 +629,7 @@ namespace OpenSkylines.UI
                 }
             }
 
-            if (best != null) Show(best, bestTarget);
-            else if (IsOpen) HudLayout.CloseUnpinned(HudSlot.Selected);
+            return best != null;
         }
 
         /// <summary>Whether a click at a screen position (origin bottom left) is free for inspecting: not on a panel, no tool in hand.</summary>
@@ -650,7 +656,14 @@ namespace OpenSkylines.UI
             }
 
             DistrictTool districts = FindFirstObjectByType<DistrictTool>();
-            return districts != null && districts.Shown;
+            if (districts != null && districts.Shown)
+            {
+                return true;
+            }
+
+            // The measure tool (issue #705) sits in the planning group, and its clicks place points.
+            MeasureTool measure = FindFirstObjectByType<MeasureTool>();
+            return measure != null && measure.Armed;
         }
 
         /// <summary>How far along the ray (unit direction) it meets the ground, or <paramref name="far"/> when it does not.</summary>

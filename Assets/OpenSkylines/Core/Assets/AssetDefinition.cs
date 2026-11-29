@@ -162,6 +162,13 @@ namespace OpenSkylines.Core.Assets
         public string Icon = string.Empty;
 
         /// <summary>
+        /// The props menu offers it whatever its type (<c>props_menu = true</c>,
+        /// issue #618): a building that no service, network or other menu puts
+        /// up, such as a railway signal box or a high-street pharmacy.
+        /// </summary>
+        public bool PropsMenu;
+
+        /// <summary>
         /// "left" or "right" for an asset made for one road traffic side (a bus
         /// with its doors on the kerb side, a roundabout sign); empty for both.
         /// Its counterpart is the same id with or without "-lh"
@@ -380,6 +387,7 @@ namespace OpenSkylines.Core.Assets
             w.Set("height_m", Round(HeightMetres));
             w.Set("storeys", Storeys);
             if (!string.IsNullOrEmpty(Icon)) w.Set("icon", Icon);
+            if (PropsMenu) w.Set("props_menu", true);
             if (!string.IsNullOrEmpty(Season)) w.Set("season", Season);
             if (!string.IsNullOrEmpty(VariantOf)) w.Set("variant_of", VariantOf);
             if (!string.IsNullOrEmpty(TrafficSide)) w.Set("traffic_side", TrafficSide);
@@ -535,6 +543,11 @@ namespace OpenSkylines.Core.Assets
             if (a.Icon.Length > 0 && !Regex.IsMatch(a.Icon, "^[a-z0-9-]{1,40}$"))
             {
                 throw new ModException($"{a.Id}: icon '{a.Icon}' must be a Lucide icon name such as \"trees\"");
+            }
+
+            if (t.TryGetValue("props_menu", out object inPropsMenu))
+            {
+                a.PropsMenu = inPropsMenu as bool? ?? throw new ModException($"{a.Id}: props_menu must be true or false");
             }
 
             a.Placement = Str(t, "placement") ?? string.Empty;

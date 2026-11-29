@@ -166,8 +166,10 @@ namespace OpenSkylines.Core.Localization
         /// Builds <paramref name="language"/> from every source that has it,
         /// in order (later sources win entry by entry). For <c>pt-BR</c>, a
         /// <c>pt.po</c> is read first and <c>pt-BR.po</c> over it. Falls back
-        /// to English when no source has the language. Problems with a file
-        /// are added to <paramref name="warnings"/> and the file is skipped.
+        /// to English when no source has the language. A file that cannot be
+        /// read is skipped, and a broken entry is left out
+        /// (<see cref="Catalog.Merge(PoFile, List{string})"/>); both are added
+        /// to <paramref name="warnings"/>.
         /// </summary>
         public static Catalog Build(string language, IEnumerable<TranslationSource> sources, List<string> warnings = null)
         {
@@ -208,7 +210,13 @@ namespace OpenSkylines.Core.Localization
                     }
 
                     found = true;
-                    catalog.Merge(PoFile.Parse(TranslationSource.StripBom(text)));
+                    var broken = new List<string>();
+                    catalog.Merge(PoFile.Parse(TranslationSource.StripBom(text)), broken);
+                    foreach (string problem in broken)
+                    {
+                        warnings?.Add($"{source.Name}: {candidate}.po: left out: {problem}");
+                    }
+
                 }
             }
 

@@ -15,7 +15,7 @@ namespace OpenSkylines.Core
     /// <para><b>Calendar clock.</b> Days, months, seasons and years, for
     /// demographics, the economy, politics and disasters. It advances by
     /// <see cref="CalendarMsPerTick"/> each tick, set by the
-    /// <see cref="CalendarPace"/> (default 1 hour of play = 1 day). Slow systems
+    /// <see cref="CalendarPace"/> (a new game's default is 1 hour of play = 30 days). Slow systems
     /// trigger on its boundaries (<see cref="StartedNewDay"/> and friends).</para>
     /// </summary>
     public struct SimClock : IComponentData
@@ -35,7 +35,7 @@ namespace OpenSkylines.Core
         /// <summary>Current pace. Changed only by a command, so replays and multiplayer agree.</summary>
         public CalendarPace Pace;
 
-        public static SimClock Create(uint worldSeed, long calendarStartMs, CalendarPace pace = GameCalendar.DefaultPace) =>
+        public static SimClock Create(uint worldSeed, long calendarStartMs, CalendarPace pace = GameCalendar.ClockPace) =>
             new SimClock
             {
                 Tick = 0,

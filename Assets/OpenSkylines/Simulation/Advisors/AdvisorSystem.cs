@@ -19,7 +19,7 @@ using Unity.Mathematics;
 namespace OpenSkylines.Simulation.Advisors
 {
     /// <summary>
-    /// The advisors: once per calendar day, gathers what they watch
+    /// The advisors: every two minutes of play (<see cref="AdvisorBoard.LookTicks"/>, issue #669), gathers what they watch
     /// (<see cref="AdvisorReadings"/>) from the budget and its departments, the
     /// economy's labour market, the people recount and the housing market, the
     /// traffic and its gridlock log, the snow on the roads, yesterday's public
@@ -41,8 +41,8 @@ namespace OpenSkylines.Simulation.Advisors
         readonly AdvisorReadings m_Readings = new AdvisorReadings();
         EntityQuery m_Clock, m_People;
 
-        // Traffic totals at the last daily run, to count the day's trips (-1: no baseline yet).
-        long m_LastEnded = -1, m_LastJammed = -1;
+        // The trips of the last full window of play (ten minutes).
+        readonly AdvisorTrafficWindow m_Traffic = new AdvisorTrafficWindow();
 
         // Departments over their share as of this month's close and the month before, and the month they were read in.
         readonly bool[] m_OverNow = new bool[Departments.Count];
@@ -69,7 +69,7 @@ namespace OpenSkylines.Simulation.Advisors
         void OnFeedCleared()
         {
             m_Board.Reset();
-            m_LastEnded = m_LastJammed = -1;
+            m_Traffic.Reset();
             Array.Clear(m_OverNow, 0, m_OverNow.Length);
             Array.Clear(m_OverBefore, 0, m_OverBefore.Length);
             m_OverMonth = long.MinValue;
@@ -101,11 +101,13 @@ namespace OpenSkylines.Simulation.Advisors
 
         protected override void OnUpdate()
         {
-            long now = m_Clock.GetSingleton<SimClock>().CalendarMs;
+            SimClock clock = m_Clock.GetSingleton<SimClock>();
+            long now = clock.CalendarMs;
+            long tick = (long)clock.Tick;
 
             CheckMemoryOwner();
 
-            if (!m_Board.IsDue(now))
+            if (!m_Board.IsDue(tick))
             {
                 return;
             }
@@ -114,7 +116,7 @@ namespace OpenSkylines.Simulation.Advisors
             // of the map is the full simulation's. Output only: the scope ends before anything else runs.
             using (GovernanceSession.EnterMunicipality(GovernanceSession.LocalMunicipality))
             {
-                Gather(now);
+                Gather(now, tick);
             }
             // Co-op roles (issue #375): each advisor speaks to the role that can fix what it found (CoopRoles.Hears). Output only.
             GovernanceState government = GovernanceSession.Local;   // the local player's municipality's (issue #442)
@@ -136,10 +138,11 @@ namespace OpenSkylines.Simulation.Advisors
             }
         }
 
-        void Gather(long now)
+        void Gather(long now, long tick)
         {
             AdvisorReadings r = m_Readings;
             r.CalendarMs = now;
+            r.PlayTick = tick;
 
             EconomyWorld economy = EconomySession.Current;
             MunicipalBudget budget = economy?.Budget;
@@ -154,7 +157,7 @@ namespace OpenSkylines.Simulation.Advisors
             r.HomelessHouseholds = people.Homeless;
             r.VacantHomes = CityMarkets.Housing?.VacantHomes ?? 0;
 
-            r.TripsEnded = r.TripsJammed = 0;
+            r.TripsEnded = r.TripsJammed = r.TrafficMinutes = 0;
             TrafficSim sim = TrafficSystem.Of(World);
             AdvisorGather.Gridlocks(r, sim?.Gridlocks);
             TrafficStats st = sim?.Stats;
@@ -162,16 +165,7 @@ namespace OpenSkylines.Simulation.Advisors
             {
                 long ended = (long)st.Arrived + st.GridlockRemovals + st.StuckRemovals + st.FloodRemovals + st.EditRemovals;
                 long jammed = (long)st.GridlockRemovals + st.StuckRemovals;
-
-                // The first day after a start or a load only sets the baseline; totals that went down (a new traffic) do too.
-                if (m_LastEnded >= 0 && ended >= m_LastEnded && jammed >= m_LastJammed)
-                {
-                    r.TripsEnded = (int)Math.Min(int.MaxValue, ended - m_LastEnded);
-                    r.TripsJammed = (int)Math.Min(int.MaxValue, jammed - m_LastJammed);
-                }
-
-                m_LastEnded = ended;
-                m_LastJammed = jammed;
+                m_Traffic.Observe(r, tick, ended, jammed);
             }
 
             r.Power = Reading(UtilityStatus.Power);
@@ -232,8 +226,7 @@ namespace OpenSkylines.Simulation.Advisors
             // Version 2: whose memory it is; an owner still unchecked since a load stays that owner.
             w.Write(m_MemoryOwner != AnyOwner ? m_MemoryOwner : GovernanceSession.LocalPlayer);
             m_Board.Write(w);
-            w.Write(m_LastEnded);
-            w.Write(m_LastJammed);
+            m_Traffic.Write(w);
             w.Write(m_OverMonth);
             w.Write(m_OverNow.Length);
             for (int d = 0; d < m_OverNow.Length; d++)
@@ -247,9 +240,19 @@ namespace OpenSkylines.Simulation.Advisors
         internal void ReadState(System.IO.BinaryReader r, int version)
         {
             m_MemoryOwner = version >= 2 ? r.ReadInt32() : AnyOwner;
-            m_Board.Read(r);
-            m_LastEnded = r.ReadInt64();
-            m_LastJammed = r.ReadInt64();
+            m_Board.Read(r, version);
+            if (version >= 3)
+            {
+                m_Traffic.Read(r);
+            }
+            else
+            {
+                // The old daily baselines are no window: start one.
+                r.ReadInt64();
+                r.ReadInt64();
+                m_Traffic.Reset();
+            }
+
             m_OverMonth = r.ReadInt64();
             int n = Core.Saving.BoundedRead.Count(r, 2, 1024, "the advisors' departments");
             Array.Clear(m_OverNow, 0, m_OverNow.Length);
@@ -285,8 +288,8 @@ namespace OpenSkylines.Simulation.Advisors
 
     /// <summary>
     /// What the advisors remember (#447): what each check last posted and
-    /// when, the day and month they last ran, and the traffic and budget
-    /// baselines of their daily run, so a loaded game does not repeat advice
+    /// when, the tick they last looked on, and the traffic window and budget
+    /// baselines, so a loaded game does not repeat advice
     /// it already gave. Read after the timeline (900), whose restore starts
     /// the advisors afresh. One machine's own (co-op routes advice by role),
     /// so the multiplayer hash leaves it out (<c>DesyncHashPlan.LocalOnly</c>).
@@ -299,7 +302,8 @@ namespace OpenSkylines.Simulation.Advisors
 
         public override string Id => SectionId;
         // 2: whose memory it is (the player who saved it), before the board.
-        public override int Version => 2;
+        // 3: play ticks (#669): the board's layout 3 and the traffic window in place of the daily baselines.
+        public override int Version => AdvisorBoard.Layout;
         public override int Order => 910;
 
         public override void Write(Core.Saving.SaveWriter w)
@@ -326,9 +330,17 @@ namespace OpenSkylines.Simulation.Advisors
             {
                 // No advisors in this world (a test's): read past their memory.
                 if (r.Version >= 2) r.In.ReadInt32();
-                new AdvisorBoard().Read(r.In);
-                r.In.ReadInt64();
-                r.In.ReadInt64();
+                new AdvisorBoard().Read(r.In, r.Version);
+                if (r.Version >= 3)
+                {
+                    new AdvisorTrafficWindow().Read(r.In);
+                }
+                else
+                {
+                    r.In.ReadInt64();
+                    r.In.ReadInt64();
+                }
+
                 r.In.ReadInt64();
                 int n = r.ReadCount(2, 1024, "the advisors' departments");
                 for (int d = 0; d < 2 * n; d++) r.In.ReadBoolean();

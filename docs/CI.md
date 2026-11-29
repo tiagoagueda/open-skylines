@@ -102,8 +102,11 @@ NUnit 3. They keep running in Unity's Test Runner too.
 
 The same solution holds the string tools (`OpenSkylines.I18n`) and their tests
 (`OpenSkylines.I18n.Tests`): the localisation code, plus a check of the whole
-repository that fails on hard-coded player-facing text, a translation template
-out of date with the code, or a broken language file. See "Text" in
+repository that fails on hard-coded player-facing text or a translation
+template out of date with the code. Problems in a language file (`.po`) never
+fail: translations come from Weblate (issue #594). The workflow's "Report
+translation problems" step lists them (`I18n -- check`, lines starting with
+`warning:`). See "Text" in
 [UI.md](UI.md) and [TRANSLATING.md](TRANSLATING.md). It also builds `ossign`
 (`OpenSkylines.Sign`), the package signing tool for authors ("Signing" in
 [MODDING.md](MODDING.md)).
@@ -252,8 +255,8 @@ The project lives on Forgejo, at
 [source.tiagoagueda.com/tiagoagueda/open-skylines](https://source.tiagoagueda.com/tiagoagueda/open-skylines):
 the code, the issues, the pull requests and CI. A copy on GitHub is planned
 as a **read-only mirror** that Forgejo pushes to (not set up yet, issue
-#622); nothing is developed there, and its issues will be turned off. Two
-things in the repository exist only for that copy:
+#622); nothing is developed there, and its issues will be turned off. A
+few things in the repository exist only for that copy:
 
 - **`.github/README.md`.** GitHub shows it in preference to the root README,
   and Forgejo ignores it. It is the root README with a notice on top (this is
@@ -271,6 +274,11 @@ things in the repository exist only for that copy:
   when `README.md` links to a file that is not in the repository. The file is
   written with LF line endings on every system and the check ignores line
   endings, so it gives the same answer on Windows and Linux.
+- **`.github/FUNDING.yml`.** The mirror's Sponsor button (issue #623): Buy Me
+  a Coffee, and a custom link to [FUNDING.md](../FUNDING.md) on the mirror,
+  which has the Bitcoin address (GitHub has no field for one). The link
+  assumes the mirror is `github.com/tiagoagueda/open-skylines`; correct it
+  if the mirror gets another name. Forgejo shows no button for such a file.
 - **`.github/ISSUE_TEMPLATE/config.yml`.** Turns blank issues off on GitHub
   and makes its New issue button point at Forgejo's issue chooser. Forgejo's
   own templates are in `.forgejo/issue_template/`.

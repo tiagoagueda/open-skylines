@@ -84,6 +84,10 @@ namespace OpenSkylines.Scripting
             Core.Utilities.RooftopSolarRules.Current = ruleset?.RooftopSolar?.Clone();
             // Invented maps build in the style of the ruleset's country (real maps in their place's).
             Core.Zoning.BuildingStyles.RulesetCountry = ruleset?.Country ?? string.Empty;
+            // Money is shown in its currency (issue #772); amounts do not change.
+            Core.Setup.Currency.Current = ruleset?.Currency ?? Core.Setup.Currency.None;
+            // And their neighbours are named in it (issue #626).
+            Core.Naming.CityNameCatalog.RulesetCountry = ruleset?.Country ?? string.Empty;
             Core.Transport.TransportRules.Current = ruleset == null ? null : TransportRulesOf(ruleset);
             Core.People.SocialHousingRules.Current = ruleset == null ? null : SocialHousingRulesOf(ruleset);
             Core.Services.ServiceOwnership.Current = ruleset == null ? null : ServiceOwnershipOf(ruleset);
@@ -335,6 +339,8 @@ namespace OpenSkylines.Scripting
             Core.Utilities.UtilityRules.Current = null;
             Core.Utilities.TelecomEras.Current = null;
             Core.Utilities.RooftopSolarRules.Current = null;
+            Core.Setup.Currency.Current = Core.Setup.Currency.None;
+            Core.Naming.CityNameCatalog.RulesetCountry = string.Empty;
             Core.Transport.TransportRules.Current = null;
             Core.People.SocialHousingRules.Current = null;
             Core.People.SocialHousingRules.GodMode = false;

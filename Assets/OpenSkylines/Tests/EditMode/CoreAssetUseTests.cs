@@ -149,6 +149,8 @@ namespace OpenSkylines.Tests
             || a.Type == "landmark"
             // Port facilities are placed from the props menu, whatever their type (AssetCatalog.Props).
             || Regex.IsMatch(a.Toml, "^\\[port\\]", RegexOptions.Multiline)
+            // So is a building that says so (#618).
+            || Regex.IsMatch(a.Toml, "^props_menu\\s*=\\s*true", RegexOptions.Multiline)
             || FoundById.Contains(a.Package);
 
         static bool Named(Shipped a, string text) => text.Contains("\"" + a.FullId + "\"") || text.Contains("\"" + a.Id + "\"");
@@ -223,6 +225,51 @@ namespace OpenSkylines.Tests
             Core.Assets.AssetCatalog catalog = Core.Assets.AssetCatalog.Build(new[] { package }, new List<string>());
             var offered = catalog.Props.Select(a => a.Definition.Id).OrderBy(x => x, StringComparer.Ordinal).ToList();
             Assert.That(offered, Is.EqualTo(new List<string> { "bench", "crane" }), "a crane (a port facility) is offered, a depot is not");
+        }
+
+        [Test]
+        public void ThePropsMenuOffersABuildingThatAsksForIt()
+        {
+            // Issue #618: the signal box and the pharmacy could only be placed from the console.
+            string root = Root();
+            Assert.IsNotNull(root, "the repository's Assets folder");
+            foreach (string path in new[] { "core.europe-railways/assets/signal-box", "core.europe-services/assets/pharmacy" })
+            {
+                string toml = File.ReadAllText(Path.Combine(root, "Assets", "StreamingAssets", "Packages", path, "asset.toml"));
+                Assert.IsTrue(Regex.IsMatch(toml, "^props_menu\\s*=\\s*true", RegexOptions.Multiline), path);
+                Core.Assets.AssetDefinition read = Core.Assets.AssetDefinition.Parse(toml);
+                Assert.IsTrue(read.PropsMenu, path + ": read");
+                Assert.IsTrue(Core.Assets.AssetDefinition.Parse(read.ToToml()).PropsMenu, path + ": written back");
+            }
+
+            var files = new Dictionary<string, string>
+            {
+                ["assets/shop/asset.toml"] = "id = \"shop\"\ntype = \"service\"\nprops_menu = true\nmodel = \"model.glb\"\nwidth_m = 10\ndepth_m = 10\nheight_m = 5\n",
+                ["assets/shop/model.glb"] = "x",
+            };
+            using Core.Modding.ModPackage package = Core.Modding.ModPackage.FromMemory("id = \"test.menu\"\nname = \"t\"\nversion = \"1.0.0\"\n", files);
+            Core.Assets.AssetCatalog catalog = Core.Assets.AssetCatalog.Build(new[] { package }, new List<string>());
+            Assert.That(catalog.Props.Select(a => a.Definition.Id).ToList(), Is.EqualTo(new List<string> { "shop" }));
+        }
+
+        [Test]
+        public void NoTwoConsoleCommandsShareAName()
+        {
+            // Issue #618: two commands called "assets", and the later one replaced the earlier.
+            string root = Root();
+            Assert.IsNotNull(root, "the repository's Assets folder");
+            var names = new List<string>();
+            foreach (string file in Directory.GetFiles(Path.Combine(root, "Assets", "OpenSkylines"), "*.cs", SearchOption.AllDirectories))
+            {
+                if (file.Replace('\\', '/').Contains("/Tests/")) continue;
+                foreach (Match m in Regex.Matches(File.ReadAllText(file), "new ConsoleCommand\\s*(?:\\(\\s*\\))?\\s*\\{\\s*Name = \"([^\"]+)\""))
+                {
+                    names.Add(m.Groups[1].Value);
+                }
+            }
+
+            Assert.That(names.Count, Is.GreaterThan(50), "the commands were found");
+            Assert.That(names.GroupBy(n => n).Where(g => g.Count() > 1).Select(g => g.Key).ToList(), Is.Empty);
         }
 
         [Test]

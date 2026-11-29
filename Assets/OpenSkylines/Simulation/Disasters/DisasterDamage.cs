@@ -188,6 +188,37 @@ namespace OpenSkylines.Simulation.Disasters
             return true;
         }
 
+        /// <summary>
+        /// A building is going, however it goes (demolished by the player, an
+        /// area bulldoze, an expropriation or a dam's clearing, redeveloped,
+        /// cleared as a ruin, dug out by a meteor): call it before the entity
+        /// is destroyed or starts coming down. Its damage record is settled
+        /// as <see cref="CityDamage.Forget"/> does: the repair stops, the
+        /// instalments already paid stay paid (and count for the state's
+        /// refunds), what was left is no longer owed.
+        /// </summary>
+        public static void BuildingGoing(EntityManager em, Entity e)
+        {
+            if (em.HasComponent<PersistentId>(e)) City.Forget(DamageTarget.Building, em.GetComponentData<PersistentId>(e).Value);
+            if (em.HasComponent<DamageMark>(e)) em.RemoveComponent<DamageMark>(e);
+        }
+
+        /// <summary>Whether this is a building coming down, which damage and repairs leave alone.</summary>
+        static bool ComingDown(EntityManager em, Entity e) => em.HasComponent<Building>(e) && em.HasComponent<UnderDemolition>(e);
+
+        /// <summary>Settles the records of buildings already coming down (a save made before <see cref="BuildingGoing"/> dropped them), before a day's repairs are paid.</summary>
+        internal static void SettleComingDown(EntityManager em, Dictionary<DamageKey, Entity> byKey)
+        {
+            List<(DamageKey key, Entity e)> going = null;
+            foreach (DamageRecord r in City.Records)
+            {
+                if (byKey.TryGetValue(r.Key, out Entity e) && ComingDown(em, e)) (going ??= new List<(DamageKey, Entity)>()).Add((r.Key, e));
+            }
+
+            if (going == null) return;
+            foreach ((DamageKey _, Entity e) in going) BuildingGoing(em, e);
+        }
+
         /// <summary>A thing as the damage model sees it: where, how big, what it is worth, who pays. False for anything else, or a building not finished.</summary>
         static bool TryDescribe(EntityManager em, Entity e, out DamageHit hit)
         {
@@ -289,6 +320,7 @@ namespace OpenSkylines.Simulation.Disasters
         /// <summary>Applies a record's damage to its entity: condition, emptying, closing, road works, a cut line.</summary>
         internal static void Effects(EntityManager em, Entity e, DamageRecord r, long day)
         {
+            if (ComingDown(em, e)) return;
             bool outOfUse = r.State >= DamageState.Unusable;
             switch (r.Target)
             {
@@ -352,6 +384,7 @@ namespace OpenSkylines.Simulation.Disasters
         /// <summary>A repaired thing made whole again.</summary>
         internal static void Restore(EntityManager em, Entity e, DamageRecord r, int year)
         {
+            if (ComingDown(em, e)) return;
             switch (r.Target)
             {
                 case DamageTarget.Building:
@@ -450,7 +483,7 @@ namespace OpenSkylines.Simulation.Disasters
             List<DamageKey> forget = null;
             foreach (DamageRecord r in city.Records)
             {
-                if (!byKey.TryGetValue(r.Key, out Entity e) || RebuiltByOwner(em, e, r))
+                if (!byKey.TryGetValue(r.Key, out Entity e) || ComingDown(em, e) || RebuiltByOwner(em, e, r))
                 {
                     (forget ??= new List<DamageKey>()).Add(r.Key);
                     continue;
@@ -551,6 +584,7 @@ namespace OpenSkylines.Simulation.Disasters
             long today = clock.DayNumber;
             long from = city.LastStepDay == long.MinValue ? today : Math.Max(city.LastStepDay + 1, today - MaxCatchUpDays + 1);
             Dictionary<DamageKey, Entity> byKey = DisasterDamage.ByKey(em);
+            DisasterDamage.SettleComingDown(em, byKey);
             m_Purse.Begin(em, byKey);
             int year = GameCalendar.YearOf(clock.CalendarMs);
             int waiting = 0;

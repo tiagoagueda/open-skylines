@@ -114,6 +114,11 @@ namespace OpenSkylines.Commands
                 out TerraformResult grading, out RoadGrading.StructureResult structures, Dig, Layout, Shape, created);
             Grading = grading;
             Structures = structures;
+            if (SegmentsCreated == 0)
+            {
+                Reason = Translations.Mark("The road cannot be built there.");   // issue #632
+            }
+
             if (!free)
             {
                 long cents = 0;
@@ -314,10 +319,30 @@ namespace OpenSkylines.Commands
     /// lanes, sidewalks, surfaces, speed limit and underground utility lines.
     /// Addressed by position so replays do not depend on entity ids. The
     /// owner pays what grows (<see cref="RoadCosts.Upgrade"/>); changing a
-    /// state road, or making a road one, is the central government's.
+    /// state road, or making a road one, is the central government's. Another
+    /// level's line buried under the road (issue #818) stays where it is, and
+    /// none is added (<see cref="OpenSkylines.Simulation.Utilities.UtilityEditor.KeepStateModules"/>),
+    /// unless done as the state (<see cref="AsState"/>, with <c>state.grid</c>)
+    /// or in the scenario editor.
     /// </summary>
-    public sealed class SetCrossSectionCommand : ISimCommand, IWorldGovernedCommand, IIssuedCommand
+    public sealed class SetCrossSectionCommand : ISimCommand, IWorldGovernedCommand, IMultiGovernedCommand, IIssuedCommand
     {
+        /// <summary>Done as the state: the buried lines are as sent, with <c>state.grid</c> where one of the state's changes.</summary>
+        public bool AsState { get; set; }
+
+        /// <summary>The road's permission, and <c>state.grid</c> when done as the state it changes a line of the state's.</summary>
+        public IEnumerable<string> PermissionsIn(EntityManager em)
+        {
+            yield return PermissionIn(em);
+            if (!AsState || Context == TerraformContext.ScenarioEditor || Section == null) yield break;
+            Entity segment = RoadNetworkEditor.FindSegment(em, Point, RoadSpec.SnapRadius, out _);
+            if (segment == Entity.Null) yield break;
+            if (OpenSkylines.Simulation.Utilities.UtilityEditor.KeepStateModules(SegmentCrossSection.Read(em, segment), Section) != Section)
+            {
+                yield return Permissions.StateGrid;
+            }
+        }
+
         public readonly float3 Point;
         public readonly CrossSection Section;
         [Net.RulesOnly(TerraformContext.Game)] public readonly TerraformContext Context;
@@ -358,24 +383,25 @@ namespace OpenSkylines.Commands
 
             TransportOwner owner = RoadCosts.OwnerOf(Section);
             bool free = Context == TerraformContext.ScenarioEditor;
-            long cents = free ? 0 : RoadCosts.Upgrade(SegmentCrossSection.Read(entityManager, segment), Section,
-                entityManager.GetComponentData<RoadSegment>(segment).Length).Total;
+            CrossSection old = SegmentCrossSection.Read(entityManager, segment);
+            CrossSection becomes = free || AsState ? Section : OpenSkylines.Simulation.Utilities.UtilityEditor.KeepStateModules(old, Section);
+            long cents = free ? 0 : RoadCosts.Upgrade(old, becomes, entityManager.GetComponentData<RoadSegment>(segment).Length).Total;
             if (!RoadCharges.CanAfford(owner, cents))
             {
                 Reason = RoadCharges.Refuse(entityManager, Issuer, Translations.Mark("The city cannot afford to rebuild this road."));
                 return;
             }
 
-            Applied = RoadNetworkEditor.SetCrossSection(entityManager, segment, Section, Context, out TerraformResult grading,
+            Applied = RoadNetworkEditor.SetCrossSection(entityManager, segment, becomes, Context, out TerraformResult grading,
                 out RoadGrading.StructureResult structures);
             if (Applied)
             {
                 Grading = grading;
                 CostCents = cents;
                 RoadCharges.RecordPaid(entityManager, segment, cents, add: true); // a recent road's rebuild comes back with it (issue #543)
-                RoadCharges.Pay(owner, cents, Section);
+                RoadCharges.Pay(owner, cents, becomes);
                 RoadCharges.PayGrading(owner, grading.Cost);
-                RoadCharges.PayStructures(owner, structures.Cost, Section);
+                RoadCharges.PayStructures(owner, structures.Cost, becomes);
             }
         }
     }
@@ -385,11 +411,25 @@ namespace OpenSkylines.Commands
     /// on open ground. Roads that reach the ring are cut and join it. The ring's
     /// ground is graded like any road, priced in the command's context.
     /// The ring is priced and paid like road by its owner; building one that takes
-    /// in or becomes a state road is the central government's.
+    /// in or becomes a state road is the central government's. One that would
+    /// destroy another level's line under the roads it takes in (issue #818) is
+    /// refused unless done as the state (<see cref="AsState"/>) or in the editor.
     /// Addressed by position so replays do not depend on entity ids.
     /// </summary>
-    public sealed class BuildRoundaboutCommand : ISimCommand, IWorldGovernedCommand, IIssuedCommand
+    public sealed class BuildRoundaboutCommand : ISimCommand, IWorldGovernedCommand, IMultiGovernedCommand, IIssuedCommand
     {
+        /// <summary>Done as the state: needs <c>state.grid</c> when a line of the state's would go.</summary>
+        public bool AsState { get; set; }
+
+        public IEnumerable<string> PermissionsIn(EntityManager em)
+        {
+            yield return PermissionIn(em);
+            if (AsState && Context != TerraformContext.ScenarioEditor && RoadNetworkEditor.PlanRoundabout(em, Point, Size).StateLineRefusal != null)
+            {
+                yield return Permissions.StateGrid;
+            }
+        }
+
         public readonly float3 Point;
         public readonly RoundaboutSize Size;
         [Net.RulesOnly(TerraformContext.Game)] public readonly TerraformContext Context;
@@ -453,6 +493,13 @@ namespace OpenSkylines.Commands
             Plan = RoadNetworkEditor.PlanRoundabout(entityManager, Point, Size);
             if (!Plan.Valid)
             {
+                Reason = JunctionArms.RoundaboutProblem(Plan.Issue);   // issue #632
+                return;
+            }
+
+            if (Context != TerraformContext.ScenarioEditor && !AsState && Plan.StateLineRefusal != null)
+            {
+                Reason = Plan.StateLineRefusal;   // issue #818
                 return;
             }
 
@@ -486,9 +533,27 @@ namespace OpenSkylines.Commands
     /// built within the ruleset's refund days, and otherwise
     /// pays for the demolition (<see cref="RoadCostRules.DemolitionCents"/>);
     /// free in the scenario editor. State roads are the central government's.
+    /// A road with another level's line buried under it (issue #818) is removed
+    /// only as the state (<see cref="AsState"/>, with <c>state.grid</c>) or in
+    /// the editor.
     /// </summary>
-    public sealed class BulldozeRoadCommand : ISimCommand, IWorldGovernedCommand
+    public sealed class BulldozeRoadCommand : ISimCommand, IWorldGovernedCommand, IMultiGovernedCommand
     {
+        /// <summary>Done as the state: needs <c>state.grid</c> when a line of the state's would go with the road.</summary>
+        public bool AsState { get; set; }
+
+        public IEnumerable<string> PermissionsIn(EntityManager em)
+        {
+            yield return PermissionIn(em);
+            if (!AsState || Editor) yield break;
+            Entity segment = RoadNetworkEditor.FindSegment(em, Point, Radius, out _);
+            if (segment != Entity.Null &&
+                OpenSkylines.Simulation.Utilities.UtilityEditor.RoadRemovalRefusal(SegmentCrossSection.Read(em, segment)) != null)
+            {
+                yield return Permissions.StateGrid;
+            }
+        }
+
         public readonly float3 Point;
         public readonly float Radius;
 
@@ -496,6 +561,9 @@ namespace OpenSkylines.Commands
 
         /// <summary>The landmark whose deck the road is (issue #591), when it was refused: remove the landmark instead; null otherwise.</summary>
         public string RefusedLandmark { get; private set; }
+
+        /// <summary>Why nothing was removed (translatable), or null.</summary>
+        public string Reason { get; private set; }
 
         /// <summary>Money back to the owner (positive) or the demolition's price (negative), in cents.</summary>
         public long RefundCents { get; private set; }
@@ -516,6 +584,7 @@ namespace OpenSkylines.Commands
             Entity segment = RoadNetworkEditor.FindSegment(entityManager, Point, Radius, out _);
             if (segment == Entity.Null)
             {
+                Reason = Translations.Mark("There is no road there.");
                 return;
             }
 
@@ -523,10 +592,17 @@ namespace OpenSkylines.Commands
             if (RoadNetworkEditor.IsLandmarkDeck(entityManager, segment))
             {
                 RefusedLandmark = RoadNetworkEditor.LandmarkNameOf(entityManager, segment);
+                Reason = Translations.T("Part of {0}: remove the landmark to remove its road.", RefusedLandmark);
                 return;
             }
 
             CrossSection section = SegmentCrossSection.Read(entityManager, segment);
+            if (!Editor && !AsState && OpenSkylines.Simulation.Utilities.UtilityEditor.RoadRemovalRefusal(section) is string states)
+            {
+                Reason = states;
+                return;
+            }
+
             long price = RoadCosts.Build(section, entityManager.GetComponentData<RoadSegment>(segment).Length).Total;
             long refund = Editor ? 0 : RoadCostRules.Current.DemolitionCents(price, RoadCharges.AgeMs(entityManager, segment), RoadCharges.PaidCents(entityManager, segment));
 
@@ -546,41 +622,160 @@ namespace OpenSkylines.Commands
         }
     }
 
-    /// <summary>Builds a square grid of roads; a quick test city for traffic and benchmarks.</summary>
-    public sealed class BuildRoadGridCommand : ISimCommand, IValidatedCommand
+    /// <summary>
+    /// Builds a grid of streets (issue #686): the grid tool's rectangle of
+    /// blocks (<see cref="StreetGrid"/>), each street built, priced and paid
+    /// like one drawn with the road tool (<see cref="BuildRoadCommand"/>),
+    /// following the ground. The streets round the rectangle may be another
+    /// road. The whole grid is refused when the city cannot pay for its roads;
+    /// a street that cannot be built where it runs (water, off the map) is
+    /// left out, with <see cref="Reason"/> saying how many.
+    ///
+    /// The short constructor makes the test city of the console, the developer
+    /// switches and benchmarks: a square grid of the default road, free. That
+    /// is never sent: a player's copy is always priced.
+    /// </summary>
+    public sealed class BuildRoadGridCommand : ISimCommand, IValidatedCommand, IIssuedCommand, IMultiGovernedCommand
     {
-        /// <summary>The most blocks a side: a test city, not a map's worth of roads.</summary>
-        public const int MaxBlocks = 32;
+        /// <summary>The most blocks a side.</summary>
+        public const int MaxBlocks = StreetGrid.MaxBlocks;
 
         /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
-        public string Validate() => CommandLimits.First(CommandLimits.Range("Blocks", Blocks, 1, MaxBlocks), CommandLimits.Range("BlockSize", BlockSize, 10f, 1000f));
+        public string Validate() => CommandLimits.First(CommandLimits.Range("Blocks", Blocks, 1, MaxBlocks),
+            CommandLimits.Range("Rows", Rows, 1, MaxBlocks),
+            CommandLimits.Range("BlockSize", BlockSize, StreetGrid.MinBlockSize, StreetGrid.MaxBlockSize),
+            CommandLimits.Range("Angle", Angle, -2f * math.PI, 2f * math.PI));
 
         public readonly float3 Centre;
+
+        /// <summary>Blocks along the first side.</summary>
         public readonly int Blocks;
+
+        /// <summary>Blocks across.</summary>
+        public readonly int Rows;
+
         public readonly float BlockSize;
+
+        /// <summary>Radians from the map's +x towards +z of the first side.</summary>
+        public readonly float Angle;
+
+        /// <summary>The streets' cross-section, or null for the default preset.</summary>
+        public readonly CrossSection Section;
+
+        /// <summary>The cross-section of the four streets round the grid, or null for <see cref="Section"/>.</summary>
+        public readonly CrossSection EdgeSection;
+
+        [Net.RulesOnly(TerraformContext.Game)] public readonly TerraformContext Context;
+
+        /// <summary>The free test city (see the class); a decoded command never is one.</summary>
+        [Net.RulesOnly] public readonly bool TestCity;
+
+        [Net.NotSent] public int Issuer { get; set; } = GovernanceActors.LocalPlayer;
+
+        public int SegmentsCreated { get; private set; }
+
+        /// <summary>Streets of the grid that could not be built.</summary>
+        public int StreetsRefused { get; private set; }
+
+        /// <summary>What the roads cost their owners, cents.</summary>
+        public long CostCents { get; private set; }
+
+        /// <summary>Why it was not built, or not all of it (translatable or translated), or null.</summary>
+        public string Reason { get; private set; }
 
         public BuildRoadGridCommand(float3 centre, int blocks, float blockSize)
         {
             Centre = centre;
             Blocks = blocks;
+            Rows = blocks;
             BlockSize = blockSize;
+            Context = TerraformContext.ScenarioEditor;
+            TestCity = true;
+        }
+
+        public BuildRoadGridCommand(in StreetGrid grid, CrossSection section, CrossSection edgeSection = null)
+            : this(grid, section, edgeSection, GameSession.TerraformContext)
+        {
+        }
+
+        public BuildRoadGridCommand(in StreetGrid grid, CrossSection section, CrossSection edgeSection, TerraformContext context)
+        {
+            Centre = new float3(grid.CentreX, 0f, grid.CentreZ);
+            Blocks = grid.Columns;
+            Rows = grid.Rows;
+            BlockSize = grid.BlockSize;
+            Angle = grid.Angle;
+            Section = section?.Clone();
+            EdgeSection = edgeSection?.Clone();
+            Context = context;
+        }
+
+        public StreetGrid Grid => new StreetGrid(Centre.x, Centre.z, Angle, Blocks, Rows, BlockSize);
+
+        /// <summary>A street of a grid as the curve to build, at height <paramref name="y"/>.</summary>
+        public static Bezier3 CurveOf(in StreetGrid.Street street, float y = 0f) =>
+            Bezier3.Line(new float3(street.X0, y, street.Z0), new float3(street.X1, y, street.Z1));
+
+        /// <summary>The state's roads need the state's permission, as drawn one by one.</summary>
+        public IEnumerable<string> PermissionsIn(EntityManager em)
+        {
+            string inner = RoadCosts.PermissionFor(Section ?? RoadNetworkEditor.DefaultCrossSection(), Permissions.RoadsBuild);
+            yield return inner;
+            if (EdgeSection != null)
+            {
+                string edge = RoadCosts.PermissionFor(EdgeSection, Permissions.RoadsBuild);
+                if (edge != inner) yield return edge;
+            }
         }
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
-            float half = Blocks * BlockSize * 0.5f;
-            for (int i = 0; i <= Blocks; i++)
+            List<StreetGrid.Street> streets = Grid.Streets();
+            if (TestCity)
             {
-                float offset = -half + i * BlockSize;
-                RoadNetworkEditor.BuildRoad(entityManager, Bezier3.Line(
-                    Centre + new float3(-half, 0f, offset), Centre + new float3(half, 0f, offset)));
+                foreach (StreetGrid.Street street in streets)
+                {
+                    SegmentsCreated += RoadNetworkEditor.BuildRoad(entityManager, CurveOf(street, Centre.y));
+                }
+
+                return;
             }
 
-            for (int i = 0; i <= Blocks; i++)
+            CrossSection inner = Section ?? RoadNetworkEditor.DefaultCrossSection();
+            CrossSection outer = EdgeSection ?? inner;
+            if (Context != TerraformContext.ScenarioEditor)
             {
-                float offset = -half + i * BlockSize;
-                RoadNetworkEditor.BuildRoad(entityManager, Bezier3.Line(
-                    Centre + new float3(offset, 0f, -half), Centre + new float3(offset, 0f, half)));
+                // The whole grid's roads, so that half of one is never built for want of money.
+                long municipal = 0;
+                foreach (StreetGrid.Street street in streets)
+                {
+                    CrossSection section = street.Edge ? outer : inner;
+                    if (RoadCosts.OwnerOf(section) != TransportOwner.Municipal) continue;
+                    Bezier3 flat = CurveOf(street);
+                    municipal += OpenSkylines.Simulation.Utilities.UtilityEditor.RoadBuildCost(section, flat, flat.Length()).Total;
+                }
+
+                if (!RoadCharges.CanAfford(TransportOwner.Municipal, municipal))
+                {
+                    Reason = RoadCharges.Refuse(entityManager, Issuer, Translations.Mark("The city cannot afford this grid."));
+                    return;
+                }
+            }
+
+            foreach (StreetGrid.Street street in streets)
+            {
+                var road = new BuildRoadCommand(CurveOf(street), Context, street.Edge ? outer : inner) { Issuer = Issuer };
+                road.Apply(entityManager, tick);
+                SegmentsCreated += road.SegmentsCreated;
+                CostCents += road.CostCents;
+                if (road.SegmentsCreated == 0) StreetsRefused++;
+            }
+
+            if (StreetsRefused > 0)
+            {
+                Reason = SegmentsCreated == 0
+                    ? Translations.Mark("None of the grid's streets can be built there.")
+                    : Translations.T("{0} of the grid's {1} streets could not be built there.", StreetsRefused, streets.Count);
             }
         }
     }

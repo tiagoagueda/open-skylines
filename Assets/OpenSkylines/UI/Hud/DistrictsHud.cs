@@ -315,7 +315,8 @@ namespace OpenSkylines.UI
             var row = Ui.Box("os-row", "os-district-row");
             row.Add(Ui.Raw(Translations.T("Kerb parking: {0} · {1} · {2}", fee, limit, permits), "os-note", "os-grow"));
             long permitPrice = r.PermitCentsPerYear > 0 ? r.PermitCentsPerYear : DefaultPermitCents;
-            row.Add(Ui.IconButton(IconKind.Money, "Change what the kerbs charge (the city's, free, €1, €2, €3 an hour)", () =>
+            row.Add(Ui.IconButton(IconKind.Money, Translations.T("Change what the kerbs charge (the city's, free, {0}, {1}, {2} an hour)",
+                DisplayUnits.Money(1), DisplayUnits.Money(2), DisplayUnits.Money(3)), () =>
                 Enqueue(selected, new Core.Transport.ParkingZoneRules(s_Charges[Next(s_Charges, r.FeePerHourCents)], r.MaxStayMinutes, r.Permits, r.PermitCentsPerYear))));
             row.Add(Ui.IconButton(IconKind.Clock, "Change the time limit on the kerbs (none, 1, 2 or 4 hours)", () =>
             {

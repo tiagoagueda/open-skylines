@@ -336,7 +336,12 @@ horizon, and fades over to the moon at night (brightness by phase). The
 procedural sky, the ambient light and the haze follow the sun and the clouds;
 fog density comes from the visibility (3.912 / visibility, so 30 km on a
 clear day is a light haze at 1:1 scale). Lightning flashes light the scene in
-storms and raise `SkyPresenter.LightningFlashed` for thunder.
+storms and raise `SkyPresenter.LightningFlashed`, which the thunder follows;
+the rain's sound follows the weather (both in [AUDIO.md](AUDIO.md)). With
+**Reduced motion** on (Settings, General; `MotionComfort`) a flash shows 12 %
+of its light, fades over a moment instead of strobing (1.5 a second, not 8)
+and at most one strike every 6 real seconds lights the scene; every strike
+still raises the event, so the thunder is as before.
 
 `SkyLayersPresenter` draws what the procedural skybox does not, all on the
 far plane just after the skybox so the city hides them:
@@ -440,5 +445,3 @@ is for the next look.
   a full time-zone table beyond Europe and the United States.
 - Trees and fields changing with the seasons (with vegetation, M6).
 - Storm surge, floods and wildfire weather hooks (M9 disasters).
-- Thunder and rain sounds on `SkyPresenter.LightningFlashed` and
-  `WeatherReport.ConditionChanged` (audio).

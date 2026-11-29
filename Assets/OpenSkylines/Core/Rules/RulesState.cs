@@ -98,9 +98,15 @@ namespace OpenSkylines.Core.Rules
                 return false;
             }
 
+            return !IsLockedByScenario(em, featureId);
+        }
+
+        /// <summary>True when the scenario's rules keep the feature locked (achievements aside; never in sandbox).</summary>
+        public static bool IsLockedByScenario(EntityManager em, string featureId)
+        {
             if (!TryGet(em, out Entity e) || em.GetComponentData<RulesState>(e).Mode == UnlockMode.AllUnlocked)
             {
-                return true;
+                return false;
             }
 
             var id = new FixedString64Bytes(featureId);
@@ -116,18 +122,18 @@ namespace OpenSkylines.Core.Rules
 
             if (!locked)
             {
-                return true;
+                return false;
             }
 
             foreach (UnlockedFeature u in em.GetBuffer<UnlockedFeature>(e, true))
             {
                 if (u.Id == id)
                 {
-                    return true;
+                    return false;
                 }
             }
 
-            return false;
+            return true;
         }
 
         /// <summary>The rate the municipality set for a tax, or <paramref name="fallbackBp"/> (the ruleset's default) when never set.</summary>

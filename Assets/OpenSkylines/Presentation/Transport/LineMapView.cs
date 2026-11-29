@@ -30,6 +30,9 @@ namespace OpenSkylines.Presentation.Transport
             public int Number;
             public int Colour;
             public TransitMode Mode;
+
+            /// <summary>The name the player gave it (issue #721), empty for none.</summary>
+            public string Name = string.Empty;
             public readonly List<float3> Path = new List<float3>();
             public readonly List<(float x, float z)> Ground = new List<(float x, float z)>();
             public readonly List<float3> Stops = new List<float3>();
@@ -162,7 +165,7 @@ namespace OpenSkylines.Presentation.Transport
             lines.Sort((a, b) => a.line.Number.CompareTo(b.line.Number));
             foreach ((Entity e, BusLine line) in lines)
             {
-                var drawn = new DrawnLine { Number = line.Number, Colour = line.ColourRgb, Mode = line.Mode };
+                var drawn = new DrawnLine { Number = line.Number, Colour = line.ColourRgb, Mode = line.Mode, Name = TransitLineNames.Get(em, e) };
                 foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true))
                 {
                     if (em.Exists(s.Stop) && em.HasComponent<TransportFacility>(s.Stop))

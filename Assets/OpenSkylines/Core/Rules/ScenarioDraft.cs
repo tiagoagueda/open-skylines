@@ -8,6 +8,7 @@ using System.Text.RegularExpressions;
 using OpenSkylines.Core.Achievements;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Setup;
 
 namespace OpenSkylines.Core.Rules
 {
@@ -67,6 +68,46 @@ namespace OpenSkylines.Core.Rules
             var day = new ScenarioDay(numbers[0], numbers[1], numbers[2]);
             return day.IsValid ? day : (ScenarioDay?)null;
         }
+    }
+
+    /// <summary>
+    /// The words a scenario file uses for its <c>pace</c> and
+    /// <c>construction_speed</c> (#653); null for a word it does not know.
+    /// </summary>
+    public static class ScenarioTimes
+    {
+        public const string PaceWords = "\"day\", \"week\" or \"month\"";
+        public const string SpeedWords = "\"realistic\", \"brisk\" or \"fast\"";
+
+        public static CalendarPace? ParsePace(string word) => word switch
+        {
+            "day" => CalendarPace.DayPerHour,
+            "week" => CalendarPace.WeekPerHour,
+            "month" => CalendarPace.MonthPerHour,
+            _ => null,
+        };
+
+        public static string Word(CalendarPace pace) => pace switch
+        {
+            CalendarPace.WeekPerHour => "week",
+            CalendarPace.MonthPerHour => "month",
+            _ => "day",
+        };
+
+        public static ConstructionSpeed? ParseSpeed(string word) => word switch
+        {
+            "realistic" => ConstructionSpeed.Realistic,
+            "brisk" => ConstructionSpeed.Brisk,
+            "fast" => ConstructionSpeed.Fast,
+            _ => null,
+        };
+
+        public static string Word(ConstructionSpeed speed) => speed switch
+        {
+            ConstructionSpeed.Brisk => "brisk",
+            ConstructionSpeed.Fast => "fast",
+            _ => "realistic",
+        };
     }
 
     /// <summary>
@@ -165,7 +206,16 @@ namespace OpenSkylines.Core.Rules
     public sealed class ScenarioDraft
     {
         /// <summary>Layout of <see cref="Write"/>; bump with any change and keep reading the old ones.</summary>
-        public const int SaveVersion = 1;
+        public const int SaveVersion = 3;
+
+        /// <summary>The city's name the scenario sets (<c>start.city_name</c>, #626), or empty to keep the new-game screen's or the map's.</summary>
+        public string CityName = string.Empty;
+
+        /// <summary>The calendar pace the scenario sets (#653), or null to keep the player's.</summary>
+        public CalendarPace? Pace;
+
+        /// <summary>The construction speed the scenario sets (#653), or null to keep the player's.</summary>
+        public ConstructionSpeed? ConstructionSpeed;
 
         public string Id = string.Empty;
         public string Name = string.Empty;
@@ -218,6 +268,7 @@ namespace OpenSkylines.Core.Rules
         {
             Id = Id, Name = Name, Description = Description, RulesetId = RulesetId, ContinueWith = ContinueWith,
             StartDate = StartDate, StartMoneyCents = StartMoneyCents, HadHooks = HadHooks,
+            Pace = Pace, ConstructionSpeed = ConstructionSpeed, CityName = CityName,
             Unlocks = Unlocks.Select(u => u.Clone()).ToList(),
             Objectives = Objectives.Select(o => o.Clone()).ToList(),
         };
@@ -436,6 +487,13 @@ namespace OpenSkylines.Core.Rules
                 WriteDay(o, ob.By);
                 WriteCondition(o, ob.Condition);
             }
+
+            // Version 2: the pace and construction speed (#653); 0 and 255 for "the player's".
+            o.Write(Pace.HasValue ? (byte)Pace.Value : (byte)0);
+            o.Write(ConstructionSpeed.HasValue ? (byte)ConstructionSpeed.Value : byte.MaxValue);
+
+            // Version 3: the city's name (#626); empty for none.
+            o.Write(CityName ?? string.Empty);
         }
 
         /// <summary>Reads what <see cref="Write"/> wrote with layout <paramref name="version"/>.</summary>
@@ -470,6 +528,19 @@ namespace OpenSkylines.Core.Rules
                 var ob = new ScenarioDraftObjective { Id = i.ReadString(), Text = i.ReadString(), Optional = i.ReadBoolean(), By = ReadDay(i) };
                 ob.Condition = ReadCondition(i);
                 d.Objectives.Add(ob);
+            }
+
+            if (version >= 2)
+            {
+                var pace = (CalendarPace)i.ReadByte();
+                d.Pace = GameCalendar.IsValid(pace) ? pace : (CalendarPace?)null;
+                var speed = (ConstructionSpeed)i.ReadByte();
+                d.ConstructionSpeed = ConstructionSpeeds.IsValid(speed) ? speed : (ConstructionSpeed?)null;
+            }
+
+            if (version >= 3)
+            {
+                d.CityName = Naming.CityNameCatalog.Clean(i.ReadString());
             }
 
             return d;
@@ -534,7 +605,11 @@ namespace OpenSkylines.Core.Rules
             var start = new List<string>();
             if (d.StartDate is ScenarioDay day) start.Add(DateParts(day));
             if (d.StartMoneyCents is long cents) start.Add("money = " + Money(cents));
+            string cityName = Naming.CityNameCatalog.Clean(d.CityName);
+            if (cityName.Length > 0) start.Add("city_name = " + Quote(cityName));
             if (start.Count > 0) Field(sb, 1, "start", "{ " + string.Join(", ", start) + " }");
+            if (d.Pace is CalendarPace pace) Field(sb, 1, "pace", Quote(ScenarioTimes.Word(pace)));
+            if (d.ConstructionSpeed is ConstructionSpeed speed) Field(sb, 1, "construction_speed", Quote(ScenarioTimes.Word(speed)));
 
             if (d.Unlocks.Count > 0)
             {

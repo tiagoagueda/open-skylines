@@ -174,6 +174,9 @@
 .os-root .unity-button.os-nav:hover { background-color: rgba(255, 255, 255, 0.06); }
 .os-root .unity-button.os-nav.os-selected { background-color: var(--os-accent-dark); border-color: var(--os-accent); color: var(--os-accent); }
 
+/* Continue (MainMenu): the newest save, one click, above the pages. */
+.os-continue { margin-bottom: 14px; flex-shrink: 0; }
+
 .os-version { color: var(--os-faint); font-size: 12px; margin-top: 8px; }
 
 .os-content {
@@ -290,6 +293,19 @@
 .os-list-item:hover { border-color: #46637A; }
 .os-list-item.os-selected { border-color: var(--os-on); background-color: var(--os-on-dark); }
 .os-list-item-title { -unity-font-style: bold; }
+/* The load page's cities */
+.os-city { margin-bottom: 14px; flex-shrink: 0; }
+.os-city-head { flex-direction: row; align-items: center; margin-bottom: 6px; }
+.os-city-picture {
+    width: 144px;
+    height: 81px;
+    flex-shrink: 0;
+    margin-right: 12px;
+    border-radius: 8px;
+    background-color: var(--os-panel-3);
+    -unity-background-scale-mode: scale-and-crop;
+}
+.os-city-title { -unity-font-style: bold; font-size: 16px; white-space: normal; }
 .os-badge {
     font-size: 11px;
     padding: 1px 6px;
@@ -350,11 +366,14 @@
     padding: 4px 8px;
     border-radius: 12px;
 }
+/* "Paused, press Space" under the top bar (#639) */
+.os-root .unity-button.os-paused-banner { margin-top: 6px; padding: 4px 18px; border-radius: 9px; border-width: 1px; border-color: #F2C94C; background-color: rgba(16, 26, 35, 0.92); color: #F2C94C; font-size: 14px; -unity-font-style: bold; max-width: 70%; white-space: normal; -unity-text-align: middle-center; }
 .os-topbar-section { flex-direction: row; align-items: center; padding: 0 10px; border-right-width: 1px; border-color: var(--os-line); }
 .os-topbar-section.os-last { border-right-width: 0; }
 .os-city-name { margin-left: 6px; -unity-font-style: bold; font-size: 16px; max-width: 260px; overflow: hidden; -unity-text-overflow-position: end; text-overflow: ellipsis; }
 .os-player-role { margin-left: 8px; padding: 1px 7px; border-radius: 8px; border-width: 1px; border-color: var(--os-line); font-size: 11px; color: var(--os-dim); max-width: 160px; overflow: hidden; -unity-text-overflow-position: end; text-overflow: ellipsis; }
 .os-player-role.os-god { color: #F2C94C; border-color: #F2C94C; }
+.os-cheats-badge { margin-left: 6px; padding: 1px 7px; border-radius: 8px; border-width: 1px; border-color: #F2C94C; font-size: 11px; color: #F2C94C; flex-shrink: 0; }
 .os-music-mini { flex-direction: row; align-items: center; margin-left: 6px; padding-left: 8px; border-left-width: 1px; border-color: var(--os-line); }
 .os-music-title { font-size: 12px; color: var(--os-dim); max-width: 180px; margin-right: 4px; overflow: hidden; white-space: nowrap; -unity-text-overflow-position: end; text-overflow: ellipsis; }
 .os-date { -unity-font-style: bold; font-size: 16px; min-width: 190px; -unity-text-align: middle-center; }
@@ -386,6 +405,19 @@
     border-radius: 7px;
     padding: 4px 12px;
     margin-bottom: 6px;
+    font-size: 13px;
+}
+/* Why the game refused something, by the pointer (issue #632). */
+.os-cursor-refusal {
+    position: absolute;
+    max-width: 320px;
+    white-space: normal;
+    background-color: rgba(16, 26, 35, 0.94);
+    border-radius: 7px;
+    border-width: 1px;
+    border-color: var(--os-warn);
+    color: var(--os-text);
+    padding: 5px 10px;
     font-size: 13px;
 }
 /* Wraps onto a second row when the tools no longer fit the screen width. */
@@ -749,6 +781,7 @@
     --os-chart-6: #93A8B8;
     --os-chart-grid: #2F4658;
     --os-chart-zero: #5F7889;
+    --os-chart-mark: rgba(216, 226, 233, 0.6);
     flex-shrink: 0;
     margin: 4px 0 10px 0;
 }
@@ -766,6 +799,8 @@
 .os-chart-key { margin-right: 12px; }
 .os-chart-swatch { width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; }
 .os-chart-key-name { font-size: 12px; color: var(--os-dim); }
+.os-chart-mark-swatch { width: 2px; height: 12px; margin: 0 8px 0 4px; }
+.os-year-grade { font-size: 18px; -unity-font-style: bold; margin-right: 8px; min-width: 20px; }
 
 /* Junction panel (JunctionHud): top right, beside the tools. */
 .os-junction {
@@ -938,6 +973,17 @@
 .os-legend-swatch-empty { border-width: 1px; border-color: var(--os-faint); }
 .os-legend-name { font-size: 13px; }
 .os-legend-note { margin-top: 8px; }
+/* The demand's main reason (#678). */
+.os-legend-headline { margin-top: 6px; font-size: 13px; -unity-font-style: bold; white-space: normal; }
+
+/* The tool search (ToolSearchBox, #693): top centre. */
+.os-search { position: absolute; left: 50%; margin-left: -230px; width: 460px; top: 90px; padding: 8px; }
+.os-root .unity-button.os-search-row { flex-direction: row; align-items: center; -unity-text-align: middle-left; margin: 1px 0; padding: 4px 8px; }
+.os-search-side { margin-left: 8px; max-width: 220px; white-space: normal; }
+
+/* The top problems list (CityProblemsPanel, #665). */
+.os-problem { margin-bottom: 10px; }
+.os-problem-title { -unity-font-style: bold; }
 
 /* District panel (DistrictsHud): top right, beside the tools; the names over the map. */
 .os-districts {
@@ -971,6 +1017,8 @@
     -unity-font-style: bold;
     font-size: 14px;
 }
+/* The speed past 4x, written over the speed button's arrows (#635). */
+.os-speed-figure { position: absolute; left: 0; right: 0; bottom: -2px; font-size: 10px; -unity-font-style: bold; -unity-text-align: middle-center; }
 
 /* The top bar's speed button (pause, 1x, 2x, 4x in one): amber while paused, so a stopped city is obvious. */
 .os-root .unity-button.os-speed-cycle.os-paused { border-color: var(--os-accent); color: var(--os-accent); background-color: var(--os-accent-dark); }
@@ -1175,3 +1223,55 @@
 .os-frame-actions { margin-top: 6px; padding-top: 6px; border-top-width: 1px; border-color: var(--os-line); }
 .os-root .unity-button.os-frame-action { flex-direction: row; align-items: center; padding: 3px 8px; margin: 2px; }
 .os-frame-chart { margin-top: 6px; margin-bottom: 4px; }
+
+/* Multiplayer chat (issue #805, UI/ChatView.cs): in the lobby, and the city's frame. */
+.os-chat { flex-shrink: 0; }
+.os-chat-lines { height: 120px; margin-bottom: 4px; }
+.os-chat-line { font-size: 13px; margin-bottom: 2px; }
+.os-chat-frame { width: 380px; }
+.os-chat-frame .os-chat { flex-shrink: 1; }
+.os-chat-frame .os-chat-lines { height: auto; flex-grow: 1; min-height: 120px; }
+
+/* Markers over the city (issues #662, #670, UI/Markers): C# moves each anchor to its place; its child centres itself on it. */
+.os-marker { position: absolute; left: 0; top: 0; width: 0; height: 0; align-items: center; justify-content: flex-end; overflow: visible; }
+.os-marker-badge {
+    flex-direction: row;
+    flex-shrink: 0;
+    align-items: center;
+    padding: 4px;
+    border-radius: 13px;
+    border-width: 2px;
+    border-color: var(--os-warn);
+    background-color: rgba(15, 26, 33, 0.92);
+}
+.os-marker-badge.os-marker-urgent { border-color: var(--os-danger); }
+.os-marker-more { font-size: 11px; margin-left: 2px; color: var(--os-text); }
+.os-marker-site { width: 90px; flex-shrink: 0; align-items: center; }
+.os-marker-days {
+    font-size: 11px;
+    padding: 0 4px;
+    margin-bottom: 1px;
+    border-radius: 3px;
+    background-color: rgba(15, 26, 33, 0.85);
+    color: var(--os-text);
+}
+.os-marker-track { width: 64px; height: 7px; border-radius: 3px; border-width: 1px; border-color: rgba(255, 255, 255, 0.6); background-color: rgba(15, 26, 33, 0.85); overflow: hidden; }
+.os-marker-fill { height: 100%; width: 0; background-color: var(--os-warn); }
+.os-markers-window { width: 360px; }
+.os-markers-row { align-items: center; margin: 3px 0; }
+.os-markers-kind { margin-left: 22px; }
+.os-hover-card { position: absolute; max-width: 320px; padding: 8px 10px; }
+.os-hover-heading { align-items: center; margin-bottom: 2px; }
+.os-hover-title { -unity-font-style: bold; white-space: normal; flex-shrink: 1; }
+.os-hover-line { font-size: 13px; white-space: normal; }
+
+/* The celebration banner of an achievement (CelebrationHud), in the toasts slot, and the
+   sandbox's next-goal card (NextGoalsHud), in the tutorial's. */
+.os-celebration { padding: 10px 14px; border-width: 2px; border-color: var(--os-accent); }
+.os-celebration-title { -unity-font-style: bold; font-size: 18px; color: var(--os-accent); white-space: normal; }
+.os-celebration-text { white-space: normal; margin-top: 4px; margin-bottom: 4px; }
+.os-celebration-buttons { margin-top: 6px; align-items: center; }
+.os-goals { width: 340px; padding: 8px 10px; }
+.os-goals-title { -unity-font-style: bold; font-size: 14px; }
+.os-goals-row { align-items: center; margin-top: 4px; }
+.os-goals-text { white-space: normal; flex-shrink: 1; font-size: 13px; }

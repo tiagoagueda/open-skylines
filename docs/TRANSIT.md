@@ -470,6 +470,7 @@ service and acts only through commands:
 | --- | --- |
 | Lines | A chip per line in its colour, with its mode; plus starts the line tool |
 | Line | Number badge; colour (each click the next of the palette); loop or there and back; operator (municipal company, gross or net concession); close |
+| Name and colour | The line's name (Rename; empty takes it off), the palette's colours, and any colour typed as #RRGGBB or #RGB (Set colour). Monorails have the same row |
 | Vehicle | A card per vehicle of the line's mode: length, electric, places, fleet needed, yearly cost, CO₂ (tonnes a year), and a battery figure when the range needs more vehicles. The chosen one is lit |
 | Buses | Fewer, the number running, more; what the timetable needs at peak (a warning when fewer run); the round in minutes |
 | Timetable | Presets; weekday, Saturday and Sunday; the day as 24 hours shaded by frequency; per period: earlier or later, more or less often, split, join; same as weekdays; no service |
@@ -479,7 +480,8 @@ service and acts only through commands:
 
 Commands: `SetBusLineServiceCommand` (vehicle, shape, operator, colour),
 `SetBusLineBusesCommand`, `SetBusLineTimetableCommand`,
-`SetBusLineStopsCommand`, `RemoveBusLineCommand`, `SetTransitFaresCommand`.
+`SetBusLineStopsCommand`, `RemoveBusLineCommand`, `SetTransitFaresCommand`,
+`SetTransitLineNameCommand` (issue #721; `transport.lines`).
 
 ## Lines on the map
 
@@ -497,7 +499,25 @@ A line's colour (`BusLine.Colour`, 0xRRGGBB) is the one the player chose
 in the panel, or 0 for none: then it takes its number's from the palette
 (`Core/Transit/LineMap.cs`, `LineColours`), the colours lines always had.
 Saved with the line (`transport.facilities` version 4; older saves load
-with no colour chosen).
+with no colour chosen). Black is kept as #000001, since 0 means none.
+
+**Names** (issue #721). A bus, trolleybus, coach, tram, metro or train
+line, and a monorail, may have a name besides its number. It is cleaned
+like a street name (`StreetNames.Clean`: control and direction characters
+dropped, at most 60 characters) and shown as typed (no rich text). It is
+written, after the number, under each stop of the lines overlay with every
+line calling there (four at most, the rest counted), half way along a named
+line on the overlay, on a stop's card (click a stop or station: the lines
+calling there in their colours, `UI/Inspect/TransitStopInspector.cs`), on
+the line's chip in the panel (tooltip) and on a vehicle's card. It lives on
+the line's entity (`Simulation/Transport/TransitLineNames.cs`) and is saved
+in `transport.line-names`.
+
+Not yet: names for ferry, cable car and funicular lines and helicopter
+shuttles (the lines panel does not list them); monorails, ferries and cable
+cars are not drawn by the lines overlay; no names or badges on the vehicles'
+models or on signs at the stops in the 3D world; what #434 (transit systems
+as data) moves is the list of kinds that take a name (`NamedLineKind`).
 
 ## Running a line (buses)
 
@@ -1341,7 +1361,7 @@ the fares in force.
 ### Sampling: why one rider in 24
 
 Vehicles move on the movement clock, at real speeds and real headways. People
-plan on the calendar clock, which runs faster: at the default pace a whole day
+plan on the calendar clock, which runs faster: at a day an hour a whole day
 of trips reaches the stops in one hour of play. If every trip rode, an hour's
 buses would carry a day's passengers. So one public transport trip in
 `TransitSampling.Factor` rides as a simulated rider (24 at every pace the game
@@ -1979,6 +1999,16 @@ centred on its car's berth), tilted to the track; boxes
 for the track and while a model loads), console
 `funicular` (see [COMMANDS.md](COMMANDS.md)). Mode `TransitMode.Funicular`.
 
+**Building one** (issue #611). In the public transport menu, with the cable
+cars: "Funicular: in the street" and "Funicular: on its own track up a hill"
+(click one station, then the other; the lower becomes the bottom station).
+The preview says the track's length, climb and average gradient, the riders
+an hour it can carry and its price, or why it cannot go there
+(`FunicularLines.Check`); the second click sends `PlaceFunicularCommand`.
+"Take up a funicular" takes up the one whose track passes within 20 m of the
+click (`RemoveFunicularCommand`). The tools are `PathTool` specs in
+`UI/Hud/PathToolsHud.cs`.
+
 | Type | Id | Track | Cars | Speed | Average gradient | Length |
 | --- | --- | --- | --- | --- | --- | --- |
 | Street funicular (ascensor) | `funicular.street` | in the street, following the ground; 900 mm | 2 x 42 places, 90 s at the stations | 3 m/s | 6 to 25 % | 60 to 600 m |
@@ -2022,7 +2052,8 @@ Each funicular keeps its number (from 1) while it stands, saved, so the
 planner's network is the same after a load.
 
 **Not yet.** Riders are not limited by the cars' places (as with cable cars:
-the planned time stands). No click tool (the console builds them), no
+the planned time stands). No lines panel entry (managing them there is
+another issue), no
 modelled track (boxes along the line), no curved lines, no intermediate stops, no ruleset numbers (the
 types and prices are package data, not the ruleset's) and no network owner (the municipality
 builds and runs them). GTFS `route_type` 7 and OSM `route=funicular` are not
@@ -2553,7 +2584,7 @@ passengers last month).
 
 **Flights.** A flight lasts its minutes of the calendar, so it lands on
 time at any pace; the craft moves at its true speed on the movement clock,
-like every vehicle (`AirTourPath`), so at the default pace a balloon covers
+like every vehicle (`AirTourPath`), so at a day an hour a balloon covers
 about a twenty-fourth of its real hour's drift. A balloon drifts downwind
 at the wind at its cruising height (the hour's 10 m wind by the log law over
 open country), fixed at take-off; a field's balloons take off side by side

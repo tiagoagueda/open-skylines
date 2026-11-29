@@ -1,0 +1,39 @@
+# Portuguese place names (issue #626; docs/MAPS.md "City names"): a first word
+# and a place word with its article, or a saint's name and a place word, so the
+# gender agrees. "taken" lists real municipalities the patterns could give; no
+# generated name may be one. NOT the full list of Portugal's 308: the game's
+# data has no such list. It holds the municipalities the game ships census
+# figures for (Core/People/Census.cs) and the real ones close to what the
+# patterns give; extend it when a full official list is in the repository.
+country = "PT"
+patterns = ["{head} {place}", "{saint} {place}"]
+taken = [
+  # With census figures in the game.
+  "Lisboa", "Sintra", "Vila Nova de Gaia", "Porto", "Cascais", "Loures", "Braga",
+  "Almada", "Matosinhos", "Oeiras", "Amadora", "Seixal", "Gondomar", "Guimarães",
+  "Odivelas", "Coimbra", "Setúbal", "Funchal", "Aveiro", "Faro", "Évora",
+  # Close to the patterns.
+  "São Brás de Alportel", "São João da Madeira", "São João da Pesqueira", "São Pedro do Sul",
+  "São Roque do Pico", "Santa Comba Dão", "Santa Cruz da Graciosa", "Santa Cruz das Flores",
+  "Santa Maria da Feira", "Santa Marta de Penaguião", "Vila Nova da Barquinha", "Vila Nova de Cerveira",
+  "Vila Nova de Famalicão", "Vila Nova de Foz Côa", "Vila Nova de Paiva",
+  "Vila Nova de Poiares", "Vale de Cambra",
+]
+
+[parts]
+head = [
+  "Vila Nova", "Vila Seca", "Aldeia Nova", "Aldeia Velha", "Vale", "Casal", "Outeiro", "Souto",
+  "Quinta Nova", "Póvoa Nova", "Terras", "Lugar Novo",
+]
+saint = [
+  "São Martinho", "São Julião", "São Silvestre", "São Mamede", "São Frutuoso", "São Torcato",
+  "São Romão", "São Gião", "Santa Eulália", "Santa Iria", "Santa Quitéria", "Santa Justa",
+]
+place = [
+  "do Carvalhal", "da Fonte Fria", "do Salgueiral", "do Pinhal Manso", "das Oliveiras Altas",
+  "do Amieiral", "da Ribeira Clara", "do Freixial", "da Penha Alva", "do Castanheiro",
+  "das Figueiras", "do Rio Manso", "da Serra Alta", "do Medronhal", "do Sobreiral",
+  "da Lagoa Serena", "do Moinho Velho", "das Amendoeiras", "do Giestal", "da Várzea Longa",
+  "do Zambujal Alto", "da Charneca Verde", "do Laranjal", "das Nogueiras", "do Loureiral",
+  "da Ponte Pedrinha", "do Alecrim", "da Encosta Doirada", "do Vimeiro Novo", "das Cerejeiras",
+]

@@ -128,7 +128,7 @@ namespace OpenSkylines.Presentation.Tools
             for (int s = 0; s < 32; s++)
             {
                 float3 p = math.lerp(from, to, (s + 0.5f) / 32f);
-                m_Line.AddRing(p, 1.2f, 0.8f, 0f);
+                m_Line.AddAloftRing(p, 1.2f, 0.8f);   // along the line itself, not on the ground under it (#820)
             }
 
             m_Line.ToMesh(m_LineMesh);

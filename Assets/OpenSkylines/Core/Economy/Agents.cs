@@ -153,6 +153,9 @@ namespace OpenSkylines.Core.Economy
             return share[(int)skill];
         }
 
+        /// <summary>A month's sales, cents, under which a shop's trade is weak: two fifths of what its workers could sell.</summary>
+        public long WeakSalesCents => Industry.SalesCentsPerWorkerDay * System.Math.Max(1, Workers) * 25 * 40 / 100;
+
         /// <summary>Most workers its premises hold.</summary>
         public int Capacity => System.Math.Max(Industry.MinWorkers, System.Math.Min(Industry.MaxWorkers, FloorAreaM2 / System.Math.Max(1, Industry.FloorAreaPerWorkerM2)));
 

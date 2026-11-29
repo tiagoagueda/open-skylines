@@ -189,9 +189,15 @@ namespace OpenSkylines.Core.Politics.Policies
                 return i >= 0 && i < Value.Choices.Count ? Value.Choices[i] : value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             }
 
-            string number = Mechanism == PolicyMechanism.ParkingCharge
-                ? (value / 100.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)
-                : (Mechanism == PolicyMechanism.PropertyTax && value > 0 ? "+" : string.Empty) + value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            // A charge is held in cents; its unit starts with the base money's "€" ("€/h"), shown as the
+            // ruleset's currency shows money (issue #772), with what the charge is per after it.
+            if (Mechanism == PolicyMechanism.ParkingCharge || Mechanism == PolicyMechanism.RideHailLevy || Mechanism == PolicyMechanism.CarShareLicence)
+            {
+                string per = (Value.Unit ?? string.Empty).TrimStart('€');
+                return Setup.DisplayUnits.Money(value / 100.0, Mechanism == PolicyMechanism.CarShareLicence ? "#,0" : "#,0.00") + per;
+            }
+
+            string number = (Mechanism == PolicyMechanism.PropertyTax && value > 0 ? "+" : string.Empty) + value.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return string.IsNullOrEmpty(Value.Unit) ? number : number + " " + Value.Unit;
         }
 

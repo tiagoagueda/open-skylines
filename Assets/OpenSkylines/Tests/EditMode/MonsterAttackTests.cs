@@ -22,6 +22,19 @@ namespace OpenSkylines.Tests
         const long Start = 1_800_000_000_000L;
         const long StepMs = DisasterTime.Minute;
 
+        Core.Setup.GameSetup m_Setup;
+
+        // The walk is timed by the game's pace: a day an hour here, so a minute's step is a few seconds of walking.
+        [SetUp]
+        public void PinThePace()
+        {
+            m_Setup = Core.Setup.GameSetup.Current;
+            Core.Setup.GameSetup.Current = new Core.Setup.GameSetup { Pace = CalendarPace.DayPerHour };
+        }
+
+        [TearDown]
+        public void RestoreTheSetup() => Core.Setup.GameSetup.Current = m_Setup;
+
         static DisasterSite Site(bool coast)
         {
             var site = new DisasterSite(-3000f, -3000f, 3000f, 3000f);
@@ -142,9 +155,9 @@ namespace OpenSkylines.Tests
             Assert.That(walk.Footfalls, Is.GreaterThan(100));
             Assert.That(walk.AgeS, Is.LessThan(MonsterWalk.MaxAgeS), "ended by its walk, not the bound");
 
-            // It strikes for as long as it walks on the movement clock: some minutes of play, many game hours at the default pace.
-            double movementS = MonsterKind.MovementSeconds(d.AftermathMs - d.ImpactMs, GameCalendar.DefaultPace);
-            Assert.That(movementS, Is.EqualTo(walk.AgeS).Within(MonsterKind.MovementSeconds(StepMs, GameCalendar.DefaultPace) * 2));
+            // It strikes for as long as it walks on the movement clock: some minutes of play, many game hours at a day an hour.
+            double movementS = MonsterKind.MovementSeconds(d.AftermathMs - d.ImpactMs, CalendarPace.DayPerHour);
+            Assert.That(movementS, Is.EqualTo(walk.AgeS).Within(MonsterKind.MovementSeconds(StepMs, CalendarPace.DayPerHour) * 2));
 
             // Then the aftermath runs out and it is history.
             for (int i = 0; i < 5 * 24 * 60 && d.Active; i++) s.Step(now += StepMs);

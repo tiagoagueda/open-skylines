@@ -64,6 +64,30 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ATypedColourIsReadAndWrittenAsHex()
+        {
+            Assert.IsTrue(LineColours.TryParse("#1a3D8c", out int colour));
+            Assert.AreEqual(0x1A3D8C, colour);
+            Assert.AreEqual("#1A3D8C", LineColours.Hex(colour));
+            Assert.IsTrue(LineColours.TryParse(" f80 ", out colour));
+            Assert.AreEqual(0xFF8800, colour);
+            Assert.IsTrue(LineColours.TryParse("000000", out colour));
+            Assert.AreEqual(1, colour, "black stays chosen: 0 would mean the number's colour");
+            foreach (string bad in new[] { null, "", "#", "12345", "1234567", "GG0000", "-12345", "red" })
+            {
+                Assert.IsFalse(LineColours.TryParse(bad, out _), bad ?? "null");
+            }
+        }
+
+        [Test]
+        public void ALineIsWrittenWithItsNumberAndItsNameWhenItHasOne()
+        {
+            Assert.AreEqual("12", LineLabels.Of("12", null));
+            Assert.AreEqual("12", LineLabels.Of("12", string.Empty));
+            Assert.AreEqual("M2 Airport", LineLabels.Of("M2", "Airport"));
+        }
+
+        [Test]
         public void PickingTakesTheNearestLineWithinReach()
         {
             IReadOnlyList<(float x, float z)> north = new List<(float, float)> { (0f, 10f), (100f, 10f) };

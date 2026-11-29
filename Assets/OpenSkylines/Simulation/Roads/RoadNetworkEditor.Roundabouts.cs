@@ -243,6 +243,23 @@ namespace OpenSkylines.Simulation.Roads
 
             plan.Ring = ring;
             plan.StateRoad |= RoadCosts.IsState(ring);
+            foreach (RoundaboutCut cut in cuts)
+            {
+                // Another level's line under a road taken in must go on under the ring (issue #818); a road wholly inside carries nothing on.
+                var lost = new CrossSection();
+                foreach (UndergroundModule m in cut.Section.Modules)
+                {
+                    bool carried = false;
+                    foreach (UndergroundModule r in ring.Modules)
+                    {
+                        carried |= cut.Crossings.Count > 0 && r.Kind == m.Kind && r.Rating == m.Rating;
+                    }
+
+                    if (!carried) lost.Modules.Add(m);
+                }
+
+                plan.StateLineRefusal ??= OpenSkylines.Simulation.Utilities.UtilityEditor.RoadRemovalRefusal(lost);
+            }
             float round = 2f * math.PI * rc;
             plan.Construction = RoadCosts.Build(ring, round);
             plan.UpkeepPerYearCents = RoadCosts.UpkeepPerYear(ring, round).Total;

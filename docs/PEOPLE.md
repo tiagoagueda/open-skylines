@@ -438,7 +438,7 @@ household trips to the traffic on the player's roads (not a demo grid):
 
 Still to come: trips that start at the building's door rather than its centre.
 
-**Sampling.** At the default pace (1 hour of play = 1 day) every trip is
+**Sampling.** At 1 day per hour every trip is
 driven. At 1 week per hour only 1 in 7 trips is handed to traffic, at 1 month
 per hour 1 in 30, each with `Weight` 7 or 30 for statistics (see the roadmap
 Decisions). A person's trip out and trip home are sampled together, by a draw

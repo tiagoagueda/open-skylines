@@ -205,6 +205,15 @@ namespace OpenSkylines.UI
                 : (null, null),
             c => c is RemoveMonorailLineCommand r && r.Removed ? Translations.T("Removed.") : null);
 
+        /// <summary>How near a funicular's track a click must be to take it up, metres.</summary>
+        const float FunicularPickMetres = 20f;
+
+        static PathToolSpec RemoveFunicular() => PickSpec("transport.funicular.remove", Translations.Mark("Click a funicular's track or station to take it up."),
+            (em, p) => FunicularLines.Find(em, p, FunicularPickMetres) is Entity e && e != Entity.Null
+                ? (Translations.T("Take up funicular {0}.", em.GetComponentData<Funicular>(e).Number), new RemoveFunicularCommand(p, FunicularPickMetres))
+                : (null, null),
+            c => c is RemoveFunicularCommand r && r.Removed != null ? Translations.T("Removed.") : null);
+
         static PathToolSpec RemoveLift() => PickSpec("transport.lift.remove", Translations.Mark("Click a street lift to take it down."),
             (em, p) => StreetLiftEditor.Find(em, p, 20f) != Entity.Null
                 ? (Translations.T("Take down this street lift."), new RemoveStreetLiftCommand(p, 20f))

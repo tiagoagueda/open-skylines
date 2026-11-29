@@ -79,7 +79,7 @@ namespace OpenSkylines.Simulation.Underground
             }
 
             startMs = q.GetSingleton<SimClock>().CalendarMs;
-            worksDays = days;
+            worksDays = ConstructionSpeeds.Days(days, GameSetup.Current.ConstructionSpeed);
         }
 
         /// <summary>The calendar time works on a tunnel end.</summary>
@@ -209,7 +209,7 @@ namespace OpenSkylines.Simulation.Underground
             }
 
             double elapsed = (nowMs - t.WorksStartMs) / (double)GameCalendar.MsPerDay;
-            return TunnelConstruction.At(t.Method, TunnelLength(em, segment), t.WorksDays, elapsed);
+            return TunnelConstruction.At(t.Method, TunnelLength(em, segment), t.WorksDays, elapsed, GameSetup.Current.ConstructionSpeed);
         }
 
         /// <summary>The length of the tunnel a segment is part of: the tunnel segments under the same works joined to it.</summary>

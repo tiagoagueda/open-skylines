@@ -79,7 +79,7 @@ namespace OpenSkylines.Tests
             Assert.That(b.MemoryOwner, Is.EqualTo(0));
             b.CheckMemoryOwner();
             Assert.That(b.Board.Remembered("test.says-two"), Is.EqualTo(2));
-            Assert.That(b.Board.Run(new AdvisorReadings { CalendarMs = Start + GameCalendar.MsPerDay }), Is.Empty, "not told again");
+            Assert.That(b.Board.Run(new AdvisorReadings { CalendarMs = Start, PlayTick = AdvisorBoard.LookTicks }), Is.Empty, "not told again");
         }
 
         [Test]
@@ -91,7 +91,7 @@ namespace OpenSkylines.Tests
             GovernanceSession.LocalPlayer = 1; // set by the join after the snapshot is read
             joiner.CheckMemoryOwner();
             Assert.That(joiner.Board.Remembered("test.says-two"), Is.EqualTo(0));
-            Assert.That(joiner.Board.Run(new AdvisorReadings { CalendarMs = Start + GameCalendar.MsPerDay }), Has.Count.EqualTo(1),
+            Assert.That(joiner.Board.Run(new AdvisorReadings { CalendarMs = Start, PlayTick = AdvisorBoard.LookTicks }), Has.Count.EqualTo(1),
                 "the joiner hears the standing advice once");
         }
     }

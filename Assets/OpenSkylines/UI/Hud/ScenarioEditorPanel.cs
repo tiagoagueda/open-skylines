@@ -242,6 +242,22 @@ namespace OpenSkylines.UI
             m_Body.Add(Ui.Field("Start date", DateInput(d.StartDate, v => d.StartDate = v)));
             m_Body.Add(Ui.Field("Start money", MoneyInput(d.StartMoneyCents, v => d.StartMoneyCents = v)));
             m_Body.Add(Ui.Text("Dates are year-month-day (2026-01-01); money is in euros. Leave either empty to keep the new-game setting.", "os-note"));
+            // The city's name (#626); empty keeps the new-game screen's or the map's.
+            m_Body.Add(Ui.Field("City name", Input(d.CityName, v => d.CityName = Core.Naming.CityNameCatalog.Clean(v))));
+            m_Body.Add(Ui.Field("Pace", Ui.Segmented(new List<(CalendarPace?, string)>
+            {
+                (null, "Player's choice"),
+                (CalendarPace.DayPerHour, "1 day per hour"),
+                (CalendarPace.WeekPerHour, "1 week per hour"),
+                (CalendarPace.MonthPerHour, "1 month per hour"),
+            }, () => d.Pace, v => d.Pace = v)));
+            m_Body.Add(Ui.Field("Construction speed", Ui.Segmented(new List<(ConstructionSpeed?, string)>
+            {
+                (null, "Player's choice"),
+                (ConstructionSpeed.Realistic, "Realistic"),
+                (ConstructionSpeed.Brisk, "Brisk"),
+                (ConstructionSpeed.Fast, "Fast"),
+            }, () => d.ConstructionSpeed, v => d.ConstructionSpeed = v)));
             m_Body.Add(Ui.Field("After a win", Ui.Segmented(new List<(ScenarioContinuation, string)>
             {
                 (ScenarioContinuation.ScenarioRules, "Same rules"),

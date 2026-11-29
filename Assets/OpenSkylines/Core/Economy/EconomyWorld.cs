@@ -38,8 +38,18 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Values for the {0}, {1}... in <see cref="Title"/> and <see cref="Body"/>, which are English format strings.</summary>
         public readonly object[] Args;
 
+        /// <summary>What the notification warns of, for the auto-pause rules (issue #709).</summary>
+        public readonly Notifications.AlertKind Alert;
+
+        public EconomyEvent(Notifications.AlertKind alert, int importance, string title, string body, MapPoint? where, object[] args)
+            : this(importance, title, body, where, args)
+        {
+            Alert = alert;
+        }
+
         public EconomyEvent(int importance, string title, string body, MapPoint? where, params object[] args)
         {
+            Alert = Notifications.AlertKind.None;
             Importance = importance;
             Title = title;
             Body = body;
@@ -235,6 +245,8 @@ namespace OpenSkylines.Core.Economy
                 MinimumDebtLimitCents = Math.Max(0, rules.StartingCashCents),
             };
             HomeBudget.Notify = (importance, title, body, args) => m_Events.Add(new EconomyEvent(importance, title, body, null, args));
+            HomeBudget.NotifyBankruptcyWarning = (importance, title, body, args) =>
+                m_Events.Add(new EconomyEvent(Notifications.AlertKind.BankruptcyWarning, importance, title, body, null, args));
             int n = catalog.Goods.Count;
             m_ThisMonth = new GoodStats[n];
             m_LastMonth = new GoodStats[n];
@@ -1934,7 +1946,7 @@ namespace OpenSkylines.Core.Economy
                 switch (f.Industry.Kind)
                 {
                     case IndustryKind.Retail:
-                        return f.LastMonth.Sales < f.Industry.SalesCentsPerWorkerDay * Math.Max(1, f.Workers) * 25 * 40 / 100;
+                        return f.LastMonth.Sales < f.WeakSalesCents;
                     case IndustryKind.Service:
                     case IndustryKind.Office:
                         if (f.SoldYesterday[g] * 100 < DailyOutput(f, g) * 40) return true;

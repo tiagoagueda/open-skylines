@@ -64,6 +64,7 @@ namespace OpenSkylines.Commands
                     {
                         NotificationFeed.Post(clock.CalendarMs, NotificationArea.Politics, Importance.Info, Translations.T("Not your office's to do"),
                             Translations.T("Cheats, demos and the scenario's own events need the cheat turned on, or the host."), null, "politics");
+                        SentCommands.Tell(Translations.T("Cheats, demos and the scenario's own events need the cheat turned on, or the host."));
                     }
 
                     Applied?.Invoke(command, issuer, false);
@@ -127,6 +128,7 @@ namespace OpenSkylines.Commands
                             : GovernanceText.Missing(permission));
                         NotificationFeed.Post(clock.CalendarMs, NotificationArea.Politics, Importance.Info,
                             Translations.T("Not your office's to do"), why, null, "politics");
+                        SentCommands.Tell(why);   // by the pointer too (issue #632)
                     }
 
                     Applied?.Invoke(command, issuer, false);

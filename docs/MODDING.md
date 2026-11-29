@@ -66,7 +66,8 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
   plugins), not mods. The on-disk folder stays `Mods` and code keeps the
   `Mod*` names, so existing installs and saves need no migration; the
   Content page's "Open the content folder" button opens it.
-- **Categories** (`category`, `ModCategories`): the Content page shows one
+- **Categories** (`category`, `ModCategories`): the Content page's
+  *Installed* tab (the one it opens on) shows one
   tab per category with its package count, "All" first, and the new-game
   side panel counts what will load the same way. The values are `maps`,
   `buildings`, `vehicles`, `transport` (roads, rail, ports, airports:
@@ -319,8 +320,8 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     Linux and macOS, an owner-only ACL on Windows; a key that cannot be
     made private is not written (#519, `PrivateFile`).
 - **Installing from git** (#405, `GitInstaller` in `Core/Modding/GitSources.cs`,
-  UI in `UI/Menu/GitContentPanel.cs`): "Add from git" on the Content page
-  takes a repository address and an optional branch or tag. The repository
+  UI in `UI/Menu/GitContentPanel.cs`): "Add from git", on the Content page's
+  *Git* tab, takes a repository address and an optional branch or tag. The repository
   must be a package (`manifest.toml` at its root).
   - *Addresses* (`GitAddress`): only `https://`, `ssh://` and
     `user@host:path`; plain http, `file://`, local paths, `transport::`
@@ -525,7 +526,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
   UI in `UI/Menu/RepositoryPanel.cs`): a repository is a plain file,
   `index.json`, listing packages and their versions, served over https
   next to (or pointing at) the `.osmod` files. The Content page's
-  *Repositories* section lists the repositories used (add one by the
+  *Browse repositories* tab lists the repositories used (add one by the
   address of its `index.json`, or remove it), "Check repositories" reads
   them, and a search box filters what they offer, each shown as the same
   item as installed packages, with its compatibility badge, size, source

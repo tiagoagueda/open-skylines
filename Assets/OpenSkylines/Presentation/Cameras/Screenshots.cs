@@ -52,7 +52,7 @@ namespace OpenSkylines.Presentation.Cameras
         /// <summary>A new file name in the screenshot folder: the city and the time.</summary>
         public static string NextPath()
         {
-            string city = Core.Terrain.MapSession.Name ?? "OpenSkylines";
+            string city = Core.Setup.GameSetup.Current.CityNameOr(Core.Terrain.MapSession.Name) ?? "OpenSkylines";
             foreach (char c in Path.GetInvalidFileNameChars())
             {
                 city = city.Replace(c, '_');
@@ -150,6 +150,60 @@ namespace OpenSkylines.Presentation.Cameras
             }
 
             return ReadActive(width, height);
+        }
+
+        /// <summary>
+        /// A small JPEG of what the city camera sees now, without the
+        /// interface, at most <paramref name="maxBytes"/>: a save's picture.
+        /// Null when there is no camera or no graphics, or it cannot be made.
+        /// </summary>
+        public static byte[] CityThumbnail(int width, int height, int maxBytes)
+        {
+            var controller = FindAnyObjectByType<RtsCameraController>();
+            Camera camera = controller != null ? controller.Camera : Camera.main;
+            if (camera == null || SystemInfo.graphicsDeviceType == UnityEngine.Rendering.GraphicsDeviceType.Null)
+            {
+                return null;
+            }
+
+            RenderTexture target = RenderTexture.GetTemporary(width, height, 24, RenderTextureFormat.ARGB32);
+            RenderTexture previousTarget = camera.targetTexture;
+            RenderTexture previousActive = RenderTexture.active;
+            Texture2D picture = null;
+            try
+            {
+                camera.targetTexture = target;
+                camera.Render();
+                RenderTexture.active = target;
+                picture = ReadActive(width, height);
+                for (int quality = 75; quality >= 35; quality -= 20)
+                {
+                    byte[] jpeg = picture.EncodeToJPG(quality);
+                    if (jpeg.Length <= maxBytes)
+                    {
+                        return jpeg;
+                    }
+                }
+
+                return null;
+            }
+            catch (Exception e)
+            {
+                // A save goes on without its picture.
+                Debug.LogWarning($"OpenSkylines: no picture for the save ({e.Message})");
+                return null;
+            }
+            finally
+            {
+                camera.targetTexture = previousTarget;
+                RenderTexture.active = previousActive;
+                RenderTexture.ReleaseTemporary(target);
+                if (picture != null)
+                {
+                    if (Application.isPlaying) Destroy(picture);
+                    else DestroyImmediate(picture);
+                }
+            }
         }
 
         static Texture2D ReadActive(int width, int height)

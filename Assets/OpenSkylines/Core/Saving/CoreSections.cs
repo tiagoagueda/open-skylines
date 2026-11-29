@@ -67,13 +67,20 @@ namespace OpenSkylines.Core.Saving
     /// not yet in the ECS world (editor or game, terraforming spent); from
     /// version 2, the achievements whose unlocks the game has
     /// (<see cref="GameSetup.Achievements"/>; a version 1 save takes the local
-    /// player's profile).
+    /// player's profile); from version 3, the disaster kinds' choices
+    /// (<see cref="GameSetup.DisasterKinds"/>, #765) and whether ruins are
+    /// cleared on their own (<see cref="GameSetup.ClearRuins"/>, #690; an
+    /// older save has every kind as usual and leaves ruins standing); from
+    /// version 4, the construction speed
+    /// (<see cref="GameSetup.ConstructionSpeed"/>, #633; older saves are
+    /// realistic); from version 5, the city's own name
+    /// (<see cref="GameSetup.CityName"/>, #626; older saves go by the map's name).
     /// </summary>
     [SaveSection]
     public sealed class GameSaveSection : SaveSection
     {
         public override string Id => "core.game";
-        public override int Version => 2;
+        public override int Version => 5;
         public override int Order => 20;
 
         /// <summary>Most mods or achievements a save may list (#444).</summary>
@@ -107,6 +114,13 @@ namespace OpenSkylines.Core.Saving
             string[] achievements = s.Achievements ?? Array.Empty<string>();
             o.Write(achievements.Length);
             foreach (string a in achievements) o.Write(a ?? string.Empty);
+
+            string[] kinds = s.DisasterKinds ?? Array.Empty<string>();
+            o.Write(kinds.Length);
+            foreach (string k in kinds) o.Write(k ?? string.Empty);
+            o.Write(s.ClearRuins);
+            o.Write((byte)s.ConstructionSpeed);
+            o.Write(s.CityName ?? string.Empty);
         }
 
         public override void Read(SaveReader r)
@@ -150,6 +164,28 @@ namespace OpenSkylines.Core.Saving
             {
                 // Before achievement unlocks: the game gets the player's, as a new game would.
                 s.Achievements = global::OpenSkylines.Core.Achievements.AchievementContent.With(null, global::OpenSkylines.Core.Achievements.AchievementProfile.Local.All.Select(u => u.FullId));
+            }
+
+            if (r.Version >= 3)
+            {
+                var kinds = new string[r.ReadCount(1, MaxNames, "the disaster choices")];
+                for (int k = 0; k < kinds.Length; k++) kinds[k] = i.ReadString();
+                s.DisasterKinds = kinds;
+                s.ClearRuins = i.ReadBoolean();
+            }
+
+            // Version 4: the construction speed (#633). Games before it built in realistic time, the setup's default.
+            if (r.Version >= 4)
+            {
+                var speed = (ConstructionSpeed)i.ReadByte();
+                if (!ConstructionSpeeds.IsValid(speed)) throw new InvalidDataException($"Unknown construction speed {(byte)speed}");
+                s.ConstructionSpeed = speed;
+            }
+
+            // Version 5: the city's own name (#626). Older games have none and go by the map's name.
+            if (r.Version >= 5)
+            {
+                s.CityName = Naming.CityNameCatalog.Clean(i.ReadString());
             }
         }
     }

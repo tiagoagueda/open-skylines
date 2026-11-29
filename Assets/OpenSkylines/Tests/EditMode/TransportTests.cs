@@ -894,6 +894,41 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ALineKeepsItsNameCleanedThroughASave()
+        {
+            Street();
+            Entity depot = Depot();
+            float3 a = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(-150, 0, 15)).Placed).Position;
+            float3 b = Em.GetComponentData<TransportFacility>(Place("bus.stop", new float3(150, 0, -15)).Placed).Position;
+            Apply(new AddBusLineCommand(Em.GetComponentData<TransportFacility>(depot).Position, new[] { a, b }, 2));
+            Assert.That(TransitLineNames.Get(Em, NamedLineKind.Transit, 1), Is.Empty, "a new line has no name");
+
+            var none = new SetTransitLineNameCommand(NamedLineKind.Transit, 99, "Nowhere");
+            Apply(none);
+            Assert.That(none.Reason, Is.Not.Null);
+
+            uint before = TransportEditor.Version(Em);
+            var named = new SetTransitLineNameCommand(NamedLineKind.Transit, 1, "  Hill\n\tcircular‮ ");
+            Assert.That(named.Validate(), Is.Null);
+            Apply(named);
+            Assert.That(named.Reason, Is.Null);
+            Assert.That(TransitLineNames.Get(Em, NamedLineKind.Transit, 1), Is.EqualTo("Hill circular"));
+            Assert.That(TransportEditor.Version(Em), Is.Not.EqualTo(before), "the map draws it again");
+
+            var warnings = new List<string>();
+            List<SaveChunk> chunks = WorldSaver.Capture(Em, SaveRegistry.Sections, warnings);
+            using var loaded = new World("Loaded");
+            Entity clock = loaded.EntityManager.CreateEntity(typeof(SimClock));
+            loaded.EntityManager.SetComponentData(clock, SimClock.Create(7, GameCalendar.ToMilliseconds(2027, 4, 14, 12)));
+            WorldSaver.Restore(loaded.EntityManager, chunks, SaveRegistry.Sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            Assert.That(TransitLineNames.Get(loaded.EntityManager, NamedLineKind.Transit, 1), Is.EqualTo("Hill circular"));
+
+            Apply(new SetTransitLineNameCommand(NamedLineKind.Transit, 1, ""));
+            Assert.That(TransitLineNames.Get(Em, NamedLineKind.Transit, 1), Is.Empty);
+        }
+
+        [Test]
         public void ALineRunsAMixedFleetAndKeepsItThroughASave()
         {
             Street();

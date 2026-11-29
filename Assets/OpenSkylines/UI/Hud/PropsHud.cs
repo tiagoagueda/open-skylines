@@ -70,9 +70,9 @@ namespace OpenSkylines.UI
             {
                 Register();
             }
-            else if (CalendarMoved() && !Offered(RoadSide).Select(a => a.FullId).SequenceEqual(m_Offered))
+            else if (CalendarMoved() && !Listed(RoadSide).SequenceEqual(m_Offered))
             {
-                // A new day brought an asset (or discontinued one): list again.
+                // A new day brought an asset (or discontinued one), or one was unlocked: list again.
                 Register();
             }
 
@@ -98,6 +98,20 @@ namespace OpenSkylines.UI
         static System.Collections.Generic.List<CatalogAsset> Offered(TrafficSide side) =>
             AssetCalendar.Offered(AssetCatalog.Current.Props.Concat(AssetCatalog.Current.Landmarks).Where(a => AssetCatalog.FitsSide(a, side)));
 
+        /// <summary>Those only an achievement keeps back today: listed greyed, saying which (docs/ACHIEVEMENTS.md).</summary>
+        static System.Collections.Generic.List<CatalogAsset> Locked(TrafficSide side)
+        {
+            long? now = AssetCalendar.Now();
+            if (!now.HasValue) return new System.Collections.Generic.List<CatalogAsset>();
+            Core.Calendar.CalendarDate today = Core.Calendar.GameCalendar.ToDate(now.Value);
+            return AssetCatalog.Current.Props.Concat(AssetCatalog.Current.Landmarks)
+                .Where(a => AssetCatalog.FitsSide(a, side) && Core.Achievements.AchievementAssetRule.HidesOnly(a, today)).ToList();
+        }
+
+        /// <summary>What the menu lists, to tell when to list again: the offered ids, then the locked ones marked.</summary>
+        static System.Collections.Generic.IEnumerable<string> Listed(TrafficSide side) =>
+            Offered(side).Select(a => a.FullId).Concat(Locked(side).Select(a => "!" + a.FullId));
+
         void Register()
         {
             PropTool tool = m_Tool;
@@ -117,6 +131,13 @@ namespace OpenSkylines.UI
             Mode("props.single", "Place one at a time", IconKind.Trees, PropTool.Mode.Single, "T");
             Mode("props.line", "Place a row at an exact spacing", IconKind.Ruler, PropTool.Mode.Line);
             Mode("props.remove", "Remove props and trees", IconKind.Bulldoze, PropTool.Mode.Remove);
+            HudRegistry.Register(new HudTool
+            {
+                Id = "props.move", Group = Group, Order = Order, Name = "Move placed props and buildings", Icon = IconKind.Next, LucideIcon = "move-right",
+                IsActive = () => tool != null && tool.IsOn(PropTool.Mode.Move),
+                Toggle = () => tool.Toggle(PropTool.Mode.Move),
+                Hint = () => tool.Hint(),
+            });
 
             int order = 0;
             // Landmarks come after the street furniture; a unique one is refused once it stands on the map.
@@ -124,7 +145,7 @@ namespace OpenSkylines.UI
             // The calendar offers only what is available and not yet discontinued today (docs/ASSETS.md "Dates").
             TrafficSide side = m_RegisteredSide;
             System.Collections.Generic.List<CatalogAsset> offered = Offered(side);
-            m_Offered = offered.Select(a => a.FullId).ToArray();
+            m_Offered = Listed(side).ToArray();
             CalendarMoved();
             foreach (CatalogAsset asset in offered)
             {
@@ -133,8 +154,21 @@ namespace OpenSkylines.UI
                 {
                     Id = "props.asset." + fullId, Group = Group, Row = "assets", Order = order++,
                     Name = asset.Definition.Name, LucideIcon = IconOf(asset.Definition),
-                    IsSelected = () => tool.AssetId == fullId && tool.CurrentMode != PropTool.Mode.Remove && tool.CurrentMode != PropTool.Mode.None,
+                    IsSelected = () => tool.AssetId == fullId && (tool.CurrentMode == PropTool.Mode.Single || tool.CurrentMode == PropTool.Mode.Line),
                     Select = () => tool.Pick(fullId),
+                });
+            }
+
+            // What an achievement still locks follows, greyed, saying what unlocks it.
+            foreach (CatalogAsset asset in Locked(side))
+            {
+                string fullId = asset.FullId;
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "props.asset." + fullId, Group = Group, Row = "assets", Order = order++,
+                    Name = asset.Definition.Name, LucideIcon = IconOf(asset.Definition),
+                    LockedWhy = () => GameAchievements.WhyAssetLocked(fullId),
+                    Select = () => { },
                 });
             }
 
@@ -231,7 +265,11 @@ namespace OpenSkylines.UI
                     if (!PlaceAssetsCommand.CanPlace(asset.Definition)) return Translations.T("{0} cannot be placed by hand.", asset.FullId);
                     long? now = AssetCalendar.Now();
                     AssetDateBlock? block = now.HasValue ? AssetAvailability.WhyNot(asset, now.Value) : null;
-                    if (block.HasValue) return WhyNotOffered(asset.FullId, block.Value);
+                    if (block.HasValue)
+                    {
+                        string why = block.Value.Kind == AssetDateBlockKind.Rule ? GameAchievements.WhyAssetLocked(asset.FullId) : null;
+                        return why != null ? Hud.LockedBecause(asset.FullId, why) : WhyNotOffered(asset.FullId, block.Value);
+                    }
                     CommandQueue.Enqueue(new PlaceAssetsCommand(asset.FullId, new float2(x, z), heading));
                     return Translations.T("Placing {0} queued.", asset.FullId);
                 },
@@ -248,7 +286,10 @@ namespace OpenSkylines.UI
                     string sub = args.Length > 0 ? args[0].ToLowerInvariant() : string.Empty;
                     if (sub == "clear")
                     {
-                        CommandQueue.Enqueue(new ClearPlacedAssetsCommand());
+                        CommandQueue.Enqueue(new ClearPlacedAssetsCommand
+                        {
+                            AsState = Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateGrid),
+                        });
                         return Translations.T("Removing every placed prop queued.");
                     }
 
@@ -257,7 +298,10 @@ namespace OpenSkylines.UI
                         if (args.Length < 3 || !TryFloat(args[1], out float x) || !TryFloat(args[2], out float z))
                             return Translations.T("Usage: props remove <x> <z> [radius]");
                         float radius = args.Length > 3 && TryFloat(args[3], out float r) ? r : 2f;
-                        CommandQueue.Enqueue(new RemovePlacedAssetsCommand(new float2(x, z), radius));
+                        CommandQueue.Enqueue(new RemovePlacedAssetsCommand(new float2(x, z), radius)
+                        {
+                            AsState = Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateGrid),
+                        });
                         return Translations.T("Removal queued.");
                     }
 

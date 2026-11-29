@@ -37,6 +37,18 @@ namespace OpenSkylines.Core.Air
         /// </summary>
         public long OpensDay = long.MinValue;
 
+        /// <summary>
+        /// An airport still being built takes the new construction speed (#633)
+        /// for the days left on day <paramref name="today"/> (rounded up).
+        /// </summary>
+        public void Reschedule(long today, Setup.ConstructionSpeed from, Setup.ConstructionSpeed to)
+        {
+            if (from == to || today == long.MinValue || IsOpenOn(today)) return;
+            long left = OpensDay - today;
+            int now = Setup.ConstructionSpeeds.Permille(from), then = Setup.ConstructionSpeeds.Permille(to);
+            OpensDay = today + Math.Max(1L, (left * then + now - 1) / now);
+        }
+
         /// <summary>Whether it is built on day <paramref name="day"/> (<see cref="AirportBook.Day"/>).</summary>
         public bool IsOpenOn(long day) => OpensDay == long.MinValue || (day != long.MinValue && day >= OpensDay);
 

@@ -60,7 +60,22 @@ namespace OpenSkylines.Tests
         {
             PolicyCatalog c = Catalog;
             Assert.That(c.Find(PolicyDefaults.SpeedLimit).ValueText(30), Is.EqualTo("30 km/h"));
-            Assert.That(c.Find(PolicyDefaults.ParkingCharges).ValueText(150), Is.EqualTo("1.50 €/h"));
+            // Charges are held in cents and shown in the ruleset's currency (#772); without one, bare.
+            Core.Setup.Currency before = Core.Setup.Currency.Current;
+            try
+            {
+                Core.Setup.Currency.Current = Core.Setup.Currency.None;
+                Assert.That(c.Find(PolicyDefaults.ParkingCharges).ValueText(150), Is.EqualTo("1.50/h"));
+                Core.Setup.Currency.Current = Core.Setup.Currency.Create("EUR", "€", "{amount} {symbol}");
+                Assert.That(c.Find(PolicyDefaults.ParkingCharges).ValueText(150), Is.EqualTo("1.50 €/h"));
+                Assert.That(c.Find(PolicyDefaults.RideHailLevy).ValueText(100), Is.EqualTo("1.00 €/trip"));
+                Assert.That(c.Find(PolicyDefaults.CarShareLicence).ValueText(30_000), Is.EqualTo("300 €/car/yr"));
+            }
+            finally
+            {
+                Core.Setup.Currency.Current = before;
+            }
+
             Assert.That(c.Find(PolicyDefaults.DistrictPropertyTax).ValueText(10), Is.EqualTo("+10 %"));
             Assert.That(c.Find(PolicyDefaults.DistrictPropertyTax).ValueText(-20), Is.EqualTo("-20 %"));
             Assert.That(c.Find(PolicyDefaults.LorryBan).ValueText(2), Is.EqualTo("No lorries"));

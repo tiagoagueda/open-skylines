@@ -37,9 +37,13 @@ namespace OpenSkylines.Core.Notifications
         /// <summary>The values for <see cref="MessageId"/>'s placeholders: strings, doubles and booleans only (never null).</summary>
         public readonly object[] MessageArgs;
 
+        /// <summary>What it warns of, for the auto-pause rules (issue #709). Set only on a new post: not saved.</summary>
+        public readonly AlertKind Alert;
+
         public Notification(long id, long calendarMs, NotificationArea area, Importance importance, string title, string body, float3 location, string source,
-            string messageId = null, object[] messageArgs = null)
+            string messageId = null, object[] messageArgs = null, AlertKind alert = AlertKind.None)
         {
+            Alert = alert;
             Id = id;
             CalendarMs = calendarMs;
             Area = area;
@@ -84,10 +88,10 @@ namespace OpenSkylines.Core.Notifications
         public static bool Silent { get; set; }
 
         public static Notification Post(long calendarMs, NotificationArea area, Importance importance, string title,
-            string body = null, float3? location = null, string source = null)
+            string body = null, float3? location = null, string source = null, AlertKind alert = AlertKind.None)
         {
             var n = new Notification(s_NextId++, calendarMs, area, importance, title, body,
-                location ?? new float3(float.NaN), source);
+                location ?? new float3(float.NaN), source, alert: alert);
             s_Items.Add(n);
             if (s_Items.Count > Capacity)
             {
@@ -107,10 +111,10 @@ namespace OpenSkylines.Core.Notifications
         /// for anything the simulation posts.
         /// </summary>
         public static Notification Post(long calendarMs, NotificationArea area, Importance importance, Politics.LocalText title,
-            string body = null, float3? location = null, string source = null)
+            string body = null, float3? location = null, string source = null, AlertKind alert = AlertKind.None)
         {
             var n = new Notification(s_NextId++, calendarMs, area, importance, title.ToString(), body,
-                location ?? new float3(float.NaN), source, title.English, NotificationMessage.PlainArgs(title.Args));
+                location ?? new float3(float.NaN), source, title.English, NotificationMessage.PlainArgs(title.Args), alert);
             s_Items.Add(n);
             if (s_Items.Count > Capacity)
             {

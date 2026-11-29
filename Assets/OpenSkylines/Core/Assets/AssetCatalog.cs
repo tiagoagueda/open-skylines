@@ -161,8 +161,8 @@ namespace OpenSkylines.Core.Assets
             catalog.Seasons = SeasonalVariants.Build(catalog);
             // Creatures (props named creature-...) are drawn by god mode's monster attack, never placed by hand (issue #356).
             // Port facilities (a [port] table) are placed by hand like props wherever they stand: quays and pontoons, and the
-            // cranes and ferry terminals drawn as transport buildings (#436).
-            catalog.Props = catalog.m_All.Where(a => (a.Definition.Type == BuildingType.Prop || (a.Definition.Port != null && a.Definition.Type != BuildingType.Vehicle))
+            // cranes and ferry terminals drawn as transport buildings (#436). So is a building that says props_menu (#618).
+            catalog.Props = catalog.m_All.Where(a => (a.Definition.Type == BuildingType.Prop || ((a.Definition.Port != null || a.Definition.PropsMenu) && a.Definition.Type != BuildingType.Vehicle && !AssetDefinition.IsGrowable(a.Definition.Type)))
                 && !catalog.Seasons.IsVariant(a.Key)
                 && !(a.Definition.Id ?? string.Empty).StartsWith(Disasters.MonsterSpecies.AssetPrefix, System.StringComparison.Ordinal)).ToList();
             catalog.Vehicles = catalog.m_All.Where(a => a.Definition.Type == BuildingType.Vehicle).ToList();

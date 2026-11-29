@@ -218,6 +218,7 @@ namespace OpenSkylines.UI
             // A scenario that names its map starts on it, whatever was picked (map may be null then),
             // and from its starting city when it has one (docs/RULESETS.md "A scenario's map and city").
             SaveFile startingCity = null;
+            bool scenarioOwnMap = false;
             if (scenario)
             {
                 bool found;
@@ -231,6 +232,7 @@ namespace OpenSkylines.UI
                         map = own;
                         mapName = ownName;
                         mapFolder = scenarioMap;
+                        scenarioOwnMap = true;
                         if (cityBytes != null)
                         {
                             startingCity = SaveFile.Read(new System.IO.MemoryStream(cityBytes));
@@ -267,10 +269,18 @@ namespace OpenSkylines.UI
                 setup.StartCalendarMs = Scenarios.Current.StartCalendarMs ?? setup.StartCalendarMs;
                 setup.StartMoneyCents = Scenarios.Current.StartMoneyCents ?? setup.StartMoneyCents;
                 setup.RulesetId = Rules.Current?.FullId ?? setup.RulesetId;
+                // And its pace and construction speed, when it sets them (#653).
+                setup.Pace = Scenarios.Current.Pace ?? setup.Pace;
+                setup.ConstructionSpeed = Scenarios.Current.ConstructionSpeed ?? setup.ConstructionSpeed;
             }
 
             // A starting city goes on from the day it was made on: its buildings and people have dates.
             if (startingCity != null) setup.StartCalendarMs = startingCity.Header.CalendarMs;
+
+            // The city's name (#626): a scenario's own map keeps its starting city's name, or the map's, not the
+            // new-game screen's; a name the scenario sets wins over both.
+            if (scenarioOwnMap) setup.CityName = startingCity?.Header.CityName ?? string.Empty;
+            if (scenario && !string.IsNullOrEmpty(Scenarios.Current?.CityName)) setup.CityName = Scenarios.Current.CityName;
 
             Rules.SetGodMode(setup.Has(Cheats.GodModeGovernment));
             GameSetup.Current = setup.Clone();
@@ -281,9 +291,12 @@ namespace OpenSkylines.UI
             GameSpeed.Reset();
 
             MapSession.Open(map, mapName, mapFolder);
+            OutsideRoadPlan outsideRoad = null;
             if (startingCity == null)
             {
                 PlaceRealWorldAssets(setup);
+                // A generated map starts with its road to the outside (#637); the editor's author and a scenario's own map are left as made.
+                if (!editor && !scenarioOwnMap) outsideRoad = MapCreation.QueueOutsideRoad(map);
             }
             else if (!RestoreStartingCity(startingCity, setup, editor, errors))
             {
@@ -293,7 +306,7 @@ namespace OpenSkylines.UI
             }
 
             NotificationFeed.Post(setup.StartCalendarMs, NotificationArea.General, Importance.Notable,
-                Translations.T("Welcome to {0}", mapName),
+                Translations.T("Welcome to {0}", setup.CityNameOr(mapName)),
                 editor
                     ? Translations.T("Scenario editor: terraforming and building are free. F9 switches to game prices.")
                     : setup.Mode == GameMode.Sandbox || Scenarios.Current == null
@@ -308,6 +321,8 @@ namespace OpenSkylines.UI
                         source: "scenario");
                 }
             }
+
+            if (outsideRoad != null) PostOutsideRoad(setup.StartCalendarMs, outsideRoad);
 
             if (setup.Cheats != Cheats.None)
             {
@@ -396,6 +411,18 @@ namespace OpenSkylines.UI
         /// existing city"). Only for a new game: a saved game keeps what the
         /// player left standing.
         /// </summary>
+        static void PostOutsideRoad(long calendarMs, OutsideRoadPlan plan)
+        {
+            (double x, double z) = plan.Points[0];
+            var at = new float3((float)x, MapSession.GroundHeight((float)x, (float)z), (float)z);
+            NotificationFeed.Post(calendarMs, NotificationArea.General, Importance.Notable,
+                Translations.T("A road to the outside world"),
+                plan.PowerAt.HasValue && plan.WaterAt.HasValue
+                    ? Translations.T("A main road leaves the map from here. At this end stand a connection to the national grid with its transformer, and a bulk water connection: cables and mains under streets joined here are fed.")
+                    : Translations.T("A main road leaves the map from here."),
+                at);
+        }
+
         static void PlaceRealWorldAssets(GameSetup setup)
         {
             PlaceAssetsCommand.EnqueueRealWorld();
@@ -617,6 +644,7 @@ namespace OpenSkylines.UI
                 return false;
             }
 
+            SaveGames.UseCity(CitySaves.CityIdOf(file.Header)); // its saves stay this city's (#797)
             GameSpeed.Reset();
             GameSpeed.Paused = true;
             SceneManager.LoadScene(CityScene);
@@ -706,6 +734,7 @@ namespace OpenSkylines.UI
                 return LoadGame(path, errors);
             }
 
+            SaveGames.AboutToOpen = path; // saving first must not prune it away (#803)
             AskBeforeLeaving(() =>
             {
                 var late = new List<string>();
@@ -758,6 +787,20 @@ namespace OpenSkylines.UI
             _ => Translations.T("1 day per hour"),
         };
 
+        /// <summary>What a pace means in play terms (#634, #713), with the building times of the ruleset and the construction speed in force.</summary>
+        public static string PaceMeaning(CalendarPace pace) => PaceMeaning(pace, GameSetup.Current.ConstructionSpeed);
+
+        /// <summary>The same at a construction speed not yet in force (the new-game screen's choice).</summary>
+        public static string PaceMeaning(CalendarPace pace, ConstructionSpeed construction) =>
+            PaceExplanation.Full(pace, Core.Zoning.ZoneCatalog.Construction.TypicalHouseDays(construction), GameSpeed.Fastest);
+
+        public static string ConstructionSpeedName(ConstructionSpeed speed) => speed switch
+        {
+            ConstructionSpeed.Brisk => Translations.T("Brisk"),
+            ConstructionSpeed.Fast => Translations.T("Fast"),
+            _ => Translations.T("Realistic"),
+        };
+
         public static string CheatName(Cheats cheat) => cheat switch
         {
             Cheats.UnlimitedMoney => Translations.T("Unlimited money"),
@@ -770,7 +813,20 @@ namespace OpenSkylines.UI
             _ => cheat.ToString(),
         };
 
-        static string CheatList(Cheats cheats) => string.Join(", ",
+        /// <summary>What a cheat does, as the new-game screen explains it (issue #616).</summary>
+        public static string CheatExplanation(Cheats cheat) => cheat switch
+        {
+            Cheats.UnlimitedMoney => Translations.T("The budget never runs out."),
+            Cheats.UnlimitedResources => Translations.T("Natural resources never run out or limit where they are worked: deposits are shown as they are, gas wells go anywhere and wells do not lower the water table. Money is not included."),
+            Cheats.TakeMunicipalityWithoutElection => Translations.T("You keep the mayor's office whatever the elections say. Elections still fill the assembly."),
+            Cheats.InstantConstruction => Translations.T("Roads, tunnels and buildings are finished the moment they are placed."),
+            Cheats.GodModeDisasters => Translations.T("Set off any disaster by hand, even one that could not happen on this map."),
+            Cheats.GodModeGovernment => Translations.T("What the rules give the state becomes yours, such as national roads and motorways, heavy rail, the national grid, state services and taxes, and its decisions are yours. Services, utility works, dams, expropriations and heritage listings need no approval. It does not lift a scenario's locked features, what achievements unlock, other players' co-op roles or the first year a type of railway track is built."),
+            Cheats.AnyEraAssets => Translations.T("Buildings, props and vehicles of any year, whatever the date. Policy bans still hold, and a type of railway track still waits for its first year."),
+            _ => string.Empty,
+        };
+
+        public static string CheatList(Cheats cheats) => string.Join(", ",
             System.Enum.GetValues(typeof(Cheats)).Cast<Cheats>().Where(c => c != Cheats.None && (cheats & c) == c).Select(CheatName));
 
         static void ResetSessionState()
@@ -778,6 +834,7 @@ namespace OpenSkylines.UI
             CityImport.Stop();
             CommandQueue.Clear();
             NotificationFeed.Clear();
+            SaveGames.UseCity(null); // a new city gets its own id; a loaded one takes its save's
             GameSession.IsScenarioEditor = false;
             GameSession.TerraformSpent = 0;
             Core.Rules.ScenarioDraft.Current = null; // the scenario editor starts its draft from the new game's setup

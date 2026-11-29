@@ -108,6 +108,20 @@ namespace OpenSkylines.Core.Assets
             return ByDates(asset.Definition, today);
         }
 
+        /// <summary>Whether the asset would be offered on <paramref name="today"/> without the rule <paramref name="except"/>.</summary>
+        public static bool IsAvailableWithout(CatalogAsset asset, CalendarDate today, IAssetDateRule except)
+        {
+            if (asset == null) return true;
+            foreach (IAssetDateRule rule in s_Rules)
+            {
+                if (ReferenceEquals(rule, except)) continue;
+                AssetDateVerdict verdict = rule.Judge(asset, today);
+                if (verdict != AssetDateVerdict.Calendar) return verdict == AssetDateVerdict.Allow;
+            }
+
+            return ByDates(asset.Definition, today);
+        }
+
         /// <summary>Whether the asset is offered at a calendar millisecond (<c>SimClock.CalendarMs</c>).</summary>
         public static bool IsAvailable(CatalogAsset asset, long calendarMs) => IsAvailable(asset, GameCalendar.ToDate(calendarMs));
 

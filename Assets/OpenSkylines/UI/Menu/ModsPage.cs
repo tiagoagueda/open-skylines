@@ -22,12 +22,58 @@ namespace OpenSkylines.UI
     /// </summary>
     public static class ModsPage
     {
+        /// <summary>The page's own tabs (#593).</summary>
+        public enum Section
+        {
+            Installed,
+            Repositories,
+            Git,
+        }
+
         public static VisualElement Build()
         {
             var page = Ui.Box("os-col", "os-grow");
             page.Add(Ui.Text("Content", "os-h2"));
             page.Add(Ui.Text("Packages add maps, buildings, vehicles, rules and plugins. The game's own content is a package too, always on. Community packages go in the content folder (named Mods on disk).", "os-note"));
 
+            var sections = new List<(Section, string)>
+            {
+                (Section.Installed, Translations.Mark("Installed")),
+                (Section.Repositories, Translations.Mark("Browse repositories")),
+                (Section.Git, Translations.Mark("Git")),
+            };
+            TabView view = Ui.TabView(sections, Section.Installed, (section, body) =>
+            {
+                // A tab is built when it opens, so the installed list always shows what the other tabs installed.
+                switch (section)
+                {
+                    case Section.Repositories:
+                        body.Add(Scrolled(RepositoryPanel.Build(null))); // #362: browse, install and update from repositories
+                        break;
+                    case Section.Git:
+                        body.Add(Scrolled(GitContentPanel.Build(null))); // #405: install from a git repository
+                        break;
+                    default:
+                        body.Add(BuildInstalled());
+                        break;
+                }
+            });
+            page.Add(view);
+            return page;
+        }
+
+        static VisualElement Scrolled(VisualElement content)
+        {
+            var scroll = new ScrollView(ScrollViewMode.Vertical);
+            scroll.AddToClassList("os-grow");
+            scroll.Add(content);
+            return scroll;
+        }
+
+        /// <summary>The "Installed" tab: the folder's toolbar, the health check, the package list and whether the set loads.</summary>
+        static VisualElement BuildInstalled()
+        {
+            var installedTab = Ui.Box("os-col", "os-grow");
             var status = Ui.Raw(string.Empty, "os-note");
             var list = Ui.Box("os-col", "os-grow", "os-mt-m");
 
@@ -38,13 +84,14 @@ namespace OpenSkylines.UI
                     Application.OpenURL("file:///" + ModPaths.UserModsFolder.Replace('\\', '/'));
                 }),
                 Ui.Button("Refresh", () => Fill(list, status)));
-            page.Add(toolbar);
-            page.Add(RepositoryPanel.Build(() => Fill(list, status))); // #362: browse, install and update from repositories
-            page.Add(GitContentPanel.Build(() => Fill(list, status))); // #405: install from a git repository
-            page.Add(list);
-            page.Add(status);
+            installedTab.Add(toolbar);
+            // Jobs started from an item here ("Update to", "Update now") or when the game started report here.
+            installedTab.Add(RepositoryPanel.Status(() => Fill(list, status)));
+            installedTab.Add(GitContentPanel.Status(() => Fill(list, status)));
+            installedTab.Add(list);
+            installedTab.Add(status);
             Fill(list, status);
-            return page;
+            return installedTab;
         }
 
         /// <summary>

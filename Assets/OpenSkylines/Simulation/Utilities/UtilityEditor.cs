@@ -192,6 +192,88 @@ namespace OpenSkylines.Simulation.Utilities
 
         // ------------------------------------------------------------ checks
 
+        /// <summary>
+        /// The utility tool's check of a facility: as the command will decide it.
+        /// With <paramref name="asState"/> (the player acts as the state), the
+        /// state's work skips the municipality's checks (<see cref="Transmission.IsStateWork(UtilityRules, bool, bool, FacilityType)"/>).
+        /// </summary>
+        public static string PreviewFacility(EntityManager em, FacilityType type, float3 position, bool editor, bool asState) =>
+            CheckFacility(em, type, position, editor || Transmission.IsStateWork(UtilityRules.Current, asState, editor, type));
+
+        /// <summary>The utility tool's check of a line (see <see cref="PreviewFacility"/>).</summary>
+        public static string PreviewLine(EntityManager em, LineType type, float3 a, float3 b, bool editor, bool asState) =>
+            CheckLine(em, type, a, b, editor || Transmission.IsStateWork(UtilityRules.Current, asState, editor, type));
+
+        /// <summary>
+        /// The types an edit of the road module nearest <paramref name="point"/>
+        /// touches: what already lies there of this utility (laying replaces it,
+        /// removing takes it out, whatever rating is sent) and, when laying, the
+        /// new type. With nothing there, the type of the rating sent.
+        /// </summary>
+        public static List<LineType> RoadModuleTypes(EntityManager em, float3 point, UtilityKind kind, ushort rating, bool add)
+        {
+            var types = new List<LineType>();
+            Entity segment = RoadNetworkEditor.FindSegment(em, point, RoadSpec.SnapRadius, out _);
+            if (segment != Entity.Null)
+            {
+                foreach (UndergroundModule m in SegmentCrossSection.Read(em, segment).Modules)
+                {
+                    if (m.Kind == kind && UtilityCatalog.ForModule(m.Kind, m.Rating) is LineType there)
+                    {
+                        types.Add(there);
+                    }
+                }
+            }
+
+            if ((add || types.Count == 0) && UtilityCatalog.ForModule(kind, rating) is LineType sent)
+            {
+                types.Add(sent);
+            }
+
+            return types;
+        }
+
+        /// <summary>
+        /// Why a cable or main cannot be laid under, replaced under or taken out
+        /// of the road nearest <paramref name="point"/>, or null if it can: every
+        /// type the edit touches (<see cref="RoadModuleTypes"/>) must be the
+        /// municipality's to build, or the state's work when
+        /// <paramref name="asState"/>. The command and the utility tool both use it.
+        /// </summary>
+        public static string CheckRoadModule(EntityManager em, float3 point, UtilityKind kind, ushort rating, bool add, bool editor, bool asState)
+        {
+            if (UtilityCatalog.ForModule(kind, rating) == null)
+            {
+                return Translations.Mark("Unknown line type.");
+            }
+
+            foreach (LineType type in RoadModuleTypes(em, point, kind, rating, add))
+            {
+                if (CheckModuleType(em, type, editor || Transmission.IsStateWork(UtilityRules.Current, asState, editor, type)) is string reason)
+                {
+                    return reason;
+                }
+            }
+
+            return null;
+        }
+
+        static string CheckModuleType(EntityManager em, LineType type, bool editor)
+        {
+            if (editor)
+            {
+                return null;
+            }
+
+            if (!Unlocked(em, type.Kind))
+            {
+                return Translations.Mark("Not unlocked yet in this scenario.");
+            }
+
+            UtilityRules rules = UtilityRules.Current;
+            return rules.PlayerMayBuild(type.Layer) ? null : Owner(rules.Layer(type.Layer).Owner);
+        }
+
         /// <summary>Why a facility cannot go here, or null if it can.</summary>
         public static string CheckFacility(EntityManager em, FacilityType type, float3 position, bool editor)
         {
@@ -782,8 +864,12 @@ namespace OpenSkylines.Simulation.Utilities
             return CreatePoint(em, at, type.Kind, type.Rating, Entity.Null, 0);
         }
 
-        /// <summary>Removes the facility at p, or else the line nearest p, with whatever only it held. Returns what was removed.</summary>
-        public static string Remove(EntityManager em, float3 p, float radius)
+        /// <summary>
+        /// Removes the facility at p, or else the line nearest p, with whatever only it held. Returns what was removed.
+        /// With <paramref name="takeStateLines"/> false (a town taking out its own facility), another level's lines
+        /// joined to it stay, their ends left as plain joints (issue #818).
+        /// </summary>
+        public static string Remove(EntityManager em, float3 p, float radius, bool takeStateLines = true)
         {
             Entity facility = FindFacility(em, p, radius);
             if (facility != Entity.Null)
@@ -794,8 +880,17 @@ namespace OpenSkylines.Simulation.Utilities
                     // Only the facility's own points: a gas regulator placed on an older save's joint (issue #254) leaves the joint and its lines.
                     if (point != Entity.Null && em.Exists(point) && em.GetComponentData<UtilityPoint>(point).Facility == facility)
                     {
-                        RemoveLinesAt(em, point);
-                        em.DestroyEntity(point);
+                        if (RemoveLinesAt(em, point, takeStateLines))
+                        {
+                            em.DestroyEntity(point);
+                        }
+                        else
+                        {
+                            UtilityPoint joint = em.GetComponentData<UtilityPoint>(point);
+                            joint.Facility = Entity.Null;
+                            joint.Side = 0;
+                            em.SetComponentData(point, joint);
+                        }
                     }
                 }
 
@@ -881,8 +976,10 @@ namespace OpenSkylines.Simulation.Utilities
             return removed;
         }
 
-        static void RemoveLinesAt(EntityManager em, Entity point)
+        /// <summary>Removes the lines at a point; false when some of another level's stay on it.</summary>
+        static bool RemoveLinesAt(EntityManager em, Entity point, bool takeStateLines)
         {
+            bool all = true;
             using var query = em.CreateEntityQuery(typeof(UtilityLine));
             using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
             using NativeArray<UtilityLine> lines = query.ToComponentDataArray<UtilityLine>(Allocator.Temp);
@@ -891,6 +988,12 @@ namespace OpenSkylines.Simulation.Utilities
             {
                 if (lines[i].A == point || lines[i].B == point)
                 {
+                    if (!takeStateLines && Transmission.StateOwns(UtilityRules.Current, UtilityCatalog.Line(lines[i].Type.ToString())))
+                    {
+                        all = false;
+                        continue;
+                    }
+
                     others.Add(lines[i].A == point ? lines[i].B : lines[i].A);
                     em.DestroyEntity(entities[i]);
                 }
@@ -899,6 +1002,196 @@ namespace OpenSkylines.Simulation.Utilities
             foreach (Entity other in others)
             {
                 RemoveIfOrphan(em, other);
+            }
+
+            return all;
+        }
+
+        // ------------------------------------------------------------ what a town may not take out (issue #818)
+
+        /// <summary>
+        /// Whether what <see cref="Remove"/> would take at p is another level's, or
+        /// carries another level's line: the facility there (and the lines on it),
+        /// else the line nearest p. <paramref name="target"/> gets why the facility
+        /// or line itself may not be removed by the municipality, or null.
+        /// </summary>
+        public static bool RemovalTouchesState(EntityManager em, float3 p, float radius, out string target)
+        {
+            target = null;
+            UtilityRules rules = UtilityRules.Current;
+            Entity facility = FindFacility(em, p, radius);
+            if (facility != Entity.Null)
+            {
+                UtilityFacility f = em.GetComponentData<UtilityFacility>(facility);
+                FacilityType type = UtilityCatalog.Facility(f.Type.ToString());
+                if (Transmission.StateOwns(rules, type))
+                {
+                    target = Owner(rules.Layer(type.Layer).Owner);
+                    return true;
+                }
+
+                using var query = em.CreateEntityQuery(typeof(UtilityLine));
+                using NativeArray<UtilityLine> lines = query.ToComponentDataArray<UtilityLine>(Allocator.Temp);
+                foreach (UtilityLine l in lines)
+                {
+                    foreach (Entity point in new[] { f.PointA, f.PointB })
+                    {
+                        if (point != Entity.Null && (l.A == point || l.B == point) && em.Exists(point) &&
+                            em.GetComponentData<UtilityPoint>(point).Facility == facility &&
+                            Transmission.StateOwns(rules, UtilityCatalog.Line(l.Type.ToString())))
+                        {
+                            return true;
+                        }
+                    }
+                }
+
+                return false;
+            }
+
+            Entity line = FindLine(em, p, radius);
+            if (line == Entity.Null || em.HasComponent<Roads.LandmarkUtilityRun>(line))
+            {
+                return false;
+            }
+
+            LineType kind = UtilityCatalog.Line(em.GetComponentData<UtilityLine>(line).Type.ToString());
+            if (!Transmission.StateOwns(rules, kind))
+            {
+                return false;
+            }
+
+            target = Owner(rules.Layer(kind.Layer).Owner);
+            return true;
+        }
+
+        /// <summary>
+        /// Why the facility or line at p may not be removed, or null. The command
+        /// and the tools' previews use it. The scenario editor and a player acting
+        /// as the state (<paramref name="asState"/>, checked as <c>state.grid</c>
+        /// by the command) may remove anything.
+        /// </summary>
+        public static string CheckRemove(EntityManager em, float3 p, float radius, bool editor, bool asState)
+        {
+            if (editor || asState)
+            {
+                return null;
+            }
+
+            RemovalTouchesState(em, p, radius, out string target);
+            return target;
+        }
+
+        /// <summary>The first module of a road that is another level's, as its line type, or null.</summary>
+        public static LineType StateModule(CrossSection section)
+        {
+            if (section != null)
+            {
+                foreach (UndergroundModule m in section.Modules)
+                {
+                    if (UtilityCatalog.ForModule(m.Kind, m.Rating) is LineType type && Transmission.StateOwns(UtilityRules.Current, type))
+                    {
+                        return type;
+                    }
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>Why a road with this cross-section may not be destroyed by the municipality: another level's line lies under it. Null when none does.</summary>
+        public static string RoadRemovalRefusal(CrossSection section) =>
+            StateModule(section) is LineType type ? Owner(UtilityRules.Current.Layer(type.Layer).Owner) : null;
+
+        /// <summary><see cref="RoadRemovalRefusal(CrossSection)"/> over the decks of placed structures (issue #591), which go with them.</summary>
+        public static string DeckRemovalRefusal(EntityManager em, ICollection<int> assetIds)
+        {
+            if (assetIds == null || assetIds.Count == 0)
+            {
+                return null;
+            }
+
+            using var query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<Roads.LandmarkDeck>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            foreach (Entity deck in entities)
+            {
+                if (assetIds.Contains(em.GetComponentData<Roads.LandmarkDeck>(deck).AssetId) &&
+                    RoadRemovalRefusal(SegmentCrossSection.Read(em, deck)) is string reason)
+                {
+                    return reason;
+                }
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// A road's new cross-section as the municipality may make it: where
+        /// another level's line lies under the road, or the new one would add one,
+        /// that utility's modules stay as they are; the rest of the change goes
+        /// through. Returns <paramref name="becomes"/> itself when nothing needs keeping.
+        /// </summary>
+        public static CrossSection KeepStateModules(CrossSection old, CrossSection becomes)
+        {
+            if (old == null || becomes == null)
+            {
+                return becomes;
+            }
+
+            var kinds = new List<UtilityKind>();
+            CollectStateKinds(old, becomes, kinds);
+            CollectStateKinds(becomes, old, kinds);
+            if (kinds.Count == 0)
+            {
+                return becomes;
+            }
+
+            CrossSection kept = becomes.Clone();
+            foreach (UtilityKind kind in kinds)
+            {
+                kept.Modules.RemoveAll(m => m.Kind == kind);
+                foreach (UndergroundModule m in old.Modules)
+                {
+                    if (m.Kind != kind)
+                    {
+                        continue;
+                    }
+
+                    // Where it lies, unless the road got too narrow for that: then at its usual place.
+                    if (math.abs(m.Offset) <= kept.HalfWidth - 0.2f)
+                    {
+                        kept.Modules.Add(m);
+                    }
+                    else
+                    {
+                        kept = kept.WithModule(kind, true, m.Rating);
+                    }
+                }
+            }
+
+            return kept;
+        }
+
+        /// <summary>The utilities with another level's module in <paramref name="section"/> that <paramref name="other"/> lacks or has at another rating.</summary>
+        static void CollectStateKinds(CrossSection section, CrossSection other, List<UtilityKind> into)
+        {
+            foreach (UndergroundModule m in section.Modules)
+            {
+                if (into.Contains(m.Kind) || !(UtilityCatalog.ForModule(m.Kind, m.Rating) is LineType type) ||
+                    !Transmission.StateOwns(UtilityRules.Current, type))
+                {
+                    continue;
+                }
+
+                bool same = false;
+                foreach (UndergroundModule o in other.Modules)
+                {
+                    same |= o.Kind == m.Kind && o.Rating == m.Rating;
+                }
+
+                if (!same)
+                {
+                    into.Add(m.Kind);
+                }
             }
         }
 

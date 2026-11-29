@@ -1,8 +1,8 @@
+using System.Collections.Generic;
 using OpenSkylines.Commands;
 using OpenSkylines.Core.Disasters;
 using OpenSkylines.Core.Terrain;
-using OpenSkylines.Presentation.Rendering;
-using OpenSkylines.Presentation.Roads;
+using OpenSkylines.Presentation.Disasters;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -18,9 +18,9 @@ namespace OpenSkylines.Presentation.Tools
     /// </summary>
     public sealed class DisasterTool : MonoBehaviour
     {
-        Mesh m_RingMesh;
-        Material m_RingMaterial;
-        readonly RoadMeshBuilder m_Ring = new RoadMeshBuilder();
+        Mesh m_Cube;
+        readonly List<Matrix4x4> m_Ring = new List<Matrix4x4>();
+        readonly Matrix4x4[] m_Buffer = new Matrix4x4[1023];
 
         /// <summary>The kind a click sets off, or null when the tool is off.</summary>
         public string KindId { get; private set; }
@@ -35,11 +35,7 @@ namespace OpenSkylines.Presentation.Tools
         /// <summary>The last command sent, to read its result (the HUD shows a refusal).</summary>
         public TriggerDisasterCommand Last { get; private set; }
 
-        void Awake()
-        {
-            m_RingMesh = new Mesh { name = "Disaster reach" };
-            m_RingMaterial = CityMaterials.Unlit(new Color(1f, 0.35f, 0.2f));
-        }
+        void Awake() => m_Cube = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
 
         void OnEnable() => ToolCoordinator.Activated += OnToolActivated;
 
@@ -48,8 +44,6 @@ namespace OpenSkylines.Presentation.Tools
             ToolCoordinator.Activated -= OnToolActivated;
             KindId = null;
         }
-
-        void OnDestroy() => Destroy(m_RingMesh);
 
         void OnToolActivated(object tool)
         {
@@ -100,11 +94,10 @@ namespace OpenSkylines.Presentation.Tools
             if (!HasHover || !Armed) return;
             DisasterKind kind = DisasterRegistry.Default.Get(KindId);
             if (kind == null) return;
-            float radius = math.max(20f, kind.RadiusM(Severity));
+            // As a warned area is drawn: over hills and water alike (#820).
             m_Ring.Clear();
-            m_Ring.AddRing(Hover, radius, math.max(2f, radius * 0.01f), 0.6f);
-            m_Ring.ToMesh(m_RingMesh);
-            Graphics.RenderMesh(new RenderParams(m_RingMaterial), m_RingMesh, RoadMeshBuilder.AsphaltSubMesh, Matrix4x4.identity);
+            AreaOutline.Add(m_Ring, Hover.x, Hover.z, math.max(20f, kind.RadiusM(Severity)));
+            AreaOutline.Draw(m_Cube, m_Ring, m_Buffer, AreaOutline.Orange);
         }
     }
 }

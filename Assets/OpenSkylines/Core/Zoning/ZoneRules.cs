@@ -223,6 +223,16 @@ namespace OpenSkylines.Core.Zoning
         /// <summary>Fit-out per 100 m² of floor area.</summary>
         public float DaysPer100m2 = 1f;
 
+        /// <summary>The house the pace explanation times (#634): two floors, no basement, this much floor.</summary>
+        public const int TypicalHouseM2 = 150;
+
+        /// <summary>
+        /// Days from the permit application to a finished house (<see cref="TypicalHouseM2"/>)
+        /// at a construction speed (#633), weather and earthworks aside.
+        /// </summary>
+        public int TypicalHouseDays(Setup.ConstructionSpeed speed = Setup.ConstructionSpeed.Realistic) =>
+            Setup.ConstructionSpeeds.Days(Permits.Days(TypicalHouseM2), speed) + Setup.ConstructionSpeeds.Days(Days(2, 0, TypicalHouseM2), speed);
+
         /// <summary>How long a building of this size takes, in whole days (at least one).</summary>
         public int Days(int floors, int basementLevels, float floorArea)
         {

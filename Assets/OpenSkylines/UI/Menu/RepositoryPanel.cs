@@ -70,7 +70,44 @@ namespace OpenSkylines.UI
             });
         }
 
-        /// <summary>The repositories section. <paramref name="refresh"/> fills the installed list again after an install.</summary>
+        /// <summary>
+        /// The repository job's progress line for the Installed tab, where
+        /// "Update to" on an item starts one: shows what it says, and calls
+        /// <paramref name="refresh"/> once an install or update has ended
+        /// (also one that ended while this tab was closed).
+        /// </summary>
+        public static VisualElement Status(Action refresh)
+        {
+            var status = Ui.Raw(string.Empty, "os-note", "os-hidden");
+            TakeRefresh(); // the list is about to be filled: only the updates need finding again
+            status.schedule.Execute(() =>
+            {
+                ShowProgress(status);
+                status.SetShown(status.text.Length > 0);
+                if (TakeRefresh()) refresh?.Invoke();
+            }).Every(250);
+            return status;
+        }
+
+        static void ShowProgress(Label status)
+        {
+            lock (s_Lock)
+            {
+                status.text = s_Progress;
+                status.EnableInClassList("os-error", s_ProgressIsError);
+            }
+        }
+
+        /// <summary>True once after an install or update ended: what is installed changed, so the updates are found again (cheap: no download).</summary>
+        static bool TakeRefresh()
+        {
+            if (Busy || !s_RefreshList) return false;
+            s_RefreshList = false;
+            FindUpdates(Installed());
+            return true;
+        }
+
+        /// <summary>The "Browse repositories" tab. <paramref name="refresh"/>, when given, runs after an install.</summary>
         public static VisualElement Build(Action refresh)
         {
             var box = Ui.Box("os-col", "os-mt-m");
@@ -240,19 +277,15 @@ namespace OpenSkylines.UI
             search.RegisterValueChangedCallback(_ => ShowResults());
             box.Add(status);
             box.Add(results);
+            TakeRefresh();
             ShowRepositories();
             ShowResults();
 
-            // Poll the background job; when it ends, show what it found and refresh the installed list.
+            // Poll the background job; when it ends, show what it found.
             bool wasBusy = Busy;
             box.schedule.Execute(() =>
             {
-                lock (s_Lock)
-                {
-                    status.text = s_Progress;
-                    status.EnableInClassList("os-error", s_ProgressIsError);
-                }
-
+                ShowProgress(status);
                 bool busy = Busy;
                 add.SetEnabled(!busy);
                 check.SetEnabled(!busy);
@@ -261,14 +294,7 @@ namespace OpenSkylines.UI
                 {
                     installedCache = null;
                     checksCache = null;
-                    if (s_RefreshList)
-                    {
-                        // After an install or update: what is installed changed, so are the updates (cheap: no download).
-                        s_RefreshList = false;
-                        FindUpdates(Installed());
-                        refresh?.Invoke();
-                    }
-
+                    if (TakeRefresh()) refresh?.Invoke();
                     ShowRepositories();
                     ShowResults();
                 }
@@ -365,7 +391,7 @@ namespace OpenSkylines.UI
                 RepositoryInstallResult r = Client.Install(id, installed);
                 QueueCheck(r);
                 Report(r.Success
-                    ? Translations.T("Installed {0}. Switch it on in the list to use it.", string.Join(", ", r.Installed.Select(i => i.Id + " " + i.Version)))
+                    ? Translations.T("Installed {0}. Switch it on in the Installed tab to use it.", string.Join(", ", r.Installed.Select(i => i.Id + " " + i.Version)))
                     : r.Error, !r.Success);
             }, refreshList: true);
         }

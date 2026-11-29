@@ -1,5 +1,4 @@
 using System.Collections.Generic;
-using System.IO;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Notifications;
@@ -14,8 +13,8 @@ namespace OpenSkylines.UI
 {
     /// <summary>
     /// Lives in the city: autosaves every few minutes of play (time while the
-    /// game is not paused, <see cref="UserSettings.AutosaveMinutes"/>) into
-    /// rotating slots, and handles quicksave (F5) and quickload (F8, which asks
+    /// game is not paused, <see cref="UserSettings.AutosaveMinutes"/>) into the
+    /// city's rotating slots, and handles quicksave (F5) and quickload (F8, which asks
     /// to save the running city first when it has changed).
     /// </summary>
     public sealed class SaveGameController : MonoBehaviour
@@ -94,8 +93,8 @@ namespace OpenSkylines.UI
 
         public static void Quickload()
         {
-            string path = SaveGames.PathFor(SaveGames.QuicksaveTitle);
-            if (!File.Exists(path))
+            string path = SaveGames.QuickloadPath();
+            if (path == null)
             {
                 Notify(Importance.Info, Translations.T("No quicksave yet. F5 makes one."));
                 return;

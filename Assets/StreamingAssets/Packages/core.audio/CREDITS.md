@@ -9,6 +9,8 @@ Synthesised from noise and sine waves by `Tools/audio/synth.py` (no recordings),
 dedicated to the public domain under CC0 1.0
 (https://creativecommons.org/publicdomain/zero/1.0/):
 `sounds/ui/notify-warning.ogg`, `sounds/ui/notify-critical.ogg`, `sounds/city/*`,
+`sounds/alerts/*` (sirens and the level crossing bell; the horns are
+`ambience/traffic-detail-*.ogg`),
 `ambience/wind.ogg`, `ambience/sea.ogg`, `ambience/crowd.ogg`,
 `ambience/traffic.ogg`, `ambience/industry.ogg`, `ambience/rain.ogg` (with the thunder `ambience/rain-detail-*.ogg`), every `ambience/*-detail-*.ogg`
 and `ambience/insects-detail.ogg`, and the music tracks

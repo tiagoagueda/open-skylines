@@ -54,9 +54,9 @@ namespace OpenSkylines.Commands
         /// </summary>
         public bool AsState { get; set; }
 
-        /// <summary>Whether this is the state's work: asked of the state, on a power layer the ruleset gives it.</summary>
+        /// <summary>Whether this is the state's work: asked of the state, on a power or gas layer the ruleset gives it.</summary>
         internal static bool StateWork(bool asState, bool editor, FacilityType type) =>
-            asState && !editor && Transmission.StateBuilds(UtilityRules.Current, type);
+            Transmission.IsStateWork(UtilityRules.Current, asState, editor, type);
 
         public string PermissionIn(EntityManager em) =>
             StateWork(AsState, Editor, UtilityCatalog.Facility(Type)) ? Permissions.StateGrid : Permissions.UtilitiesBuild;
@@ -232,7 +232,7 @@ namespace OpenSkylines.Commands
         /// <summary>Asked of the state (see <see cref="PlaceUtilityFacilityCommand.AsState"/>).</summary>
         public bool AsState { get; set; }
 
-        bool StateWork(LineType type) => AsState && !Editor && Transmission.StateBuilds(UtilityRules.Current, type);
+        bool StateWork(LineType type) => Transmission.IsStateWork(UtilityRules.Current, AsState, Editor, type);
 
         public string PermissionIn(EntityManager em) => StateWork(UtilityCatalog.Line(Type)) ? Permissions.StateGrid : Permissions.UtilitiesBuild;
 
@@ -267,14 +267,32 @@ namespace OpenSkylines.Commands
         }
     }
 
-    /// <summary>Removes the utility facility at a point, or else the line nearest it. Addressed by position so replays do not depend on entity ids.</summary>
-    public sealed class RemoveUtilityCommand : ISimCommand
+    /// <summary>
+    /// Removes the utility facility at a point, or else the line nearest it.
+    /// Addressed by position so replays do not depend on entity ids. A line or
+    /// facility the municipality may not build (another level's,
+    /// <see cref="Transmission.StateOwns(UtilityRules, LineType)"/>) it may not
+    /// remove either (issue #818): only the scenario editor, or the state
+    /// (<see cref="AsState"/>, with <c>state.grid</c>). Taking out the town's
+    /// own facility leaves the state's lines joined to it in place.
+    /// </summary>
+    public sealed class RemoveUtilityCommand : ISimCommand, IWorldGovernedCommand
     {
         public readonly float3 Point;
         public readonly float Radius;
+        [Net.RulesOnly] public readonly bool Editor = GameSession.IsScenarioEditor;
 
         /// <summary>Type id of what was removed, or null.</summary>
         public string Removed { get; private set; }
+
+        /// <summary>Why nothing was removed (translatable), or null.</summary>
+        public string Reason { get; private set; }
+
+        /// <summary>Done as the state: needs <c>state.grid</c> when anything of the state's would go.</summary>
+        public bool AsState { get; set; }
+
+        public string PermissionIn(EntityManager em) =>
+            AsState && !Editor && UtilityEditor.RemovalTouchesState(em, Point, Radius, out _) ? Permissions.StateGrid : Permissions.UtilitiesRemove;
 
         public RemoveUtilityCommand(float3 point, float radius = 8f)
         {
@@ -282,16 +300,28 @@ namespace OpenSkylines.Commands
             Radius = radius;
         }
 
-        public void Apply(EntityManager entityManager, ulong tick) => Removed = UtilityEditor.Remove(entityManager, Point, Radius);
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Reason = UtilityEditor.CheckRemove(entityManager, Point, Radius, Editor, AsState);
+            if (Reason == null)
+            {
+                Removed = UtilityEditor.Remove(entityManager, Point, Radius, takeStateLines: Editor || AsState);
+            }
+        }
     }
 
     /// <summary>
     /// Lays (or takes out) a power cable or water main under the road nearest a
     /// point. The road's cross-section gains or loses the module through the
     /// roads' own edit; this command adds what utilities decide: whether the
-    /// ruleset and scenario let the municipality build it, and who pays.
+    /// ruleset and scenario let the municipality build it, and who pays. On a
+    /// layer the ruleset gives the state (<see cref="Transmission.StateBuilds(UtilityRules, LineType)"/>:
+    /// power and gas) it is the state's work when <see cref="AsState"/>, with
+    /// <c>state.grid</c>, at no cost to the city, as for a drawn line. What
+    /// already lies under the road is checked too: replacing or taking out the
+    /// state's module needs the same, whatever rating is sent.
     /// </summary>
-    public sealed class LayRoadUtilityCommand : ISimCommand
+    public sealed class LayRoadUtilityCommand : ISimCommand, IWorldGovernedCommand
     {
         public readonly float3 Point;
         public readonly UtilityKind Kind;
@@ -301,6 +331,25 @@ namespace OpenSkylines.Commands
 
         public bool Changed { get; private set; }
         public long CostCents { get; private set; }
+
+        /// <summary>Asked of the state (see <see cref="PlaceUtilityFacilityCommand.AsState"/>).</summary>
+        public bool AsState { get; set; }
+
+        bool StateWork(LineType type) => Transmission.IsStateWork(UtilityRules.Current, AsState, Editor, type);
+
+        /// <summary><c>state.grid</c> when asked of the state and anything laid, replaced or taken out is the state's.</summary>
+        public string PermissionIn(EntityManager em)
+        {
+            foreach (LineType type in UtilityEditor.RoadModuleTypes(em, Point, Kind, Rating, Add))
+            {
+                if (StateWork(type))
+                {
+                    return Permissions.StateGrid;
+                }
+            }
+
+            return Permissions.UtilitiesBuild;
+        }
 
         public LayRoadUtilityCommand(float3 point, UtilityKind kind, ushort rating, bool add = true)
         {
@@ -313,16 +362,18 @@ namespace OpenSkylines.Commands
 
         public void Apply(EntityManager entityManager, ulong tick)
         {
-            LineType type = UtilityCatalog.ForModule(Kind, Rating);
-            if (type == null || (!Editor && (!UtilityRules.Current.PlayerMayBuild(type.Layer) || !UtilityEditor.Unlocked(entityManager, Kind))))
+            if (UtilityEditor.CheckRoadModule(entityManager, Point, Kind, Rating, Add, Editor, AsState) != null)
             {
                 return;
             }
 
+            LineType type = UtilityCatalog.ForModule(Kind, Rating);
+            bool free = Editor || StateWork(type);
+
             Changed = UtilityEditor.SetRoadModule(entityManager, Point, Kind, Rating, Add, GameSession.TerraformContext, out long cost);
             if (Changed)
             {
-                CostCents = PlaceUtilityFacilityCommand.Charge(entityManager, type.Layer, cost, Editor);
+                CostCents = PlaceUtilityFacilityCommand.Charge(entityManager, type.Layer, cost, free);
             }
         }
     }

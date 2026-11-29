@@ -7,10 +7,17 @@ using OpenSkylines.Core.Notifications;
 
 namespace OpenSkylines.Core.Advisors
 {
-    /// <summary>How often a check looks at the city: on each new calendar day, or on the first day of each month.</summary>
+    /// <summary>
+    /// What a check's figures are. Every check is looked at on every look
+    /// (every <see cref="AdvisorBoard.LookTicks"/> of play); this decides when
+    /// unchanged advice may be said again.
+    /// </summary>
     public enum AdvisorCadence : byte
     {
-        Daily,
+        /// <summary>Figures of now: the same advice again once its cool-down passed.</summary>
+        Current,
+
+        /// <summary>Figures of the last closed month: the same advice again once its cool-down passed and a new calendar month began.</summary>
         Monthly,
     }
 
@@ -39,6 +46,9 @@ namespace OpenSkylines.Core.Advisors
         /// <summary>Calendar milliseconds of the run.</summary>
         public long CalendarMs;
 
+        /// <summary>Simulation ticks since the city was founded (<c>SimClock.Tick</c>): play time, which the advisors' pace and cool-downs count.</summary>
+        public long PlayTick;
+
         // ---- Finance (from the municipal budget) ----
         public bool HasBudget;
         public bool UnlimitedMoney;
@@ -46,7 +56,10 @@ namespace OpenSkylines.Core.Advisors
         public long DebtCents;
         public long DebtLimitCents;
 
-        /// <summary>Whether a month has closed yet; <see cref="LastMonthNetCents"/> is its income minus spending.</summary>
+        /// <summary>What a month costs whatever happens: the recurring costs (upkeep, services) and the loan instalments.</summary>
+        public long CommittedMonthlyCents;
+
+        /// <summary>Whether a month has closed yet;<see cref="LastMonthNetCents"/> is its income minus spending.</summary>
         public bool HasClosedMonth;
         public long LastMonthNetCents;
 
@@ -73,7 +86,10 @@ namespace OpenSkylines.Core.Advisors
         /// <summary>Open jobs firms cannot fill, all skills.</summary>
         public int JobVacancies;
 
-        // ---- Traffic, since the previous daily run ----
+        // ---- Traffic, over the last full window of play (AdvisorTrafficWindow) ----
+        /// <summary>Minutes of play the traffic figures cover; 0 before the first window has passed.</summary>
+        public int TrafficMinutes;
+
         /// <summary>Trips that ended, however they ended.</summary>
         public int TripsEnded;
 
@@ -205,10 +221,10 @@ namespace OpenSkylines.Core.Advisors
         /// <summary>The advisor that speaks: muting this area silences the check.</summary>
         public abstract NotificationArea Area { get; }
 
-        public virtual AdvisorCadence Cadence => AdvisorCadence.Daily;
+        public virtual AdvisorCadence Cadence => AdvisorCadence.Current;
 
-        /// <summary>How long the same advice stays quiet while the situation does not get worse.</summary>
-        public virtual long CooldownMs => 30L * GameCalendar.MsPerDay;
+        /// <summary>How long, in ticks of play, the same advice stays quiet while the situation does not get worse (<see cref="AdvisorBoard.Minutes"/>).</summary>
+        public virtual long CooldownTicks => AdvisorBoard.Minutes(30);
 
         /// <summary>True, with the advice, when there is something to say now.</summary>
         public abstract bool Evaluate(AdvisorReadings readings, out Advice advice);
@@ -255,28 +271,52 @@ namespace OpenSkylines.Core.Advisors
     }
 
     /// <summary>
-    /// Runs the advisors' checks on the calendar and decides what is worth
+    /// Runs the advisors' checks every <see cref="LookTicks"/> of play (ticks,
+    /// not game days, so advice arrives while it still matters at any pace,
+    /// and every machine looks on the same tick) and decides what is worth
     /// saying: new advice is posted; the same advice is not repeated until it
-    /// gets worse (a higher severity) or its cool-down passes; advice that
-    /// clears is forgotten, so it is posted again if the problem returns. A
-    /// muted area is not looked at. Output only: nothing in the simulation
-    /// reads it. Its memory is saved with the game (<see cref="Write"/>,
-    /// issue #447), so a loaded game does not repeat what it already said;
-    /// it is one machine's own, left out of the multiplayer hash.
+    /// gets worse (a higher severity) or its cool-down passes; a problem that
+    /// stayed cleared (or milder) for <see cref="SettleTicks"/> is forgotten
+    /// (or remembered as milder), so a relapse is news but a flicker is not;
+    /// and one look posts at most <see cref="MaxPerLook"/> things. A muted
+    /// area is not looked at. Output only: nothing in the simulation reads
+    /// it. Its memory is saved with the game (<see cref="Write"/>, issue
+    /// #447), so a loaded game does not repeat what it already said; it is
+    /// one machine's own, left out of the multiplayer hash.
     /// </summary>
     public sealed class AdvisorBoard
     {
         const string SourcePrefix = "advisor.";
 
+        /// <summary>The ticks in <paramref name="minutes"/> minutes of play at 1x speed.</summary>
+        public static long Minutes(int minutes) => minutes * 60L * SimConstants.TicksPerSecond;
+
+        /// <summary>How often the advisors look at the city: every two minutes of play.</summary>
+        public static readonly long LookTicks = Minutes(2);
+
+        /// <summary>How long a problem must stay cleared, or milder, before the board believes it.</summary>
+        public static readonly long SettleTicks = Minutes(10);
+
+        /// <summary>The most one look posts; the rest wait for the next, the most severe first.</summary>
+        public const int DefaultMaxPerLook = 2;
+
+        public int MaxPerLook = DefaultMaxPerLook;
+
+        // A tick or month not known: never looked, not calm, or (from a save older than play time) not yet stamped.
+        const long Never = long.MinValue;
+
         struct Memory
         {
             public int Severity;
-            public long PostedMs;
+            public long PostedTick;
+            public long PostedMonth;
+
+            /// <summary>Since when the check has found nothing, or less than <see cref="Severity"/>; <see cref="Never"/> while it has not.</summary>
+            public long CalmTick;
         }
 
         readonly Dictionary<string, Memory> m_Memory = new Dictionary<string, Memory>(StringComparer.Ordinal);
-        long m_LastDay = long.MinValue;
-        long m_LastMonth = long.MinValue;
+        long m_LastLookTick = Never;
 
         /// <summary>Checks in the order they run (and post).</summary>
         public readonly List<AdvisorCheck> Checks = new List<AdvisorCheck>();
@@ -338,28 +378,31 @@ namespace OpenSkylines.Core.Advisors
             return Enum.TryParse(source.Substring(SourcePrefix.Length), true, out area) && Enum.IsDefined(typeof(NotificationArea), area);
         }
 
-        /// <summary>Whether a run at this time would look at anything: a new calendar day.</summary>
-        public bool IsDue(long calendarMs) => GameCalendar.DayNumber(calendarMs) != m_LastDay;
+        /// <summary>Whether a run at this tick would look at anything: <see cref="LookTicks"/> of play since the last look.</summary>
+        public bool IsDue(long playTick) => m_LastLookTick == Never || playTick - m_LastLookTick >= LookTicks || playTick < m_LastLookTick;
 
         /// <summary>Forgets everything (a new game, or a load of a save without the board's memory).</summary>
         public void Reset()
         {
             m_Memory.Clear();
-            m_LastDay = m_LastMonth = long.MinValue;
+            m_LastLookTick = Never;
         }
 
         /// <summary>The most remembered checks a saved memory may hold (#444: saves are read as hostile).</summary>
         public const int MaxRemembered = 4096;
 
+        /// <summary>The layout <see cref="Write"/> writes, as the save section's version: 3 counts play ticks (#669).</summary>
+        public const int Layout = 3;
+
         /// <summary>
-        /// Writes what the board remembers (#447): the day and month it last
-        /// ran, and each check's last posted severity and time, by check id in
+        /// Writes what the board remembers (#447): the tick it last looked on,
+        /// and for each check the severity and when it was posted (tick and
+        /// calendar month) and since when it has been calmer, by check id in
         /// ordinal order, so the same memory always writes the same bytes.
         /// </summary>
         public void Write(BinaryWriter w)
         {
-            w.Write(m_LastDay);
-            w.Write(m_LastMonth);
+            w.Write(m_LastLookTick);
             var ids = new List<string>(m_Memory.Keys);
             ids.Sort(StringComparer.Ordinal);
             w.Write(ids.Count);
@@ -368,16 +411,32 @@ namespace OpenSkylines.Core.Advisors
                 Memory m = m_Memory[id];
                 w.Write(id);
                 w.Write(m.Severity);
-                w.Write(m.PostedMs);
+                w.Write(m.PostedTick);
+                w.Write(m.PostedMonth);
+                w.Write(m.CalmTick);
             }
         }
 
-        /// <summary>Replaces the memory with what <see cref="Write"/> wrote, so a loaded game does not post again what it already said.</summary>
-        public void Read(BinaryReader r)
+        /// <summary>
+        /// Replaces the memory with what <see cref="Write"/> wrote (of
+        /// <paramref name="layout"/>), so a loaded game does not post again
+        /// what it already said. A memory from before play time (layouts 1
+        /// and 2) counts its cool-downs from the first look after the load.
+        /// </summary>
+        public void Read(BinaryReader r, int layout = Layout)
         {
             Reset();
-            long lastDay = r.ReadInt64();
-            long lastMonth = r.ReadInt64();
+            long lastLook = Never;
+            if (layout >= 3)
+            {
+                lastLook = r.ReadInt64();
+            }
+            else
+            {
+                r.ReadInt64(); // the day and month it last ran
+                r.ReadInt64();
+            }
+
             int count = r.ReadInt32();
             // At least a one-byte id, the severity and the time each.
             if (count < 0 || count > MaxRemembered || (r.BaseStream.CanSeek && (long)count * 13 > r.BaseStream.Length - r.BaseStream.Position))
@@ -388,20 +447,31 @@ namespace OpenSkylines.Core.Advisors
             for (int k = 0; k < count; k++)
             {
                 string id = r.ReadString();
-                m_Memory[id] = new Memory { Severity = r.ReadInt32(), PostedMs = r.ReadInt64() };
+                var m = new Memory { Severity = r.ReadInt32(), PostedTick = Never, CalmTick = Never };
+                if (layout >= 3)
+                {
+                    m.PostedTick = r.ReadInt64();
+                    m.PostedMonth = r.ReadInt64();
+                    m.CalmTick = r.ReadInt64();
+                }
+                else
+                {
+                    m.PostedMonth = GameCalendar.MonthNumber(r.ReadInt64());
+                }
+
+                m_Memory[id] = m;
             }
 
-            m_LastDay = lastDay;
-            m_LastMonth = lastMonth;
+            m_LastLookTick = lastLook;
         }
 
         /// <summary>The severity the board last posted or saw for a check, 0 when it remembers nothing of it (tests, the docs' examples).</summary>
         public int Remembered(string checkId) => m_Memory.TryGetValue(checkId, out Memory m) ? m.Severity : 0;
 
         /// <summary>
-        /// Runs the checks due at <see cref="AdvisorReadings.CalendarMs"/> (daily
-        /// ones on a new day, monthly ones on a new month) and returns the advice
-        /// to post, in check order. <paramref name="isMuted"/> may be null.
+        /// Looks at the city when a look is due at <see cref="AdvisorReadings.PlayTick"/>
+        /// and returns the advice to post, in check order, at most
+        /// <see cref="MaxPerLook"/> of them. <paramref name="isMuted"/> may be null.
         /// <paramref name="route"/> (co-op roles, may be null: everything is
         /// heard) drops advice that is another role's; such advice is
         /// forgotten, so it is news when it does reach this player (their
@@ -410,53 +480,88 @@ namespace OpenSkylines.Core.Advisors
         public List<PostedAdvice> Run(AdvisorReadings readings, Func<NotificationArea, bool> isMuted = null, AdvisorRoute route = null)
         {
             var posted = new List<PostedAdvice>();
-            long now = readings.CalendarMs;
-            long day = GameCalendar.DayNumber(now);
-            if (day == m_LastDay)
+            long tick = readings.PlayTick;
+            if (!IsDue(tick))
             {
                 return posted;
             }
 
-            m_LastDay = day;
+            m_LastLookTick = tick;
+            long now = readings.CalendarMs;
             long month = GameCalendar.MonthNumber(now);
-            bool newMonth = month != m_LastMonth;
-            m_LastMonth = month;
 
             foreach (AdvisorCheck check in Checks)
             {
-                if (check.Cadence == AdvisorCadence.Monthly && !newMonth)
-                {
-                    continue;
-                }
-
                 if (isMuted != null && isMuted(check.Area))
                 {
                     continue;
                 }
 
-                if (!check.Evaluate(readings, out Advice advice))
+                bool found = check.Evaluate(readings, out Advice advice);
+                int severity = found ? advice.Severity : 0;
+                if (m_Memory.TryGetValue(check.Id, out Memory m))
                 {
-                    m_Memory.Remove(check.Id);
+                    if (m.PostedTick == Never) m.PostedTick = tick; // a memory from an older save
+                    if (severity >= m.Severity)
+                    {
+                        m.CalmTick = Never;
+                    }
+                    else if (m.CalmTick == Never)
+                    {
+                        m.CalmTick = tick;
+                    }
+                    else if (tick - m.CalmTick >= SettleTicks)
+                    {
+                        // Calmer for long enough: believe it, so a relapse is news.
+                        m.Severity = severity;
+                        m.CalmTick = Never;
+                    }
+
+                    if (m.Severity <= 0) m_Memory.Remove(check.Id);
+                    else m_Memory[check.Id] = m;
+                }
+
+                if (!found)
+                {
                     continue;
                 }
 
-                AdvisorHearing hearing = route?.Invoke(check.Id, check.Area, advice.Severity) ?? AdvisorHearing.Heard;
+                AdvisorHearing hearing = route?.Invoke(check.Id, check.Area, severity) ?? AdvisorHearing.Heard;
                 if (hearing == AdvisorHearing.NotHeard)
                 {
                     m_Memory.Remove(check.Id);
                     continue;
                 }
 
-                if (m_Memory.TryGetValue(check.Id, out Memory m) && advice.Severity <= m.Severity && now - m.PostedMs < check.CooldownMs)
+                if (m_Memory.TryGetValue(check.Id, out m) && severity <= m.Severity)
                 {
-                    // Same or better: stay quiet, but remember the lower level so a relapse is news.
-                    m.Severity = advice.Severity;
-                    m_Memory[check.Id] = m;
-                    continue;
+                    // Said already: again only when it is still as bad, the cool-down passed and, for a month's figures, a new month began.
+                    if (severity < m.Severity || tick - m.PostedTick < check.CooldownTicks
+                        || (check.Cadence == AdvisorCadence.Monthly && month == m.PostedMonth))
+                    {
+                        continue;
+                    }
                 }
 
-                m_Memory[check.Id] = new Memory { Severity = advice.Severity, PostedMs = now };
                 posted.Add(new PostedAdvice(check.Id, check.Area, now, advice, hearing));
+            }
+
+            // Not everything at once: the most severe now (the earlier check on a tie), the rest on later looks.
+            int most = Math.Max(1, MaxPerLook);
+            while (posted.Count > most)
+            {
+                int drop = posted.Count - 1;
+                for (int k = posted.Count - 2; k >= 0; k--)
+                {
+                    if (posted[k].Advice.Severity < posted[drop].Advice.Severity) drop = k;
+                }
+
+                posted.RemoveAt(drop);
+            }
+
+            foreach (PostedAdvice p in posted)
+            {
+                m_Memory[p.CheckId] = new Memory { Severity = p.Advice.Severity, PostedTick = tick, PostedMonth = month, CalmTick = Never };
             }
 
             return posted;

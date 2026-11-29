@@ -154,6 +154,25 @@ namespace OpenSkylines.Core.Underground
         }
 
         /// <summary>
+        /// <see cref="At(DigMethod, float, int, double, DigRates)"/> for works
+        /// timed at a construction speed (#633): the phases are worked out on
+        /// the realistic timeline (set-up and fit-out keep their shares), the
+        /// days left and the metres a day are the game's own.
+        /// </summary>
+        public static TunnelConstructionState At(DigMethod method, float length, int totalDays, double elapsedDays, Setup.ConstructionSpeed speed)
+        {
+            double stretch = 1000.0 / Setup.ConstructionSpeeds.Permille(speed);
+            TunnelConstructionState state = At(method, length, (int)Math.Round(totalDays * stretch), elapsedDays * stretch);
+            if (state.Phase != TunnelConstructionPhase.Open)
+            {
+                state.DaysLeft = (int)Math.Ceiling(totalDays - Math.Max(0.0, elapsedDays) - 1e-9);
+                state.MetresPerDay = (float)(state.MetresPerDay * stretch);
+            }
+
+            return state;
+        }
+
+        /// <summary>
         /// Whether a point <paramref name="p"/> on the surface lies over works
         /// along <paramref name="line"/> (the tunnel's road, absolute heights):
         /// within <paramref name="halfWidth"/> of it on the ground plane, and at

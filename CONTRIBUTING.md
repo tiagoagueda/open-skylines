@@ -65,8 +65,16 @@ dotnet test DotNet/OpenSkylines.Pure.sln
 ```
 
 (.NET 8 SDK, no Unity needed) and commit the updated
-`Assets/StreamingAssets/Languages/openskylines.pot`. To translate the game,
-see [docs/TRANSLATING.md](docs/TRANSLATING.md).
+`Assets/StreamingAssets/Languages/openskylines.pot`.
+
+Change only the template. The game's translations (`<code>.po` beside it) are
+contributions made on
+[Weblate](https://translate.tiagoagueda.com/projects/open-skylines/), which
+picks the new texts up from the template: don't edit them in a code change.
+They never block a build or a release: a problem in one is reported as a
+warning, and the game shows the English text instead of a broken entry.
+Editing PO files by hand is for your own packages and personal files. To
+translate the game, see [docs/TRANSLATING.md](docs/TRANSLATING.md).
 
 ## How the code is organised
 
@@ -161,7 +169,6 @@ an issue.
 ## Other ways to help
 
 Not everyone can write code, draw or test, and that's fine. You can also help
-by reporting bugs, translating the game, or donating: the project accepts
-Bitcoin at `bc1qey658w906vzystkg4946dfngz9azkq4stc84fr` (QR code and details in
-the README's [Support the project](README.md#support-the-project) section, and
-in the game on the Credits page).
+by reporting bugs, translating the game on Weblate
+([docs/TRANSLATING.md](docs/TRANSLATING.md)), or donating:
+[FUNDING.md](FUNDING.md) lists the ways to give.

@@ -72,6 +72,13 @@ namespace OpenSkylines.Simulation.Roads
         /// <summary>A state road is taken in, or the ring would be one: only the state may build it.</summary>
         public bool StateRoad;
 
+        /// <summary>
+        /// Why the municipality may not build it (translatable): it would destroy
+        /// another level's line under a road it takes in, one the ring does not
+        /// carry on (issue #818). Null when none would go.
+        /// </summary>
+        public string StateLineRefusal;
+
         /// <summary>The ring's segments once built (<see cref="RoadNetworkEditor.BuildRoundabout"/>), so the build can note what was paid for each (issue #543).</summary>
         public readonly List<Entity> RingSegments = new List<Entity>();
     }

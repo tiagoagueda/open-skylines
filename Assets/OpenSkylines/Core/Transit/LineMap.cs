@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace OpenSkylines.Core.Transit
 {
@@ -44,6 +45,30 @@ namespace OpenSkylines.Core.Transit
             return Palette[(i + 1) % Palette.Length];
         }
 
+        /// <summary>A colour as people write it: #RRGGBB.</summary>
+        public static string Hex(int colour) => "#" + (colour & 0xFFFFFF).ToString("X6", CultureInfo.InvariantCulture);
+
+        /// <summary>
+        /// Reads a colour the player typed: six hexadecimal digits (or three,
+        /// each doubled), with or without #. Black comes out as 000001, since 0
+        /// means no colour chosen. False for anything else.
+        /// </summary>
+        public static bool TryParse(string text, out int colour)
+        {
+            colour = 0;
+            string s = text?.Trim() ?? string.Empty;
+            if (s.StartsWith("#", StringComparison.Ordinal)) s = s.Substring(1);
+            if (s.Length == 3) s = new string(new[] { s[0], s[0], s[1], s[1], s[2], s[2] });
+            if (s.Length != 6) return false;
+            foreach (char c in s)
+            {
+                if (!Uri.IsHexDigit(c)) return false;
+            }
+
+            colour = Math.Max(1, int.Parse(s, NumberStyles.HexNumber, CultureInfo.InvariantCulture));
+            return true;
+        }
+
         /// <summary>Red, green and blue from 0 to 1.</summary>
         public static (float r, float g, float b) Rgb(int colour) =>
             (((colour >> 16) & 0xFF) / 255f, ((colour >> 8) & 0xFF) / 255f, (colour & 0xFF) / 255f);
@@ -54,6 +79,24 @@ namespace OpenSkylines.Core.Transit
             (float r, float g, float b) = Rgb(colour);
             return 0.299f * r + 0.587f * g + 0.114f * b > 0.6f;
         }
+    }
+
+    /// <summary>The lines whose names the player chooses (those the lines panel lists).</summary>
+    public enum NamedLineKind : byte
+    {
+        /// <summary>Bus, trolleybus, coach, tram, metro and train lines.</summary>
+        Transit,
+        Monorail,
+    }
+
+    /// <summary>
+    /// A line as it is written on stops, the map and its card: its badge (the
+    /// number, "M2" for a monorail) and the name the player gave it, if any.
+    /// The name is cleaned like a street's (<see cref="Roads.StreetNames.Clean"/>).
+    /// </summary>
+    public static class LineLabels
+    {
+        public static string Of(string badge, string name) => string.IsNullOrEmpty(name) ? badge : badge + " " + name;
     }
 
     /// <summary>

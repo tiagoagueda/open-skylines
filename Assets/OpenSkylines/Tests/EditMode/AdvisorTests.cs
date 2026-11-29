@@ -10,24 +10,32 @@ using OpenSkylines.Core.Traffic;
 
 namespace OpenSkylines.Tests
 {
-    /// <summary>The advisor board: calendar cadence, no repeats until worse or cooled down, mutes, and the first checks.</summary>
+    /// <summary>The advisor board: looks every few minutes of play, no repeats until worse or cooled down, mutes, and the first checks.</summary>
     public class AdvisorTests
     {
         static readonly long Start = GameCalendar.ToMilliseconds(2026, 1, 1, 6);
+
+        /// <summary>A calendar day: an hour of play at the default pace.</summary>
         const long Day = GameCalendar.MsPerDay;
+
+        /// <summary>The play tick of a calendar time in a game that started at <see cref="Start"/> and kept the default pace.</summary>
+        static long Tick(long ms) => (ms - Start) / GameCalendar.MsPerTickPerDayOfPace;
+
+        static long PlayMs(int minutes) => AdvisorBoard.Minutes(minutes) * GameCalendar.MsPerTickPerDayOfPace;
 
         /// <summary>A check that says whatever the test sets.</summary>
         sealed class FakeCheck : AdvisorCheck
         {
             public int Severity;
             public int Evaluations;
-            public AdvisorCadence Every = AdvisorCadence.Daily;
-            public long Cooldown = 10 * Day;
+            public AdvisorCadence Every = AdvisorCadence.Current;
+            public long Cooldown = Tick(Start + 10 * Day);
+            public string Name = "test.fake";
 
-            public override string Id => "test.fake";
+            public override string Id => Name;
             public override NotificationArea Area => NotificationArea.Transport;
             public override AdvisorCadence Cadence => Every;
-            public override long CooldownMs => Cooldown;
+            public override long CooldownTicks => Cooldown;
 
             public override bool Evaluate(AdvisorReadings readings, out Advice advice)
             {
@@ -49,32 +57,61 @@ namespace OpenSkylines.Tests
         {
             r ??= new AdvisorReadings();
             r.CalendarMs = ms;
+            r.PlayTick = Tick(ms);
             return board.Run(r, muted);
         }
 
         [Test]
-        public void RunsOncePerDay()
+        public void LooksEveryTwoMinutesOfPlayWhateverTheCalendarDoes()
         {
             (AdvisorBoard board, FakeCheck check) = Board();
             check.Severity = 1;
             Assert.That(RunAt(board, Start), Has.Count.EqualTo(1));
-            Assert.That(board.IsDue(Start + 1000), Is.False);
-            Assert.That(RunAt(board, Start + 1000), Is.Empty);
-            Assert.That(check.Evaluations, Is.EqualTo(1), "a second run the same day looks at nothing");
-            Assert.That(board.IsDue(Start + Day), Is.True);
+            long two = PlayMs(2);
+            Assert.That(board.IsDue(Tick(Start + two) - 1), Is.False);
+            RunAt(board, Start + two / 2);
+            Assert.That(check.Evaluations, Is.EqualTo(1), "a run before the next look is due looks at nothing");
+            Assert.That(board.IsDue(Tick(Start + two)), Is.True);
+            RunAt(board, Start + two);
+            Assert.That(check.Evaluations, Is.EqualTo(2), "looked again within the same calendar day");
+
+            // A day that flies past at the fast pace does not bring the next look any sooner.
+            var r = new AdvisorReadings { CalendarMs = Start + 3 * Day, PlayTick = Tick(Start + two) + 10 };
+            board.Run(r);
+            Assert.That(check.Evaluations, Is.EqualTo(2));
         }
 
         [Test]
-        public void MonthlyChecksRunOnANewMonthOnly()
+        public void NewTroubleIsHeardWithinMinutes()
+        {
+            (AdvisorBoard board, FakeCheck check) = Board();
+            RunAt(board, Start);
+            check.Severity = 1;
+            Assert.That(RunAt(board, Start + PlayMs(2)), Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void AMonthsFiguresAreRepeatedOnlyAboutANewMonth()
         {
             (AdvisorBoard board, FakeCheck check) = Board();
             check.Every = AdvisorCadence.Monthly;
-            RunAt(board, Start);
-            RunAt(board, Start + Day);
-            RunAt(board, Start + 2 * Day);
-            Assert.That(check.Evaluations, Is.EqualTo(1));
-            RunAt(board, GameCalendar.ToMilliseconds(2026, 2, 1, 0));
-            Assert.That(check.Evaluations, Is.EqualTo(2));
+            check.Cooldown = AdvisorBoard.Minutes(30);
+            check.Severity = 1;
+            Assert.That(RunAt(board, Start), Has.Count.EqualTo(1));
+            Assert.That(RunAt(board, Start + 10 * Day), Is.Empty, "cooled down, but the same month's figures");
+            Assert.That(check.Evaluations, Is.EqualTo(2), "still looked at, so a change is seen at once");
+            Assert.That(RunAt(board, GameCalendar.ToMilliseconds(2026, 2, 1, 7)), Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void OneLookDoesNotSayEverythingAtOnce()
+        {
+            var board = new AdvisorBoard();
+            var checks = new[] { 1, 2, 1, 3 }.Select((s, i) => new FakeCheck { Severity = s, Name = "test." + i }).ToArray();
+            board.Checks.AddRange(checks);
+            Assert.That(RunAt(board, Start).Select(p => p.CheckId), Is.EqualTo(new[] { "test.1", "test.3" }), "the two most severe, in check order");
+            Assert.That(RunAt(board, Start + PlayMs(2)).Select(p => p.CheckId), Is.EqualTo(new[] { "test.0", "test.2" }), "the rest next");
+            Assert.That(RunAt(board, Start + PlayMs(4)), Is.Empty);
         }
 
         [Test]
@@ -101,20 +138,39 @@ namespace OpenSkylines.Tests
             Assert.That(RunAt(board, Start + Day), Has.Count.EqualTo(1));
             check.Severity = 1;
             Assert.That(RunAt(board, Start + 2 * Day), Is.Empty, "better is not news");
+            Assert.That(RunAt(board, Start + 2 * Day + PlayMs(10)), Is.Empty, "it stayed better: believed");
+            Assert.That(board.Remembered(check.Id), Is.EqualTo(1));
             check.Severity = 2;
-            Assert.That(RunAt(board, Start + 3 * Day), Has.Count.EqualTo(1), "worse again is");
+            Assert.That(RunAt(board, Start + 2 * Day + PlayMs(12)), Has.Count.EqualTo(1), "worse again is news");
         }
 
         [Test]
-        public void ClearedAdviceIsGivenAgainWhenItReturns()
+        public void ClearedAdviceIsGivenAgainWhenItReturnsAfterAWhile()
         {
             (AdvisorBoard board, FakeCheck check) = Board();
             check.Severity = 1;
             RunAt(board, Start);
             check.Severity = 0;
-            Assert.That(RunAt(board, Start + Day), Is.Empty);
+            Assert.That(RunAt(board, Start + PlayMs(2)), Is.Empty);
+            Assert.That(RunAt(board, Start + PlayMs(12)), Is.Empty);
+            Assert.That(board.Remembered(check.Id), Is.Zero, "clear for ten minutes: forgotten");
             check.Severity = 1;
-            Assert.That(RunAt(board, Start + 2 * Day), Has.Count.EqualTo(1));
+            Assert.That(RunAt(board, Start + PlayMs(14)), Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void AFlickeringProblemIsNotRepeated()
+        {
+            (AdvisorBoard board, FakeCheck check) = Board();
+            check.Severity = 2;
+            int posted = RunAt(board, Start).Count;
+            for (int look = 1; look <= 20; look++)
+            {
+                check.Severity = look % 3 == 0 ? 2 : look % 3 == 1 ? 0 : 1;
+                posted += RunAt(board, Start + PlayMs(2 * look)).Count;
+            }
+
+            Assert.That(posted, Is.EqualTo(1));
         }
 
         [Test]
@@ -568,7 +624,7 @@ namespace OpenSkylines.Tests
 
             byte[] saved = Saved(board);
             AdvisorBoard loaded = Loaded(saved, check);
-            Assert.That(loaded.IsDue(Start + 1000), Is.False, "the day it was saved on has run");
+            Assert.That(loaded.IsDue(Tick(Start) + 10), Is.False, "the look it was saved on has run");
             Assert.That(RunAt(loaded, Start + Day), Is.Empty, "the same advice, within its cool-down");
             Assert.That(loaded.Remembered(check.Id), Is.EqualTo(2));
 
@@ -605,11 +661,77 @@ namespace OpenSkylines.Tests
             using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
             {
                 w.Write(0L);
-                w.Write(0L);
                 w.Write(int.MaxValue);
             }
 
             Assert.Throws<System.IO.InvalidDataException>(() => new AdvisorBoard().Read(new System.IO.BinaryReader(new System.IO.MemoryStream(stream.ToArray()))));
+        }
+
+        [Test]
+        public void AMemoryFromBeforePlayTimeDoesNotRepeatItself()
+        {
+            using var stream = new System.IO.MemoryStream();
+            using (var w = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, leaveOpen: true))
+            {
+                w.Write(GameCalendar.DayNumber(Start)); // layout 2: the day and month it last ran
+                w.Write(GameCalendar.MonthNumber(Start));
+                w.Write(1);
+                w.Write("test.fake");
+                w.Write(2);
+                w.Write(Start);
+            }
+
+            stream.Position = 0;
+            (AdvisorBoard board, FakeCheck check) = Board();
+            board.Read(new System.IO.BinaryReader(stream), 2);
+            check.Severity = 2;
+            Assert.That(RunAt(board, Start + 5 * Day), Is.Empty, "the cool-down counts from the first look after the load");
+            Assert.That(RunAt(board, Start + 5 * Day + 10 * Day), Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void DeficitSpeaksBeforeTheFirstMonthClosesWhenTheCashIsShort()
+        {
+            var check = new BudgetDeficitCheck();
+            var r = new AdvisorReadings { HasBudget = true, BalanceCents = 100_000_00, CommittedMonthlyCents = 10_000_00 };
+            Assert.That(check.Evaluate(r, out _), Is.False, "ten months of cash");
+            r.CommittedMonthlyCents = 20_000_00;
+            Assert.That(check.Evaluate(r, out Advice a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(1));
+            r.CommittedMonthlyCents = 60_000_00;
+            Assert.That(check.Evaluate(r, out a), Is.True);
+            Assert.That(a.Severity, Is.EqualTo(2));
+            r.CommittedMonthlyCents = 0;
+            Assert.That(check.Evaluate(r, out _), Is.False);
+
+            var budget = new MunicipalBudget(new FixedFiscalRules(), Start);
+            budget.SetRecurring("test:upkeep", "Upkeep", 5_000_00);
+            var gathered = new AdvisorReadings();
+            AdvisorGather.Budget(gathered, budget);
+            Assert.That(gathered.CommittedMonthlyCents, Is.EqualTo(5_000_00));
+        }
+
+        [Test]
+        public void TheTrafficWindowIsTenMinutesOfPlay()
+        {
+            var window = new AdvisorTrafficWindow();
+            var r = new AdvisorReadings();
+            window.Observe(r, 0, 100, 10);
+            window.Observe(r, AdvisorBoard.Minutes(8), 600, 60);
+            Assert.That(r.TripsEnded, Is.Zero, "no full window yet");
+            window.Observe(r, AdvisorBoard.Minutes(10), 1_100, 90);
+            Assert.That((r.TripsEnded, r.TripsJammed, r.TrafficMinutes), Is.EqualTo((1_000, 80, 10)));
+            window.Observe(r, AdvisorBoard.Minutes(12), 1_200, 90);
+            Assert.That(r.TripsEnded, Is.EqualTo(1_000), "held until the next window is full");
+
+            using var stream = new System.IO.MemoryStream();
+            window.Write(new System.IO.BinaryWriter(stream));
+            stream.Position = 0;
+            var loaded = new AdvisorTrafficWindow();
+            loaded.Read(new System.IO.BinaryReader(stream));
+            var again = new AdvisorReadings();
+            loaded.Observe(again, AdvisorBoard.Minutes(20), 2_100, 190);
+            Assert.That((again.TripsEnded, again.TripsJammed), Is.EqualTo((1_000, 100)));
         }
     }
 }

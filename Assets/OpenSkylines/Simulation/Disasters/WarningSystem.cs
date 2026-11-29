@@ -98,7 +98,7 @@ namespace OpenSkylines.Simulation.Disasters
                     case WarningEventKind.Issued:
                         // The scheduler's notice (or the kind's own) says it; a warning with no disaster behind it says it here.
                         if (d != null) scheduler.Warn(d, w.Clock == WarningClock.Calendar ? w.IssueMs : now);
-                        else if (w.DisasterId == 0) Post(now, Importance.Critical, WarningReadout.IssuedTitle(w), WarningReadout.IssuedBody(w), w);
+                        else if (w.DisasterId == 0) Post(now, Importance.Critical, WarningReadout.IssuedTitle(w), WarningReadout.IssuedBody(w), w, AlertKind.DisasterWarning);
                         break;
                     case WarningEventKind.Unwarned:
                         if (WarningRules.SensedLeadSeconds(w.Kind) > 0 && (d?.Kind == null || !d.Kind.PostsOwnNotices))
@@ -108,8 +108,8 @@ namespace OpenSkylines.Simulation.Disasters
             }
         }
 
-        static void Post(long now, Importance importance, string title, string body, DisasterWarning w) =>
-            NotificationFeed.Post(now, NotificationArea.Services, importance, title, body, new float3(w.X, 0f, w.Z));
+        static void Post(long now, Importance importance, string title, string body, DisasterWarning w, AlertKind alert = AlertKind.None) =>
+            NotificationFeed.Post(now, NotificationArea.Services, importance, title, body, new float3(w.X, 0f, w.Z), alert: alert);
 
         /// <summary>Announces the disasters not yet followed, puts out those their source warned, and ends those past their impact.</summary>
         static void Follow(WarningCentre centre, DisasterScheduler scheduler, WarningNetwork network, long now, long movementNow)

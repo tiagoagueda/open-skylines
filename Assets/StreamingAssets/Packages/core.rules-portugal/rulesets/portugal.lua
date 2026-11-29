@@ -68,6 +68,8 @@ return {
   id = "portugal",
   name = "Portugal",
   country = "PT",
+  -- The euro, which the game's prices are in (docs/RULESETS.md "Currency"): shown after the amount.
+  currency = { code = "EUR", symbol = "€", format = "{amount} {symbol}" },
   description = "Portuguese municipalities: a câmara and an assembleia elected by D'Hondt every four years, " ..
     "IMI, derrama and a share of IRS set locally, health, police and the high-voltage grid run by the state.",
 

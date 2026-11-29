@@ -2,6 +2,36 @@ using System;
 
 namespace OpenSkylines.Core.Zoning
 {
+    /// <summary>The single biggest reason behind today's demand (issue #678), for the line beside the demand indicator.</summary>
+    public enum DemandReason : byte
+    {
+        /// <summary>No city to ask.</summary>
+        None,
+
+        /// <summary>Nobody wants to move in, mostly because more are out of work here than elsewhere.</summary>
+        NewcomersWantJobs,
+
+        /// <summary>Nobody wants to move in, mostly because life here is worse than elsewhere.</summary>
+        NewcomersWantQualityOfLife,
+
+        /// <summary>Homes asked for: households without one, households who would move in, or the few empty homes moves need.</summary>
+        HomelessHouseholds,
+        HouseholdsMovingIn,
+        EmptyHomesForMoves,
+
+        /// <summary>Business space asked for mostly to employ residents the open jobs do not take.</summary>
+        NoJobs,
+
+        /// <summary>Business space asked for mostly by firms that looked and found none.</summary>
+        NoShops,
+        NoOffices,
+        NoIndustry,
+        NoFarmBuildings,
+
+        /// <summary>Everything wanted stands empty or is being built.</summary>
+        EnoughBuilt,
+    }
+
     /// <summary>
     /// What the city asks developers for (issue #258), from the state of the
     /// simulation on one day. Uses are numbered as <c>BuildingUse</c>:
@@ -64,7 +94,21 @@ namespace OpenSkylines.Core.Zoning
             public long[] PremisesWantedM2;
             public long[] PremisesVacantM2;
             public long[] PremisesBuildingM2;
+
+            /// <summary>
+            /// What <see cref="Attraction"/> weighed: unemployment (tenths of a
+            /// percent) and quality of life (0 to 100) here and where newcomers
+            /// compare with. Only <see cref="MainReason()"/> reads them.
+            /// </summary>
+            public int UnemploymentPermille;
+            public int ReferenceUnemploymentPermille;
+            public int QualityOfLife;
+            public int ReferenceQualityOfLife;
         }
+
+        // What the main reason is worked out from (not part of the demand itself).
+        Inputs m_Inputs;
+        long m_TargetVacancy;
 
         /// <summary>By use, 0 (nothing wanted, or all of it supplied) to 1000 (all wanted, none supplied).</summary>
         public readonly int[] Permille = new int[UseCount];
@@ -107,6 +151,10 @@ namespace OpenSkylines.Core.Zoning
             var d = new DevelopmentDemand();
             d.WouldBeArrivals = Arrivals(input.Households, input.Attraction);
             long targetVacancy = ((long)Math.Max(0, input.Homes) * TargetVacancyPercent + 99) / 100;
+            d.m_Inputs = input;
+            // The arrays are the caller's: keep the figures wanted, not the arrays.
+            d.m_Inputs.PremisesWantedM2 = (long[])input.PremisesWantedM2?.Clone();
+            d.m_TargetVacancy = targetVacancy;
             d.Set(Housing, d.WouldBeArrivals + (long)Math.Max(0, input.Homeless) + targetVacancy,
                 (long)Math.Max(0, input.VacantHomes) + Math.Max(0, input.HomesBuilding));
 
@@ -118,6 +166,62 @@ namespace OpenSkylines.Core.Zoning
             }
 
             return d;
+        }
+
+        /// <summary>
+        /// The single biggest reason (issue #678). First what keeps people
+        /// away: with <see cref="Inputs.Attraction"/> under
+        /// <see cref="MinAttraction"/>, whichever of jobs and quality of life
+        /// pulls it down more. Else the use in most demand (homes first on a
+        /// tie, then the larger shortfall) and the larger part of what is
+        /// wanted of it. Taxes are not an input of the demand, so they are
+        /// never the reason.
+        /// </summary>
+        public DemandReason MainReason() => MainReason(out _);
+
+        /// <inheritdoc cref="MainReason()"/>
+        /// <param name="use">The use the reason is about, or -1.</param>
+        public DemandReason MainReason(out int use)
+        {
+            use = -1;
+            if (Unconstrained) return DemandReason.None;
+
+            if (m_Inputs.Attraction < MinAttraction)
+            {
+                // The two terms of NeighbourMigration.Attraction that can lower it.
+                int jobs = (m_Inputs.ReferenceUnemploymentPermille - m_Inputs.UnemploymentPermille) / 4;
+                int quality = m_Inputs.QualityOfLife - m_Inputs.ReferenceQualityOfLife;
+                if (Math.Min(jobs, quality) < 0)
+                {
+                    use = Housing;
+                    return jobs <= quality ? DemandReason.NewcomersWantJobs : DemandReason.NewcomersWantQualityOfLife;
+                }
+            }
+
+            int top = Housing;
+            for (int u = Shops; u < UseCount; u++)
+            {
+                if (Permille[u] > Permille[top] || (top != Housing && Permille[u] == Permille[top] && Shortfall[u] > Shortfall[top])) top = u;
+            }
+
+            if (Permille[top] == 0) return DemandReason.EnoughBuilt;
+            use = top;
+            if (top == Housing)
+            {
+                long homeless = Math.Max(0, m_Inputs.Homeless);
+                if (homeless > 0 && homeless >= WouldBeArrivals && homeless >= m_TargetVacancy) return DemandReason.HomelessHouseholds;
+                return WouldBeArrivals >= m_TargetVacancy ? DemandReason.HouseholdsMovingIn : DemandReason.EmptyHomesForMoves;
+            }
+
+            long forSeekers = Math.Max(0, m_Inputs.JobSeekers - m_Inputs.OpenJobs) * (long)FloorAreaPerSeekerM2 * SeekerShareMilli[top] / 1000;
+            if (forSeekers > At(m_Inputs.PremisesWantedM2, top)) return DemandReason.NoJobs;
+            return top switch
+            {
+                Shops => DemandReason.NoShops,
+                Offices => DemandReason.NoOffices,
+                Industry => DemandReason.NoIndustry,
+                _ => DemandReason.NoFarmBuildings,
+            };
         }
 
         /// <summary>

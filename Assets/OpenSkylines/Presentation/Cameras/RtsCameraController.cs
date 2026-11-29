@@ -162,9 +162,26 @@ namespace OpenSkylines.Presentation.Cameras
         {
             StopFollowing();
             m_TargetFocus = Clamp(new float3(focus.x, m_TargetFocus.y, focus.z));
+            CutIfReducedMotion();
         }
 
-        /// <summary>Flies smoothly to a saved view. Stops following.</summary>
+        /// <summary>With reduced motion the camera cuts to where it was sent instead of flying there.</summary>
+        void CutIfReducedMotion()
+        {
+            if (!MotionComfort.Reduced)
+            {
+                return;
+            }
+
+            m_TargetFocus.y = MapSession.GroundHeight(m_TargetFocus.x, m_TargetFocus.z);
+            m_Focus = m_TargetFocus;
+            m_Yaw = m_TargetYaw;
+            m_Distance = m_TargetDistance;
+            m_Tilt = m_TargetTilt;
+            m_Lift = 0f;
+        }
+
+        /// <summary>Flies smoothly to a saved view (cuts to it with reduced motion). Stops following.</summary>
         public void GoTo(CameraView view)
         {
             StopFollowing();
@@ -172,6 +189,7 @@ namespace OpenSkylines.Presentation.Cameras
             m_TargetYaw = view.Yaw;
             m_TargetDistance = math.clamp(view.Distance, m_MinDistance, MaxDistance);
             m_TargetTilt = ClampTilt(view.Tilt);
+            CutIfReducedMotion();
         }
 
         /// <summary>
@@ -223,6 +241,17 @@ namespace OpenSkylines.Presentation.Cameras
             m_FollowOffset = m_Focus - TargetCentre(target);
             m_TargetFocus = TargetCentre(target);
             m_TargetDistance = math.clamp(RtsCameraMath.FramingDistance(target.Height, target.Kind == CameraTargetKind.Building), m_MinDistance, MaxDistance);
+
+            if (MotionComfort.Reduced)
+            {
+                // No glide: cut to the target, behind it in the chase view.
+                m_FollowOffset = float3.zero;
+                m_Focus = m_TargetFocus;
+                if (m_View == FollowView.Chase) m_Yaw = m_TargetYaw = m_EyeHeading;
+                m_Distance = m_TargetDistance;
+                m_Tilt = m_TargetTilt;
+                m_Lift = 0f;
+            }
 
             FollowChanged?.Invoke(m_Target);
         }
@@ -594,8 +623,8 @@ namespace OpenSkylines.Presentation.Cameras
 
         void Zoom(bool keys, Vector2 pointer, bool pointerFree, float dt)
         {
-            float scroll = pointerFree ? m_Scroll.ReadValue<Vector2>().y : 0f;
-            float steps = math.sign(scroll) + (keys ? m_ZoomKeys.ReadValue<float>() : 0f) * dt * 8f;
+            float wheel = CameraPreferences.WheelDirection(pointerFree ? m_Scroll.ReadValue<Vector2>().y : 0f);
+            float steps = (wheel + (keys ? m_ZoomKeys.ReadValue<float>() : 0f) * dt * 8f) * CameraPreferences.ZoomSpeed;
             if (steps == 0f)
             {
                 return;
@@ -618,7 +647,7 @@ namespace OpenSkylines.Presentation.Cameras
             {
                 // Zooming all the way into a person or a vehicle looks through their eyes.
                 bool canEye = m_Target.Kind == CameraTargetKind.Citizen || m_Target.Kind == CameraTargetKind.Vehicle;
-                if (scroll > 0f && canEye && before <= m_MinDistance * 1.01f)
+                if (wheel > 0f && canEye && before <= m_MinDistance * 1.01f)
                 {
                     SetFollowView(FollowView.Eyes);
                     return;
@@ -629,7 +658,7 @@ namespace OpenSkylines.Presentation.Cameras
             }
 
             // Zoom towards the point under the cursor (keys zoom on the centre).
-            if (scroll != 0f && TryGround(pointer, out float3 anchor))
+            if (wheel != 0f && TryGround(pointer, out float3 anchor))
             {
                 float3 next = RtsCameraMath.ZoomFocusTowards(m_TargetFocus, anchor, before, after);
                 m_TargetFocus = Clamp(new float3(next.x, m_TargetFocus.y, next.z));
@@ -641,12 +670,12 @@ namespace OpenSkylines.Presentation.Cameras
 
         void Turn(bool keys, float2 delta, float dt)
         {
-            float yaw = (keys ? m_Rotate.ReadValue<float>() : 0f) * m_RotateKeySpeed * dt;
-            float tilt = (keys ? m_TiltKeys.ReadValue<float>() : 0f) * 45f * dt;
+            float yaw = (keys ? m_Rotate.ReadValue<float>() : 0f) * m_RotateKeySpeed * CameraPreferences.TurnSpeed * dt;
+            float tilt = (keys ? m_TiltKeys.ReadValue<float>() : 0f) * 45f * CameraPreferences.TurnSpeed * dt;
             if (m_DragRotate.IsPressed() && !m_PickMode)
             {
-                yaw += delta.x * m_RotateDragSpeed;
-                tilt -= delta.y * m_TiltDragSpeed;
+                yaw += CameraPreferences.DragYaw(delta.x, m_RotateDragSpeed);
+                tilt += CameraPreferences.DragTilt(delta.y, m_TiltDragSpeed);
             }
 
             if (yaw == 0f && tilt == 0f)
@@ -710,7 +739,7 @@ namespace OpenSkylines.Presentation.Cameras
                 StopFollowing();
             }
 
-            float speed = m_PanSpeed * m_TargetDistance * (m_Fast.IsPressed() ? m_FastPanMultiplier : 1f);
+            float speed = m_PanSpeed * CameraPreferences.PanSpeed * m_TargetDistance * (m_Fast.IsPressed() ? m_FastPanMultiplier : 1f);
             float3 move = RtsCameraMath.PanToWorld(pan, m_TargetYaw) * speed * dt;
             if (math.lengthsq(move) > 0f)
             {
@@ -758,7 +787,7 @@ namespace OpenSkylines.Presentation.Cameras
                         m_ChaseYawOffset *= 1f - RtsCameraMath.Damp(1.5f, dt);
                     }
 
-                    m_EyeHeading = Mathf.LerpAngle(m_EyeHeading, heading, RtsCameraMath.Damp(3f, dt));
+                    m_EyeHeading = Mathf.LerpAngle(m_EyeHeading, heading, RtsCameraMath.Damp(MotionComfort.ChaseTurnSharpness, dt));
                     m_TargetYaw = Mathf.Repeat(m_EyeHeading + m_ChaseYawOffset, 360f);
                     break;
 
@@ -794,22 +823,9 @@ namespace OpenSkylines.Presentation.Cameras
                 && math.distance(point, (float3)ray.origin) < m_Camera.farClipPlane;
         }
 
-        bool CanEdgeScroll()
-        {
-            if (m_EdgeScrollBorder <= 0f || !Application.isFocused || PhotoMode || m_PickMode)
-            {
-                return false;
-            }
-
-            // A scripted screenshot keeps its view: with the pointer outside the window the camera
-            // used to drift off at the edge's speed until the shot was taken (issue #589).
-            if (Debugging.DevCommandLine.ScriptedView)
-            {
-                return false;
-            }
-
-            return !Application.isEditor || m_EdgeScrollInEditor;
-        }
+        // The player's setting, and never during a scripted screenshot (issue #589).
+        bool CanEdgeScroll() => CameraPreferences.EdgeScrollAllowed(m_EdgeScrollBorder, Application.isFocused, PhotoMode, m_PickMode,
+            Debugging.DevCommandLine.ScriptedView, Application.isEditor, m_EdgeScrollInEditor);
 
         void ApplyTransform(float dt)
         {

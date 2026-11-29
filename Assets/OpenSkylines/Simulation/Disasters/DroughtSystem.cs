@@ -67,17 +67,17 @@ namespace OpenSkylines.Simulation.Disasters
                             case DroughtLevel.Warning:
                                 NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Warning, Translations.T("Drought warning"),
                                     Translations.T("Rain over the last three months: {0} of normal. Soils are drying, rivers falling and reservoirs drawing down. Keep water in the reservoirs while you can, and think of restricting its use.", shortRain),
-                                    source: DisasterIds.Drought);
+                                    source: DisasterIds.Drought, alert: AlertKind.DisasterWarning);
                                 break;
                             case DroughtLevel.Severe:
                                 NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("Severe drought"),
                                     Translations.T("Rain: {0} of normal over three months, {1} over the year. Water restrictions apply under the automatic policy; wells and river intakes give less, and fires catch easily.", shortRain, longRain),
-                                    source: DisasterIds.Drought);
+                                    source: DisasterIds.Drought, alert: AlertKind.DisasterWarning);
                                 break;
                             case DroughtLevel.Extreme:
                                 NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Critical, Translations.T("Extreme drought"),
                                     Translations.T("Rain: {0} of normal over three months, {1} over the year. Severe water restrictions apply under the automatic policy; crops fail without irrigation and the fire danger is extreme.", shortRain, longRain),
-                                    source: DisasterIds.Drought);
+                                    source: DisasterIds.Drought, alert: AlertKind.DisasterWarning);
                                 break;
                         }
 

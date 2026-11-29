@@ -108,6 +108,13 @@ namespace OpenSkylines.UI
         /// (state road presets need state.roads). Null: <see cref="Core.Politics.ToolPermissions"/> by id.
         /// </summary>
         public Func<string> Permission;
+
+        /// <summary>
+        /// Set for an option shown greyed because something else locks it (an
+        /// asset an achievement unlocks): says what unlocks it, translated.
+        /// Such an option cannot be chosen.
+        /// </summary>
+        public Func<string> LockedWhy;
     }
 
     /// <summary>

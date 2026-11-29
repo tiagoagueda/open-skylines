@@ -195,6 +195,79 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ADraftKeepsItsPaceAndConstructionSpeed()
+        {
+            ScenarioDraft draft = RiverTown();
+            draft.Pace = Core.Calendar.CalendarPace.MonthPerHour;
+            draft.ConstructionSpeed = Core.Setup.ConstructionSpeed.Brisk;
+            string lua = ScenarioLuaWriter.Write(draft);
+            StringAssert.Contains("pace = \"month\"", lua);
+            StringAssert.Contains("construction_speed = \"brisk\"", lua);
+            Assert.DoesNotThrow(() => Run(lua));
+            Assert.That(ScenarioLuaWriter.Write(draft.Clone()), Is.EqualTo(lua));
+
+            using var stream = new MemoryStream();
+            using (var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) draft.Write(w);
+            stream.Position = 0;
+            using (var r = new BinaryReader(stream, System.Text.Encoding.UTF8, true))
+            {
+                Assert.That(ScenarioLuaWriter.Write(ScenarioDraft.Read(r, ScenarioDraft.SaveVersion)), Is.EqualTo(lua));
+            }
+
+            // A layout from before them (version 1: without the two bytes and the city's empty name) leaves the player's choice.
+            stream.Position = 0;
+            using (var r = new BinaryReader(stream, System.Text.Encoding.UTF8, true))
+            {
+                ScenarioDraft old = ScenarioDraft.Read(r, 1);
+                Assert.That(old.Pace, Is.Null);
+                Assert.That(old.ConstructionSpeed, Is.Null);
+                Assert.That(stream.Position, Is.EqualTo(stream.Length - 3));
+            }
+
+            Assert.That(ScenarioTimes.ParsePace("year"), Is.Null);
+            Assert.That(ScenarioTimes.ParseSpeed("instant"), Is.Null);
+        }
+
+        [Test]
+        public void ADraftKeepsTheCitysName()
+        {
+            // Issue #626: writing a scenario from the editor's draft must not drop start.city_name.
+            ScenarioDraft draft = RiverTown();
+            draft.CityName = "Vila \"Nova\" do Carvalhal";
+            string lua = ScenarioLuaWriter.Write(draft);
+            StringAssert.Contains("city_name = ", lua);
+            Assert.DoesNotThrow(() => Run(lua));
+            Assert.That(ScenarioLuaWriter.Write(draft.Clone()), Is.EqualTo(lua));
+
+            using var stream = new MemoryStream();
+            using (var w = new BinaryWriter(stream, System.Text.Encoding.UTF8, true)) draft.Write(w);
+            long length = stream.Length;
+            stream.Position = 0;
+            using (var r = new BinaryReader(stream, System.Text.Encoding.UTF8, true))
+            {
+                ScenarioDraft read = ScenarioDraft.Read(r, ScenarioDraft.SaveVersion);
+                Assert.That(read.CityName, Is.EqualTo(draft.CityName));
+                Assert.That(ScenarioLuaWriter.Write(read), Is.EqualTo(lua));
+            }
+
+            // Layout 2 ends before the name.
+            stream.Position = 0;
+            using (var r = new BinaryReader(stream, System.Text.Encoding.UTF8, true))
+            {
+                Assert.That(ScenarioDraft.Read(r, 2).CityName, Is.Empty);
+                Assert.That(stream.Position, Is.LessThan(length));
+            }
+
+            // No name, or one that cleans to nothing, writes none; a name alone still makes a start table.
+            draft.CityName = " \u0007 ";
+            StringAssert.DoesNotContain("city_name", ScenarioLuaWriter.Write(draft));
+            draft.CityName = "Aldeia Nova";
+            draft.StartDate = null;
+            draft.StartMoneyCents = null;
+            StringAssert.Contains("start = { city_name = \"Aldeia Nova\" }", ScenarioLuaWriter.Write(draft));
+        }
+
+        [Test]
         public void LuaFunctionsTheEditorCannotShowAreFlaggedInTheFile()
         {
             ScenarioDraft draft = RiverTown();

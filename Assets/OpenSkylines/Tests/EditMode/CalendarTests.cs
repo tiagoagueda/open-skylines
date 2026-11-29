@@ -2,6 +2,7 @@ using System;
 using NUnit.Framework;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Calendar;
+using OpenSkylines.Core.Notifications;
 using OpenSkylines.Simulation;
 
 namespace OpenSkylines.Tests
@@ -57,7 +58,7 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
-        public void OneRealHourAtDefaultPaceIsOneDay()
+        public void OneRealHourOfABareClockIsOneDay()
         {
             SimClock clock = SimClock.Create(1, GameCalendar.ToMilliseconds(2026, 3, 1));
             int newDays = 0;
@@ -89,12 +90,12 @@ namespace OpenSkylines.Tests
             GameSpeed.Step(+1);
             GameSpeed.Step(+1);
             GameSpeed.Step(+1);
-            Assert.That(GameSpeed.Multiplier, Is.EqualTo(4));
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(8));
             GameSpeed.TogglePause();
             Assert.That(GameSpeed.TicksPerRealSecond, Is.EqualTo(0));
             GameSpeed.Step(-1);
             Assert.That(GameSpeed.Paused, Is.False);
-            Assert.That(GameSpeed.Multiplier, Is.EqualTo(2));
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(4));
             GameSpeed.Reset();
         }
 
@@ -108,6 +109,10 @@ namespace OpenSkylines.Tests
             GameSpeed.Cycle(+1);
             Assert.That(GameSpeed.Multiplier, Is.EqualTo(4));
             GameSpeed.Cycle(+1);
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(8));
+            GameSpeed.Cycle(+1);
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(16));
+            GameSpeed.Cycle(+1);
             Assert.That(GameSpeed.Paused, Is.True, "after the fastest comes pause");
             GameSpeed.Cycle(+1);
             Assert.That(GameSpeed.Paused, Is.False);
@@ -115,12 +120,49 @@ namespace OpenSkylines.Tests
 
             GameSpeed.Cycle(-1);
             Assert.That(GameSpeed.Paused, Is.True, "backwards from 1x is pause");
-            Assert.That(GameSpeed.CycleTarget(-1), Is.EqualTo(4), "and backwards from pause is the fastest");
+            Assert.That(GameSpeed.CycleTarget(-1), Is.EqualTo(16), "and backwards from pause is the fastest");
             Assert.That(GameSpeed.Paused, Is.True, "CycleTarget changes nothing");
 
             GameSpeed.Paused = false;
-            GameSpeed.Multiplier = 16; // console speed off the steps counts as 4x
-            Assert.That(GameSpeed.CycleTarget(+1), Is.Null);
+            GameSpeed.Multiplier = 12; // console speed off the steps counts as 8x
+            Assert.That(GameSpeed.CycleTarget(+1), Is.EqualTo(16));
+            GameSpeed.Reset();
+        }
+
+        [Test]
+        public void ARunStopsAtTheFirstNotificationThatMattersAndLeavesTheEarlierSpeedReady()
+        {
+            GameSpeed.Reset();
+            NotificationFeed.Clear();
+            GameSpeed.Multiplier = 2;
+            Assert.That(RunUntil.Start(Importance.Warning), Is.True);
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(GameSpeed.Fastest));
+
+            NotificationFeed.Post(0, NotificationArea.General, Importance.Notable, "News");
+            Assert.That(RunUntil.Active, Is.True, "news does not need the player");
+            Assert.That(GameSpeed.Paused, Is.False);
+
+            NotificationFeed.Post(0, NotificationArea.Finance, Importance.Warning, "Money is running out");
+            Assert.That(RunUntil.Active, Is.False);
+            Assert.That(GameSpeed.Paused, Is.True);
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(2));
+
+            // The player choosing a pace ends a run and keeps their choice.
+            RunUntil.Start();
+            GameSpeed.TogglePause();
+            Assert.That(RunUntil.Active, Is.False);
+            Assert.That(GameSpeed.Paused, Is.True);
+            NotificationFeed.Post(0, NotificationArea.Finance, Importance.Critical, "Later");
+            Assert.That(GameSpeed.Paused, Is.True, "and the old run does nothing more");
+
+            // Cancelling goes back to the pace from before the run.
+            GameSpeed.Set(false, 4);
+            RunUntil.Start();
+            RunUntil.Cancel();
+            Assert.That(GameSpeed.Paused, Is.False);
+            Assert.That(GameSpeed.Multiplier, Is.EqualTo(4));
+
+            NotificationFeed.Clear();
             GameSpeed.Reset();
         }
     }

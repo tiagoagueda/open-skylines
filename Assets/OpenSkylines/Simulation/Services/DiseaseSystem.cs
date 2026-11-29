@@ -207,7 +207,7 @@ namespace OpenSkylines.Simulation.Services
                     NotificationFeed.Post(clock.CalendarMs, NotificationArea.Services, Importance.Critical,
                         Translations.T("Epidemic warning: {0}", name),
                         Translations.T("{0} is spreading abroad and is expected here in about {1} days. There is no vaccine. Advise the public, ready the hospitals, and be prepared to shut the schools or lock the city down.",
-                            name, e.DaysToArrival(today)));
+                            name, e.DaysToArrival(today)), alert: AlertKind.DisasterWarning);
                     break;
                 case EpidemicNewsKind.Arrived:
                     NotificationFeed.Post(clock.CalendarMs, NotificationArea.Services, Importance.Critical,

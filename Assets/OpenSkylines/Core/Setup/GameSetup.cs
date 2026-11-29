@@ -104,6 +104,63 @@ namespace OpenSkylines.Core.Setup
     }
 
     /// <summary>
+    /// How long building takes (issue #633): building permits, private
+    /// building and demolition sites, road building and rebuilding, tunnels,
+    /// dams and airports. Maintenance, repairs and the calendar itself are
+    /// not changed. Saved as a byte: append only.
+    /// </summary>
+    public enum ConstructionSpeed : byte
+    {
+        /// <summary>The ruleset's own times: a house takes months.</summary>
+        Realistic,
+
+        /// <summary>A fifth of the ruleset's times.</summary>
+        Brisk,
+
+        /// <summary>A fiftieth of the ruleset's times: a house takes a few days.</summary>
+        Fast,
+    }
+
+    /// <summary>
+    /// The arithmetic of <see cref="ConstructionSpeed"/>. Integers only, so
+    /// every machine gets the same times.
+    /// </summary>
+    public static class ConstructionSpeeds
+    {
+        public static bool IsValid(ConstructionSpeed speed) =>
+            speed == ConstructionSpeed.Realistic || speed == ConstructionSpeed.Brisk || speed == ConstructionSpeed.Fast;
+
+        /// <summary>The share of the realistic time a build takes, in thousandths.</summary>
+        public static int Permille(ConstructionSpeed speed) => speed switch
+        {
+            ConstructionSpeed.Brisk => 200,
+            ConstructionSpeed.Fast => 20,
+            _ => 1000,
+        };
+
+        /// <summary>A realistic number of days at this speed: rounded up, at least one; none stays none.</summary>
+        public static int Days(int realisticDays, ConstructionSpeed speed) =>
+            realisticDays <= 0 ? 0 : (int)Math.Max(1L, ((long)realisticDays * Permille(speed) + 999) / 1000);
+
+        /// <summary>
+        /// Moves a time of works under way when the speed changes: its distance
+        /// from <paramref name="now"/> (ahead or behind) is scaled, so what was
+        /// done stays the same share and what is left takes the new speed.
+        /// </summary>
+        public static long Rescale(long time, long now, ConstructionSpeed from, ConstructionSpeed to) =>
+            now + (time - now) * Permille(to) / Permille(from);
+
+        /// <summary>The same for works kept as a start and a whole number of days.</summary>
+        public static void Rescale(ref long startMs, ref int days, long now, ConstructionSpeed from, ConstructionSpeed to)
+        {
+            if (days <= 0 || from == to) return;
+            int scaled = (int)Math.Max(1L, ((long)days * Permille(to) + Permille(from) - 1) / Permille(from));
+            startMs = now - (now - startMs) * scaled / days;
+            days = scaled;
+        }
+    }
+
+    /// <summary>
     /// Everything chosen on the new-game screen that changes how the game
     /// plays. It belongs to the game (it will be stored in the save), so the
     /// simulation may read it; changing it during play goes through commands.
@@ -124,12 +181,43 @@ namespace OpenSkylines.Core.Setup
 
         public CalendarPace Pace = GameCalendar.DefaultPace;
 
+        /// <summary>The speed the new-game screen offers first: a first house in minutes of play.</summary>
+        public const ConstructionSpeed NewGameConstructionSpeed = ConstructionSpeed.Fast;
+
+        /// <summary>
+        /// How long building takes (<see cref="ConstructionSpeeds"/>); changed
+        /// during play by <c>SetConstructionSpeedCommand</c>. A setup nobody
+        /// chose (older saves, tests) is realistic; new games start from
+        /// <see cref="ForNewGame"/>.
+        /// </summary>
+        public ConstructionSpeed ConstructionSpeed = ConstructionSpeed.Realistic;
+
+        /// <summary>The setup a new game starts from before the player chooses anything.</summary>
+        public static GameSetup ForNewGame() => new GameSetup { ConstructionSpeed = NewGameConstructionSpeed };
+
         public TrafficSides TrafficSides = TrafficSides.Default;
 
         public DisasterSetting Disasters = DisasterSetting.Off;
 
         /// <summary>Disasters per simulated decade, relative to a realistic rate (1 = realistic).</summary>
         public float DisasterFrequency = 1f;
+
+        /// <summary>
+        /// Which kinds of disaster happen, and how often (issue #765), as
+        /// "kind id=percent" lines in ordinal order, only for kinds not at 100
+        /// (<c>Core.Disasters.DisasterChoices</c>): 0 never happens, 200 twice
+        /// as often. Empty: every kind as usual (as in older saves). Replaced,
+        /// never changed in place; changed during play by
+        /// <c>SetDisasterKindCommand</c>.
+        /// </summary>
+        public string[] DisasterKinds = Array.Empty<string>();
+
+        /// <summary>
+        /// Abandoned, burnt-out and destroyed buildings are pulled down on
+        /// their own (issue #690). Off by default; changed during play by
+        /// <c>SetClearRuinsCommand</c>.
+        /// </summary>
+        public bool ClearRuins;
 
         /// <summary>
         /// Climate change: off by default (decided 19 November 2026). When on,
@@ -181,6 +269,17 @@ namespace OpenSkylines.Core.Setup
         /// </summary>
         public string[] Achievements = Array.Empty<string>();
 
+        /// <summary>
+        /// The city's own name (issue #626), cleaned
+        /// (<c>Core.Naming.CityNameCatalog.Clean</c>); empty to go by the
+        /// map's name (a real place's, and older saves). Chosen on the
+        /// new-game screen, changed during play by <c>SetCityNameCommand</c>.
+        /// </summary>
+        public string CityName = string.Empty;
+
+        /// <summary>What the city is called: its own name, else <paramref name="mapName"/>.</summary>
+        public string CityNameOr(string mapName) => string.IsNullOrEmpty(CityName) ? mapName : CityName;
+
         public bool Has(Cheats cheat) => (Cheats & cheat) == cheat;
 
         public GameSetup Clone()
@@ -189,6 +288,7 @@ namespace OpenSkylines.Core.Setup
             copy.EnabledMods = (string[])EnabledMods.Clone();
             copy.LoadLast = (string[])(LoadLast ?? Array.Empty<string>()).Clone();
             copy.Achievements = (string[])(Achievements ?? Array.Empty<string>()).Clone();
+            copy.DisasterKinds = (string[])(DisasterKinds ?? Array.Empty<string>()).Clone();
             return copy;
         }
 

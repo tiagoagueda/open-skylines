@@ -75,12 +75,82 @@ namespace OpenSkylines.Core.Achievements
     }
 
     /// <summary>
+    /// When the game looks at its achievements (docs/ACHIEVEMENTS.md
+    /// "Tracking"): every condition on the first tick of each calendar day,
+    /// and every <see cref="EventTicks"/> simulation ticks those that read only
+    /// <see cref="IsLive"/> statistics, so a line built or a district drawn is
+    /// rewarded within seconds. Both come from saved state (the tick count and
+    /// the calendar), so every machine looks on the same ticks.
+    /// </summary>
+    public static class AchievementSchedule
+    {
+        /// <summary>Simulation ticks between the quick checks: three seconds of play at normal speed.</summary>
+        public const int EventTicks = 90;
+
+        /// <summary>
+        /// Statistics that read saved state as it is at any tick: what the
+        /// player built, the treasury, the calendar and politics. Not here:
+        /// the population figures (recounted daily, and again when a panel of
+        /// one machine asks) and what the utility solves measure, which are
+        /// read on the day's boundary only.
+        /// </summary>
+        static readonly HashSet<string> s_Live = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "road_length_m", "transit_lines", "bus_lines", "tram_lines", "metro_lines", "rail_lines", "ferry_lines",
+            "districts", "buildings", "money", "debt", "player_is_mayor", "mayor_terms", "promises_kept",
+            AchievementStats.YearsPlayed, AchievementStats.DaysPlayed, AchievementStats.ObjectivesMet,
+            AchievementStats.ScenarioWon, AchievementStats.RealPlace,
+        };
+
+        public static bool IsLiveStat(string name) => name != null && s_Live.Contains(name);
+
+        /// <summary>True when every statistic its condition reads is live, so it may be checked between days.</summary>
+        public static bool IsLive(Achievement achievement)
+        {
+            foreach (IReadOnlyList<Comparison> group in achievement.Condition.AnyOf)
+            {
+                foreach (Comparison c in group)
+                {
+                    if (!s_Live.Contains(c.Stat))
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        /// <summary>True when the tick calls for a check; <paramref name="liveOnly"/> says only the live conditions are looked at.</summary>
+        public static bool Due(bool startedNewDay, ulong tick, out bool liveOnly)
+        {
+            liveOnly = !startedNewDay;
+            return startedNewDay || tick % EventTicks == 0;
+        }
+
+        /// <summary>A statistic reader that reads each statistic once, for one check of many conditions.</summary>
+        public static Func<string, double?> Cached(Func<string, double?> read)
+        {
+            var seen = new Dictionary<string, double?>(StringComparer.Ordinal);
+            return name =>
+            {
+                if (!seen.TryGetValue(name, out double? value))
+                {
+                    seen[name] = value = read(name);
+                }
+
+                return value;
+            };
+        }
+    }
+
+    /// <summary>
     /// Checks a game's achievements against its statistics and records the
     /// ones that unlock in the player's profile. Deterministic: it reads only
-    /// simulation statistics and the calendar, and the game calls it on
-    /// calendar boundaries (the first tick of each month), so every machine
-    /// agrees on when an achievement unlocks. The real time it notes is for
-    /// the player's list only.
+    /// simulation statistics and the calendar, and the game calls it on the
+    /// ticks of <see cref="AchievementSchedule"/>, so every machine agrees on
+    /// when an achievement unlocks. The real time it notes is for the player's
+    /// list only.
     ///
     /// Whether an achievement counts is decided per achievement
     /// (<see cref="Achievement.CountsWith"/>) from the game's cheats and the
@@ -138,14 +208,16 @@ namespace OpenSkylines.Core.Achievements
         /// Checks every achievement that counts in this game and is not yet
         /// unlocked; unlocks those whose condition holds, in catalog order,
         /// and returns them. <paramref name="read"/> gives a statistic, or
-        /// null when nothing provides it. The caller saves the profile.
+        /// null when nothing provides it. <paramref name="consider"/>, when
+        /// given, limits which are looked at (<see cref="AchievementSchedule"/>).
+        /// The caller saves the profile.
         /// </summary>
-        public List<Achievement> Check(Func<string, double?> read, long calendarMs, DateTime utcNow)
+        public List<Achievement> Check(Func<string, double?> read, long calendarMs, DateTime utcNow, Func<Achievement, bool> consider = null)
         {
             var unlocked = new List<Achievement>();
             foreach (Achievement a in Catalog.All)
             {
-                if (Profile.IsUnlocked(a.FullId) || !a.CountsWith(Cheats, ModdedKinds))
+                if (Profile.IsUnlocked(a.FullId) || !a.CountsWith(Cheats, ModdedKinds) || consider != null && !consider(a))
                 {
                     continue;
                 }
@@ -166,13 +238,13 @@ namespace OpenSkylines.Core.Achievements
         /// Unlike <see cref="Check"/> it ignores the local profile, so every
         /// machine running the game earns the same ones on the same tick.
         /// </summary>
-        public List<Achievement> EarnedInGame(IEnumerable<string> have, Func<string, double?> read)
+        public List<Achievement> EarnedInGame(IEnumerable<string> have, Func<string, double?> read, Func<Achievement, bool> consider = null)
         {
             var had = new HashSet<string>(have ?? Array.Empty<string>(), StringComparer.Ordinal);
             var earned = new List<Achievement>();
             foreach (Achievement a in Catalog.All)
             {
-                if (!had.Contains(a.FullId) && a.CountsWith(Cheats, ModdedKinds) && a.Condition.Holds(read))
+                if (!had.Contains(a.FullId) && a.CountsWith(Cheats, ModdedKinds) && (consider == null || consider(a)) && a.Condition.Holds(read))
                 {
                     earned.Add(a);
                 }

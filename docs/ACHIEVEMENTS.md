@@ -83,14 +83,59 @@ stays locked.
 ## Tracking
 
 `AchievementSystem` runs in the simulation tick, after the scenario's checks,
-on the first tick of each calendar month. It reads only simulation
-statistics and the calendar, so the same game unlocks the same achievements on
-the same game day on every machine. An unlock is recorded in the player's
-profile and posted to the timeline as news ("Achievement unlocked: ..."). The
-only thing it changes in the game is the list of achievements whose unlocks
-the game has ([Unlocks](#unlocks)), from the game's statistics alone.
+on the ticks `AchievementSchedule` names:
+
+- **every calendar day**, on its first tick, all the conditions;
+- **every 90 simulation ticks** (three seconds at normal speed), those whose
+  every statistic reads saved state as it is at any tick: `road_length_m`,
+  the transit lines (all and by mode), `districts`, `buildings`, `money`,
+  `debt`, the politics counts (`player_is_mayor`, `mayor_terms`,
+  `promises_kept`) and the achievements' own. So a third tram line or a
+  first district is rewarded as soon as it is there.
+
+The population figures and what the utility solves measure wait for the
+day's boundary: the people are recounted daily (and again when a panel on
+one machine asks, which other machines do not do), and the networks are
+solved on their own schedule. A condition with one such statistic, or an
+unknown one, is a daily one. The cost stays small: a check looks only at
+achievements still to be earned and reads each statistic once, however many
+conditions name it.
+
+It reads only simulation statistics, the tick count and the calendar, so the
+same game unlocks the same achievements on the same tick on every machine.
+An unlock is recorded in the player's profile, posted to the timeline as
+news ("Achievement unlocked: ...", with the place that earned it where there
+is one, so a click goes there) and celebrated. The only thing it changes in
+the game is the list of achievements whose unlocks the game has
+([Unlocks](#unlocks)), from the game's statistics alone.
 
 Once unlocked, an achievement stays unlocked; it is not checked again.
+
+## Celebration
+
+`CelebrationHud` (`UI/Hud/CelebrationHud.cs`; the logic is Unity-free in
+`Celebrations.cs`, tested by `RewardsTests`) shows a banner under the top
+bar for an achievement the local profile has just unlocked: its icon, name,
+description and what it unlocks, with the sound `ui.achievement`
+([AUDIO.md](AUDIO.md)). The banner closes by itself after 9 seconds or with
+its cross. Several at once come one after another; past three waiting, the
+banner only counts the rest, which are on the timeline.
+
+An achievement about transit lines has a place: the first stop of the newest
+line of its kind (`GameAchievements.CauseOf`). There the camera glances at
+it for 4 seconds and comes back. The player's camera comes first:
+
+- **Stay here** leaves it there, **Go back** returns at once, and moving the
+  camera during the glance leaves it where the player put it;
+- there is no glance while a tool is on, while following something, picking,
+  in photo mode or during a cinematic path; **Show me** then goes there only
+  when asked;
+- **Settings → Look at achievements** turns the glance off. With reduced
+  motion the camera cuts there and back instead of flying.
+
+The celebration is local to each machine: in multiplayer every player is
+told of what their own profile unlocks, and nothing in the simulation
+listens.
 
 ## Which games count
 
@@ -178,7 +223,7 @@ Which achievements a game has is part of its setup
   what a player unlocked is there in every later game.
 - During play, `AchievementSystem` adds each achievement that counts in the
   game and whose condition holds (`AchievementTracker.EarnedInGame`), on the
-  same first-of-the-month check that unlocks it in the profile, and posts
+  same check that unlocks it in the profile ([Tracking](#tracking)), and posts
   "Unlocked by ..." with what it unlocks. It reads the game's statistics and
   setup only, never the profile, so every machine running the game gates the
   same content on the same tick.
@@ -198,10 +243,34 @@ lists refilter. Features are gated in `RulesStateAccess.IsUnlocked`, in
 sandbox and scenarios alike, so every tool, command and Lua
 `game.is_unlocked` that checks a feature respects them.
 
-Not yet: the pickers do not show locked assets with the achievement that
-unlocks them (they are simply not offered), and an unlocked asset keeps its
-own dates (to offer it whatever its dates, an achievement would also need a
-date override of the achievement source, issue #83).
+### What a locked thing says
+
+Locked things are shown greyed, and their tooltip says what unlocks them
+(`UnlockHints`, Unity-free; `GameAchievements.WhyLocked` and
+`WhyAssetLocked` for the running game):
+
+- **Tools and menu options** a feature locks (a toolbar button, a submenu
+  option, a whole menu): "Metro line (locked: achievement: Metropolis
+  (Reach 250 000 residents))". A scenario's lock says the condition of its
+  unlock rule in words ("at 2,000 residents", "with 3 tram lines", "from
+  1990-01-01", "after other unlocks", or that the scenario's own Lua
+  condition must hold); with both locks, both are said.
+- **Props and landmarks** an achievement locks follow the offered ones in
+  the props menu.
+- **Vehicles** an achievement locks follow the cards in the lines panel.
+- The `prop` console command says the achievement too.
+
+An achievement that does not count in this game ([Which games
+count](#which-games-count)) says so after its name. Only what an achievement
+alone keeps back is greyed: an asset not yet made, discontinued, made for
+the other side of the road or withheld by another rule is left out as before.
+
+Not yet: an unlocked asset keeps its own dates (to offer it whatever its
+dates, an achievement would also need a date override of the achievement
+source, issue #83), and locked assets are not shown by the pickers that
+choose a model for the player (service buildings, rows of props along a
+parallel road). When the build dock comes (M12), its tiles can show the same
+text on the tile itself.
 
 ## The list
 

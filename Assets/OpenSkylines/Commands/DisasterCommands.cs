@@ -1,6 +1,7 @@
 using OpenSkylines.Core;
 using OpenSkylines.Core.Disasters;
 using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Simulation.Disasters;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -67,6 +68,68 @@ namespace OpenSkylines.Commands
             }
 
             DisasterId = d.Id;
+        }
+    }
+
+    /// <summary>
+    /// Turns natural disasters on or off during play and says how often they
+    /// come (issue #765): the game's <c>GameSetup.Disasters</c> and
+    /// <c>DisasterFrequency</c> (1 = realistic). Those already coming or
+    /// striking run their course.
+    /// </summary>
+    public sealed class SetDisastersCommand : ISimCommand, IValidatedCommand
+    {
+        public const float MinFrequency = 0.1f, MaxFrequency = 5f;
+
+        public string Validate() => CommandLimits.Range("Frequency", Frequency, MinFrequency, MaxFrequency);
+
+        public readonly bool Natural;
+        public readonly float Frequency;
+
+        public SetDisastersCommand(bool natural, float frequency)
+        {
+            Natural = natural;
+            Frequency = frequency;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            if (Validate() != null) return;
+            GameSetup setup = GameSetup.Current;
+            setup.Disasters = Natural ? DisasterSetting.On : DisasterSetting.Off;
+            setup.DisasterFrequency = Frequency;
+            DisasterSession.Configure();
+        }
+    }
+
+    /// <summary>
+    /// Chooses whether a kind of disaster happens in this game and how often
+    /// (issue #765, <see cref="DisasterChoices"/>): a percent of its usual
+    /// rate, 0 for never (nor brought on by another disaster; set off by hand
+    /// in god mode it still happens). Those already coming or striking run
+    /// their course.
+    /// </summary>
+    public sealed class SetDisasterKindCommand : ISimCommand, IValidatedCommand
+    {
+        public string Validate() => !HazardKinds.IsValid(KindId)
+            ? "KindId is not a disaster's id"
+            : CommandLimits.Range("Percent", (long)Percent, DisasterChoices.Never, DisasterChoices.Most);
+
+        public readonly string KindId;
+        public readonly int Percent;
+
+        public SetDisasterKindCommand(string kindId, int percent)
+        {
+            KindId = kindId;
+            Percent = percent;
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            if (Validate() != null || !DisasterChoices.Offered(DisasterRegistry.Default.Get(KindId))) return;
+            GameSetup setup = GameSetup.Current;
+            setup.DisasterKinds = DisasterChoices.With(setup.DisasterKinds, KindId, Percent);
+            DisasterSession.Configure();
         }
     }
 

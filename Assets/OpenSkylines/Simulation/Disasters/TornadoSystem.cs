@@ -349,7 +349,7 @@ namespace OpenSkylines.Simulation.Disasters
             NotificationFeed.Post(nowMs, NotificationArea.Environment, Importance.Critical, Translations.T("Tornado warning"),
                 Translations.T("A rotating storm is on the radar: a tornado is expected to touch down in about {0}, moving {1}. Take shelter on the lowest floor, in an inner room away from windows.",
                     WarningReadout.Duration(t.LeadSeconds), Towards(t.Heading)),
-                Where(t));
+                Where(t), alert: AlertKind.DisasterWarning);
         }
 
         static void NotifyTouchdown(Disaster d, Tornado t, long nowMs)
@@ -361,7 +361,8 @@ namespace OpenSkylines.Simulation.Disasters
                 : t.LeadSeconds > 0
                     ? Translations.T("The national notice came only {0} before: few near it could take shelter in time.", WarningReadout.Duration(t.LeadSeconds))
                     : Translations.T("There was no warning: people are caught where they are."));
-            NotificationFeed.Post(nowMs, NotificationArea.Environment, Importance.Critical, Translations.T("Tornado"), body, Where(t));
+            NotificationFeed.Post(nowMs, NotificationArea.Environment, Importance.Critical, Translations.T("Tornado"), body, Where(t),
+                alert: t.LeadSeconds > 0 ? AlertKind.None : AlertKind.DisasterWarning);
         }
 
         static void NotifyLifted(Disaster d, Tornado t, long nowMs)

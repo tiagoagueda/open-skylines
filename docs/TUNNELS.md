@@ -35,6 +35,7 @@ Down) or start further back.
 - **M** cycles the dig method: the one the ground suggests, cut and cover,
   tunnel boring machine, drill and blast, immersed tube.
 - **Shift+M** cycles the bore layout: as the rules suggest, one bore, twin bores.
+  The roads menu's bores row picks it too (#617).
 - The hint gives length, ground, method, days, water table, metres under
   water, bores and their size, the safety works, the speed limit inside and
   the price.
@@ -97,6 +98,10 @@ direction and a 1.5 m gallery between.
 The cheapest feasible method is suggested.
 
 ## Construction takes time (`TunnelConstruction`)
+
+The days below are the realistic ones: the game's construction speed
+shortens them ([design/LAND.md](design/LAND.md) "Construction speed"), and
+the phases keep their shares.
 
 A tunnel is laid at once but built over the days its design gives (the
 hint's days): the dig method's days in its ground (`DigRates`, metres a day
@@ -198,7 +203,8 @@ Left to the rules (`auto`, the default), a tunnel's category follows the
 ruleset's `tunnels` table: E under water (an immersed tube), D from 5 km, C
 from 1 km, A shorter (`TunnelDangerousGoods.Suggested`). The traffic office
 sets it per tunnel (`SetTunnelDangerousGoodsCommand`, `roads.traffic`; the
-state's on its roads), from the console with `tunnel adr <letter>`.
+state's on its roads), on the tunnel's card (#617: click the road over it;
+"Rules" or A to E) or from the console with `tunnel adr <letter>`.
 
 A good's load carries its tunnel restriction code (ADR 8.6.4) in the goods
 catalogue (`adr = "D"` in `goods.lua`, `GoodDef.Adr`): fuel and crude oil D,
@@ -254,7 +260,10 @@ at once; the day is kept on the segments (`RoadTunnel.NextMaintenanceDay`).
 The works are road works (`RoadWorksKind.TunnelMaintenance`), closed and
 saved like any; their price is in the tunnel's upkeep. The roads department
 can also close a tunnel for works at once (`CloseTunnelForWorksCommand`,
-`roads.build`; `tunnel close <days> [half]`).
+`roads.build`; `tunnel close <days> [half]`). The tunnel's card (#617,
+`UI/Inspect/RoadInspector.cs`) shows whether it is closed (after a fire, or
+for works and the days left) and closes it for 1, 7, 30 or 90 days, or half
+its lanes at a time where it can; a refusal is shown on the card.
 
 Saved in `core.tunnels` v5 (category, fire and its end, next maintenance;
 then the day last checked and the fires so far). `tunnel` lists each road
@@ -382,8 +391,8 @@ its platforms and the trains below ground.
   part; it does not yet follow the bed's shape, and the crossings decided
   before the dive (a road crossed under the water) see the undived grade.
 - Dangerous goods, fires and closures (#235): a tunnel counts as under water
-  for its category only when it is an immersed tube; there is no panel
-  button for the category yet (the console's `tunnel adr` and the command);
+  for its category only when it is an immersed tube; the card does not
+  reopen a tunnel before its works end;
   fires hurt nobody and call no fire engines, and are not drawn (no smoke);
   half-open works close half the lanes each way rather than one bore with
   traffic both ways in the other; rail tunnels have no fires or maintenance

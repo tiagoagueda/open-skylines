@@ -4,6 +4,10 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
+using OpenSkylines.Commands;
+using OpenSkylines.Core.Roads;
+using OpenSkylines.Core.Roads.Lanes;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Import;
 using Unity.Mathematics;
@@ -186,19 +190,100 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>
-        /// A small shaded-relief picture of an invented map, for the new-game
-        /// screen. Cheap: samples the generator directly, no tiles.
+        /// For a new game on a generated map (issue #637): queues the main road
+        /// from near the middle to the edge, where it links the town to the
+        /// outside world, with a national grid connection and a bulk water
+        /// connection beside it near the middle, all free and already built.
+        /// Issued as the rules, so a tutorial does not count them as the
+        /// player's. The same map gets the same road (<see cref="OutsideRoadPlan"/>);
+        /// the saved city holds what was built. The map must be open. Returns
+        /// what was planned, or null when the map is not a generated one or no
+        /// dry route leads out.
         /// </summary>
-        public static Texture2D Preview(float width, float length, uint seed, int maxSide = 256)
+        public static OutsideRoadPlan QueueOutsideRoad(TerrainMap map)
+        {
+            if (!(map?.Source is ProceduralHeightSource source)) return null;
+            MapDefinition d = map.Definition;
+            OutsideRoadPlan plan = OutsideRoadPlan.Find(d.Width, d.Length,
+                (x, z) => source.HeightAt(d, new float2((float)x, (float)z)) - d.SeaLevel);
+            if (plan == null) return null;
+
+            foreach (ISimCommand command in OutsideRoadCommands(plan, GameSetup.Current.TrafficSides.Road))
+            {
+                CommandQueue.EnqueueFromRules(command);
+            }
+
+            return plan;
+        }
+
+        /// <summary>
+        /// What builds a planned road to the outside, in the order to apply:
+        /// the road, then the grid connection, the transformer that feeds the
+        /// streets' 400 V cables with its 15 kV line, and the water connection.
+        /// The transformer and the water connection stand at a junction of the
+        /// road, so cables and mains under any road joined there are fed. The
+        /// facilities come after the road: they join the junction as they are placed.
+        /// </summary>
+        public static List<ISimCommand> OutsideRoadCommands(OutsideRoadPlan plan, TrafficSide side)
+        {
+            var commands = new List<ISimCommand>();
+            CrossSection section = RoadPresets.Get(RoadPresets.RuralRoad, side);
+            static float3 At((double X, double Z) p) => new float3((float)p.X, 0f, (float)p.Z);
+            for (int i = 1; i < plan.Points.Count; i++)
+            {
+                commands.Add(new BuildRoadCommand(Bezier3.Line(At(plan.Points[i - 1]), At(plan.Points[i])),
+                    TerraformContext.ScenarioEditor, section));
+            }
+
+            if (plan.PowerAt.HasValue)
+            {
+                float3 grid = At(plan.PowerAt.Value), kiosk = At(plan.TransformerAt.Value);
+                commands.Add(new PlaceUtilityFacilityCommand(StarterPowerConnection, grid, 0f, editor: true));
+                commands.Add(new PlaceUtilityFacilityCommand(StarterTransformer, kiosk, 0f, editor: true));
+                commands.Add(new BuildUtilityLineCommand(StarterPowerLine, grid, kiosk, editor: true));
+            }
+
+            if (plan.WaterAt.HasValue)
+            {
+                commands.Add(new PlaceUtilityFacilityCommand(StarterWaterConnection, At(plan.WaterAt.Value), 0f, editor: true));
+            }
+
+            return commands;
+        }
+
+        /// <summary>The connections a new generated map starts with: facility and line types of the utility catalogue.</summary>
+        public const string StarterPowerConnection = "power.grid_mv", StarterTransformer = "power.transformer",
+            StarterPowerLine = "power.mv_overhead", StarterWaterConnection = "water.bulk_connection";
+
+        /// <summary>
+        /// A small shaded-relief picture of an invented map, for the new-game
+        /// screen. Samples the generator directly, no tiles, but is still too
+        /// slow for the menu's frame: the screen runs <see cref="PreviewPixels"/>
+        /// on a worker (issue #815). This does both steps at once.
+        /// </summary>
+        public static Texture2D Preview(float width, float length, uint seed, int maxSide = 256) =>
+            PreviewTexture(PreviewPixels(width, length, seed, maxSide, CancellationToken.None));
+
+        /// <summary>The preview's pixels, row by row from the south edge.</summary>
+        public sealed class PreviewImage
+        {
+            public int Width;
+            public int Height;
+            public Color32[] Pixels;
+        }
+
+        /// <summary>The preview's pixels. Safe on a worker thread: it makes and touches no Unity object.</summary>
+        public static PreviewImage PreviewPixels(float width, float length, uint seed, int maxSide, CancellationToken cancel)
         {
             MapDefinition definition = MapDefinition.Create(width, length);
-            var source = new ProceduralHeightSource(ProceduralSettings.Default(seed));
+            using var source = new ProceduralHeightSource(ProceduralSettings.Default(seed));
             float aspect = definition.Width / definition.Length;
             int w = aspect >= 1f ? maxSide : Mathf.Max(8, Mathf.RoundToInt(maxSide * aspect));
             int h = aspect >= 1f ? Mathf.Max(8, Mathf.RoundToInt(maxSide / aspect)) : maxSide;
             var heights = new float[w * h];
             for (int j = 0; j < h; j++)
             {
+                cancel.ThrowIfCancellationRequested();
                 for (int i = 0; i < w; i++)
                 {
                     float2 xz = definition.Min + new float2((i + 0.5f) / w * definition.Width, (j + 0.5f) / h * definition.Length);
@@ -206,7 +291,6 @@ namespace OpenSkylines.UI
                 }
             }
 
-            var texture = new Texture2D(w, h, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Map preview" };
             var pixels = new Color32[w * h];
             float metresPerPixel = definition.Width / w;
             for (int j = 0; j < h; j++)
@@ -221,9 +305,15 @@ namespace OpenSkylines.UI
                 }
             }
 
-            texture.SetPixels32(pixels);
+            return new PreviewImage { Width = w, Height = h, Pixels = pixels };
+        }
+
+        /// <summary>The picture of <paramref name="image"/>; main thread only. The caller destroys it.</summary>
+        public static Texture2D PreviewTexture(PreviewImage image)
+        {
+            var texture = new Texture2D(image.Width, image.Height, TextureFormat.RGBA32, false) { wrapMode = TextureWrapMode.Clamp, name = "Map preview" };
+            texture.SetPixels32(image.Pixels);
             texture.Apply(false, true);
-            source.Dispose();
             return texture;
         }
 

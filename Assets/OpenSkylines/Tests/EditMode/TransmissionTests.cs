@@ -138,7 +138,54 @@ namespace OpenSkylines.Tests
             Assert.That(Transmission.StateBuilds(rules, UtilityCatalog.Facility("power.grid_400")), Is.False, "connections are the player's requests");
             Assert.That(Transmission.StateBuilds(rules, UtilityCatalog.Facility("power.gas_ccgt")), Is.False, "the city may build its own plants");
             Assert.That(Transmission.StateBuilds(rules, UtilityCatalog.Line("power.hv_overhead")), Is.False, "60 kV is the town's here");
-            Assert.That(Transmission.StateBuilds(rules, UtilityKind.Gas, UtilityLayer.GasTransmission), Is.False, "state.grid is the power grid's");
+            Assert.That(Transmission.StateBuilds(rules, UtilityKind.Water, UtilityLayer.PowerTransmission), Is.False, "only the national grids");
+        }
+
+        [Test]
+        public void TheStateBuildsTheGasTransmissionTooWhereTheRulesetGivesItIt()
+        {
+            // Issue #607: the 20 bar pipeline and the LNG regasification terminal go the same way as the power grid.
+            UtilityRules rules = UtilityRules.FromOwners((network, part) => part == "transmission" ? UtilityOwner.State : UtilityOwner.Municipal);
+            Assert.That(Transmission.StateBuilds(rules, UtilityCatalog.Line("gas.steel_300")), Is.True);
+            Assert.That(Transmission.StateBuilds(rules, UtilityCatalog.Facility(Regasification.TypeId)), Is.True);
+            Assert.That(Transmission.StateBuilds(rules, UtilityCatalog.Facility("gas.city_gate")), Is.False, "a city gate is the player's request");
+            Assert.That(Transmission.StateBuilds(rules, UtilityCatalog.Line("gas.pipe_200")), Is.False, "the mains are the town's");
+            Assert.That(Transmission.StateBuilds(UtilityRules.Default(), UtilityCatalog.Line("gas.steel_300")), Is.False, "a town that owns it builds it itself");
+
+            UtilityRules distribution = UtilityRules.FromOwners((network, part) => network == "gas" ? UtilityOwner.State : UtilityOwner.Municipal);
+            // France and Portugal give gas distribution to a private operator, which counts as the state: nobody
+            // else would ever build the mains or the regulator, so they go the state's way too.
+            Assert.That(Transmission.StateBuilds(distribution, UtilityCatalog.Line("gas.pipe_200")), Is.True);
+            Assert.That(Transmission.StateBuilds(distribution, UtilityCatalog.Facility(GasPressure.RegulatorTypeId)), Is.True);
+            Assert.That(Transmission.StateBuilds(rules, UtilityCatalog.Facility(GasPressure.RegulatorTypeId)), Is.False, "the town's where distribution is its own");
+        }
+
+        [Test]
+        public void WhatTheTownMayNotBuildItMayNotTakeOutEither()
+        {
+            // Issue #818: removing goes by the same owners as building.
+            UtilityRules rules = UtilityRules.FromOwners((network, part) =>
+                part == "transmission" || part == "medium" || network == "water" ? UtilityOwner.State : UtilityOwner.Municipal);
+            Assert.That(Transmission.StateOwns(rules, UtilityCatalog.Line("power.vhv_400_overhead")), Is.True);
+            Assert.That(Transmission.StateOwns(rules, UtilityCatalog.Line("power.mv_cable")), Is.True);
+            Assert.That(Transmission.StateOwns(rules, UtilityCatalog.Line("water.pipe_300")), Is.True, "every utility, not only the grids");
+            Assert.That(Transmission.StateOwns(rules, UtilityCatalog.Line("power.lv_cable")), Is.False, "a town removes its own");
+            Assert.That(Transmission.StateOwns(rules, UtilityCatalog.Facility("power.substation_400")), Is.True);
+            Assert.That(Transmission.StateOwns(rules, UtilityCatalog.Facility("power.grid_400")), Is.False, "its own connection request");
+            Assert.That(Transmission.StateOwns(rules, UtilityCatalog.Facility("water.well")), Is.False, "the town may build its own sources");
+            Assert.That(Transmission.StateOwns(UtilityRules.Default(), UtilityCatalog.Line("power.vhv_400_overhead")), Is.False);
+        }
+
+        [Test]
+        public void StateWorkNeedsThePlayerActingAsTheStateOutsideTheEditor()
+        {
+            UtilityRules rules = UtilityRules.FromOwners((network, part) => part == "transmission" ? UtilityOwner.State : UtilityOwner.Municipal);
+            LineType vhv = UtilityCatalog.Line("power.vhv_400_overhead");
+            Assert.That(Transmission.IsStateWork(rules, true, false, vhv), Is.True);
+            Assert.That(Transmission.IsStateWork(rules, false, false, vhv), Is.False, "a normal game asks the state");
+            Assert.That(Transmission.IsStateWork(rules, true, true, vhv), Is.False, "the editor's work is its own");
+            Assert.That(Transmission.IsStateWork(rules, true, false, UtilityCatalog.Facility("power.substation_400")), Is.True);
+            Assert.That(Transmission.IsStateWork(rules, true, false, UtilityCatalog.Facility("power.grid_400")), Is.False);
         }
 
         [Test]

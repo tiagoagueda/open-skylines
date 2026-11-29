@@ -195,6 +195,7 @@ namespace OpenSkylines.Simulation.Multiplayer
                 {
                     Title = "Multiplayer",
                     MapName = MapSession.Name ?? string.Empty,
+                    CityName = Core.Setup.GameSetup.Current.CityName,
                     Tick = clock.Tick,
                     CalendarMs = clock.CalendarMs,
                     WorldSeed = clock.WorldSeed,

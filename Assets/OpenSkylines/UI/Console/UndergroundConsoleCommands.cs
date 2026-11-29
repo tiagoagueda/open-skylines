@@ -128,7 +128,8 @@ namespace OpenSkylines.UI
                 string name = Translations.T(DigPlanner.Name(e.Method));
                 string mark = plan.Recommended == e.Method ? " ★" : "";
                 sb.AppendLine(e.Feasible
-                    ? Translations.T("{0}{1}: {2}, {3} days.", name, mark, DisplayUnits.Money(e.CostCents / 100.0), e.Days)
+                    ? Translations.T("{0}{1}: {2}, {3} days.", name, mark, DisplayUnits.Money(e.CostCents / 100.0),
+                        ConstructionSpeeds.Days(e.Days, GameSetup.Current.ConstructionSpeed))
                     : Translations.T("{0}: no. {1}", name, Translations.T(e.Reason)));
             }
 

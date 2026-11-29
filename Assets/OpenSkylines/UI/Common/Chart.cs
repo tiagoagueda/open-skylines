@@ -57,6 +57,7 @@ namespace OpenSkylines.UI
 
         static readonly CustomStyleProperty<Color> s_GridColour = new CustomStyleProperty<Color>("--os-chart-grid");
         static readonly CustomStyleProperty<Color> s_ZeroColour = new CustomStyleProperty<Color>("--os-chart-zero");
+        static readonly CustomStyleProperty<Color> s_MarkColour = new CustomStyleProperty<Color>("--os-chart-mark");
 
         // Used until the stylesheet is resolved (the same values as Common.uss).
         readonly Color[] m_Colours =
@@ -67,6 +68,10 @@ namespace OpenSkylines.UI
 
         Color m_Grid = new Color32(0x2F, 0x46, 0x58, 0xFF);
         Color m_Zero = new Color32(0x5F, 0x78, 0x89, 0xFF);
+        Color m_Mark = new Color32(0xD8, 0xE2, 0xE9, 0x99);
+
+        // What is marked on each column (null or empty: nothing).
+        IReadOnlyList<string> m_Marks;
 
         readonly VisualElement m_YLabels;
         readonly VisualElement m_Plot;
@@ -119,6 +124,7 @@ namespace OpenSkylines.UI
 
             if (e.customStyle.TryGetValue(s_GridColour, out Color grid)) m_Grid = grid;
             if (e.customStyle.TryGetValue(s_ZeroColour, out Color zero)) m_Zero = zero;
+            if (e.customStyle.TryGetValue(s_MarkColour, out Color mark)) m_Mark = mark;
             RebuildLegend();
             m_Plot.MarkDirtyRepaint();
         }
@@ -134,6 +140,7 @@ namespace OpenSkylines.UI
         public void SetData(ChartKind kind, IReadOnlyList<string> labels, IReadOnlyList<string> titles, params ChartSeries[] series)
         {
             m_Kind = kind;
+            m_Marks = null;
             m_Series = series ?? Array.Empty<ChartSeries>();
             m_Count = labels?.Count ?? 0;
             foreach (ChartSeries s in m_Series) m_Count = Math.Max(m_Count, s.Values.Length);
@@ -177,6 +184,28 @@ namespace OpenSkylines.UI
             m_Plot.MarkDirtyRepaint();
         }
 
+        /// <summary>
+        /// Marks columns (issue #672): <paramref name="notes"/> holds, per column,
+        /// what happened there (translated, one line each) or null. A marked
+        /// column gets a thin line with a flag, and its tooltip ends with the
+        /// note. Call after <see cref="SetData"/>.
+        /// </summary>
+        public void SetMarks(IReadOnlyList<string> notes)
+        {
+            m_Marks = null;
+            if (notes == null) return;
+            for (int i = 0; i < notes.Count && i < m_Columns.childCount; i++)
+            {
+                if (string.IsNullOrEmpty(notes[i])) continue;
+                m_Marks = notes;
+                VisualElement column = m_Columns[i];
+                column.tooltip = string.IsNullOrEmpty(column.tooltip) ? notes[i] : column.tooltip + "\n" + notes[i];
+            }
+
+            RebuildLegend();
+            m_Plot.MarkDirtyRepaint();
+        }
+
         string ColumnTooltip(int column, string title)
         {
             var text = new StringBuilder();
@@ -195,8 +224,7 @@ namespace OpenSkylines.UI
         void RebuildLegend()
         {
             m_Legend.Clear();
-            if (m_Series.Length < 2) return;
-            for (int i = 0; i < m_Series.Length; i++)
+            for (int i = 0; m_Series.Length > 1 && i < m_Series.Length; i++)
             {
                 var item = Ui.Box("os-row", "os-chart-key");
                 var swatch = Ui.Box("os-chart-swatch");
@@ -205,6 +233,14 @@ namespace OpenSkylines.UI
                 item.Add(Ui.Text(m_Series[i].Name, "os-chart-key-name"));
                 m_Legend.Add(item);
             }
+
+            if (m_Marks == null) return;
+            var key = Ui.Box("os-row", "os-chart-key");
+            var line = Ui.Box("os-chart-mark-swatch");
+            line.style.backgroundColor = m_Mark;
+            key.Add(line);
+            key.Add(Ui.Text("Events (point at a mark)", "os-chart-key-name"));
+            m_Legend.Add(key);
         }
 
         // ---------- Drawing ----------
@@ -231,8 +267,32 @@ namespace OpenSkylines.UI
             }
 
             if (m_Count == 0 || m_Series.Length == 0) return;
+            if (m_Marks != null) DrawMarks(p, r);
             if (m_Kind == ChartKind.Bar) DrawBars(p, r);
             else DrawLines(p, r);
+        }
+
+        // Under the data: a line down each marked column, with a flag at its top.
+        void DrawMarks(Painter2D p, Rect r)
+        {
+            p.lineWidth = 1f;
+            p.strokeColor = m_Mark;
+            p.fillColor = m_Mark;
+            for (int i = 0; i < m_Marks.Count && i < m_Count; i++)
+            {
+                if (string.IsNullOrEmpty(m_Marks[i])) continue;
+                float x = r.xMin + (float)ChartMaths.ColumnCentre(i, m_Count) * r.width;
+                p.BeginPath();
+                p.MoveTo(new Vector2(x, r.yMin));
+                p.LineTo(new Vector2(x, r.yMax));
+                p.Stroke();
+                p.BeginPath();
+                p.MoveTo(new Vector2(x - 4f, r.yMin));
+                p.LineTo(new Vector2(x + 4f, r.yMin));
+                p.LineTo(new Vector2(x, r.yMin + 6f));
+                p.ClosePath();
+                p.Fill();
+            }
         }
 
         void DrawBars(Painter2D p, Rect r)

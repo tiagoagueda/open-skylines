@@ -79,7 +79,9 @@ namespace OpenSkylines.Presentation.Tools
         {
             if (!Armed) return Translations.T("Annex land of a neighbouring municipality: brush over its land bordering ours and click.");
             if (Neighbour == 0) return Translations.T("Point at a neighbour's land bordering the municipality. [ and ] resize; right click stops.");
-            string name = TerritoryLayer.NameOf(MapSession.Current, Neighbour);
+            // The neighbour's own name first: generated on an invented map, and its mayor's to change (#626).
+            string name = Core.Territory.NeighbourSession.Of(MapSession.Current)?.Find(Neighbour)?.Name;
+            if (string.IsNullOrEmpty(name)) name = TerritoryLayer.NameOf(MapSession.Current, Neighbour);
             if (string.IsNullOrEmpty(name)) name = Translations.T("Neighbour {0}", Neighbour - 1);
             string outcome = Last?.Error != null ? Last.Error + " " : Last != null && Last.Proposed ? Translations.T("Proposed: it goes ahead once approved.") + " " : string.Empty;
             return outcome + Translations.T("Annex about {0} ha of {1}: about {2} residents and {3} jobs move in. Its assembly votes first, then the municipality's politics.",

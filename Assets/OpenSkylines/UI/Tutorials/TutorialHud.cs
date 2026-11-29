@@ -308,8 +308,8 @@ namespace OpenSkylines.UI
                 case BuildRoundaboutCommand roundabout:
                     if (roundabout.Built) m_Run.Count(TutorialStats.RoadsBuilt);
                     break;
-                case BuildRoadGridCommand _:
-                    m_Run.Count(TutorialStats.RoadsBuilt);
+                case BuildRoadGridCommand grid:
+                    if (grid.SegmentsCreated > 0) m_Run.Count(TutorialStats.RoadsBuilt);
                     break;
                 case PaintZoneCommand zone when zone.ZoneId != null && zone.CellsChanged > 0:
                 {

@@ -354,12 +354,14 @@ namespace OpenSkylines.Simulation.Zoning
             BuildingOutlines.Attach(em, e, outline);
             // The instant-construction cheat: the site finishes on the next check.
             bool instant = GameSetup.Current.Has(Cheats.InstantConstruction);
-            long days = instant ? 0 : building.BuildDays;
+            // The game's construction speed (#633) shortens the permit and the works; the building keeps its realistic days.
+            ConstructionSpeed speed = GameSetup.Current.ConstructionSpeed;
+            long days = instant ? 0 : ConstructionSpeeds.Days(building.BuildDays, speed);
             // The building permit (issue #323): the site waits for it before work starts (StartMs in the future;
             // the builders, the weather and the view leave it alone until then), and the application pays the fee.
             BuildingPermitRules permits = ZoneCatalog.Construction.Permits;
             int grossM2 = (int)math.round(building.FloorArea + building.BasementArea);
-            long startMs = permits.StartMs(clock.CalendarMs, grossM2, instant);
+            long startMs = permits.StartMs(clock.CalendarMs, grossM2, instant, speed);
             em.SetComponentData(e, new UnderConstruction
             {
                 StartMs = startMs,
@@ -404,41 +406,54 @@ namespace OpenSkylines.Simulation.Zoning
             for (int i = 0; i < buildings.Length; i++)
             {
                 if (!buildings[i].Plot.Contains(point) || (under >= 0 && i != under)) continue;
-                Entity e = entities[i];
-                if (em.HasComponent<UnderDemolition>(e)) return false;
+                return Demolish(em, entities[i]);
+            }
 
-                using EntityQuery clockQuery = em.CreateEntityQuery(typeof(SimClock));
-                if (GameSetup.Current.Has(Cheats.InstantConstruction) || !clockQuery.TryGetSingleton(out SimClock clock))
-                {
-                    em.DestroyEntity(e);
-                    Bump(em);
-                    return true;
-                }
+            return false;
+        }
 
-                Building b = buildings[i];
-                SiteShape shape = b.SiteShape;
-                float standing = b.WallHeight, share = 1f;
-                if (em.HasComponent<UnderConstruction>(e))
-                {
-                    SiteLook look = SiteStages.Construction(shape, em.GetComponentData<UnderConstruction>(e).Progress(clock.CalendarMs));
-                    standing = look.FrameHeight;
-                    share = math.max(0.1f, (look.FrameHeight / math.max(1f, b.WallHeight)) * 0.8f + (look.Phase >= SitePhase.Foundations ? 0.2f : 0.05f));
-                    em.RemoveComponent<UnderConstruction>(e);
-                }
+        /// <summary>
+        /// Starts demolishing one building or building site, as
+        /// <see cref="Demolish(EntityManager, float2)"/> does. False when it is
+        /// no building or is already coming down.
+        /// </summary>
+        public static bool Demolish(EntityManager em, Entity e)
+        {
+            if (!em.Exists(e) || !em.HasComponent<Building>(e) || em.HasComponent<UnderDemolition>(e)) return false;
+            // Nobody repairs what is coming down.
+            Disasters.DisasterDamage.BuildingGoing(em, e);
 
-                int days = math.max(1, (int)math.round(ZoneCatalog.Construction.DemolitionDays(b.Floors, b.BasementLevels, b.FloorArea + b.BasementArea) * share));
-                em.AddComponentData(e, new UnderDemolition
-                {
-                    StartMs = clock.CalendarMs,
-                    EndMs = clock.CalendarMs + days * Core.Calendar.GameCalendar.MsPerDay,
-                    StandingHeight = standing,
-                });
-                if (em.HasComponent<FirmSiteSlot>(e)) em.RemoveComponent<FirmSiteSlot>(e);
+            using EntityQuery clockQuery = em.CreateEntityQuery(typeof(SimClock));
+            if (GameSetup.Current.Has(Cheats.InstantConstruction) || !clockQuery.TryGetSingleton(out SimClock clock))
+            {
+                em.DestroyEntity(e);
                 Bump(em);
                 return true;
             }
 
-            return false;
+            Building b = em.GetComponentData<Building>(e);
+            SiteShape shape = b.SiteShape;
+            float standing = b.WallHeight, share = 1f;
+            if (em.HasComponent<UnderConstruction>(e))
+            {
+                SiteLook look = SiteStages.Construction(shape, em.GetComponentData<UnderConstruction>(e).Progress(clock.CalendarMs));
+                standing = look.FrameHeight;
+                share = math.max(0.1f, (look.FrameHeight / math.max(1f, b.WallHeight)) * 0.8f + (look.Phase >= SitePhase.Foundations ? 0.2f : 0.05f));
+                em.RemoveComponent<UnderConstruction>(e);
+            }
+
+            int days = ConstructionSpeeds.Days(
+                math.max(1, (int)math.round(ZoneCatalog.Construction.DemolitionDays(b.Floors, b.BasementLevels, b.FloorArea + b.BasementArea) * share)),
+                GameSetup.Current.ConstructionSpeed);
+            em.AddComponentData(e, new UnderDemolition
+            {
+                StartMs = clock.CalendarMs,
+                EndMs = clock.CalendarMs + days * Core.Calendar.GameCalendar.MsPerDay,
+                StandingHeight = standing,
+            });
+            if (em.HasComponent<FirmSiteSlot>(e)) em.RemoveComponent<FirmSiteSlot>(e);
+            Bump(em);
+            return true;
         }
 
         /// <summary>The ground floor sits at the highest corner of the footprint; the basement makes up the slope.</summary>
@@ -976,6 +991,11 @@ namespace OpenSkylines.Simulation.Zoning
             // How newcomers judge the city (HouseholdMonthSystem.Attraction), with the households' satisfaction for the quality of life they feel.
             int quality = stats.Households > 0 ? stats.AverageSatisfaction : settings.OutsideQualityOfLife;
             input.Attraction = People.HouseholdMonthSystem.Attraction(settings, stats.UnemploymentPermille, quality, openJobs, stats.JobSeekers);
+            // What it compared, for the demand's main reason (issue #678).
+            input.UnemploymentPermille = stats.UnemploymentPermille;
+            input.QualityOfLife = quality;
+            Core.People.NeighbourMigration.Reference(settings.OutsideUnemploymentPermille, settings.OutsideQualityOfLife, Core.People.CityMarkets.Neighbours,
+                out input.ReferenceUnemploymentPermille, out input.ReferenceQualityOfLife);
 
             EconomyWorld economy = EconomySession.Current;
             if (economy != null)

@@ -59,7 +59,8 @@ namespace OpenSkylines.UI
                 chip.Add(new Icon(IconKind.Train).Classes("os-icon-sm", "os-lead-sm"));
                 chip.Add(Ui.Raw("M" + number.ToString(Translations.Culture), "os-line-chip-number"));
                 MonorailType type = MonorailCatalog.Type(line.TypeId);
-                chip.tooltip = Translations.T("Monorail {0}: {1}", number, type != null ? Translations.T(type.Name) : line.TypeId);
+                string label = LineLabels.Of(number.ToString(Translations.Culture), TransitLineNames.Get(em, NamedLineKind.Monorail, number));
+                chip.tooltip = Translations.T("Monorail {0}: {1}", label, type != null ? Translations.T(type.Name) : line.TypeId);
                 m_List.Add(chip);
             }
 
@@ -102,6 +103,8 @@ namespace OpenSkylines.UI
                 m_SelectedMonorail = 0;
             }));
             m_Detail.Add(head);
+            BuildNameAndColour(NamedLineKind.Monorail, number, TransitLineNames.Get(em, e), line.ColourRgb,
+                colour => CommandQueue.Enqueue(new SetMonorailColourCommand(number, colour)));
 
             if (type != null)
             {

@@ -225,8 +225,22 @@ namespace OpenSkylines.Commands
     /// does not fit (<see cref="RoundaboutPlan.Problem"/>). Addressed by position
     /// so replays do not depend on entity ids.
     /// </summary>
-    public sealed class SetJunctionRoundaboutCommand : ISimCommand, IWorldGovernedCommand, IIssuedCommand
+    public sealed class SetJunctionRoundaboutCommand : ISimCommand, IWorldGovernedCommand, IMultiGovernedCommand, IIssuedCommand
     {
+        /// <summary>Done as the state (<see cref="BuildRoundaboutCommand.AsState"/>): needs <c>state.grid</c> when a line of the state's would go.</summary>
+        public bool AsState { get; set; }
+
+        public System.Collections.Generic.IEnumerable<string> PermissionsIn(EntityManager em)
+        {
+            yield return PermissionIn(em);
+            if (!AsState || Context == TerraformContext.ScenarioEditor) yield break;
+            Entity node = RoadNetworkEditor.FindNode(em, Point, SetJunctionCommand.Radius);
+            if (node != Entity.Null && RoadNetworkEditor.PlanRoundabout(em, em.GetComponentData<RoadNode>(node).Position, Size).StateLineRefusal != null)
+            {
+                yield return Permissions.StateGrid;
+            }
+        }
+
         public readonly float3 Point;
         public readonly RoundaboutSize Size;
         [Net.RulesOnly(TerraformContext.Game)] public readonly TerraformContext Context;
@@ -284,7 +298,7 @@ namespace OpenSkylines.Commands
             }
 
             // Centred on the junction itself, so the ring replaces this junction and no other.
-            var build = new BuildRoundaboutCommand(em.GetComponentData<RoadNode>(node).Position, Size, Context) { Issuer = Issuer };
+            var build = new BuildRoundaboutCommand(em.GetComponentData<RoadNode>(node).Position, Size, Context) { Issuer = Issuer, AsState = AsState };
             build.Apply(em, tick);
             Built = build.Built;
             Plan = build.Plan;

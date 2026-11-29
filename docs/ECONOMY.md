@@ -67,8 +67,8 @@ does its work once per **calendar hour**:
   founded; the budget closes the month (transfers, upkeep, loan instalments,
   grants, the debt limit).
 
-At the default pace (1 hour of play = 1 day) a calendar hour is 2.5 real
-minutes; at 1 month per hour it is 5 seconds. A shipment takes the time a
+At 1 day per hour a calendar hour is 2.5 real
+minutes; at 1 month per hour (a new game's default) it is 5 seconds. A shipment takes the time a
 lorry or train really needs, in calendar time.
 
 ## Goods and industries

@@ -3,16 +3,22 @@ namespace OpenSkylines.Core.Licences
     /// <summary>
     /// How to support the project with a donation (issue #407): the Bitcoin
     /// address, its BIP 21 payment link and that link's QR code, shown on the
-    /// Credits page and in README.md ("Support the project"). The QR code is
+    /// Credits page and in FUNDING.md, and the Buy Me a Coffee link. The QR code is
     /// stored as modules rather than as an image, so the game draws it sharp at
     /// any scale and needs no texture asset. docs/images/donate-bitcoin.svg is
-    /// the same code for the README. Both were made offline with a standard QR
+    /// the same code for FUNDING.md. Both were made offline with a standard QR
     /// encoder (zxing-cpp, error correction M) and checked to decode back to
     /// <see cref="BitcoinUri"/>; DonationsTests checks the address's checksum
     /// and the code's structure.
     /// </summary>
     public static class Donations
     {
+        /// <summary>The project's Buy Me a Coffee page, the only other way to give (issue #623).</summary>
+        public const string BuyMeACoffeeUrl = "https://buymeacoffee.com/tiagoagueda";
+
+        /// <summary>FUNDING.md: the one page with every way to give.</summary>
+        public const string FundingPageUrl = "https://source.tiagoagueda.com/tiagoagueda/open-skylines/src/branch/main/FUNDING.md";
+
         /// <summary>The project's Bitcoin address (native SegWit, bech32).</summary>
         public const string BitcoinAddress = "bc1qey658w906vzystkg4946dfngz9azkq4stc84fr";
 

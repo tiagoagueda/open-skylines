@@ -27,7 +27,7 @@ hook returns, rounding half to even.
 | Kind | In scripts | Example |
 | --- | --- | --- |
 | Rates and shares | fractions | `0.0045` is 0.45 % |
-| Money | euros (the game currency) | `149639.37` |
+| Money | euros (the game's base money, whatever a ruleset shows: [Currency](#currency)) | `149639.37` |
 | Lengths and heights | metres | `max_height_m = 25` |
 | Speeds | km/h, whole numbers | `speed_limit = 50` |
 | Grades | fractions | `max_grade = 0.08` is 8 % |
@@ -49,7 +49,8 @@ default. A ruleset's full id is `<package id>/<id>`.
 return {
   id = "portugal",
   name = "Portugal",
-  country = "PT",                  -- ISO code, or leave out for a generic ruleset; invented maps build in its regional style (design/LAND.md)
+  country = "PT",                  -- ISO code, or leave out for a generic ruleset; invented maps build in its regional style (design/LAND.md) and places are named in it (MAPS.md "City names")
+  currency = { ... },              -- how money is shown ("Currency" below)
   description = "...",
   governance = "portugal",         -- the government hierarchy (GOVERNANCE.md); default core.rules/generic
   elections = { ... },
@@ -71,6 +72,31 @@ return {
 
 A scenario imposes its ruleset; otherwise the player picks one on the
 new-game screen; otherwise `core.rules/default` applies.
+
+### Currency
+
+```lua
+currency = { code = "EUR", symbol = "€", format = "{amount} {symbol}", price_scale = 1 },
+```
+
+How the game shows money while the ruleset is in force (`Core/Setup/Currency.cs`,
+`DisplayUnits.Money`). **Display only:** every amount in the simulation, the
+saves, the content files (rulesets, services, utilities, scenarios), the
+scripts' API and the console's arguments stays in the base money, the euro the
+game's prices are in.
+
+| Key | Meaning |
+| --- | --- |
+| `symbol` | Required: 1 to 8 characters (`"€"`, `"$"`, `"kr"`) |
+| `code` | Optional: the ISO 4217 code |
+| `format` | Optional, at most 32 characters with one `{amount}` and the `{symbol}`: `"{symbol}{amount}"` (the default) or `"{amount} {symbol}"`. Its spaces do not break; a negative amount's sign goes before both |
+| `price_scale` | Optional, default 1, above 0 and at most 1 000 000 (to 4 decimals): how many units of this currency are shown for one of the base money, as 160 for a yen ruleset. Prices keep their real-world proportions; only the numbers shown change |
+
+The thousands and decimal separators are the player's language's. Portugal and
+France show euros; the default ruleset declares no currency and shows bare
+numbers. Policies' charges ("€/h" in their definition) show in the currency
+too. Not scaled: the scenario editor's money fields, the console's arguments,
+and amounts written into content texts (an achievement's "25 million euros").
 
 ### Elections
 
@@ -881,7 +907,8 @@ disasters = {
 },
 ```
 
-Both default to 1. Disasters set off by hand in god mode
+Both default to 1. The player's own choice per kind (never to very often,
+on the new-game screen and in the game; issue #765) multiplies these. Disasters set off by hand in god mode
 (`Cheats.GodModeDisasters`) ignore them.
 
 ### Earthquakes
@@ -921,9 +948,24 @@ and sell: national roads and motorways, heavy rail, the national grid,
 state health, police, courts and the rest (roads: `state.roads`, see
 "Roads: costs and owners"). Decisions with `by = "state"`
 become the player's alone. Local votes still apply, and intermunicipal and
-private assets are still negotiated or bought. Rulesets need nothing extra
+private assets are still negotiated or bought. The exceptions to the local
+votes: placing services, utility works and dams, expropriating, and listing
+or delisting heritage skip contested-project consent and the other approvals
+altogether. Rulesets need nothing extra
 for this; the game reads it through `Rules.GodMode`, `PlayerBuilds`,
 `PlayerControlsNetwork` and `PlayerApprovalFor`.
+
+**What god mode does not lift** (decided for issue #616, and said on the
+new-game screen):
+
+- a scenario's locked features (`RulesState.IsUnlocked`), and what an
+  achievement unlocks;
+- co-op roles: in multiplayer the state's offices go to one player, and
+  every player's permissions still hold ([GOVERNANCE.md](GOVERNANCE.md));
+- track eras: a railway preset is not offered before the first year of its
+  kind (or rack system) in `RailRules`; only the scenario editor offers
+  everything. The "every asset at any date" cheat covers assets
+  ([ASSETS.md](ASSETS.md), "Overriding dates"), not track.
 
 ## A scenario
 
@@ -943,7 +985,10 @@ return {
   name = "River town",
   description = "...",
   ruleset = "core.rules-portugal/portugal",        -- imposed: the player cannot change it
-  start = { year = 2026, month = 1, day = 1, money = 2000000 },
+  start = { year = 2026, month = 1, day = 1, money = 2000000,
+            city_name = "Vila Nova do Carvalhal" },  -- optional: the city's name (MAPS.md "City names")
+  pace = "month",                                  -- optional: "day", "week" or "month" per hour of play
+  construction_speed = "brisk",                    -- optional: "realistic", "brisk" or "fast"
   continue_with = "scenario",                      -- after a win: "scenario" (default) or "sandbox"
   map = "maps/river-town",                         -- optional: the map it starts on (a folder with map.json)
   city = "cities/river-town.ossave",               -- optional: the starting city, built on that map
@@ -974,7 +1019,9 @@ return {
 ```
 
 - Every feature in `unlocks` starts locked; everything else is available.
-  Sandbox games have everything unlocked.
+  Sandbox games have everything unlocked. A locked tool's tooltip puts its
+  rule's condition in words ([ACHIEVEMENTS.md](ACHIEVEMENTS.md) "What a
+  locked thing says").
 - A condition is any mix of `at_least` and `at_most` (statistics, in
   script units), `condition` (a text in the achievements' condition
   language, [ACHIEVEMENTS.md](ACHIEVEMENTS.md): comparisons with `>=`,
@@ -1002,6 +1049,15 @@ return {
   policy's ban and the "every asset at any date" cheat come before it; mods
   and achievements after (docs/ASSETS.md "Overriding dates"). A malformed
   entry stops the scenario loading.
+
+`pace` and `construction_speed` (issue #653) set how fast the story plays:
+the new game starts with them, whatever the player had chosen, and the player
+can still change both during the game. Left out, the player's choice on the
+new-game screen stands. Any other word stops the scenario loading. River town
+runs at a month an hour, building brisk (a house in about a month of
+calendar): its ten years take about 30 hours of play at 4× and under 8 at
+16×. See [design/LAND.md](design/LAND.md) "Construction speed". Not yet: a
+pace faster than a month an hour, for stories longer than an evening at it.
 
 A saved scenario game names its scenario (#443, save section
 `scripting.scenario`), and opening it starts the scenario's script again from its package,
@@ -1093,8 +1149,9 @@ City toolbar has a Scenario panel (`UI/Hud/ScenarioEditorPanel.cs`) with
 three pages, so nobody has to write the file by hand:
 
 - **Start**: id, name, description, the ruleset it imposes, start date and
-  money (empty keeps the new-game setting), and what happens after a win
-  (`continue_with`).
+  money (empty keeps the new-game setting), the pace and construction speed
+  (`pace`, `construction_speed`; or the player's choice), and what happens
+  after a win (`continue_with`).
 - **Objectives**: id, text, condition, deadline (`by`), optional.
 - **Unlocks**: feature, condition, message.
 

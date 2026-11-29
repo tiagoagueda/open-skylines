@@ -28,7 +28,7 @@ namespace OpenSkylines.Presentation.Tools
     ///
     /// The HUD shows the tool buttons and the hint (see Hint).
     /// </summary>
-    public sealed class RoadTool : MonoBehaviour
+    public sealed partial class RoadTool : MonoBehaviour
     {
         public enum Mode
         {
@@ -43,6 +43,9 @@ namespace OpenSkylines.Presentation.Tools
 
             /// <summary>Places a roundabout on a junction, on a road or on open ground.</summary>
             Roundabout,
+
+            /// <summary>Draws a rectangle of streets (issue #686, RoadTool.Grid.cs).</summary>
+            Grid,
         }
 
         /// <summary>A junction (or a point along a road) the junction tool picked, for the junction panel.</summary>
@@ -289,6 +292,7 @@ namespace OpenSkylines.Presentation.Tools
         {
             Destroy(m_PreviewMesh);
             if (m_DeckMesh != null) Destroy(m_DeckMesh);
+            if (m_GridBadMesh != null) Destroy(m_GridBadMesh);
         }
 
         // ---------- A second deck in the preview (issue #569) ----------
@@ -482,22 +486,31 @@ namespace OpenSkylines.Presentation.Tools
                 {
                     m_LastBulldozed = Entity.Null;
                 }
-                else if (m_HoverSegment != Entity.Null && m_HoverSegment != m_LastBulldozed && !RoadNetworkEditor.IsLandmarkDeck(em, m_HoverSegment))
+                else if (m_HoverSegment != Entity.Null && m_HoverSegment != m_LastBulldozed && !RoadNetworkEditor.IsLandmarkDeck(em, m_HoverSegment) &&
+                         BulldozeRefusal(em) == null)
                 {
                     // Holding the button bulldozes every road the cursor passes over, once each.
-                    CommandQueue.Enqueue(new BulldozeRoadCommand(ground));
+                    CommandQueue.Enqueue(new BulldozeRoadCommand(ground) { AsState = ActsAsState });
                     m_LastBulldozed = m_HoverSegment;
                 }
 
                 return;
             }
 
+            if (m_Mode == Mode.Grid)
+            {
+                m_Plan = null;
+                UpdateGrid(em, ground, mouse, keyboard);
+                return;
+            }
+
             if (m_Mode == Mode.Roundabout)
             {
                 UpdateRoundabout(em, ground);
-                if (mouse.leftButton.wasPressedThisFrame && m_RoundaboutPlan != null && m_RoundaboutPlan.Valid)
+                if (mouse.leftButton.wasPressedThisFrame && m_RoundaboutPlan != null && m_RoundaboutPlan.Valid &&
+                    RoundaboutStateRefusal(m_RoundaboutPlan) == null)
                 {
-                    CommandQueue.Enqueue(new BuildRoundaboutCommand(ground, RoundaboutSize));
+                    CommandQueue.Enqueue(new BuildRoundaboutCommand(ground, RoundaboutSize) { AsState = ActsAsState });
                 }
 
                 return;
@@ -518,7 +531,7 @@ namespace OpenSkylines.Presentation.Tools
                     }
                     else
                     {
-                        CommandQueue.Enqueue(new SetCrossSectionCommand(ground, Section));
+                        CommandQueue.Enqueue(new SetCrossSectionCommand(ground, Section) { AsState = ActsAsState });
                     }
                 }
 
@@ -561,6 +574,34 @@ namespace OpenSkylines.Presentation.Tools
             {
                 Click();
             }
+        }
+
+        /// <summary>The player acts as the state (<c>state.grid</c>, god mode): the commands check it again for the issuer (issue #818).</summary>
+        static bool ActsAsState => Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateGrid);
+
+        /// <summary>Why the road under the cursor may not be bulldozed for the state's line under it, or null (issue #818).</summary>
+        string BulldozeRefusal(EntityManager em) =>
+            ActsAsState || GameSession.IsScenarioEditor || m_HoverSegment == Entity.Null || !em.Exists(m_HoverSegment)
+                ? null
+                : Simulation.Utilities.UtilityEditor.RoadRemovalRefusal(SegmentCrossSection.Read(em, m_HoverSegment));
+
+        static string RoundaboutStateRefusal(RoundaboutPlan plan) =>
+            ActsAsState || GameSession.IsScenarioEditor ? null : plan.StateLineRefusal;
+
+        /// <summary>Said while rebuilding a road whose buried lines of another level stay as they are (issue #818), or empty.</summary>
+        string KeptLinesNote()
+        {
+            World w = World.DefaultGameObjectInjectionWorld;
+            if (ActsAsState || GameSession.IsScenarioEditor || !m_HasHover || w == null || !w.IsCreated || m_HoverSegment == Entity.Null ||
+                !w.EntityManager.Exists(m_HoverSegment))
+            {
+                return string.Empty;
+            }
+
+            CrossSection old = SegmentCrossSection.Read(w.EntityManager, m_HoverSegment);
+            return Simulation.Utilities.UtilityEditor.KeepStateModules(old, Section) == Section
+                ? string.Empty
+                : "\n" + Translations.T("Lines under this road that are not the municipality's stay as they are.");
         }
 
         void UpdateRoundabout(EntityManager em, float3 ground)
@@ -674,6 +715,12 @@ namespace OpenSkylines.Presentation.Tools
                 return;
             }
 
+            if (m_Mode == Mode.Grid)
+            {
+                DrawGrid();
+                return;
+            }
+
             World world = World.DefaultGameObjectInjectionWorld;
             m_Builder.Clear();
             Material material;
@@ -697,7 +744,8 @@ namespace OpenSkylines.Presentation.Tools
                 }
 
                 m_Builder.AddDisc(c, m_HoverSnapped ? 3f : 2f, PreviewY + 0.02f);
-                material = !m_RoundaboutPlan.Valid ? m_InvalidMaterial : m_HoverSnapped ? m_SnapMaterial : m_ValidMaterial;
+                material = !m_RoundaboutPlan.Valid || RoundaboutStateRefusal(m_RoundaboutPlan) != null ? m_InvalidMaterial
+                    : m_HoverSnapped ? m_SnapMaterial : m_ValidMaterial;
             }
             else if (m_Mode == Mode.Bulldoze || m_Mode == Mode.Upgrade)
             {
@@ -710,7 +758,8 @@ namespace OpenSkylines.Presentation.Tools
                 RoadSegment s = world.EntityManager.GetComponentData<RoadSegment>(m_HoverSegment);
                 float half = m_Mode == Mode.Upgrade ? Section.HalfWidth : SegmentCrossSection.HalfWidth(world.EntityManager, m_HoverSegment);
                 m_Builder.AddFlatStrip(s.Curve, s.Length, PreviewY, half);
-                material = m_Mode == Mode.Upgrade ? m_ValidMaterial : m_BulldozeMaterial;
+                material = m_Mode == Mode.Upgrade ? m_ValidMaterial
+                    : BulldozeRefusal(world.EntityManager) != null ? m_InvalidMaterial : m_BulldozeMaterial;
             }
             else if (m_Mode == Mode.Junction)
             {
@@ -836,14 +885,22 @@ namespace OpenSkylines.Presentation.Tools
                         return Translations.T("Part of {0}: remove the landmark to remove its road.", RoadNetworkEditor.LandmarkNameOf(w.EntityManager, m_HoverSegment));
                     }
 
+                    if (m_HasHover && w != null && w.IsCreated && BulldozeRefusal(w.EntityManager) is string states)
+                    {
+                        return Translations.T(states);
+                    }
+
                     return Translations.T("Click or drag over roads to remove them.");
                 }
                 case Mode.Roundabout:
                     return RoundaboutLine();
+                case Mode.Grid:
+                    return GridHint();
                 case Mode.Upgrade:
                     return PickingLanes
                         ? Translations.T("Click a road to take its lanes into the lane editor. Esc to stop.")
-                        : Translations.T("Click a road to rebuild it as the road chosen in the roads menu, with its supplements. Ctrl+click takes a road's lanes to edit.");
+                        : Translations.T("Click a road to rebuild it as the road chosen in the roads menu, with its supplements. Ctrl+click takes a road's lanes to edit.")
+                          + KeptLinesNote();
                 case Mode.Junction:
                     return Picked.Has
                         ? Translations.T("Choose lights, signs and crossings in the junction panel. Esc to pick another.")
@@ -868,6 +925,11 @@ namespace OpenSkylines.Presentation.Tools
             if (!plan.Valid)
             {
                 return what + " " + RoundaboutProblem(plan.Issue);
+            }
+
+            if (RoundaboutStateRefusal(plan) is string states)
+            {
+                return what + " " + Translations.T(states);
             }
 
             string where = plan.Junction != Entity.Null
@@ -1013,7 +1075,7 @@ namespace OpenSkylines.Presentation.Tools
                 line += " " + Translations.T("Tunnel {0} through {1}, {2}, {3} days (M to change).",
                     DisplayUnits.Length((float)plan.Tunnel.Length), Translations.T(GroundModel.Name(plan.Tunnel.Ground)).ToLowerInvariant(),
                     plan.Tunnel.Method.HasValue ? Translations.T(DigPlanner.Name(plan.Tunnel.Method.Value)).ToLowerInvariant() : "?",
-                    plan.Tunnel.Days);
+                    ConstructionSpeeds.Days(plan.Tunnel.Days, GameSetup.Current.ConstructionSpeed));
                 // Built over those days and closed meanwhile (TunnelConstructionSystem); cut and cover closes the roads over it too.
                 line += " " + (plan.Tunnel.Method == DigMethod.CutAndCover
                     ? Translations.T("Closed until built, and the roads over it while it is dug.")

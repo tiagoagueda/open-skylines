@@ -153,9 +153,13 @@ and its counts are local to this computer.
 ## The game's own
 
 `core.tutorials` ships **Your first town** (`first-town.toml`): a welcome,
-the road tool, three streets, a residential zone, a zone for jobs, a grid
-connection or power plant, power cables under the streets, a water source,
-water mains, letting time run until the first building is finished,
+the road tool, three streets, a residential zone (a sandbox game zones
+unplanned land, [MAPS.md](MAPS.md)), a zone for jobs, electricity (a new
+generated map already has its grid connection and transformer at the end of
+the road to the outside, so this step is read and passed with Next; on
+another map the player places a connection or plant, a transformer beside a
+street junction and a 15 kV line between them), power cables under the streets, water
+(the same, with the bulk water connection), water mains, letting time run until the first building is finished,
 checking power and water reach buildings (the overlays), a population of
 50, and a closing note.
 

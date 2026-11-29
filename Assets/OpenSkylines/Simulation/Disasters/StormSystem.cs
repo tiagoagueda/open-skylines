@@ -432,7 +432,9 @@ namespace OpenSkylines.Simulation.Disasters
                     string body = r.Type == StormType.Thunderstorm
                         ? Translations.T("The weather service forecasts a severe thunderstorm in about {0} hours: gusts up to {1}, a downpour and lightning. Expect fallen trees, power cuts and flooded streets.", hours, gust)
                         : Translations.T("The weather service forecasts a windstorm in about {0} hours, blowing for {1} hours: gusts up to {2}. Expect fallen trees, roofs damaged and power cuts.", hours, DisplayUnits.Count(r.Hours), gust);
-                    NotificationFeed.Post(e.NowMs, NotificationArea.Environment, r.Warning >= StormWarningLevel.Orange ? Importance.Warning : Importance.Notable, title, body, source: DisasterIds.Storm);
+                    // A yellow warning is everyday weather: only orange and red pause the game (issue #709).
+                    NotificationFeed.Post(e.NowMs, NotificationArea.Environment, r.Warning >= StormWarningLevel.Orange ? Importance.Warning : Importance.Notable, title, body, source: DisasterIds.Storm,
+                        alert: r.Warning >= StormWarningLevel.Orange ? AlertKind.DisasterWarning : AlertKind.None);
                     break;
                 }
 
@@ -441,7 +443,8 @@ namespace OpenSkylines.Simulation.Disasters
                     NotificationFeed.Post(e.NowMs, NotificationArea.Environment, r.Warning >= StormWarningLevel.Orange ? Importance.Critical : Importance.Warning,
                         r.Type == StormType.Thunderstorm ? Translations.T("Severe thunderstorm") : Translations.T("Windstorm"),
                         Translations.T("The storm is over the city, gusting up to {0}. Line crews wait for the wind to drop before they can mend the lines.", gust),
-                        source: DisasterIds.Storm);
+                        source: DisasterIds.Storm,
+                        alert: !d.Warned && r.Warning >= StormWarningLevel.Orange ? AlertKind.DisasterWarning : AlertKind.None);
                     break;
 
                 case DisasterEventKind.Aftermath:

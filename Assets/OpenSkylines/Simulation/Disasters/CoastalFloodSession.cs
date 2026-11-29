@@ -365,12 +365,12 @@ namespace OpenSkylines.Simulation.Disasters
                         case SurgeWarning.Warning:
                             NotificationFeed.Post(nowMs, NotificationArea.Environment, Importance.Warning, Translations.T("Coastal flood warning"),
                                 Translations.T("A storm surge of {0} is forecast in {1} hours, the sea reaching {2} above mean sea level with the tide: the low coast will flood. The flood gates are being closed.",
-                                    surge, hours, peak), where);
+                                    surge, hours, peak), where, alert: AlertKind.DisasterWarning);
                             break;
                         default:
                             NotificationFeed.Post(nowMs, NotificationArea.Environment, Importance.Critical, Translations.T("Severe coastal flood warning"),
                                 Translations.T("A storm surge of {0} is forecast in {1} hours, the sea reaching {2} above mean sea level with the tide: over the flood defences or deep over the land. Danger to life: evacuate the low coast.",
-                                    surge, hours, peak), where);
+                                    surge, hours, peak), where, alert: AlertKind.DisasterWarning);
                             break;
                     }
 

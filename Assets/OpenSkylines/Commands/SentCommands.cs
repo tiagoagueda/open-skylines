@@ -1,7 +1,9 @@
 using System.Runtime.CompilerServices;
 using OpenSkylines.Commands.Multiplayer;
 using OpenSkylines.Commands.Net;
+using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Multiplayer;
+using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Politics;
 using UnityEngine;
 
@@ -25,6 +27,40 @@ namespace OpenSkylines.Commands
         static ConditionalWeakTable<ISimCommand, ISimCommand> s_Results = new ConditionalWeakTable<ISimCommand, ISimCommand>();
         static ConditionalWeakTable<ISimCommand, object> s_Refused = new ConditionalWeakTable<ISimCommand, object>();
         static bool s_Hooked;
+
+        /// <summary>
+        /// Why the game refused something this machine's player did (issue #632),
+        /// translated: after any of their commands applies with a reason
+        /// (<see cref="CommandRefusalText"/>), or is refused for their office.
+        /// The HUD shows it by the pointer, so a tool that only queues its
+        /// command gets this for free. Main thread; never changes the simulation.
+        /// </summary>
+        public static event System.Action<string> RefusalRaised;
+
+        /// <summary>Raises <see cref="RefusalRaised"/> with <paramref name="reason"/> (English marked for translation, or translated); nothing for an empty one or during a replay.</summary>
+        public static void Tell(string reason)
+        {
+            if (string.IsNullOrEmpty(reason) || CommandQueue.IsIsolated)
+            {
+                return;
+            }
+
+            try
+            {
+                RefusalRaised?.Invoke(Translations.T(reason));
+            }
+            catch (System.Exception e)
+            {
+                Debug.LogException(e); // the UI never stops the tick
+            }
+        }
+
+        /// <summary>
+        /// Follows the commands that apply. The game does this as it starts; a
+        /// test without the game's start-up calls it.
+        /// </summary>
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
+        public static void Listen() => Hook();
 
         /// <summary>Queues <paramref name="command"/> as this machine's player's (<see cref="CommandQueue.Enqueue(ISimCommand)"/>) and follows it.</summary>
         public static void Send(ISimCommand command)
@@ -76,6 +112,11 @@ namespace OpenSkylines.Commands
             try
             {
                 Collect(command, issuer, applied);
+                if (applied && issuer == GovernanceSession.LocalPlayer)
+                {
+                    // The command that applied (in a session, the decoded copy) holds the results.
+                    Tell(CommandRefusalText.Of(command));
+                }
             }
             catch (System.Exception e)
             {
@@ -134,6 +175,7 @@ namespace OpenSkylines.Commands
                 s_Hooked = false;
             }
 
+            RefusalRaised = null;
             s_Matcher.Clear();
             s_Results = new ConditionalWeakTable<ISimCommand, ISimCommand>();
             s_Refused = new ConditionalWeakTable<ISimCommand, object>();

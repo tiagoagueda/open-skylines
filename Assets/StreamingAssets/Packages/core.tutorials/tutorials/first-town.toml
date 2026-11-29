@@ -18,7 +18,7 @@ tool = "road.straight"
 
 [roads]
 title = "Lay some streets"
-text = "Click where a street starts, then where it ends. Lay three streets or more, joined to each other, to make a small grid."
+text = "Click where a street starts, then where it ends. Lay three streets or more, joined to each other, to make a small grid. A new generated map has a main road out of the map, named on the map: start your streets at its town end, where the grid and water connections stand."
 highlight = "road.straight"
 condition = "roads_built >= 3"
 
@@ -36,25 +36,23 @@ condition = "job_zone_cells >= 20"
 
 [power-source]
 title = "Electricity"
-text = "Open the Electricity menu and place a connection to the national grid (or a power plant) close to your streets."
-highlight = ["power.connection", "power.plant"]
-condition = "power_facilities >= 1"
+text = "The national grid arrives at 15,000 volts; streets use 400 volts, so a transformer stands between them. A new generated map has both already at the town end of its main road. On another map, open the Electricity menu and place a 15 kV connection (or a power plant), then a transformer kiosk beside a street junction, and draw a 15 kV line between them. Press Next."
+highlight = ["power.connection", "power.plant", "power.transformer"]
 
 [power-lines]
 title = "Power to the streets"
-text = "Buildings take electricity from cables under the street they front. Pick the power cable under roads and click your streets, starting from the one nearest the connection."
+text = "Buildings take electricity from cables under the street they front. Pick the power cable under roads (400 V) and click your streets, starting at the junction beside the transformer and working outwards: a street is fed only when cabled roads lead all the way back to it. If your streets join the main road farther along, cable the main road up to them too."
 highlight = ["power.road", "power.overhead"]
 condition = "power_lines >= 1"
 
 [water-source]
 title = "Water"
-text = "Open the Water menu and place a water source: an intake by a river or lake, or a well."
+text = "A new generated map has a bulk water connection at the town end of its main road, named on the map. On another map, open the Water menu and place a water source (a bulk connection or a well) within 20 metres of a street junction, or draw a water main from it to one. Press Next."
 highlight = "water.source"
-condition = "water_facilities >= 1"
 
 [water-mains]
 title = "Water to the streets"
-text = "Lay water mains under your streets, as you did with the cables, so every building can be connected."
+text = "Lay water mains under your streets, as you did with the cables: from the junction beside the water connection, in an unbroken run to every street."
 highlight = ["water.road", "water.main"]
 condition = "water_mains >= 1"
 

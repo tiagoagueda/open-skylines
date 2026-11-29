@@ -77,6 +77,8 @@ namespace OpenSkylines.UI
             if (m_Controller == c) return;
             if (m_Controller != null) m_Controller.Changed -= MarkDirty;
             m_Controller = c;
+            m_Chat = null;
+            if (m_Controller != null) m_Controller.RoleDefinition = Definition;   // names the seats in the chat
             if (m_Controller != null) m_Controller.Changed += MarkDirty;
             m_Dirty = true;
         }
@@ -109,9 +111,16 @@ namespace OpenSkylines.UI
 
         // ---- drawing ----------------------------------------------------------------
 
+        /// <summary>The chat (#805), kept across rebuilds so what is being typed stays.</summary>
+        ChatView Chat(LobbyController c) => m_Chat ?? (m_Chat = new ChatView(c));
+
+        ChatView m_Chat;
+
         void Rebuild()
         {
+            bool typing = m_Chat != null && m_Chat.panel != null && m_Chat.Typing;
             m_Body.Clear();
+            if (typing) m_Chat.FocusField();
             LobbyController c = m_Controller;
             bool inGame = !GameFlow.InMenu;
             if (c == null || inGame)
@@ -155,6 +164,9 @@ namespace OpenSkylines.UI
 
             panel.Add(Ui.Text("You", "os-h3"));
             panel.Add(OwnRow(c, s));
+
+            panel.Add(Ui.Text("Chat", "os-h3"));
+            panel.Add(Chat(c));
 
             List<string> problems = s.StartProblems(Definition);
             var footer = Ui.Box("os-col");
@@ -375,6 +387,9 @@ namespace OpenSkylines.UI
             }
 
             layer.Add(panel);
+
+            // The wait for the coordinator's game is when people talk (#805).
+            layer.Add(Ui.Box("os-panel", "os-chat-frame").With(Chat(c)));
             return layer;
         }
 

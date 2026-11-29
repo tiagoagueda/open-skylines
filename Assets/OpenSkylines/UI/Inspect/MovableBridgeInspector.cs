@@ -8,6 +8,7 @@ using OpenSkylines.Simulation.Roads;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace OpenSkylines.UI
 {
@@ -68,9 +69,20 @@ namespace OpenSkylines.UI
             view.Row(IconKind.Water, Translations.T("Clearance {0} shut, {1} open", DisplayUnits.Height(b.Site.ClosedClearance), DisplayUnits.Height(b.Site.OpenClearance)));
             view.Row(IconKind.Clock, Translations.T("{0} openings; traffic stopped {1} minutes in all", b.Openings, b.StoppedSeconds / 60),
                 Translations.T("Boats through: {0}. Most vehicles held at once: {1}.", b.BoatsPassed, b.PeakHeld));
+            float3 at = new float3(b.Site.X, b.Site.Y, b.Site.Z);
+            if (b.ManualRequest)
+            {
+                view.Note(Translations.T("An opening has been asked for: it opens once the span is clear and its rules allow."));
+            }
+            else
+            {
+                // One opening now, as the bridge-keeper would for a boat (#617).
+                Button open = Ui.Button("Open now", () => CommandQueue.Enqueue(new OpenMovableBridgeCommand(at)));
+                open.tooltip = Translations.T("Open once: the barriers come down, it opens when its span is clear and its rules allow, and shuts again");
+                view.Add(open);
+            }
 
             view.Section(IconKind.Clock, Translations.T("When it opens"));
-            float3 at = new float3(b.Site.X, b.Site.Y, b.Site.Z);
             OpeningRules rules = b.Rules;
             view.Row(IconKind.Water, Translations.T("For boats")).Add(Ui.ToggleGroup(
                 new List<(bool, string)> { (true, "When a boat asks"), (false, "Only at its timetable") },

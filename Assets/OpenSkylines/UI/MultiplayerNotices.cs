@@ -43,7 +43,9 @@ namespace OpenSkylines.UI
             row.style.justifyContent = Justify.Center;
             m_Box = Ui.Box("os-card");
             m_Box.pickingMode = PickingMode.Ignore;
-            m_Line = Ui.Raw(string.Empty);
+            m_Box.style.maxWidth = Length.Percent(60);
+            m_Line = Ui.Raw(string.Empty, "os-wrap");
+            m_Line.enableRichText = false;   // it shows names and chat lines other players wrote
             m_Box.Add(m_Line);
             row.Add(m_Box);
             m_Root.Add(row);
@@ -58,9 +60,51 @@ namespace OpenSkylines.UI
             }
 
             m_NextUpdate = Time.unscaledTime + 0.25f;
-            string text = Line();
+            string heard = NewChatLine();   // asked every time, so it never shows old lines late
+            string text = Line() ?? heard;
             m_Line.text = text ?? string.Empty;
             m_Box.SetShown(text != null);
+        }
+
+        const float ChatShownSeconds = 8f;
+        Core.Multiplayer.ChatLog m_Chat;
+        long m_ChatSeen;
+        float m_ChatUntil;
+        string m_ChatLine;
+
+        /// <summary>In the city with the chat closed, the latest line another player wrote, for a few seconds (#805).</summary>
+        string NewChatLine()
+        {
+            Core.Multiplayer.ChatLog chat = Core.Multiplayer.LobbySession.Controller?.Chat;
+            if (chat != m_Chat)
+            {
+                m_Chat = chat;
+                m_ChatSeen = 0;
+                m_ChatLine = null;
+            }
+
+            if (chat == null)
+            {
+                return null;
+            }
+
+            if (chat.Total != m_ChatSeen)
+            {
+                m_ChatSeen = chat.Total;
+                Core.Multiplayer.ChatMessage last = chat.Messages[chat.Messages.Count - 1];
+                if (!last.Own)
+                {
+                    m_ChatLine = last.Line;
+                    m_ChatUntil = Time.unscaledTime + ChatShownSeconds;
+                }
+            }
+
+            if (GameFlow.InMenu || ChatHud.IsOpen)
+            {
+                m_ChatLine = null;
+            }
+
+            return m_ChatLine != null && Time.unscaledTime < m_ChatUntil ? m_ChatLine : null;
         }
 
         string Line()

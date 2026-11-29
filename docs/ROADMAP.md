@@ -640,9 +640,12 @@ From Tiago, 19 November 2026.
 - **Politics follows real rules.** Elections on a fixed term (4 years for
   Portuguese local elections, per country or scenario), and local
   referendums for contested projects. Only cheats override them.
-- **Construction takes realistic time.** Only cheats speed it up. The pace
-  does not speed up on its own; the player picks the pace setting.
-  Revisit only if playtesting shows it would help.
+- **Construction takes time, as long as the player chooses** (changed after
+  the playability review, issue #633). The rulesets keep realistic times; a
+  game builds at Realistic, Brisk (a fifth) or Fast (a fiftieth, the new
+  game's default), changed from the pause menu; older saves stay Realistic.
+  The instant-construction cheat is still a cheat. The pace does not speed
+  up on its own; the player picks the pace setting.
 - **Target hardware is a modern gaming PC.** Optimisations or compromises
   can come later as complexity grows.
 - **Mods are single-file packages with metadata,** like Linux packages: one
@@ -729,8 +732,9 @@ From Tiago, 19 November 2026.
   decides which municipality they play, which go to other human players and
   which are run by AI mayors. In single player the other municipalities are
   AI-run or left static.
-- **Time pace is a setting.** Default 1 hour of play = 1 simulated day;
-  options for 1 week or 1 month per hour.
+- **Time pace is a setting.** 1 hour of play = 1 simulated day, 1 week or 1
+  month; the default is a month (issue #634, 29 November 2026; before that a
+  day).
 - **Plugins are written in Lua,** with C# allowed for trusted plugins. See
   "Plugin scripting" below.
 - **OSM land use seeds the land-use plan** by default when a real place is

@@ -47,17 +47,19 @@ class Pack:
         self.assets = []
 
     def asset(self, id, name, description, type, storeys=1, jobs=0, visitors=0, depth_m=1.0, icon=None,
-              footing=None, motion=None, parts=None, port=None, helipad=None):
+              footing=None, motion=None, parts=None, port=None, helipad=None, props_menu=False):
         """Registers a model: the decorated function builds it into a Mesh.
         motion: {node name: what it does}, for the MOTION table.
         parts: the [animation] parts the game drives, "node:driver" (docs/ASSETS.md).
         port: the [port] table of a port facility, {key: value} in order (docs/ASSETS.md "Ports").
-        helipad: the [helipad] table of a building with a helipad, {key: value} (docs/ASSETS.md "Helipads")."""
+        helipad: the [helipad] table of a building with a helipad, {key: value} (docs/ASSETS.md "Helipads").
+        props_menu: the props menu offers it whatever its type (a building no other menu puts up)."""
         def wrap(fn):
             self.assets.append(dict(
                 id=id, name=name, description=description, type=type, zones=[], storeys=storeys,
                 households=0, jobs=jobs, visitors=visitors, basement_levels=0, depth_m=depth_m,
-                footing=footing, centred=False, icon=icon, motion=motion or {}, parts=parts or [], port=port or {}, helipad=helipad or {}, build=fn))
+                footing=footing, centred=False, icon=icon, motion=motion or {}, parts=parts or [], port=port or {}, helipad=helipad or {},
+                props_menu=props_menu, build=fn))
             return fn
         return wrap
 

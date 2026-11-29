@@ -131,7 +131,8 @@ namespace OpenSkylines.Simulation.Disasters
             body += " " + (evacuating
                 ? Translations.T("Everyone within {0} of it is being evacuated.", DisplayUnits.Length(radius))
                 : Translations.T("Order the evacuation of everyone within {0} of it.", DisplayUnits.Length(radius)));
-            NotificationFeed.Post(nowMs, NotificationArea.Environment, Importance.Critical, Translations.T("Meteor coming"), body, new float3((float)px, 0f, (float)pz));
+            NotificationFeed.Post(nowMs, NotificationArea.Environment, Importance.Critical, Translations.T("Meteor coming"), body, new float3((float)px, 0f, (float)pz),
+                alert: AlertKind.DisasterWarning);
         }
 
         // ------------------------------------------------------------------ the impact
@@ -245,6 +246,7 @@ namespace OpenSkylines.Simulation.Disasters
             for (int i = 0; i < entities.Length; i++)
             {
                 if (Distance(buildings[i].Footprint.Centre.x, buildings[i].Footprint.Centre.y, x, z) > crater.RadiusM) continue;
+                DisasterDamage.BuildingGoing(em, entities[i]);
                 em.DestroyEntity(entities[i]);
                 removed++;
             }
@@ -276,7 +278,8 @@ namespace OpenSkylines.Simulation.Disasters
 
             if (!d.Warned) body += " " + Translations.T("It came without warning.");
             Importance importance = toll.IsZero && m.Fires == 0 ? Importance.Info : Importance.Critical;
-            NotificationFeed.Post(nowMs, NotificationArea.Environment, importance, Translations.T("Meteor strike"), body, where);
+            NotificationFeed.Post(nowMs, NotificationArea.Environment, importance, Translations.T("Meteor strike"), body, where,
+                alert: !d.Warned && importance == Importance.Critical ? AlertKind.DisasterWarning : AlertKind.None);
         }
 
         static void OnDisasterEvent(DisasterEvent e)

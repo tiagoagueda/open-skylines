@@ -122,8 +122,21 @@ namespace OpenSkylines.UI
             view.Row(IconKind.Money, Translations.T("Built for {0}; upkeep {1} a year", DisplayUnits.Money(type.CostCents / 100.0), DisplayUnits.Money(upkeepCents / 100.0)));
 
             float3 at = facility.Position;
+            PullDownRow(em, at, view);
+        }
+
+        /// <summary>The "pull it down" row of a facility, or why it is not the town's to pull down (issue #818).</summary>
+        internal static void PullDownRow(EntityManager em, float3 at, InspectView view)
+        {
+            bool asState = Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateGrid);
+            if (UtilityEditor.CheckRemove(em, at, 2f, Core.GameSession.IsScenarioEditor, asState) is string states)
+            {
+                view.Row(IconKind.Warning, Translations.T(states), null, FactTone.Warning);
+                return;
+            }
+
             VisualElement remove = view.Row(IconKind.Bulldoze, Translations.T("Pull it down"));
-            remove.Add(Ui.Button("Pull down", () => CommandQueue.Enqueue(new RemoveUtilityCommand(at, 2f))));
+            remove.Add(Ui.Button("Pull down", () => CommandQueue.Enqueue(new RemoveUtilityCommand(at, 2f) { AsState = asState })));
         }
 
         static void FillTurbine(Entity e, FacilityType type, InspectView view)

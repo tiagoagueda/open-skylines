@@ -286,6 +286,42 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>
+    /// Names a line (issue #721): a bus, tram, metro or train line, or a
+    /// monorail, by its number; an empty name takes it off. The name is shown
+    /// on stops, the map and the line's card, and is cleaned like a street's
+    /// (<see cref="Core.Roads.StreetNames.Clean"/>: control characters
+    /// dropped, at most <see cref="Core.Roads.StreetNames.MaxChars"/>
+    /// characters). A line's colour has its own commands
+    /// (<see cref="SetBusLineServiceCommand"/>, <c>SetMonorailColourCommand</c>).
+    /// </summary>
+    public sealed class SetTransitLineNameCommand : ISimCommand, IValidatedCommand
+    {
+        /// <summary>Longest name a command may carry before it is cleaned, characters (a peer's copy is checked again).</summary>
+        public const int MaxSentChars = 256;
+
+        public readonly NamedLineKind Kind;
+        public readonly int Number;
+        public readonly string Name;
+
+        /// <summary>Why it did nothing, in English for the UI to translate; null when applied.</summary>
+        public string Reason { get; private set; }
+
+        public SetTransitLineNameCommand(NamedLineKind kind, int number, string name)
+        {
+            Kind = kind;
+            Number = number;
+            Name = Core.Roads.StreetNames.Clean(name);
+        }
+
+        public string Validate() => CommandLimits.First(
+            Kind <= NamedLineKind.Monorail ? null : "Kind is not one the game knows",
+            Name != null && Name.Length <= MaxSentChars ? null : "Name is missing or too long",
+            Name == Core.Roads.StreetNames.Clean(Name) ? null : "Name has characters a line name may not");
+
+        public void Apply(EntityManager entityManager, ulong tick) => Reason = TransitLineNames.Rename(entityManager, Kind, Number, Name);
+    }
+
+    /// <summary>
     /// Gives a line its own timetable, period by period for weekdays,
     /// Saturdays and Sundays (null: back to the standard one). The command
     /// keeps its own copy, so later edits to the caller's timetable do not

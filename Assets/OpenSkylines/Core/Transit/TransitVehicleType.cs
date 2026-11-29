@@ -287,6 +287,31 @@ namespace OpenSkylines.Core.Transit
                 (type.MiddleAssetId == null || AssetAvailability.IsAvailable(catalog.Find(type.MiddleAssetId), calendarMs));
         }
 
+        /// <summary>
+        /// The model an achievement locks when that is all that keeps the type
+        /// from being ordered (the pickers show it greyed, saying which
+        /// achievement unlocks it); null when it is offered, or withheld for
+        /// another reason.
+        /// </summary>
+        public static string LockedAsset(TransitVehicleType type, long calendarMs, AssetCatalog catalog = null)
+        {
+            if (type == null || Offered(type, calendarMs, catalog)) return null;
+            if (type.Autonomous && AutonomousPolicy.CityPermit == AutonomousPermit.Banned) return null;
+            catalog ??= AssetCatalog.Current;
+            if (catalog == null) return null;
+            OpenSkylines.Core.Calendar.CalendarDate today = OpenSkylines.Core.Calendar.GameCalendar.ToDate(calendarMs);
+            string locked = null;
+            foreach (string id in new[] { type.AssetId, type.MiddleAssetId })
+            {
+                CatalogAsset asset = id == null ? null : catalog.Find(id);
+                if (asset == null || AssetAvailability.IsAvailable(asset, today)) continue;
+                if (!OpenSkylines.Core.Achievements.AchievementAssetRule.HidesOnly(asset, today)) return null;
+                locked = asset.FullId;
+            }
+
+            return locked;
+        }
+
         /// <summary>The first vehicle type of a mode the calendar offers: the one a new line gets then. Null when none is offered.</summary>
         public static TransitVehicleType DefaultFor(TransitMode mode, long calendarMs, AssetCatalog catalog = null) =>
             s_All.FirstOrDefault(t => t.Mode == mode && Offered(t, calendarMs, catalog));

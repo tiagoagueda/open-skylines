@@ -95,6 +95,7 @@ namespace OpenSkylines.Commands
             { typeof(OpenMovableBridgeCommand), Permissions.RoadsTraffic },
             { typeof(PlaceBuildingCommand), Permissions.BuildingsPlace },
             { typeof(DemolishBuildingCommand), Permissions.BuildingsDemolish },
+            { typeof(SetClearRuinsCommand), Permissions.BuildingsDemolish }, // issue #690: ruins pulled down on their own
             // Expropriation (issue #324): a public-utility declaration, part of planning; pulling it down besides needs no more.
             { typeof(ExpropriateBuildingCommand), Permissions.PlanningLandUsePlan },
             { typeof(PlaceUndergroundMallCommand), Permissions.BuildingsPlace },
@@ -161,6 +162,7 @@ namespace OpenSkylines.Commands
             { typeof(SetBusLineBusesCommand), Permissions.TransportLines },
             { typeof(RemoveBusLineCommand), Permissions.TransportLines },
             { typeof(SetBusLineServiceCommand), Permissions.TransportLines },
+            { typeof(SetTransitLineNameCommand), Permissions.TransportLines }, // issue #721
             { typeof(SetBusLineTimetableCommand), Permissions.TransportLines },
             { typeof(SetBusLineMixCommand), Permissions.TransportLines },
             { typeof(SetBusLineStopsCommand), Permissions.TransportLines },
@@ -191,6 +193,7 @@ namespace OpenSkylines.Commands
             { typeof(EnactPolicyCommand), Permissions.PoliticsPropose }, // issues #318, #319: then through politics
             { typeof(RepealPolicyCommand), Permissions.PoliticsPropose },
             { typeof(DecideProposalCommand), Permissions.PoliticsDecide },
+            { typeof(SetCityNameCommand), Permissions.PoliticsDecide }, // issue #626: the head names the city
             { typeof(ProposeCoalitionCommand), Permissions.PoliticsCoalition },
             { typeof(EndCoalitionCommand), Permissions.PoliticsCoalition },
             { typeof(MakePromiseCommand), Permissions.PoliticsCampaign },
@@ -222,8 +225,11 @@ namespace OpenSkylines.Commands
 
             // The game itself: the host's.
             { typeof(SetCalendarPaceCommand), Permissions.GamePace },
+            { typeof(SetConstructionSpeedCommand), Permissions.GamePace }, // how long building takes (#714)
             { typeof(SetGameSpeedCommand), Permissions.GamePace }, // a multiplayer game's shared pace (#371)
             { typeof(SetWeatherCommand), Permissions.GameWeather },
+            { typeof(SetDisastersCommand), Permissions.GamePace }, // which disasters happen and how often (#765)
+            { typeof(SetDisasterKindCommand), Permissions.GamePace },
         };
 
         /// <summary>

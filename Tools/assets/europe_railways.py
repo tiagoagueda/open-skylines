@@ -164,7 +164,7 @@ def goods_shed(m):
 
 
 @asset("signal-box", "Signal box", "A two-storey brick signal box beside the line: the operating floor upstairs, glazed on three sides for a view of the tracks, with its outside stair.",
-       "transport", storeys=2, jobs=3, depth_m=1.5, icon="train-front")
+       "transport", storeys=2, jobs=3, depth_m=1.5, icon="train-front", props_menu=True)
 def signal_box(m):
     L, D = 8.0, 5.0
     m.box("brick_red", -L / 2, L / 2, 0.0, 3.4, -D / 2, D / 2)

@@ -20,8 +20,25 @@
 
 # City actions (the City sounds volume).
 "city.road.build" = ["sounds/city/road-build-1.ogg", "sounds/city/road-build-2.ogg"]
+# An achievement earned (the celebration banner, docs/ACHIEVEMENTS.md).
+"ui.achievement" = "sounds/ui/kenney/maximize_008.ogg"
 "city.bulldoze" = "sounds/city/bulldoze.ogg"
 "city.terraform" = ["sounds/city/terraform-1.ogg", "sounds/city/terraform-2.ogg"]
+"city.zone" = "sounds/city/zone.ogg"
+"city.build" = "sounds/city/build.ogg"
+"city.service" = "sounds/city/service.ogg"
+"city.utility" = "sounds/city/utility.ogg"
+"city.transit" = "sounds/city/transit.ogg"
+"city.remove" = "sounds/city/remove.ogg"
+
+# From the traffic near the camera (the City sounds volume): the sirens of
+# emergency vehicles ("alert.siren.<vehicle kind>" replaces the common one for
+# a kind: "police", "fire", "ambulance"), the bells of closed level crossings
+# and horns in jams. A package for another country replaces them by their ids.
+"alert.siren" = "sounds/alerts/siren.ogg"
+"alert.siren.police" = "sounds/alerts/siren-wail.ogg"
+"alert.crossing-bell" = "sounds/alerts/crossing-bell.ogg"
+"vehicle.horn" = ["ambience/traffic-detail-1.ogg", "ambience/traffic-detail-2.ogg"]
 
 # Ambience loops, mixed by what the camera sees (one of a list is chosen per
 # session), and the details played on top of them now and then.
@@ -36,7 +53,6 @@
 "ambience.insects.detail" = "ambience/insects-detail.ogg"
 "ambience.crowd" = "ambience/crowd.ogg"
 "ambience.traffic" = "ambience/traffic.ogg"
-"ambience.traffic.detail" = ["ambience/traffic-detail-1.ogg", "ambience/traffic-detail-2.ogg"]
 "ambience.industry" = "ambience/industry.ogg"
 "ambience.industry.detail" = "ambience/industry-detail.ogg"
 "ambience.rain" = "ambience/rain.ogg"
@@ -56,14 +72,108 @@
 "ui.close" = 0.6
 "ui.notify.info" = 0.7
 "ambience.birds.detail" = 0.6
-"ambience.traffic.detail" = 0.5
+"city.zone" = 0.7
+"city.remove" = 0.8
 "ambience.insects.detail" = 0.6
 
+# A sound for every build action (#792), played when the command is applied
+# (once per stroke for brushes). Policies and settings make no sound.
 [commands]
+# Roads.
 BuildRoadCommand = "city.road.build"
 BuildRoadGridCommand = "city.road.build"
+BuildRoundaboutCommand = "city.road.build"
+BuildParallelCommand = "city.road.build"
+SetCrossSectionCommand = "city.road.build"
+SetJunctionRoundaboutCommand = "city.road.build"
+AddStructureDeckCommand = "city.road.build"
+StateWorksCommand = "city.road.build"
 BulldozeRoadCommand = "city.bulldoze"
+# The ground, water and the map editor's rock.
 TerraformCommand = "city.terraform"
+DigCanalCommand = "city.terraform"
+ReprofileCanalCommand = "city.terraform"
+RestorePitCommand = "city.terraform"
+CleanUpContaminationCommand = "city.terraform"
+PaintGeologyCommand = "city.terraform"
+PaintGeologyOverrideCommand = "city.terraform"
+# Zones, districts and other areas drawn on the map.
+PaintZoneCommand = "city.zone"
+ChangeLandUsePlanCommand = "city.zone"
+CreateDistrictCommand = "city.zone"
+PaintDistrictCommand = "city.zone"
+PaintProtectedAreaCommand = "city.zone"
+ProtectViewCommand = "city.zone"
+PaintTerritoryCommand = "city.zone"
+# Buildings and structures.
+PlaceBuildingCommand = "city.build"
+PlaceAssetsCommand = "city.build"
+MovePlacedAssetCommand = "city.build"
+PlaceUndergroundMallCommand = "city.build"
+BuildDamCommand = "city.build"
+BuildWallCommand = "city.build"
+RepairWallCommand = "city.build"
+CloseTunnelForWorksCommand = "city.build"
+# Services.
+PlaceServiceBuildingCommand = "city.service"
+StateServiceCommand = "city.service"
+# Utilities.
+BuildUtilityLineCommand = "city.utility"
+LayRoadUtilityCommand = "city.utility"
+BuildUtilityGalleryCommand = "city.utility"
+PlaceUtilityFacilityCommand = "city.utility"
+BuildSolarPlantCommand = "city.utility"
+BuildOilPipelineCommand = "city.utility"
+BuildIrrigationCommand = "city.utility"
+StateGridCommand = "city.utility"
+# Transit.
+PlaceTransportFacilityCommand = "city.transit"
+PlaceHubCommand = "city.transit"
+GroupHubCommand = "city.transit"
+SetHubMemberCommand = "city.transit"
+PlaceAirportCommand = "city.transit"
+PlaceFunicularCommand = "city.transit"
+PlaceStreetLiftCommand = "city.transit"
+AddBusLineCommand = "city.transit"
+SetBusLineStopsCommand = "city.transit"
+BuyTransitVehiclesCommand = "city.transit"
+AddFerryLineCommand = "city.transit"
+AddHeliLineCommand = "city.transit"
+AddHeliCorridorCommand = "city.transit"
+AddCableCarLineCommand = "city.transit"
+AddMonorailLineCommand = "city.transit"
+AddSkiRunCommand = "city.transit"
+AddAirTourSiteCommand = "city.transit"
+# Demolition.
+DemolishBuildingCommand = "city.bulldoze"
+ExpropriateBuildingCommand = "city.bulldoze"
+RemoveServiceBuildingCommand = "city.bulldoze"
+RemoveTransportFacilityCommand = "city.bulldoze"
+RemoveAirportCommand = "city.bulldoze"
+RemoveFunicularCommand = "city.bulldoze"
+RemoveStreetLiftCommand = "city.bulldoze"
+RemoveUndergroundMallCommand = "city.bulldoze"
+RemoveDamCommand = "city.bulldoze"
+RemoveWallCommand = "city.bulldoze"
+RemoveCanalCommand = "city.bulldoze"
+RemovePlacedAssetsCommand = "city.bulldoze"
+ClearPlacedAssetsCommand = "city.bulldoze"
+# Lines, pipes and areas taken away.
+RemoveBusLineCommand = "city.remove"
+RemoveFerryLineCommand = "city.remove"
+RemoveHeliLineCommand = "city.remove"
+RemoveHeliCorridorCommand = "city.remove"
+RemoveCableCarLineCommand = "city.remove"
+RemoveMonorailLineCommand = "city.remove"
+RemoveSkiRunCommand = "city.remove"
+RemoveAirTourSiteCommand = "city.remove"
+RemoveHubCommand = "city.remove"
+RemoveUtilityCommand = "city.remove"
+RemoveUtilityGalleryCommand = "city.remove"
+RemoveOilPipelineCommand = "city.remove"
+RemoveIrrigationCommand = "city.remove"
+DeleteDistrictCommand = "city.remove"
+RemoveProtectedViewCommand = "city.remove"
 
 [music]
 # CC BY: the author's name stays in the title, so the player sees it.

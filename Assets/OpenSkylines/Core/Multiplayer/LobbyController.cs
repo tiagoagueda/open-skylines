@@ -62,6 +62,9 @@ namespace OpenSkylines.Core.Multiplayer
 
         /// <summary>A peer whose copy fell behind asks for <see cref="Full"/>.</summary>
         NeedFull = 6,
+
+        /// <summary>A chat message (#805): <see cref="ChatWire"/>, not a <see cref="LobbyEnvelope"/> body.</summary>
+        Chat = 7,
     }
 
     /// <summary>The bytes of one lobby message: a kind byte, then a change, a lobby, or nothing. Bounded like the lobby's own bytes.</summary>
@@ -388,8 +391,73 @@ namespace OpenSkylines.Core.Multiplayer
 
         void Broadcast(byte[] data) => m_Link.Send(data);
 
+        // ---- chat (#805): beside the lobby, in the game too; never a command, never saved or hashed ----
+
+        /// <summary>A player may say this many messages at once, then one a second.</summary>
+        public const int SayBurst = 5;
+        public const int SayPerSecond = 1;
+
+        /// <summary>What one sender may get shown here, a little wider than what an honest one sends (a stalled link delivers in bunches). More is dropped.</summary>
+        public const int HearBurst = 10;
+        public const int HearPerSecond = 2;
+
+        readonly Net.NetRateBudget m_SayBudget = new Net.NetRateBudget(SayBurst * Net.NetRateBudget.MinCost, SayPerSecond * Net.NetRateBudget.MinCost);
+        readonly Dictionary<int, Net.NetRateBudget> m_HearBudgets = new Dictionary<int, Net.NetRateBudget>();
+
+        /// <summary>This session's chat as heard here.</summary>
+        public ChatLog Chat { get; } = new ChatLog();
+
+        /// <summary>The ruleset's hierarchy, to name lobby seats in the chat; the screen sets it.</summary>
+        public Politics.GovernanceDefinition RoleDefinition { get; set; }
+
+        /// <summary>The local player says <paramref name="text"/> to everyone. Returns why not, in English (translate before showing), or null.</summary>
+        public string Say(string text)
+        {
+            if (m_Disposed || State == null) return Translations.Mark("Waiting for the lobby.");
+            int me = m_Link.LocalPlayer;
+            if (me < 0 || me >= LobbyState.MaxPlayers) return Translations.Mark("Only players can chat.");
+            string clean = ChatText.Clean(text);
+            if (clean == null) return Translations.Mark("There is nothing to send.");
+            if (!m_SayBudget.TryTake(m_Clock(), 0)) return Translations.Mark("You are sending messages too fast. Wait a moment.");
+            AddChat(me, State.Player(me)?.Name, clean, true);
+            Broadcast(ChatWire.Write(clean));
+            return null;
+        }
+
+        // The sender is the connection's player (the session set it), never anything in the bytes.
+        void HearChat(int from, byte[] data)
+        {
+            if (from < 0 || from >= LobbyState.MaxPlayers || from == m_Link.LocalPlayer) return;
+            LobbyPlayer player = State?.Player(from);
+            LobbyMember member = player != null ? null : m_Link.Members.FirstOrDefault(m => m != null && m.Number == from);
+            if (player == null && member == null) return;
+            if (!m_HearBudgets.TryGetValue(from, out Net.NetRateBudget budget))
+            {
+                m_HearBudgets[from] = budget = new Net.NetRateBudget(HearBurst * Net.NetRateBudget.MinCost, HearPerSecond * Net.NetRateBudget.MinCost);
+            }
+
+            if (!budget.TryTake(m_Clock(), 0) || !ChatWire.TryRead(data, out string text)) return;
+            string clean = ChatText.Clean(text);
+            if (clean != null) AddChat(from, player?.Name ?? member.Name, clean, false);
+        }
+
+        void AddChat(int from, string name, string text, bool own)
+        {
+            Politics.GovernanceState government = Started && Politics.GovernanceSession.Current != null ? Politics.GovernanceSession.GovernmentOf(from) : null;
+            Chat.Add(new ChatMessage(from,
+                ChatText.Clean(name, LobbyState.MaxNameChars) ?? Translations.T("Player {0}", from + 1),
+                ChatRoles.Of(from, State, government, RoleDefinition),
+                text, own));
+        }
+
         void OnReceived(int from, byte[] data)
         {
+            if (!m_Disposed && data != null && data.Length > 0 && data[0] == (byte)LobbyEnvelopeKind.Chat)
+            {
+                HearChat(from, data);
+                return;
+            }
+
             if (m_Disposed || !LobbyEnvelope.TryRead(data, out LobbyEnvelopeKind kind, out LobbyChange change, out LobbyState state))
             {
                 return;

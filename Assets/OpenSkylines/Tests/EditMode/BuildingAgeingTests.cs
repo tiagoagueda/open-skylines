@@ -154,6 +154,22 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void RuinsToClearAreTheAbandonedTheBurntOutAndTheDestroyed()
+        {
+            static bool Clears(bool abandoned = false, bool burntOut = false, bool burning = false, bool underRepair = false, bool destroyed = false, bool heritage = false) =>
+                RuinRules.ShouldClear(abandoned, burntOut, burning, underRepair, destroyed, heritage);
+
+            Assert.That(Clears(), Is.False);
+            Assert.That(Clears(abandoned: true), Is.True);
+            Assert.That(Clears(burntOut: true), Is.True);
+            Assert.That(Clears(abandoned: true, burning: true), Is.False, "the fire is let finish");
+            Assert.That(Clears(abandoned: true, underRepair: true), Is.False, "emptied only while it is repaired");
+            Assert.That(Clears(abandoned: true, underRepair: true, destroyed: true), Is.True);
+            Assert.That(Clears(abandoned: true, heritage: true), Is.False);
+            Assert.That(Clears(underRepair: true, destroyed: true, heritage: true), Is.False);
+        }
+
+        [Test]
         public void LevelsAndAttraction()
         {
             Assert.That(BuildingAgeing.LevelOf(BuildingAgeing.Full, false), Is.EqualTo(ConditionLevel.Good));

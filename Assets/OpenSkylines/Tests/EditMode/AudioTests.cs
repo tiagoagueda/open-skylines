@@ -146,7 +146,8 @@ x = 1
             }
 
             foreach (string id in new[] { "ui.click", "ui.hover", "ui.toggle.on", "ui.toggle.off", "ui.slider", "ui.select", "ui.open", "ui.close",
-                         "ui.error", "ui.notify.info", "ui.notify.notable", "ui.notify.warning", "ui.notify.critical" })
+                         "ui.error", "ui.notify.info", "ui.notify.notable", "ui.notify.warning", "ui.notify.critical", "ui.achievement",
+                         AlertSoundRules.Siren, AlertSoundRules.CrossingBell, AlertSoundRules.Horn })
             {
                 Assert.That(catalog.TryGet(id, out _), $"no sound {id}");
             }
@@ -295,7 +296,39 @@ x = 1
         }
 
         [Test]
-        public void RoadsMakeTrafficThatFollowsTheHour()
+        public void TheCrowdAndTheTrafficAreTheRealOnes()
+        {
+            Assert.That(AmbienceSources.Activity, Is.SameAs(AmbienceSources.Agents), "no stand-in");
+            using TerrainMap land = FlatMap(30f);
+            var listener = new AmbienceListener();
+            IAmbienceSource[] sources = { ActivityAmbience.Instance };
+            var context = new AmbienceContext(land, 12f);
+            ActivityGrid grid = AmbienceSources.Agents.Grid;
+            try
+            {
+                grid.Clear();
+                listener.Listen(sources, context, new float3(0, 30, 0), 0f, 80f);
+                Assert.That(listener.Volume[(int)AmbienceLayer.Crowd], Is.EqualTo(0f), "an empty street is silent");
+                Assert.That(listener.Volume[(int)AmbienceLayer.Traffic], Is.EqualTo(0f));
+
+                for (int x = -40; x <= 40; x += 8)
+                {
+                    grid.AddPeople(x, 0f, 1f);
+                    grid.AddVehicles(x, 8f, 1f);
+                }
+
+                listener.Listen(sources, context, new float3(0, 30, 0), 0f, 80f);
+                Assert.That(listener.Volume[(int)AmbienceLayer.Crowd], Is.GreaterThan(0.2f));
+                Assert.That(listener.Volume[(int)AmbienceLayer.Traffic], Is.GreaterThan(0.2f));
+            }
+            finally
+            {
+                grid.Clear();
+            }
+        }
+
+        [Test]
+        public void RoadsAndTheHourAreKnown()
         {
             var grid = new RoadDensityGrid();
             var line = new List<float3>();
@@ -305,10 +338,7 @@ x = 1
             Assert.That(grid.Density(new float2(200f, 5f)), Is.GreaterThan(0.2f));
             Assert.That(grid.Density(new float2(200f, 600f)), Is.EqualTo(0f));
 
-            var night = new AmbienceContext(null, 3f);
-            var rush = new AmbienceContext(null, 8f);
-            Assert.That(rush.TrafficByHour, Is.GreaterThan(night.TrafficByHour * 3f));
-            Assert.That(night.Daylight, Is.EqualTo(0f));
+            Assert.That(new AmbienceContext(null, 3f).Daylight, Is.EqualTo(0f));
             Assert.That(new AmbienceContext(null, 13f).Daylight, Is.EqualTo(1f));
         }
     }

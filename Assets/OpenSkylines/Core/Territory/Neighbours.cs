@@ -386,6 +386,16 @@ namespace OpenSkylines.Core.Territory
             var set = new NeighbourSet();
             if (territory == null) return set;
             bool portugal = string.IsNullOrEmpty(territory.Country) || string.Equals(territory.Country, "PT", StringComparison.OrdinalIgnoreCase);
+            // A neighbour the map has no name for (an invented map's) gets a generated one, in the style of the
+            // map's country or else the ruleset's (issue #626): none twice, and none the city's own first name.
+            Naming.CityNameCatalog names = Naming.CityNameCatalog.Current;
+            string country = string.IsNullOrEmpty(territory.Country) ? Naming.CityNameCatalog.RulesetCountry : territory.Country;
+            var used = new HashSet<string>(StringComparer.Ordinal) { names.Generate(country, worldSeed) };
+            foreach (Municipality m in territory.All)
+            {
+                if (!string.IsNullOrEmpty(m.Name)) used.Add(m.Name);
+            }
+
             foreach (Municipality m in territory.All)
             {
                 if (!TerritorySet.IsNeighbour(m.Number)) continue;
@@ -410,6 +420,12 @@ namespace OpenSkylines.Core.Territory
                 n.UnemploymentPermille = TargetUnemployment(n);
                 n.Attractiveness = Attraction(n.UnemploymentPermille, n.QualityOfLife, 0, 0);
                 n.GrowthPermillePerYear = NaturalGrowthPermillePerYear;
+                if (n.Name.Length == 0)
+                {
+                    n.Name = names.Generate(country, worldSeed, m.Number - 1, used);
+                    if (n.Name.Length > 0) used.Add(n.Name);
+                }
+
                 set.Put(n);
             }
 

@@ -10,8 +10,9 @@ namespace OpenSkylines.Tests
     /// The donation address and its QR code (issue #407). A QR decoder is not
     /// available here, so these check what would break a payment: the
     /// address's bech32 checksum, that the QR code is a well-formed version 4
-    /// code with valid format information, and that README.md and the SVG in
-    /// docs/images carry the same address and the same code. The code itself
+    /// code with valid format information, and that FUNDING.md and the SVG in
+    /// docs/images carry the same address and the same code, and that README.md,
+    /// CONTRIBUTING.md and .github/FUNDING.yml lead there. The code itself
     /// was checked to decode back to the payment link when it was made.
     /// </summary>
     public class DonationsTests
@@ -152,11 +153,21 @@ namespace OpenSkylines.Tests
         static int Bit(int x, int y) => Donations.IsDark(x, y) ? 1 : 0;
 
         [Test]
-        public void ReadmeAndSvgCarryTheSameAddressAndCode()
+        public void TheFundingPageAndSvgCarryTheSameAddressAndCode()
         {
             string root = RepositoryRoot();
-            StringAssert.Contains(Donations.BitcoinAddress, File.ReadAllText(Path.Combine(root, "README.md")));
-            StringAssert.Contains(Donations.BitcoinAddress, File.ReadAllText(Path.Combine(root, "CONTRIBUTING.md")));
+            string funding = File.ReadAllText(Path.Combine(root, "FUNDING.md"));
+            StringAssert.Contains(Donations.BitcoinAddress, funding);
+            StringAssert.Contains(Donations.BuyMeACoffeeUrl, funding);
+            StringAssert.Contains("(docs/images/donate-bitcoin.svg)", funding);
+            StringAssert.Contains("(FUNDING.md)", File.ReadAllText(Path.Combine(root, "README.md")));
+            StringAssert.Contains("(FUNDING.md)", File.ReadAllText(Path.Combine(root, "CONTRIBUTING.md")));
+            StringAssert.EndsWith("/FUNDING.md", Donations.FundingPageUrl);
+
+            // The mirror's Sponsor button: the same account, and the page for Bitcoin.
+            string yml = File.ReadAllText(Path.Combine(root, ".github", "FUNDING.yml"));
+            StringAssert.Contains("buy_me_a_coffee: " + Donations.BuyMeACoffeeUrl.Substring(Donations.BuyMeACoffeeUrl.LastIndexOf('/') + 1), yml);
+            StringAssert.Contains("/FUNDING.md", yml);
 
             string svg = File.ReadAllText(Path.Combine(root, "docs", "images", "donate-bitcoin.svg"));
             StringAssert.Contains(Donations.BitcoinUri, svg);

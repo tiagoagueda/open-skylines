@@ -96,6 +96,49 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheConstructionSpeedShortensWorksAndCanBeChangedMidway()
+        {
+            GameSetup.Current = new GameSetup { ConstructionSpeed = ConstructionSpeed.Fast };
+            Entity road = Street(TerraformContext.Game);
+            int fast = Em.GetComponentData<RoadWorks>(road).Days;
+            Assert.That(fast, Is.EqualTo(1), "a short street takes under 50 realistic days");
+
+            // A building site a quarter done, then back to realistic time (#714).
+            long day = GameCalendar.MsPerDay;
+            Entity site = Em.CreateEntity(typeof(Core.Zoning.UnderConstruction));
+            Em.SetComponentData(site, new Core.Zoning.UnderConstruction { StartMs = Start - day, EndMs = Start + 3 * day });
+            new Commands.SetConstructionSpeedCommand(ConstructionSpeed.Realistic).Apply(Em, 0);
+
+            Assert.That(GameSetup.Current.ConstructionSpeed, Is.EqualTo(ConstructionSpeed.Realistic));
+            Core.Zoning.UnderConstruction after = Em.GetComponentData<Core.Zoning.UnderConstruction>(site);
+            Assert.That(after.StartMs, Is.EqualTo(Start - 50 * day));
+            Assert.That(after.EndMs, Is.EqualTo(Start + 150 * day));
+            Assert.That(Em.GetComponentData<RoadWorks>(road).Days, Is.EqualTo(50 * fast));
+            Assert.That(new Commands.SetConstructionSpeedCommand((ConstructionSpeed)9).Validate(), Is.Not.Null);
+        }
+
+        [Test]
+        public void TheConstructionSpeedIsSavedAndOlderSavesAreRealistic()
+        {
+            GameSetup.Current = new GameSetup { ConstructionSpeed = ConstructionSpeed.Brisk };
+            var sections = new SaveSection[] { new GameSaveSection() };
+            List<SaveChunk> chunks = WorldSaver.Capture(Em, sections, new List<string>());
+            GameSetup.Current = new GameSetup();
+            WorldSaver.Restore(Em, chunks, sections, new List<string>());
+            Assert.That(GameSetup.Current.ConstructionSpeed, Is.EqualTo(ConstructionSpeed.Brisk));
+
+            // Version 3 ended before the speed's byte and what came after it (version 5: the empty city name, one byte).
+            int at = chunks.FindIndex(c => c.Id == sections[0].Id);
+            SaveChunk game = chunks[at];
+            byte[] old = new byte[game.Data.Length - 2];
+            System.Array.Copy(game.Data, old, old.Length);
+            var older = new List<SaveChunk>(chunks);
+            older[at] = new SaveChunk(game.Id, 3, old);
+            WorldSaver.Restore(Em, older, sections, new List<string>());
+            Assert.That(GameSetup.Current.ConstructionSpeed, Is.EqualTo(ConstructionSpeed.Realistic));
+        }
+
+        [Test]
         public void ARoadSplitByAJunctionKeepsItsWorks()
         {
             Entity road = Street(TerraformContext.Game);
