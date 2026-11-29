@@ -72,7 +72,7 @@ namespace OpenSkylines.Core.Networks
 
                     // Pipes take their bore and a little bedding; cables a narrow trench.
                     double width = type.Overhead ? PoleFootprint : type.Kind == UtilityKind.Power ? 0.4 : type.Rating / 1000.0 + 0.3;
-                    footprint = new StrandFootprint(width, Translations.T(type.Name, type.NameArgument), underground: !type.Overhead);
+                    footprint = new StrandFootprint(width, type.ShownName, underground: !type.Overhead);
                     return true;
                 }
 

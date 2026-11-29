@@ -333,8 +333,8 @@ namespace OpenSkylines.Presentation.Transport
                     if (Snowmaking) what += " " + Translations.T("With snowmaking: snow guns along it and a pump house at its foot.");
                     if (m_Plan != null && m_Plan.LengthMetres > 0f)
                     {
-                        what += "\n" + Translations.T("A {0}: {1} m long, {2} m drop, {3}.", Translations.T(SkiRuns.Name(m_Plan.Grade)), (int)math.round(m_Plan.LengthMetres),
-                            (int)math.round(m_Plan.DropMetres), DisplayUnits.Money(m_Plan.BuildCents / 100.0));
+                        what += "\n" + Translations.T("A {0}: {1} long, {2} drop, {3}.", Translations.T(SkiRuns.Name(m_Plan.Grade)), DisplayUnits.Length(m_Plan.LengthMetres),
+                            DisplayUnits.Height(m_Plan.DropMetres), DisplayUnits.Money(m_Plan.BuildCents / 100.0));
                     }
 
                     break;

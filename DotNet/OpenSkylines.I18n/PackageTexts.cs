@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using OpenSkylines.Core.Achievements;
 using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Modding;
@@ -37,6 +38,11 @@ namespace OpenSkylines.I18n
                 }
 
                 foreach (FoundText text in TransportTexts(root, package))
+                {
+                    yield return text;
+                }
+
+                foreach (FoundText text in HolidayTexts(root, package))
                 {
                     yield return text;
                 }
@@ -77,6 +83,45 @@ namespace OpenSkylines.I18n
                         description.Comments.Add($"description of the asset {full}.");
                         yield return description;
                     }
+                }
+            }
+        }
+
+        /// <summary>
+        /// The name of each public holiday in a package's rulesets (issue
+        /// #760): the <c>name = "..."</c> lines inside a
+        /// <c>public_holidays = {</c> list.
+        /// </summary>
+        public static IEnumerable<FoundText> HolidayTexts(string root, string package)
+        {
+            string rulesets = Path.Combine(package, "rulesets");
+            if (!Directory.Exists(rulesets))
+            {
+                yield break;
+            }
+
+            foreach (string path in Directory.GetFiles(rulesets, "*.lua").OrderBy(f => f, StringComparer.Ordinal))
+            {
+                string rel = Path.GetRelativePath(root, path).Replace('\\', '/');
+                string[] lines = File.ReadAllLines(path);
+                int depth = 0;
+                for (int i = 0; i < lines.Length; i++)
+                {
+                    string line = lines[i];
+                    if (depth == 0 && !Regex.IsMatch(line, @"^\s*public_holidays\s*=\s*\{"))
+                    {
+                        continue;
+                    }
+
+                    foreach (Match m in Regex.Matches(line, "\\bname\\s*=\\s*\"([^\"\\\\]+)\""))
+                    {
+                        var t = new FoundText { Id = m.Groups[1].Value, File = rel, Line = i + 1 };
+                        t.Comments.Add("name of a public holiday.");
+                        yield return t;
+                    }
+
+                    depth += line.Count(c => c == '{') - line.Count(c => c == '}');
+                    if (depth < 0) depth = 0;
                 }
             }
         }

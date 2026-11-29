@@ -162,7 +162,9 @@ and gridlock handling. See "Borrowing from A/B Street" in the roadmap.
     catenary over railway track (contact wire 5.5 m zigzagging 0.3 m,
     messenger 6.7 m) and tram track.
   - **Tool:** the Tracks menu draws tram track and the default double-track
-    line of each rail kind; `road <rail preset id>` picks any rail preset.
+    line of each rail kind, and (since issue #612) rows for the tracks,
+    electrification, power system and gauge of the one in hand (see
+    TRANSIT.md, "The track menu"); `road <rail preset id>` picks any rail preset.
     A railway is laid out for its own kind's running side, not the road's
     (`RoadPresets.Get(id, TrafficSides)`): heavy and commuter rail on the
     left track by default while cars keep right, light rail and metro on
@@ -401,6 +403,58 @@ framework.
 - Outages lower citizens' happiness and stop or slow businesses; long
   outages make people and firms leave.
 
+### Demand against capacity (#746)
+
+The statistics window's Utilities tab charts electricity and water demand
+against capacity (`DemandOutlook`, `Core/Utilities/DemandOutlook.cs`):
+
+- **By month:** average demand, the highest demand of any solve and the
+  average capacity (`NetworkHistory` version 4 keeps the last two; older
+  months are left out).
+- **The ten years ahead:** the highest demand of the last twelve months (or
+  now's, if higher) carried forward at a yearly rate, beside the capacity
+  as it is at the last solve, with the year demand passes it. The rate is
+  the utility's own once two years of months are kept (the last twelve
+  against the twelve before); until then the residents' growth over up to
+  the last twelve months (at least three); else none. It is kept between
+  -10 % and +25 % a year.
+
+It carries the recent past forward; it does not know of planned zones,
+works under construction or capacity that varies with the sun, wind or
+rivers (today's figure is the hour's). Tests: `ServiceFiguresTests`
+(pure).
+
+Not yet: capacity at the time of the yearly peak rather than now; the
+other utilities' outlook.
+
+### Redundancy warnings (issue #738)
+
+Code: `Core/Utilities/Redundancy.cs` (pure, `RedundancyTests`),
+`Simulation/Utilities/UtilitySystem.Redundancy.cs`.
+
+- After each solve, the electricity and water graphs are searched for the
+  elements a district hangs on alone: a **substation or transformer, a
+  pump, a water treatment works, or a line or main** (drawn or under a
+  road) whose loss leaves no path from any firm source to the buildings
+  behind it (a bridge of the graph, found in one pass). Capacity does not
+  count, and a pump counts as a way through either way. Firm sources are
+  grid connections, plants that do not hang on the sun or wind, and water
+  sources; not solar, wind, batteries, rooftop panels or water towers.
+- **A district:** a named district is warned about when at least 100 of
+  its households and jobs, and half of those the network reaches there,
+  hang on one element. Outside the named districts it takes 500, a
+  neighbourhood's worth. One element is named per district and network:
+  the one most hangs on, a substation, pump or works rather than the line
+  next to it that cuts off the same.
+- **Shown** as a warning on the timeline when a district first comes to
+  hang on one (grouped and snoozed like any other), pointing at a building
+  behind it, and on the element's selected card while it lasts. It is not
+  saved: a loaded game's repeat of the last solve takes up what was
+  already warned about and posts nothing.
+- Not yet: gas, heat and telecom; a second path too small to carry the
+  load counts as one; no map mode marks the elements, and a drawn line or
+  a road module says nothing on its own card.
+
 ### Utility types as package data (issue #78, 28 November 2026)
 
 Code: `Core/Utilities/UtilityContentReader.cs` (format, `UtilityTypeSet`),
@@ -420,6 +474,13 @@ Code: `Core/Utilities/UtilityContentReader.cs` (format, `UtilityTypeSet`),
   from its diameter at 1.5 m/s, a sewer's or drain's flowing full on a 1 %
   fall, a water main's head loss (Hazen-Williams), a power line's losses by
   voltage, and the `{0}` of a name (the rating).
+- **Units in names** (issue #776): a line whose `{0}` is a size in
+  millimetres says `name_millimetres = true`; a facility whose name writes
+  its own figures says `name_figures = "flow"` (`{0}`, from `capacity`),
+  `"flow_and_head"` (`{0}` and `{1}`, the head from `head_mm`) or
+  `"storage"` (`{0}`, from `storage_litres`). The game then writes them in the
+  player's metric or imperial units. A name that writes its own unit is shown
+  as it is.
 - **Load order:** `GameContent.StartGame` reads every package's files in
   load order. A type whose id is already there replaces it where it stands
   (a mod retuning a base type); a new id is added at the end of its list,
@@ -441,6 +502,42 @@ Code: `Core/Utilities/UtilityContentReader.cs` (format, `UtilityTypeSet`),
   `SolarFarm`, `PowerStorage`, `GasPressure`, `GasWells`, `WasteHeat`,
   `WindFarms`) fall back on the defaults for its role. Names come from the
   package, translated by its own `languages/` files.
+- **The menus are listed from the types** (issue #604,
+  `Core/Utilities/UtilityFamilies.cs`, `UtilityFamiliesTests`). A type's
+  `family` is the button it is a variant of (`power.plant`,
+  `water.source`...) and `order` its place there, lowest first; types without
+  an order come after, in the catalogue's order. Without a `family` it goes
+  by what it is (its kind, role, output; `UtilityFamilies.DefaultFor`), so
+  every package type is offered. A key the game does not know makes a button
+  of its own in its kind's menu, named after its first type.
+  `family = "retired"` offers a type nowhere: the old fixed `power.solar`
+  farm, which cities that have one keep. The menus are listed again when the
+  catalogue changes. Battery and pumped storage have their own button
+  ("Battery or pumped storage"); the compact substation and transformer are
+  with the transformers and the small pump with the pumping stations. Not
+  yet: the sizes laid under roads are a list in the code
+  (`UtilityTool.ModuleSizes`), and so are the utility galleries.
+- **What a type needs is data too** (issue #609,
+  `Core/Utilities/UtilityNeeds.cs`, `NeedsTests`). A file's `needs` table
+  gives, by facility type id, what must be around it before it works:
+  `line` (a line joined to its main, high-voltage, inlet or pipeline side),
+  `second_line` (its low-voltage, outlet or mains side), `supply`
+  (something feeding its inlet), `electricity`, `gas_pipeline`,
+  `gas_mains`, `treatment`, `wind_substation`, `turbines`, `dam`,
+  `lng_jetty`; `"supply:power.grid_mv"` names the type that provides it.
+  A package gives needs to its own types or changes the base game's; a
+  retuned type keeps its needs, and `{}` takes them away. The base game's
+  are `core.utilities/utilities/needs.lua` (copied in
+  `UtilityNeeds.BuiltIn`). The utility tool's hint lists them before
+  placing. The selected card of a utility facility
+  (`UtilityFacilityInspector`; wind farms' parts and drawn solar plants add
+  the list to their own cards) ticks each from the lines joined to it and
+  the last solve (`UtilityNeedsState`, whatever the lines' capacities), and
+  "Pick tool" on a missing one takes the tool for it in hand. Transport
+  types carry a `needs` list of their own (TRANSIT.md "What a depot or stop
+  needs"). All of it is listed in [NEEDS.md](../NEEDS.md). Not yet: needs of
+  line types (a main needs a source), a tool for the LNG jetty, and what
+  only placing checks (water by an intake).
 - A facility is drawn as the asset its `model = "package/asset"` names;
   without one, by its id in `core.europe-utilities` as the base game's are
   (`UtilityView.ModelOf`).
@@ -715,7 +812,7 @@ type), closes it on the first corner or with Enter, and the game does the rest
   road, which must come within 40 m, facing it. It is the plant's facility in
   the network: a 15 kV line must join its transformer to the grid, or the
   plant gives nothing. The old fixed `power.solar` farm stays for older
-  saves and is no longer offered.
+  saves and is no longer offered (its family is `retired`).
 - **The layout.** Rows run east-west, the panels facing the equator, tilted
   0.76 × |latitude| + 3.1° (5° to 50°; 32.5° at Lisbon). Tables of 2 × 2
   450 W panels in portrait (4.2 m up the tilt, 2.1 m across). The rows are
@@ -836,8 +933,9 @@ A wind farm is built part by part from four named buttons of the Electricity
 menu: **Wind turbine, on land or offshore** (`UtilityTool.WindTurbines`, `[`
 and `]` switch between the two), **Wind farm array cable, 30 kV**, and
 **Wind farm substation** at 30/60 kV and at 30/15 kV (issue #605). With any of
-them on, the hint says the farm needs the array cable, a substation and a
-line from it to the grid, and shows what is cabled. The maths is in
+them on, the hint says what the part needs (the array cable's: a substation
+and a line from it to the grid; a turbine's and a substation's: their
+checklist, #609) and shows what is cabled. The maths is in
 `Core/Utilities/WindFarms.cs`.
 
 - **Turbines, one by one.** `power.wind_turbine` (3 MW, 80 m hub, 100 m

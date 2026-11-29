@@ -36,12 +36,17 @@ namespace OpenSkylines.Core.Politics
     // latest 200 kept). 7 adds, after that, the state's own projects and
     // what the state spent (issue #579): for each lobbying request with any,
     // its id, whether it is the state's own project, whether the city
-    // objected, and what the state really spent; older saves have none.
+    // objected, and what the state really spent; older saves have none. 8 adds,
+    // after that, the monthly polls by topic (issue #755: day, approval and
+    // each topic's satisfaction) and why the parties voted as they did (issue
+    // #763: for each proposal that recorded it, its id and each party's seats,
+    // basis, loyalty and points); older saves have neither, the polls start on
+    // the next day played and their votes show without reasons.
 
     public sealed partial class PoliticsWorld
     {
         /// <summary>The layout version of <see cref="Write"/>; bump it when the layout changes.</summary>
-        public const int SaveVersion = 7;
+        public const int SaveVersion = 8;
 
         readonly List<string> m_LoadWarnings = new List<string>();
 
@@ -120,6 +125,97 @@ namespace OpenSkylines.Core.Politics
             o.Write(m_SettledHistory.Count); // version 6: settled proposals beyond the window (issue #560)
             foreach (Proposal p in m_SettledHistory) WriteProposal(o, p);
             WriteLobbyFlags(o); // version 7: the state's projects, objections and real spending (issue #579)
+            WriteTopicPolls(o); // version 8: opinion over time (issue #755)
+            WriteBallots(o); // version 8: why the parties voted as they did (issue #763)
+        }
+
+        void WriteTopicPolls(BinaryWriter o)
+        {
+            o.Write(m_TopicPolls.Count);
+            foreach (TopicPoll t in m_TopicPolls)
+            {
+                o.Write(t.Day);
+                o.Write(t.ApprovalBp);
+                WriteInts(o, t.SatisfactionBp);
+            }
+        }
+
+        void ReadTopicPolls(BinaryReader i)
+        {
+            int count = i.ReadInt32();
+            if (count < 0 || count > MaxTopicPolls)
+            {
+                throw new InvalidDataException($"politics save has {count} monthly polls");
+            }
+
+            for (int k = 0; k < count; k++)
+            {
+                var t = new TopicPoll { Day = i.ReadInt64(), ApprovalBp = i.ReadInt32() };
+                int[] topics = ReadInts(i);
+                Array.Copy(topics, t.SatisfactionBp, Math.Min(topics.Length, t.SatisfactionBp.Length));
+                m_TopicPolls.Add(t);
+            }
+        }
+
+        /// <summary>The bytes of one saved <see cref="PartyBallot"/>: seats, basis, loyalty and four kinds of points.</summary>
+        const int BallotBytes = sizeof(int) + 2 + 4 * sizeof(int);
+
+        void WriteBallots(BinaryWriter o)
+        {
+            List<Proposal> explained = m_Proposals.Concat(m_SettledHistory).Where(p => p.Vote != null && p.Vote.Ballots.Length > 0).ToList();
+            o.Write(explained.Count);
+            foreach (Proposal p in explained)
+            {
+                o.Write(p.Id);
+                o.Write(p.Vote.Ballots.Length);
+                foreach (PartyBallot b in p.Vote.Ballots)
+                {
+                    o.Write(b.Seats);
+                    o.Write((byte)b.Basis);
+                    o.Write((byte)b.Loyalty);
+                    o.Write(b.Programme);
+                    o.Write(b.Voters);
+                    o.Write(b.Neighbours);
+                    o.Write(b.Government);
+                }
+            }
+        }
+
+        void ReadBallots(BinaryReader i)
+        {
+            var byId = new Dictionary<int, Proposal>();
+            foreach (Proposal p in m_Proposals.Concat(m_SettledHistory)) byId[p.Id] = p;
+            int count = i.ReadInt32();
+            if (count < 0 || count > byId.Count)
+            {
+                throw new InvalidDataException($"politics save explains {count} votes of {byId.Count} proposals");
+            }
+
+            for (int k = 0; k < count; k++)
+            {
+                int id = i.ReadInt32();
+                if (!byId.TryGetValue(id, out Proposal p) || p.Vote == null)
+                {
+                    throw new InvalidDataException($"politics save explains a vote on proposal {id}, which it does not have");
+                }
+
+                var ballots = new PartyBallot[BoundedRead.Count(i, BallotBytes, what: "a vote's reasons")];
+                for (int n = 0; n < ballots.Length; n++)
+                {
+                    ballots[n] = new PartyBallot
+                    {
+                        Seats = i.ReadInt32(),
+                        Basis = (VoteBasis)i.ReadByte(),
+                        Loyalty = (VoteLoyalty)i.ReadByte(),
+                        Programme = i.ReadInt32(),
+                        Voters = i.ReadInt32(),
+                        Neighbours = i.ReadInt32(),
+                        Government = i.ReadInt32(),
+                    };
+                }
+
+                p.Vote.Ballots = ballots;
+            }
         }
 
         void WriteLobbyFlags(BinaryWriter o)
@@ -253,6 +349,12 @@ namespace OpenSkylines.Core.Politics
             if (version >= 7)
             {
                 w.ReadLobbyFlags(i);
+            }
+
+            if (version >= 8)
+            {
+                w.ReadTopicPolls(i);
+                w.ReadBallots(i);
             }
 
             // The open index, and (a save from before version 6) proposals settled long ago into the history.

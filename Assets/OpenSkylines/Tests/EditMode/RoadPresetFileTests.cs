@@ -304,6 +304,7 @@ charger = ""dc-fast""
                 Assert.That(a.Lanes, Is.EqualTo(e.Lanes), e.Id);
                 Assert.That(a.Supplements, Is.EqualTo(e.Supplements), e.Id);
                 Assert.That(a.Overhead, Is.EqualTo(e.Overhead), e.Id);
+                Assert.That(a.Starter, Is.EqualTo(e.Starter), e.Id);
                 Assert.That(a.Kerb, Is.EqualTo(e.Kerb), e.Id);
             }
         }
@@ -388,6 +389,11 @@ overhead = [""tram""]
             Assert.That(roads.Single(r => r.Id == "core.avenue").Lanes.Count, Is.EqualTo(13));
             Assert.That(roads.Single(r => r.Id == "core.motorway").Class, Is.EqualTo(RoadClass.Motorway));
             Assert.That(roads.Single(r => r.Id == "core.serviced-street").Supplements, Is.EqualTo(new[] { "water", "sewer", "storm", "low-voltage", "fibre" }));
+            Assert.That(roads.Where(r => r.Starter.Count > 0).Select(r => r.Id),
+                Is.EqualTo(new[] { "core.local-street", "core.local-street-parking", "core.one-way-street", "core.narrow-street" }),
+                "the plain town streets carry power and water when picked (#638)");
+            Assert.That(roads.Where(r => r.Starter.Count > 0).All(r => r.Starter.SequenceEqual(new[] { "water", "low-voltage" }) && r.Supplements.Count == 0),
+                Is.True, "and the presets themselves stay bare");
             Assert.That(roads.Single(r => r.Id == "core.tram-street").Supplements, Is.EqualTo(new[] { "tram" }));
             Assert.That(roads.Single(r => r.Id == "core.trolleybus-avenue").Supplements, Is.EqualTo(new[] { "trolleybus" }));
             Assert.That(roads.Single(r => r.Id == "core.tram-track").Overhead, Is.EqualTo(new[] { "tram" }));

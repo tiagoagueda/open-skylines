@@ -25,6 +25,29 @@ namespace OpenSkylines.Core.Accessibility
         public const int StopLinks = 3;
 
         /// <summary>
+        /// For a stop on a deck or in a tunnel (issue #824): of the walking nodes
+        /// found near it (nearest first, their indices <paramref name="offset"/>
+        /// more than in <paramref name="walking"/>), keeps those at a level people
+        /// can walk from (<see cref="Transport.BusStopRules.SameWalkingLevel"/>),
+        /// the first <paramref name="max"/> of them. With none at its level, the
+        /// nearest ones stay, so the stop is never cut off.
+        /// </summary>
+        public static void KeepAtLevel(TravelGraph walking, int offset, float stopHeight, int max, List<NodeDistance> near)
+        {
+            int kept = 0;
+            for (int i = 0; i < near.Count && kept < max; i++)
+            {
+                if (Transport.BusStopRules.SameWalkingLevel(stopHeight, walking.Y(near[i].Node - offset), near[i].Metres))
+                {
+                    near[kept++] = near[i];
+                }
+            }
+
+            int size = kept > 0 ? kept : System.Math.Min(max, near.Count);
+            near.RemoveRange(size, near.Count - size);
+        }
+
+        /// <summary>
         /// The transit graph over <paramref name="walking"/> (null: stops reached
         /// in a straight line only). Lines that do not run (headway 0) are left out.
         /// </summary>
@@ -48,7 +71,9 @@ namespace OpenSkylines.Core.Accessibility
                     continue;
                 }
 
-                walking.Nearest(stop.X, stop.Z, StopLinkMetres, StopLinks, near);
+                bool deck = !float.IsNaN(stop.Height);
+                walking.Nearest(stop.X, stop.Z, StopLinkMetres, deck ? int.MaxValue : StopLinks, near);
+                if (deck) KeepAtLevel(walking, 0, stop.Height, StopLinks, near);
                 foreach (NodeDistance n in near)
                 {
                     g.AddBothWays(n.Node, s, n.Metres * perMetre);

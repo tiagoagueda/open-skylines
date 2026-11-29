@@ -391,7 +391,8 @@ underground. One shared network framework, many utility types.
   district tool (Planning; `planning.districts`, every change a command),
   the district map mode with the names over the map, and the district
   panel with residents, households, homes, jobs, buildings and area for
-  the district picked and the whole municipality. Policies by district
+  the district picked and the whole municipality, and a table comparing
+  districts ([UI.md](UI.md#district-comparison)). Policies by district
   exist ([POLITICS.md](POLITICS.md#policies)). *The municipality boundary exists:* OpenStreetMap
   administrative boundaries for real places (admin_level per country),
   a default one for invented maps, the territory layer

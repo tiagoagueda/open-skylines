@@ -343,8 +343,8 @@ namespace OpenSkylines.Tests
             Assert.That(loaded.WaitingNoticed, Is.True);
             Assert.That(Save(loaded), Is.EqualTo(saved));
 
-            // Layout 1 had no flag after the records: it reads as not said yet.
-            byte[] v1 = new byte[saved.Length - 1];
+            // Layout 1 had no flag after the records (nor the repair priority after it): it reads as not said yet.
+            byte[] v1 = new byte[saved.Length - 2];
             Array.Copy(saved, v1, v1.Length);
             var old = new CityDamage();
             using (var reader = new BinaryReader(new MemoryStream(v1))) old.Read(reader, 1);
@@ -353,6 +353,120 @@ namespace OpenSkylines.Tests
 
             loaded.Clear();
             Assert.That(loaded.WaitingNoticed, Is.False);
+        }
+
+        static DamageHit Line(ulong id, int severity) => new DamageHit
+        {
+            Target = DamageTarget.Line, Id = id, SeverityPermille = severity, Cause = DisasterHazard.Wind, DisasterId = 1, Size = 100f, CityPays = true,
+        };
+
+        [Test]
+        public void TheKindRepairedFirstGoesTwiceAsFastAndTheRestHalf()
+        {
+            var plain = new CityDamage { Rule = RecoveryRule.None };
+            var first = new CityDamage { Rule = RecoveryRule.None, Priority = RepairPriority.Roads };
+            foreach (CityDamage city in new[] { plain, first })
+            {
+                city.Damage(Road(1, 800), 0);
+                city.Damage(Line(2, 800), 0);
+                city.Damage(House(3, 800), 0);
+            }
+
+            var purse = new Purse();
+            for (long day = 0; day < 12; day++)
+            {
+                plain.Step(day, purse);
+                first.Step(day, purse);
+            }
+
+            // The road starts on day 2: ten working days against twenty.
+            DamageRecord road = first.Record(DamageTarget.Road, 1), plainRoad = plain.Record(DamageTarget.Road, 1);
+            Assert.That(plainRoad.WorkDays - plainRoad.WorkDaysLeft, Is.EqualTo(10));
+            Assert.That(road.WorkDays - road.WorkDaysLeft, Is.EqualTo(20));
+
+            // The city's line starts on day 1, alone that day, then every other day beside the road.
+            DamageRecord line = first.Record(DamageTarget.Line, 2), plainLine = plain.Record(DamageTarget.Line, 2);
+            Assert.That(line.WorkDays - line.WorkDaysLeft, Is.LessThan(plainLine == null ? line.WorkDays : plainLine.WorkDays - plainLine.WorkDaysLeft));
+
+            // The owners' house is not the city's to reorder.
+            Assert.That(first.Record(DamageTarget.Building, 3).WorkDaysLeft, Is.EqualTo(plain.Record(DamageTarget.Building, 3).WorkDaysLeft));
+        }
+
+        [Test]
+        public void TheKindRepairedFirstIsPaidFirstWhenMoneyIsShort()
+        {
+            var city = new CityDamage { Rule = RecoveryRule.None, Priority = RepairPriority.Lines };
+            city.Damage(Road(1, 800), 0);
+            city.Damage(Line(2, 800), 0);
+            var purse = new OneADay();
+            city.Step(2, purse);
+            Assert.That(purse.Paid, Is.EqualTo(new[] { DamageTarget.Line }));
+        }
+
+        /// <summary>Money for one instalment a day.</summary>
+        sealed class OneADay : IDamagePurse
+        {
+            public readonly List<DamageTarget> Paid = new List<DamageTarget>();
+
+            public bool TryPay(DamageRecord record, long cents)
+            {
+                if (Paid.Count > 0) return false;
+                Paid.Add(record.Target);
+                return true;
+            }
+
+            public void OwnersPay(DamageRecord record, long cents) { }
+            public void Refund(RecoveryRule rule, long cents) { }
+            public void AidOwners(RecoveryRule rule, long cents) { }
+        }
+
+        [Test]
+        public void AKindWithNothingToRepairHoldsNothingBack()
+        {
+            var city = new CityDamage { Rule = RecoveryRule.None, Priority = RepairPriority.PublicBuildings };
+            city.Damage(Road(1, 800), 0);
+            var purse = new Purse();
+            for (long day = 0; day < 6; day++) city.Step(day, purse);
+            DamageRecord road = city.Record(DamageTarget.Road, 1);
+            Assert.That(road.WorkDays - road.WorkDaysLeft, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void ThePriorityRepairStillCostsTheSameAndEndsSooner()
+        {
+            var city = new CityDamage { Rule = RecoveryRule.None, Priority = RepairPriority.Roads };
+            DamageOutcome hit = city.Damage(Road(1, 800), 0);
+            var purse = new Purse();
+            long end = RunOut(city, purse, 0);
+            Assert.That(purse.City, Is.EqualTo(hit.AddedCostCents));
+            Assert.That(end, Is.LessThan(2 + hit.Record.WorkDays - 1));
+        }
+
+        [Test]
+        public void TheRepairPriorityIsSaved()
+        {
+            var city = new CityDamage { Priority = RepairPriority.CityHousing };
+            city.Damage(Road(1, 800), 0);
+            DamageHit council = House(2, 800);
+            council.CityPays = true;
+            city.Damage(council, 0);
+            Assert.That(city.Outstanding(RepairPriority.CityHousing).Things, Is.EqualTo(1));
+            Assert.That(city.Outstanding(RepairPriority.Roads).CostLeftCents, Is.GreaterThan(0));
+            Assert.That(city.Outstanding(RepairPriority.Lines).Things, Is.EqualTo(0));
+
+            byte[] saved = Save(city);
+            var loaded = new CityDamage();
+            using (var reader = new BinaryReader(new MemoryStream(saved))) loaded.Read(reader, CityDamage.SaveVersion);
+            Assert.That(loaded.Priority, Is.EqualTo(RepairPriority.CityHousing));
+
+            byte[] v2 = new byte[saved.Length - 1];
+            Array.Copy(saved, v2, v2.Length);
+            var old = new CityDamage();
+            using (var reader = new BinaryReader(new MemoryStream(v2))) old.Read(reader, 2);
+            Assert.That(old.Priority, Is.EqualTo(RepairPriority.None));
+
+            loaded.Clear();
+            Assert.That(loaded.Priority, Is.EqualTo(RepairPriority.None));
         }
 
         static byte[] Save(CityDamage city)

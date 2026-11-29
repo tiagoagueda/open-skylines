@@ -37,7 +37,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Pollution, "Air pollution", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Pollution, "Air pollution", () => Show(false), lens: "pollution");
                 s_Legend.Root.schedule.Execute(Refresh).Every(500);
                 s_Legend.Root.SetShown(false);
             }

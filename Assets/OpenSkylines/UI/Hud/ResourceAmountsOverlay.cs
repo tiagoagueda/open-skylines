@@ -73,7 +73,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Resources, "Resource amounts", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Resources, "Resource amounts", () => Show(false), lens: "resource-amounts");
                 s_Legend.SetEntries(Entries());
                 s_Legend.Root.schedule.Execute(Refresh).Every(500);
                 s_Legend.Root.SetShown(false);
@@ -132,8 +132,8 @@ namespace OpenSkylines.UI
                 {
                     Colour = new Color(0, 0, 0, 0),
                     Name = m == SurveyMethod.Boreholes
-                        ? Translations.T("Survey by boreholes where the camera looks ({0} m around)", Mathf.RoundToInt(ResourceSurveys.DefaultRadius(m)))
-                        : Translations.T("Survey by geophysics where the camera looks ({0} m around)", Mathf.RoundToInt(ResourceSurveys.DefaultRadius(m))),
+                        ? Translations.T("Survey by boreholes where the camera looks ({0} around)", DisplayUnits.Length(ResourceSurveys.DefaultRadius(m)))
+                        : Translations.T("Survey by geophysics where the camera looks ({0} around)", DisplayUnits.Length(ResourceSurveys.DefaultRadius(m))),
                     IsPicked = () => false,
                     Pick = () => SurveyHere(m),
                 };
@@ -217,7 +217,7 @@ namespace OpenSkylines.UI
         static string Amount(ResourceKind kind, float amount) =>
             ResourceDeposits.UnitOf(kind) == ResourceUnit.MegawattHours
                 ? Translations.T("{0} MWh", DisplayUnits.Number(amount, "#,0"))
-                : Translations.T("{0} t", DisplayUnits.Number(amount, "#,0"));
+                : DisplayUnits.Mass(amount, "#,0");
 
         static string Note()
         {
@@ -230,17 +230,17 @@ namespace OpenSkylines.UI
             {
                 string quotes = Quotes(deposits, at);
                 if (!deposits.IsSurveyed(s_Kind, i, j)) return Translations.T("{0} where the camera looks: not surveyed.", name) + "\n" + quotes;
-                return Translations.T("{0} where the camera looks, in {1} m: about {2} left (± {3} %).", name,
-                    Mathf.RoundToInt(deposits.Grid.CellSize), Amount(s_Kind, deposits.KnownRemaining(s_Kind, i, j)),
+                return Translations.T("{0} where the camera looks, in {1}: about {2} left (± {3} %).", name,
+                    DisplayUnits.Length(deposits.Grid.CellSize), Amount(s_Kind, deposits.KnownRemaining(s_Kind, i, j)),
                     Mathf.RoundToInt(deposits.UncertaintyAt(s_Kind, i, j) / 10f)) + "\n" + quotes;
             }
 
             Deposit[] beds = deposits.DepositsAt(s_Kind, i, j);
             if (beds.Length == 0) return Translations.T("{0} where the camera looks: none.", name);
             float surface = MapSession.Current.HeightAt(at);
-            return Translations.T("{0} where the camera looks, in {1} m: {2} left of {3}, from {4} m to {5} m deep.", name,
-                Mathf.RoundToInt(deposits.Grid.CellSize), Amount(s_Kind, deposits.Remaining(s_Kind, i, j)), Amount(s_Kind, deposits.Original(s_Kind, i, j)),
-                Mathf.RoundToInt(math.max(0f, surface - beds[0].TopY)), Mathf.RoundToInt(surface - beds[beds.Length - 1].BottomY));
+            return Translations.T("{0} where the camera looks, in {1}: {2} left of {3}, from {4} to {5} deep.", name,
+                DisplayUnits.Length(deposits.Grid.CellSize), Amount(s_Kind, deposits.Remaining(s_Kind, i, j)), Amount(s_Kind, deposits.Original(s_Kind, i, j)),
+                DisplayUnits.Height(math.max(0f, surface - beds[0].TopY)), DisplayUnits.Height(surface - beds[beds.Length - 1].BottomY));
         }
 
         /// <summary>Where the camera looks on the ground.</summary>

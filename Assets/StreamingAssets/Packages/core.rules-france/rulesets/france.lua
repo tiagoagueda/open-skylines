@@ -324,6 +324,23 @@ return {
     },
   },
 
+  -- Public holidays: the eleven fêtes légales of the Code du travail, art.
+  -- L3133-1, as service-public.gouv.fr lists them (F2405). Left out: the
+  -- extra ones of Alsace-Moselle and of the overseas departments.
+  public_holidays = {
+    { name = "New Year's Day", date = "01-01" },
+    { name = "Easter Monday", easter = 1 },
+    { name = "Labour Day", date = "05-01" },
+    { name = "Victory in Europe Day", date = "05-08" },
+    { name = "Ascension Day", easter = 39 },
+    { name = "Whit Monday", easter = 50 },
+    { name = "Bastille Day", date = "07-14", festival = true },
+    { name = "Assumption Day", date = "08-15" },
+    { name = "All Saints' Day", date = "11-01" },
+    { name = "Armistice Day", date = "11-11" },
+    { name = "Christmas Day", date = "12-25" },
+  },
+
   -- School calendar (zone C, 2025/26 as the model): Toussaint, Christmas,
   -- winter and spring holidays, and summer from early July. Crèches close
   -- for three weeks in August and on Christmas and New Year's Day.

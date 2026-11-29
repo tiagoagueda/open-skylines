@@ -73,6 +73,7 @@ namespace OpenSkylines.UI
             });
 
             if (s_Panel == null) BuildPanel();
+            DistrictCompareHud.Register(id => s_Tool?.Select(id));
             HudRegistry.Register(new HudPanel { Id = "districts", Root = s_Panel });
             HudRegistry.Register(new HudPanel { Id = "districts.labels", Root = s_Labels });
         }
@@ -84,6 +85,7 @@ namespace OpenSkylines.UI
             var header = Ui.Box("os-row", "os-legend-header");
             header.Add(new Icon(IconKind.District));
             header.Add(Ui.Text("Districts", "os-legend-title", "os-grow"));
+            header.Add(Ui.IconButton(IconKind.Statistics, "Compare districts", DistrictCompareHud.Toggle, "os-quiet"));
             header.Add(Ui.IconButton(IconKind.Close, "Hide", () => { if (s_Tool != null) s_Tool.Show(false); }, "os-quiet"));
             s_Panel.Add(header);
             s_Body = Ui.Box("os-col");
@@ -93,6 +95,7 @@ namespace OpenSkylines.UI
             s_Message = Ui.Raw(string.Empty, "os-note");
             s_Message.SetShown(false);
             s_Panel.Add(s_Message);
+            s_Panel.Add(MapLegend.HelpLine("districts"));
             s_Panel.schedule.Execute(Refresh).Every(250);
 
             s_Labels = Ui.Box("os-district-labels");

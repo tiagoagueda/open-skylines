@@ -131,7 +131,7 @@ namespace OpenSkylines.Simulation.Transport
                     case 1:
                         m_WindHeld.Add(line.Number);
                         Core.Notifications.NotificationFeed.Post(calendarMs, Core.Notifications.NotificationArea.Transport, Core.Notifications.Importance.Warning,
-                            new Core.Politics.LocalText("Cable car {0} has stopped for the wind (gusts of {1:0} m/s).", line.Number, System.Math.Max(weather.WindSpeed, weather.WindGust)),
+                            new Core.Politics.LocalText("Cable car {0} has stopped for the wind (gusts of {1}).", line.Number, Core.Politics.LocalText.Wind(System.Math.Max(weather.WindSpeed, weather.WindGust))),
                             source: "transport");
                         break;
                     case -1:

@@ -35,8 +35,11 @@ namespace OpenSkylines.Core.Economy
         /// 9: the residents working in the regions (<see cref="OutsideJobs"/>, issue #302) follow the hotels.
         /// 10: the incentive programmes (<see cref="MunicipalBudget.Programmes"/>: cheap land, training, renovation grants; issue #312) follow the outside jobs.
         /// 11: the hauliers' fleets and the shipments waiting for their vehicles (Hauliers.cs, issue #301) follow the programmes.
+        /// 12: each good's trade in money (<see cref="GoodStats.ImportCents"/>, <see cref="GoodStats.ExportCents"/>; issue #748), the
+        /// firms closed in the last year (<see cref="Closures"/>, issue #749) and the rates the last month closed at (the budget's
+        /// forecast, issue #667) follow the hauliers.
         /// </summary>
-        public const int SaveVersion = 11;
+        public const int SaveVersion = 12;
 
         public void Write(BinaryWriter w)
         {
@@ -197,6 +200,9 @@ namespace OpenSkylines.Core.Economy
             OutsideJobs.Write(w);
             Budget.Programmes.Write(w);
             WriteHauliers(w);
+            WriteTradeValues(w);
+            WriteClosures(w);
+            Budget.WriteClosedRates(w);
         }
 
         const int ServiceSlots = 5;
@@ -482,6 +488,19 @@ namespace OpenSkylines.Core.Economy
             // Saves from before hauliers (version 10 and older): no fleets; outside hauliers carried everything.
             if (version >= 11) ReadHauliers(r);
             else ClearHauliers();
+
+            // Saves from before the trade figures, closures and forecast (version 11 and older): none noted yet.
+            if (version >= 12)
+            {
+                ReadTradeValues(r, goodMap);
+                ReadClosures(r);
+                Budget.ReadClosedRates(r);
+            }
+            else
+            {
+                m_Closures.Clear();
+                Budget.ClearClosedRates();
+            }
 
             AssignLinkRegions();
 

@@ -1047,6 +1047,7 @@ namespace OpenSkylines.Core.Economy
                 {
                     m_ThisMonth[good].ImportedMu += qty;
                     m_ThisMonth[good].ImportValueCents += value;
+                    m_ThisMonth[good].ImportCents += value;
                     buyer.Stock[good] += qty;
                 }
                 else
@@ -1055,6 +1056,7 @@ namespace OpenSkylines.Core.Economy
                     r.SoldToday[good] += qty;
                     m_ThisMonth[good].ImportedMu += qty;
                     m_ThisMonth[good].ImportValueCents += value;
+                    m_ThisMonth[good].ImportCents += value;
                     bestLink.UsedKgToday += EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit);
                     CarryByPipeline(PipelineOfLink(bestLink), g, qty);
                     buyer.InTransit[good] += qty;
@@ -1133,6 +1135,7 @@ namespace OpenSkylines.Core.Economy
                     best.UsedKgToday += EconomyMath.MulDiv(qty, g.MassKgPerUnit, EconomyMath.MilliPerUnit);
                     CarryByPipeline(PipelineOfLink(best), g, qty);
                     m_ThisMonth[r.Good].ExportedMu += qty;
+                    m_ThisMonth[r.Good].ExportCents += revenue;
                     Ship(r.Good, qty, f.Position, best.View.Position, f.Id, -1, best.Id, best.View.Mode, f, freight);
                     surplus -= qty;
                 }
@@ -1242,6 +1245,7 @@ namespace OpenSkylines.Core.Economy
                 {
                     // Bought in a neighbouring town or online: the money leaves, and shows room for a local shop.
                     m_ThisMonth[g.Index].ImportValueCents += value;
+                    m_ThisMonth[g.Index].ImportCents += value;
                 }
             }
         }
@@ -1765,6 +1769,7 @@ namespace OpenSkylines.Core.Economy
             PayOutCommuters(incomeTaxes, incomeShares);
             ChargeHouseholds();
             ClearPremisesWanted(); // counted again by the moves and foundings below
+            ForgetOldClosures(); // before the reviews below note this month's
             foreach (Firm f in m_Firms)
             {
                 if (f.State == FirmState.Active) Review(f);
@@ -1990,6 +1995,7 @@ namespace OpenSkylines.Core.Economy
 
         void CloseFirm(Firm f, string why)
         {
+            NoteClosure(f);
             LayOff(f, 0);
             Services.Sites.Vacate(f.SiteId);
             f.State = FirmState.Closed;

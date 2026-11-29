@@ -182,6 +182,13 @@ code in `Core/Terrain/Dams.cs`; the game's dams live in
 - **Removing** (`RemoveDamCommand`): a dam still being built goes at once; a
   finished one empties through the bottom outlet (at least twice the mean
   flow, or the whole volume in 120 days), then goes with its reservoir.
+  A dam the state keeps (`DamSession.StateOwned`: a large one where the
+  ruleset gives the state generation and water sources) needs the state's
+  permission (`state.grid`, god mode; the scenario editor may), any other
+  the town's `utilities.remove` (`DamDesign.RemovePermission`, issue
+  #827). The command asks about the very dam it would remove, and the dam
+  tool's remove mode says so in its hint before the click. A dam break is a
+  separate thing (`BreakDamCommand`, `state.grid`; the disasters).
 
 What the later issues build on:
 
@@ -555,9 +562,8 @@ Schemes are drawn on the map as light blue bands (`NetworkLinesView`), and
 - **Deterministic and saved:** schemes and fields in id order; the
   scheme's last day is saved, its draw with the dam.
 
-Not yet: a drawing tool and the canals drawn on the map outside the
-groundwater map mode (they are lines in the save, made with the console;
-canals as a network are #38), branches
+Not yet: canals as a network (they are lines in the save, each its own
+scheme; #38), branches
 and gates, the irrigation district drawn as a polygon, pumping stations
 as buildings with power from the grid, who runs it by the ruleset (state,
 municipality or an irrigators' association: the municipality now), the

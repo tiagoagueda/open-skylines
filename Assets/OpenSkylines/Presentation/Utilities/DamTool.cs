@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Presentation.Rendering;
@@ -203,7 +204,7 @@ namespace OpenSkylines.Presentation.Utilities
             {
                 if (m_HasHover && mouse.leftButton.wasPressedThisFrame)
                 {
-                    Send(new RemoveDamCommand(m_Hover.xz));
+                    Send(new RemoveDamCommand(m_Hover.xz, 40f));   // the dam highlighted and refused in the hint
                 }
 
                 return;
@@ -410,7 +411,18 @@ namespace OpenSkylines.Presentation.Utilities
             if (m_HoverDam.Built) dam += "\n" + Translations.T("M changes how it is operated; B builds a road along its crest.");
             dam += " " + Translations.T("N chooses the site of a new village for the people its reservoir puts out.");
             if (m_HoverDam.Built && m_HoverDam.Safety != null && m_HoverDam.Safety.Gated) dam += " " + Translations.T("Y changes how its gates are worked.");
+            if (CurrentMode == Mode.Remove && RemoveRefusal(m_HoverDam) is string refusal) dam = refusal + "\n" + dam;
             return hint + "\n" + dam;
+        }
+
+        /// <summary>Why this machine's player may not remove the dam, as the command would be refused (issue #827), or null: shown before the click.</summary>
+        static string RemoveRefusal(Dam d)
+        {
+            bool state = DamSession.StateOwned(d);
+            string permission = DamDesign.RemovePermission(state, GameSession.IsScenarioEditor);
+            if (GovernanceSession.AllowsAt(GovernanceSession.LocalPlayer, permission, GovernedPlace.CityWide)) return null;
+            string why = GovernanceText.Missing(permission);
+            return permission == Permissions.StateGrid ? Translations.T("The state keeps this dam.") + " " + why : why;
         }
 
         string ModeHint()
@@ -434,7 +446,7 @@ namespace OpenSkylines.Presentation.Utilities
 
         string Describe()
         {
-            string keys = Translations.T("Page Up and Page Down set the crest (Shift: 5 m), T the type, P the spillway's design flood, Y its gates; Enter builds, Esc redraws the line.");
+            string keys = Translations.T("Page Up and Page Down set the crest (Shift: {0}), T the type, P the spillway's design flood, Y its gates; Enter builds, Esc redraws the line.", DisplayUnits.Height(5));
             DamPlan p = m_Plan;
             if (p == null) return keys;
             string crest = Translations.T("Crest {0}.", DisplayUnits.Height(m_Crest));
@@ -446,9 +458,9 @@ namespace OpenSkylines.Presentation.Utilities
             string lake = Translations.T("Reservoir at full level ({0}): {1}, holding {2}, reaching {3} upstream.", DisplayUnits.Height(p.FullLevel),
                 DisplayUnits.Area(p.AreaM2), DisplayUnits.Volume(p.StoredM3), DisplayUnits.Length(p.ReachUpstreamM));
             if (p.ReachesEdge) lake += " " + Translations.T("It may reach further than shown.");
-            string cost = Translations.T("Cost {0}; {1} days to build; about {2} days to fill at the river's mean flow of {3} m³/s.",
+            string cost = Translations.T("Cost {0}; {1} days to build; about {2} days to fill at the river's mean flow of {3}.",
                 DisplayUnits.Money(p.CostCents / 100.0), DisplayUnits.Count(p.BuildDays),
-                double.IsNaN(p.FillDays) ? "-" : DisplayUnits.Count((long)System.Math.Ceiling(p.FillDays)), DisplayUnits.Number(p.MeanInflowM3s, "0.##"));
+                double.IsNaN(p.FillDays) ? "-" : DisplayUnits.Count((long)System.Math.Ceiling(p.FillDays)), DisplayUnits.Flow(p.MeanInflowM3s, "0.##"));
             cost += "\n" + DamFloodDesign.Describe(p);   // the spillway as chosen against its design flood (#584)
             DamLosses d = m_Drowned;
             string drowned = Translations.T("It would drown {0} buildings ({1} households, {2} people; {3} businesses, {4} jobs), {5} roads, {6} railways, {7} utility facilities.",

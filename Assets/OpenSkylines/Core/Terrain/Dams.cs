@@ -266,6 +266,14 @@ namespace OpenSkylines.Core.Terrain
     /// </summary>
     public static class DamDesign
     {
+        /// <summary>
+        /// The permission that removing a dam asks for, by who keeps it (issue #827): the state's office
+        /// (<c>state.grid</c>) for a dam the state keeps, else the town's <c>utilities.remove</c>. The scenario
+        /// editor sets the scene, so it asks only the latter.
+        /// </summary>
+        public static string RemovePermission(bool stateOwned, bool editor) =>
+            stateOwned && !editor ? Politics.Permissions.StateGrid : Politics.Permissions.UtilitiesRemove;
+
         /// <summary>The highest a weir stands above the river bed, metres.</summary>
         public const float WeirMaxHeightM = 6f;
 
@@ -624,7 +632,7 @@ namespace OpenSkylines.Core.Terrain
             plan.LengthM = (float)length;
             if (length > DamDesign.MaxLengthM)
             {
-                plan.Reason = Translations.Mark("The wall is too long: at most 3 km.");
+                plan.Reason = Translations.T("The wall is too long: at most {0}.", Setup.DisplayUnits.Length(DamDesign.MaxLengthM));
                 return plan;
             }
 
@@ -698,7 +706,7 @@ namespace OpenSkylines.Core.Terrain
 
             if (plan.HeightM > DamDesign.MaxHeightM)
             {
-                plan.Reason = Translations.Mark("The crest is too high: at most 250 m above the river bed.");
+                plan.Reason = Translations.T("The crest is too high: at most {0} above the river bed.", Setup.DisplayUnits.Height(DamDesign.MaxHeightM));
                 return plan;
             }
 
@@ -809,7 +817,7 @@ namespace OpenSkylines.Core.Terrain
                 }
                 else if (t == DamType.Weir && plan.HeightM > DamDesign.WeirMaxHeightM)
                 {
-                    why = Translations.Mark("A weir stands at most 6 m above the river bed.");
+                    why = Translations.T("A weir stands at most {0} above the river bed.", Setup.DisplayUnits.Height(DamDesign.WeirMaxHeightM));
                 }
                 else if (t == DamType.Gravity && plan.DepthToRockM > DamDesign.GravityMaxRockDepthM)
                 {
@@ -2016,7 +2024,7 @@ namespace OpenSkylines.Core.Terrain
             _ => Translations.Mark("power"),
         };
 
-        static string Flow(double m3s) => Setup.DisplayUnits.Number(m3s, "0.###");
+        static string Flow(double m3s) => Setup.DisplayUnits.Flow(m3s, "0.###");
 
         /// <summary>The order the purposes are served in when water is short, as a line (issue #582).</summary>
         public static string Order(DamRules rules)
@@ -2037,11 +2045,11 @@ namespace OpenSkylines.Core.Terrain
                 Setup.DisplayUnits.Height(level), Setup.DisplayUnits.Height(d.FullLevel), Setup.DisplayUnits.Volume(d.VolumeM3),
                 Setup.DisplayUnits.Volume(d.FullVolumeM3), Setup.DisplayUnits.Permille(d.FullPermille), Setup.DisplayUnits.Permille(d.TargetPermille),
                 Translations.T(ModeName(d.Rules.Mode)));
-            string inflow = Translations.T("In, m³/s: river {0}, rain {1}.", Flow(d.InflowM3s), Flow(d.RainM3s));
-            string outflow = Translations.T("Out, m³/s: minimum flow {0} of {1}, drinking water and irrigation {2}, turbines {3}, released {4}, spilled {5}, evaporation {6}, seepage {7}.",
+            string inflow = Translations.T("In: river {0}, rain {1}.", Flow(d.InflowM3s), Flow(d.RainM3s));
+            string outflow = Translations.T("Out: minimum flow {0} of {1}, drinking water and irrigation {2}, turbines {3}, released {4}, spilled {5}, evaporation {6}, seepage {7}.",
                 Flow(d.MinimumReleasedM3s), Flow(d.MinimumM3s), Flow(d.DrawnM3s), Flow(d.PowerM3s), Flow(d.RuleReleaseM3s), Flow(d.SpillM3s),
                 Flow(d.EvaporationM3s), Flow(d.SeepageM3s));
-            string below = Translations.T("The river below carries {0} m³/s.", Flow(d.ReleaseM3s));
+            string below = Translations.T("The river below carries {0}.", Flow(d.ReleaseM3s));
             double days = d.DaysOfSupply;
             string supply = double.IsInfinity(days) ? Translations.T("The reservoir is not going down.")
                 : Translations.T("{0} days of water left at this use.", Setup.DisplayUnits.Count((long)Math.Floor(days)));

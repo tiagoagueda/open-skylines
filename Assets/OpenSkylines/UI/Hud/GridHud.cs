@@ -18,6 +18,7 @@ namespace OpenSkylines.UI
                 IsActive = () => road != null && road.CurrentMode == RoadTool.Mode.Grid,
                 Toggle = () => road.SetMode(road.CurrentMode == RoadTool.Mode.Grid ? RoadTool.Mode.None : RoadTool.Mode.Grid),
                 Hint = () => road.Hint(),
+                Price = () => Hud.RoadPrice(RoadTool.Section),
             });
 
             void Show()

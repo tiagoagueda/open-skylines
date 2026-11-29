@@ -329,7 +329,7 @@ namespace OpenSkylines.Core.Transit
     /// fleet-number order, lines in number order, failures drawn from the
     /// world seed, the vehicle and the day. See docs/TRANSIT.md "Fleet".
     /// </summary>
-    public sealed class TransitFleet
+    public sealed partial class TransitFleet
     {
         readonly List<FleetVehicle> m_Vehicles = new List<FleetVehicle>();
 
@@ -348,8 +348,8 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Batteries are stepped at most once a calendar minute.</summary>
         public const long ChargeStepMs = 60_000;
 
-        /// <summary>The save format <see cref="Write"/> writes: 1 the fleet of #188, 2 with batteries (#189).</summary>
-        public const int Format = 2;
+        /// <summary>The save format <see cref="Write"/> writes: 1 the fleet of #188, 2 with batteries (#189), 3 with the auto-replace rules (#719).</summary>
+        public const int Format = 3;
 
         /// <summary>Lines that wanted a vehicle the last <see cref="Reconcile"/> could not get (not offered, or not affordable).</summary>
         public readonly List<int> Short = new List<int>();
@@ -379,6 +379,7 @@ namespace OpenSkylines.Core.Transit
         {
             m_Vehicles.Clear();
             Short.Clear();
+            m_Renewals.Clear();
             NextId = 1;
             LastDay = long.MinValue;
             LastChargeMs = long.MinValue;
@@ -757,6 +758,12 @@ namespace OpenSkylines.Core.Transit
             }
 
             w.Write(LastChargeMs);
+            w.Write(m_Renewals.Count);
+            foreach (KeyValuePair<string, string> rule in m_Renewals)
+            {
+                w.Write(rule.Key);
+                w.Write(rule.Value);
+            }
         }
 
         /// <summary>A saved fleet in <paramref name="format"/> (<see cref="Format"/>; 1, before batteries, loads every battery full).</summary>
@@ -787,6 +794,11 @@ namespace OpenSkylines.Core.Transit
             }
 
             LastChargeMs = format >= 2 ? r.ReadInt64() : long.MinValue;
+            int rules = format >= 3 ? r.ReadInt32() : 0;
+            for (int i = 0; i < rules; i++)
+            {
+                SetRenewal(r.ReadString(), r.ReadString());
+            }
             m_Vehicles.Sort((a, b) => a.Id.CompareTo(b.Id));
         }
     }

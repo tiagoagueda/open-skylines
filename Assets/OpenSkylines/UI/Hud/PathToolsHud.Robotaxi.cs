@@ -91,8 +91,8 @@ namespace OpenSkylines.UI
             ServiceArea area = mobility?.Area(type.Id);
             return area == null
                 ? Translations.T("{0} serves the whole municipality.", Translations.T(type.Name))
-                : Translations.T("{0} serves {1} km²; {2} rides refused outside it.", Translations.T(type.Name),
-                    area.SquareKm.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture), mobility.Service(type.Id)?.Stats.OutsideArea ?? 0);
+                : Translations.T("{0} serves {1}; {2} rides refused outside it.", Translations.T(type.Name),
+                    DisplayUnits.Area(area.SquareKm * 1_000_000.0), mobility.Service(type.Id)?.Stats.OutsideArea ?? 0);
         }
 
         static PathToolSpec RobotaxiPolygon() => new PathToolSpec
@@ -114,8 +114,8 @@ namespace OpenSkylines.UI
                     twice += (double)a.x * b.z - (double)b.x * a.z;
                 }
 
-                string km2 = (System.Math.Abs(twice) / 2.0 / 1_000_000.0).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
-                return (null, Translations.T("{0} km² more.", km2) + " " + AreaSummary(em, type));
+                string added = DisplayUnits.Area(System.Math.Abs(twice) / 2.0);
+                return (null, Translations.T("{0} more.", added) + " " + AreaSummary(em, type));
             },
             Make = (points, _) => RobotaxiType() is MobilityServiceType t ? new SetServiceAreaCommand(t.Id, ServiceAreaEdit.AddPolygon, Line(points)) : null,
             Result = AreaResult,

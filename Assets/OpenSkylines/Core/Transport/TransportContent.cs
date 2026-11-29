@@ -576,6 +576,7 @@ namespace OpenSkylines.Core.Transport
             if (t.IsUndergroundDepot && !(t.PlatformMetres > 0f))
                 problems.Add("an underground depot needs platform_metres (the length of its stabling roads)");
             Transit.DepotYards.Check(t, problems);
+            TransportNeeds.Check(t, problems);
         }
 
         static void Positive(List<string> problems, params (string key, double value)[] values)

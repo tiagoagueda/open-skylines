@@ -167,7 +167,7 @@ namespace OpenSkylines.Simulation.People
         }
 
         /// <summary>The open service buildings with places for evacuees (<see cref="EvacuationLedger.ShelterPlaces"/>), by id.</summary>
-        static List<ShelterPlace> Shelters(EntityManager em)
+        public static List<ShelterPlace> Shelters(EntityManager em)
         {
             var list = new List<ShelterPlace>();
             foreach (ServiceBuilding b in ServiceBuildings.All(em))
@@ -179,6 +179,22 @@ namespace OpenSkylines.Simulation.People
 
             list.Sort((a, b) => a.Id.CompareTo(b.Id));
             return list;
+        }
+
+        /// <summary>Where the city's housed households live and how many they are, for the preview of a zone being drawn (issue #615).</summary>
+        public static List<EvacuationHome> Homes(EntityManager em)
+        {
+            var homes = new List<EvacuationHome>();
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<Household>(), ComponentType.ReadOnly<Person>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            foreach (Entity e in entities)
+            {
+                Household h = em.GetComponentData<Household>(e);
+                int people = h.IsHomeless ? 0 : em.GetBuffer<Person>(e, true).Length;
+                if (people > 0) homes.Add(new EvacuationHome { HouseholdId = h.Id, X = h.HomePosition.x, Z = h.HomePosition.z, People = people, Car = h.Cars > 0 });
+            }
+
+            return homes;
         }
 
         /// <summary>The roads out of the map (the economy's road links that carry people), by id.</summary>
@@ -281,7 +297,8 @@ namespace OpenSkylines.Simulation.People
         /// <summary>The people a warning's evacuation moved, added to its disaster's toll (<see cref="DisasterToll.Evacuated"/>).</summary>
         static void ReportToll(EvacuationZone z, long nowMs)
         {
-            if (z.Source != EvacuationSource.Warning) return;
+            // A warning's own order, or the player's order of its zone (#615).
+            if (z.Source != EvacuationSource.Warning && !(z.Source == EvacuationSource.Order && z.SourceId > 0)) return;
             int moved = z.People - z.Stayed;
             DisasterWarning w = OpenSkylines.Simulation.Disasters.WarningSession.Centre.Get(z.SourceId);
             DisasterScheduler scheduler = OpenSkylines.Simulation.Disasters.DisasterSession.Scheduler;

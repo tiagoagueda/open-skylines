@@ -222,7 +222,9 @@ namespace OpenSkylines.Scripting
         public IReadOnlyList<GrantRule> Grants => m_Profile.Grants;
         public DebtRule Debt => m_Profile.Bank;
         public long MinimumWageMonthCents => m_Profile.MinimumWageMonthCents;
-        public long StartingCashCents => Scenarios.Current?.StartMoneyCents ?? m_Profile.StartingCashCents;
+        // A scenario's own sum, else the ruleset's at the difficulty's percentage (#645).
+        public long StartingCashCents => Scenarios.Current?.StartMoneyCents
+            ?? Core.Setup.Difficulty.Scale(m_Profile.StartingCashCents, Core.Setup.GameSetup.Current.StartMoneyPercent);
         public int StateIncomeTaxBp => m_Profile.StateIncomeTaxBp;
 
         /// <summary>The state's recovery fund after a calamity (issue #360), from the fiscal profile.</summary>

@@ -206,7 +206,8 @@ namespace OpenSkylines.UI
         /// </summary>
         public static readonly HashSet<string> Windows = new HashSet<string>
         {
-            "statistics", "economy.budget", "economy.economy", "politics.panel", "politics.team", "transport.lines.panel", CityMarkers.ToolId, CityProblemsPanel.ToolId,
+            "statistics", "economy.budget", "economy.economy", "politics.panel", "politics.team", "transport.lines.panel", CityMarkers.ToolId, CityProblemsPanel.ToolId, TourismPanel.ToolId,
+            "terrain.geology", // a map mode until a brush or a permit is in hand (ToolInHand asks the tool)
         };
 
         /// <summary>Entries of the trail shown under the header.</summary>
@@ -651,6 +652,12 @@ namespace OpenSkylines.UI
 
             LandUseTool landUse = FindFirstObjectByType<LandUseTool>();
             if (landUse != null && landUse.Shown && landUse.Brush.HasValue)
+            {
+                return true;
+            }
+
+            GeologyTool geology = FindFirstObjectByType<GeologyTool>();
+            if (geology != null && geology.TakesClicks)
             {
                 return true;
             }

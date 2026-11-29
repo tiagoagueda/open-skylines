@@ -207,16 +207,16 @@ namespace OpenSkylines.Simulation.Utilities
                 if (r.Stage == RiverFloodStage.Normal) continue;
                 RiverReach reach = flow.Reach(r.Reach);
                 text += "\n" + (r.Stage == RiverFloodStage.Flooding
-                    ? Translations.T("Stretch {0}: {1} m³/s, bankfull {2} m³/s; {3} above the banks.", r.Reach.ToString(Translations.Culture),
-                        Core.Setup.DisplayUnits.Number(reach.FlowM3s, "#,0.#"), Core.Setup.DisplayUnits.Number(r.BankfullM3s, "#,0.#"), Core.Setup.DisplayUnits.Height(r.RiseM))
-                    : Translations.T("Stretch {0}: {1} m³/s, bankfull {2} m³/s; flood warning.", r.Reach.ToString(Translations.Culture),
-                        Core.Setup.DisplayUnits.Number(reach.FlowM3s, "#,0.#"), Core.Setup.DisplayUnits.Number(r.BankfullM3s, "#,0.#")));
+                    ? Translations.T("Stretch {0}: {1}, bankfull {2}; {3} above the banks.", r.Reach.ToString(Translations.Culture),
+                        Core.Setup.DisplayUnits.Flow(reach.FlowM3s), Core.Setup.DisplayUnits.Flow(r.BankfullM3s), Core.Setup.DisplayUnits.Height(r.RiseM))
+                    : Translations.T("Stretch {0}: {1}, bankfull {2}; flood warning.", r.Reach.ToString(Translations.Culture),
+                        Core.Setup.DisplayUnits.Flow(reach.FlowM3s), Core.Setup.DisplayUnits.Flow(r.BankfullM3s)));
             }
 
             foreach (RiverFloodSurge s in floods.Surges)
             {
-                text += "\n" + Translations.T("A flood from upstream into stretch {0}: {1} m³/s more at its peak.", s.Reach.ToString(Translations.Culture),
-                    Core.Setup.DisplayUnits.Number(s.PeakM3s, "#,0"));
+                text += "\n" + Translations.T("A flood from upstream into stretch {0}: {1} more at its peak.", s.Reach.ToString(Translations.Culture),
+                    Core.Setup.DisplayUnits.Flow(s.PeakM3s, "#,0"));
             }
 
             return text;

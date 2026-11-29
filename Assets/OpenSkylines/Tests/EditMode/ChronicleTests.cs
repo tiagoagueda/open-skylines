@@ -163,6 +163,61 @@ namespace OpenSkylines.Tests
             Assert.That(YearReview.Overall(Grade.A, Grade.B, Grade.None), Is.EqualTo(Grade.B), "a half goes to the worse");
         }
 
+        [Test]
+        public void OnlyBigProjectsWaitForACeremonyAndEachGetsOne()
+        {
+            var chronicle = new CityChronicle();
+            long startingCash = 1_000_000_00;
+            long paid = At(2026, 3, 1);
+            chronicle.ObserveProject(paid, ProjectTags.Roads, 10_000_00, startingCash);
+            Assert.That(chronicle.WaitingOpenings, Is.Empty);
+            chronicle.ObserveProject(paid, ProjectTags.Roads, 60_000_00, startingCash);
+            chronicle.ObserveProject(paid, ProjectTags.Roads, 70_000_00, startingCash);
+            chronicle.ObserveProject(paid, ProjectTags.Services, 80_000_00, startingCash, "Primary school", 10f, 20f);
+            Assert.That(chronicle.WaitingOpenings.Select(o => o.Title()), Is.EqualTo(new[] { "roads and tracks", "Primary school" }),
+                "one for the road's payments, one for the school");
+            Assert.That(chronicle.WaitingOpenings[0].HasPlace, Is.False);
+            Assert.That(chronicle.WaitingOpenings[1].HasPlace, Is.True);
+
+            ProjectOpening road = chronicle.WaitingOpenings[0], school = chronicle.WaitingOpenings[1];
+            Assert.That(chronicle.Open(school, paid), Is.True, "open at once");
+            Assert.That(chronicle.Open(school, paid), Is.False, "only once");
+            Assert.That(chronicle.Events.Count(e => e.Kind == ChronicleKind.Opening), Is.EqualTo(0), "its big build marks it");
+            Assert.That(chronicle.Open(road, At(2026, 5, 1)), Is.True);
+            ChronicleEvent opened = chronicle.Events.Single(e => e.Kind == ChronicleKind.Opening);
+            Assert.That(opened.CalendarMs, Is.EqualTo(At(2026, 5, 1)));
+            Assert.That(opened.Describe(), Is.EqualTo("Opening ceremony: roads and tracks"));
+            Assert.That(chronicle.WaitingOpenings, Is.Empty);
+        }
+
+        [Test]
+        public void WaitingOpeningsAreSavedAndOlderSavesHaveNone()
+        {
+            var chronicle = new CityChronicle { Municipality = 0 };
+            chronicle.ObserveProject(At(2026, 3, 1), ProjectTags.Services, 80_000_00, 1_000_000_00, "Primary school", 10f, 20f);
+            chronicle.ObserveProject(At(2026, 3, 2), ProjectTags.Roads, 80_000_00, 1_000_000_00);
+
+            var loaded = new CityChronicle();
+            loaded.Read(new BinaryReader(new MemoryStream(Saved(chronicle))));
+            CollectionAssert.AreEqual(Saved(chronicle), Saved(loaded));
+            Assert.That(loaded.WaitingOpenings, Has.Count.EqualTo(2));
+            Assert.That(loaded.WaitingOpenings[0].Name, Is.EqualTo("Primary school"));
+            Assert.That(loaded.WaitingOpenings[0].Z, Is.EqualTo(20f));
+
+            // Layout 1 ended before the openings: an empty list's count is its last four bytes.
+            var plain = new CityChronicle { Municipality = 0 };
+            plain.ObserveDisaster(1, "Flood", At(2026, 3, 3));
+            byte[] bytes = Saved(plain);
+            var old = new CityChronicle();
+            old.Read(new BinaryReader(new MemoryStream(bytes, 0, bytes.Length - 4)), 1);
+            Assert.That(old.Events, Has.Count.EqualTo(1));
+            Assert.That(old.WaitingOpenings, Is.Empty);
+
+            ProjectOpening gone = loaded.WaitingOpenings[1];
+            loaded.CancelOpening(gone);
+            Assert.That(loaded.WaitingOpenings, Has.No.Member(gone));
+        }
+
         static byte[] Saved(CityChronicle chronicle)
         {
             using var stream = new MemoryStream();

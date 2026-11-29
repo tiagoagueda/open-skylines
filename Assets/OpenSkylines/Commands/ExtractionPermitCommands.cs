@@ -2,6 +2,7 @@ using OpenSkylines.Core;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Geology;
 using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Simulation.Economy;
@@ -98,6 +99,18 @@ namespace OpenSkylines.Commands
             }
 
             Permit = ExtractionPermitSession.Current.Grant(Resource, At, RadiusM, Today(entityManager));
+            if (Editor) return;
+
+            // The player hears of it, however long politics took (issue #614). Output only: nothing reads the timeline back.
+            float ground = MapSession.Current.HeightAt(Centre);
+            NotificationFeed.Post(NowMs(entityManager), NotificationArea.Politics, Importance.Notable, ExtractionPermits.GrantedNotice(Resource),
+                location: new float3(Centre.x, ground, Centre.y), source: "politics");
+        }
+
+        static long NowMs(EntityManager entityManager)
+        {
+            using EntityQuery query = entityManager.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            return query.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
         }
 
         /// <summary>The copy politics carries out once it approves the permit.</summary>

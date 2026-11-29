@@ -272,8 +272,39 @@ after midnight, up to 08:00 the next morning (`LatestReturnMinute`, also
 for late shifts): `DayPlanSystem` carries the trips of yesterday's schedule
 not yet sent that leave today into today's (they are saved with the
 schedule, and counted on the day they leave). Night outs go to a bar or
-club that is open (see "Where trips go" below). Still to come: nights before
-holidays.
+club that is open (see "Where trips go" below). The night before a public
+holiday is like a Friday's (see "Public holidays" below).
+
+**Public holidays** (issue #760). The ruleset's `public_holidays`
+(`PublicHolidayCalendar.Current`, `Core/People/PublicHolidays.cs`; see
+[RULESETS.md](RULESETS.md), "Public holidays") change the day. Without a
+list there is New Year's Day only. On a holiday:
+
+- the day is no weekday: 12 % of workers work, as at a weekend, and
+  in-commuters from outside likewise; schools, universities and day care are
+  closed, and nobody does the school round;
+- shopping is as on a Sunday, and people go out by day;
+- public transport and ferries run their Sunday timetables
+  ([TRANSIT.md](TRANSIT.md), "Timetables by time of day"), day visitors from
+  the neighbours come as on a Sunday, and disaster casualties find nobody at
+  the usual working-day places;
+- the evening before has a Friday night's outings
+  (`HolidayDay.NightDayOfWeek`);
+- a **festival** holiday (`festival = true`) has a Saturday night's, and each
+  adult is 25 % likelier to go out (`DayPlanner.FestivalOutingBonus`);
+- the morning it begins, it is news on the timeline and the ticker
+  (`ChronicleSystem`).
+
+They follow from the ruleset and the date, so nothing about them is saved. A
+save played on with this version takes the holidays from its next planned day.
+
+Not yet: shops, firms and services keep their opening hours and shifts on a
+holiday; power and water demand keep the weekday's shape; a line's yearly
+costs still count a fixed number of weekdays
+([TRANSIT.md](TRANSIT.md)); a weekend holiday is not moved to a weekday (as
+the United Kingdom and the United States do); holidays set by a lunar or
+lunisolar calendar cannot be written; regional and municipal holidays are
+left out; and no holiday brings parades or other events of its own.
 
 **School holidays.** Schools and universities close on weekends and in the
 holidays of the ruleset's `school_calendar` (`SchoolCalendar.Current`, see
@@ -350,6 +381,12 @@ city has one, else to the household's stand-in place as before:
   (`TripVenuesTests.PicksBySquaresAreThePicksOfAFullScan`).
 - Daytime outings, and the other evening outings: the park serving the
   home (#294).
+- Viewpoints (issue #790, `Core/People/ViewpointVisits.cs`): one daytime
+  outing from home in five (a draw by person and day, 06:00 to 18:00) goes
+  instead to one of the city's viewpoints within reach (1.5 km in a straight
+  line on foot, 8 km with a car) that has a street within 400 m, and the trip
+  home leaves from there. No firm or service takes the visit. See
+  [CAMERA.md](CAMERA.md), "Viewpoints".
 Where no such firm is open and in reach (no shops yet, Sunday, the middle of
 the night) the trip keeps the household's place, so a city without them
 lives as before. Deterministic (candidates in firm order, trips in schedule
@@ -659,7 +696,11 @@ Issue #266; rules in `Core/People/HomeMoving.cs`, applied by
   reason (more bedrooms; enough bedrooms and cheaper; enough bedrooms and at
   most three quarters of the distance to work). Otherwise the home goes back.
   Moving updates the home, building, position, rent and moving day, and the
-  shops, leisure and schools near the new home; jobs are kept.
+  shops, leisure and schools near the new home; jobs are kept. A move for a
+  cheaper home, a departure while paying more than the household can afford
+  and a lost home are kept for a year for the displacement map mode
+  (`DisplacementLog`, saved as `people.displacement`; see
+  [LAND.md](design/LAND.md), "Rent and affordability map modes").
 
 ### Homelessness
 
@@ -851,5 +892,5 @@ own seed. See [SAVES.md](SAVES.md).
   benefits for the homeless) are not modelled. Rough sleepers do add to
   crime around their last home (#287, docs/design/LAYERS.md "Crime").
 - Escorts are within the household only (no grandparents from elsewhere,
-  no school buses, no carpools between households); day care has places only where the city builds day care centres (#292); public holidays other than
-  the ruleset's school holidays are not in the calendar yet.
+  no school buses, no carpools between households); day care has places only where the city builds day care centres (#292). What public holidays do not
+  change yet is listed under "Public holidays" above.

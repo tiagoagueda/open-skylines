@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Networks;
@@ -10,119 +11,270 @@ using OpenSkylines.Simulation.Utilities;
 namespace OpenSkylines.UI
 {
     /// <summary>
-    /// The electricity, water, sewage and storm drain menus on the toolbar, and
-    /// their map modes (with groundwater). Each menu button opens the families
-    /// of its utility; [ and ] pick the voltage, pipe size or plant type within
-    /// a family, named in the hint.
+    /// The utility menus on the toolbar, and their map modes (with
+    /// groundwater). Each menu button opens the families of its utility, listed
+    /// from the catalogue (<see cref="UtilityFamilies"/>, issue #604), so a
+    /// package's types appear; the family in hand shows its variants as a row
+    /// of named buttons with their price (issue #601), which [ and ] also walk.
     /// </summary>
     public static class UtilityHud
     {
-        public static void Register(UtilityTool tool)
+        static UtilityTool s_Tool;
+        static int s_Version = -1;
+        static readonly List<string> s_ToolIds = new List<string>();
+        static readonly List<string> s_OptionIds = new List<string>();
+
+        /// <summary>True when the utility types in play are not those the menus were listed from.</summary>
+        public static bool Stale => s_Tool != null && s_Version != UtilityCatalog.Version;
+
+        /// <summary>Lists the menus again from the catalogue in play (<see cref="Stale"/>).</summary>
+        public static void Relist() => ListMenus(s_Tool);
+
+        /// <summary>The families' pictograms; a package's own family takes its utility's.</summary>
+        static IconKind FamilyIcon(string family, UtilityKind kind) => family switch
         {
-            if (tool == null)
+            UtilityFamilies.OverheadLines => IconKind.PowerLine,
+            UtilityFamilies.Cables or UtilityFamilies.WindArrayCables => IconKind.Cable,
+            UtilityFamilies.Transformers or UtilityFamilies.WindSubstations or UtilityFamilies.WindSubstationsMv or UtilityFamilies.GasRegulators => IconKind.Transformer,
+            UtilityFamilies.GridConnections or UtilityFamilies.GasConnections or UtilityFamilies.GasLngTerminals or UtilityFamilies.FibreExchanges
+                or UtilityFamilies.CopperExchanges => IconKind.Connection,
+            UtilityFamilies.PowerPlants => IconKind.Sun,
+            UtilityFamilies.PowerStorage => IconKind.Battery,
+            UtilityFamilies.WindTurbines => IconKind.Wind,
+            UtilityFamilies.WaterSources => IconKind.WaterSource,
+            UtilityFamilies.WaterTreatment or UtilityFamilies.SewageTreatment => IconKind.Treatment,
+            UtilityFamilies.WaterStorage => IconKind.Tank,
+            UtilityFamilies.Pumps or UtilityFamilies.LiftStations or UtilityFamilies.GasWells => IconKind.Pump,
+            UtilityFamilies.StormOutlets => IconKind.Outfall,
+            UtilityFamilies.CopperCables => IconKind.Phone,
+            UtilityFamilies.CoaxCables => IconKind.Television,
+            UtilityFamilies.CoaxHeadends => IconKind.SatelliteDish,
+            UtilityFamilies.TvTransmitters or UtilityFamilies.MobileMasts => IconKind.RadioTower,
+            UtilityFamilies.HeatPlants => IconKind.Factory,
+            UtilityFamilies.Demand => IconKind.Home,
+            UtilityTool.GalleryFamily => IconKind.Underground,
+            _ => KindIcon(kind),
+        };
+
+        static IconKind KindIcon(UtilityKind kind) => kind switch
+        {
+            UtilityKind.Water => IconKind.Water,
+            UtilityKind.Sewage => IconKind.Sewage,
+            UtilityKind.Storm => IconKind.StormDrain,
+            UtilityKind.Gas => IconKind.Gas,
+            UtilityKind.Fibre => IconKind.Fibre,
+            UtilityKind.Copper => IconKind.Phone,
+            UtilityKind.Coax => IconKind.Television,
+            UtilityKind.Radio => IconKind.RadioTower,
+            UtilityKind.Heating => IconKind.DistrictHeat,
+            _ => IconKind.Utilities,
+        };
+
+        /// <summary>What a type costs to build, as the catalogue gives it: a facility each (a solar plant's service building; its panels are on top), a line or gallery a kilometre.</summary>
+        public static HudPrice PriceOf(string typeId)
+        {
+            if (UtilityCatalog.Line(typeId) is LineType line) return HudPrice.PerKm(line.CostCentsPerKm);
+            if (UtilityCatalog.Facility(typeId) is FacilityType facility) return HudPrice.Each(facility.CostCents);
+            Core.Underground.GalleryType gallery = Core.Underground.UtilityGalleries.Type(typeId);
+            return gallery == null ? HudPrice.None : HudPrice.PerKm(gallery.CostCentsPerMetre * 1000L);
+        }
+
+        static string VariantName(string typeId)
+        {
+            if (UtilityCatalog.Line(typeId) is LineType line) return UtilityTool.LineName(line);
+            if (UtilityCatalog.Facility(typeId) is FacilityType facility) return facility.ShownName;
+            Core.Underground.GalleryType gallery = Core.Underground.UtilityGalleries.Type(typeId);
+            return gallery == null ? typeId : Translations.T(gallery.Name);
+        }
+
+        /// <summary>A variant's name in English, its number filled in: what the tool search also matches.</summary>
+        static string EnglishName(string typeId)
+        {
+            if (UtilityCatalog.Line(typeId) is LineType line) return line.EnglishName;
+            return UtilityCatalog.Facility(typeId)?.EnglishName ?? Core.Underground.UtilityGalleries.Type(typeId)?.Name ?? typeId;
+        }
+
+        /// <summary>A variant's refusal, asked at most twice a second (the HUD asks every frame).</summary>
+        static Func<string> Refusing(Func<Unity.Entities.EntityManager, bool, bool, string> why)
+        {
+            float next = 0f;
+            string last = null;
+            return () =>
             {
-                return;
+                if (UnityEngine.Time.unscaledTime < next) return last;
+                next = UnityEngine.Time.unscaledTime + 0.5f;
+                Unity.Entities.World world = Unity.Entities.World.DefaultGameObjectInjectionWorld;
+                last = world == null || !world.IsCreated ? null
+                    : why(world.EntityManager, Core.GameSession.IsScenarioEditor, Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateGrid));
+                return last;
+            };
+        }
+
+        static Func<string> RefusalOf(string typeId) => Refusing((em, editor, asState) =>
+            UtilityCatalog.Line(typeId) is LineType line ? UtilityEditor.TypeRefusal(em, line, editor, asState)
+            : UtilityCatalog.Facility(typeId) is FacilityType facility ? UtilityEditor.TypeRefusal(em, facility, editor, asState)
+            : null);
+
+        static void ListMenus(UtilityTool tool)
+        {
+            foreach (string id in s_ToolIds) HudRegistry.Unregister(id);
+            foreach (string id in s_OptionIds) HudRegistry.UnregisterOption(id);
+            s_ToolIds.Clear();
+            s_OptionIds.Clear();
+            s_Tool = tool;
+            s_Version = UtilityCatalog.Version;
+
+            void Add(HudTool entry)
+            {
+                s_ToolIds.Add(entry.Id);
+                HudRegistry.Register(entry);
             }
 
-            // A scenario can lock a utility; its buttons then stay greyed.
-            string FeatureOf(string[] family) =>
-                family == UtilityTool.Demand || family == UtilityTool.Galleries ? string.Empty
-                : UtilityEditor.FeatureOf(UtilityCatalog.Line(family[0])?.Kind ?? UtilityCatalog.Facility(family[0])?.Kind ?? UtilityKind.Power);
-
-            void Family(string id, string group, int order, string name, IconKind icon, string key, string[] family) => HudRegistry.Register(new HudTool
+            void Row(string group, string family, IReadOnlyList<HudMenuOption> variants)
             {
-                Id = id, Group = group, Order = order, Name = name, Icon = icon, Key = key, Feature = FeatureOf(family),
-                IsActive = () => tool != null && tool.InFamily(family),
-                Toggle = () =>
-                {
-                    if (tool.InFamily(family)) tool.Leave();
-                    else tool.SelectFamily(family);
-                },
-                Hint = () => tool.Hint(),
-            });
+                // One variant is no choice: its family button already names it.
+                if (variants.Count < 2) return;
+                foreach (HudMenuOption option in variants) s_OptionIds.Add(option.Id);
+                HudFamilyRow.Register(group, family, () => tool != null && tool.InFamily(family), variants);
+            }
 
-            void Modules(string id, string group, int order, string name, UtilityKind kind) => HudRegistry.Register(new HudTool
+            void Family(string family, string id, string group, int order)
             {
-                Id = id, Group = group, Order = order, Name = name, Icon = IconKind.RoadModule,
-                Feature = UtilityEditor.FeatureOf(kind),
-                IsActive = () => tool != null && tool.InFamily(UtilityTool.ModuleSizes(kind)),
-                Toggle = () =>
+                UtilityKind kind = family == UtilityTool.GalleryFamily ? UtilityKind.None : UtilityFamilies.KindOf(family);
+                // The game's own names are translated by the HUD; a package's family takes its first type's name, as shown.
+                string name = family == UtilityTool.GalleryFamily ? Translations.Mark("Utility gallery")
+                    : UtilityFamilies.IsKnown(family) ? UtilityFamilies.NameOf(family)
+                    : VariantName(UtilityFamilies.Members(family)[0]);
+                // A scenario can lock a utility; its buttons then stay greyed. The stand-ins and galleries are never locked.
+                string feature = kind == UtilityKind.None ? string.Empty : UtilityEditor.FeatureOf(kind);
+                IconKind icon = FamilyIcon(family, kind);
+                Add(new HudTool
                 {
-                    if (tool.CurrentMode == UtilityTool.Mode.RoadModule && tool.ModuleKind == kind) tool.Leave();
-                    else tool.SelectModuleFamily(kind);
-                },
-                Hint = () => tool.Hint(),
-            });
+                    Id = id, Group = group, Order = order, Name = name, Icon = icon,
+                    Key = family == UtilityFamilies.OverheadLines ? "9" : family == UtilityFamilies.Mains ? "0" : null,
+                    Feature = feature, Family = family, Price = () => PriceOf(tool.PickedIn(family)),
+                    IsActive = () => tool != null && tool.InFamily(family),
+                    Toggle = () =>
+                    {
+                        if (tool.InFamily(family)) tool.Leave();
+                        else tool.SelectFamily(family);
+                    },
+                    Hint = () => tool.Hint(),
+                });
+
+                var variants = new List<HudMenuOption>();
+                foreach (string variant in UtilityTool.VariantsOf(family))
+                {
+                    string typeId = variant;
+                    variants.Add(new HudMenuOption
+                    {
+                        // The stand-ins need no permission, like their family; the galleries sit in two menus, so the menu is in the id.
+                        Id = (family == UtilityFamilies.Demand ? "utility.demand." : "utility.variant." + group.ToLowerInvariant().Replace(' ', '-') + ".") + typeId,
+                        Icon = icon, Feature = feature, Label = () => VariantName(typeId), Name = EnglishName(typeId),
+                        Price = () => PriceOf(typeId), Refusal = RefusalOf(typeId),
+                        IsSelected = () => tool.InFamily(family) && tool.TypeId == typeId,
+                        Select = () => tool.SelectVariant(typeId),
+                        // The state's grid is greyed, and still taken up to draw what to ask the state for (#608).
+                        AsksState = () => UtilityCatalog.Line(typeId) is LineType line ? UtilityTool.Asks(line)
+                            : UtilityTool.Asks(UtilityCatalog.Facility(typeId)),
+                    });
+                }
+
+                Row(group, family, variants);
+            }
+
+            void Modules(string id, string group, int order, string name, UtilityKind kind)
+            {
+                string family = UtilityTool.ModuleFamily(kind);
+                string feature = UtilityEditor.FeatureOf(kind);
+                Add(new HudTool
+                {
+                    Id = id, Group = group, Order = order, Name = name, Icon = IconKind.RoadModule, Feature = feature, Family = family,
+                    IsActive = () => tool != null && tool.InFamily(family),
+                    Toggle = () =>
+                    {
+                        if (tool.CurrentMode == UtilityTool.Mode.RoadModule && tool.ModuleKind == kind) tool.Leave();
+                        else tool.SelectModuleFamily(kind);
+                    },
+                    Hint = () => tool.Hint(),
+                });
+
+                // No price here: laying under a road is priced by the road's length and the road cost rules.
+                var variants = new List<HudMenuOption>();
+                foreach (ushort each in UtilityTool.ModuleSizes(kind))
+                {
+                    ushort size = each;
+                    Func<string> label = () => kind == UtilityKind.Power ? UtilityCatalog.Voltage(size)
+                        : UtilityTool.LineName(UtilityCatalog.ForModule(kind, size));
+                    variants.Add(new HudMenuOption
+                    {
+                        Id = "utility.size." + id + "." + size, Icon = IconKind.RoadModule, Feature = feature, Label = label,
+                        Name = kind == UtilityKind.Power ? UtilityCatalog.Voltage(size) : EnglishName(UtilityCatalog.ForModule(kind, size)?.Id),
+                        Refusal = Refusing((em, editor, asState) => UtilityCatalog.ForModule(kind, size) is LineType type
+                            ? UtilityEditor.ModuleTypeRefusal(em, type, editor, asState) : null),
+                        IsSelected = () => tool.IsModule(kind, size),
+                        Select = () => tool.SelectModuleSize(kind, size),
+                    });
+                }
+
+                Row(group, family, variants);
+            }
 
             string power = Translations.Mark("Electricity"), water = Translations.Mark("Water");
-            Family("power.overhead", power, 30, Translations.Mark("Overhead power line"), IconKind.PowerLine, "9", UtilityTool.OverheadLines);
-            Family("power.cable", power, 30, Translations.Mark("Underground power cable"), IconKind.Cable, null, UtilityTool.Cables);
-            Modules("power.road", power, 30, Translations.Mark("Power cable under roads"), UtilityKind.Power);
-            Family("power.transformer", power, 30, Translations.Mark("Transformer or substation"), IconKind.Transformer, null, UtilityTool.Transformers);
-            Family("power.connection", power, 30, Translations.Mark("Connection to the national grid"), IconKind.Connection, null, UtilityTool.Connections);
-            Family("power.plant", power, 30, Translations.Mark("Municipal power plant"), IconKind.Sun, null, UtilityTool.Plants);
-            InspectPanel.Register(SolarPlantInspector.Instance);   // a click on a drawn solar plant's site (issue #42)
-            Family("power.wind", power, 30, Translations.Mark("Wind turbine, on land or offshore"), IconKind.Wind, null, UtilityTool.WindTurbines);
-            Family("power.wind.cable", power, 30, Translations.Mark("Wind farm array cable, 30 kV"), IconKind.Cable, null, UtilityTool.WindArrayCables);
-            Family("power.wind.substation", power, 30, Translations.Mark("Wind farm substation, 30/60 kV"), IconKind.Transformer, null, UtilityTool.WindSubstations);
-            Family("power.wind.substation_mv", power, 30, Translations.Mark("Wind farm substation, 30/15 kV"), IconKind.Transformer, null, UtilityTool.WindSubstationsMv);
-            InspectPanel.Register(WindFarmInspector.Instance);     // a click on a wind turbine or a farm substation (issue #246)
-            Family("power.gallery", power, 30, Translations.Mark("Utility gallery"), IconKind.Underground, null, UtilityTool.Galleries);
-
-            Family("water.main", water, 31, Translations.Mark("Water main"), IconKind.Water, "0", UtilityTool.Mains);
-            Modules("water.road", water, 31, Translations.Mark("Water main under roads"), UtilityKind.Water);
-            Family("water.source", water, 31, Translations.Mark("Water source"), IconKind.WaterSource, null, UtilityTool.WaterSources);
-            Family("water.treatment", water, 31, Translations.Mark("Water treatment works"), IconKind.Treatment, null, UtilityTool.WaterTreatment);
-            Family("water.storage", water, 31, Translations.Mark("Reservoir or water tower"), IconKind.Tank, null, UtilityTool.Storage);
-            Family("water.pump", water, 31, Translations.Mark("Pumping station"), IconKind.Pump, null, UtilityTool.Pumps);
-            Family("water.gallery", water, 31, Translations.Mark("Utility gallery"), IconKind.Underground, null, UtilityTool.Galleries);
-
             string sewage = Translations.Mark("Sewage"), storm = Translations.Mark("Storm drains");
-            Family("sewage.pipe", sewage, 32, Translations.Mark("Sewer"), IconKind.Sewage, null, UtilityTool.Sewers);
-            Modules("sewage.road", sewage, 32, Translations.Mark("Sewer under roads"), UtilityKind.Sewage);
-            Family("sewage.treatment", sewage, 32, Translations.Mark("Treatment works or interceptor connection"), IconKind.Treatment, null, UtilityTool.Treatment);
-            Family("sewage.lift", sewage, 32, Translations.Mark("Sewage lift station"), IconKind.Pump, null, UtilityTool.LiftStations);
-            Family("sewage.rising", sewage, 32, Translations.Mark("Rising main from a lift station"), IconKind.Sewage, null, UtilityTool.RisingMains);
-
-            Family("storm.pipe", storm, 33, Translations.Mark("Storm drain"), IconKind.StormDrain, null, UtilityTool.StormDrains);
-            Modules("storm.road", storm, 33, Translations.Mark("Storm drain under roads"), UtilityKind.Storm);
-            Family("storm.outlet", storm, 33, Translations.Mark("Outfall, retention basin or storm pump"), IconKind.Outfall, null, UtilityTool.StormOutlets);
-
             string gas = Translations.Mark("Gas"), telecom = Translations.Mark("Telecommunications"), heating = Translations.Mark("District heating");
-            Family("gas.main", gas, 34, Translations.Mark("Gas main"), IconKind.Gas, null, UtilityTool.GasMains);
-            Modules("gas.road", gas, 34, Translations.Mark("Gas main under roads"), UtilityKind.Gas);
-            Family("gas.connection", gas, 34, Translations.Mark("Gas city gate station"), IconKind.Connection, null, UtilityTool.GasConnections);
-            Family("gas.regulator", gas, 34, Translations.Mark("Pressure regulating station, from the pipeline to the mains"), IconKind.Transformer, null, UtilityTool.GasRegulators);
-            Family("gas.well", gas, 34, Translations.Mark("Natural gas well"), IconKind.Pump, null, UtilityTool.GasWellheads);
-            Family("gas.lng", gas, 34, Translations.Mark("LNG regasification terminal, by an LNG jetty"), IconKind.Connection, null, UtilityTool.GasLngTerminals);
 
-            Family("fibre.cable", telecom, 35, Translations.Mark("Fibre cable"), IconKind.Fibre, null, UtilityTool.FibreCables);
-            Modules("fibre.road", telecom, 35, Translations.Mark("Fibre ducts under roads"), UtilityKind.Fibre);
-            Family("fibre.exchange", telecom, 35, Translations.Mark("Fibre exchange"), IconKind.Connection, null, UtilityTool.FibreExchanges);
-            Family("copper.cable", telecom, 35, Translations.Mark("Telephone line"), IconKind.Phone, null, UtilityTool.CopperCables);
-            Modules("copper.road", telecom, 35, Translations.Mark("Telephone cables under roads"), UtilityKind.Copper);
-            Family("copper.exchange", telecom, 35, Translations.Mark("Telephone exchange"), IconKind.Connection, null, UtilityTool.CopperExchanges);
-            Family("coax.cable", telecom, 35, Translations.Mark("Cable television cable"), IconKind.Television, null, UtilityTool.CoaxCables);
-            Modules("coax.road", telecom, 35, Translations.Mark("Cable television under roads"), UtilityKind.Coax);
-            Family("coax.headend", telecom, 35, Translations.Mark("Cable television headend"), IconKind.SatelliteDish, null, UtilityTool.CoaxHeadends);
-            Family("radio.tv", telecom, 35, Translations.Mark("Television transmitter"), IconKind.RadioTower, null, UtilityTool.TvTransmitters);
-            Family("radio.mobile", telecom, 35, Translations.Mark("Mobile phone mast or small cell"), IconKind.RadioTower, null, UtilityTool.MobileMasts);
+            string GroupOf(UtilityKind kind) => kind switch
+            {
+                UtilityKind.Power => power,
+                UtilityKind.Water => water,
+                UtilityKind.Sewage => sewage,
+                UtilityKind.Storm => storm,
+                UtilityKind.Gas => gas,
+                UtilityKind.Fibre or UtilityKind.Copper or UtilityKind.Coax or UtilityKind.Radio => telecom,
+                UtilityKind.Heating => heating,
+                _ => null,
+            };
 
-            Family("heat.pipe", heating, 36, Translations.Mark("District heating pipe"), IconKind.DistrictHeat, null, UtilityTool.HeatPipes);
-            Modules("heat.road", heating, 36, Translations.Mark("District heating under roads"), UtilityKind.Heating);
-            Family("heat.plant", heating, 36, Translations.Mark("District heating plant"), IconKind.Factory, null, UtilityTool.HeatPlants);
+            // Laying under roads sits after the family of lines it goes with.
+            void ModulesAfter(string family, string group, int order)
+            {
+                switch (family)
+                {
+                    case UtilityFamilies.Cables: Modules("power.road", group, order, Translations.Mark("Power cable under roads"), UtilityKind.Power); break;
+                    case UtilityFamilies.Mains: Modules("water.road", group, order, Translations.Mark("Water main under roads"), UtilityKind.Water); break;
+                    case UtilityFamilies.Sewers: Modules("sewage.road", group, order, Translations.Mark("Sewer under roads"), UtilityKind.Sewage); break;
+                    case UtilityFamilies.StormDrains: Modules("storm.road", group, order, Translations.Mark("Storm drain under roads"), UtilityKind.Storm); break;
+                    case UtilityFamilies.GasMains: Modules("gas.road", group, order, Translations.Mark("Gas main under roads"), UtilityKind.Gas); break;
+                    case UtilityFamilies.FibreCables: Modules("fibre.road", group, order, Translations.Mark("Fibre ducts under roads"), UtilityKind.Fibre); break;
+                    case UtilityFamilies.CopperCables: Modules("copper.road", group, order, Translations.Mark("Telephone cables under roads"), UtilityKind.Copper); break;
+                    case UtilityFamilies.CoaxCables: Modules("coax.road", group, order, Translations.Mark("Cable television under roads"), UtilityKind.Coax); break;
+                    case UtilityFamilies.HeatPipes: Modules("heat.road", group, order, Translations.Mark("District heating under roads"), UtilityKind.Heating); break;
+                }
+            }
 
-            // Remove sits in every utility menu, so it is never more than one click away.
-            foreach ((string group, int order, UtilityKind kind) in new[]
+            foreach ((string group, int order, UtilityKind remove) in new[]
             {
                 (power, 30, UtilityKind.Power), (water, 31, UtilityKind.Water), (sewage, 32, UtilityKind.Sewage), (storm, 33, UtilityKind.Storm),
                 (gas, 34, UtilityKind.Gas), (telecom, 35, UtilityKind.Fibre), (heating, 36, UtilityKind.Heating),
             })
             {
-                HudRegistry.Register(new HudTool
+                foreach (string family in UtilityFamilies.Keys)
                 {
-                    Id = "utility.remove." + kind.ToString().ToLowerInvariant(), Group = group, Order = order, Name = "Remove a utility", Icon = IconKind.Remove,
-                    Feature = UtilityEditor.FeatureOf(kind),
+                    if (family == UtilityFamilies.Demand || GroupOf(UtilityFamilies.KindOf(family)) != group) continue;
+                    // The game's family keys are the buttons' ids (tutorials name them); a package's go under "utility.".
+                    Family(family, UtilityFamilies.IsKnown(family) ? family : "utility.family." + family, group, order);
+                    ModulesAfter(family, group, order);
+                }
+
+                if (group == power) Family(UtilityTool.GalleryFamily, "power.gallery", group, order);
+                if (group == water) Family(UtilityTool.GalleryFamily, "water.gallery", group, order);
+
+                // Remove sits in every utility menu, so it is never more than one click away.
+                Add(new HudTool
+                {
+                    Id = "utility.remove." + remove.ToString().ToLowerInvariant(), Group = group, Order = order, Name = "Remove a utility", Icon = IconKind.Remove,
+                    Feature = UtilityEditor.FeatureOf(remove),
                     IsActive = () => tool != null && tool.CurrentMode == UtilityTool.Mode.Remove,
                     Toggle = () =>
                     {
@@ -133,7 +285,7 @@ namespace OpenSkylines.UI
                 });
             }
 
-            // Each family is one toolbar button; its tools are in the submenu, 9 and 0 still pick them directly.
+            // Each utility is one toolbar button; its tools are in the submenu, 9 and 0 still pick them directly.
             HudRegistry.Register(new HudMenu { Group = power, Name = "Electricity", Icon = IconKind.Utilities });
             HudRegistry.Register(new HudMenu { Group = water, Name = "Water", Icon = IconKind.Water });
             HudRegistry.Register(new HudMenu { Group = sewage, Name = "Sewage", Icon = IconKind.Sewage });
@@ -143,7 +295,22 @@ namespace OpenSkylines.UI
             HudRegistry.Register(new HudMenu { Group = heating, Name = "District heating", Icon = IconKind.DistrictHeat });
 
             // Until zoning grows buildings, blocks of demand stand in for them.
-            Family("utility.demand", Translations.Mark("Planning"), 20, Translations.Mark("Homes and jobs (stand-in until zoning)"), IconKind.Home, null, UtilityTool.Demand);
+            if (UtilityFamilies.Members(UtilityFamilies.Demand).Count > 0)
+            {
+                Family(UtilityFamilies.Demand, UtilityFamilies.Demand, Translations.Mark("Planning"), 20);
+            }
+        }
+
+        public static void Register(UtilityTool tool)
+        {
+            if (tool == null)
+            {
+                return;
+            }
+
+            InspectPanel.Register(SolarPlantInspector.Instance);   // a click on a drawn solar plant's site (issue #42)
+            InspectPanel.Register(WindFarmInspector.Instance);     // a click on a wind turbine or a farm substation (issue #246)
+            ListMenus(tool);
 
             HudRegistry.Register(new HudOverlay
             {
@@ -244,8 +411,8 @@ namespace OpenSkylines.UI
             return Translations.T("Utilities a month: {0} upkeep, {1} staff, {2} energy, {3} fuel, {4} bought in; {5} in all. The city pays for {6} lines and works; {7} are another level's or a concessionaire's.",
                 Core.Economy.MunicipalBudget.Money(c.UpkeepCents), Core.Economy.MunicipalBudget.Money(c.StaffCents), Core.Economy.MunicipalBudget.Money(c.EnergyCents),
                 Core.Economy.MunicipalBudget.Money(c.FuelCents), Core.Economy.MunicipalBudget.Money(c.BoughtCents), Core.Economy.MunicipalBudget.Money(c.TotalCents), c.Paid, c.NotPaid) +
-                "\n" + Translations.T("Bought in through outside connections: {0} kWh of electricity for {1}, {2} m³ of water for {3}, {4} kWh of gas for {5}.",
-                c.PowerBoughtKwh, Core.Economy.MunicipalBudget.Money(c.PowerBoughtCents), c.WaterBoughtM3, Core.Economy.MunicipalBudget.Money(c.WaterBoughtCents),
+                "\n" + Translations.T("Bought in through outside connections: {0} kWh of electricity for {1}, {2} of water for {3}, {4} kWh of gas for {5}.",
+                c.PowerBoughtKwh, Core.Economy.MunicipalBudget.Money(c.PowerBoughtCents), Core.Setup.DisplayUnits.Volume(c.WaterBoughtM3), Core.Economy.MunicipalBudget.Money(c.WaterBoughtCents),
                 c.GasBoughtKwh, Core.Economy.MunicipalBudget.Money(c.GasBoughtCents));
         }
 
@@ -327,19 +494,17 @@ namespace OpenSkylines.UI
         {
             UtilityTotals s = UtilityStatus.Storm;
             return Translations.T("Storm drains: rain {0}; {1} running off, {2} not drained; {3} streets with water on them ({4} closed to cars) and {5} buildings flooded; {6} buildings drained, {7} not connected.",
-                UtilityStatus.Weather.RainDeciMmPerHour > 0 ? $"{UtilityStatus.Weather.RainMmPerHour:0.0} mm/h" : "0",
+                UtilityStatus.Weather.RainDeciMmPerHour > 0 ? DisplayUnits.RainRate(UtilityStatus.Weather.RainMmPerHour) : "0",
                 LitresPerSecond(UtilityStatus.StormRunoff), LitresPerSecond(UtilityStatus.StormBackedUp),
                 UtilityStatus.FloodedSegments.Count, UtilityStatus.ClosedSegments, UtilityStatus.FloodedBuildings, s.Ok, s.NotConnected);
         }
 
         /// <summary>Water standing on a street: "12 cm" or "4.7 in".</summary>
-        public static string WaterDepth(int mm) =>
-            DisplayUnits.System == UnitSystem.Imperial ? $"{mm / 25.4:0.#} in" : $"{mm / 10.0:0.#} cm";
+        public static string WaterDepth(int mm) => DisplayUnits.Depth(mm);
 
         public static string Watts(long w) =>
             w >= 1_000_000 ? $"{w / 1_000_000.0:0.0} MW" : w >= 1000 ? $"{w / 1000.0:0} kW" : $"{w} W";
 
-        public static string LitresPerSecond(long mlPerS) =>
-            DisplayUnits.System == UnitSystem.Imperial ? $"{mlPerS / 1000.0 * 15.850323:0.#} gpm" : $"{mlPerS / 1000.0:0.#} L/s";
+        public static string LitresPerSecond(long mlPerS) => DisplayUnits.SmallFlow(mlPerS / 1000.0);
     }
 }

@@ -293,6 +293,9 @@
 .os-list-item:hover { border-color: #46637A; }
 .os-list-item.os-selected { border-color: var(--os-on); background-color: var(--os-on-dark); }
 .os-list-item-title { -unity-font-style: bold; }
+/* The new-game screen's mode cards (issue #644); one not yet playable is dimmed. */
+.os-mode-card { padding: 6px 10px; flex-shrink: 0; }
+.os-mode-card:disabled { opacity: 0.55; }
 /* The load page's cities */
 .os-city { margin-bottom: 14px; flex-shrink: 0; }
 .os-city-head { flex-direction: row; align-items: center; margin-bottom: 6px; }
@@ -400,6 +403,11 @@
     right: 0;
     align-items: center;
 }
+/* The news ticker: one line above the toolbar (issue #668). */
+.os-ticker { align-items: center; max-width: 60%; padding: 2px 6px; margin-bottom: 6px; border-radius: 7px; }
+.os-root .unity-button.os-ticker-line { flex-direction: row; align-items: center; flex-shrink: 1; background-color: transparent; border-width: 0; margin: 0; padding: 2px 6px; }
+.os-ticker-lead { color: var(--os-accent); -unity-font-style: bold; font-size: 13px; margin-right: 8px; flex-shrink: 0; }
+.os-ticker-text { font-size: 13px; flex-shrink: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .os-hint {
     background-color: rgba(16, 26, 35, 0.88);
     border-radius: 7px;
@@ -468,6 +476,15 @@
 .os-option-readout { flex-direction: row; align-items: center; height: 40px; padding: 0 8px; }
 .os-option-readout > .os-icon { width: 18px; height: 18px; margin-right: 4px; }
 .os-option-value { font-size: 13px; }
+/* A variant as a named button: pictogram, name, price under it (#601) */
+.os-root .unity-button.os-tool.os-option.os-variant { width: auto; height: 40px; flex-direction: row; align-items: center; padding: 0 8px; margin: 1px 2px; }
+.os-root .unity-button.os-tool.os-option.os-variant > .os-icon { width: 18px; height: 18px; margin-right: 5px; }
+.os-variant-name { font-size: 12px; margin: 0; padding: 0; -unity-text-align: middle-left; }
+.os-variant-price { font-size: 11px; margin: 0; padding: 0; color: var(--os-faint); -unity-text-align: middle-left; }
+/* The favourites bar above the toolbar (#695) and the level tool's height box (#699) */
+.os-favourites { flex-direction: row; flex-wrap: wrap; justify-content: center; max-width: 96%; padding: 3px 6px; margin-bottom: 6px; border-radius: 12px; }
+.os-level-height { padding: 4px 10px; margin-bottom: 6px; border-radius: 10px; }
+.os-level-field { width: 90px; margin-right: 4px; }
 
 /* Overlay list, attached above the toolbar's overlay button */
 .os-popup { position: absolute; flex-direction: row; flex-wrap: wrap; max-width: 300px; padding: 6px; }
@@ -501,6 +518,8 @@
 .os-note-meta { flex-direction: row; font-size: 11px; color: var(--os-faint); }
 .os-note-title { -unity-font-style: bold; white-space: normal; }
 .os-note-body { color: var(--os-dim); white-space: normal; font-size: 13px; }
+.os-note-count { -unity-font-style: bold; margin-left: 6px; margin-right: 4px; }
+.os-note-member { margin-top: 5px; padding-top: 4px; border-top-width: 1px; border-color: var(--os-line); }
 .os-unread {
     position: absolute;
     right: -4px;
@@ -975,6 +994,8 @@
 .os-legend-note { margin-top: 8px; }
 /* The demand's main reason (#678). */
 .os-legend-headline { margin-top: 6px; font-size: 13px; -unity-font-style: bold; white-space: normal; }
+/* How to improve what a map mode shows (LensHelp, #685). */
+.os-legend-help { margin-top: 8px; padding-top: 6px; border-top-width: 1px; border-top-color: rgba(255, 255, 255, 0.12); white-space: normal; }
 
 /* The tool search (ToolSearchBox, #693): top centre. */
 .os-search { position: absolute; left: 50%; margin-left: -230px; width: 460px; top: 90px; padding: 8px; }
@@ -1275,3 +1296,22 @@
 .os-goals-title { -unity-font-style: bold; font-size: 14px; }
 .os-goals-row { align-items: center; margin-top: 4px; }
 .os-goals-text { white-space: normal; flex-shrink: 1; font-size: 13px; }
+/* Promises as goals (issue #657) and why each party voted so (issue #763). */
+.os-promise-goal { margin-bottom: 5px; flex-shrink: 0; }
+.os-promise-bar { flex-grow: 0; flex-shrink: 0; margin-top: 2px; }
+.os-politics-why { white-space: normal; }
+
+/* Loading tips as a new city opens (issue #646, UI/Hud/LoadingTipsHud.cs). */
+.os-loading-tips { position: absolute; left: 30%; right: 30%; bottom: 110px; padding: 8px 10px; align-items: center; }
+
+/* Scenario debrief (issue #661) and the district comparison (issue #671). */
+.os-debrief-row { align-items: flex-start; margin-top: 3px; }
+.os-debrief-now { padding: 8px; margin-top: 4px; background-color: var(--os-panel-3); border-radius: 6px; }
+/* Left of the district panel, which keeps the right edge. */
+.os-compare-frame.os-slot-manage { right: 360px; width: 620px; }
+.os-compare-row { align-items: center; padding: 2px 0; border-bottom-width: 1px; border-color: var(--os-line); }
+.os-compare-name { width: 150px; flex-shrink: 0; overflow: hidden; text-overflow: ellipsis; }
+.os-compare-cell { flex-grow: 1; flex-basis: 0; -unity-text-align: middle-right; font-size: 13px; }
+.os-root .unity-button.os-compare-head { flex-grow: 1; flex-basis: 0; margin: 0; padding: 2px 0; -unity-text-align: middle-right; font-size: 12px; white-space: normal; }
+.os-compare-best { color: var(--os-on); }
+.os-compare-worst { color: var(--os-danger); }

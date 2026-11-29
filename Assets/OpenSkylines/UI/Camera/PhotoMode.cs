@@ -286,6 +286,8 @@ namespace OpenSkylines.UI
 
             SliderRow(IconKind.Exposure, "Exposure", -3f, 3f, () => m_Exposure, v => { m_Exposure = v; ApplyEffects(); }, v => $"{v:+0.0;-0.0;0} EV");
 
+            PresetRow();
+
             // Time of day: the sky's own control when it has one, else just the sun.
             PhotoSlider time = PhotoModeControls.Sliders.FirstOrDefault(s => s.Id == "time");
             if (time == null)
@@ -336,6 +338,28 @@ namespace OpenSkylines.UI
 
             m_Root.Add(m_Panel);
             Tooltips.Enable(m_Root);
+        }
+
+        // The one-click light presets (golden hour, blue hour...); the sliders below then show what was set.
+        void PresetRow()
+        {
+            if (PhotoModeControls.Presets.Count == 0)
+            {
+                return;
+            }
+
+            var row = Ui.Box("os-photo-row", "os-wrap-items");
+            foreach (PhotoPreset p in PhotoModeControls.Presets)
+            {
+                PhotoPreset preset = p;
+                row.Add(Ui.Button(preset.Name, () =>
+                {
+                    preset.Apply();
+                    Build();
+                }, "os-quiet", "os-small"));
+            }
+
+            m_Rows.Add(row);
         }
 
         void SliderRow(IconKind icon, [Localised] string english, float min, float max, Func<float> get, Action<float> set, Func<float, string> format)
@@ -424,7 +448,9 @@ namespace OpenSkylines.UI
             m_Dof.focusDistance.Override(m_FocusDistance);
             if (m_FocusValue != null)
             {
-                m_FocusValue.text = m_FocusDistance < 1000f ? $"{m_FocusDistance:0.#} m" : $"{m_FocusDistance / 1000f:0.0} km";
+                m_FocusValue.text = m_FocusDistance < 1000f
+                    ? Core.Setup.DisplayUnits.Height(m_FocusDistance)
+                    : Core.Setup.DisplayUnits.Length(m_FocusDistance);
             }
         }
 

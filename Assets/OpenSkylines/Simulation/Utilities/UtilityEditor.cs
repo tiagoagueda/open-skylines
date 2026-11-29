@@ -258,6 +258,10 @@ namespace OpenSkylines.Simulation.Utilities
             return null;
         }
 
+        /// <summary>Why a size cannot be laid under roads now (the variant row, issue #601), or null: as <see cref="CheckRoadModule"/> would say of its type.</summary>
+        public static string ModuleTypeRefusal(EntityManager em, LineType type, bool editor, bool asState) =>
+            CheckModuleType(em, type, editor || Transmission.IsStateWork(UtilityRules.Current, asState, editor, type));
+
         static string CheckModuleType(EntityManager em, LineType type, bool editor)
         {
             if (editor)
@@ -274,14 +278,24 @@ namespace OpenSkylines.Simulation.Utilities
             return rules.PlayerMayBuild(type.Layer) ? null : Owner(rules.Layer(type.Layer).Owner);
         }
 
-        /// <summary>Why a facility cannot go here, or null if it can.</summary>
-        public static string CheckFacility(EntityManager em, FacilityType type, float3 position, bool editor)
-        {
-            if (type == null)
-            {
-                return Translations.Mark("Unknown facility type.");
-            }
+        // ------------------------------------------------------------ what greys a type in the menus (#601)
 
+        /// <summary>
+        /// Why a facility type cannot be built anywhere now (marked English), or
+        /// null: the scenario's locks, who owns it, the year, and a map with no
+        /// water of the kind it must stand by. The variant row greys it with
+        /// this; <see cref="CheckFacility"/> still checks the place clicked.
+        /// </summary>
+        public static string TypeRefusal(EntityManager em, FacilityType type, bool editor, bool asState) =>
+            OfferRefusal(em, type, editor || Transmission.IsStateWork(UtilityRules.Current, asState, editor, type))
+            ?? (MapSession.HasMap && !MapOffers(MapSession.Current, type.Site) ? NoWater(type.Site) : null);
+
+        /// <summary>Why a line type cannot be built anywhere now (see <see cref="TypeRefusal(EntityManager, FacilityType, bool, bool)"/>).</summary>
+        public static string TypeRefusal(EntityManager em, LineType type, bool editor, bool asState) =>
+            OfferRefusal(em, type, editor || Transmission.IsStateWork(UtilityRules.Current, asState, editor, type));
+
+        static string OfferRefusal(EntityManager em, FacilityType type, bool editor)
+        {
             UtilityRules rules = UtilityRules.Current;
             if (!editor && type.Role != FacilityRole.Consumer && !Unlocked(em, type.Kind))
             {
@@ -295,9 +309,101 @@ namespace OpenSkylines.Simulation.Utilities
                 return Owner(rules.Layer(type.Layer).Owner);
             }
 
-            if (!editor && GameYear(em) is int year && !UtilityCatalog.Available(type, year))
+            return !editor && GameYear(em) is int year && !UtilityCatalog.Available(type, year) ? NotInService : null;
+        }
+
+        static string OfferRefusal(EntityManager em, LineType type, bool editor)
+        {
+            if (editor)
             {
-                return NotInService;
+                return null;
+            }
+
+            if (!Unlocked(em, type.Kind))
+            {
+                return Translations.Mark("Not unlocked yet in this scenario.");
+            }
+
+            UtilityRules rules = UtilityRules.Current;
+            if (!rules.PlayerMayBuild(type.Layer))
+            {
+                return Owner(rules.Layer(type.Layer).Owner);
+            }
+
+            return GameYear(em) is int year && !UtilityCatalog.Available(type, year) ? NotInService : null;
+        }
+
+        static TerrainMap s_WaterMap;
+        static uint s_WaterRevision;
+        static bool s_HasSea, s_HasFresh;
+
+        /// <summary>
+        /// Whether the map has any of the water a site asks for. The water is
+        /// sampled once a map (and again after the ground changes); a river
+        /// centre line counts as fresh water however narrow.
+        /// </summary>
+        static bool MapOffers(TerrainMap map, SiteRequirement site)
+        {
+            if (site == SiteRequirement.Anywhere)
+            {
+                return true;
+            }
+
+            if (site == SiteRequirement.Reservoir)
+            {
+                return ReservoirWaterSession.DamAt(float2.zero, 1_000_000f) != null;
+            }
+
+            if (!ReferenceEquals(map, s_WaterMap) || map.DeltaRevision != s_WaterRevision)
+            {
+                s_WaterMap = map;
+                s_WaterRevision = map.DeltaRevision;
+                s_HasSea = false;
+                s_HasFresh = false;
+                float2 min = map.Definition.Min, size = map.Definition.Max - min;
+                float step = math.max(map.Definition.CellSize, math.cmax(size) / 512f);
+                for (float z = min.y; z <= min.y + size.y && !(s_HasSea && s_HasFresh); z += step)
+                {
+                    for (float x = min.x; x <= min.x + size.x; x += step)
+                    {
+                        float2 xz = new float2(x, z);
+                        if (!map.IsWater(xz)) continue;
+                        if (map.Definition.IsTidal(map.WaterSurfaceAt(xz))) s_HasSea = true;
+                        else s_HasFresh = true;
+                    }
+                }
+            }
+
+            bool fresh = s_HasFresh || map.WaterLines.Count > 0;
+            return site switch
+            {
+                SiteRequirement.Sea or SiteRequirement.OpenSea => s_HasSea,
+                SiteRequirement.AnyWater => s_HasSea || fresh,
+                _ => fresh,
+            };
+        }
+
+        static string NoWater(SiteRequirement site) => site switch
+        {
+            SiteRequirement.Sea or SiteRequirement.OpenSea => Translations.Mark("This map has no sea."),
+            SiteRequirement.AnyWater => Translations.Mark("This map has no water."),
+            SiteRequirement.River => Translations.Mark("This map has no river."),
+            SiteRequirement.Lake => Translations.Mark("This map has no lake or reservoir."),
+            SiteRequirement.Reservoir => Translations.Mark("Needs a dam's reservoir: build a dam first."),
+            _ => Translations.Mark("This map has no river or lake."),
+        };
+
+        /// <summary>Why a facility cannot go here, or null if it can.</summary>
+        public static string CheckFacility(EntityManager em, FacilityType type, float3 position, bool editor)
+        {
+            if (type == null)
+            {
+                return Translations.Mark("Unknown facility type.");
+            }
+
+            if (OfferRefusal(em, type, editor) is string refused)
+            {
+                return refused;
             }
 
             if (!InsideMap(position))
@@ -436,20 +542,9 @@ namespace OpenSkylines.Simulation.Utilities
                 return Translations.Mark("Unknown line type.");
             }
 
-            UtilityRules rules = UtilityRules.Current;
-            if (!editor && !Unlocked(em, type.Kind))
+            if (OfferRefusal(em, type, editor) is string refused)
             {
-                return Translations.Mark("Not unlocked yet in this scenario.");
-            }
-
-            if (!editor && !rules.PlayerMayBuild(type.Layer))
-            {
-                return Owner(rules.Layer(type.Layer).Owner);
-            }
-
-            if (!editor && GameYear(em) is int year && !UtilityCatalog.Available(type, year))
-            {
-                return NotInService;
+                return refused;
             }
 
             if (math.distance(a.xz, b.xz) < MinLineLength)

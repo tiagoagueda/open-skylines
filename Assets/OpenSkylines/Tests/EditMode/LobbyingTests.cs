@@ -56,6 +56,45 @@ namespace OpenSkylines.Tests
         static long DayOf(int year, int month, int day) => GameCalendar.DayNumber(GameCalendar.ToMilliseconds(year, month, day));
 
         [Test]
+        public void WhatAToolDrewIsFoundAsARequestAndItsStandingSaid()
+        {
+            // Issue #608: the hint and the card find the request for what was drawn, and a project from its notice.
+            PoliticsWorld w = World(out _);
+            var at = new OpenSkylines.Core.Economy.MapPoint(1_000, 2_000);
+            LobbyRequest r = w.RequestFromState(new LobbySpec
+            {
+                Kind = LobbyKind.Grid, Target = "power.substation_400", Title = new LocalText("A substation"),
+                CostCents = 1_000_00, HasLocation = true, Location = at,
+            }, out string refusal);
+            Assert.That(r, Is.Not.Null, refusal);
+            Assert.That(w.CityRequestAt(LobbyKind.Grid, "power.substation_400", new OpenSkylines.Core.Economy.MapPoint(1_040, 2_000), 60), Is.SameAs(r));
+            Assert.That(w.CityRequestAt(LobbyKind.Grid, "power.substation_400", new OpenSkylines.Core.Economy.MapPoint(1_061, 2_000), 60), Is.Null);
+            Assert.That(w.CityRequestAt(LobbyKind.Grid, "power.vhv_400_overhead", at, 60), Is.Null, "another type");
+            Assert.That(w.CityRequestAt(LobbyKind.Works, "power.substation_400", at, 60), Is.Null, "another kind");
+            Assert.That(w.RequestNear(at, 40), Is.SameAs(r));
+            Assert.That(PoliticsWorld.LobbyStatus(r), Does.StartWith("Asked"));
+
+            Assert.That(w.WithdrawLobby(r.Id), Is.True);
+            Assert.That(w.CityRequestAt(LobbyKind.Grid, "power.substation_400", at, 60), Is.Null, "withdrawn: it can be asked again");
+            Assert.That(w.RequestNear(at, 40), Is.Null);
+
+            string notice = null;
+            w.News.Published += n => notice = new LocalText(n.Headline, n.Args).ToString();
+            LobbyRequest project = w.AnnounceStateProject(new LobbySpec
+            {
+                Kind = LobbyKind.Service, Target = "prisons", Title = new LocalText("A prison"), CostCents = 1_000_00, HasLocation = true, Location = at,
+            });
+            Assert.That(project, Is.Not.Null);
+            Assert.That(notice, Is.Not.Null);
+            Assert.That(w.AnnouncedByNotice(notice), Is.SameAs(project), "its own notice finds it");
+            Assert.That(w.AnnouncedByNotice("Something else"), Is.Null);
+            Assert.That(w.CityRequestAt(LobbyKind.Service, "prisons", at, 60), Is.Null, "the state's own, not the city's asking");
+            Assert.That(PoliticsWorld.LobbyStatus(project), Does.StartWith("Planned"));
+            Assert.That(w.ObjectToStateProject(project.Id, out refusal), Is.True, refusal);
+            Assert.That(PoliticsWorld.LobbyStatus(project), Does.StartWith("The city objected"));
+        }
+
+        [Test]
         public void TheStateSetsItsBudgetOnTheFirstDayAndEachYear()
         {
             PoliticsWorld w = World(out _);

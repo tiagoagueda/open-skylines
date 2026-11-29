@@ -49,6 +49,7 @@ namespace OpenSkylines.Core.Roads.Lanes
 
         static readonly Dictionary<string, CrossSection> s_Registered = new Dictionary<string, CrossSection>();
         static readonly List<string> s_Order = new List<string>();
+        static readonly Dictionary<string, RoadSupplement[]> s_Starter = new Dictionary<string, RoadSupplement[]>();
 
         static RoadPresets() => ResetToBuiltIn();
 
@@ -112,8 +113,60 @@ namespace OpenSkylines.Core.Roads.Lanes
             return rail == null ? null : RailSections.FromRail(rail);
         }
 
-        /// <summary>Adds or replaces a preset (packages loaded later win). Returns the problems that stopped it, if any.</summary>
-        public static List<string> Register(CrossSection section)
+        /// <summary>What the preset <paramref name="id"/> says about bus stops (<see cref="Transport.BusStopRules"/>); by class when it says nothing or is unknown.</summary>
+        public static Transport.BusStoppingRule StoppingOf(string id) =>
+            id != null && s_Registered.TryGetValue(id, out CrossSection section) ? section.BusStops : Transport.BusStoppingRule.ByClass;
+
+        static readonly RoadSupplement[] NoStarter = new RoadSupplement[0];
+
+        /// <summary>
+        /// The utility lines the road tool adds when a player picks a preset
+        /// (issue #638), from the preset file's <c>starter</c> key; empty for most.
+        /// They are not part of the preset: <see cref="Get(string)"/> stays bare, so
+        /// older saves, imported streets and test cities gain nothing.
+        /// </summary>
+        public static IReadOnlyList<RoadSupplement> StarterLines(string id) =>
+            id != null && s_Starter.TryGetValue(id, out RoadSupplement[] lines) ? lines : NoStarter;
+
+        /// <summary>
+        /// A copy of the cross-section with its preset's starter lines laid, those
+        /// <paramref name="mayLay"/> allows (null allows all): the road tool leaves
+        /// out a utility a scenario locks or another level owns.
+        /// </summary>
+        public static CrossSection WithStarterLines(CrossSection section, System.Func<RoadSupplement, bool> mayLay = null)
+        {
+            CrossSection result = section.Clone();
+            foreach (RoadSupplement line in StarterLines(section.Id))
+            {
+                if (!RoadSupplements.Has(result, line) && (mayLay == null || mayLay(line)))
+                {
+                    result = RoadSupplements.Apply(result, line, true);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>A copy of the cross-section without its preset's starter lines: the bare street.</summary>
+        public static CrossSection WithoutStarterLines(CrossSection section)
+        {
+            CrossSection result = section.Clone();
+            foreach (RoadSupplement line in StarterLines(section.Id))
+            {
+                if (RoadSupplements.Has(result, line))
+                {
+                    result = RoadSupplements.Apply(result, line, false);
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>
+        /// Adds or replaces a preset (packages loaded later win), with the starter
+        /// lines it comes with (none when not given). Returns the problems that stopped it, if any.
+        /// </summary>
+        public static List<string> Register(CrossSection section, IReadOnlyList<RoadSupplement> starter = null)
         {
             List<string> problems = section.Validate();
             if (string.IsNullOrEmpty(section.Id))
@@ -132,6 +185,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             }
 
             s_Registered[section.Id] = section.Clone();
+            s_Starter[section.Id] = starter == null ? NoStarter : System.Linq.Enumerable.ToArray(starter);
             return problems;
         }
 
@@ -140,11 +194,18 @@ namespace OpenSkylines.Core.Roads.Lanes
         {
             s_Registered.Clear();
             s_Order.Clear();
+            s_Starter.Clear();
             foreach (CrossSection section in BuiltIn())
             {
-                Register(section);
+                Register(section, BuiltInStarter(section.Id));
             }
         }
+
+        /// <summary>The built-in starter lines: the plain town streets come with water and low-voltage power.</summary>
+        public static IReadOnlyList<RoadSupplement> BuiltInStarter(string id) =>
+            id is LocalStreet or LocalStreetParking or OneWayStreet or NarrowStreet
+                ? new[] { RoadSupplement.WaterMain, RoadSupplement.LowVoltage }
+                : NoStarter;
 
         static LaneSpec L(LaneType type, LaneDirection direction, float width, Surface? surface = null) =>
             new LaneSpec(type, direction, width, surface);

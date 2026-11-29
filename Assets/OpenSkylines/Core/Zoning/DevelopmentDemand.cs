@@ -104,6 +104,9 @@ namespace OpenSkylines.Core.Zoning
             public int ReferenceUnemploymentPermille;
             public int QualityOfLife;
             public int ReferenceQualityOfLife;
+
+            /// <summary>The game's difficulty (#645): arrivals and the business space wanted, in percent; 0 (not given) is the usual 100.</summary>
+            public int DemandPercent;
         }
 
         // What the main reason is worked out from (not part of the demand itself).
@@ -149,7 +152,7 @@ namespace OpenSkylines.Core.Zoning
         public static DevelopmentDemand Compute(in Inputs input)
         {
             var d = new DevelopmentDemand();
-            d.WouldBeArrivals = Arrivals(input.Households, input.Attraction);
+            d.WouldBeArrivals = (int)Setup.Difficulty.Scale(Arrivals(input.Households, input.Attraction), input.DemandPercent);
             long targetVacancy = ((long)Math.Max(0, input.Homes) * TargetVacancyPercent + 99) / 100;
             d.m_Inputs = input;
             // The arrays are the caller's: keep the figures wanted, not the arrays.
@@ -161,7 +164,7 @@ namespace OpenSkylines.Core.Zoning
             long idle = Math.Max(0, input.JobSeekers - input.OpenJobs) * (long)FloorAreaPerSeekerM2;
             for (int u = Shops; u < UseCount; u++)
             {
-                long wanted = At(input.PremisesWantedM2, u) + idle * SeekerShareMilli[u] / 1000;
+                long wanted = Setup.Difficulty.Scale(At(input.PremisesWantedM2, u) + idle * SeekerShareMilli[u] / 1000, input.DemandPercent);
                 d.Set(u, wanted, At(input.PremisesVacantM2, u) + At(input.PremisesBuildingM2, u));
             }
 

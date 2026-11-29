@@ -181,7 +181,9 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   days (`Building.BuildDays`): its builders buy a realistic day's work each
   day of the shorter site, so a faster speed also buys less building work
   in all, and local builders are not asked for fifty times as much a day.
-  The new-game screen offers **Fast** first and remembers the choice; a
+  The difficulty presets set it too (Hard: Brisk; [UI.md](../UI.md)
+  "Difficulty"). The new-game screen offers **Fast** first and remembers the
+  choice; a
   scenario may set it. Older saves, and a setup nobody chose (tests), are
   Realistic. During the game the pause menu changes it
   (`SetConstructionSpeedCommand`, the host's `game.pace`): what is under way
@@ -368,7 +370,20 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   **ageing** weigh (blight below 700, renovation from 500). The **map mode**
   (Overlays, Land value) tints building land pale to deep green, up to
   twice the ordinary value, with a legend and the value where the camera
-  looks; it only reads the layer. **Later:** derelict buildings and
+  looks; it only reads the layer. **Why it is worth that** (issue #750,
+  `LandValue.Explain`, `LandValueSession.Explain`): the legend lists the four
+  factors that weigh most within 100 m of where the camera looks, and a
+  building's card (Surroundings) its plot's value and the four for its plot,
+  each as what it adds to or takes off the value. A factor's figure is its
+  share of an ordinary plot for what adds up (services, parks, water, view,
+  trees) and how far from 1 it multiplies for the rest, averaged over up to
+  36 places of the area within reach of a road; under 1 % it is left out.
+  The factors are read as things stand now (noise, air, trees and crime live;
+  the rest as gathered at the first look since the last rebuild), so they can
+  differ a little from the month's map, and looking never rebuilds it.
+  Sewage, floods, uncollected waste, waste facilities and tanker terminals
+  count in the plot's figure but are not among the listed factors (the card
+  names sewage and floods on their own line). **Later:** derelict buildings and
   contaminated ground lowering it, heritage and landmarks raising it,
   demand by district and by use, developers choosing what to build by it,
   property tax from it, and its history.
@@ -650,3 +665,36 @@ heritage raising tourism and land value (protection itself is built, see
 "Heritage protection"); renovation requirements from the ruleset (the
 grants are in, issue #312), and blight spreading to the land value around derelict
 buildings (see "Ageing, renovation, dereliction and abandonment").
+
+## Rent and affordability map modes (issue #754)
+
+Two map modes set what homes cost against what households earn
+(`Core/People/Affordability.cs`, pure, tested by `AffordabilityTests`;
+gathered on demand by `Simulation/People/AffordabilitySession.cs`, at most
+every 5 s; `UI/Hud/AffordabilityOverlay.cs`). A home's cost is
+`Household.MonthlyRentCents`: a tenant's rent (a social tenant's from its
+income), or an owner's upkeep and mortgage instalment.
+
+- **Rent and affordability** colours where people live by the share of
+  income the homes within 150 m take (their costs summed over their incomes
+  summed, at most 100 %). The note gives, where the camera looks, the share,
+  the mean cost and income, and how many households pay more than they can
+  afford (`HomeMoving.RentTooHigh`: over 40 % of income and over a twelfth
+  of their savings); then the city's.
+- **Displacement** colours where households were pushed out of their homes
+  in the past 365 days, by how many within 150 m. The note splits them: moved
+  for a cheaper home (`HouseholdMonthSystem.MoveHomes`, reason rent too
+  high; counted at the old home), left the city while paying more than they
+  could afford (the month's leavers; the cost need not have been their only
+  reason), and lost their home (`HouseholdOps.LoseHome`: demolished,
+  redeveloped or no longer fit to live in, whether or not another was found).
+
+The displaced households are saved (`people.displacement`, see
+[SAVES.md](../SAVES.md)), at most 4000, the oldest dropped first
+(`Core/People/Displacement.cs`). Nothing in the simulation reads them or the
+map modes, and a save from before has none.
+
+Not yet: district and statistics figures and their history, young people and
+movers who found no home they could afford, newcomers priced out before
+arriving, where the displaced went, and rents by district (the rent index is
+the city's).

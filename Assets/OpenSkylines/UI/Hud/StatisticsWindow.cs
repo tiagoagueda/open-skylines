@@ -40,6 +40,7 @@ namespace OpenSkylines.UI
             Economy,
             Traffic,
             Utilities,
+            Services,
             Compare,
         }
 
@@ -50,6 +51,7 @@ namespace OpenSkylines.UI
             (Area.Economy, Translations.Mark("Economy")),
             (Area.Traffic, Translations.Mark("Traffic")),
             (Area.Utilities, Translations.Mark("Utilities")),
+            (Area.Services, Translations.Mark("Services")),
             (Area.Compare, Translations.Mark("Before and after")),
         };
 
@@ -195,6 +197,7 @@ namespace OpenSkylines.UI
                 case Area.Budget: FillBudget(body); break;
                 case Area.Economy: FillEconomy(body); break;
                 case Area.Traffic: FillTraffic(body); break;
+                case Area.Services: FillServices(body); break;
                 case Area.Compare: FillCompare(body); break;
                 default: FillUtilities(body); break;
             }
@@ -226,6 +229,9 @@ namespace OpenSkylines.UI
                     TrafficSim sim = TrafficSystem.Of(World.DefaultGameObjectInjectionWorld);
                     return sim == null ? "-" : sim.Stats.TripsAdded + "/" + sim.Stats.Arrived + "/" + sim.ActiveCount + "/" + NetworkHistorySession.Current.Traffic.Count;
                 }
+
+                case Area.Services:
+                    return ServicesSignature();
 
                 case Area.Compare:
                     return CompareSignature();
@@ -279,7 +285,7 @@ namespace OpenSkylines.UI
         const int MaxMarkLines = 6;
 
         /// <summary>Marks the chronicle's events on a chart whose columns are the months <paramref name="months"/>.</summary>
-        static void MarkEvents(Chart chart, IReadOnlyList<int> months)
+        internal static void MarkEvents(Chart chart, IReadOnlyList<int> months)
         {
             List<ChronicleEvent>[] columns = CityChronicle.ByColumn(ChronicleSession.Current.Events, months);
             var notes = new string[columns.Length];
@@ -297,7 +303,7 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>A month on a chart's axis, short: "3/27".</summary>
-        static string MonthLabel(int monthNumber)
+        internal static string MonthLabel(int monthNumber)
         {
             int month = (int)(((monthNumber % 12) + 12) % 12) + 1;
             int year = 1970 + (int)Math.Floor(monthNumber / 12.0);
@@ -306,7 +312,7 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>A month in a tooltip: "March 2027".</summary>
-        static string MonthTitle(int monthNumber)
+        internal static string MonthTitle(int monthNumber)
         {
             int month = (int)(((monthNumber % 12) + 12) % 12) + 1;
             int year = 1970 + (int)Math.Floor(monthNumber / 12.0);
@@ -691,6 +697,7 @@ namespace OpenSkylines.UI
             StatTile(problems, IconKind.Water, DisplayUnits.Count(UtilityStatus.FloodedBuildings), "Buildings flooded by rain");
 
             FillUtilityHistory(body);
+            FillDemandOutlook(body); // power and water against capacity, the years ahead (#746)
         }
 
         /// <summary>The months kept (<see cref="NetworkHistory.Utilities"/>): each utility's share of demand met, and the outages.</summary>

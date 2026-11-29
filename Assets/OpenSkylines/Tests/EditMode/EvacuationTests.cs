@@ -39,6 +39,87 @@ namespace OpenSkylines.Tests
             return list;
         }
 
+        static DisasterWarning Warning(int id, float x, float z, string kind = HazardKinds.Volcano, WarningStage stage = WarningStage.Issued) =>
+            new DisasterWarning { Id = id, Kind = kind, X = x, Z = z, RadiusM = 800, Stage = stage, WasIssued = stage != WarningStage.Pending };
+
+        [Test]
+        public void ANoticeIsAboutTheWarningThatStartsWhereItPoints()
+        {
+            var ledger = new EvacuationLedger();
+            var warnings = new List<DisasterWarning>
+            {
+                Warning(1, 0, 0, HazardKinds.Storm),                         // people shelter where they are
+                Warning(2, 10, 0, stage: WarningStage.Over),
+                Warning(3, 20, 0),
+                Warning(4, 5000, 0, stage: WarningStage.Pending),            // not out yet: the player may be ahead of it
+            };
+
+            NoticeEvacuation action = EvacuationNotices.For(warnings, ledger, 0, 0);
+            Assert.That(action.Kind, Is.EqualTo(NoticeEvacuationKind.Evacuate));
+            Assert.That(action.Warning.Id, Is.EqualTo(3));
+            Assert.That(EvacuationNotices.For(warnings, ledger, 5000, 10).Warning.Id, Is.EqualTo(4));
+            Assert.That(EvacuationNotices.For(warnings, ledger, 2000, 0).Kind, Is.EqualTo(NoticeEvacuationKind.None), "a notice elsewhere");
+            Assert.That(EvacuationNotices.For(warnings, ledger, float.NaN, float.NaN).Kind, Is.EqualTo(NoticeEvacuationKind.None));
+
+            int zone = ledger.Order(EvacuationNotices.PlayerZone(warnings[2]), Now);
+            action = EvacuationNotices.For(warnings, ledger, 0, 0);
+            Assert.That(action.Kind, Is.EqualTo(NoticeEvacuationKind.Lift));
+            Assert.That(action.Zone.Id, Is.EqualTo(zone));
+
+            // An order with no warning any more is still lifted from its own notice.
+            Assert.That(EvacuationNotices.For(null, ledger, 20, 0).Zone.Id, Is.EqualTo(zone));
+            ledger.Lift(zone, Now);
+            Assert.That(EvacuationNotices.For(warnings, ledger, 0, 0).Kind, Is.EqualTo(NoticeEvacuationKind.Evacuate));
+        }
+
+        [Test]
+        public void ThePlayersOrderOfAWarningsZoneIsItsWholeAreaAndIsNotRepeatedByTheWarning()
+        {
+            DisasterWarning w = Warning(7, 0, 0, HazardKinds.DamBreak, WarningStage.Pending);
+            w.Path.Add(new WarningPoint { X = 2000, Z = 0, RadiusM = 300 });
+            EvacuationZone zone = EvacuationNotices.PlayerZone(w);
+            Assert.That(zone.Circles.Count, Is.EqualTo(2));
+            Assert.That(zone.Source, Is.EqualTo(EvacuationSource.Order));
+            Assert.That(zone.ReachAt(0, 0), Is.EqualTo(10_000), "everyone hears the mayor's order");
+
+            var ledger = new EvacuationLedger();
+            int id = ledger.Order(zone, Now);
+            w.Stage = WarningStage.Issued;
+            w.WasIssued = true;
+            var active = new List<DisasterWarning> { w };
+            EvacuationWarnings.Follow(ledger, active, Now);
+            Assert.That(ledger.Zones.Count, Is.EqualTo(1), "no second order for the same zone");
+
+            // Lifted by the player: it stays lifted, and the all clear of the warning lifts nothing of the player's.
+            ledger.Lift(id, Now);
+            EvacuationWarnings.Follow(ledger, active, Now);
+            Assert.That(ledger.Zones.Count, Is.EqualTo(1));
+            Assert.That(ledger.Zones[0].InForce, Is.False);
+        }
+
+        [Test]
+        public void ADrawnZoneSaysWhoItWouldMoveAndWhereThereIsRoom()
+        {
+            var ledger = new EvacuationLedger();
+            ledger.Order(Zone(400, 0, 100), Now);
+            var homes = new List<EvacuationHome> { Home(1, 0, 0, 4), Home(2, 100, 0, 6), Home(3, 400, 0, 2), Home(4, 9000, 0, 5) };
+            var shelters = new List<ShelterPlace>
+            {
+                Shelter(1, 50, 0, 100),    // inside the drawn circle
+                Shelter(2, 420, 0, 100),   // inside an order in force
+                Shelter(3, 3000, 0, 30),
+            };
+
+            EvacuationPreview preview = EvacuationPreview.Of(homes, shelters, ledger, new EvacuationCircle(0, 0, 450));
+            Assert.That(preview.Households, Is.EqualTo(2));
+            Assert.That(preview.People, Is.EqualTo(10));
+            Assert.That(preview.AlreadyOrdered, Is.EqualTo(2));
+            Assert.That(preview.ExpectedToLeave, Is.EqualTo(8));
+            Assert.That(preview.Shelters, Is.EqualTo(1));
+            Assert.That(preview.FreePlaces, Is.EqualTo(30));
+            Assert.That(preview.SheltersInDanger, Is.EqualTo(2));
+        }
+
         [Test]
         public void HouseholdsInTheZoneGoToTheNearestShelterOutsideIt()
         {

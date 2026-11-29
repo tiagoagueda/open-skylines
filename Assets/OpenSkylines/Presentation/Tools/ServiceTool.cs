@@ -222,6 +222,21 @@ namespace OpenSkylines.Presentation.Tools
         // ------------------------------------------------------------------ the site check
 
         /// <summary>
+        /// Why the player may build none of a type anywhere today (marked
+        /// English), or null: who runs it, then the calendar. The menu greys
+        /// the type with it (issue #602); the scenario's locks it greys by
+        /// their feature. The scenario editor refuses neither.
+        /// </summary>
+        public static string EntryRefusal(ServiceType type, bool editor) =>
+            editor || type == null ? null : OwnerRefusal(type) ?? DateRefusal(type, AssetOf(type));
+
+        static string OwnerRefusal(ServiceType type) =>
+            ServiceOwnership.PlayerRuns(type.CategoryId) ? null : Translations.Mark("The state runs this service.");
+
+        static string DateRefusal(ServiceType type, CatalogAsset asset) =>
+            asset == null && HasAnyAsset(type) ? Translations.Mark("Not available on this date.") : null;
+
+        /// <summary>
         /// Why a building of a type may not go up at a spot (English, marked
         /// for translation), or null when it may: who runs it (the ruleset's
         /// owner, then <see cref="Refusal"/>), the calendar, the map edge,
@@ -234,9 +249,9 @@ namespace OpenSkylines.Presentation.Tools
         {
             costCents = 0;
             if (type == null) return Translations.Mark("There is no such public service.");
-            if (!editor && !ServiceOwnership.PlayerRuns(type.CategoryId)) return Translations.Mark("The state runs this service.");
+            if (!editor && OwnerRefusal(type) is string state) return state;
             if (!editor && Refusal?.Invoke(type) is string refused) return refused;
-            if (!editor && asset == null && HasAnyAsset(type)) return Translations.Mark("Not available on this date.");
+            if (!editor && DateRefusal(type, asset) is string undated) return undated;
 
             float3 size = SizeOf(asset);
             Rect2 footprint = Footprint(size, position, yawDegrees);
@@ -398,14 +413,32 @@ namespace OpenSkylines.Presentation.Tools
             CatalogAsset asset = AssetOf(type);
             if (FacesRoad && RoadHeading(em, Hover, SizeOf(asset).z) is float heading) Yaw = heading;
             bool editor = GameSession.IsScenarioEditor;
-            Reason = Check(em, type, asset, Hover, Yaw, editor, out _);
+            // The state's service is checked as the state will build it, and its spot is asked for, not built on (issue #608).
+            bool asks = Asks(type, asset);
+            Reason = Check(em, type, asset, Hover, Yaw, editor || asks, out _);
             if (type != null) UpdatePreview(em, type);
             if (mouse.leftButton.wasPressedThisFrame && Reason == null)
             {
                 // The asset's full id names both the service and the model; a type with no model goes by its own id.
                 string service = asset != null && ServiceRegistry.Current.ForAsset(asset.FullId) == type ? asset.FullId : type.Id;
-                Send(new PlaceServiceBuildingCommand(service, Hover, Yaw, editor));
+                if (asks) OfferToTheState(service, type, Hover, Yaw);
+                else Send(new PlaceServiceBuildingCommand(service, Hover, Yaw, editor));
             }
+        }
+
+        /// <summary>
+        /// Whether a service in hand is asked of the state rather than built: one the state runs, which the player's
+        /// office lobbies for, with nothing else (the scenario's lock, the calendar) in the way.
+        /// </summary>
+        public static bool Asks(ServiceType type, CatalogAsset asset) =>
+            type != null && StateAsks.MayAsk && !ServiceOwnership.PlayerRuns(type.CategoryId) && ServiceOwnership.StateRun(type)
+            && Refusal?.Invoke(type) == null && DateRefusal(type, asset) == null;
+
+        void OfferToTheState(string service, ServiceType type, float2 at, float yaw)
+        {
+            string typeId = type.Id;
+            StateAsks.Offer(this, Core.Politics.LobbyKind.Service, type.CategoryId, at,
+                () => new LobbyForServiceCommand(service, at, yaw), () => this != null && IsOn(Mode.Place) && TypeId == typeId);
         }
 
         void Send(ISimCommand command)
@@ -639,19 +672,7 @@ namespace OpenSkylines.Presentation.Tools
             }
         }
 
-        /// <summary>A ring on the ground (it follows the hills) at a radius around a point.</summary>
-        void Ring(int bucket, float2 centre, float radius, float halfWidth)
-        {
-            if (radius <= 1f) return;
-            int sides = math.clamp((int)(radius / 25f), 12, 160);
-            for (int i = 0; i < sides; i++)
-            {
-                math.sincos(2f * math.PI * i / sides, out float s0, out float c0);
-                math.sincos(2f * math.PI * (i + 1) / sides, out float s1, out float c1);
-                m_Builder.AddRibbon(bucket, new float3(centre.x + s0 * radius, 0f, centre.y + c0 * radius),
-                    new float3(centre.x + s1 * radius, 0f, centre.y + c1 * radius), halfWidth, 0.5f);
-            }
-        }
+        void Ring(int bucket, float2 centre, float radius, float halfWidth) => m_Builder.AddRing(bucket, centre, radius, halfWidth);
 
         // ------------------------------------------------------------------ hint
 
@@ -678,6 +699,12 @@ namespace OpenSkylines.Presentation.Tools
                         Core.Politics.ContestedProjects.Listed(Core.Politics.ContestedProjects.OfService(type.Id)))
                     {
                         what += "\n" + Translations.T("A contested project: it goes to politics for consent before it is built.");   // issue #315
+                    }
+
+                    if (!editor && Asks(type, AssetOf(type)))
+                    {
+                        what += "\n" + (StateAsks.HintLine(this)
+                            ?? Translations.T("The state runs this: click the spot, then ask the state for it. Nothing is built until the state grants it."));   // issue #608
                     }
 
                     if (HasHover && ReachedText(type) is string reached) what += "\n" + reached;   // issue #677

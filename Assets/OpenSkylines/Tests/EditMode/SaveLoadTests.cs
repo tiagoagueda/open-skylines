@@ -560,6 +560,8 @@ namespace OpenSkylines.Tests
 
                 NotificationFeed.Post(5000, NotificationArea.Transport, Importance.Warning, "Line 3 suspended", "No trains on it",
                     new float3(10, 2, -30), "transport");
+                string snoozed = NotificationFeed.KeyOf(NotificationFeed.Items[NotificationFeed.Items.Count - 1]);
+                NotificationFeed.Snoozes.Snooze(snoozed, 5000); // issue #679: kept with the timeline
                 CameraBookmarks.LoadSaved(null, null);
                 CameraBookmarks.Save(2, new CameraView { Focus = new float3(100, 5, -200), Yaw = 45, Distance = 300, Tilt = -5 }, "Harbour");
                 CameraBookmarks.Save(9, new CameraView { Focus = new float3(-1, 0, 1), Yaw = 0, Distance = 50, Tilt = 0 });
@@ -591,6 +593,8 @@ namespace OpenSkylines.Tests
                 Assert.That(NotificationFeed.Items[0].Title, Is.EqualTo("old 6"), "the oldest entries are dropped");
                 Assert.That(NotificationFeed.Items[0].HasLocation, Is.False);
                 Assert.That(NotificationFeed.NextId, Is.EqualTo(nextId), "ids keep increasing after a load");
+                Assert.That(NotificationFeed.Snoozes.Until(snoozed), Is.EqualTo(5000 + NotificationSnoozes.DurationMs));
+                Assert.That(NotificationFeed.IsSnoozed(last), Is.True);
 
                 Assert.That(CameraBookmarks.TryGet(2, out CameraView harbour));
                 Assert.That(harbour.Focus, Is.EqualTo(new float3(100, 5, -200)));
@@ -607,6 +611,7 @@ namespace OpenSkylines.Tests
                 WorldSaver.Restore(NewSim().Em, file.Chunks, SaveRegistry.Sections, warnings);
                 Assert.That(warnings, Is.Empty);
                 Assert.That(NotificationFeed.Items, Is.Empty);
+                Assert.That(NotificationFeed.Snoozes.Count, Is.EqualTo(0));
                 Assert.That(CameraBookmarks.Has(2), Is.False);
             }
             finally

@@ -1,6 +1,8 @@
 using System.Collections.Generic;
 using OpenSkylines.Core;
+using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Services;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Utilities;
@@ -18,22 +20,69 @@ using UnityEngine.UIElements;
 namespace OpenSkylines.UI
 {
     /// <summary>
+    /// A promise shown as a goal (issue #657), on the next-goal card and in the
+    /// politics panel's campaign tab: what was promised, a progress bar and the
+    /// figures behind it (<see cref="PoliticsWorld.ProgressOf"/>).
+    /// </summary>
+    public static class PromiseGoalView
+    {
+        public static VisualElement Build(PoliticsWorld politics, Promise promise)
+        {
+            PromiseProgress progress = politics.ProgressOf(promise);
+            bool open = promise.Status == PromiseStatus.Open;
+            var box = Ui.Box("os-col", "os-promise-goal");
+
+            var row = Ui.Box("os-row", "os-goals-row");
+            IconKind icon = promise.Status == PromiseStatus.Kept ? IconKind.Check : promise.Status == PromiseStatus.Broken ? IconKind.Close
+                : promise.Status == PromiseStatus.Lapsed ? IconKind.Minus : PoliticsHud.TopicIcon(promise.Spec.Topic);
+            row.Add(new Icon(icon).Classes("os-icon-sm", "os-lead-sm"));
+            if (promise.CoalitionTerm) row.Add(new Icon(IconKind.Handshake) { tooltip = Translations.T("Coalition agreement") }.Classes("os-icon-sm", "os-lead-sm"));
+            row.Add(Ui.Raw(promise.Spec.Describe(), "os-goals-text", "os-grow"));
+            Label due = Ui.Raw(GameDates.Day(promise.DueDay * GameCalendar.MsPerDay), "os-tiny", "os-dim");
+            due.tooltip = Translations.T("Judged by this day at the latest");
+            row.Add(due);
+            box.Add(row);
+
+            var track = Ui.Box("os-politics-bar", "os-promise-bar");
+            var fill = Ui.Box("os-politics-bar-fill", progress.Met ? "os-politics-good" : promise.Status == PromiseStatus.Broken ? "os-politics-bad" : "os-politics-mid");
+            fill.style.width = Length.Percent(progress.Bp / 100f);
+            track.Add(fill);
+            if (open && progress.Holding) track.tooltip = Translations.T("The bar is the time it has held; it is kept if it holds to the end");
+            box.Add(track);
+
+            string detail = open && promise.PartyId != politics.MayorPartyId
+                ? Translations.T("{0} (it counts once your party governs)", progress.Detail)
+                : progress.Detail;
+            box.Add(Ui.Raw(detail, "os-tiny", "os-dim", "os-politics-why"));
+            return box;
+        }
+    }
+
+    /// <summary>
     /// The sandbox's next-goal card, bottom left (docs/UI.md "Next-goal
     /// card"): up to three soft suggestions from the city's state
     /// (<see cref="NextGoals"/>), each dismissable, the card too. It steps
-    /// aside for a tutorial and for the selected card. Reads only; never
-    /// changes the simulation and is not saved.
+    /// aside for a tutorial and for the selected card. In any game, above the
+    /// suggestions, the player's party's open promises as goals with progress
+    /// bars (issue #657). Reads only; never changes the simulation and is not
+    /// saved.
     /// </summary>
     public sealed class NextGoalsHud : MonoBehaviour
     {
         public const string PanelId = "next-goals";
         const float LookEverySeconds = 5f;
 
+        /// <summary>The most promises the card lists; the politics panel has them all.</summary>
+        const int PromisesShown = 4;
+
         readonly HashSet<string> m_Dismissed = new HashSet<string>();
         VisualElement m_Root;
         float m_NextLook;
         string m_Shown;
         bool m_Closed;
+        bool m_PromisesClosed;
+        bool m_IdeasWanted;
+        int m_OpenPromises;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         static void Install()
@@ -72,17 +121,28 @@ namespace OpenSkylines.UI
             m_NextLook = 0f;
         }
 
-        bool Wanted() =>
-            !m_Closed && UserSettings.Current.SandboxGoalCard && GameSetup.Current?.Mode == GameMode.Sandbox && !GameSession.IsScenarioEditor &&
-            TutorialSession.Active == null && HudLayout.Occupant(HudSlot.Selected) == null;
+        static bool RoomForCard() =>
+            !GameSession.IsScenarioEditor && TutorialSession.Active == null && HudLayout.Occupant(HudSlot.Selected) == null;
+
+        bool IdeasWanted() => !m_Closed && UserSettings.Current.SandboxGoalCard && GameSetup.Current?.Mode == GameMode.Sandbox;
 
         void Update()
         {
             if (m_Root == null) return;
-            if (!Wanted())
+            if (!RoomForCard())
             {
                 m_Root.SetShown(false);
                 return;
+            }
+
+            // Turning the ideas off (or hiding them) takes them away at once; a promise made or judged shows at once too.
+            bool ideas = IdeasWanted();
+            int promises = m_PromisesClosed ? 0 : OpenPromiseCount();
+            if (ideas != m_IdeasWanted || promises != m_OpenPromises)
+            {
+                m_IdeasWanted = ideas;
+                m_OpenPromises = promises;
+                Redraw();
             }
 
             if (Time.unscaledTime >= m_NextLook)
@@ -98,18 +158,64 @@ namespace OpenSkylines.UI
         {
             World world = World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated) return;
-            List<NextGoal> goals = NextGoals.Suggest(Read(world.EntityManager), m_Dismissed);
+            List<NextGoal> goals = m_IdeasWanted ? NextGoals.Suggest(Read(world.EntityManager), m_Dismissed) : new List<NextGoal>();
+
+            using System.IDisposable local = GovernanceSession.EnterMunicipality(GovernanceSession.LocalMunicipality);
+            PoliticsWorld politics = PoliticsSession.Current;
+            List<Promise> promises = m_OpenPromises > 0 && politics != null ? politics.OpenPlayerPromises() : new List<Promise>();
 
             // Built again only when what it says changes, so a button is not replaced under the pointer.
-            string shown = string.Join("\n", goals.ConvertAll(g => g.Id + " " + g.Text));
+            var says = new List<string>(goals.ConvertAll(g => g.Id + " " + g.Text));
+            foreach (Promise p in promises)
+            {
+                PromiseProgress progress = politics.ProgressOf(p);
+                says.Add(p.Id + " " + p.Spec.Describe() + " " + progress.Bp / 100 + " " + progress.Detail + " " + politics.PlayerIsMayor);
+            }
+
+            string shown = string.Join("\n", says);
             if (shown == m_Shown) return;
             m_Shown = shown;
-            Build(goals);
+            m_Root.Clear();
+            if (promises.Count > 0) BuildPromises(politics, promises);
+            if (goals.Count > 0) Build(goals);
+        }
+
+        /// <summary>The player's party's open promises in the running politics, 0 without politics.</summary>
+        static int OpenPromiseCount()
+        {
+            // The local player's own politics (a neighbour's player has its own, issue #442).
+            using System.IDisposable local = GovernanceSession.EnterMunicipality(GovernanceSession.LocalMunicipality);
+            PoliticsWorld politics = PoliticsSession.Current;
+            if (politics == null) return 0;
+            int open = 0;
+            foreach (Promise p in politics.Promises)
+            {
+                if (p.PartyId == politics.PlayerPartyId && p.Status == PromiseStatus.Open) open++;
+            }
+
+            return open;
+        }
+
+        void BuildPromises(PoliticsWorld politics, List<Promise> promises)
+        {
+            var header = Ui.Box("os-row");
+            header.Add(Ui.Text("Your promises", "os-goals-title", "os-grow"));
+            header.Add(Ui.IconButton(IconKind.Close, "Hide your promises here (the politics panel keeps them)", () => m_PromisesClosed = true, "os-quiet"));
+            m_Root.Add(header);
+            for (int i = 0; i < promises.Count && i < PromisesShown; i++)
+            {
+                m_Root.Add(PromiseGoalView.Build(politics, promises[i]));
+            }
+
+            if (promises.Count > PromisesShown)
+            {
+                m_Root.Add(Ui.Raw(Translations.N(promises.Count - PromisesShown, "and {0} more in the politics panel", "and {0} more in the politics panel"),
+                    "os-tiny", "os-dim"));
+            }
         }
 
         void Build(List<NextGoal> goals)
         {
-            m_Root.Clear();
             var header = Ui.Box("os-row");
             header.Add(Ui.Text("Ideas for what next", "os-goals-title", "os-grow"));
             header.Add(Ui.IconButton(IconKind.Close, "Hide these ideas (Settings turns them off for good)", () => m_Closed = true, "os-quiet"));

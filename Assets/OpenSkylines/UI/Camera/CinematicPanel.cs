@@ -133,8 +133,8 @@ namespace OpenSkylines.UI
                     for (int i = 0; i < path.Count; i++)
                     {
                         CinematicKey k = path.Keys[i];
-                        text.Append('\n').Append(Translations.T("{0}. at {1:0.#} s: x {2:0}, z {3:0}, facing {4:0}°, {5:0} m away",
-                            i + 1, k.Time, k.X, k.Z, k.Yaw, k.Distance));
+                        text.Append('\n').Append(Translations.T("{0}. at {1:0.#} s: x {2:0}, z {3:0}, facing {4:0}°, {5} away",
+                            i + 1, k.Time, k.X, k.Z, k.Yaw, Core.Setup.DisplayUnits.Length(k.Distance)));
                     }
 
                     return text.ToString();

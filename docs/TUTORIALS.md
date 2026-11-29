@@ -14,8 +14,10 @@ never change the simulation. The code is in `Assets/OpenSkylines/Core/Tutorials/
   (newest version of each) with how far the player got. **Start** opens the
   new-game page with that tutorial chosen and the generated-map tab open
   (quick, needs no download); pick a map and press Start.
-- **New game** has a **Tutorial** choice (None by default) above the game's
-  mode, so any new city, on any map, can start with one. The scenario
+- **Quick start** on the main menu opens a new town with the first tutorial
+  on ([UI.md](UI.md) "Quick start").
+- **New game** has a **Tutorial** choice (None by default) above the
+  mode cards, so any new city, on any map, can start with one. The scenario
   editor does not offer it.
 - In the city the tutorial's panel sits at the bottom left, above the
   toolbar: the step's title and text, "3 of 13", and
@@ -158,7 +160,8 @@ unplanned land, [MAPS.md](MAPS.md)), a zone for jobs, electricity (a new
 generated map already has its grid connection and transformer at the end of
 the road to the outside, so this step is read and passed with Next; on
 another map the player places a connection or plant, a transformer beside a
-street junction and a 15 kV line between them), power cables under the streets, water
+street junction and a 15 kV line between them), power to the streets (the plain town streets already carry a cable and a
+water main, issue #638, so these two steps are read and passed with Next), water
 (the same, with the bulk water connection), water mains, letting time run until the first building is finished,
 checking power and water reach buildings (the overlays), a population of
 50, and a closing note.

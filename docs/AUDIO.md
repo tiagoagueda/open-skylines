@@ -172,6 +172,29 @@ with an empty list).
 
 The sirens of warning facilities (disasters, dams) have no sound yet.
 
+## Building sites
+
+Cranes and drills are heard at the building and demolition sites near the
+camera (#794; `AlertSoundPlayer.Sites.cs`, the rules in `SiteSounds.cs`,
+`SiteSoundsTests`). What a site sounds like comes from what it shows at its
+progress (`SiteStages`, [ASSETS.md](ASSETS.md) "Building and demolition
+sites"):
+
+| Sound | When | At once | Heard to |
+| --- | --- | --- | --- |
+| `site.crane` | A tower or mobile crane stands on the site (never on a demolition) | 2 loops, the loudest | 220 m |
+| `site.drill` | Excavation to finishing, loudest at the foundations and quietest at the fit-out; stripping out, taking down (loudest) and clearing a demolition | 3 loops, the loudest | 260 m |
+
+Each works in bursts with rests between, at a period and phase of its own,
+so a row of sites never sounds in step. Sites work from 07:00 to 19:00 on the
+city's clock and are silent at night and while the game is paused. Both play
+on the Effects channel. Without a package file the loops are synthesised at
+load (`SiteSynth`, CC0); a package replaces one by its id, or silences it
+with an empty list.
+
+Later, perhaps: working hours and rest days from the ruleset (they differ
+from place to place), pile drivers and reversing beepers.
+
 ## Interface sounds
 
 `UiSounds.Attach` listens on the root of every UI document (`Ui.CreateDocument`
@@ -303,6 +326,7 @@ licence of each file.
 | `city.remove` | A transit line, utility line, pipeline, district, hub or protected view taken away |
 | `alert.siren`, `alert.siren.police`, `alert.crossing-bell` | Emergency sirens and level crossing bells |
 | `vehicle.horn` | A horn in a jam |
+| `site.crane`, `site.drill` | Cranes and drills at building and demolition sites (synthesised in the game unless a package gives a file) |
 | `ambience.wind`, `.sea`, `.water`, `.birds`, `.insects`, `.crowd`, `.traffic`, `.industry`, `.rain` | Ambience loops |
 | `ambience.<layer>.detail` | Occasional sounds on top of a layer; `ambience.rain.detail` is thunder |
 | `vehicle.car`, `.truck`, `.bus`, `.tram`, `.train` | Loops of the vehicles near the camera, pitched by speed (synthesised in the game unless a package gives a file) |

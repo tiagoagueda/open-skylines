@@ -10,6 +10,7 @@ catalog = "air-tours"
 
 ["air.balloon-field"]
 name = "Hot-air balloon field"
+group = "air"
 kind = "balloon"
 craft = 3
 seats = 4
@@ -34,6 +35,7 @@ vehicle_asset = "core.europe-vehicles/hot-air-balloon"
 
 ["air.airship-mast"]
 name = "Airship mast and hangar"
+group = "air"
 kind = "airship"
 craft = 1
 seats = 12
@@ -65,6 +67,7 @@ hangar_asset = "core.europe-airports/airship-hangar"
 # day, for about EUR 150 a seat (Lisbon's and Porto's city flights).
 ["air.helicopter-tours"]
 name = "Sightseeing helicopter pad"
+group = "air"
 kind = "helicopter"
 craft = 1
 seats = 5

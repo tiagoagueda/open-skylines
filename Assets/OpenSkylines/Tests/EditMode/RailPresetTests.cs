@@ -341,6 +341,51 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ThePickerChangesOneAxisAndKeepsTheRest()
+        {
+            RailRules rules = RailRules.Current;
+            RailCrossSection main = RailPresets.Get("core.rail.heavy-double-overhead-3kv-dc-iberian");
+            Assert.That(RailPicker.With(main, rules, tracks: 1), Is.EqualTo("core.rail.heavy-single-overhead-3kv-dc-iberian"));
+            Assert.That(RailPicker.With(main, rules, electrification: Electrification.None), Is.EqualTo("core.rail.heavy-double-none-iberian"));
+            Assert.That(RailPicker.With(main, rules, electrification: Electrification.ThirdRail), Is.EqualTo("core.rail.heavy-double-third-rail-750v-dc-iberian"),
+                "third rail has its own system");
+            Assert.That(RailPicker.With(main, rules, power: PowerSystem.Ac15kV16Hz7), Is.EqualTo("core.rail.heavy-double-overhead-15kv-16.7hz-iberian"));
+            Assert.That(RailPicker.With(main, rules, power: PowerSystem.Dc750V), Is.Null, "a main line's wire has no 750 V");
+            Assert.That(RailPicker.With(main, rules, gauge: (RailRules.StandardGaugeMm, 0)), Is.EqualTo("core.rail.heavy-double-overhead-3kv-dc-standard"));
+            Assert.That(RailPicker.With(main, rules, gauge: (RailRules.LisbonGaugeMm, 0)), Is.Null, "no main line is built to 900 mm");
+
+            RailCrossSection bare = RailPresets.Get("core.rail.heavy-single-none-metre");
+            Assert.That(RailPicker.With(bare, rules, power: PowerSystem.Ac25kV50Hz), Is.Null, "no wire, no system to choose");
+            Assert.That(RailPicker.With(bare, rules, electrification: Electrification.Overhead), Is.EqualTo("core.rail.heavy-single-overhead-25kv-50hz-metre"),
+                "the kind's own system");
+
+            RailCrossSection fast = RailPresets.Get(RailPresets.DefaultId(RailKind.HighSpeed, 2, Electrification.Overhead, rules));
+            Assert.That(RailPicker.With(fast, rules, electrification: Electrification.ThirdRail), Is.Null);
+            RailCrossSection rack = RailPresets.Get(RailPresets.DefaultId(RailKind.Rack, 2, Electrification.Overhead, rules));
+            Assert.That(RailPicker.With(rack, rules, tracks: 3), Is.Null, "rack track comes with one or two");
+            Assert.That(RailPresets.Get(RailPicker.With(rack, rules, tracks: 1)).RackSystem, Is.EqualTo(rack.RackSystem));
+
+            Assert.That(RailPicker.PowerSystems(rules), Has.Member(PowerSystem.Ac15kV16Hz7));
+            Assert.That(RailPicker.PowerSystems(rules).Distinct().Count(), Is.EqualTo(RailPicker.PowerSystems(rules).Count));
+            Assert.That(RailPicker.Gauges(rules), Has.Member((RailRules.IberianGaugeMm, RailRules.StandardGaugeMm)));
+            Assert.That(RailPicker.TramGauges(rules), Has.Member(RailRules.LisbonGaugeMm));
+        }
+
+        [Test]
+        public void TheConsolesChoiceStartsFromTheTrackInHand()
+        {
+            RailRules rules = RailRules.Current;
+            var choice = new RailPresetChoice();
+            choice.From(RailPresets.Get("core.rail.light-rail-double-overhead-750v-dc-900mm"));
+            Assert.That(choice.Apply(new[] { "single" }, rules), Is.Null);
+            Assert.That(choice.Section(rules).Id, Is.EqualTo("core.rail.light-rail-single-overhead-750v-dc-900mm"));
+            Assert.That(choice.Apply(new[] { "heavy" }, rules), Is.Null);
+            Assert.That(choice.Section(rules).GaugeMm, Is.EqualTo(rules.Kind(RailKind.Heavy).GaugeMm), "900 mm is no main line's");
+            Assert.That(RailPresets.IsPackaged(choice.Section(rules).Id), Is.False);
+            Assert.That(RailPresets.PackageIds, Is.Empty);
+        }
+
+        [Test]
         public void MetreGaugeIsANarrowSlowerPresetWithTighterCurves()
         {
             RailRules rules = RailRules.Default();

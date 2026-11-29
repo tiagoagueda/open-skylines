@@ -124,6 +124,32 @@ say which file uses it.
 thousands separator), from the language code. Units follow the player's
 metric or imperial setting; translate only the symbols if needed.
 
+**For programmers: units** (issue #776). No text writes a unit beside a
+number, in a translation or not: `DisplayUnits` writes it and the finished
+value goes into the text's `{0}`. It has `Length`, `Height`, `Elevation`,
+`Kilometres`, `StripWidth`, `Area`, `SurveyArea`, `Volume`, `Speed`,
+`WindSpeed`, `Flow`, `SmallFlow`, `Mass`, `Millimetres`, `Depth`, `RainRate`,
+`Temperature`, `PricePerArea`, `PricePerMass`, `CentsPerPlaceDistance` and
+`PerHundredLength`; add one there for a new kind of figure. A text kept in the
+saved game (a proposal's title) keeps the figure as a value
+(`LocalText.Area`, `Length`, `Height`, `Speed`, `Volume`, `Millimetres`,
+`SmallFlow`, `Wind`) so it is written in the reader's units. The catalogue
+writes a facility's or pipe's size in its name from its own figures
+(`FacilityType.ShownName`, `LineType.ShownName`). A box a player types into
+reads the same units (`DisplayUnits.TryParseHeight`,
+`DistanceEntryMetres`). Units both systems share here (µg/m³, W/m², dB, W,
+kW, MW, kWh, kV, MVA, bit/s) are written as they are.
+
+`UnitsTests` (in `OpenSkylines.I18n.Tests`) fails on a translatable text, or
+an untranslated string in `UI/` or `Presentation/`, that writes a unit
+itself. A line that rightly keeps one says why in a `// units-ignore: reason`
+comment on it or on the line above. Kept metric: the developer console (its
+commands are typed in metric), the debug overlays, and the asset editor with
+its checks (asset files are written in metric). Not checked: names and
+descriptions inside content packages, which are the package's own (the
+European pack's speed limit signs read km/h; some station and block names
+there give a length in metres).
+
 **Style.** The interface is pictogram-first: most text is tooltips, menus and
 messages. Keep translations about as short as the English; buttons have little
 room. Use the informal or formal register your players expect, and keep it

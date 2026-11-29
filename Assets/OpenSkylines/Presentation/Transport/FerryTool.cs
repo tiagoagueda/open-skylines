@@ -356,7 +356,7 @@ namespace OpenSkylines.Presentation.Transport
                         ServicePlan plan = FerryService.Plan(type, m_Route.SectionMetres);
                         int minutes = (int)math.ceil(plan.RunningSeconds / 2f / 60f);
                         int vessels = FerryService.Vessels(type, m_Route.SectionMetres, FerryService.DefaultTimetable(type));
-                        what += "\n" + Translations.T("{0} m over the water, {1} min end to end, {2} vessels, {3}.", (int)math.round(m_Route.Metres), minutes, vessels,
+                        what += "\n" + Translations.T("{0} over the water, {1} min end to end, {2} vessels, {3}.", DisplayUnits.Length(m_Route.Metres), minutes, vessels,
                             DisplayUnits.Money(m_Cost / 100.0));
                     }
 

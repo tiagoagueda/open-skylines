@@ -75,6 +75,26 @@ namespace OpenSkylines.Scripting
                 System.Array.Copy(bytes, upgraded, bytes.Length);
                 return upgraded;
             });
+
+            // The bytes are read as the newest layout (PoliticsSession.Start), so every
+            // version needs its step. Versions 6 (issue #560), 7 (issue #579) and 8
+            // (issues #755 and #763) each added counted lists at the very end: an older
+            // save has them empty, zero counts (one, one and two).
+            SaveMigrations.RegisterSection("politics", 5, bytes => AppendEmptyCounts(bytes, 1));
+            SaveMigrations.RegisterSection("politics", 6, bytes => AppendEmptyCounts(bytes, 1));
+            SaveMigrations.RegisterSection("politics", 7, bytes => AppendEmptyCounts(bytes, 2));
+        }
+
+        static byte[] AppendEmptyCounts(byte[] bytes, int counts)
+        {
+            if (bytes.Length == 0 || bytes[0] == 0)
+            {
+                return bytes;
+            }
+
+            var upgraded = new byte[bytes.Length + counts * sizeof(int)];
+            System.Array.Copy(bytes, upgraded, bytes.Length);
+            return upgraded;
         }
 
         // The section's layout is the model's; bump both together.

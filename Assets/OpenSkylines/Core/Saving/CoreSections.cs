@@ -74,13 +74,16 @@ namespace OpenSkylines.Core.Saving
     /// version 4, the construction speed
     /// (<see cref="GameSetup.ConstructionSpeed"/>, #633; older saves are
     /// realistic); from version 5, the city's own name
-    /// (<see cref="GameSetup.CityName"/>, #626; older saves go by the map's name).
+    /// (<see cref="GameSetup.CityName"/>, #626; older saves go by the map's name);
+    /// from version 6, the difficulty's percentages
+    /// (<see cref="GameSetup.StartMoneyPercent"/>, <see cref="GameSetup.DemandPercent"/>,
+    /// <see cref="GameSetup.UpkeepPercent"/>, #645; older saves are 100).
     /// </summary>
     [SaveSection]
     public sealed class GameSaveSection : SaveSection
     {
         public override string Id => "core.game";
-        public override int Version => 5;
+        public override int Version => 6;
         public override int Order => 20;
 
         /// <summary>Most mods or achievements a save may list (#444).</summary>
@@ -121,6 +124,9 @@ namespace OpenSkylines.Core.Saving
             o.Write(s.ClearRuins);
             o.Write((byte)s.ConstructionSpeed);
             o.Write(s.CityName ?? string.Empty);
+            o.Write(s.StartMoneyPercent);
+            o.Write(s.DemandPercent);
+            o.Write(s.UpkeepPercent);
         }
 
         public override void Read(SaveReader r)
@@ -186,6 +192,14 @@ namespace OpenSkylines.Core.Saving
             if (r.Version >= 5)
             {
                 s.CityName = Naming.CityNameCatalog.Clean(i.ReadString());
+            }
+
+            // Version 6: the difficulty (#645). Older games played at the usual 100, the setup's default.
+            if (r.Version >= 6)
+            {
+                s.StartMoneyPercent = Difficulty.Clamp(i.ReadInt32(), Difficulty.MinStartMoney, Difficulty.MaxStartMoney);
+                s.DemandPercent = Difficulty.Clamp(i.ReadInt32(), Difficulty.MinDemand, Difficulty.MaxDemand);
+                s.UpkeepPercent = Difficulty.Clamp(i.ReadInt32(), Difficulty.MinUpkeep, Difficulty.MaxUpkeep);
             }
         }
     }

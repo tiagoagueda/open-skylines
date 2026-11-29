@@ -95,7 +95,14 @@ namespace OpenSkylines.Core.Routing
                     continue;
                 }
 
-                g.Nearest(RouteLayer.Walk, stop.X, stop.Z, o.StopLinkMetres, o.StopLinks, near);
+                bool deck = !float.IsNaN(stop.Height);
+                g.Nearest(RouteLayer.Walk, stop.X, stop.Z, o.StopLinkMetres, deck ? int.MaxValue : o.StopLinks, near);
+                if (deck)
+                {
+                    // A stop on a deck or in a tunnel (issue #824) is walked to from walkways at its own level, not through the air.
+                    TransitAccess.KeepAtLevel(walk, walkBase, stop.Height, o.StopLinks, near);
+                }
+
                 foreach (NodeDistance n in near)
                 {
                     float seconds = n.Metres * walkPerMetre;
@@ -142,7 +149,8 @@ namespace OpenSkylines.Core.Routing
                         continue;
                     }
 
-                    g.RaiseReach(s, reach);
+                    // No walking straight from a door to a stop on a deck or in a tunnel: by the streets (#824).
+                    if (walk == null || float.IsNaN(lines.StopOf(line.Round[i])?.Height ?? float.NaN)) g.RaiseReach(s, reach);
                     int previous = (i - 1 + count) % count;
                     bool through = line.SegmentEnd(previous) - previous >= 2;
                     arrive[i] = g.AddNode(g.X(s), g.Z(s), RouteLayer.Line);

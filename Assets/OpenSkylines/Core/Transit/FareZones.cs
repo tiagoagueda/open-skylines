@@ -125,7 +125,7 @@ namespace OpenSkylines.Core.Transit
             {
                 if (float.IsNaN(r) || float.IsInfinity(r) || r < last + MinRingMetres)
                 {
-                    return Translations.Mark("Each fare zone ring must be at least 200 m wider than the one inside it.");
+                    return Translations.T("Each fare zone ring must be at least {0} wider than the one inside it.", Setup.DisplayUnits.Length(MinRingMetres));
                 }
 
                 last = r;

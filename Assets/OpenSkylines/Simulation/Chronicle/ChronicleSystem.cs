@@ -6,16 +6,21 @@ using OpenSkylines.Core.Chronicle;
 using OpenSkylines.Core.Disasters;
 using OpenSkylines.Core.Districts;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Notifications;
 using OpenSkylines.Core.People;
 using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Politics.Policies;
+using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Saving;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Layers;
 using OpenSkylines.Simulation.Disasters;
 using OpenSkylines.Simulation.People;
+using OpenSkylines.Simulation.Roads;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 
 namespace OpenSkylines.Simulation.Chronicle
 {
@@ -29,11 +34,20 @@ namespace OpenSkylines.Simulation.Chronicle
 
         internal static void RaiseYearEnded(YearReview review) => YearEnded?.Invoke(review);
 
+        /// <summary>
+        /// Raised when a big project opens (issue #762), with where it is when
+        /// that is known. Set up by the UI; output only, from inside a tick.
+        /// </summary>
+        public static event Action<ProjectOpening, float3?> ProjectOpened;
+
+        internal static void RaiseProjectOpened(ProjectOpening opening, float3? place) => ProjectOpened?.Invoke(opening, place);
+
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
         {
             Current.Clear();
             YearEnded = null;
+            ProjectOpened = null;
         }
     }
 
@@ -42,6 +56,8 @@ namespace OpenSkylines.Simulation.Chronicle
     /// seconds of play it notes the elections held, the disasters that struck
     /// and the policies that changed; big builds come as the budget reports
     /// them; and at the first look of a new year it writes the year's review.
+    /// It also gives a big project its opening ceremony once it is built
+    /// (issue #762) and puts each public holiday in the news (issue #760).
     /// Output only: nothing in the simulation reads the chronicle. Only the
     /// game's own world: a second world (the before and after replay) leaves
     /// it alone.
@@ -52,13 +68,20 @@ namespace OpenSkylines.Simulation.Chronicle
         /// <summary>Ticks between looks: five seconds of play. A new calendar day brings one at once.</summary>
         public const int LookEveryTicks = 150;
 
-        EntityQuery m_Clock, m_People, m_Households;
+        /// <summary>Ticks between looks at the openings waiting: one second of play.</summary>
+        public const int OpeningEveryTicks = 30;
+
+        EntityQuery m_Clock, m_People, m_Households, m_Works;
+
+        // The road segments a waiting opening was last seen building: all gone means it was pulled down. Found again after a load.
+        readonly Dictionary<ProjectOpening, List<Entity>> m_Building = new Dictionary<ProjectOpening, List<Entity>>();
 
         protected override void OnCreate()
         {
             m_Clock = GetEntityQuery(ComponentType.ReadOnly<SimClock>());
             m_People = GetEntityQuery(ComponentType.ReadOnly<PeopleSingleton>(), ComponentType.ReadOnly<PopulationStats>());
             m_Households = GetEntityQuery(ComponentType.ReadOnly<Household>());
+            m_Works = GetEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<RoadWorks>());
             RequireForUpdate(m_Clock);
             if (World == World.DefaultGameObjectInjectionWorld)
             {
@@ -70,21 +93,113 @@ namespace OpenSkylines.Simulation.Chronicle
         protected override void OnDestroy() => MunicipalBudget.ProjectReported -= OnProject;
 
         // The local municipality's projects only: its own budget paid.
-        void OnProject(MunicipalBudget budget, long costCents, string tag)
+        void OnProject(MunicipalBudget budget, long costCents, string tag, ProjectSite site)
         {
             if (m_Clock.CalculateEntityCount() != 1) return;
             MunicipalBudget local = GovernanceSession.BudgetOf(GovernanceSession.LocalMunicipality) ?? EconomySession.Current?.HomeBudget;
             if (budget != local) return;
-            ChronicleSession.Current.ObserveProject(m_Clock.GetSingleton<SimClock>().CalendarMs, tag, costCents, budget.Rules.StartingCashCents);
+            ChronicleSession.Current.ObserveProject(m_Clock.GetSingleton<SimClock>().CalendarMs, tag, costCents, budget.Rules.StartingCashCents,
+                site.Name, site.X, site.Z);
+        }
+
+        // Each waiting project that nothing is still building opens, with its news and its ceremony.
+        void LookAtOpenings(CityChronicle chronicle, long nowMs)
+        {
+            if (chronicle.WaitingOpenings.Count == 0)
+            {
+                m_Building.Clear();
+                return;
+            }
+
+            foreach (ProjectOpening opening in new List<ProjectOpening>(chronicle.WaitingOpenings))
+            {
+                if (StillBuilding(opening)) continue;
+                if (m_Building.TryGetValue(opening, out List<Entity> seen))
+                {
+                    m_Building.Remove(opening);
+                    if (!AnyStands(seen))
+                    {
+                        chronicle.CancelOpening(opening);
+                        continue;
+                    }
+                }
+
+                if (chronicle.Open(opening, nowMs)) Announce(opening, nowMs);
+            }
+        }
+
+        // Roads and tracks open when the works that started as they were paid for are done.
+        bool StillBuilding(ProjectOpening opening)
+        {
+            if (opening.Tag != ProjectTags.Roads && opening.Tag != ProjectTags.Transport) return false;
+            m_Works.CompleteDependency();
+            using NativeArray<Entity> entities = m_Works.ToEntityArray(Allocator.Temp);
+            List<Entity> building = null;
+            Entity first = Entity.Null;
+            foreach (Entity e in entities)
+            {
+                RoadWorks works = EntityManager.GetComponentData<RoadWorks>(e);
+                if (works.StartMs != opening.PaidMs || (works.Kind != RoadWorksKind.Construction && works.Kind != RoadWorksKind.Rebuild)) continue;
+                (building ??= new List<Entity>()).Add(e);
+                if (first == Entity.Null || e.Index < first.Index) first = e;
+            }
+
+            if (building == null) return false;
+            m_Building[opening] = building;
+            if (!opening.HasPlace)
+            {
+                float3 middle = EntityManager.GetComponentData<RoadSegment>(first).Curve.Position(0.5f);
+                opening.X = middle.x;
+                opening.Z = middle.z;
+            }
+
+            return true;
+        }
+
+        bool AnyStands(List<Entity> segments)
+        {
+            foreach (Entity e in segments)
+            {
+                if (EntityManager.Exists(e) && EntityManager.HasComponent<RoadSegment>(e)) return true;
+            }
+
+            return false;
+        }
+
+        static void Announce(ProjectOpening opening, long nowMs)
+        {
+            float3? place = null;
+            if (opening.HasPlace) place = new float3(opening.X, MapSession.GroundHeight(opening.X, opening.Z), opening.Z);
+            NotificationArea area = opening.Tag == ProjectTags.Roads || opening.Tag == ProjectTags.Transport ? NotificationArea.Transport
+                : opening.Tag == ProjectTags.Utilities ? NotificationArea.Utilities
+                : opening.Tag == ProjectTags.Services ? NotificationArea.Services
+                : NotificationArea.General;
+            NotificationFeed.Post(nowMs, area, Importance.Notable, new LocalText("Opening ceremony: {0}", new LocalText(opening.EnglishTitle)),
+                Translations.T("The ribbon is cut and people come to see it open."), place);
+            ChronicleSession.RaiseProjectOpened(opening, place);
+        }
+
+        // A public holiday is news the morning it begins.
+        static void TellHoliday(in SimClock clock)
+        {
+            PublicHoliday holiday = PublicHolidayCalendar.Current.On((int)clock.DayNumber);
+            if (holiday == null) return;
+            NotificationFeed.Post(clock.CalendarMs, NotificationArea.Citizens, Importance.Notable,
+                new LocalText("Public holiday: {0}", new LocalText(holiday.Name)),
+                holiday.Festival
+                    ? Translations.T("Schools are closed and the city celebrates: expect busy streets into the night.")
+                    : Translations.T("Schools are closed, most people have the day off and public transport runs its Sunday timetable."));
         }
 
         protected override void OnUpdate()
         {
             if (World != World.DefaultGameObjectInjectionWorld) return;
             SimClock clock = m_Clock.GetSingleton<SimClock>();
+            CityChronicle chronicle = ChronicleSession.Current;
+            if (clock.StartedNewDay) TellHoliday(clock);
+            if (clock.StartedNewDay || clock.Tick % OpeningEveryTicks == 0) LookAtOpenings(chronicle, clock.CalendarMs);
             if (!clock.StartedNewDay && clock.Tick % LookEveryTicks != 0) return;
 
-            CityChronicle chronicle = ChronicleSession.Current;
             YearReview ended = null;
             byte municipality = GovernanceSession.LocalMunicipality;
             // A joiner who governs a neighbour starts its own chronicle, not the one the snapshot carried.
@@ -201,7 +316,7 @@ namespace OpenSkylines.Simulation.Chronicle
 
         public override void Write(SaveWriter w) => ChronicleSession.Current.Write(w.Out);
 
-        public override void Read(SaveReader r) => ChronicleSession.Current.Read(r.In);
+        public override void Read(SaveReader r) => ChronicleSession.Current.Read(r.In, r.Version);
 
         public override void ReadMissing(SaveReader reader) => ChronicleSession.Current.Clear();
     }

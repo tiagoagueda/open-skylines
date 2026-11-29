@@ -573,6 +573,31 @@ or the vehicles beyond the traffic's drawing; vehicles ahead don't pull
 aside for an emergency vehicle on the lane (#157 did pre-emption, giving
 way at junctions and going through red).
 
+### Response times (#741)
+
+The dispatcher keeps its latest 2,000 emergency calls (`ResponseLog`,
+`Core/Services/ResponseTimes.cs`): where each was, its service, and the
+seconds (movement clock) from the call to the first vehicle there, or that
+none came (no fleet, or none free before the call expired). Calls cancelled
+on the way are not counted, nor are emergencies the dispatcher never saw
+(patients treated by the region or by estimate). Places are kept, not
+districts, so districts drawn or redrawn later count the same calls
+(`ResponseReport`). Saved in `services.dispatch` version 4; older saves
+start with none.
+
+- **Map mode** "Emergency response times" (`UI/Hud/ResponseTimeOverlay.cs`):
+  each district painted by its mean, all services or one at a time (the
+  legend's last row moves on); the note gives the city's mean. Land in no
+  district and districts with no answered call are left bare.
+- **Statistics**, Services tab: the city, then each district, a line per
+  service (mean, slowest, answered, no vehicle came), and a chart of the
+  means of the eight districts with the most calls.
+
+Tests: `ServiceFiguresTests` (pure).
+
+**Not yet:** a history of response times by month; a target per service;
+the unanswered calls on the map.
+
 ## Helicopters and heliports (#221)
 
 A service type whose `vehicles` has `flies = true` keeps helicopters: its
@@ -705,7 +730,8 @@ All drive (catchment by road), and their cars are `core.europe-vehicles/police-c
 Code: `Core/Services/Policing.cs` (pure), `Simulation/Services/PoliceSystem.cs`.
 Tests: `PoliceTests` (pure), `PoliceServiceContentTests` (Unity).
 
-**Not yet:** a police panel (calls, response time, arrests) and an
+**Not yet:** a police panel (calls, arrests; response times are in
+"Response times" above, #741) and an
 inspector line for a station's cars; the presence layer's map mode; the dispatcher still picks the car by its building, not
 where a patrolling car is; specialised units. Police helicopters: see
 "Helicopters and heliports" above (#221).
@@ -1158,8 +1184,8 @@ content `core.europe-waste/services/waste.lua`. Tests:
   dispatcher's fixed orders; `services.waste` (docs/SAVES.md).
 
 **Not yet:** the fee `fee:waste` is still a flat charge, not tied to the
-service; no waste map mode, panel or inspector line (the ledger has the
-numbers: `Stats`, `WaitingGrams`, each site's `Nuisance`); trucks take
+service; no waste map mode or inspector line (the city's figures are in
+"Waste at a glance" below, #743); trucks take
 mixed waste only (it is split into streams at the facilities, #284, below); rounds are greedy, not
 planned; the rates are constants, not ruleset settings; a pile at a firm
 does not yet hinder the firm itself; waste on a truck whose depot is
@@ -1234,9 +1260,28 @@ Where collected waste goes, instead of the region at € 140 a tonne. Code:
 waste-to-energy plant's power does not depend on the waste it gets, and its
 ash is not landfilled; trucks unload at their own depot, not at the
 transfer station (the station changes the haul's cost, not the trucks'
-routes); people do not drive to the recycling centre; no waste panel or
-map mode; noise is folded into the smell nuisance, not the noise layer;
+routes); people do not drive to the recycling centre; no waste map mode;
+noise is folded into the smell nuisance, not the noise layer;
 the rates and the waste's make-up are constants, not ruleset settings.
+
+### Waste at a glance (#743)
+
+The statistics window's Services tab (`WasteGlance`,
+`Core/Services/WasteGlance.cs`, only reads):
+
+- **Collection coverage:** the share of buildings with waste whose pile
+  still fits in their bins (nuisance 0), with the waste waiting, what is
+  made a day and the refuse trucks free.
+- **Where waste has gone** since the game began: recycled (recovered),
+  composted, burned, landfilled, and sent out of the city (what was brought
+  to the depots less the rest: trucked or hauled out, or taken by a
+  partner, #579).
+- **How full each facility is:** a landfill's fill; the others, yesterday's
+  intake against a day's capacity; and whether it is closed or unstaffed. A
+  new facility shows once the facilities are read again (the next day or
+  truckload).
+
+Tests: `ServiceFiguresTests` (pure).
 
 ## Deathcare: cemeteries, crematoria and hearses (#291)
 
@@ -1774,6 +1819,29 @@ While away, a household plans no trips (`DayPlanSystem`,
 `EvacuationSystem.IsAway(world, household, now)`: gone from home, out of
 harm's way.
 
+**From the HUD** (issue #615).
+
+- **A warning's notice** has an **Evacuate** button when a warning not yet
+  over, of a hazard people leave for, starts where the notice points
+  (`EvacuationNotices.For`; a notice keeps only its place). It orders the
+  warning's whole zone, area and path (`EvacuateWarningCommand`): the
+  player's order, heard by everyone, until lifted (the all clear does not
+  lift it). The warning then orders no zone of its own, also after the player
+  lifts theirs. While the zone is under an order, the warning's or the
+  player's, the button reads **Lift the evacuation**; an evacuation's own
+  notice offers the same. A storm surge's notice offers **Evacuate the low
+  coast** (`EvacuateCoastCommand`). Only the newest notice about a place
+  shows the button; without `services.level` it is greyed.
+- **The Evacuation tool** (City group, `EvacuationTool`, `EvacuationHud`):
+  drag a circle from its middle. The panel says how many people and
+  households live there and are not yet under an order, about how many would
+  leave, the shelters out of danger and their free places
+  (`EvacuationPreview`, an estimate by the rules below); choose
+  until lifted, one day or three, and confirm (the button or Enter). It lists
+  the orders in force, each with the people told to leave, Go to and Lift.
+  While it is on, the zones in force are outlined in red and each shelter is
+  marked: green with its free places, red when it stands in danger.
+
 **Notices.** "Evacuation ordered" (critical) once a zone's households are
 told, with how many went to shelters, elsewhere, and stayed; "Evacuation
 lifted" when they go home.
@@ -1794,8 +1862,8 @@ step of an order (moving in later) are not added to the disaster's toll;
 the storm surge's own evacuation
 (`EvacuateCoastCommand`, #345) going through the ledger; transit or buses
 for those without a car (they walk, or the stand-in carries them); special
-needs (care homes, hospitals); a map view of the zones and a tool to draw
-one; the homeless in the zone.
+needs (care homes, hospitals); a map mode of the zones outside the tool;
+zones drawn as other shapes than a circle; the homeless in the zone.
 
 ## Civic buildings, social care and worship (#436)
 

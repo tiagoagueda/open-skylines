@@ -229,13 +229,13 @@ namespace OpenSkylines.Core.Transit
 
             if (plan.LengthMetres < MinLength)
             {
-                plan.Problem = Translations.Mark("A ski run must be at least 100 m long.");
+                plan.Problem = Translations.T("A ski run must be at least {0} long.", Setup.DisplayUnits.Length(MinLength));
                 return plan;
             }
 
             if (plan.LengthMetres > MaxLength)
             {
-                plan.Problem = Translations.Mark("A ski run can be at most 6 km long.");
+                plan.Problem = Translations.T("A ski run can be at most {0} long.", Setup.DisplayUnits.Length(MaxLength));
                 return plan;
             }
 

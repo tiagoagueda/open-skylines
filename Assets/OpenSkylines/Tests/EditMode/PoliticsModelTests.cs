@@ -696,12 +696,16 @@ namespace OpenSkylines.Tests
             // and lobbying after the flag (issue #325): a version 4 save is a current one without it.
             // Version 6 adds the settled proposals' history at the very end (issue #560): a version 5 save is a current one without its count.
             // Version 7 then adds the state's projects and spending (issue #579): a version 6 save is a current one without that count.
+            // Version 8 then adds the monthly polls and the votes' reasons (issues #755 and #763): a version 7 save is a current one without them.
             byte[] settled = Save(b);
-            CollectionAssert.AreEqual(new byte[8], settled.Skip(settled.Length - 8).ToArray(), "nothing settled long enough for the history, no state projects");
-            byte[] version6 = settled.Take(settled.Length - 4).ToArray();
-            CollectionAssert.AreEqual(settled, Save(Load(version6, 6)));
+            byte[] version7 = settled.Take(settled.Length - PollAndReasonBytes(b)).ToArray();
+            CollectionAssert.AreEqual(new byte[8], version7.Skip(version7.Length - 8).ToArray(), "nothing settled long enough for the history, no state projects");
+            byte[] emptied = version7.Concat(new byte[8]).ToArray(); // what a version 7 save reads as: no polls, no reasons
+            CollectionAssert.AreEqual(emptied, Save(Load(version7, 7)));
+            byte[] version6 = version7.Take(version7.Length - 4).ToArray();
+            CollectionAssert.AreEqual(emptied, Save(Load(version6, 6)));
             byte[] version5 = version6.Take(version6.Length - 4).ToArray();
-            CollectionAssert.AreEqual(settled, Save(Load(version5, 5)));
+            CollectionAssert.AreEqual(emptied, Save(Load(version5, 5)));
             byte[] version4 = version5.Take(version5.Length - LobbyBytes).ToArray();
             Assert.AreEqual(1, version4[version4.Length - 1], "version 4 ends with the opinions flag, true");
             byte[] forgotten = (byte[])version4.Clone();
@@ -714,6 +718,149 @@ namespace OpenSkylines.Tests
             CollectionAssert.AreEqual(expected, Save(Load(version2, 2)));
             byte[] version1 = version2.Take(version2.Length - 4).ToArray();
             CollectionAssert.AreEqual(expected, Save(Load(version1, 1)));
+        }
+
+        /// <summary>The version 8 blocks at the end of a save: each monthly poll, then each explained vote's reasons.</summary>
+        static int PollAndReasonBytes(PoliticsWorld w) =>
+            4 + w.TopicPolls.Count * (8 + 4 + 4 + Topics.Count * 4)
+            + 4 + w.Proposals.Concat(w.SettledHistory).Where(p => p.Vote != null && p.Vote.Ballots.Length > 0).Sum(p => 4 + 4 + p.Vote.Ballots.Length * 22);
+
+        [Test]
+        public void OpinionByTopicIsPolledOnTheFirstDayThenMonthlyAndSaved()
+        {
+            PoliticsWorld w = World(out _);
+            Assert.AreEqual(1, w.TopicPolls.Count, "the first day with electors");
+            RunUntil(w, GameCalendar.DaysFromCivil(2026, 4, 15));
+            Assert.AreEqual(4, w.TopicPolls.Count, "then the first of February, March and April");
+            Assert.AreEqual(GameCalendar.DaysFromCivil(2026, 4, 1), w.TopicPolls[3].Day);
+            RunUntil(w, GameCalendar.DaysFromCivil(2026, 5, 1));
+            CollectionAssert.AreEqual(w.Electorate.TopicSatisfaction, w.TopicPolls.Last().SatisfactionBp);
+            Assert.AreEqual(w.ApprovalBp, w.TopicPolls.Last().ApprovalBp);
+
+            var services = new PoliticsServices { Voters = new StubVoters { Count = () => 600, Seed = 3 }, City = new Taxes() };
+            using var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(Save(w)));
+            PoliticsWorld loaded = PoliticsWorld.Read(reader, new SimpleRules(), services);
+            CollectionAssert.AreEqual(w.TopicPolls.Select(t => t.Day), loaded.TopicPolls.Select(t => t.Day));
+            CollectionAssert.AreEqual(w.TopicPolls.SelectMany(t => t.SatisfactionBp), loaded.TopicPolls.SelectMany(t => t.SatisfactionBp));
+        }
+
+        [Test]
+        public void ATownWithNoElectorsHasNoPoll()
+        {
+            PoliticsWorld w = World(out _, households: 0);
+            RunDays(w, 70);
+            Assert.AreEqual(0, w.TopicPolls.Count);
+        }
+
+        [Test]
+        public void TheEnvironmentLineIsTheAirAndTheNoiseTogether()
+        {
+            var poll = new TopicPoll();
+            poll.SatisfactionBp[(int)Topic.Pollution] = 8_000;
+            poll.SatisfactionBp[(int)Topic.Noise] = 4_000;
+            poll.SatisfactionBp[(int)Topic.Commute] = 7_000;
+            poll.SatisfactionBp[(int)Topic.Housing] = 3_000;
+            poll.SatisfactionBp[(int)Topic.Safety] = 5_500;
+            Assert.AreEqual(6_000, PollThemes.Value(poll, PollTheme.Environment));
+            Assert.AreEqual(7_000, PollThemes.Value(poll, PollTheme.Traffic));
+            Assert.AreEqual(3_000, PollThemes.Value(poll, PollTheme.Housing));
+            Assert.AreEqual(5_500, PollThemes.Value(poll, PollTheme.Safety));
+        }
+
+        [Test]
+        public void ACouncilVoteSaysWhoVotedHowAndWhyAndKeepsItThroughASave()
+        {
+            var rules = new SimpleRules();
+            rules.Approvals[Decisions.TransitLine] = new ApprovalRule { By = Approver.Body, BodyId = "assembly" };
+            PoliticsWorld w = World(out _, rules: rules);
+            GoverningMajority(w);
+            Proposal p = w.Submit(PlayerRequests.TransitLine(-1, 3, new MapPoint(100, 200), null));
+            Assert.IsTrue(w.SetPlayerVote(p.Id, Vote.Against));
+            RunDays(w, PoliticsWorld.VoteNoticeDays + 1);
+
+            VoteRecord vote = p.Vote;
+            Assert.IsNotNull(vote);
+            Assert.AreEqual(w.Parties.Count, vote.Ballots.Length);
+            Assert.AreEqual(vote.Total, vote.Ballots.Sum(x => (long)x.Seats));
+            Assert.AreEqual(vote.For, Enumerable.Range(0, vote.Ballots.Length).Where(i => vote.ByParty[i] == Vote.For).Sum(i => (long)vote.Ballots[i].Seats));
+            Assert.AreEqual(VoteBasis.PlayersChoice, vote.Ballots[w.PlayerPartyId].Basis);
+            for (int i = 0; i < vote.Ballots.Length; i++)
+            {
+                PartyBallot ballot = vote.Ballots[i];
+                Assert.IsNotEmpty(VoteExplanation.Why(ballot, vote.ByParty[i]));
+                if (ballot.Basis != VoteBasis.Weighed) continue;
+                Vote expected = ballot.Score > 30 ? Vote.For : ballot.Score < -30 ? Vote.Against : Vote.Abstain;
+                Assert.AreEqual(expected, vote.ByParty[i], "the points shown are the ones that decided the vote");
+                Assert.AreEqual(w.InCoalition(i) ? VoteLoyalty.Partner : VoteLoyalty.Opposition, ballot.Loyalty, "the mayor's proposal");
+            }
+
+            var services = new PoliticsServices { Voters = new StubVoters { Count = () => 600, Seed = 3 }, City = new Taxes() };
+            byte[] saved = Save(w);
+            using var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(saved));
+            PoliticsWorld loaded = PoliticsWorld.Read(reader, rules, services);
+            CollectionAssert.AreEqual(vote.Ballots, loaded.Proposal(p.Id).Vote.Ballots);
+            CollectionAssert.AreEqual(saved, Save(loaded));
+        }
+
+        [Test]
+        public void AReasonNamesWhatSpokeForTheVoteHeaviestFirst()
+        {
+            var ballot = new PartyBallot { Programme = -50, Voters = -20, Government = 120, Loyalty = VoteLoyalty.Partner };
+            Assert.AreEqual("They govern with the mayor", VoteExplanation.Why(ballot, Vote.For), "only what spoke for it");
+            Assert.AreEqual("It goes against their programme; more residents are against it than for", VoteExplanation.Why(ballot, Vote.Against));
+            Assert.AreEqual("Not enough either way: they govern with the mayor; it goes against their programme", VoteExplanation.Why(ballot, Vote.Abstain));
+            Assert.AreEqual("Nothing moved them either way", VoteExplanation.Why(default, Vote.Abstain));
+            Assert.AreEqual("You chose this vote", VoteExplanation.Why(new PartyBallot { Basis = VoteBasis.PlayersChoice }, Vote.For));
+        }
+
+        [Test]
+        public void PromisesShowTheirProgressAsGoals()
+        {
+            PoliticsWorld w = World(out Taxes city);
+            w.PlayerKeepsOffice = true;
+            RunUntil(w, w.CampaignStartDay);
+            List<PromiseSpec> options = w.PromiseOptions();
+            Assert.IsTrue(w.MakePromise(options.First(s => s.Kind == PromiseKind.Build && s.Target == PromiseTags.Park), out _));
+            Assert.IsTrue(w.MakePromise(options.First(s => s.Kind == PromiseKind.CutTax), out _));
+            Assert.IsTrue(w.MakePromise(options.First(s => s.Kind == PromiseKind.NoNewDebt), out _));
+            List<Promise> open = w.OpenPlayerPromises();
+            Assert.AreEqual(3, open.Count);
+            Promise park = open[0], cut = open[1], debt = open[2];
+
+            Assert.AreEqual(0, w.ProgressOf(park).Bp);
+            Assert.IsFalse(w.ProgressOf(park).Met);
+            Assert.IsFalse(w.ProgressOf(cut).Met);
+            Assert.IsTrue(w.ProgressOf(debt).Holding);
+            Assert.IsTrue(w.ProgressOf(debt).Met);
+            Assert.IsNotEmpty(w.ProgressOf(debt).Detail);
+
+            city.Rates[cut.Spec.Target] = (int)cut.Baseline - 1;
+            Assert.AreEqual(10_000, w.ProgressOf(cut).Bp);
+            Assert.IsTrue(w.ProgressOf(cut).Met);
+
+            int held = w.ProgressOf(debt).Bp;
+            RunDays(w, 30);
+            Assert.Greater(w.ProgressOf(debt).Bp, held, "a promise not to do something fills as time passes");
+            city.Debt = 1_000_000_000_00;
+            Assert.AreEqual(0, w.ProgressOf(debt).Bp);
+            Assert.IsFalse(w.ProgressOf(debt).Met);
+
+            w.ReportBuilt(PromiseTags.Park);
+            Assert.AreEqual(10_000, w.ProgressOf(park).Bp);
+        }
+
+        [Test]
+        public void AnImprovePromiseFillsTowardsItsTarget()
+        {
+            PoliticsWorld w = World(out _);
+            RunUntil(w, w.CampaignStartDay);
+            Assert.IsTrue(w.MakePromise(w.PromiseOptions().First(s => s.Kind == PromiseKind.Improve && s.Topic == Topic.Safety), out _));
+            Promise safer = w.OpenPlayerPromises().Single();
+            safer.Baseline = w.Electorate.TopicSatisfaction[(int)Topic.Safety] - PoliticsWorld.ImproveTargetBp / 2;
+            Assert.AreEqual(5_000, w.ProgressOf(safer).Bp);
+            safer.Baseline -= PoliticsWorld.ImproveTargetBp;
+            Assert.AreEqual(10_000, w.ProgressOf(safer).Bp);
+            Assert.IsTrue(w.ProgressOf(safer).Met);
         }
 
         /// <summary>The outages block of a version 3 save, after the payloads: a count, then power and water (start, peak, reported, last scandal).</summary>

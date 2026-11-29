@@ -11,4 +11,4 @@ game = ">=0.1"
 api = "1"
 kind = ["lua"]
 category = "rules"
-utilities = ["utilities/power.lua", "utilities/water.lua", "utilities/gas.lua", "utilities/telecom.lua", "utilities/heating.lua", "utilities/demand.lua"]
+utilities = ["utilities/power.lua", "utilities/water.lua", "utilities/gas.lua", "utilities/telecom.lua", "utilities/heating.lua", "utilities/demand.lua", "utilities/needs.lua"]

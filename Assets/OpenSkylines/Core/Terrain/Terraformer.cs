@@ -390,6 +390,31 @@ namespace OpenSkylines.Core.Terrain
             GradeCorridor(map, path, null, 0f, flatHalfWidth, context, budget, apply);
 
         /// <summary>
+        /// An even slope from one point's ground height to the other's (issue
+        /// #699): flat across <paramref name="halfWidth"/> either side of the
+        /// straight line between them, rising or falling evenly, with the 1:1.5
+        /// cuttings and embankments of <see cref="GradeCorridor(TerrainMap, float3[], float, TerraformContext, double, bool)"/>.
+        /// The heights are the ground's as it is when applied.
+        /// </summary>
+        public static TerraformResult GradeSlope(TerrainMap map, float2 from, float2 to, float halfWidth,
+            TerraformContext context, double budget = double.PositiveInfinity, bool apply = true)
+        {
+            float length = math.distance(from, to);
+            if (!(length >= SlopeRun.MinLength)) return default; // also NaN
+            float y0 = map.HeightAt(from), y1 = map.HeightAt(to);
+            int pieces = SlopeRun.Pieces(length);
+            var path = new float3[pieces + 1];
+            for (int k = 0; k <= pieces; k++)
+            {
+                float t = k / (float)pieces;
+                float2 p = math.lerp(from, to, t);
+                path[k] = new float3(p.x, SlopeRun.Height(y0, y1, t), p.y);
+            }
+
+            return GradeCorridor(map, path, null, 0f, halfWidth, context, budget, apply);
+        }
+
+        /// <summary>
         /// As <see cref="GradeCorridor(TerrainMap, float3[], float, TerraformContext, double, bool)"/>,
         /// but where <paramref name="onStructure"/> marks a path point (a viaduct),
         /// the pieces of path next to it only cut: the ground is lowered to

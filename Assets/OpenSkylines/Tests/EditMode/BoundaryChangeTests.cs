@@ -107,7 +107,7 @@ namespace OpenSkylines.Tests
             Assert.That(p.Effect.Value, Is.EqualTo(2));
             Assert.That(p.Payload, Is.SameAs(payload));
             Assert.That(p.Title.Args[0], Is.EqualTo("Lisboa"));
-            Assert.That(p.Title.Args[1], Is.EqualTo(12.3));
+            Assert.That(p.Title.Args[1].ToString(), Is.EqualTo(OpenSkylines.Core.Setup.DisplayUnits.Area(123_000)), "the area, written in the reader's units");
             Assert.That(Decisions.Challengeable(p.Kind), Is.True);
 
             rules.Approvals[Decisions.Annexation] = ApprovalRule.MayorAlone;

@@ -249,6 +249,10 @@ namespace OpenSkylines.UI
             scroll.Add(Ui.Text("In a sandbox, suggests up to three things to try next. Nothing depends on them.", "os-note"));
             scroll.Add(Ui.Field("Year in review", Check(() => settings.YearInReview, v => settings.YearInReview = v)));
             scroll.Add(Ui.Text("When a year ends, one screen shows how it went, with grades. The statistics window opens the last one again.", "os-note"));
+            scroll.Add(Ui.Field("News ticker", Check(() => settings.NewsTicker, v => settings.NewsTicker = v)));
+            scroll.Add(Ui.Text("One line of news at a time above the toolbar. Click it to look at the place it is about.", "os-note"));
+            scroll.Add(Ui.Field("Summary on loading", Check(() => settings.SinceLastPlayed, v => settings.SinceLastPlayed = v)));
+            scroll.Add(Ui.Text("Opening a saved city shows what happened while you last played it.", "os-note"));
 
             scroll.Add(Ui.Text("AUTOSAVE", "os-h3"));
             scroll.Add(Ui.Segmented(new List<(int, string)>

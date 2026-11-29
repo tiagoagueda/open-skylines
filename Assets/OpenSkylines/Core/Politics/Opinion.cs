@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.Core.Politics
 {
@@ -26,6 +27,76 @@ namespace OpenSkylines.Core.Politics
         public int Intention = -1;
 
         internal bool Initialised;
+    }
+
+    /// <summary>The town's satisfaction per topic on one day, kept for the poll charts (issue #755).</summary>
+    public sealed class TopicPoll
+    {
+        public long Day;
+        public int ApprovalBp;
+
+        /// <summary>City-wide satisfaction per topic (index by <see cref="Topic"/>), 0 to 10 000.</summary>
+        public int[] SatisfactionBp = new int[Topics.Count];
+    }
+
+    /// <summary>The lines of the poll chart: what it calls housing, traffic, safety and the environment.</summary>
+    public enum PollTheme
+    {
+        Housing,
+        Traffic,
+        Safety,
+        Environment,
+    }
+
+    public static class PollThemes
+    {
+        public const int Count = 4;
+
+        /// <summary>The theme's name in English, for <see cref="Translations.T(string)"/>.</summary>
+        public static string Name(PollTheme theme)
+        {
+            switch (theme)
+            {
+                case PollTheme.Housing: return Translations.Mark("Housing");
+                case PollTheme.Traffic: return Translations.Mark("Traffic");
+                case PollTheme.Safety: return Translations.Mark("Safety");
+                default: return Translations.Mark("Environment");
+            }
+        }
+
+        /// <summary>Satisfaction with a theme in a poll, 0 to 10 000: the environment is the air and the noise together.</summary>
+        public static int Value(TopicPoll poll, PollTheme theme)
+        {
+            int Of(Topic t) => poll.SatisfactionBp[(int)t];
+            switch (theme)
+            {
+                case PollTheme.Housing: return Of(Topic.Housing);
+                case PollTheme.Traffic: return Of(Topic.Commute);
+                case PollTheme.Safety: return Of(Topic.Safety);
+                default: return (Of(Topic.Pollution) + Of(Topic.Noise)) / 2;
+            }
+        }
+    }
+
+    public sealed partial class PoliticsWorld
+    {
+        /// <summary>The most monthly polls kept (20 years); the oldest go first.</summary>
+        public const int MaxTopicPolls = 240;
+
+        readonly List<TopicPoll> m_TopicPolls = new List<TopicPoll>();
+
+        /// <summary>Opinion by topic over time, oldest first: the first day with electors, then the first of each month.</summary>
+        public IReadOnlyList<TopicPoll> TopicPolls => m_TopicPolls;
+
+        void RecordTopicPoll()
+        {
+            // A town with no electors has no opinion: no point on the chart, rather than a made-up 50 %.
+            if (Electorate.Electors == 0) return;
+            var poll = new TopicPoll { Day = Day, ApprovalBp = ApprovalBp };
+            Array.Copy(Electorate.TopicSatisfaction, poll.SatisfactionBp, Topics.Count);
+            m_TopicPolls.Add(poll);
+            if (m_TopicPolls.Count > MaxTopicPolls) m_TopicPolls.RemoveRange(0, m_TopicPolls.Count - MaxTopicPolls);
+        }
     }
 
     /// <summary>

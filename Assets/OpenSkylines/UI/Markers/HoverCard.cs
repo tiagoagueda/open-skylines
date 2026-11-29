@@ -167,7 +167,7 @@ namespace OpenSkylines.UI
             Heading(IconKind.Road, name.Length > 0 ? name : Translations.T("Unnamed road"));
             if (section != null)
             {
-                Line(Translations.T("{0}, {1} km/h", Translations.T(section.Name ?? "Road"), DisplayUnits.Number(math.round(section.SpeedLimit * 3.6f))), "os-dim");
+                Line(Translations.T("{0}, {1}", Translations.T(section.Name ?? "Road"), DisplayUnits.Speed(section.SpeedLimit * 3.6f)), "os-dim");
             }
 
             Line(Translations.T("{0} long", DisplayUnits.Length(data.Length)));

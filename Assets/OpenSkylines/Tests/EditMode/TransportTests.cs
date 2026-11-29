@@ -929,6 +929,43 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ACableCarAndAFunicularKeepTheirNamesAndColoursThroughASave()
+        {
+            // Without a map the ground is flat for the cable car, and the straight line between its ends for the funicular (#828).
+            var cable = new AddCableCarLineCommand("cable.gondola", new[] { new float3(2_000, 0, 0), new float3(2_600, 0, 0) }, true);
+            Apply(cable);
+            Assert.That(cable.Line, Is.Not.EqualTo(Entity.Null), cable.Reason);
+            var funicular = new PlaceFunicularCommand("funicular.street", new float3(3_000, 0, 0), new float3(3_000, 46, 260), true);
+            Apply(funicular);
+            Assert.That(funicular.Placed, Is.Not.EqualTo(Entity.Null), funicular.Reason);
+            int number = Em.GetComponentData<Funicular>(funicular.Placed).Number;
+
+            Apply(new SetTransitLineNameCommand(NamedLineKind.CableCar, cable.Number, "Gaia"));
+            Apply(new SetTransitLineNameCommand(NamedLineKind.Funicular, number, "Glória"));
+            var colour = new SetFunicularColourCommand(number, 0x123456);
+            Assert.That(colour.Validate(), Is.Null);
+            Apply(colour);
+            Assert.That(colour.Done, Is.True);
+            Assert.That(new SetFunicularColourCommand(0, -1).Validate(), Is.Not.Null);
+            var nowhere = new SetTransitLineNameCommand(NamedLineKind.Helicopter, 99, "Nowhere");
+            Assert.That(nowhere.Validate(), Is.Null);
+            Apply(nowhere);
+            Assert.That(nowhere.Reason, Is.Not.Null, "no such shuttle");
+
+            var warnings = new List<string>();
+            List<SaveChunk> chunks = WorldSaver.Capture(Em, SaveRegistry.Sections, warnings);
+            using var loaded = new World("Loaded");
+            Entity clock = loaded.EntityManager.CreateEntity(typeof(SimClock));
+            loaded.EntityManager.SetComponentData(clock, SimClock.Create(7, GameCalendar.ToMilliseconds(2027, 4, 14, 12)));
+            WorldSaver.Restore(loaded.EntityManager, chunks, SaveRegistry.Sections, warnings);
+            Assert.That(warnings, Is.Empty);
+            Assert.That(TransitLineNames.Get(loaded.EntityManager, NamedLineKind.CableCar, cable.Number), Is.EqualTo("Gaia"));
+            Assert.That(TransitLineNames.Get(loaded.EntityManager, NamedLineKind.Funicular, number), Is.EqualTo("Glória"));
+            Entity again = FunicularLines.FindLine(loaded.EntityManager, number);
+            Assert.That(loaded.EntityManager.GetComponentData<Funicular>(again).Colour, Is.EqualTo(0x123456));
+        }
+
+        [Test]
         public void ALineRunsAMixedFleetAndKeepsItThroughASave()
         {
             Street();

@@ -155,14 +155,14 @@ namespace OpenSkylines.Simulation.Utilities
         {
             DamPower p = d != null ? s_Ledger.Of(d.Id) : null;
             if (p == null) return string.Empty;
-            string text = Translations.T("Power: {0} MW now from {1} m of head and {2} m³/s through {3} turbines; {4} MWh this year ({5} MWh last year), {6} released for power.",
-                DisplayUnits.Number(p.OutputW / 1e6, "0.##"), DisplayUnits.Number(p.HeadM, "0.#"), DisplayUnits.Number(p.TurbineM3s, "0.##"),
+            string text = Translations.T("Power: {0} MW now from {1} of head and {2} through {3} turbines; {4} MWh this year ({5} MWh last year), {6} released for power.",
+                DisplayUnits.Number(p.OutputW / 1e6, "0.##"), DisplayUnits.Height(p.HeadM), DisplayUnits.Flow(p.TurbineM3s, "0.##"),
                 Translations.T(HydroPower.TurbineName(p.Turbine)), DisplayUnits.Number(p.YearWh / 1e6, "#,0.#"),
                 DisplayUnits.Number(p.LastYearWh / 1e6, "#,0.#"), DisplayUnits.Volume(p.YearTurbineM3));
             if (p.PumpW > 0 || p.YearPumpWh > 0)
             {
-                text += "\n" + Translations.T("Pumping: {0} MW now lifting {1} m³/s; {2} MWh taken this year.",
-                    DisplayUnits.Number(p.PumpW / 1e6, "0.##"), DisplayUnits.Number(p.PumpM3s, "0.##"), DisplayUnits.Number(p.YearPumpWh / 1e6, "#,0.#"));
+                text += "\n" + Translations.T("Pumping: {0} MW now lifting {1}; {2} MWh taken this year.",
+                    DisplayUnits.Number(p.PumpW / 1e6, "0.##"), DisplayUnits.Flow(p.PumpM3s, "0.##"), DisplayUnits.Number(p.YearPumpWh / 1e6, "#,0.#"));
             }
 
             return text;

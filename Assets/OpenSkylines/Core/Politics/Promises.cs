@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 
 namespace OpenSkylines.Core.Politics
@@ -88,6 +89,115 @@ namespace OpenSkylines.Core.Politics
 
         /// <summary>The party the agreement was made with, for coalition terms.</summary>
         public int WithParty = -1;
+    }
+
+    /// <summary>How a promise stands as a goal (issue #657).</summary>
+    public readonly struct PromiseProgress
+    {
+        /// <summary>The bar, 0 to 10 000. For a <see cref="Holding"/> promise, the part of its time it has held.</summary>
+        public readonly int Bp;
+
+        /// <summary>It would be judged kept as things stand (or already is).</summary>
+        public readonly bool Met;
+
+        /// <summary>A promise not to do something: the bar is time held, and it is only kept at the end.</summary>
+        public readonly bool Holding;
+
+        /// <summary>The figures behind the bar, in the player's language.</summary>
+        public readonly string Detail;
+
+        public PromiseProgress(int bp, bool met, bool holding, string detail)
+        {
+            Bp = bp < 0 ? 0 : bp > 10_000 ? 10_000 : bp;
+            Met = met;
+            Holding = holding;
+            Detail = detail;
+        }
+    }
+
+    public sealed partial class PoliticsWorld
+    {
+        /// <summary>How much happier on its topic an "improve" promise asks residents to be, in basis points.</summary>
+        public const int ImproveTargetBp = 300;
+
+        /// <summary>The debt a "no new debt" promise tolerates: a tenth more, and 100 000 on top.</summary>
+        static long DebtLimitCents(long baselineCents) => baselineCents + baselineCents / 10 + 10_000_000;
+
+        /// <summary>
+        /// A promise as a goal: how far along it is, by the same measures
+        /// <see cref="CheckPromises"/> judges it by. Reads only.
+        /// </summary>
+        public PromiseProgress ProgressOf(Promise p)
+        {
+            bool holding = p.Spec.Kind == PromiseKind.FreezeTax || p.Spec.Kind == PromiseKind.NoNewDebt;
+            switch (p.Status)
+            {
+                case PromiseStatus.Kept: return new PromiseProgress(10_000, true, holding, Translations.T("Kept"));
+                case PromiseStatus.Broken: return new PromiseProgress(0, false, holding, Translations.T("Broken"));
+                case PromiseStatus.Lapsed: return new PromiseProgress(0, false, holding, Translations.T("Never put to the test"));
+            }
+
+            long now = Measure(p.Spec);
+            long length = p.DueDay - p.MadeDay;
+            int elapsed = length <= 0 ? 10_000 : (int)((Day - p.MadeDay) * 10_000 / length);
+            switch (p.Spec.Kind)
+            {
+                case PromiseKind.Build:
+                {
+                    bool built = now > p.Baseline;
+                    return new PromiseProgress(built ? 10_000 : 0, built, false, built ? Translations.T("Built") : Translations.T("Not built yet"));
+                }
+
+                case PromiseKind.Improve:
+                {
+                    long gain = now - p.Baseline;
+                    return new PromiseProgress((int)(Math.Max(0, gain) * 10_000 / ImproveTargetBp), gain >= ImproveTargetBp, false,
+                        Translations.T("Satisfaction {0}, aiming for {1}", MunicipalBudget.SharePercent((int)now),
+                            MunicipalBudget.SharePercent((int)Math.Min(10_000, p.Baseline + ImproveTargetBp))));
+                }
+
+                case PromiseKind.CutTax:
+                {
+                    bool cut = now < p.Baseline;
+                    return new PromiseProgress(cut ? 10_000 : 0, cut, false,
+                        Translations.T("The rate is {0}; it was {1}", MunicipalBudget.SharePercent((int)now), MunicipalBudget.SharePercent((int)p.Baseline)));
+                }
+
+                case PromiseKind.MoreJobs:
+                {
+                    bool fewer = now < p.Baseline;
+                    return new PromiseProgress(fewer ? 10_000 : 0, fewer, false,
+                        Translations.T("Unemployment is {0}; it was {1}", MunicipalBudget.SharePercent((int)now), MunicipalBudget.SharePercent((int)p.Baseline)));
+                }
+
+                case PromiseKind.FreezeTax:
+                {
+                    bool held = now <= p.Baseline;
+                    return new PromiseProgress(held ? elapsed : 0, held, true,
+                        Translations.T("The rate is {0}; no higher than {1}", MunicipalBudget.SharePercent((int)now), MunicipalBudget.SharePercent((int)p.Baseline)));
+                }
+
+                case PromiseKind.NoNewDebt:
+                {
+                    long limit = DebtLimitCents(p.Baseline);
+                    bool held = now <= limit;
+                    return new PromiseProgress(held ? elapsed : 0, held, true,
+                        Translations.T("Debt is {0}; no more than {1}", MunicipalBudget.Money(now), MunicipalBudget.Money(limit)));
+                }
+
+                default:
+                {
+                    Proposal target = int.TryParse(p.Spec.Target, out int id) ? Proposal(id) : null;
+                    bool stopped = target != null && target.Settled && target.Stage != ProposalStage.Enacted;
+                    return new PromiseProgress(stopped ? 10_000 : 0, stopped, false,
+                        stopped ? Translations.T("Stopped") : target != null && target.Stage == ProposalStage.Enacted
+                            ? Translations.T("It was approved") : Translations.T("Still undecided"));
+                }
+            }
+        }
+
+        /// <summary>The player's party's promises still to be judged, in the order made.</summary>
+        public List<Promise> OpenPlayerPromises() => m_Promises.FindAll(p => p.PartyId == PlayerPartyId && p.Status == PromiseStatus.Open);
     }
 
     /// <summary>The promises a campaign can choose from, and what each party wants.</summary>

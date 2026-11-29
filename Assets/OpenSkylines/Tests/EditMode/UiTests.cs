@@ -429,6 +429,56 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void NewGameShowsFourModeCardsAndFoldsTheRestAway()
+        {
+            var page = new NewGamePage(() => new VisualElement(), NewGamePage.Source.Generated);
+            foreach (NewGameCard card in System.Enum.GetValues(typeof(NewGameCard)))
+            {
+                VisualElement box = page.Root.Q("mode-" + card.ToString().ToLowerInvariant());
+                Assert.That(box, Is.Not.Null, card.ToString());
+                Assert.That(box.enabledSelf, Is.EqualTo(NewGameCards.IsAvailable(card)), card.ToString());
+            }
+
+            Assert.That(page.Card, Is.EqualTo(NewGameCard.Sandbox));
+            Foldout advanced = page.Root.Q<Foldout>("advanced");
+            Assert.That(advanced.value, Is.False, "folded away");
+            Assert.That(advanced.Q("cheat-list"), Is.Not.Null);
+            Assert.That(advanced.Q<DropdownField>("ruleset"), Is.Not.Null);
+            Assert.That(advanced.Q<SliderInt>("difficulty-upkeep"), Is.Not.Null);
+            Assert.That(page.Root.Q("difficulty"), Is.Not.Null, "the presets stay in sight");
+            Assert.That(advanced.Q("difficulty"), Is.Null);
+
+            page.ChooseCard(NewGameCard.Creative);
+            VisualElement cheats = page.Root.Q("cheat-list");
+            Assert.That(cheats.ClassListContains("os-hidden"), Is.False);
+            Assert.That(cheats.Query<Toggle>().ToList().Count(t => t.value), Is.EqualTo(4));
+            page.ChooseCard(NewGameCard.Career);
+            Assert.That(page.Card, Is.EqualTo(NewGameCard.Creative), "not playable yet");
+            page.ChooseCard(NewGameCard.Sandbox);
+            Assert.That(cheats.Query<Toggle>().ToList().Exists(t => t.value), Is.False);
+
+            page.ChooseDifficulty(DifficultyPreset.Hard);
+            var expected = new GameSetup();
+            Difficulty.Apply(expected, DifficultyPreset.Hard);
+            Assert.That(page.Root.Q<SliderInt>("difficulty-money").value, Is.EqualTo(expected.StartMoneyPercent));
+            Assert.That(page.Root.Q<SliderInt>("difficulty-demand").value, Is.EqualTo(expected.DemandPercent));
+            Assert.That(page.Root.Q<SliderInt>("difficulty-upkeep").value, Is.EqualTo(expected.UpkeepPercent));
+        }
+
+        [Test]
+        public void TheQuickStartsMapHasARoadOutAndRoomForTheStarterArea()
+        {
+            GameSetup quick = GameSetup.QuickStart(null);
+            using var source = new Core.Terrain.ProceduralHeightSource(Core.Terrain.ProceduralSettings.Default(quick.Seed));
+            Core.Terrain.MapDefinition d = Core.Terrain.MapDefinition.Create(NewGamePage.DefaultGeneratedSide, NewGamePage.DefaultGeneratedSide);
+            System.Func<double, double, double> ground = (x, z) => source.HeightAt(d, new float2((float)x, (float)z)) - d.SeaLevel;
+            OutsideRoadPlan road = OutsideRoadPlan.Find(d.Width, d.Length, ground);
+            Assert.That(road, Is.Not.Null);
+            Assert.That(road.StarterArea(d.Width, d.Length, ground).Count, Is.EqualTo(3), "homes, shops and light industry");
+            Assert.That(TutorialsPage.Installed(null).Find(NewGamePage.QuickStartTutorial), Is.Not.Null);
+        }
+
+        [Test]
         public void PaceGoesThroughTheCommandQueue()
         {
             ConsoleCommands.Execute("pace week");

@@ -81,6 +81,25 @@ namespace OpenSkylines.UI
             if (m_Tool.CurrentMode == ZoningTool.Mode.Paint) m_LastZone = m_Tool.ZoneId;
         }
 
+        /// <summary>A button for each zone buildings grow in; <paramref name="lastZone"/> wears the Z key.</summary>
+        public static void RegisterZones(ZoningTool tool, string lastZone)
+        {
+            foreach (ZoneRules zone in ZoneCatalog.Zones)
+            {
+                if (!zone.AllowsBuildings) continue;
+                string id = zone.Id;
+                HudRegistry.Register(new HudTool
+                {
+                    Id = "zoning.zone." + id, Group = Group, Order = Order, Name = zone.Name, Icon = IconFor(zone),
+                    Feature = Core.Rules.Features.ZonePrefix + id,
+                    Key = id == lastZone ? "Z" : null,
+                    IsActive = () => tool != null && tool.IsOn(ZoningTool.Mode.Paint, id),
+                    Toggle = () => tool.Toggle(ZoningTool.Mode.Paint, id),
+                    Hint = () => tool.Hint(),
+                });
+            }
+        }
+
         void Register()
         {
             ZoningTool tool = m_Tool;
@@ -90,20 +109,7 @@ namespace OpenSkylines.UI
                 HudRegistry.Unregister(old.Id);
             }
 
-            foreach (ZoneRules zone in ZoneCatalog.Zones)
-            {
-                if (!zone.AllowsBuildings) continue;
-                string id = zone.Id;
-                HudRegistry.Register(new HudTool
-                {
-                    Id = "zoning.zone." + id, Group = Group, Order = Order, Name = zone.Name, Icon = IconFor(zone),
-                    Feature = Core.Rules.Features.ZonePrefix + id,
-                    Key = id == m_LastZone ? "Z" : null,
-                    IsActive = () => tool != null && tool.IsOn(ZoningTool.Mode.Paint, id),
-                    Toggle = () => tool.Toggle(ZoningTool.Mode.Paint, id),
-                    Hint = () => tool.Hint(),
-                });
-            }
+            RegisterZones(tool, m_LastZone);
 
             void Action(string id, [Localised] string name, IconKind icon, ZoningTool.Mode mode) => HudRegistry.Register(new HudTool
             {
@@ -116,6 +122,8 @@ namespace OpenSkylines.UI
             Action("zoning.build", "Start a building", IconKind.Construction, ZoningTool.Mode.Place);
             Action("zoning.demolish", "Demolish a building", IconKind.Demolish, ZoningTool.Mode.Demolish);
 
+            RegisterShapes(tool);
+
             HudRegistry.Register(new HudOverlay
             {
                 Id = "zoning", Name = "Zoning", Icon = IconKind.Zoning,
@@ -124,6 +132,55 @@ namespace OpenSkylines.UI
             });
 
             RegisterDemand(tool);
+        }
+
+        /// <summary>The group of the shape choices (issue #687), one button whose submenu opens with a zoning tool.</summary>
+        public const string ShapeGroup = "ZoningShape";
+
+        void RegisterShapes(ZoningTool tool)
+        {
+            bool Zones() => tool != null && tool.CurrentMode is ZoningTool.Mode.Paint or ZoningTool.Mode.Erase;
+
+            void Shape(string id, [Localised] string name, string icon, ZoneShape shape) => HudRegistry.Register(new HudTool
+            {
+                Id = id, Group = ShapeGroup, Order = Order + 1, Name = name, Icon = IconKind.DrawArea, LucideIcon = icon,
+                IsActive = () => Zones() && tool.Shape == shape,
+                Toggle = () =>
+                {
+                    if (Zones() && tool.Shape == shape)
+                    {
+                        tool.SetMode(ZoningTool.Mode.None);
+                        return;
+                    }
+
+                    tool.SetShape(shape);
+                    if (Zones()) return;
+                    string zone = m_LastZone ?? ZoneCatalog.Zones.FirstOrDefault(z => z.AllowsBuildings)?.Id;
+                    if (zone != null) tool.SetMode(ZoningTool.Mode.Paint, zone);
+                },
+                Hint = () => tool.Hint(),
+            });
+            Shape("zoning.shape.brush", "Zone with a brush", "paintbrush", ZoneShape.Brush);
+            Shape("zoning.shape.rectangle", "Zone a dragged rectangle", "square-dashed", ZoneShape.Rectangle);
+            Shape("zoning.shape.strip", "Zone along a road, to a chosen depth", "rows-3", ZoneShape.Strip);
+            Shape("zoning.shape.fill", "Fill a block closed in by roads or water", "blocks", ZoneShape.Fill);
+            HudRegistry.Register(new HudMenu { Group = ShapeGroup, Name = "Zoning shape: brush, rectangle, along a road or a whole block", Icon = IconKind.DrawArea });
+
+            HudRegistry.Register(new HudMenuOption
+            {
+                Id = "zoning.shape.shallower", Group = ShapeGroup, Row = "depth", Order = 10, Name = "Shallower strip along a road ([)", Icon = IconKind.Minus,
+                Select = () => tool.StepStripDepth(false),
+            });
+            HudRegistry.Register(new HudMenuOption
+            {
+                Id = "zoning.shape.depth", Group = ShapeGroup, Row = "depth", Order = 11, Name = "Depth of the strip along a road", LucideIcon = "ruler",
+                Value = () => DisplayUnits.Length(tool.StripDepth),
+            });
+            HudRegistry.Register(new HudMenuOption
+            {
+                Id = "zoning.shape.deeper", Group = ShapeGroup, Row = "depth", Order = 12, Name = "Deeper strip along a road (])", Icon = IconKind.Plus,
+                Select = () => tool.StepStripDepth(true),
+            });
         }
 
         static MapLegend s_Demand;
@@ -139,7 +196,7 @@ namespace OpenSkylines.UI
             // Registered again (a new HUD or ruleset): the old indicator leaves the screen.
             s_Demand?.Root.RemoveFromHierarchy();
             bool closed = false, wasWanted = false;
-            var legend = new MapLegend(IconKind.Construction, "Demand", () => closed = true);
+            var legend = new MapLegend(IconKind.Construction, "Demand", () => closed = true, lens: "demand");
             s_Demand = legend;
 
             void Refresh()

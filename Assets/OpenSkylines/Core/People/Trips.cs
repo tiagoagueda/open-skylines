@@ -207,7 +207,18 @@ namespace OpenSkylines.Core.People
         /// <paramref name="calendar"/> (the game passes <see cref="SchoolCalendar.Current"/>).
         /// </summary>
         public static int Plan(Entity entity, in Household household, NativeArray<Person> members, int day, uint worldSeed,
-            int sampleEvery, in SchoolCalendar calendar, NativeQueue<TripRequest>.ParallelWriter trips)
+            int sampleEvery, in SchoolCalendar calendar, NativeQueue<TripRequest>.ParallelWriter trips) =>
+            Plan(entity, household, members, day, worldSeed, sampleEvery, calendar, default(HolidayDay), trips);
+
+        /// <summary>
+        /// As above, on a public holiday or its eve (issue #760; the game
+        /// passes <see cref="PublicHolidayCalendar.At"/>). A holiday is no
+        /// weekday: few work, schools and day care are closed, shopping is as
+        /// on a Sunday and people go out by day. The evening before is like a
+        /// Friday's, and a festival's like a Saturday's, with more going out.
+        /// </summary>
+        public static int Plan(Entity entity, in Household household, NativeArray<Person> members, int day, uint worldSeed,
+            int sampleEvery, in SchoolCalendar calendar, HolidayDay holiday, NativeQueue<TripRequest>.ParallelWriter trips)
         {
             if (household.IsHomeless || members.Length == 0)
             {
@@ -215,7 +226,7 @@ namespace OpenSkylines.Core.People
             }
 
             int dow = DayOfWeek(day);
-            bool weekday = dow < 5;
+            bool weekday = dow < 5 && !holiday.IsHoliday;
             bool schoolHoliday = calendar.IsSchoolHoliday(day);
             bool dayCareOpen = weekday && !calendar.IsDayCareClosed(day);
             long dayStart = day * GameCalendar.MsPerDay;
@@ -302,7 +313,7 @@ namespace OpenSkylines.Core.People
                 }
 
                 // One adult does the household's shopping on some days, while the shops are open.
-                int shopChance = dow == 5 ? 55 : dow == 6 ? 10 : 35;
+                int shopChance = holiday.IsHoliday || dow == 6 ? 10 : dow == 5 ? 55 : 35;
                 if (!shopped && shops.IsSet && random.NextInt(0, 100) < shopChance)
                 {
                     shopped = true;
@@ -313,6 +324,7 @@ namespace OpenSkylines.Core.People
 
                 bool daytime = p.Activity == Activity.Retired || p.Activity == Activity.JobSeeking || !weekday;
                 int outChance = p.Activity == Activity.Retired ? 30 : weekday ? 15 : 35;
+                if (holiday.Festival != 0) outChance += FestivalOutingBonus;
                 bool wentOut = false;
                 if (leisure.IsSet && random.NextInt(0, 100) < outChance)
                 {
@@ -323,7 +335,7 @@ namespace OpenSkylines.Core.People
                 }
 
                 // A night out: bars and clubs, home after midnight.
-                if (!wentOut && leisure.IsSet && random.NextInt(0, 1000) < NightOutPermille(age, dow))
+                if (!wentOut && leisure.IsSet && random.NextInt(0, 1000) < NightOutPermille(age, holiday.NightDayOfWeek(dow)))
                 {
                     int leave = 22 * 60 + random.NextInt(0, 91);
                     int back = leave + 150 + random.NextInt(0, 151);
@@ -538,6 +550,9 @@ namespace OpenSkylines.Core.People
         /// <summary>The usual shop hours (<c>OpeningHours.For(IndustryKind.Retail)</c>): shoppers leave from an hour after opening to an hour before closing.</summary>
         public const int ShopsOpenMinute = 9 * 60;
         public const int ShopsCloseMinute = 20 * 60;
+
+        /// <summary>Per cent more of each adult going out on a festival holiday (issue #760).</summary>
+        public const int FestivalOutingBonus = 25;
 
         /// <summary>Latest a trip home may leave, in minutes from the start of the planned day: 08:00 the next morning (night shifts, nights out).</summary>
         public const int LatestReturnMinute = 32 * 60;

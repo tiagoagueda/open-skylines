@@ -1348,6 +1348,9 @@ namespace OpenSkylines.Simulation.Utilities
             UtilityStatus.RiverPermille = river;
             UtilityStatus.SolvedAtMs = now;
             UtilityStatus.Revision++;
+            // The graphs for the cards' checklists (#609), and what a district hangs on alone (#738).
+            KeepGraphsAndWarn(now, facilities, consumers, power, pr, powerConsumer, transformerLink, water, waterConsumer, pumpLink,
+                flows, flowResult, lineLink, moduleLink);
 
             Notify(now, tripped, shed, dry + shortWater, firstDark, firstDry);
             ReportOutages(tripped + shed, dry + shortWater, consumers.Length);
@@ -1692,8 +1695,9 @@ namespace OpenSkylines.Simulation.Utilities
             bool waterOut = dry > 0;
             if (waterOut && !m_WaterOutage)
             {
-                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.T("Taps running dry"),
-                    Translations.T("{0} buildings get too little water or none.", dry), dryAt);
+                // One alert for them all, its number in the title; the timeline groups it with later ones (#679).
+                NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, Translations.N(dry, "{0} building without water", "{0} buildings without water"),
+                    Translations.T("Taps running dry: they get too little water or none."), dryAt);
             }
             else if (!waterOut && m_WaterOutage)
             {

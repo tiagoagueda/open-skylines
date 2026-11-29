@@ -54,6 +54,9 @@ namespace OpenSkylines.Core.Transit
         /// <summary>English, translated when shown.</summary>
         public string Name;
 
+        /// <summary>The group its tool is listed in (issue #610); left out, its kind's.</summary>
+        public Transport.TransportGroup Group;
+
         public AirTourKind Kind;
 
         /// <summary>Balloons (or airships) the site flies; each goes up when it has passengers.</summary>

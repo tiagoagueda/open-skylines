@@ -30,6 +30,37 @@ namespace OpenSkylines.Tests
                 },
             };
 
+        [Test]
+        public void ThePanelListsTheMostVisitedAttractionsFirst()
+        {
+            var sights = new List<Attraction> { Sight(1, 100, points: 20), Sight(2, 200, points: 80), Sight(3, 300, points: 40) };
+            var log = new TourismLog();
+            var plan = new TourismPlan();
+            plan.VisitorsByAttraction[sights[0].Key] = 12;
+            plan.TicketsByAttraction[sights[0].Key] = 600;
+            log.Add(Day, plan);
+
+            List<AttractionRow> rows = TourismReport.Attractions(sights, log);
+            Assert.That(rows.Select(r => r.Attraction.Id), Is.EqualTo(new[] { 1, 2, 3 }), "visited first, then by what they draw");
+            Assert.That(rows[0].Totals.Visitors, Is.EqualTo(12));
+            Assert.That(rows[0].Totals.TicketCents, Is.EqualTo(600));
+            Assert.That(TourismReport.Attractions(null, log), Is.Empty);
+            Assert.That(TourismReport.Hotels(null, Day), Is.Empty);
+        }
+
+        [Test]
+        public void ThePanelsYearFollowsTheSeasons()
+        {
+            SeasonMonth[] north = TourismReport.Year(2026, null, false, null, 1000);
+            SeasonMonth[] south = TourismReport.Year(2026, null, true, null, 1000);
+            Assert.That(north.Length, Is.EqualTo(12));
+            Assert.That(north[6].LeisurePermille, Is.GreaterThan(north[1].LeisurePermille), "July draws more than February north of the equator");
+            Assert.That(south[1].LeisurePermille, Is.GreaterThan(south[6].LeisurePermille), "and less south of it");
+            Assert.That(north[7].BusinessPermille, Is.LessThan(north[9].BusinessPermille), "August is quiet for business");
+            SeasonMonth[] holidays = TourismReport.Year(2026, null, false, _ => true, 1000);
+            Assert.That(holidays[4].LeisurePermille, Is.GreaterThan(north[4].LeisurePermille));
+        }
+
         static List<VisitorVenue> Venues() => new List<VisitorVenue>
         {
             new VisitorVenue { Kind = VenueKind.Eatery, FirmId = 10, Position = new MapPoint(500, 0), Hours = new OpeningHours(10 * 60, 23 * 60, OpeningHours.EveryDay), CapacityPerDay = 200 },

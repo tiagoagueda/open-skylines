@@ -288,11 +288,11 @@ namespace OpenSkylines.Simulation.Zoning
             string source = s.Source == IrrigationSource.Reservoir
                 ? Translations.T("from dam {0}", s.DamId.ToString(System.Globalization.CultureInfo.InvariantCulture))
                 : Translations.T("from a river intake");
-            return Translations.T("Irrigation {0} {1}: canal {2}, {3} fields on {4}; asks {5} m³ a day, got {6}; {7} m³ delivered in all.",
+            return Translations.T("Irrigation {0} {1}: canal {2}, {3} fields on {4}; asks {5} a day, got {6}; {7} delivered in all.",
                 s.Id.ToString(System.Globalization.CultureInfo.InvariantCulture), source, Core.Setup.DisplayUnits.Length(s.LengthM),
                 s.Fields.ToString(System.Globalization.CultureInfo.InvariantCulture), Core.Setup.DisplayUnits.Area(s.AreaM2),
-                Core.Setup.DisplayUnits.Number(s.DemandM3PerDay, "0"), Core.Setup.DisplayUnits.Permille(s.SharePermille),
-                Core.Setup.DisplayUnits.Number(s.TotalM3, "0"));
+                Core.Setup.DisplayUnits.Volume(s.DemandM3PerDay), Core.Setup.DisplayUnits.Permille(s.SharePermille),
+                Core.Setup.DisplayUnits.Volume(s.TotalM3));
         }
     }
 

@@ -881,6 +881,48 @@ the vehicles on the roads, their average share of free speed and the lanes
 slow or jammed, and the gridlock spots of the last hour (see "Gridlock"). **Open:** flow (vehicles an hour) as ribbon width, and
 colouring whole road segments instead of lanes when zoomed out.
 
+## Traffic by hour of the day (29 November 2026)
+
+`TrafficByHour` (`Core/Traffic/TrafficByHour.cs`, issue #731) keeps each
+road's typical day: for each hour, the mean number of road vehicles on it at
+a time and the share of their free speed they kept. `TrafficByHourSystem`
+adds each lane measure the route costs take (`LaneCongestion`, every ten
+seconds of the movement clock) to the calendar hour's mean, by segment; when
+the hour changes the mean is folded into the road's day, the newest day
+weighing 30 % (`Blend`). The speed is the lane's blended share at the
+measure. Roads never driven on take no room, and one nobody drives on any
+more fades out of the record. Nothing in the simulation reads it; it is
+saved (`traffic.by-hour`). An edit that replaces a road's segment (a split,
+an upgrade that rebuilds it) starts that segment afresh.
+
+A road's card shows it as 24 bars, with its **rush hours** (the stretches
+with at least 75 % of the busiest hour's vehicles; none where there is less
+than one vehicle at a time or the day is level), the busiest hour, the speed
+then, and a warning near or over capacity. Where the calendar runs so fast
+that hours pass between two measures, those hours fill in over later days
+("not counted yet" until then). **Not yet:** weekdays apart from weekends,
+and flow (vehicles passing an hour) rather than vehicles on the road.
+
+## Roads near capacity (29 November 2026)
+
+While the road tool is open, roads close to capacity at their busiest hour
+are marked along their middle, orange near it and red over it (issue #729,
+`RoadTool.Capacity.cs`, looked at every 2 s). `RoadCapacity.LoadOf` reads the
+busiest hour of the road's day: **near** with 35 vehicles a lane-kilometre, or
+15 and under 60 % of free speed; **over** with 60, or 25 and under 35 %.
+Fewer than 3 vehicles on the road at a time never count, and a road under
+50 m counts as 50 m, so a car or two at a red light mark nothing. Pointing at
+a marked road gives the hour, the speed then and a **suggested upgrade**
+(`RoadCapacity.SuggestUpgrade`): of the road presets like it (one-way or not,
+motorway or not, keeping pavements, tram track and bus lanes, paved) that
+carry at least 1.2 times as much each way (lanes times the class's saturation
+flow, `RoadLinkCapacity`), the one adding least, then the narrowest; where
+none does, it says to add another way or public transport. The player picks
+it in the roads menu and uses the upgrade tool as ever. **Not yet:** the
+suggestion does not check the road has room for the wider preset (the upgrade
+tool does), a button that upgrades the marked road at once, and capacity of
+junctions apart from their roads.
+
 ## What traffic offers the economy
 
 `TrafficSystem` holds the traffic side of the economy's seams
@@ -1217,6 +1259,29 @@ second car at a higher price, waiting lists; cars at home pay no charge (only
 the permit), and a car fetched home after a whole day away pays nothing;
 mode choice does not yet know a resident's permit makes their own district's
 kerbs free, nor the time limits; advisors and opinion reading the rules.
+
+### Parking map modes (issue #732)
+
+Two map modes show the parking supply as it is now (`Core/Transport/ParkingLens.cs`,
+pure, tested by `ParkingLensTests`; gathered on demand by
+`Simulation/Transport/ParkingLensSession.cs`, at most every 5 s;
+`UI/Hud/ParkingOverlay.cs`). They only read: nothing new is saved.
+
+- **Parking** colours the streets round public parking by the share of the
+  general spaces within 150 m that are taken or held by a car on its way
+  (car parks and kerbs; reserved kinds of bay, closed places and buildings'
+  own bays left out). The note gives that figure where the camera looks, and
+  the city's public and private totals.
+- **Walk from car to door** colours each building people live or work in by
+  the straight-line walk a driver arriving now would have: from the
+  building's own bays while one is free, else from the nearest free public
+  space, as car trips choose (`HouseholdTraffic`), with its own colour where
+  none is free within 400 m (`ParkingTraffic.MaxWalkMetres`). The note gives
+  the city's average and the share of buildings with no space within reach.
+
+Not yet: the walks drivers actually made (arrivals are not kept by place),
+the walk as the zones' charges and rules would change a driver's choice, the
+walk along the pavements, occupancy over the day, and a district's figures.
 
 ## Buses (21 November 2026)
 

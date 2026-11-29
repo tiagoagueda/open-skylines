@@ -177,6 +177,12 @@ namespace OpenSkylines.Simulation.People
                     {
                         leaving.Add(e);
                         departures += members.Length;
+                        // Leaving while the home costs more than it can afford counts as displaced (issue #754).
+                        if (!h.IsHomeless && HomeMoving.RentTooHigh(h.MonthlyRentCents, h.MonthlyIncomeCents, h.CashCents))
+                        {
+                            DisplacementLog.Record(em, today, h.HomePosition, DisplacementKind.LeftForCost);
+                        }
+
                         continue;
                     }
 
@@ -432,8 +438,11 @@ namespace OpenSkylines.Simulation.People
                 }
 
                 market.MoveOut(h.HomeId, h.Id);
+                float3 oldHome = h.HomePosition;
                 HouseholdOps.MoveInto(ref h, members, offer, today, market);
                 em.SetComponentData(e, h);
+                // A move for a cheaper home counts as displaced from the old one (issue #754).
+                if (reason == HomeMoving.Reason.RentTooHigh) DisplacementLog.Record(em, today, oldHome, DisplacementKind.MovedForCost);
                 moved++;
             }
         }
@@ -512,7 +521,9 @@ namespace OpenSkylines.Simulation.People
 
             int attraction = Attraction(settings, stats.UnemploymentPermille, qualityOfLife, openJobs, stats.JobSeekers);
             // A quarter of the homes that would attract someone fill each month.
-            int wanted = (int)((long)vacant * attraction / 100 / 4);
+            // The game's difficulty says how many want to come (#645).
+            int wanted = (int)OpenSkylines.Core.Setup.Difficulty.Scale((long)vacant * attraction / 100 / 4,
+                OpenSkylines.Core.Setup.GameSetup.Current.DemandPercent);
             if (attraction >= 30)
             {
                 wanted = math.max(wanted, 1);

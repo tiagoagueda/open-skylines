@@ -60,6 +60,9 @@ namespace OpenSkylines.Simulation.Transport
             return query.TryGetSingleton(out FerryNetwork n) ? n.Version : 0u;
         }
 
+        /// <summary>Tells the views a line changed (renamed).</summary>
+        public static void Touch(EntityManager em) => Bump(em);
+
         static void Bump(EntityManager em)
         {
             Entity e = GetOrCreateNetwork(em);

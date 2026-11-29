@@ -285,7 +285,7 @@ namespace OpenSkylines.Commands
             Core.People.CityMarkets.Neighbours = change.Neighbours;
             CellsAnnexed = cells.Count;
             NotificationFeed.Post(change.NowMs, NotificationArea.Planning, Importance.Notable,
-                Translations.T("The municipality annexed {0} ha of {1}", BoundaryChanges.Hectares(cells.Count, layer.CellSize), change.NameText),
+                Translations.T("The municipality annexed {0} of {1}", Core.Setup.DisplayUnits.Area(BoundaryChanges.Hectares(cells.Count, layer.CellSize) * 10_000), change.NameText),
                 Translations.T("About {0} residents live there now.", residents), new float3(Centre.x, 0f, Centre.y), "territory");
         }
 

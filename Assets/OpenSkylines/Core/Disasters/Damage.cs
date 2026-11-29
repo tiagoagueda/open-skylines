@@ -33,6 +33,37 @@ namespace OpenSkylines.Core.Disasters
         Line = 3,
     }
 
+    /// <summary>
+    /// What the city repairs first (issue #767, <see cref="CityDamage.Priority"/>). Saved: never reorder.
+    /// </summary>
+    public enum RepairPriority : byte
+    {
+        /// <summary>Everything at once, none ahead of another.</summary>
+        None = 0,
+        Roads = 1,
+        Lines = 2,
+        PublicBuildings = 3,
+
+        /// <summary>The homes and other buildings the city owns (owners repair private ones in their own time).</summary>
+        CityHousing = 4,
+    }
+
+    /// <summary>The city's repairs of one kind still to do (<see cref="CityDamage.Outstanding"/>).</summary>
+    public struct RepairBacklog
+    {
+        /// <summary>Things waiting or being repaired.</summary>
+        public int Things;
+
+        /// <summary>What their repairs still cost the city, cents.</summary>
+        public long CostLeftCents;
+
+        /// <summary>The most working days any of them still needs.</summary>
+        public int LongestDaysLeft;
+
+        /// <summary>Of those things, the ones out of use.</summary>
+        public int OutOfUse;
+    }
+
     /// <summary>Which kinds of thing an area blow reaches (<c>DisasterDamage.At</c>).</summary>
     [Flags]
     public enum DamageTargets : byte
@@ -562,7 +593,44 @@ namespace OpenSkylines.Core.Disasters
     public sealed class CityDamage
     {
         /// <summary>The save layout (<see cref="Write"/>).</summary>
-        public const int SaveVersion = 2;
+        public const int SaveVersion = 3;
+
+        /// <summary>
+        /// What the city repairs first (issue #767; saved from layout 3). While any of its repairs of
+        /// that kind are under way, its crews work two days a day on them and they are paid before
+        /// the rest, and its other repairs go on every other day. Owners' repairs are not touched.
+        /// </summary>
+        public RepairPriority Priority;
+
+        /// <summary>Whether a record is a repair of the city's of the kind <paramref name="priority"/> names.</summary>
+        public static bool IsFirst(RepairPriority priority, DamageRecord r)
+        {
+            if (r == null || !r.CityPays) return false;
+            switch (priority)
+            {
+                case RepairPriority.Roads: return r.Target == DamageTarget.Road;
+                case RepairPriority.Lines: return r.Target == DamageTarget.Line;
+                case RepairPriority.PublicBuildings: return r.Target == DamageTarget.Service;
+                case RepairPriority.CityHousing: return r.Target == DamageTarget.Building;
+                default: return false;
+            }
+        }
+
+        /// <summary>The city's repairs of one kind still to do.</summary>
+        public RepairBacklog Outstanding(RepairPriority kind)
+        {
+            var backlog = new RepairBacklog();
+            foreach (DamageRecord r in m_Records.Values)
+            {
+                if (!IsFirst(kind, r)) continue;
+                backlog.Things++;
+                backlog.CostLeftCents += r.CostLeftCents;
+                backlog.LongestDaysLeft = Math.Max(backlog.LongestDaysLeft, r.WorkDaysLeft);
+                if (r.State >= DamageState.Unusable) backlog.OutOfUse++;
+            }
+
+            return backlog;
+        }
 
         /// <summary>
         /// Whether the player was told that repairs wait for money ("Repairs on hold"), so it is said once
@@ -744,44 +812,49 @@ namespace OpenSkylines.Core.Disasters
             d.Clear();
             LastStepDay = day;
             List<DamageKey> done = null;
-            foreach (DamageRecord r in m_Records.Values)
+
+            // The kind chosen to go first (issue #767) only holds the rest back while it has repairs under way.
+            bool focus = false;
+            if (Priority != RepairPriority.None)
             {
-                if (day < r.StartDay || r.WorkDaysLeft <= 0) continue;
-                long due = DamageRules.Instalment(r.CostLeftCents, r.WorkDaysLeft);
-                DamageEvent ev = Event(r.EventId);
-                if (r.CityPays)
+                foreach (DamageRecord r in m_Records.Values)
                 {
-                    if (due > 0 && purse != null && !purse.TryPay(r, due))
+                    if (day >= r.StartDay && r.WorkDaysLeft > 0 && IsFirst(Priority, r))
+                    {
+                        focus = true;
+                        break;
+                    }
+                }
+            }
+
+            // Those first are paid before the rest; within each pass, in key order.
+            for (int pass = focus ? 0 : 1; pass < 2; pass++)
+            {
+                foreach (DamageRecord r in m_Records.Values)
+                {
+                    if (day < r.StartDay || r.WorkDaysLeft <= 0) continue;
+                    bool first = focus && IsFirst(Priority, r);
+                    if (focus && first != (pass == 0)) continue;
+                    // The crews that moved to the first kind: the city's other repairs go on every other day.
+                    if (focus && !first && r.CityPays && (day & 1) != 0) continue;
+                    DamageState was = r.State;
+                    bool worked = WorkADay(r, purse, d);
+                    if (worked && first && r.WorkDaysLeft > 0) WorkADay(r, purse, d);
+                    if (!worked)
                     {
                         r.WaitingDays++;
                         d.Waiting++;
                         continue;
                     }
 
-                    d.CityPaidCents += due;
-                    CityPaidTotalCents += due;
-                    if (ev != null) ev.CityPaidCents += due;
-                }
-                else
-                {
-                    if (due > 0) purse?.OwnersPay(r, due);
-                    d.OwnersPaidCents += due;
-                    OwnersPaidTotalCents += due;
-                    if (ev != null) ev.OwnersPaidCents += due;
-                }
-
-                DamageState was = r.State;
-                r.PaidCents += due;
-                r.CostLeftCents -= due;
-                r.WorkDaysLeft--;
-                r.SeverityPermille = DamageRules.SeverityLeft(r.PeakPermille, r.WorkDays, r.WorkDaysLeft);
-                if (r.WorkDaysLeft <= 0)
-                {
-                    (done ??= new List<DamageKey>()).Add(r.Key);
-                }
-                else if (r.State != was)
-                {
-                    d.Changed.Add(r);
+                    if (r.WorkDaysLeft <= 0)
+                    {
+                        (done ??= new List<DamageKey>()).Add(r.Key);
+                    }
+                    else if (r.State != was)
+                    {
+                        d.Changed.Add(r);
+                    }
                 }
             }
 
@@ -802,6 +875,33 @@ namespace OpenSkylines.Core.Disasters
 
             StepFunds(day, purse, d);
             return d;
+        }
+
+        // One working day of a repair, paid for; false when the city cannot pay it.
+        bool WorkADay(DamageRecord r, IDamagePurse purse, DamageDay d)
+        {
+            long due = DamageRules.Instalment(r.CostLeftCents, r.WorkDaysLeft);
+            DamageEvent ev = Event(r.EventId);
+            if (r.CityPays)
+            {
+                if (due > 0 && purse != null && !purse.TryPay(r, due)) return false;
+                d.CityPaidCents += due;
+                CityPaidTotalCents += due;
+                if (ev != null) ev.CityPaidCents += due;
+            }
+            else
+            {
+                if (due > 0) purse?.OwnersPay(r, due);
+                d.OwnersPaidCents += due;
+                OwnersPaidTotalCents += due;
+                if (ev != null) ev.OwnersPaidCents += due;
+            }
+
+            r.PaidCents += due;
+            r.CostLeftCents -= due;
+            r.WorkDaysLeft--;
+            r.SeverityPermille = DamageRules.SeverityLeft(r.PeakPermille, r.WorkDays, r.WorkDaysLeft);
+            return true;
         }
 
         void StepFunds(long day, IDamagePurse purse, DamageDay d)
@@ -891,6 +991,7 @@ namespace OpenSkylines.Core.Disasters
             m_NextEventId = 1;
             LastStepDay = long.MinValue;
             WaitingNoticed = false;
+            Priority = RepairPriority.None;
             LossTotalCents = CityPaidTotalCents = OwnersPaidTotalCents = RefundedTotalCents = OwnerAidTotalCents = 0;
             Revision++;
         }
@@ -901,6 +1002,7 @@ namespace OpenSkylines.Core.Disasters
         /// Layout 1: next event id, the last day stepped, the five totals, the events by id, then the
         /// records in key order. The recovery rule is not saved: it comes from the ruleset.
         /// Layout 2 (issue #535) adds <see cref="WaitingNoticed"/> at the end; layout 1 reads as not noticed.
+        /// Layout 3 (issue #767) adds <see cref="Priority"/> after it; older layouts read as none first.
         /// </summary>
         public void Write(BinaryWriter o)
         {
@@ -964,6 +1066,7 @@ namespace OpenSkylines.Core.Disasters
             }
 
             o.Write(WaitingNoticed);
+            o.Write((byte)Priority);
         }
 
         public void Read(BinaryReader i, int version)
@@ -1007,6 +1110,13 @@ namespace OpenSkylines.Core.Disasters
             }
 
             if (version >= 2) WaitingNoticed = i.ReadBoolean();
+            if (version >= 3)
+            {
+                byte priority = i.ReadByte();
+                if (priority > (byte)RepairPriority.CityHousing) throw new InvalidDataException($"damage: unknown repair priority {priority}");
+                Priority = (RepairPriority)priority;
+            }
+
             Revision++;
         }
     }

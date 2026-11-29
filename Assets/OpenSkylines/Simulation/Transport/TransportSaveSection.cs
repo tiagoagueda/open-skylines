@@ -23,13 +23,18 @@ namespace OpenSkylines.Simulation.Transport
     /// types it runs and how many (<see cref="BusLineVehicleMix"/>, issue #190;
     /// older lines run their own type only); version 9 each fleet vehicle's
     /// battery charge and the batteries' clock (<see cref="Core.Transit.TransitFleet.Format"/> 2,
-    /// issue #189; older games load every battery full).
+    /// issue #189; older games load every battery full); version 10 the fleet's
+    /// auto-replace rules (<see cref="Core.Transit.TransitFleet.Format"/> 3,
+    /// issue #719; older games have none); version 11 bus stops stand at their
+    /// road's level (issue #824; the format is unchanged: an older game's stops
+    /// left below a bridge deck or above a tunnel are moved to it when both rules
+    /// of a stop pass there, else reported).
     /// </summary>
     [SaveSection]
     public sealed class TransportSaveSection : SaveSection
     {
         public override string Id => "transport.facilities";
-        public override int Version => 9;
+        public override int Version => 11;
 
         /// <summary>After the roads and utilities they stand beside.</summary>
         public override int Order => 160;
@@ -271,7 +276,7 @@ namespace OpenSkylines.Simulation.Transport
             TransportSystem transport = TransportSystem.Of(em.World);
             if (r.Version >= 7 && r.In.ReadBoolean())
             {
-                int format = r.Version >= 9 ? 2 : 1;
+                int format = r.Version >= 10 ? 3 : r.Version >= 9 ? 2 : 1;
                 if (transport != null)
                 {
                     transport.ReadFleet(r.In, format);
@@ -284,6 +289,14 @@ namespace OpenSkylines.Simulation.Transport
             else
             {
                 transport?.ReadFleet(null);
+            }
+
+            if (r.Version < 11)
+            {
+                // The roads (and landmark decks) load before this section, so each stop's deck is there (#824).
+                var refused = new List<string>();
+                int moved = TransportEditor.MoveStopsToTheirDecks(em, refused);
+                transport?.ReportMovedStops(moved, refused);
             }
         }
 

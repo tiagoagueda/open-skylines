@@ -376,7 +376,8 @@ namespace OpenSkylines.UI
             List<TripRequest> trips;
             try
             {
-                DayPlanner.Plan(e, h, members.AsNativeArray(), (int)clock.DayNumber, clock.WorldSeed, 1, SchoolCalendar.Current, queue.AsParallelWriter());
+                DayPlanner.Plan(e, h, members.AsNativeArray(), (int)clock.DayNumber, clock.WorldSeed, 1, SchoolCalendar.Current,
+                    PublicHolidayCalendar.Current.At((int)clock.DayNumber), queue.AsParallelWriter());
                 trips = new List<TripRequest>(queue.Count);
                 while (queue.TryDequeue(out TripRequest t))
                 {

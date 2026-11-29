@@ -35,6 +35,9 @@ namespace OpenSkylines.Presentation.Tools
         /// <summary>What to do, in English (translated when shown): "Click the stations in order...".</summary>
         public string Instructions;
 
+        /// <summary>Values <see cref="Instructions"/> holds, read when shown so they follow the units chosen (#776); null for none.</summary>
+        public Func<object[]> InstructionValues;
+
         /// <summary>
         /// Checks the points as they would be built (stops marks which are
         /// stops, not bends): null when they can be, else why not
@@ -452,7 +455,7 @@ namespace OpenSkylines.Presentation.Tools
                 return null;
             }
 
-            string what = Translations.T(Spec.Instructions);
+            string what = Spec.InstructionValues == null ? Translations.T(Spec.Instructions) : Translations.T(Spec.Instructions, Spec.InstructionValues());
             if (Spec.Pick != null)
             {
                 string here = m_HasHover ? m_Picked : null;

@@ -52,5 +52,36 @@ namespace OpenSkylines.Tests
             Assert.That(RoadSpeedSteps.Same(Kmh(50), 50f / 3.6f), Is.True);
             Assert.That(RoadSpeedSteps.Same(Kmh(50), Kmh(60)), Is.False);
         }
+
+        [Test]
+        public void ASpeedZoneStartsAtThirtyOrTwentyMphWithinItsBounds()
+        {
+            Assert.That(ShownKmh(SpeedZones.DefaultLimit(UnitSystem.Metric)), Is.EqualTo(30).Within(0.01));
+            Assert.That(ShownMph(SpeedZones.DefaultLimit(UnitSystem.Imperial)), Is.EqualTo(20).Within(0.01));
+            foreach (UnitSystem system in new[] { UnitSystem.Metric, UnitSystem.Imperial })
+            {
+                float lowest = RoadSpeedSteps.Step(0f, false, system), highest = RoadSpeedSteps.Step(100f, true, system);
+                Assert.That(lowest, Is.InRange(SpeedZones.MinLimit, SpeedZones.MaxLimit), "every step is a limit the command takes");
+                Assert.That(highest, Is.InRange(SpeedZones.MinLimit, SpeedZones.MaxLimit));
+            }
+        }
+
+        [Test]
+        public void TheBrushTakesAStreetByItsMiddleOrAClickOnIt()
+        {
+            Assert.That(SpeedZones.Covers(64f, 50f, 20f, 6f), Is.True, "its middle is inside");
+            Assert.That(SpeedZones.Covers(64f, 200f, 3f, 6f), Is.True, "a click on a long road signs it");
+            Assert.That(SpeedZones.Covers(64f, 200f, 30f, 6f), Is.False, "a road the ring only grazes keeps its limit");
+        }
+
+        [Test]
+        public void AZoneIsSignedWhereItIsEnteredAndNotInside()
+        {
+            Assert.That(SpeedZones.NeedsSign(Kmh(30), new[] { Kmh(50), Kmh(50) }), Is.True, "turning off a 50 road into the zone");
+            Assert.That(SpeedZones.NeedsSign(Kmh(50), new[] { Kmh(50), Kmh(30) }), Is.False, "carrying on along the 50 road");
+            Assert.That(SpeedZones.NeedsSign(Kmh(30), new[] { Kmh(30), Kmh(50) }), Is.False, "a junction inside the zone");
+            Assert.That(SpeedZones.NeedsSign(Kmh(50), new[] { Kmh(30) }), Is.True, "leaving it");
+            Assert.That(SpeedZones.NeedsSign(Kmh(30), new float[0]), Is.False, "a dead end");
+        }
     }
 }

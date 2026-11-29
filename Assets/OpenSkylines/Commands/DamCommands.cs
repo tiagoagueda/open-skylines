@@ -204,12 +204,16 @@ namespace OpenSkylines.Commands
     /// <summary>
     /// Removes the dam whose wall passes near <see cref="Point"/> (issue #394):
     /// one being built goes at once; a finished one first empties its
-    /// reservoir through the bottom outlet, then the wall comes down.
+    /// reservoir through the bottom outlet, then the wall comes down. A dam
+    /// the state keeps (<see cref="DamSession.StateOwned"/>) needs the state's
+    /// permission (<see cref="Permissions.StateGrid"/>, god mode; issue #827),
+    /// any other the town's <see cref="Permissions.UtilitiesRemove"/>.
     /// </summary>
-    public sealed class RemoveDamCommand : ISimCommand, IGovernedCommand
+    public sealed class RemoveDamCommand : ISimCommand, IWorldGovernedCommand, IValidatedCommand
     {
         public readonly float2 Point;
         public readonly float Radius;
+        [Net.RulesOnly] public readonly bool Editor;
 
         public bool Removed { get; private set; }
         public string Reason { get; private set; }
@@ -219,12 +223,29 @@ namespace OpenSkylines.Commands
 
         public bool Done => Removed || Reason != null;
 
-        public string Permission => Permissions.UtilitiesRemove;
+        public RemoveDamCommand(float2 point, float radius = 30f) : this(point, radius, GameSession.IsScenarioEditor)
+        {
+        }
 
-        public RemoveDamCommand(float2 point, float radius = 30f)
+        public RemoveDamCommand(float2 point, float radius, bool editor)
         {
             Point = point;
             Radius = radius;
+            Editor = editor;
+        }
+
+        public string Validate()
+        {
+            if (!math.all(math.isfinite(Point))) return "the point must be finite";
+            if (!(Radius >= 0f && Radius <= 1_000f)) return $"radius {Radius} is out of 0..1000";
+            return null;
+        }
+
+        /// <summary>By the owner of the very dam <see cref="Apply"/> would remove (issue #827): the same search, with nothing between them.</summary>
+        public string PermissionIn(EntityManager em)
+        {
+            Dam dam = DamSession.At(Point, Radius);
+            return DamDesign.RemovePermission(dam != null && DamSession.StateOwned(dam), Editor);
         }
 
         public void Apply(EntityManager entityManager, ulong tick)

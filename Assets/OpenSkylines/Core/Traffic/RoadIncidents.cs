@@ -223,8 +223,11 @@ namespace OpenSkylines.Core.Traffic
     /// </summary>
     public sealed class RoadIncidentLog
     {
-        /// <summary>1: the incidents and totals; 2: and the squares' last crash notices.</summary>
-        public const byte Format = 2;
+        /// <summary>1: the incidents and totals; 2: and the squares' last crash notices; 3: and the places of past incidents.</summary>
+        public const byte Format = 3;
+
+        /// <summary>Where the incidents of late happened (issue #683, the accident blackspots map mode).</summary>
+        public AccidentHistory History { get; } = new AccidentHistory();
 
         /// <summary>Most incidents a save may hold.</summary>
         public const int MaxIncidents = 100_000;
@@ -256,6 +259,7 @@ namespace OpenSkylines.Core.Traffic
             m_ByAgent[agent] = i;
             if (kind == RoadIncidentKind.Crash) Crashes++;
             else FloodStalls++;
+            History.Add(new AccidentRecord(x, z, kind, severity, tick));
             return i;
         }
 
@@ -332,6 +336,9 @@ namespace OpenSkylines.Core.Traffic
                 w.Write(p.Key);
                 w.Write(p.Value);
             }
+
+            // Format 3: where the incidents of late happened.
+            History.Write(w);
         }
 
         public static RoadIncidentLog Read(BinaryReader r)
@@ -372,6 +379,7 @@ namespace OpenSkylines.Core.Traffic
                 }
             }
 
+            if (format >= 3) log.History.Read(r);
             if (log.NextId < 1) log.NextId = 1;
             return log;
         }

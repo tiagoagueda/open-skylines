@@ -113,6 +113,9 @@ Once unlocked, an achievement stays unlocked; it is not checked again.
 
 ## Celebration
 
+A big project's opening ceremony uses the same banner, sound and camera
+glance ([UI.md](UI.md), "Opening ceremonies").
+
 `CelebrationHud` (`UI/Hud/CelebrationHud.cs`; the logic is Unity-free in
 `Celebrations.cs`, tested by `RewardsTests`) shows a banner under the top
 bar for an achievement the local profile has just unlocked: its icon, name,
@@ -132,6 +135,10 @@ it for 4 seconds and comes back. The player's camera comes first:
   when asked;
 - **Settings → Look at achievements** turns the glance off. With reduced
   motion the camera cuts there and back instead of flying.
+
+After dark it is celebrated with fireworks too, over its place or, with
+none, where the player is looking; earned by day, they wait for the night
+([SKY.md](SKY.md) "Fireworks").
 
 The celebration is local to each machine: in multiplayer every player is
 told of what their own profile unlocks, and nothing in the simulation

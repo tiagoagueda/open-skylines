@@ -126,10 +126,10 @@ namespace OpenSkylines.UI
             {
                 Id = "parallel.edit." + id, Group = Group, Row = "edit", Order = at, Name = name, LucideIcon = icon, Select = act, Value = value,
             });
-            Edit("left", "Move the strand 0.5 m left ([; Shift 0.1 m)", "minus", 0, () => ParallelTool.Nudge(-ParallelTool.CoarseStep));
+            Edit("left", "Move the strand left ([; Shift for a finer step)","minus", 0, () => ParallelTool.Nudge(-ParallelTool.CoarseStep));
             Edit("offset", "Offset of the strand from the path", "ruler", 1, null,
                 () => ParallelTool.SelectedStrand != null ? ParallelTool.Side(ParallelTool.SelectedStrand.Offset) : "–");
-            Edit("right", "Move the strand 0.5 m right (]; Shift 0.1 m)", "plus", 2, () => ParallelTool.Nudge(ParallelTool.CoarseStep));
+            Edit("right", "Move the strand right (]; Shift for a finer step)","plus", 2, () => ParallelTool.Nudge(ParallelTool.CoarseStep));
             Edit("mirror", "Mirror the strand to the other side (M)", "flip-horizontal-2", 3, ParallelTool.Mirror);
             Edit("reverse", "Build the strand the other way (R)", "arrow-left-right", 4, ParallelTool.Reverse);
             Edit("preset", "Next preset for the strand (N; Shift+N previous)", "rotate-ccw", 5, () => ParallelTool.CyclePreset(1));

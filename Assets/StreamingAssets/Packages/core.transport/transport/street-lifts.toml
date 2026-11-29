@@ -12,6 +12,7 @@ catalog = "street-lifts"
 # After the Elevador de Santa Justa: an iron tower of about 45 m, two cabins counterbalanced, a walkway to the Carmo.
 ["lift.tower"]
 name = "Street lift tower, two cabins"
+group = "funiculars"
 asset_id = "core.europe-transit/street-lift-tower"
 model_rise = 30.0
 cabin_asset = "core.europe-transit/street-lift-cabin"
@@ -31,6 +32,7 @@ upkeep_bp_per_year = 600
 # A modern public lift in a glass shaft, as the newer lifts up Lisbon's hills.
 ["lift.panoramic"]
 name = "Panoramic street lift, one cabin"
+group = "funiculars"
 asset_id = "core.europe-transit/street-lift-panoramic"
 model_rise = 20.0
 cabin_asset = "core.europe-transit/street-lift-cabin"

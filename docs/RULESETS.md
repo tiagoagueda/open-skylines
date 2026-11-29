@@ -821,6 +821,11 @@ coaches keep to `heavy_speed_limit` where it is lower than the road's
 limit (it defaults to `speed_limit`); a road signed lower holds for
 everyone. Footways never take a class's limit. `design_speed` (defaulting
 to `speed_limit`) does not change the signs: it sets the least curve radius.
+`bus_stops` (true or false) says whether buses and trams may stop on roads of
+that kind (the first of the two rules of a stop, [TRANSIT.md](TRANSIT.md),
+"Where a bus stop may go"); left out, true except for the class whose
+`game_class` is `motorway` (slip roads are motorway roads too). A road
+preset's own `bus_stops` comes first ([MODDING.md](MODDING.md)).
 `lorry_offside_ban_from` (2 to 8; left out or 0 for none) keeps lorries
 (goods vehicles over 3.5 t) out of the overtaking lane of a road of that kind
 with at least that many driving lanes one way: the leftmost where traffic
@@ -882,6 +887,33 @@ schools in July and August and from 24 December to 1 January, and day care
 from 1 to 15 August and on 25 December and 1 January. Easter is the
 Gregorian one. The day planner reads it as `SchoolCalendar.Current`
 ([PEOPLE.md](PEOPLE.md), "Every day: plans and trips").
+
+### Public holidays
+
+```lua
+public_holidays = {
+  { name = "New Year's Day", date = "01-01" },        -- "MM-DD"
+  { name = "Good Friday", easter = -2 },              -- days from Easter Sunday
+  { name = "Bastille Day", date = "07-14", festival = true },
+  { name = "Memorial Day", month = 5, weekday = "monday", week = -1 },  -- week 1 to 4, or -1 for the last
+}
+```
+
+At most 64. Each needs a `name` (in English; the shipped rulesets' names are
+translated with the game) and one of `date`, `easter`, or `month`, `weekday`
+and `week`. `festival = true` marks a day of celebrations. Left out, the
+game's default is New Year's Day only; an empty list means none. Easter is
+the Gregorian one. Dates are the same every year: there are no substitute
+days and no years from which a holiday counts. What a holiday does is in
+[PEOPLE.md](PEOPLE.md), "Public holidays". School closures stay in
+`school_calendar`.
+
+The game's lists: **Portugal** has the thirteen compulsory holidays of the
+Código do Trabalho, art. 234.º (Lei 7/2009, with the four Lei 8/2016 brought
+back), without the optional Carnival Tuesday and municipal days (art. 235.º);
+**France** has the eleven of the Code du travail, art. L3133-1 (as
+service-public.gouv.fr, F2405, lists them), without those of Alsace-Moselle
+and overseas. 25 April and 14 July are festivals.
 
 ### Calendar hooks
 
@@ -1041,7 +1073,8 @@ return {
   decides: `"scenario"` (the default) keeps the scenario's rules, so
   features still locked unlock as their rules are met; `"sandbox"`
   unlocks everything. The choice is a command (`PlayOnAfterScenarioCommand`)
-  and is kept in saves (`RulesState.PlayingOn`).
+  and is kept in saves (`RulesState.PlayingOn`). The question also offers a
+  debrief ([UI.md](UI.md#scenario-debrief)).
 - `asset_dates` overrides asset dates for this scenario: keys are
   `"package/asset"` or `"package/*"`, values `"always"`, `"never"` or dates
   (`"1950..1990"`, `"1950.."`, `"..1990"`, a side left out keeping the

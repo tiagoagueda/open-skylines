@@ -8,13 +8,14 @@ namespace OpenSkylines.Simulation.Transport
     /// <summary>
     /// Funiculars (<see cref="Funicular"/>): type, number, stations, the track
     /// as surveyed, the tick it opened (where the cars are follows from it),
-    /// what it cost, and today's and yesterday's riders, fares and costs. A save without it opens with no funiculars.
+    /// what it cost, and today's and yesterday's riders, fares and costs, and from
+    /// version 2 its colour (#828). A save without it opens with no funiculars.
     /// </summary>
     [SaveSection]
     public sealed class FunicularSaveSection : SaveSection
     {
         public override string Id => "transport.funiculars";
-        public override int Version => 1;
+        public override int Version => 2;
 
         /// <summary>After the transport facilities (160) and the malls (165).</summary>
         public override int Order => 166;
@@ -45,6 +46,7 @@ namespace OpenSkylines.Simulation.Transport
                 w.Out.Write(f.FaresYesterday);
                 w.Out.Write(f.CostToday);
                 w.Out.Write(f.CostYesterday);
+                w.Out.Write(f.Colour);
             }
         }
 
@@ -72,6 +74,8 @@ namespace OpenSkylines.Simulation.Transport
                     FaresYesterday = r.In.ReadInt64(),
                     CostToday = r.In.ReadInt64(),
                     CostYesterday = r.In.ReadInt64(),
+                    // Object initialisers run in order: read after the day's figures.
+                    Colour = r.Version >= 2 ? r.In.ReadInt32() : 0,
                 });
             }
 

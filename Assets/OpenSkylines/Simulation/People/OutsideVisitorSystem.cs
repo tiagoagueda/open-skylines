@@ -137,9 +137,11 @@ namespace OpenSkylines.Simulation.People
                 {
                     var commuters = new List<InCommuterPlace>();
                     economy.InCommuterPlaces(commuters);
-                    summary.CommuterTrips = OutsideVisitors.PlanCommuters(day, clock.WorldSeed, sampleEvery, commuters, gateways, trips);
+                    bool holiday = PublicHolidayCalendar.Current.IsHoliday(day);
+                    summary.CommuterTrips = OutsideVisitors.PlanCommuters(day, clock.WorldSeed, sampleEvery, commuters, gateways, trips, holiday);
 
-                    int visitors = OutsideVisitors.DayVisitors(RegionPopulation(), OutsideVisitors.DayOfWeek(day), capacity);
+                    // The neighbours' day visitors come on a public holiday as on a Sunday (issue #760).
+                    int visitors = OutsideVisitors.DayVisitors(RegionPopulation(), holiday ? 6 : OutsideVisitors.DayOfWeek(day), capacity);
                     summary.VisitorTrips = OutsideVisitors.PlanDayVisitors(day, clock.WorldSeed, sampleEvery, visitors, venues, gateways, trips);
 
                     // Hotel guests from beyond the neighbours check in and out (issue #307); booked the day before, so

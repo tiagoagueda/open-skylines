@@ -13,6 +13,7 @@ catalog = "monorails"
 
 ["monorail.straddle"]
 name = "Straddle-beam monorail"
+group = "metro-and-light-rail"
 car_asset = "core.europe-transit/monorail-train-straddle"
 station_asset = "core.europe-transit/monorail-station"
 pier_asset = "core.europe-transit/monorail-pier"
@@ -48,6 +49,7 @@ energy_kwh_per_train_km = 8.0
 
 ["monorail.suspended"]
 name = "Suspended monorail"
+group = "metro-and-light-rail"
 suspended = true
 car_asset = "core.europe-transit/monorail-train-suspended"
 station_asset = "core.europe-transit/monorail-station-suspended"

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 
@@ -175,8 +176,8 @@ namespace OpenSkylines.Core.Politics
             return new ProposalRequest
             {
                 Kind = Decisions.Annexation,
-                Title = "Annex {1} ha of {0}, with about {2} residents",
-                TitleArgs = new object[] { neighbourName ?? string.Empty, Math.Round(Math.Max(hectares, 0.1), 1), residents },
+                Title = "Annex {1} of {0}, with about {2} residents",
+                TitleArgs = new object[] { neighbourName ?? string.Empty, LocalText.Area(Math.Max(hectares, 0.1) * 10_000), residents },
                 HasLocation = true,
                 Location = location,
                 RadiusM = radiusM,
@@ -334,8 +335,8 @@ namespace OpenSkylines.Core.Politics
             return new ProposalRequest
             {
                 Kind = Decisions.LandUsePlanChange,
-                Title = useEnglish != null ? "Change {1} ha of the land-use plan to {0}" : "Put back {1} ha of the land-use plan as it was",
-                TitleArgs = new object[] { new LocalText(useEnglish ?? string.Empty), area },
+                Title = useEnglish != null ? "Change {1} of the land-use plan to {0}" : "Put back {1} of the land-use plan as it was",
+                TitleArgs = new object[] { new LocalText(useEnglish ?? string.Empty), LocalText.Area(area * 10_000) },
                 HasLocation = true,
                 Location = location,
                 RadiusM = radiusM,
@@ -388,6 +389,128 @@ namespace OpenSkylines.Core.Politics
 
         /// <summary>How each party voted, by party id (elected bodies only).</summary>
         public Vote[] ByParty = Array.Empty<Vote>();
+
+        /// <summary>Why each party voted as it did, with its seats that day, by party id; empty for referendums and votes saved before it was recorded.</summary>
+        public PartyBallot[] Ballots = Array.Empty<PartyBallot>();
+    }
+
+    /// <summary>What settled a party's vote.</summary>
+    public enum VoteBasis : byte
+    {
+        /// <summary>It weighed the proposal: the points of <see cref="PartyBallot"/> added up.</summary>
+        Weighed,
+
+        /// <summary>The player chose it.</summary>
+        PlayersChoice,
+
+        /// <summary>The player's party, on its own proposal.</summary>
+        OwnProposal,
+
+        /// <summary>No confidence: the mayor's own party.</summary>
+        MayorsParty,
+
+        /// <summary>No confidence: a partner standing by the mayor.</summary>
+        PartnerStands,
+
+        /// <summary>No confidence: a partner that has lost faith in the mayor's party abstains.</summary>
+        PartnerDoubts,
+
+        /// <summary>No confidence: the party that tabled it.</summary>
+        Mover,
+
+        /// <summary>No confidence: the mayor's approval is low.</summary>
+        MayorUnpopular,
+
+        /// <summary>No confidence: the opposition sees no ground for it.</summary>
+        NoGround,
+    }
+
+    /// <summary>Where a party stood to the proposal's sponsor.</summary>
+    public enum VoteLoyalty : byte
+    {
+        None,
+        Sponsor,
+        Partner,
+        Opposition,
+        MayorsPartyAgainstOthers,
+    }
+
+    /// <summary>One party's vote explained (issue #763). The points above 30 vote for, below -30 against, in between abstain.</summary>
+    public struct PartyBallot
+    {
+        /// <summary>Its seats in the body that day.</summary>
+        public int Seats;
+        public VoteBasis Basis;
+
+        /// <summary>How the proposal fits its programme.</summary>
+        public int Programme;
+
+        /// <summary>Whether the residents are for it or against it.</summary>
+        public int Voters;
+
+        /// <summary>The neighbours' opposition, when most are against.</summary>
+        public int Neighbours;
+
+        /// <summary>Loyalty to its own proposal, to the government or to the opposition.</summary>
+        public int Government;
+        public VoteLoyalty Loyalty;
+
+        public int Score => Programme + Voters + Neighbours + Government;
+    }
+
+    /// <summary>Why a party voted as it did, in words.</summary>
+    public static class VoteExplanation
+    {
+        /// <summary>The most reasons a weighed vote names.</summary>
+        public const int MaxReasons = 2;
+
+        /// <summary>The reason for the vote, in the player's language.</summary>
+        public static string Why(in PartyBallot b, Vote vote)
+        {
+            switch (b.Basis)
+            {
+                case VoteBasis.PlayersChoice: return Translations.T("You chose this vote");
+                case VoteBasis.OwnProposal: return Translations.T("It is their own proposal");
+                case VoteBasis.MayorsParty: return Translations.T("The mayor is theirs");
+                case VoteBasis.PartnerStands: return Translations.T("They stand by the mayor they govern with");
+                case VoteBasis.PartnerDoubts: return Translations.T("They govern with the mayor but have lost trust in the mayor's party");
+                case VoteBasis.Mover: return Translations.T("They tabled the motion");
+                case VoteBasis.MayorUnpopular: return Translations.T("Too few residents approve of the mayor");
+                case VoteBasis.NoGround: return Translations.T("They see no ground to remove the mayor");
+            }
+
+            // For: what spoke for it; against: what spoke against; abstaining: both.
+            var factors = new List<(int points, string text)>();
+            void Add(int points, string text)
+            {
+                if (points != 0 && (vote == Vote.Abstain || (points > 0) == (vote == Vote.For))) factors.Add((points, text));
+            }
+
+            Add(b.Government, LoyaltyReason(b.Loyalty));
+            Add(b.Programme, b.Programme > 0 ? Translations.T("it fits their programme") : Translations.T("it goes against their programme"));
+            Add(b.Voters, b.Voters > 0 ? Translations.T("more residents are for it than against") : Translations.T("more residents are against it than for"));
+            Add(b.Neighbours, Translations.T("most of its neighbours are against it"));
+            if (factors.Count == 0) return Translations.T("Nothing moved them either way");
+
+            // The heaviest first; equal weights keep the order above.
+            var ordered = factors.Select((f, i) => (f.points, f.text, i)).OrderByDescending(f => Math.Abs(f.points)).ThenBy(f => f.i)
+                .Take(MaxReasons).Select(f => f.text).ToArray();
+            string joined = ordered.Length == 1 ? ordered[0] : Translations.T("{0}; {1}", ordered[0], ordered[1]);
+            return vote == Vote.Abstain ? Translations.T("Not enough either way: {0}", joined) : Capitalised(joined);
+        }
+
+        static string LoyaltyReason(VoteLoyalty loyalty)
+        {
+            switch (loyalty)
+            {
+                case VoteLoyalty.Sponsor: return Translations.T("it is their own proposal");
+                case VoteLoyalty.Partner: return Translations.T("they govern with the mayor");
+                case VoteLoyalty.MayorsPartyAgainstOthers: return Translations.T("the mayor's party is wary of others' proposals");
+                default: return Translations.T("they are in opposition to the mayor");
+            }
+        }
+
+        static string Capitalised(string s) => s.Length == 0 ? s : char.ToUpper(s[0], System.Globalization.CultureInfo.CurrentCulture) + s.Substring(1);
     }
 
     /// <summary>

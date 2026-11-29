@@ -107,6 +107,22 @@ namespace OpenSkylines.UI
             BelowTheWaterTable(b, view);
             view.Tab("Surroundings");
             Surroundings(b, centre, view);
+            LandValueWhy(em, b, view);
+        }
+
+        /// <summary>What the plot is worth and what moves it most (issue #750).</summary>
+        static void LandValueWhy(EntityManager em, in Building b, InspectView view)
+        {
+            LandValueExplanation why = Simulation.Zoning.LandValueSession.Explain(em, b.Footprint.Centre, math.max(4f, math.cmax(b.Footprint.HalfSize)));
+            NumberLayer layer = MapSession.HasMap ? MapSession.Current.NumberLayers.Get(LandValue.LayerName) : null;
+            if (why == null || layer == null || why.Places == 0) return;
+            view.Row(IconKind.LandValue, Translations.T("Land value: {0} of an ordinary plot", DisplayUnits.Permille(Simulation.Zoning.LandValueSession.PlotPermille(layer, b.Footprint))),
+                Translations.T("Rents and what developers pay follow it. The map is worked out each month; what moves it is as things stand now."));
+            foreach (LandValueFactor factor in why.Main())
+            {
+                view.Row(factor.Permille > 0 ? IconKind.Income : IconKind.Expense, LandValueOverlay.FactorText(factor), null,
+                    factor.Permille > 0 ? FactTone.Normal : FactTone.Bad);
+            }
         }
 
         /// <summary>
@@ -159,7 +175,7 @@ namespace OpenSkylines.UI
                 cls >= SettlementClass.Moderate ? FactTone.Bad : cls == SettlementClass.Slight ? FactTone.Warning : FactTone.Normal);
         }
 
-        static string Millimetres(long mm) => Translations.T("{0} mm", DisplayUnits.Number(mm));
+        static string Millimetres(long mm) => DisplayUnits.Millimetres(mm);
 
         static void Stage(EntityManager em, Entity e, in Building b, long now, InspectView view)
         {
@@ -416,8 +432,6 @@ namespace OpenSkylines.UI
                     Translations.T("Quality of life {0} points lower and health {1} points lower than in clean, dry streets", hazards.QualityPenalty, hazards.HealthPenalty),
                     FactTone.Bad);
             }
-
-            view.Note(Translations.T("Noise and air pollution are not simulated yet."));
         }
 
         static Firm FindFirm(int firmId)

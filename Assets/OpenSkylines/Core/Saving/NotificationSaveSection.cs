@@ -13,7 +13,9 @@ namespace OpenSkylines.Core.Saving
     /// A save made before this section opens with an empty timeline.
     /// Version 2 (issue #513) adds each entry's language-free message: its
     /// English id and values (<see cref="Notification.MessageId"/>); a
-    /// version 1 entry has none.
+    /// version 1 entry has none. Version 3 (issue #679) adds the snoozed
+    /// alerts after the entries (<see cref="NotificationSnoozes.Write"/>);
+    /// older saves have none.
     /// </summary>
     [SaveSection]
     public sealed class NotificationSaveSection : SaveSection
@@ -22,7 +24,7 @@ namespace OpenSkylines.Core.Saving
         public const int Kept = 200;
 
         public override string Id => "core.notifications";
-        public override int Version => 2;
+        public override int Version => 3;
         public override int Order => 900;
 
         public override void Write(SaveWriter w)
@@ -48,6 +50,8 @@ namespace OpenSkylines.Core.Saving
                 o.Write(n.MessageId);
                 WriteArgs(o, n.MessageArgs);
             }
+
+            NotificationFeed.Snoozes.Write(o);
         }
 
         static void WriteArgs(BinaryWriter o, object[] args)
@@ -125,6 +129,7 @@ namespace OpenSkylines.Core.Saving
             }
 
             NotificationFeed.Restore(items, nextId);
+            if (r.Version >= 3) NotificationFeed.Snoozes.Read(i);
         }
 
         public override void ReadMissing(SaveReader reader) => NotificationFeed.Restore(new List<Notification>(), 1);

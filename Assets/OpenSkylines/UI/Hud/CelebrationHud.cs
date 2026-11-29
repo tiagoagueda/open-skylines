@@ -1,8 +1,11 @@
 using System.Linq;
 using OpenSkylines.Core.Achievements;
+using OpenSkylines.Core.Chronicle;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Presentation.Cameras;
+using OpenSkylines.Presentation.Sky;
 using OpenSkylines.Scripting;
+using OpenSkylines.Simulation.Chronicle;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -15,7 +18,8 @@ namespace OpenSkylines.UI
     /// "Celebration"): a banner under the top bar, a sound, and, where the
     /// achievement has a place, the camera glancing at it and coming back
     /// (<see cref="CameraGlance"/>). The banner closes by itself; "Stay here"
-    /// or moving the camera ends the glance, and a setting turns it off.
+    /// or moving the camera ends the glance, and a setting turns it off. At
+    /// night fireworks go up too (<see cref="FireworksPresenter"/>).
     /// Presentation only.
     /// </summary>
     public sealed class CelebrationHud : MonoBehaviour
@@ -23,10 +27,14 @@ namespace OpenSkylines.UI
         public const string PanelId = "celebration";
         public const string Sound = "ui.achievement";
 
+        // An achievement, or a big project's opening ceremony (issue #762).
         struct Earned
         {
             public Achievement Achievement;
+            public ProjectOpening Opening;
             public float3? Cause;
+
+            public object What => (object)Achievement ?? Opening;
         }
 
         readonly CelebrationQueue<Earned> m_Queue = new CelebrationQueue<Earned>();
@@ -65,12 +73,14 @@ namespace OpenSkylines.UI
             HudLayout.Place(m_Root, HudSlot.Toasts);
             HudRegistry.Register(new HudPanel { Id = PanelId, Root = m_Root });
             GameAchievements.Celebrated += OnCelebrated;
+            ChronicleSession.ProjectOpened += OnOpened;
             Translations.Changed += MarkChanged;
         }
 
         void OnDestroy()
         {
             GameAchievements.Celebrated -= OnCelebrated;
+            ChronicleSession.ProjectOpened -= OnOpened;
             Translations.Changed -= MarkChanged;
         }
 
@@ -81,6 +91,15 @@ namespace OpenSkylines.UI
         {
             m_Queue.Add(new Earned { Achievement = achievement, Cause = cause });
             m_Changed = true;
+            FireworksPresenter.Celebrate(cause); // after dark, at once or on the next night (#782)
+        }
+
+        // A big project's ceremony: the same banner. Raised from inside a tick, too.
+        void OnOpened(ProjectOpening opening, float3? place)
+        {
+            m_Queue.Add(new Earned { Opening = opening, Cause = place });
+            m_Changed = true;
+            FireworksPresenter.Celebrate(place); // a landmark's or another big project's opening (#782)
         }
 
         void Update()
@@ -122,11 +141,12 @@ namespace OpenSkylines.UI
 
             Earned earned = m_Queue.Current;
             Achievement a = earned.Achievement;
+            string icon = a != null ? a.Icon : Achievement.DefaultIcon;
             var header = Ui.Box("os-row");
-            header.Add((LucideIcons.Shapes.ContainsKey(a.Icon) ? new Icon(a.Icon) : new Icon(Achievement.DefaultIcon)).Classes("os-lead-lg"));
+            header.Add((LucideIcons.Shapes.ContainsKey(icon) ? new Icon(icon) : new Icon(Achievement.DefaultIcon)).Classes("os-lead-lg"));
             var title = Ui.Box("os-col", "os-grow");
-            title.Add(Ui.Text("Achievement unlocked", "os-tiny", "os-faint"));
-            title.Add(Ui.Raw(Translations.T(a.Name), "os-celebration-title"));
+            title.Add(a != null ? Ui.Text("Achievement unlocked", "os-tiny", "os-faint") : Ui.Text("Opening ceremony", "os-tiny", "os-faint"));
+            title.Add(Ui.Raw(a != null ? Translations.T(a.Name) : earned.Opening.Title(), "os-celebration-title"));
             header.Add(title);
             header.Add(Ui.IconButton(IconKind.Close, "Close", () =>
             {
@@ -135,8 +155,9 @@ namespace OpenSkylines.UI
             }, "os-quiet"));
             m_Root.Add(header);
 
-            if (!string.IsNullOrEmpty(a.Description)) m_Root.Add(Ui.Raw(Translations.T(a.Description), "os-celebration-text"));
-            if (a.Unlocks.Count > 0)
+            if (a == null) m_Root.Add(Ui.Text("The ribbon is cut and people come to see it open.", "os-celebration-text"));
+            else if (!string.IsNullOrEmpty(a.Description)) m_Root.Add(Ui.Raw(Translations.T(a.Description), "os-celebration-text"));
+            if (a != null && a.Unlocks.Count > 0)
             {
                 m_Root.Add(Ui.Raw(Translations.T("Unlocks: {0}", string.Join(", ", a.Unlocks.Select(GameAchievements.UnlockName))), "os-tiny"));
             }
@@ -163,7 +184,7 @@ namespace OpenSkylines.UI
             }
 
             // The sound and the glance come once for each, not again when the language changes.
-            if (ReferenceEquals(m_Announced.Achievement, a)) return;
+            if (ReferenceEquals(m_Announced.What, earned.What)) return;
             m_Announced = earned;
             UiSounds.Play(Sound);
             Glance(earned.Cause);

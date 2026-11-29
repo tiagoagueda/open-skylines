@@ -107,6 +107,104 @@ namespace OpenSkylines.Core.Setup
             return null;
         }
 
+        /// <summary>What a patch of the starter area is planned for.</summary>
+        public enum StarterUse : byte
+        {
+            Homes,
+            Shops,
+            LightIndustry,
+        }
+
+        /// <summary>One use's land in the starter area: circles of one radius.</summary>
+        public sealed class StarterPatch
+        {
+            public StarterUse Use;
+            public double Radius;
+            public readonly List<(double X, double Z)> Centres = new List<(double X, double Z)>();
+        }
+
+        // Use, side of the road (+1 to the left going out, -1 to the right), distance
+        // from the road, radius and the distances along it, all in metres.
+        static readonly (StarterUse Use, int Side, double Off, double Radius, double[] Along)[] s_Starter =
+        {
+            (StarterUse.Homes, 1, 130.0, 100.0, new[] { 100.0, 200.0, 300.0 }),
+            (StarterUse.Shops, -1, 90.0, 70.0, new[] { 100.0, 180.0 }),
+            (StarterUse.LightIndustry, -1, 110.0, 80.0, new[] { 420.0, 520.0 }),
+        };
+
+        /// <summary>
+        /// The quick start's planned starter area (issue #636), by the road's
+        /// town end: homes on one side, shops near the end on the other and
+        /// light industry farther out. Only the land-use plan: the player lays
+        /// the streets and zones. A circle whose centre is wet or off the map
+        /// is left out; a use with none left moves farther out along the road,
+        /// then to its other side, and is left out only if that fails too.
+        /// </summary>
+        public List<StarterPatch> StarterArea(double width, double length, Func<double, double, double> aboveSea)
+        {
+            var patches = new List<StarterPatch>();
+            foreach ((StarterUse use, int side, double off, double radius, double[] distances) in s_Starter)
+            {
+                var patch = new StarterPatch { Use = use, Radius = radius };
+                // Its usual place first; where that is all wet or off the map, farther out, then across the road.
+                for (int attempt = 0; attempt < 2 * StarterShifts && patch.Centres.Count == 0; attempt++)
+                {
+                    int at = attempt < StarterShifts ? side : -side;
+                    double shift = attempt % StarterShifts * StarterShift;
+                    foreach (double distance in distances)
+                    {
+                        ((double X, double Z) on, double ux, double uz) = Along(distance + shift);
+                        var centre = (X: on.X - uz * off * at, Z: on.Z + ux * off * at);
+                        if (Math.Abs(centre.X) < width * 0.5 && Math.Abs(centre.Z) < length * 0.5 && aboveSea(centre.X, centre.Z) >= DryHeight
+                            && !Overlaps(patches, centre, radius))
+                        {
+                            patch.Centres.Add(centre);
+                        }
+                    }
+                }
+
+                if (patch.Centres.Count > 0) patches.Add(patch);
+            }
+
+            return patches;
+        }
+
+        const int StarterShifts = 4;
+        const double StarterShift = 200.0;
+
+        // Whether a circle's centre falls well inside another use's circles.
+        static bool Overlaps(List<StarterPatch> patches, (double X, double Z) centre, double radius)
+        {
+            foreach (StarterPatch other in patches)
+            {
+                foreach ((double X, double Z) c in other.Centres)
+                {
+                    if (Distance(c, centre) < Math.Max(radius, other.Radius)) return true;
+                }
+            }
+
+            return false;
+        }
+
+        // The point this far along the road from its town end (its far end when
+        // the road is shorter), and the way the road runs there.
+        ((double X, double Z) At, double Ux, double Uz) Along(double distance)
+        {
+            for (int i = 1; ; i++)
+            {
+                (double X, double Z) a = Points[i - 1], b = Points[i];
+                double piece = Distance(a, b);
+                if (distance <= piece || i == Points.Count - 1)
+                {
+                    double ux = (b.X - a.X) / piece, uz = (b.Z - a.Z) / piece;
+                    double along = Math.Min(distance, piece);
+                    return ((a.X + ux * along, a.Z + uz * along), ux, uz);
+                }
+
+                distance -= piece;
+            }
+        }
+
         /// <summary>Whether the straight line between two positions stays on dry ground.</summary>
         public static bool IsDry((double X, double Z) a, (double X, double Z) b, Func<double, double, double> aboveSea, double every = 16.0)
         {

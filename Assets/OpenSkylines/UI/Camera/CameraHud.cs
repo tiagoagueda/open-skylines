@@ -64,6 +64,7 @@ namespace OpenSkylines.UI
             Screenshots.Saved -= OnScreenshotSaved;
             CameraBookmarks.Used -= OnBookmarkUsed;
             Translations.Changed -= Build;
+            ViewpointsPanel.Unregister();
         }
 
         void RegisterTools()
@@ -105,6 +106,7 @@ namespace OpenSkylines.UI
                 IsActive = () => photo != null && photo.IsOpen,
                 Toggle = () => photo.Toggle(),
             });
+            ViewpointsPanel.Register(camera); // places residents go to see and the camera flies back to (#790)
         }
 
         // ---------- Layout ----------
@@ -388,8 +390,8 @@ namespace OpenSkylines.UI
                 {
                     if (CameraBookmarks.TryGet(slot, out CameraView v))
                     {
-                        list.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0}  {1}  x {2:0} z {3:0}, {4:0} m",
-                            slot, CameraBookmarks.NameOf(slot) ?? string.Empty, v.Focus.x, v.Focus.z, v.Distance));
+                        list.AppendLine(string.Format(CultureInfo.InvariantCulture, "{0}  {1}  x {2:0} z {3:0}, {4}",
+                            slot, CameraBookmarks.NameOf(slot) ?? string.Empty, v.Focus.x, v.Focus.z, Core.Setup.DisplayUnits.Length(v.Distance)));
                     }
                 }
 
@@ -432,6 +434,7 @@ namespace OpenSkylines.UI
             {
                 CameraView v = camera.CurrentView;
                 // i18n-ignore: developer read-out of the camera state, like the debug overlay
+                // units-ignore: the same read-out is metric, as the camera commands are typed
                 return string.Format(CultureInfo.InvariantCulture, "x {0:0.0} z {1:0.0} (ground {2:0.0} m), yaw {3:0}°, distance {4:0.0} m, tilt {5:+0;-0;0}°",
                     v.Focus.x, v.Focus.z, v.Focus.y, v.Yaw, v.Distance, v.Tilt);
             }

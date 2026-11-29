@@ -320,6 +320,12 @@ namespace OpenSkylines.Core.Politics
 
             StepProposals();
             Electorate.UpdateApproval(this);
+            // Opinion over time (issue #755): the first day, then the first of each month.
+            if (dom == 1 || m_TopicPolls.Count == 0)
+            {
+                RecordTopicPoll();
+            }
+
             CheckPromises(false);
             JudgeOutages();
             StepLobbying(year, month, dom);
@@ -824,11 +830,13 @@ namespace OpenSkylines.Core.Politics
         {
             string body = p.Rule.BodyId ?? m_Rules.MayorFrom;
             IReadOnlyList<int> seats = SeatsIn(body);
-            var record = new VoteRecord { Day = Day, BodyId = body, ByParty = new Vote[m_Parties.Count] };
+            var record = new VoteRecord { Day = Day, BodyId = body, ByParty = new Vote[m_Parties.Count], Ballots = new PartyBallot[m_Parties.Count] };
             foreach (Party party in m_Parties)
             {
                 int s = party.Id < seats.Count ? seats[party.Id] : 0;
-                Vote v = PartyVote(party, p);
+                Vote v = PartyVote(party, p, out PartyBallot ballot);
+                ballot.Seats = s;
+                record.Ballots[party.Id] = ballot;
                 record.ByParty[party.Id] = v;
                 record.Total += s;
                 if (v == Vote.For) record.For += s;
@@ -860,51 +868,77 @@ namespace OpenSkylines.Core.Politics
         }
 
         /// <summary>How a party votes: its own line, what its voters think, and loyalty to (or against) the mayor.</summary>
-        public Vote PartyVote(Party party, Proposal p)
+        public Vote PartyVote(Party party, Proposal p) => PartyVote(party, p, out _);
+
+        /// <summary>As <see cref="PartyVote(Party, Proposal)"/>, with why (issue #763). The ballot's seats are left to the caller.</summary>
+        public Vote PartyVote(Party party, Proposal p, out PartyBallot ballot)
         {
+            ballot = default;
             if (party.IsPlayer && p.PlayerVote.HasValue)
             {
+                ballot.Basis = VoteBasis.PlayersChoice;
                 return p.PlayerVote.Value;
             }
 
             if (party.IsPlayer && p.SponsorParty == party.Id)
             {
+                ballot.Basis = VoteBasis.OwnProposal;
                 return Vote.For;
             }
 
             if (p.Kind == Decisions.NoConfidence)
             {
-                if (party.Id == MayorPartyId) return Vote.Against;
-                if (m_Coalition.Contains(party.Id)) return MayorParty.TrustBp < 3_000 ? Vote.Abstain : Vote.Against;
-                return ApprovalBp < 4_500 || party.Id == p.SponsorParty ? Vote.For : Vote.Abstain;
+                if (party.Id == MayorPartyId)
+                {
+                    ballot.Basis = VoteBasis.MayorsParty;
+                    return Vote.Against;
+                }
+
+                if (m_Coalition.Contains(party.Id))
+                {
+                    bool doubts = MayorParty.TrustBp < 3_000;
+                    ballot.Basis = doubts ? VoteBasis.PartnerDoubts : VoteBasis.PartnerStands;
+                    return doubts ? Vote.Abstain : Vote.Against;
+                }
+
+                bool mover = party.Id == p.SponsorParty;
+                bool unpopular = ApprovalBp < 4_500;
+                ballot.Basis = mover ? VoteBasis.Mover : unpopular ? VoteBasis.MayorUnpopular : VoteBasis.NoGround;
+                return unpopular || mover ? Vote.For : Vote.Abstain;
             }
 
-            int score = PartyScore(party, p);
+            ballot = Weigh(party, p);
+            int score = ballot.Score;
             return score > 30 ? Vote.For : score < -30 ? Vote.Against : Vote.Abstain;
         }
 
-        int PartyScore(Party party, Proposal p)
+        int PartyScore(Party party, Proposal p) => party == null ? 0 : Weigh(party, p).Score;
+
+        PartyBallot Weigh(Party party, Proposal p)
         {
-            if (party == null) return 0;
-            int score = party.Ideology.Agreement(p.Stance) / 2;
+            var b = new PartyBallot { Basis = VoteBasis.Weighed, Programme = party.Ideology.Agreement(p.Stance) / 2 };
             // What its voters think, from the last count.
             long electors = Math.Max(1, p.CityFor + p.CityAgainst);
-            score += (int)((p.CityFor - p.CityAgainst) * 100 / electors);
-            if (p.LocalOppositionBp >= 5_000) score -= 40;
+            b.Voters = (int)((p.CityFor - p.CityAgainst) * 100 / electors);
+            if (p.LocalOppositionBp >= 5_000) b.Neighbours = -40;
             if (p.SponsorParty == party.Id)
             {
-                score += 300;
+                b.Government = 300;
+                b.Loyalty = VoteLoyalty.Sponsor;
             }
             else if (p.SponsorParty < 0 || p.SponsorParty == MayorPartyId)
             {
-                score += m_Coalition.Contains(party.Id) ? 120 : -40;
+                bool partner = m_Coalition.Contains(party.Id);
+                b.Government = partner ? 120 : -40;
+                b.Loyalty = partner ? VoteLoyalty.Partner : VoteLoyalty.Opposition;
             }
             else if (p.SponsorParty >= 0 && party.Id == MayorPartyId)
             {
-                score -= 60;
+                b.Government = -60;
+                b.Loyalty = VoteLoyalty.MayorsPartyAgainstOthers;
             }
 
-            return score;
+            return b;
         }
 
         void Referendum(Proposal p)
@@ -1244,7 +1278,7 @@ namespace OpenSkylines.Core.Politics
                         else if (eve && p.DueDay <= NextElectionDay) result = PromiseStatus.Kept;
                         break;
                     case PromiseKind.NoNewDebt:
-                        if (now > p.Baseline + p.Baseline / 10 + 10_000_000) result = PromiseStatus.Broken;
+                        if (now > DebtLimitCents(p.Baseline)) result = PromiseStatus.Broken;
                         else if (eve && p.DueDay <= NextElectionDay) result = PromiseStatus.Kept;
                         break;
                     case PromiseKind.Build:
@@ -1264,7 +1298,7 @@ namespace OpenSkylines.Core.Politics
                         {
                             bool kept = p.Spec.Kind == PromiseKind.CutTax ? now < p.Baseline
                                 : p.Spec.Kind == PromiseKind.MoreJobs ? now < p.Baseline
-                                : now >= p.Baseline + 300;
+                                : now >= p.Baseline + ImproveTargetBp;
                             result = kept ? PromiseStatus.Kept : PromiseStatus.Broken;
                         }
 

@@ -3,6 +3,7 @@ using System.IO;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Politics;
+using OpenSkylines.Core.Roads;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Layers;
 using OpenSkylines.Core.Zoning;
@@ -87,6 +88,275 @@ namespace OpenSkylines.Commands
         /// something changed or there was nothing to change.
         /// </summary>
         public string Reason { get; private set; }
+    }
+
+    /// <summary>
+    /// Zones an area at once (issue #687), or removes its zoning with a null
+    /// id: a rectangle from <see cref="A"/> to <see cref="B"/>, a strip along
+    /// the road at <see cref="A"/> out to <see cref="Depth"/> metres (the side
+    /// A is on, both from the carriageway), or the closed block around A. Which
+    /// cells that is comes from the roads and water when it applies
+    /// (<see cref="ZoneAreas"/>); each cell then follows the rules the brush
+    /// follows (<see cref="ZoningMap.Allowed"/>, the city's boundary).
+    /// </summary>
+    public sealed class ZoneAreaCommand : ISimCommand, IValidatedCommand
+    {
+        /// <summary>The limits the tool keeps to, checked again for a peer's copy (issue #500).</summary>
+        public string Validate() => CommandLimits.First(
+            Shape == ZoneShape.Rectangle || Shape == ZoneShape.Strip || Shape == ZoneShape.Fill ? null : $"Shape {(int)Shape} is not an area",
+            CommandLimits.Range("Depth", Depth, ZoneSelection.MinDepth, ZoneSelection.MaxDepth),
+            Shape != ZoneShape.Rectangle ? null : CommandLimits.First(
+                CommandLimits.Range("width", math.abs(B.x - A.x), 0f, AreaSelection.MaxSide + 0.5f),
+                CommandLimits.Range("depth of the rectangle", math.abs(B.y - A.y), 0f, AreaSelection.MaxSide + 0.5f)));
+
+        public readonly ZoneShape Shape;
+
+        /// <summary>A corner of the rectangle, or the point on the road or in the block.</summary>
+        public readonly float2 A;
+
+        /// <summary>The rectangle's other corner; unused otherwise.</summary>
+        public readonly float2 B;
+
+        /// <summary>A strip's depth beyond the road's edge, metres.</summary>
+        public readonly float Depth;
+
+        /// <summary>Zone id from the ruleset, or null to remove zoning.</summary>
+        public readonly string ZoneId;
+
+        /// <summary>Whether it was made in the scenario editor, captured when the command was made so replays agree.</summary>
+        [Net.RulesOnly] public readonly bool InScenarioEditor;
+
+        /// <summary>Cells changed when applied; -1 when the zone id is unknown, -2 when the scenario has not unlocked it yet.</summary>
+        public int CellsChanged { get; private set; }
+
+        /// <summary>Why nothing was zoned (English, marked for translation), or null.</summary>
+        public string Reason { get; private set; }
+
+        public ZoneAreaCommand(ZoneShape shape, float2 a, float2 b, float depth, string zoneId)
+            : this(shape, a, b, depth, zoneId, GameSession.IsScenarioEditor)
+        {
+        }
+
+        public ZoneAreaCommand(ZoneShape shape, float2 a, float2 b, float depth, string zoneId, bool inScenarioEditor)
+        {
+            Shape = shape;
+            A = a;
+            B = shape == ZoneShape.Rectangle ? math.clamp(b, a - AreaSelection.MaxSide, a + AreaSelection.MaxSide) : a;
+            Depth = math.clamp(depth, ZoneSelection.MinDepth, ZoneSelection.MaxDepth);
+            ZoneId = zoneId;
+            InScenarioEditor = inScenarioEditor;
+        }
+
+        public static ZoneAreaCommand Rectangle(float2 from, float2 to, string zoneId) =>
+            new ZoneAreaCommand(ZoneShape.Rectangle, from, to, ZoneSelection.DefaultDepth, zoneId);
+
+        public static ZoneAreaCommand Strip(float2 point, float depth, string zoneId) =>
+            new ZoneAreaCommand(ZoneShape.Strip, point, point, depth, zoneId);
+
+        public static ZoneAreaCommand Fill(float2 point, string zoneId) =>
+            new ZoneAreaCommand(ZoneShape.Fill, point, point, ZoneSelection.DefaultDepth, zoneId);
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            if (!MapSession.HasMap)
+            {
+                return;
+            }
+
+            ZoneRules zone = null;
+            if (ZoneId != null && (zone = ZoneCatalog.Find(ZoneId)) == null)
+            {
+                CellsChanged = -1;
+                Reason = Translations.Mark("The rules have no such zone.");
+                return;
+            }
+
+            if (zone != null && !Core.Rules.RulesStateAccess.IsUnlocked(entityManager, Core.Rules.Features.ZonePrefix + zone.Id))
+            {
+                CellsChanged = -2;
+                Reason = Translations.Mark("The scenario has not unlocked this zone yet.");
+                return;
+            }
+
+            TerrainMap map = MapSession.Current;
+            var areas = new ZoneAreas(PlotService.RoadsOverride ?? new EcsRoadFrontage(entityManager));
+            var cells = new List<int2>();
+            Reason = areas.Select(map, Shape, A, B, Depth, cells);
+            if (Reason != null)
+            {
+                return;
+            }
+
+            byte value = zone == null ? ZoningMap.NotZoned : (byte)(zone.Index + 1);
+            var allowed = new List<int2>(cells.Count);
+            bool refused = false;
+            float2 refusedAt = A;
+            foreach (int2 cell in cells)
+            {
+                float2 at = map.Zoning.CellPosition(0, cell.x, cell.y);
+                if (ZoningMap.Allowed(map, zone, at) && TerritoryLayer.MayPlan(map, at, InScenarioEditor))
+                {
+                    allowed.Add(cell);
+                }
+                else if (!refused)
+                {
+                    refused = true;
+                    refusedAt = at;
+                }
+            }
+
+            CellsChanged = map.Zoning.SetCells(allowed, value);
+            if (CellsChanged == 0 && refused && allowed.Count == 0)
+            {
+                Reason = !TerritoryLayer.MayPlan(map, refusedAt, InScenarioEditor)
+                    ? Translations.Mark("Outside the city's boundary.")
+                    : ZoningMap.Refusal(map, zone, refusedAt);
+            }
+        }
+    }
+
+    /// <summary>
+    /// The cells an area command takes, from the roads and water as they are
+    /// (issue #687): what <see cref="ZoneAreaCommand"/> zones and the zoning
+    /// tool previews. Keeps what the roads cover until they change.
+    /// </summary>
+    public sealed class ZoneAreas
+    {
+        /// <summary>Roads are cut into straight pieces about this long, metres.</summary>
+        const float Piece = 4f;
+
+        readonly IRoadFrontageSource m_Roads;
+        readonly List<RoadEdge> m_Edges = new List<RoadEdge>();
+        readonly HashSet<int> m_Covered = new HashSet<int>();
+        uint m_Version;
+        bool m_Collected, m_CoverBuilt;
+
+        public ZoneAreas(IRoadFrontageSource roads) => m_Roads = roads;
+
+        public static ZoneGrid GridOf(TerrainMap map)
+        {
+            CategoryLayer zoning = map.Zoning;
+            return new ZoneGrid(map.Definition.Min.x, map.Definition.Min.y, zoning.CellSize, zoning.CellsX(0), zoning.CellsZ(0));
+        }
+
+        void Refresh()
+        {
+            if (m_Collected && m_Version == m_Roads.Version) return;
+            m_Version = m_Roads.Version;
+            m_Collected = true;
+            m_CoverBuilt = false;
+            m_Edges.Clear();
+            m_Roads.CollectEdges(m_Edges);
+            m_Edges.Sort((a, b) => a.Key.CompareTo(b.Key));
+        }
+
+        static List<(float X, float Z)> LineOf(in RoadEdge edge)
+        {
+            int pieces = math.clamp((int)math.ceil(edge.Curve.Length() / Piece), 1, 2000);
+            var line = new List<(float X, float Z)>(pieces + 1);
+            for (int k = 0; k <= pieces; k++)
+            {
+                float3 p = edge.Curve.Position(k / (float)pieces);
+                line.Add((p.x, p.z));
+            }
+
+            return line;
+        }
+
+        /// <summary>
+        /// The road a strip at <paramref name="point"/> runs along: the one whose
+        /// edge is nearest, within <paramref name="depth"/> of it. Gives its key
+        /// and the side the point is on (+1 right, -1 left, 0 on the road).
+        /// </summary>
+        public bool StripAt(float2 point, float depth, out RoadEdge edge, out int side)
+        {
+            Refresh();
+            edge = default;
+            side = 0;
+            float best = float.MaxValue;
+            foreach (RoadEdge candidate in m_Edges)
+            {
+                // The curve lies within its control points: far roads cost four comparisons.
+                float reach = candidate.HalfWidth + depth;
+                Bezier3 c = candidate.Curve;
+                float2 lo = math.min(math.min(c.A.xz, c.B.xz), math.min(c.C.xz, c.D.xz)) - reach;
+                float2 hi = math.max(math.max(c.A.xz, c.B.xz), math.max(c.C.xz, c.D.xz)) + reach;
+                if (math.any(point < lo) || math.any(point > hi)) continue;
+
+                int at = ZoneSelection.SideAt(LineOf(candidate), point.x, point.y, candidate.HalfWidth, out float distance);
+                float beyondEdge = distance - candidate.HalfWidth;
+                if (beyondEdge > depth || beyondEdge >= best) continue;
+                best = beyondEdge;
+                edge = candidate;
+                side = at;
+            }
+
+            return best < float.MaxValue;
+        }
+
+        /// <summary>
+        /// Adds the cells of an area to <paramref name="cells"/>. Returns why
+        /// there are none (English, marked for translation), or null.
+        /// </summary>
+        public string Select(TerrainMap map, ZoneShape shape, float2 a, float2 b, float depth, List<int2> cells)
+        {
+            cells.Clear();
+            ZoneGrid grid = GridOf(map);
+            List<(int X, int Z)> found;
+            switch (shape)
+            {
+                case ZoneShape.Rectangle:
+                {
+                    AreaSelection area = AreaSelection.Drag(a.x, a.y, b.x, b.y);
+                    found = ZoneSelection.Rectangle(grid, area.MinX, area.MinZ, area.MaxX, area.MaxZ);
+                    break;
+                }
+
+                case ZoneShape.Strip:
+                {
+                    if (!StripAt(a, depth, out RoadEdge edge, out int side))
+                    {
+                        return Translations.Mark("Point at a road, or beside one, to zone along it.");
+                    }
+
+                    found = ZoneSelection.Strip(grid, LineOf(edge), edge.HalfWidth, depth, side);
+                    break;
+                }
+
+                case ZoneShape.Fill:
+                {
+                    Refresh();
+                    if (!m_CoverBuilt)
+                    {
+                        m_Covered.Clear();
+                        foreach (RoadEdge edge in m_Edges)
+                        {
+                            ZoneSelection.Cover(grid, LineOf(edge), edge.HalfWidth, m_Covered);
+                        }
+
+                        m_CoverBuilt = true;
+                    }
+
+                    found = new List<(int X, int Z)>();
+                    (int x, int z) = grid.CellAt(a.x, a.y);
+                    ZoneFillResult result = ZoneSelection.Fill(grid, x, z, (i, j) => m_Covered.Contains(grid.Index(i, j)),
+                        (i, j) => map.IsWater(map.Zoning.CellPosition(0, i, j)), found);
+                    if (result == ZoneFillResult.NotInABlock) return Translations.Mark("Point inside a block, off the roads and the water.");
+                    if (result == ZoneFillResult.NotEnclosed) return Translations.Mark("This land is not closed in by roads and water, or it is too large to fill.");
+                    break;
+                }
+
+                default:
+                    return null;
+            }
+
+            foreach ((int x, int z) in found)
+            {
+                cells.Add(new int2(x, z));
+            }
+
+            return null;
+        }
     }
 
     /// <summary>

@@ -93,8 +93,8 @@ namespace OpenSkylines.UI
             if (def.Structure != null && def.Structure.IsSet)
             {
                 view.Section(IconKind.Road, Translations.T("Networks it carries"));
-                if (def.Structure.RoadSpeedKmh > 0) view.Row(IconKind.Road, Translations.T("Road: {0} km/h", DisplayUnits.Number(def.Structure.RoadSpeedKmh)));
-                if (def.Structure.RailSpeedKmh > 0) view.Row(IconKind.Train, Translations.T("Railway: {0} km/h", DisplayUnits.Number(def.Structure.RailSpeedKmh)));
+                if (def.Structure.RoadSpeedKmh > 0) view.Row(IconKind.Road, Translations.T("Road: {0}", DisplayUnits.Speed(def.Structure.RoadSpeedKmh)));
+                if (def.Structure.RailSpeedKmh > 0) view.Row(IconKind.Train, Translations.T("Railway: {0}", DisplayUnits.Speed(def.Structure.RailSpeedKmh)));
             }
 
             if (def.Broadcast != null && def.Broadcast.IsSet)
@@ -103,7 +103,7 @@ namespace OpenSkylines.UI
                 foreach (BroadcastService s in def.Broadcast.Services.Where(s => s.IsSet))
                 {
                     string what = s.Kind == BroadcastKind.Tv ? Translations.T("Television") : s.Kind == BroadcastKind.Radio ? Translations.T("Radio") : Translations.T("Mobile phones");
-                    view.Row(IconKind.RadioTower, Translations.T("{0}: {1} km", what, DisplayUnits.Number(s.RangeKm)),
+                    view.Row(IconKind.RadioTower, Translations.T("{0}: {1}", what, DisplayUnits.Kilometres(s.RangeKm * 1000.0)),
                         Translations.T("It covers its area whether visitors come or not."));
                 }
             }

@@ -163,7 +163,7 @@ namespace OpenSkylines.Simulation.Disasters
             bool hasSchool = (p.Activity == Activity.Pupil || p.Activity == Activity.Student) && p.School.IsSet;
             DisasterRandom random = DisasterRandom.For(clock.WorldSeed, WhereaboutsStream, Core.Calendar.GameCalendar.FloorDiv(ms, WhereaboutsPeriodMs), p.Id);
             double u = random.NextDouble();
-            Whereabouts where = PeopleWhereabouts.Of(hasWork, p.ShiftStartMinute, hasSchool, minute, PeopleWhereabouts.IsWorkday(day), u);
+            Whereabouts where = PeopleWhereabouts.Of(hasWork, p.ShiftStartMinute, hasSchool, minute, PeopleWhereabouts.IsWorkday(day) && !PublicHolidayCalendar.Current.IsHoliday((int)day), u);
             // Of those out, a share by the time of day is out of doors round their home (issue #580), by the same person's next draws.
             if (where == Whereabouts.Out) where = PeopleWhereabouts.OutOf(minute, random.NextDouble());
             switch (where)

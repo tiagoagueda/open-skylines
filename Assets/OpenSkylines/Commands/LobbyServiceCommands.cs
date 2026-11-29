@@ -196,7 +196,7 @@ namespace OpenSkylines.Commands
             var spec = new LobbySpec
             {
                 Kind = LobbyKind.Grid,
-                Title = new LocalText(line.Name ?? line.Id),
+                Title = line.TitleText,
                 Target = line.Id,
                 CostCents = Math.Max(1, UtilityEditor.LineCostCents(line, From, To)),
                 CityShareBp = CityShareBp,
@@ -255,6 +255,117 @@ namespace OpenSkylines.Commands
             string type = i.ReadString();
             var from = new float3(i.ReadSingle(), i.ReadSingle(), i.ReadSingle());
             return new StateGridCommand(type, from, new float3(i.ReadSingle(), i.ReadSingle(), i.ReadSingle()));
+        }
+    }
+
+    /// <summary>
+    /// The mayor asks the state for a station of the grid the ruleset gives
+    /// the state (a substation or another facility of its power or gas layers,
+    /// issue #608) at a place, offering to pay a share of it. Granted, the
+    /// state builds it (<see cref="StateFacilityCommand"/>) and the city pays
+    /// its share. A request for the grid, like a line's.
+    /// </summary>
+    public sealed class LobbyForGridFacilityCommand : PoliticsCommand, IValidatedCommand
+    {
+        public readonly string Type;
+        public readonly float3 Position;
+        public readonly float Yaw;
+        public readonly int CityShareBp;
+
+        public LobbyForGridFacilityCommand(string type, float3 position, float yaw = 0f, int cityShareBp = 0)
+        {
+            Type = type ?? string.Empty;
+            Position = position;
+            Yaw = yaw;
+            CityShareBp = cityShareBp;
+        }
+
+        public string Validate()
+        {
+            if (!math.all(math.isfinite(Position)) || !math.isfinite(Yaw)) return "the place must be finite";
+            return CityShareBp < 0 || CityShareBp > 10_000 ? "the city's share is out of range" : null;
+        }
+
+        protected override string Act(PoliticsWorld w)
+        {
+            FacilityType facility = UtilityCatalog.Facility(Type);
+            // A solar site is drawn, not placed: it has no one spot to ask for.
+            if (facility == null || facility.SolarSite || !Transmission.StateBuilds(UtilityRules.Current, facility))
+            {
+                return Translations.Mark("Only the state's stations are asked of the state.");
+            }
+
+            var spec = new LobbySpec
+            {
+                Kind = LobbyKind.Grid,
+                Title = facility.TitleText,
+                Target = facility.Id,
+                CostCents = Math.Max(1, facility.CostCents),
+                CityShareBp = CityShareBp,
+                HasLocation = true,
+                Location = new MapPoint((int)math.round(Position.x), (int)math.round(Position.z)),
+                Payload = new StateFacilityCommand(Type, Position, Yaw),
+            };
+            return w.RequestFromState(spec, Issuer == GovernanceActors.Ai, out string refusal) == null ? refusal : null;
+        }
+    }
+
+    /// <summary>The state builds a station of its grid it granted the city's request for (issue #608), as the state's. Payload <c>state.facility</c> while the request waits.</summary>
+    public sealed class StateFacilityCommand : ISimCommand, IGovernedCommand, IProposalPayload, IStateWork, IValidatedCommand
+    {
+        public readonly string Type;
+        public readonly float3 Position;
+        public readonly float Yaw;
+
+        [Net.NotSent] public int RequestId { get; set; }
+
+        public string Reason { get; private set; }
+
+        public StateFacilityCommand(string type, float3 position, float yaw)
+        {
+            Type = type ?? string.Empty;
+            Position = position;
+            Yaw = yaw;
+        }
+
+        public string Validate() => math.all(math.isfinite(Position)) && math.isfinite(Yaw) ? null : "the place must be finite";
+
+        public string Permission => Permissions.StateGrid;
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            // Already granted: never put to the city's vote.
+            var build = new PlaceUtilityFacilityCommand(Type, Position, Yaw, false, approved: true) { AsState = true };
+            build.Apply(entityManager, tick);
+            if (build.Placed != Entity.Null)
+            {
+                Reason = null;
+                StateWorks.Settle(RequestId, UtilityCatalog.Facility(Type)?.CostCents ?? 0);
+                return;
+            }
+
+            Reason = build.Reason ?? Translations.Mark("The state could not build there.");
+            using EntityQuery q = entityManager.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            long now = q.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
+            NotificationFeed.Post(now, NotificationArea.Politics, Importance.Warning, Translations.T("The state could not build the station it granted"),
+                Translations.T(Reason), source: "politics");
+        }
+
+        public string PayloadId => "state.facility";
+
+        public void WritePayload(BinaryWriter o)
+        {
+            o.Write(Type);
+            o.Write(Position.x); o.Write(Position.y); o.Write(Position.z);
+            o.Write(Yaw);
+        }
+
+        [ProposalPayloadReader("state.facility")]
+        static StateFacilityCommand ReadPayload(BinaryReader i)
+        {
+            string type = i.ReadString();
+            var position = new float3(i.ReadSingle(), i.ReadSingle(), i.ReadSingle());
+            return new StateFacilityCommand(type, position, i.ReadSingle());
         }
     }
 

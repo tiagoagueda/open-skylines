@@ -349,7 +349,7 @@ namespace OpenSkylines.Simulation.Disasters
                 WatchOn = true;
                 NotificationFeed.Post(nowMs, NotificationArea.Environment, Importance.Warning, Translations.T("Landslide watch"),
                     Translations.T("The rain of the last days ({0}) has soaked the hillsides, and the steepest are close to giving way. Keep away from steep slopes and the ground below them; see the landslide risk map.",
-                        Translations.T("{0} mm", DisplayUnits.Number(SoilWaterMm, "0"))),
+                        DisplayUnits.Millimetres(System.Math.Round(SoilWaterMm))),
                     Where(hazard, weakest), DisasterIds.Landslide);
             }
             else if (WatchOn && (weakest < 0 || fs >= LandslideTriggers.WatchFs + 0.03f))

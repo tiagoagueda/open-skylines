@@ -947,6 +947,7 @@ namespace OpenSkylines.Simulation.Zoning
                 Households = stats.Households,
                 Homeless = stats.Homeless,
                 JobSeekers = stats.JobSeekers,
+                DemandPercent = GameSetup.Current.DemandPercent,
                 PremisesWantedM2 = new long[DevelopmentDemand.UseCount],
                 PremisesVacantM2 = new long[DevelopmentDemand.UseCount],
                 PremisesBuildingM2 = new long[DevelopmentDemand.UseCount],

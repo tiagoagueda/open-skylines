@@ -46,7 +46,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Trees, "Tree cover and green space", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Trees, "Tree cover and green space", () => Show(false), lens: "trees");
                 s_Legend.Root.schedule.Execute(Refresh).Every(250);
                 s_Legend.Root.SetShown(false);
             }

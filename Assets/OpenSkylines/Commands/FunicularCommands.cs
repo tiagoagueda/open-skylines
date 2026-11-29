@@ -75,6 +75,27 @@ namespace OpenSkylines.Commands
         }
     }
 
+    /// <summary>Sets a funicular's colour in the lines panel (0xRRGGBB; 0 for its number's), by number (#828). Permission <c>transport.lines</c>.</summary>
+    public sealed class SetFunicularColourCommand : ISimCommand, IValidatedCommand
+    {
+        public readonly int Number;
+        public readonly int Colour;
+
+        public bool Done { get; private set; }
+
+        public SetFunicularColourCommand(int number, int colour)
+        {
+            Number = number;
+            Colour = colour;
+        }
+
+        public string Validate() => CommandLimits.First(
+            CommandLimits.Range("Number", Number, 1, int.MaxValue),
+            CommandLimits.Range("Colour", Colour, 0, 0xFFFFFF));
+
+        public void Apply(EntityManager entityManager, ulong tick) => Done = FunicularLines.SetColour(entityManager, Number, Colour);
+    }
+
     /// <summary>Takes up the funicular whose track passes near a point. Addressed by position so replays do not depend on entity ids.</summary>
     public sealed class RemoveFunicularCommand : ISimCommand, IGovernedCommand
     {

@@ -19,6 +19,9 @@ namespace OpenSkylines.Core.Transit
         /// <summary>English, translated when shown.</summary>
         public string Name;
 
+        /// <summary>The group its tool is listed in (issue #610); left out, its kind's.</summary>
+        public Transport.TransportGroup Group;
+
         /// <summary>The model, as &lt;package id&gt;/&lt;asset id&gt;.</summary>
         public string AssetId;
 
@@ -275,14 +278,14 @@ namespace OpenSkylines.Core.Transit
                     float d = Distance(piers[p - 1], piers[p]);
                     if (d < MinPierSpacing)
                     {
-                        r.Problem = Translations.Mark("Piers of a line must be at least 200 m apart.");
+                        r.Problem = Translations.T("Piers of a line must be at least {0} apart.", Setup.DisplayUnits.Length(MinPierSpacing));
                         r.ProblemAt = p;
                         return r;
                     }
 
                     if (d > MaxSectionMetres)
                     {
-                        r.Problem = Translations.Mark("Piers of a line may be at most 25 km apart.");
+                        r.Problem = Translations.T("Piers of a line may be at most {0} apart.", Setup.DisplayUnits.Length(MaxSectionMetres));
                         r.ProblemAt = p - 1;
                         return r;
                     }

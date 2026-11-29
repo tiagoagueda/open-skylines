@@ -34,6 +34,24 @@ restore; `[` and `]` for brush size) reshapes the ground through
 panel shows what each step moves and costs, the running total, and how fine a
 small brush works.
 
+Two more tools in the terraforming menu (issue #699, no keys):
+
+- **Even slope between two clicks.** Click one end, then the other (the right
+  button forgets the first). `TerraformSlopeCommand` grades the straight strip
+  between them (`Terraformer.GradeSlope`: `GradeCorridor` along the line cut
+  into 32 m pieces) flat across the brush's radius either side, rising or
+  falling evenly from the ground's height at one end to the other's, with the
+  1:1.5 side slopes of a road bed (reaching at most 45 m past the strip; a
+  deeper cut leaves a step there). The hint gives the length, width, both
+  heights, the grade in percent, the earth moved and its price. One command,
+  all or nothing, priced as other terraforming; at most 2 km long.
+- **Level to a typed height.** A box above the toolbar takes the height in the
+  player's units (metres or feet, above the sea; the hint reads the ground
+  under the pointer). The brush then flattens towards it, as Flatten does.
+
+Not yet: a typed height or grade for the slope's ends, a slope along a curve,
+and picking the level from the ground with a click.
+
 The brush works at the resolution its size calls for (issue #130). The tool
 asks `map.Detail.SpacingForBrush(radius)`: about eight samples across the
 radius (`TerrainDetail.BrushSamplesPerRadius`), so on an 8 m map a brush under
@@ -221,6 +239,16 @@ left out.
 On the map, a notification at the road's town end leads to it, and while the
 city has no building yet, labels name the grid connection, the water
 connection and the road ends leaving the map (`UI/Hud/ConnectionLabels.cs`).
+
+**The planned starter area** (the quick start only, issue #636, see
+[UI.md](UI.md) "Quick start"): the land-use plan by the road's town end is
+set to homes on one side (100 to 300 m along the road, up to 230 m from it),
+shops on the other near the end and light industry 420 to 520 m out
+(`OutsideRoadPlan.StarterArea`, tested in .NET;
+`MapCreation.QueueStarterArea`). Only the plan: no streets or zoning, which
+are the player's to lay. Patches over water are left out. The changes are
+`ChangeLandUsePlanCommand`s issued as the rules, saved in the map's layers,
+and a notification leads there; L shows the plan.
 
 Not yet: a road that bridges water to leave an island.
 

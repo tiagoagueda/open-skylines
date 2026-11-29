@@ -4,6 +4,9 @@ using NUnit.Framework;
 using OpenSkylines.Commands;
 using OpenSkylines.Core.Politics;
 using OpenSkylines.Core.Terrain;
+using OpenSkylines.Core.Underground;
+using OpenSkylines.Core.Utilities;
+using OpenSkylines.Simulation.Utilities;
 using Unity.Mathematics;
 
 namespace OpenSkylines.Tests
@@ -27,6 +30,48 @@ namespace OpenSkylines.Tests
             using var r = new BinaryReader(new MemoryStream(bytes));
             return (BuildDamCommand)reader(r);
         }
+
+        [Test]
+        public void RemovingADamAsksByItsOwner()
+        {
+            // Issue #827: a large dam of a ruleset that gives the state generation and water sources, and a weir.
+            UtilityRules before = UtilityRules.Current;
+            UtilityRules.Current = UtilityRules.FromOwners((network, part) => UtilityOwner.State);
+            MapSession.Open(new TerrainMap(MapDefinition.Create(1024f, 1024f, 8f), new FlatHeightSource(0f)), "Dams");
+            try
+            {
+                Dam large = DamSession.Current.Add(Plan(300f, 22f, DamType.Embankment), 0);
+                Dam weir = DamSession.Current.Add(Plan(700f, 19f, DamType.Weir), 0);
+                Assert.That(large.Large, Is.True);
+                Assert.That(weir.Large, Is.False);
+
+                var onLarge = new RemoveDamCommand(new float2(500f, 300f), 30f, editor: false);
+                var onWeir = new RemoveDamCommand(new float2(500f, 700f), 30f, editor: false);
+                Assert.That(CommandPermissions.For(onLarge, default), Is.EqualTo(Permissions.StateGrid));
+                Assert.That(CommandPermissions.For(onWeir, default), Is.EqualTo(Permissions.UtilitiesRemove));
+                Assert.That(CommandPermissions.For(new RemoveDamCommand(new float2(500f, 300f), 30f, editor: true), default), Is.EqualTo(Permissions.UtilitiesRemove));
+
+                // A wide search from far off finds the same dam the removal would take, so it asks the same.
+                Assert.That(CommandPermissions.For(new RemoveDamCommand(new float2(500f, 360f), 100f, editor: false), default), Is.EqualTo(Permissions.StateGrid));
+                Assert.That(new RemoveDamCommand(new float2(500f, 300f), float.PositiveInfinity, false).Validate(), Is.Not.Null);
+
+                // A peer cannot say it is the scenario editor.
+                var sent = (RemoveDamCommand)Commands.Net.CommandCodec.Decode(
+                    Commands.Net.CommandCodec.Encode(new RemoveDamCommand(new float2(500f, 300f), 30f, editor: true)));
+                Assert.That(sent.Editor, Is.False);
+            }
+            finally
+            {
+                DamSession.Reset();
+                MapSession.Close();
+                UtilityRules.Current = before;
+            }
+        }
+
+        // A wall across a V-shaped valley at z, its crest at the level given (as DamTests' valley).
+        static DamPlan Plan(float z, float crest, DamType type) =>
+            DamPlanner.Plan(new DamRequest { Xs = new[] { 200f, 800f }, Zs = new[] { z, z }, CrestLevel = crest, Type = type, Year = int.MaxValue },
+                101, 101, 0f, 0f, 10f, (i, j) => Math.Abs(i - 50) * 0.5f + j * 0.2f, new StandInGround());
 
         [Test]
         public void TheSpillwayChoicesAreCheckedAndKept()

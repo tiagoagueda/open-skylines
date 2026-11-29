@@ -153,12 +153,47 @@ namespace OpenSkylines.Tests
             Assert.That(quarry.CityImpactBp[(int)Topic.Jobs], Is.GreaterThan(0));
             Assert.That(quarry.Stance.Environment, Is.LessThan(0));
             Assert.That(quarry.Payload, Is.EqualTo("payload"));
-            Assert.That(quarry.TitleArgs[1], Is.EqualTo(28.3).Within(0.01), "hectares of the disc");
+            Assert.That(quarry.TitleArgs[1].ToString(), Is.EqualTo(OpenSkylines.Core.Setup.DisplayUnits.Area(283_000)), "the disc's area");
 
             ProposalRequest oil = ExtractionPermits.Request(0, "oil_gas", at, 300, null);
             ProposalRequest heat = ExtractionPermits.Request(0, "geothermal", at, 300, null);
             Assert.That(oil.Stance.Environment, Is.LessThan(heat.Stance.Environment), "wells for heat are gentler than oil");
             Assert.That(oil.LocalImpactBp[(int)Topic.Safety], Is.LessThan(heat.LocalImpactBp[(int)Topic.Safety]));
+        }
+
+        [Test]
+        public void TheInterfaceOffersEveryPermitAndSaysWhenOneIsRefused()
+        {
+            // Issue #614: the resources offered, the deposit kinds behind each, and the notices.
+            foreach (string resource in ExtractionPermits.Resources)
+            {
+                Assert.That(ExtractionPermits.Needed(resource), Is.True, resource);
+                foreach (ResourceKind kind in ResourceDeposits.ForIndustryResource(resource))
+                {
+                    Assert.That(ExtractionPermits.ResourceFor(kind), Is.EqualTo(resource), kind.ToString());
+                }
+            }
+
+            foreach (ResourceKind kind in ResourceDeposits.Kinds)
+            {
+                Assert.That(ExtractionPermits.ResourceFor(kind), Is.Not.Null, $"every deposit kind can be asked for: {kind}");
+            }
+
+            Assert.That(ExtractionPermits.GrantedNotice("clay").ToString(), Does.Contain("a clay pit"));
+
+            var p = new Proposal { Kind = Decisions.EnvironmentalPermit, Title = new LocalText("An environmental permit"), Stage = ProposalStage.Rejected };
+            Assert.That(ExtractionPermits.RefusedNotice(p)?.ToString(), Does.Contain("refused"));
+            p.Stage = ProposalStage.StruckDown;
+            Assert.That(ExtractionPermits.RefusedNotice(p)?.ToString(), Does.Contain("court"));
+            foreach (ProposalStage stage in new[] { ProposalStage.Enacted, ProposalStage.Withdrawn, ProposalStage.AwaitingVote })
+            {
+                p.Stage = stage;
+                Assert.That(ExtractionPermits.RefusedNotice(p).HasValue, Is.False, stage.ToString());
+            }
+
+            p.Kind = Decisions.Works;
+            p.Stage = ProposalStage.Rejected;
+            Assert.That(ExtractionPermits.RefusedNotice(p).HasValue, Is.False, "another decision's refusal is not a permit's");
         }
 
         [Test]

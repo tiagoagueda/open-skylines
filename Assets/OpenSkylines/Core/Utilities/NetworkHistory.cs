@@ -66,6 +66,9 @@ namespace OpenSkylines.Core.Utilities
         public long[] Demand;
         public long[] Served;
 
+        /// <summary>What each could supply (issue #746); null when not reported.</summary>
+        public long[] Capacity;
+
         /// <summary>Lines tripped, loads shed, buildings dry (no water pressure), buildings with a supply problem.</summary>
         public int Tripped;
         public int Shed;
@@ -83,6 +86,13 @@ namespace OpenSkylines.Core.Utilities
         public int Shed;
         public int Dry;
         public int Problems;
+
+        /// <summary>The month's average capacity and highest demand (version 4, issue #746); null for months from before.</summary>
+        public long[] Capacity;
+        public long[] Peak;
+
+        /// <summary>The highest demand of <paramref name="kind"/> seen in the month; the average where the peak was not kept.</summary>
+        public long PeakOf(int kind) => Peak != null ? Peak[kind] : Demand?[kind] ?? 0;
 
         /// <summary>The share of <paramref name="kind"/>'s demand met, 0 to 1, or NaN when nothing asked for it.</summary>
         public double Met(int kind) => Demand == null || Demand[kind] <= 0 ? double.NaN : Math.Min(1.0, Served[kind] / (double)Demand[kind]);
@@ -102,8 +112,11 @@ namespace OpenSkylines.Core.Utilities
     /// </summary>
     public sealed class NetworkHistory
     {
-        /// <summary>1: the first; 2 (#590): speed against the limit in the totals and each month; 3 (#590): trips on foot.</summary>
-        public const int Version = 3;
+        /// <summary>
+        /// 1: the first; 2 (#590): speed against the limit in the totals and each month; 3 (#590): trips on foot;
+        /// 4 (#746): the utilities' capacity and peak demand, in the month so far and each month.
+        /// </summary>
+        public const int Version = 4;
 
         /// <summary>Ten years of months.</summary>
         public const int Kept = 120;
@@ -116,7 +129,10 @@ namespace OpenSkylines.Core.Utilities
 
         readonly long[] m_DemandSum = new long[UtilitySample.Kinds];
         readonly long[] m_ServedSum = new long[UtilitySample.Kinds];
+        readonly long[] m_CapacitySum = new long[UtilitySample.Kinds];
+        readonly long[] m_Peak = new long[UtilitySample.Kinds];
         int m_Samples;
+        int m_CapacitySamples;
         int m_Tripped, m_Shed, m_Dry, m_Problems;
 
         public IReadOnlyList<TrafficMonth> Traffic => m_Traffic;
@@ -155,9 +171,12 @@ namespace OpenSkylines.Core.Utilities
             {
                 m_DemandSum[k] += s.Demand != null && k < s.Demand.Length ? Math.Max(0, s.Demand[k]) : 0;
                 m_ServedSum[k] += s.Served != null && k < s.Served.Length ? Math.Max(0, s.Served[k]) : 0;
+                m_Peak[k] = Math.Max(m_Peak[k], s.Demand != null && k < s.Demand.Length ? s.Demand[k] : 0);
+                m_CapacitySum[k] += s.Capacity != null && k < s.Capacity.Length ? Math.Max(0, s.Capacity[k]) : 0;
             }
 
             m_Samples++;
+            if (s.Capacity != null) m_CapacitySamples++;
             m_Tripped = Math.Max(m_Tripped, s.Tripped);
             m_Shed = Math.Max(m_Shed, s.Shed);
             m_Dry = Math.Max(m_Dry, s.Dry);
@@ -195,13 +214,22 @@ namespace OpenSkylines.Core.Utilities
                     u.Served[k] = m_ServedSum[k] / m_Samples;
                 }
 
+                if (m_CapacitySamples > 0)
+                {
+                    u.Capacity = new long[UtilitySample.Kinds];
+                    u.Peak = (long[])m_Peak.Clone();
+                    for (int k = 0; k < UtilitySample.Kinds; k++) u.Capacity[k] = m_CapacitySum[k] / m_CapacitySamples;
+                }
+
                 m_Utilities.Add(u);
                 Trim(m_Utilities);
             }
 
             Array.Clear(m_DemandSum, 0, m_DemandSum.Length);
             Array.Clear(m_ServedSum, 0, m_ServedSum.Length);
-            m_Samples = 0;
+            Array.Clear(m_CapacitySum, 0, m_CapacitySum.Length);
+            Array.Clear(m_Peak, 0, m_Peak.Length);
+            m_Samples = m_CapacitySamples = 0;
             m_Tripped = m_Shed = m_Dry = m_Problems = 0;
         }
 
@@ -218,7 +246,9 @@ namespace OpenSkylines.Core.Utilities
             m_Month = default;
             Array.Clear(m_DemandSum, 0, m_DemandSum.Length);
             Array.Clear(m_ServedSum, 0, m_ServedSum.Length);
-            m_Samples = 0;
+            Array.Clear(m_CapacitySum, 0, m_CapacitySum.Length);
+            Array.Clear(m_Peak, 0, m_Peak.Length);
+            m_Samples = m_CapacitySamples = 0;
             m_Tripped = m_Shed = m_Dry = m_Problems = 0;
         }
 
@@ -240,6 +270,12 @@ namespace OpenSkylines.Core.Utilities
             o.Write(m_Shed);
             o.Write(m_Dry);
             o.Write(m_Problems);
+            o.Write(m_CapacitySamples); // version 4
+            for (int k = 0; k < UtilitySample.Kinds; k++)
+            {
+                o.Write(m_CapacitySum[k]);
+                o.Write(m_Peak[k]);
+            }
 
             o.Write(m_Traffic.Count);
             foreach (TrafficMonth t in m_Traffic)
@@ -269,6 +305,13 @@ namespace OpenSkylines.Core.Utilities
                 o.Write(u.Shed);
                 o.Write(u.Dry);
                 o.Write(u.Problems);
+                o.Write(u.Capacity != null); // version 4
+                if (u.Capacity == null) continue;
+                for (int k = 0; k < UtilitySample.Kinds; k++)
+                {
+                    o.Write(u.Capacity[k]);
+                    o.Write(u.Peak[k]);
+                }
             }
         }
 
@@ -295,6 +338,15 @@ namespace OpenSkylines.Core.Utilities
             m_Shed = i.ReadInt32();
             m_Dry = i.ReadInt32();
             m_Problems = i.ReadInt32();
+            if (version >= 4)
+            {
+                m_CapacitySamples = Math.Max(0, i.ReadInt32());
+                for (int k = 0; k < UtilitySample.Kinds; k++)
+                {
+                    m_CapacitySum[k] = i.ReadInt64();
+                    m_Peak[k] = i.ReadInt64();
+                }
+            }
 
             int traffic = Count(i);
             for (int n = 0; n < traffic; n++)
@@ -333,6 +385,17 @@ namespace OpenSkylines.Core.Utilities
                 u.Shed = i.ReadInt32();
                 u.Dry = i.ReadInt32();
                 u.Problems = i.ReadInt32();
+                if (version >= 4 && i.ReadBoolean())
+                {
+                    u.Capacity = new long[UtilitySample.Kinds];
+                    u.Peak = new long[UtilitySample.Kinds];
+                    for (int k = 0; k < UtilitySample.Kinds; k++)
+                    {
+                        u.Capacity[k] = i.ReadInt64();
+                        u.Peak[k] = i.ReadInt64();
+                    }
+                }
+
                 m_Utilities.Add(u);
             }
         }

@@ -60,6 +60,15 @@ namespace OpenSkylines.Simulation.Transport
         public string Operator = TransitOperator.MunicipalId;
         public (long key, float2 gate) Depot;
         public readonly List<(long key, float2 at)> Stops = new List<(long, float2)>();
+
+        /// <summary>
+        /// The level each bus stop stands at, by key, and whether it is off the
+        /// ground (issue #824): buses pull in on the lane at that level, and
+        /// people walk to a stop on a deck or in a tunnel along its walkways.
+        /// Stops not here are found by their place alone.
+        /// </summary>
+        public readonly Dictionary<long, (float y, bool offGround)> Levels = new Dictionary<long, (float, bool)>();
+
         public int Buses;
 
         /// <summary>The fleet vehicles in service on it, in run order (<see cref="Core.Transit.TransitFleet"/>); runs beyond them have none (0).</summary>
@@ -142,6 +151,9 @@ namespace OpenSkylines.Simulation.Transport
             /// <summary>The nearest lane buses use, and metres along it.</summary>
             public int Lane;
             public float Distance;
+
+            /// <summary>The height of a stop on a deck or in a tunnel (issue #824), for walking to it; null on the ground.</summary>
+            public float? DeckHeight;
 
             /// <summary>Lanes within reach, nearest first: a stop beside a two-way street serves buses in either direction.</summary>
             public List<(int lane, float along)> Candidates;
@@ -998,7 +1010,9 @@ namespace OpenSkylines.Simulation.Transport
 
             foreach (long key in round)
             {
-                Point stop = Locate(locator, line, key, positions[key], CoachLinks.IsEdgeKey(key) ? DepotReach : StopReach);
+                bool levelled = input.Levels.TryGetValue(key, out (float y, bool offGround) level);
+                Point stop = Locate(locator, line, key, positions[key], CoachLinks.IsEdgeKey(key) ? DepotReach : StopReach, levelled ? level.y : (float?)null);
+                if (levelled && level.offGround) stop.DeckHeight = level.y;
                 if (line.Travel == TravelMode.Train)
                 {
                     // A train stands along the platform, centred on the station: its front half its length past it.
@@ -1041,7 +1055,7 @@ namespace OpenSkylines.Simulation.Transport
                 foreach (Point p in line.Round)
                 {
                     // The map edge is no stop people in town walk to (riders from outside: #212).
-                    if (!CoachLinks.IsEdgeKey(p.Key)) g.AddStop(p.Key, p.Position.x, p.Position.y);
+                    if (!CoachLinks.IsEdgeKey(p.Key)) g.AddStop(p.Key, p.Position.x, p.Position.y, p.DeckHeight ?? float.NaN);
                 }
 
                 g.AddLine(TransitGraph.Line.Of(line.Def, line.LegSeconds, line.LegMetres, line.HeadwayNow));
@@ -1151,11 +1165,22 @@ namespace OpenSkylines.Simulation.Transport
         static bool CanStopOn(Line line, Lane lane) =>
             (line.Mode != TransitMode.Tram && line.Travel != TravelMode.Train) || line.Profile.LaneFilter(lane);
 
-        static Point Locate(LaneLocator locator, Line line, long key, float2 at, float reach)
+        /// <summary>How far above or below a stop a lane may be and still be the one it stands beside, metres.</summary>
+        const float StopLaneLevel = 4f;
+
+        static Point Locate(LaneLocator locator, Line line, long key, float2 at, float reach, float? level = null)
         {
             var p = new Point { Key = key, Position = at, Lane = -1, Candidates = new List<(int, float)>() };
             List<(int lane, float along, float away)> near = locator.Nearby(at, line.Travel, reach);
             near.Sort((a, b) => a.away != b.away ? a.away.CompareTo(b.away) : a.lane.CompareTo(b.lane));
+            if (level is float y)
+            {
+                // A stop on a deck (or under one): the lanes at its level, not the road below or above it (#824); all when none is.
+                var same = near.FindAll(n => CanStopOn(line, locator.Network.Lanes[n.lane]) &&
+                                             math.abs(locator.Network.Lanes[n.lane].Path.PointAt(n.along).y - y) <= StopLaneLevel);
+                if (same.Count > 0) near = same;
+            }
+
             for (int i = 0; i < near.Count && p.Candidates.Count < 4; i++)
             {
                 if (CanStopOn(line, locator.Network.Lanes[near[i].lane]))
@@ -1925,7 +1950,7 @@ namespace OpenSkylines.Simulation.Transport
             if (minute != m_LastMinute)
             {
                 m_LastMinute = minute;
-                UpdateHeadways(Timetable.DayOf(day), minute);
+                UpdateHeadways(Timetable.DayOf(day, Core.People.PublicHolidayCalendar.Current.IsHoliday(day)), minute);
             }
 
             int hour = minute / 60;

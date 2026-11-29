@@ -53,7 +53,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.RadioTower, "Mobile coverage in the streets", () => Show(false));
+                s_Legend = new MapLegend(IconKind.RadioTower, "Mobile coverage in the streets", () => Show(false), lens: "phone-coverage");
                 s_Legend.SetEntries(NumberLegend.Entries(s_Ramp, v => Translations.TC("phone coverage", TelecomCoverage.BandNames[Mathf.Clamp(Mathf.RoundToInt(v), 1, TelecomCoverage.Bands)]),
                     rows: TelecomCoverage.Bands));
                 s_Legend.Root.schedule.Execute(Refresh).Every(250);

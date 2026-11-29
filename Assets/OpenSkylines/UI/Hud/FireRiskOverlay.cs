@@ -53,7 +53,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Gas, "Fire risk and wildfires", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Gas, "Fire risk and wildfires", () => Show(false), lens: "fire-risk");
                 s_Legend.Root.schedule.Execute(Refresh).Every(500);
                 s_Legend.Root.SetShown(false);
             }
@@ -123,7 +123,7 @@ namespace OpenSkylines.UI
             {
                 Core.Services.Wildfires fires = WildfireSession.Current;
                 string burning = fires.ActiveCount > 0
-                    ? Translations.T("Wildfires burning: {0}, over {1} ha.", fires.ActiveCount, (fires.BurningCount * FireRisk.CellMetres * FireRisk.CellMetres / 10_000f).ToString("0.#"))
+                    ? Translations.T("Wildfires burning: {0}, over {1}.", fires.ActiveCount, Core.Setup.DisplayUnits.Area(fires.BurningCount * FireRisk.CellMetres * FireRisk.CellMetres))
                     : Translations.T("No wildfire burns now. Burnt ground shows until it grows back.");
                 return burning + "\n" + danger;
             }

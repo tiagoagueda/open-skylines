@@ -70,6 +70,28 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick) => Removed = HeliShuttleSystem.Of(entityManager.World)?.Lines.Remove(Number) ?? false;
     }
 
+    /// <summary>Sets a helicopter shuttle line's colour (0xRRGGBB; 0 for its number's), by number (#828). Permission <c>transport.lines</c>.</summary>
+    public sealed class SetHeliLineColourCommand : ISimCommand, IValidatedCommand
+    {
+        public readonly int Number;
+        public readonly int Colour;
+
+        public bool Done { get; private set; }
+
+        public SetHeliLineColourCommand(int number, int colour)
+        {
+            Number = number;
+            Colour = colour;
+        }
+
+        public string Validate() => CommandLimits.First(
+            CommandLimits.Range("Number", Number, 1, int.MaxValue),
+            CommandLimits.Range("Colour", Colour, 0, 0xFFFFFF));
+
+        public void Apply(EntityManager entityManager, ulong tick) =>
+            Done = HeliShuttleSystem.Of(entityManager.World)?.Lines.SetColour(Number, Colour) ?? false;
+    }
+
     /// <summary>
     /// Draws a flight corridor (issue #425): a line over the town helicopters may follow
     /// over the dense cells, as they follow rivers and main roads (<see cref="HeliCorridorSet"/>).

@@ -91,14 +91,14 @@ namespace OpenSkylines.Core.Terrain
         public static string Describe(DamPlan plan)
         {
             if (plan == null || plan.Reason != null || plan.SpillwayYears <= 0) return string.Empty;
-            string flow = Setup.DisplayUnits.Number(plan.DesignPeakM3s, "#,0.#");
+            string flow = Setup.DisplayUnits.Flow(plan.DesignPeakM3s);
             int rarest = ReturnPeriods[ReturnPeriods.Length - 1];
-            string text = Translations.T("Spillway for the 1 in {0} year flood: it passes {1} m³/s.", Setup.DisplayUnits.Count(plan.SpillwayYears), flow);
+            string text = Translations.T("Spillway for the 1 in {0} year flood: it passes {1}.", Setup.DisplayUnits.Count(plan.SpillwayYears), flow);
             if (plan.SpillwayYears < rarest)
             {
                 double rare = plan.DesignPeakM3s * GrowthFactor(rarest) / GrowthFactor(plan.SpillwayYears);
-                text += " " + Translations.T("The 1 in {0} year flood would bring {1} m³/s and go over the crest.", Setup.DisplayUnits.Count(rarest),
-                    Setup.DisplayUnits.Number(rare, "#,0.#"));
+                text += " " + Translations.T("The 1 in {0} year flood would bring {1} and go over the crest.", Setup.DisplayUnits.Count(rarest),
+                    Setup.DisplayUnits.Flow(rare));
             }
 
             if (plan.Type == DamType.Weir) text += " " + Translations.T("A weir has no gates: water goes over its crest.");
@@ -1820,15 +1820,15 @@ namespace OpenSkylines.Core.Terrain
             _ => Translations.Mark("unknown causes"),
         };
 
-        static string Flow(double m3s) => Setup.DisplayUnits.Number(m3s, "#,0.#");
+        static string Flow(double m3s) => Setup.DisplayUnits.Flow(m3s);
 
         /// <summary>Lines: the spillway's design flood and capacity, the wall's condition and inspections, the flood now, and what a break would flood.</summary>
         public static string Describe(Dam d, DamSafety s, DamBreakWave preview)
         {
             if (d == null || s == null || !d.Built) return string.Empty;
             string text = s.Unlimited
-                ? Translations.T("Water goes over the whole crest; the bottom outlet passes {0} m³/s.", Flow(s.OutletM3s))
-                : Translations.T("Spillway sized for the 1 in {0} year flood: {1} m³/s; the bottom outlet passes {2} m³/s.",
+                ? Translations.T("Water goes over the whole crest; the bottom outlet passes {0}.", Flow(s.OutletM3s))
+                : Translations.T("Spillway sized for the 1 in {0} year flood: {1}; the bottom outlet passes {2}.",
                     Setup.DisplayUnits.Count(s.ReturnYears), Flow(s.SpillwayM3s), Flow(s.OutletM3s));
             if (s.Gated)
             {
@@ -1837,7 +1837,7 @@ namespace OpenSkylines.Core.Terrain
                     : Translations.T("Its gates hold the full level and open as a flood comes."));
             }
 
-            if (s.AheadM3s > 0) text += "\n" + Translations.T("The gates are letting {0} m³/s down the river ahead of a flood.", Flow(s.AheadM3s));
+            if (s.AheadM3s > 0) text += "\n" + Translations.T("The gates are letting {0} down the river ahead of a flood.", Flow(s.AheadM3s));
             string inspected = s.InspectedDay == long.MinValue ? Translations.T("not yet inspected")
                 : Translations.T("last inspected in {0}", Calendar.GameCalendar.ToDate(s.InspectedDay * Calendar.GameCalendar.MsPerDay).Year.ToString(Translations.Culture));
             text += "\n" + Translations.T("Condition {0}; {1}, every {2} years.", Setup.DisplayUnits.Permille(s.ConditionPermille), inspected,
@@ -1856,7 +1856,7 @@ namespace OpenSkylines.Core.Terrain
             if (s.InspectionWaiting) text += "\n" + Translations.T("An inspection is due: the wall is looked over at the next step.");
             if (s.PeakInM3s > 0 && s.PeakOutM3s > 0)
             {
-                text += "\n" + Translations.T("The highest flood came in at {0} m³/s and went on at {1} m³/s.", Flow(s.PeakInM3s), Flow(s.PeakOutM3s));
+                text += "\n" + Translations.T("The highest flood came in at {0} and went on at {1}.", Flow(s.PeakInM3s), Flow(s.PeakOutM3s));
             }
 
             if (preview != null && preview.Stations.Count > 0)

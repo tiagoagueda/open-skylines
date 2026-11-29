@@ -10,6 +10,10 @@
 # takes the ruleset's limit for that class. Supplements are switched on in
 # order (the road menu's: water, sewer, storm, low-voltage, fibre, tram,
 # trolleybus, trees...); overhead adds wires (trolleybus, tram).
+# "starter" names utility lines the road tool adds when a player picks the
+# street, so the first block works without laying them (issue #638). The
+# preset itself stays bare and the player can switch the lines off; a region
+# with other habits replaces the preset without it, or with its own list.
 # Railway presets are composed from the ruleset's engineering rules; a
 # package may add its own with network = "rail" (see docs/MODDING.md).
 
@@ -18,6 +22,7 @@
 name = "Local street"
 class = "local"
 speed = 50
+starter = ["water", "low-voltage"]
 lanes = [
   "sidewalk both 2.5",
   "driving backward 3.5",
@@ -29,6 +34,7 @@ lanes = [
 name = "Local street with parking"
 class = "local"
 speed = 50
+starter = ["water", "low-voltage"]
 lanes = [
   "sidewalk both 2.5",
   "parking backward 2.2",
@@ -42,6 +48,7 @@ lanes = [
 name = "One-way street"
 class = "local"
 speed = 50
+starter = ["water", "low-voltage"]
 lanes = [
   "sidewalk both 2.5",
   "driving forward 3.5",
@@ -133,6 +140,7 @@ lanes = [
 name = "Narrow street"
 class = "local"
 speed = 30
+starter = ["water", "low-voltage"]
 lanes = [
   "sidewalk both 1.5",
   "driving backward 3 setts",

@@ -1,5 +1,6 @@
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Transit;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Presentation.Transport;
 using OpenSkylines.Simulation.Transport;
 
@@ -21,25 +22,23 @@ namespace OpenSkylines.UI
             // The same group as the bus, tram and train tools (TransportHud).
             string group = Translations.Mark("Buses");
 
-            void Build(string id, string name) => HudRegistry.Register(new HudTool
+            // One per type in the catalogue (#610): cable cars and, built like them from the valley station to the top, ski lifts (#426).
+            foreach (RopewayType type in RopewayCatalog.Types)
             {
-                Id = "transport." + id, Group = group, Order = 41, Name = name, Icon = IconKind.Mountain, Feature = RopewayEditor.Feature,
-                IsActive = () => tool.Is(RopewayTool.Mode.Build, id),
-                Toggle = () =>
+                string id = type.Id;
+                TransportHud.List(TransportGroups.Of(type), new HudTool
                 {
-                    if (tool.Is(RopewayTool.Mode.Build, id)) tool.Leave();
-                    else tool.SelectBuild(id);
-                },
-                Hint = () => tool.Hint(),
-            });
+                    Id = "transport." + id, Group = group, Order = 41, Name = type.Name, Icon = IconKind.Mountain, Feature = RopewayEditor.Feature,
+                    IsActive = () => tool.Is(RopewayTool.Mode.Build, id),
+                    Toggle = () =>
+                    {
+                        if (tool.Is(RopewayTool.Mode.Build, id)) tool.Leave();
+                        else tool.SelectBuild(id);
+                    },
+                    Hint = () => tool.Hint(),
+                });
+            }
 
-            Build(RopewayCatalog.Gondola, Translations.Mark("Cable car: gondola lift"));
-            Build(RopewayCatalog.Tricable, Translations.Mark("Cable car: tricable gondola"));
-            // Ski lifts (#426): built like a cable car, from the valley station to the top.
-            Build(RopewayCatalog.Chairlift, Translations.Mark("Ski lift: fixed-grip chairlift"));
-            Build(RopewayCatalog.DetachableChairlift, Translations.Mark("Ski lift: detachable chairlift with bubbles"));
-            Build(RopewayCatalog.TBar, Translations.Mark("Ski lift: T-bar drag lift"));
-            Build(RopewayCatalog.MagicCarpet, Translations.Mark("Ski lift: magic carpet"));
             HudRegistry.Register(new HudTool
             {
                 Id = "transport.cable.remove", Group = group, Order = 41, Name = Translations.Mark("Take down a cable car"), Icon = IconKind.Remove,

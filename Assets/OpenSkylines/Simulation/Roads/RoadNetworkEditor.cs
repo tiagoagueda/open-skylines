@@ -1165,6 +1165,27 @@ namespace OpenSkylines.Simulation.Roads
         }
 
         /// <summary>
+        /// Signs segments at new speed limits, m/s (issue #734): only the limit
+        /// changes, so there is no grading and no roadworks, and the network is
+        /// rebuilt once for all of them.
+        /// </summary>
+        public static void SetSpeedLimits(EntityManager em, IReadOnlyList<(Entity segment, float limit)> changes)
+        {
+            var touched = new HashSet<Entity>();
+            foreach ((Entity segment, float limit) in changes)
+            {
+                CrossSection section = SegmentCrossSection.Read(em, segment);
+                section.SpeedLimit = limit;
+                SegmentCrossSection.Write(em, segment, section);
+                RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+                touched.Add(data.Start);
+                touched.Add(data.End);
+            }
+
+            if (touched.Count > 0) Commit(em, touched);
+        }
+
+        /// <summary>
         /// Grades the ground for a segment as its vertical mode says, and prices
         /// <paramref name="structureWidth"/> metres of viaduct deck where it is elevated.
         /// </summary>

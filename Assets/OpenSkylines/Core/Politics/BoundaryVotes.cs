@@ -81,8 +81,8 @@ namespace OpenSkylines.Core.Politics
             return new ProposalRequest
             {
                 Kind = Decisions.Annexation,
-                Title = "Cede {1} ha to {0}, with about {2} residents",
-                TitleArgs = new object[] { neighbourName ?? string.Empty, Math.Round(Math.Max(hectares, 0.1), 1), residents },
+                Title = "Cede {1} to {0}, with about {2} residents",
+                TitleArgs = new object[] { neighbourName ?? string.Empty, LocalText.Area(Math.Max(hectares, 0.1) * 10_000), residents },
                 HasLocation = true,
                 Location = location,
                 RadiusM = radiusM,

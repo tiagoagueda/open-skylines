@@ -461,6 +461,93 @@ namespace OpenSkylines.Core.Politics
             DecideStateProjects();
         }
 
+        // ---------- what the interface shows of a request (issue #608) ----------
+
+        /// <summary>Days a decided request is still shown where it was asked for.</summary>
+        public const int LobbyShownDays = 365;
+
+        /// <summary>
+        /// The city's newest request of a kind for a target within <paramref name="withinM"/> of a spot, not
+        /// withdrawn, or null: how a tool tells that the line or place drawn has been asked for.
+        /// </summary>
+        public LobbyRequest CityRequestAt(LobbyKind kind, string target, MapPoint at, int withinM)
+        {
+            for (int i = m_Lobbies.Count - 1; i >= 0; i--)
+            {
+                LobbyRequest r = m_Lobbies[i];
+                if (!r.FromState && r.Stage != LobbyStage.Withdrawn && r.Kind == kind && r.Target == target && Within(r, at, withinM)) return r;
+            }
+
+            return null;
+        }
+
+        /// <summary>
+        /// The request (the city's or the state's own project) nearest to a spot and within <paramref name="withinM"/>
+        /// of it that is still of interest: waiting, announced, or decided in the past <see cref="LobbyShownDays"/>
+        /// days; never one withdrawn. The newer of two as near. Null for none.
+        /// </summary>
+        public LobbyRequest RequestNear(MapPoint at, int withinM)
+        {
+            LobbyRequest best = null;
+            long bestSq = long.MaxValue;
+            foreach (LobbyRequest r in m_Lobbies)
+            {
+                bool shown = r.Stage == LobbyStage.Waiting || r.Stage == LobbyStage.Announced
+                    || (r.Stage != LobbyStage.Withdrawn && Day - r.DecidedDay <= LobbyShownDays);
+                if (!shown || !Within(r, at, withinM)) continue;
+                long dx = (long)at.X - r.Location.X, dz = (long)at.Z - r.Location.Z, sq = dx * dx + dz * dz;
+                if (sq > bestSq) continue;
+                best = r;
+                bestSq = sq;
+            }
+
+            return best;
+        }
+
+        static bool Within(LobbyRequest r, MapPoint at, int withinM)
+        {
+            if (!r.HasLocation) return false;
+            long dx = (long)at.X - r.Location.X, dz = (long)at.Z - r.Location.Z;
+            return dx * dx + dz * dz <= (long)withinM * withinM;
+        }
+
+        /// <summary>How a request stands, in English (translate with <see cref="Translations.T(string, object[])"/>): asked, accepted and building, built, refused.</summary>
+        public static string LobbyStatus(LobbyRequest r)
+        {
+            switch (r.Stage)
+            {
+                case LobbyStage.Waiting: return Translations.Mark("Asked: the state decides at a quarterly review.");
+                case LobbyStage.Granted:
+                    return r.SpentCents > 0 || r.Kind == LobbyKind.Funding
+                        ? Translations.Mark("Accepted and built by the state.")
+                        : Translations.Mark("Accepted: the state is building it (the timeline says if it could not).");
+                case LobbyStage.Refused: return Translations.Mark("Refused by the state.");
+                case LobbyStage.Announced:
+                    return r.Objected
+                        ? Translations.Mark("The city objected: the state decides when its notice runs out.")
+                        : Translations.Mark("Planned by the state: the city may object before its notice runs out.");
+                default: return Translations.Mark("Withdrawn.");
+            }
+        }
+
+        /// <summary>
+        /// The state project a timeline notice announced and that can still be objected to: announced, and its
+        /// announcement reading <paramref name="noticeTitle"/> as the notice does. Null for any other notice.
+        /// </summary>
+        public LobbyRequest AnnouncedByNotice(string noticeTitle)
+        {
+            if (string.IsNullOrEmpty(noticeTitle)) return null;
+            for (int i = m_Lobbies.Count - 1; i >= 0; i--)
+            {
+                LobbyRequest r = m_Lobbies[i];
+                if (r.Stage == LobbyStage.Announced && StateProjectHeadline(r.Title).ToString() == noticeTitle) return r;
+            }
+
+            return null;
+        }
+
+        static LocalText StateProjectHeadline(LocalText title) => new LocalText("The state plans {0} here", title);
+
         // ---------- the state's own projects (issue #579) ----------
 
         /// <summary>Days between a state project's announcement and its decision: the city's time to object.</summary>

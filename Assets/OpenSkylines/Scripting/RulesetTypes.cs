@@ -284,6 +284,11 @@ namespace OpenSkylines.Scripting
         /// (the leftmost where traffic keeps right), from `lorry_offside_ban_from`; 0 for never (issue #166).
         /// </summary>
         public int LorryOffsideBanFrom { get; internal set; }
+        /// <summary>
+        /// Whether buses and trams may stop on a road of this kind, from `bus_stops` (issue #824);
+        /// left out, everywhere but motorways. A road preset's own `bus_stops` comes first.
+        /// </summary>
+        public bool BusStops { get; internal set; } = true;
         public int DesignSpeedKmh { get; internal set; }
         /// <summary>Steepest grade, in basis points (700 = 7 %).</summary>
         public int MaxGradeBp { get; internal set; }

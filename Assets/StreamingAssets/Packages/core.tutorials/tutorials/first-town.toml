@@ -18,7 +18,7 @@ tool = "road.straight"
 
 [roads]
 title = "Lay some streets"
-text = "Click where a street starts, then where it ends. Lay three streets or more, joined to each other, to make a small grid. A new generated map has a main road out of the map, named on the map: start your streets at its town end, where the grid and water connections stand."
+text = "Click where a street starts, then where it ends. Lay three streets or more, joined to each other, to make a small grid. A new generated map has a main road out of the map, named on the map: start your streets at its town end, where the grid and water connections stand. The plain town streets come with a power cable and a water main under them."
 highlight = "road.straight"
 condition = "roads_built >= 3"
 
@@ -41,9 +41,8 @@ highlight = ["power.connection", "power.plant", "power.transformer"]
 
 [power-lines]
 title = "Power to the streets"
-text = "Buildings take electricity from cables under the street they front. Pick the power cable under roads (400 V) and click your streets, starting at the junction beside the transformer and working outwards: a street is fed only when cabled roads lead all the way back to it. If your streets join the main road farther along, cable the main road up to them too."
+text = "Buildings take electricity from cables under the street they front. Your town streets already have one, and a street is fed only when cabled roads lead all the way back to the transformer. If your streets join the main road farther along, or you built bare streets, pick the power cable under roads (400 V) and click each bare one, working outwards from the junction beside the transformer. Press Next."
 highlight = ["power.road", "power.overhead"]
-condition = "power_lines >= 1"
 
 [water-source]
 title = "Water"
@@ -52,9 +51,8 @@ highlight = "water.source"
 
 [water-mains]
 title = "Water to the streets"
-text = "Lay water mains under your streets, as you did with the cables: from the junction beside the water connection, in an unbroken run to every street."
+text = "Water reaches a building through the main under its street, in an unbroken run back to the water connection. Your town streets already have one; lay a main under any bare street on the way, as with the cables. Press Next."
 highlight = ["water.road", "water.main"]
-condition = "water_mains >= 1"
 
 [time]
 title = "Let time run"

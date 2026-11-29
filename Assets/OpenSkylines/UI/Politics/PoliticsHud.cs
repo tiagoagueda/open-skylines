@@ -408,7 +408,47 @@ namespace OpenSkylines.UI
                 into.Add(row);
             }
 
+            PollChart(into, w);
             NewsList(into, w, 10);
+        }
+
+        /// <summary>The most months the poll chart shows (five years).</summary>
+        const int PollChartMonths = 60;
+
+        /// <summary>Opinion on housing, traffic, safety and the environment, month by month (issue #755), with the chronicle's events marked.</summary>
+        static void PollChart(VisualElement into, PoliticsWorld w)
+        {
+            into.Add(Ui.Text("Opinion over time", "os-h3"));
+            if (w.TopicPolls.Count == 0)
+            {
+                into.Add(Ui.Text("The first poll is taken when the town has electors.", "os-small", "os-dim"));
+                return;
+            }
+
+            List<TopicPoll> polls = w.TopicPolls.Skip(System.Math.Max(0, w.TopicPolls.Count - PollChartMonths)).ToList();
+            var months = new int[polls.Count];
+            var labels = new string[polls.Count];
+            var titles = new string[polls.Count];
+            for (int i = 0; i < polls.Count; i++)
+            {
+                GameCalendar.CivilFromDays(polls[i].Day, out int year, out int month, out _);
+                months[i] = (year - 1970) * 12 + month - 1;
+                labels[i] = StatisticsWindow.MonthLabel(months[i]);
+                titles[i] = StatisticsWindow.MonthTitle(months[i]);
+            }
+
+            var series = new ChartSeries[PollThemes.Count];
+            for (int t = 0; t < PollThemes.Count; t++)
+            {
+                var theme = (PollTheme)t;
+                series[t] = new ChartSeries(PollThemes.Name(theme), polls.Select(p => PollThemes.Value(p, theme) / 100.0).ToArray());
+            }
+
+            var chart = new Chart { Format = v => Percent((long)System.Math.Round(v * 100)) };
+            chart.SetData(ChartKind.Line, labels, titles, series);
+            StatisticsWindow.MarkEvents(chart, months);
+            into.Add(chart);
+            into.Add(Ui.Text("Residents satisfied, polled on the first of each month. Environment is the air and the noise.", "os-tiny", "os-dim"));
         }
 
         static void NewsList(VisualElement into, PoliticsWorld w, int count)
@@ -443,7 +483,7 @@ namespace OpenSkylines.UI
             }
         }
 
-        static string StageName(ProposalStage s)
+        internal static string StageName(ProposalStage s)
         {
             switch (s)
             {
@@ -534,7 +574,24 @@ namespace OpenSkylines.UI
                 result.Add(Stat(IconKind.ThumbsUp, DisplayUnits.Number(p.Vote.For), "For"));
                 result.Add(Stat(IconKind.ThumbsDown, DisplayUnits.Number(p.Vote.Against), "Against"));
                 result.Add(Stat(IconKind.Minus, DisplayUnits.Number(p.Vote.Abstain), p.Vote.Referendum ? "Did not vote" : "Abstained"));
+                if (!p.Vote.Referendum && p.Vote.ByParty.Length > 0)
+                {
+                    int voted = p.Id;
+                    result.Add(Ui.Box("os-grow"));
+                    Button why = Ui.IconButton(IconKind.Info, "How each party voted, and why", () =>
+                    {
+                        if (!m_Explained.Remove(voted)) m_Explained.Add(voted);
+                        Refresh();
+                    }, "os-quiet");
+                    why.SetSelected(m_Explained.Contains(voted));
+                    result.Add(why);
+                }
+
                 card.Add(result);
+                if (!p.Vote.Referendum && m_Explained.Contains(p.Id))
+                {
+                    VoteReasons(card, w, p.Vote);
+                }
             }
 
             if (!p.IsOpen)
@@ -603,6 +660,57 @@ namespace OpenSkylines.UI
             return card;
         }
 
+        /// <summary>The votes whose reasons are open, by proposal id.</summary>
+        readonly HashSet<int> m_Explained = new HashSet<int>();
+
+        static IconKind VoteIcon(Vote v) => v == Vote.For ? IconKind.ThumbsUp : v == Vote.Against ? IconKind.ThumbsDown : IconKind.Minus;
+
+        static string VoteName(Vote v) => v == Vote.For ? Translations.T("For") : v == Vote.Against ? Translations.T("Against") : Translations.T("Abstained");
+
+        /// <summary>Who voted how and why (issue #763): the parties with seats, the biggest first.</summary>
+        static void VoteReasons(VisualElement card, PoliticsWorld w, VoteRecord vote)
+        {
+            bool explained = vote.Ballots.Length == vote.ByParty.Length;
+            if (!explained)
+            {
+                card.Add(Ui.Text("This vote was saved before its reasons were recorded.", "os-tiny", "os-dim"));
+            }
+
+            IEnumerable<Party> voters = w.Parties.Where(x => x.Id < vote.ByParty.Length && (!explained || vote.Ballots[x.Id].Seats > 0))
+                .OrderByDescending(x => explained ? vote.Ballots[x.Id].Seats : 0).ThenBy(x => x.Id);
+            foreach (Party party in voters)
+            {
+                Vote v = vote.ByParty[party.Id];
+                var row = Ui.Box("os-row", "os-politics-promise");
+                row.Add(Chip(party));
+                Label name = Ui.Raw(party.ShortName, "os-politics-name");
+                name.tooltip = party.Name;
+                row.Add(name);
+                var icon = new Icon(VoteIcon(v)) { tooltip = VoteName(v) }.Classes("os-icon-sm", "os-lead");
+                icon.pickingMode = PickingMode.Position;
+                row.Add(icon);
+                row.Add(Ui.Raw(VoteName(v), "os-small", "os-grow"));
+                if (explained)
+                {
+                    PartyBallot ballot = vote.Ballots[party.Id];
+                    row.Add(Stat(IconKind.Seat, DisplayUnits.Number(ballot.Seats), "Seats"));
+                    card.Add(row);
+                    Label reason = Ui.Raw(VoteExplanation.Why(ballot, v), "os-tiny", "os-dim", "os-politics-why");
+                    if (ballot.Basis == VoteBasis.Weighed)
+                    {
+                        reason.tooltip = Translations.T("Programme {0}, residents {1}, neighbours {2}, government or opposition {3}: {4} in all. Above 30 is a vote for, below -30 against.",
+                            ballot.Programme, ballot.Voters, ballot.Neighbours, ballot.Government, ballot.Score);
+                    }
+
+                    card.Add(reason);
+                }
+                else
+                {
+                    card.Add(row);
+                }
+            }
+        }
+
         void Campaign(VisualElement into, PoliticsWorld w)
         {
             var top = Ui.Box("os-row");
@@ -646,17 +754,10 @@ namespace OpenSkylines.UI
             into.Add(Ui.Text("Your promises", "os-h3"));
             foreach (Promise pr in w.Promises.Where(x => x.PartyId == w.PlayerPartyId).OrderByDescending(x => x.MadeDay))
             {
-                var row = Ui.Box("os-row", "os-politics-promise");
-                IconKind status = pr.Status == PromiseStatus.Kept ? IconKind.Check : pr.Status == PromiseStatus.Broken ? IconKind.Close
-                    : pr.Status == PromiseStatus.Lapsed ? IconKind.Minus : IconKind.Seat;
-                row.Add(new Icon(status).Classes("os-icon-sm", "os-lead"));
-                if (pr.CoalitionTerm) row.Add(new Icon(IconKind.Handshake) { tooltip = Translations.T("Coalition agreement") }.Classes("os-icon-sm", "os-lead"));
-                row.Add(Ui.Raw(pr.Spec.Describe(), "os-grow", "os-small"));
-                row.Add(Ui.Raw(Date(pr.DueDay), "os-tiny", "os-dim"));
-                into.Add(row);
+                into.Add(PromiseGoalView.Build(w, pr));
             }
         }
 
-        static IconKind TopicIcon(Topic t) => s_Topics.First(x => x.topic == t).icon;
+        internal static IconKind TopicIcon(Topic t) => s_Topics.First(x => x.topic == t).icon;
     }
 }

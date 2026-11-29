@@ -196,6 +196,20 @@ namespace OpenSkylines.Presentation.Utilities
             Quad(bucket, P(1, 0, -1), P(1, 1, -1), P(1, 1, 1), P(1, 0, 1), N(1, 0));
         }
 
+        /// <summary>A ring on the ground (it follows the hills) at a radius around a point: a reach or catchment preview.</summary>
+        public void AddRing(int bucket, float2 centre, float radius, float halfWidth, float height = 0.5f)
+        {
+            if (radius <= 1f) return;
+            int sides = math.clamp((int)(radius / 25f), 12, 160);
+            for (int i = 0; i < sides; i++)
+            {
+                math.sincos(2f * math.PI * i / sides, out float s0, out float c0);
+                math.sincos(2f * math.PI * (i + 1) / sides, out float s1, out float c1);
+                AddRibbon(bucket, new float3(centre.x + s0 * radius, 0f, centre.y + c0 * radius),
+                    new float3(centre.x + s1 * radius, 0f, centre.y + c1 * radius), halfWidth, height);
+            }
+        }
+
         /// <summary>A flat disc a little above the ground.</summary>
         public void AddDisc(int bucket, float3 centre, float radius, float height)
         {

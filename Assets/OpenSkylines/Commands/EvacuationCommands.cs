@@ -1,6 +1,8 @@
 using OpenSkylines.Core;
+using OpenSkylines.Core.Disasters;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.People;
+using OpenSkylines.Simulation.Disasters;
 using OpenSkylines.Simulation.People;
 using Unity.Entities;
 
@@ -54,7 +56,7 @@ namespace OpenSkylines.Commands
 
             if (!(RadiusM >= 1f) || RadiusM > 50_000f || float.IsNaN(X) || float.IsNaN(Z))
             {
-                Reason = Translations.Mark("An evacuation zone reaches 1 m to 50 km from its centre.");
+                Reason = Translations.T("An evacuation zone reaches {0} to {1} from its centre.", Core.Setup.DisplayUnits.Length(1), Core.Setup.DisplayUnits.Length(50_000));
                 return;
             }
 
@@ -79,6 +81,52 @@ namespace OpenSkylines.Commands
         {
             using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
             return q.CalculateEntityCount() == 1 ? q.GetSingleton<SimClock>().CalendarMs : 0;
+        }
+    }
+
+    /// <summary>
+    /// Orders a warning's own zone evacuated (issue #615): the "Evacuate"
+    /// action on a warning's notice (<see cref="EvacuationNotices"/>). Its
+    /// area and, for a hazard that travels, every place it reaches; everyone
+    /// there hears it; until lifted. The player's order, so
+    /// <see cref="Core.Politics.Permissions.ServicesLevel"/>.
+    /// </summary>
+    public sealed class EvacuateWarningCommand : ISimCommand
+    {
+        public readonly int WarningId;
+
+        public bool Done { get; private set; }
+        public string Reason { get; private set; }
+
+        /// <summary>The zone ordered, once applied; -1 when refused.</summary>
+        public int ZoneId { get; private set; } = -1;
+
+        public EvacuateWarningCommand(int warningId) => WarningId = warningId;
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Done = true;
+            EvacuationLedger ledger = EvacuationSystem.Of(entityManager.World);
+            if (ledger == null)
+            {
+                Reason = Translations.Mark("There is nobody to evacuate in this game.");
+                return;
+            }
+
+            DisasterWarning warning = WarningSession.Centre.Get(WarningId);
+            if (warning == null || warning.Stage == WarningStage.Over || !EvacuationWarnings.Evacuates(warning.Kind))
+            {
+                Reason = Translations.Mark("There is no warning to evacuate for.");
+                return;
+            }
+
+            if (EvacuationNotices.OrderFor(ledger, WarningId) != null)
+            {
+                Reason = Translations.Mark("Its area is already under an evacuation order.");
+                return;
+            }
+
+            ZoneId = ledger.Order(EvacuationNotices.PlayerZone(warning), OrderEvacuationCommand.Now(entityManager));
         }
     }
 

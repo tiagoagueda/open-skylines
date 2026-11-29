@@ -133,6 +133,25 @@ namespace OpenSkylines.Commands
         }
     }
 
+    /// <summary>
+    /// Chooses what the city repairs first after a disaster (issue #767,
+    /// <see cref="CityDamage.Priority"/>). Public works are a municipal
+    /// service: it needs <see cref="Core.Politics.Permissions.ServicesLevel"/>.
+    /// </summary>
+    public sealed class SetRepairPriorityCommand : ISimCommand, IValidatedCommand
+    {
+        public readonly RepairPriority First;
+
+        public SetRepairPriorityCommand(RepairPriority first) => First = first;
+
+        public string Validate() => CommandLimits.Range("First", (long)First, (long)RepairPriority.None, (long)RepairPriority.CityHousing);
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            if (Validate() == null) DisasterDamage.City.Priority = First;
+        }
+    }
+
     /// <summary>Ends a disaster now, whatever its phase (god mode, a scenario): its kind gets the callbacks it missed.</summary>
     public sealed class EndDisasterCommand : ISimCommand
     {

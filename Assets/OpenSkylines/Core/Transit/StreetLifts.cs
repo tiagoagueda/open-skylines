@@ -13,6 +13,9 @@ namespace OpenSkylines.Core.Transit
         /// <summary>English, translated when shown.</summary>
         public string Name;
 
+        /// <summary>The group its tool is listed in (issue #610); left out, its kind's.</summary>
+        public Transport.TransportGroup Group;
+
         /// <summary>The model, as &lt;package id&gt;/&lt;asset id&gt;; a placeholder tower is drawn until one exists.</summary>
         public string AssetId;
 

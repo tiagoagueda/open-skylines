@@ -97,9 +97,21 @@ namespace OpenSkylines.Presentation.Transport
         }
         readonly List<float3> m_Stops = new List<float3>();
 
+        // The walking catchments of the stops of the line being drawn (issue #724).
+        /// <summary>How often the homes and the open lines' stops are read again, seconds; new homes marked at most.</summary>
+        const float CatchmentSeconds = 5f;
+        const int MarkedHomes = 1500;
+        readonly Core.Transit.StopCatchment m_Catchment = new Core.Transit.StopCatchment();
+        readonly List<(float x, float z)> m_CatchStops = new List<(float x, float z)>();
+        readonly List<(float x, float z)> m_CatchNext = new List<(float x, float z)>();
+        readonly List<Core.Transit.StopCatchment.Served> m_Served = new List<Core.Transit.StopCatchment.Served>();
+        List<Core.Services.ServiceSite> m_Sites;
+        float m_SitesTime, m_CatchReach;
+        World m_SitesWorld;
+
         Mesh m_Mesh;
-        readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(3);
-        Material m_Ok, m_No, m_Mark;
+        readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(4);
+        Material m_Ok, m_No, m_Mark, m_Reach;
 
         public bool IsActive => CurrentMode != Mode.None;
 
@@ -110,6 +122,96 @@ namespace OpenSkylines.Presentation.Transport
             m_Ok = CityMaterials.Unlit(new Color(0.35f, 0.65f, 1f));
             m_No = CityMaterials.Unlit(new Color(1f, 0.35f, 0.3f));
             m_Mark = CityMaterials.Unlit(new Color(1f, 0.85f, 0.2f));
+            m_Reach = CityMaterials.Unlit(new Color(0.6f, 0.8f, 1f));
+        }
+
+        /// <summary>
+        /// The kind of the line being drawn, as far as its walk to a stop goes:
+        /// the one chosen, else the depot's usual one (a tram where a train
+        /// depot's line starts at a street stop).
+        /// </summary>
+        Core.Transit.TransitMode DrawnKind(EntityManager em, float3 firstStop)
+        {
+            if (LineKind.HasValue) return LineKind.Value;
+            Entity depot = TransportEditor.FindFacility(em, m_Depot.Value, 4f, t => t.IsDepot);
+            TransportFacilityType type = depot == Entity.Null ? null : TransportCatalog.Type(em.GetComponentData<TransportFacility>(depot).Type.ToString());
+            if (type?.Kind == TransportFacilityKind.RailDepot &&
+                TransportEditor.FindFacility(em, firstStop, 4f, t => t.Kind == TransportFacilityKind.RailStation) == Entity.Null)
+            {
+                return Core.Transit.TransitMode.Tram;
+            }
+
+            IReadOnlyList<Core.Transit.TransitMode> kinds = Core.Transit.LineKinds.AutomaticFor(type);
+            return kinds.Count > 0 ? kinds[0] : Core.Transit.TransitMode.Bus;
+        }
+
+        /// <summary>
+        /// Counts who lives within a walk of the stops chosen and the one under
+        /// the cursor (issue #724). Counted again only when the stops change or
+        /// the homes are old.
+        /// </summary>
+        void UpdateCatchment()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            m_CatchNext.Clear();
+            if (CurrentMode == Mode.Line && m_Depot.HasValue)
+            {
+                foreach (float3 s in m_Stops) m_CatchNext.Add((s.x, s.z));
+                if (m_HasHover && m_Valid && !m_Stops.Contains(m_Hover)) m_CatchNext.Add((m_Hover.x, m_Hover.z));
+            }
+
+            if (m_CatchNext.Count == 0 || world == null || !world.IsCreated)
+            {
+                m_CatchStops.Clear();
+                return;
+            }
+
+            EntityManager em = world.EntityManager;
+            bool old = m_Sites == null || m_SitesWorld != world || Time.unscaledTime >= m_SitesTime + CatchmentSeconds;
+            float3 first = m_Stops.Count > 0 ? m_Stops[0] : m_Hover;
+            float reach = Core.Transit.TransitModes.WalkReachMetres(DrawnKind(em, first));
+            bool same = !old && reach == m_CatchReach && m_CatchNext.Count == m_CatchStops.Count;
+            for (int i = 0; same && i < m_CatchNext.Count; i++) same = m_CatchNext[i] == m_CatchStops[i];
+            if (same) return;
+
+            if (old)
+            {
+                m_Sites = Simulation.Services.ServiceMonthSystem.Sites(em);
+                m_SitesTime = Time.unscaledTime;
+                m_SitesWorld = world;
+                m_Served.Clear();
+                foreach ((Entity e, BusLine line) in TransportEditor.Lines(em))
+                {
+                    float walk = Core.Transit.TransitModes.WalkReachMetres(line.Mode);
+                    foreach (BusLineStop s in em.GetBuffer<BusLineStop>(e, true))
+                    {
+                        if (!em.Exists(s.Stop) || !em.HasComponent<TransportFacility>(s.Stop)) continue;
+                        float3 at = em.GetComponentData<TransportFacility>(s.Stop).Position;
+                        m_Served.Add(new Core.Transit.StopCatchment.Served(at.x, at.z, walk));
+                    }
+                }
+            }
+
+            m_CatchStops.Clear();
+            m_CatchStops.AddRange(m_CatchNext);
+            m_CatchReach = reach;
+            m_Catchment.Count(m_CatchStops, reach, m_Served, m_Sites);
+        }
+
+        /// <summary>A ring round each stop's walking catchment, and a dot on each home no open line reaches yet (as the service tool shows reach).</summary>
+        void CatchmentPreview()
+        {
+            if (m_CatchStops.Count == 0) return;
+            foreach ((float x, float z) in m_CatchStops)
+            {
+                m_Builder.AddRing(3, new float2(x, z), m_CatchReach, 1f);
+            }
+
+            for (int i = 0; i < m_Catchment.Newly.Count && i < MarkedHomes; i++)
+            {
+                Core.Services.ServiceSite s = m_Catchment.Newly[i];
+                m_Builder.AddDisc(2, new float3(s.X, 0f, s.Z), 3.5f, 0.8f);
+            }
         }
 
         void OnDestroy() => Destroy(m_Mesh);
@@ -242,6 +344,7 @@ namespace OpenSkylines.Presentation.Transport
                     TransportFacilityType type = TransportCatalog.Type(TypeId);
                     if (type.Kind == TransportFacilityKind.BusStop)
                     {
+                        ground = StopCursor(em, pointer, ground, out _); // the deck under the pointer, if any (#824)
                         m_Valid = TransportEditor.SnapStop(em, type, ground, out m_Hover, out m_Yaw);
                         m_Reason = m_Valid ? TransportEditor.Check(em, type, m_Hover, m_Yaw, editor) : Translations.Mark("A stop stands beside a road.");
                     }
@@ -292,7 +395,9 @@ namespace OpenSkylines.Presentation.Transport
                 case Mode.Line:
                 {
                     bool depot = !m_Depot.HasValue;
-                    Entity found = TransportEditor.FindFacility(em, ground, 15f, t => depot ? t.IsDepot : t.IsStop);
+                    float3 deck = StopCursor(em, pointer, ground, out bool onDeck);
+                    Entity found = !depot && onDeck ? TransportEditor.FindFacility(em, deck, 15f, t => t.IsStop) : Entity.Null;
+                    if (found == Entity.Null) found = TransportEditor.FindFacility(em, ground, 15f, t => depot ? t.IsDepot : t.IsStop);
                     m_Valid = found != Entity.Null;
                     m_Reason = m_Valid ? null : depot ? Translations.Mark("Click a depot.") : Translations.Mark("Click a stop or station.");
                     if (m_Valid)
@@ -360,6 +465,29 @@ namespace OpenSkylines.Presentation.Transport
                     m_Pending = null;
                     break;
             }
+        }
+
+        /// <summary>
+        /// Where the pointer is for a stop (issue #824): the road on a deck it
+        /// points at (a bridge, a viaduct, a landmark's deck), else the ground at
+        /// its true height, so the road under the cursor by height is picked.
+        /// </summary>
+        static float3 StopCursor(EntityManager em, Vector2 screen, float3 ground, out bool onDeck)
+        {
+            onDeck = false;
+            Camera camera = Camera.main;
+            if (camera == null) return ground;
+            Ray ray = camera.ScreenPointToRay(screen);
+            float3 point = ground;
+            if (MapSession.HasMap) point.y = MapSession.GroundHeight(ground.x, ground.z);
+            float within = math.distance((float3)ray.origin, point) + 1f;
+            if (TransportEditor.DeckUnderRay(em, ray.origin, ray.direction, within, out float3 deck))
+            {
+                onDeck = true;
+                return deck;
+            }
+
+            return point;
         }
 
         static bool TryGround(Vector2 screen, out float3 point)
@@ -438,6 +566,9 @@ namespace OpenSkylines.Presentation.Transport
                 {
                     m_Builder.AddDisc(bucket, m_Hover, 5f, 1.2f);
                 }
+
+                UpdateCatchment();
+                CatchmentPreview();
             }
             else if (m_HasHover && CurrentMode == Mode.Place)
             {
@@ -479,8 +610,8 @@ namespace OpenSkylines.Presentation.Transport
             }
 
             m_Builder.ToMesh(m_Mesh);
-            Material[] materials = { m_Ok, m_No, m_Mark };
-            for (int i = 0; i < 3; i++)
+            Material[] materials = { m_Ok, m_No, m_Mark, m_Reach };
+            for (int i = 0; i < materials.Length; i++)
             {
                 if (m_Mesh.GetSubMesh(i).indexCount > 0)
                 {
@@ -525,8 +656,8 @@ namespace OpenSkylines.Presentation.Transport
 
                     if (type.IsUnderground)
                     {
-                        what += " " + Translations.N(Levels, "{0} basement level, {1} spaces, {2} m deep ([ and ] change it).",
-                            "{0} basement levels, {1} spaces, {2} m deep ([ and ] change it).", Levels, type.Spaces(Levels), type.DepthBelowGround(Levels));
+                        what += " " + Translations.N(Levels, "{0} basement level, {1} spaces, {2} deep ([ and ] change it).",
+                            "{0} basement levels, {1} spaces, {2} deep ([ and ] change it).", Levels, type.Spaces(Levels), DisplayUnits.Height(type.DepthBelowGround(Levels)));
                     }
 
                     if (m_HasHover)
@@ -550,6 +681,12 @@ namespace OpenSkylines.Presentation.Transport
                     what += " " + (LineKind.HasValue ? Translations.T(Core.Transit.LineKinds.Name(LineKind.Value)) : Translations.T("Kind of line: automatic, from the depot and the track."));
                     string note = m_Depot.HasValue ? m_ChosenDepotNote : m_DepotNote;
                     if (!string.IsNullOrEmpty(note)) what += "\n" + note;
+                    if (m_Depot.HasValue && m_CatchStops.Count > 0)
+                    {
+                        what += "\n" + Translations.T("Households within a {0} walk of these stops: {1}; not near any line yet: {2}.",
+                            DisplayUnits.Length(m_CatchReach), DisplayUnits.Count(m_Catchment.Households), DisplayUnits.Count(m_Catchment.NewHouseholds)); // issue #724
+                    }
+
                     break;
                 case Mode.Remove:
                     what = Translations.T("Click a car park, depot or stop to remove it.");
@@ -557,6 +694,9 @@ namespace OpenSkylines.Presentation.Transport
                 default:
                     return null;
             }
+
+            // The checklist before placing (issue #609); the card ticks it.
+            if (CurrentMode == Mode.Place && TransportNeeds.Hint(TransportCatalog.Type(TypeId)) is string needs) what += "\n" + needs;
 
             string extra = m_HasHover && !m_Valid && m_Reason != null ? Translations.T(m_Reason) : LastMessage;
             return string.IsNullOrEmpty(extra) ? what : what + "\n" + extra;

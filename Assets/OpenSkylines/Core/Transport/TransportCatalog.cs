@@ -37,6 +37,9 @@ namespace OpenSkylines.Core.Transport
 
         public TransportFacilityKind Kind;
 
+        /// <summary>The group its tool is listed in (<see cref="TransportGroups.Of(TransportFacilityType)"/>).</summary>
+        public TransportGroup Group;
+
         /// <summary>The model, as &lt;package id&gt;/&lt;asset id&gt;.</summary>
         public string AssetId;
 
@@ -101,6 +104,9 @@ namespace OpenSkylines.Core.Transport
         /// (<see cref="Transit.DepotYards"/>).
         /// </summary>
         public string[] Yards;
+
+        /// <summary>What it needs before anything runs (issue #609), the words of <see cref="TransportNeeds"/>; null (the key left out) for nothing.</summary>
+        public string[] Needs;
 
         /// <summary>Rail depots with yards: the trains each yard holds, in the order of <see cref="Yards"/>; left out, every yard may use all of <see cref="TrainBays"/>.</summary>
         public int[] YardBays;

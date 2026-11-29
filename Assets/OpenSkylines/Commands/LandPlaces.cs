@@ -31,6 +31,11 @@ namespace OpenSkylines.Commands
                     return Corners(grid.Grid);
                 case PaintZoneCommand zone:
                     return CommandPermissions.Circle(zone.Centre, zone.Radius);
+                case ZoneAreaCommand area:
+                    // A rectangle's corners and middle; a strip or a block by its point (each cell still keeps to the city's boundary).
+                    return new[] { area.A, area.B, new float2(area.A.x, area.B.y), new float2(area.B.x, area.A.y), (area.A + area.B) * 0.5f };
+                case SetSpeedZoneCommand speedZone:
+                    return CommandPermissions.Circle(speedZone.Centre, speedZone.Radius);
                 case PlaceBuildingCommand building:
                     return new[] { building.Point };
                 case DemolishBuildingCommand demolish:

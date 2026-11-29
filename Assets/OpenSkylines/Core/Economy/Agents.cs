@@ -275,6 +275,15 @@ namespace OpenSkylines.Core.Economy
         /// <summary>Value of imports and of household purchases made outside, in cents: room for a local firm.</summary>
         public long ImportValueCents;
 
+        /// <summary>
+        /// Money that left the city for this good, in cents: imports (at the price paid, freight apart), household
+        /// shopping outside and outside hauliers. Unlike <see cref="ImportValueCents"/>, no shortages (issue #748).
+        /// </summary>
+        public long ImportCents;
+
+        /// <summary>Money outside buyers paid for this good, in cents: exports (at the price there, before freight) and hotel guests' rooms.</summary>
+        public long ExportCents;
+
         /// <summary>Sum and count of local transaction prices, for the average.</summary>
         public long PriceSumCents;
         public long PriceCount;

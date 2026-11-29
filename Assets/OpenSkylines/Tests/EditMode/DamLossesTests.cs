@@ -77,8 +77,8 @@ namespace OpenSkylines.Tests
             Assert.That(r.CityImpactBp[(int)Topic.Pollution], Is.LessThan(0), "nature lost");
             Assert.That(r.Stance.Environment, Is.LessThan(0));
             Assert.That(r.Stance.Growth, Is.GreaterThan(0));
-            Assert.That(r.TitleArgs[0], Is.EqualTo(42));
-            Assert.That(r.TitleArgs[1], Is.EqualTo(250.0));
+            Assert.That(r.TitleArgs[0].ToString(), Is.EqualTo(OpenSkylines.Core.Setup.DisplayUnits.Length(42)));
+            Assert.That(r.TitleArgs[1].ToString(), Is.EqualTo(OpenSkylines.Core.Setup.DisplayUnits.Area(2_500_000)));
 
             ProposalRequest empty = DamApproval.Request(-1, 20f, 100_000, new DamLosses(), 0, 0f, 0f, 10, null);
             Assert.That(empty.LocalImpactBp[(int)Topic.Housing], Is.Zero, "no homes, no one local loses one");

@@ -57,6 +57,50 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ThePlaceSaysWhatMovesItsValueHeaviestFirst()
+        {
+            LandValueInputs x = LandValueInputs.Neutral;
+            x.Water = 1f;
+            x.NoiseDb = 80f;
+            x.Amenity = 5f;
+            LandValueExplanation e = LandValue.ExplainPlace(x);
+            Assert.That(e.IndexPermille, Is.EqualTo((int)System.Math.Round(LandValue.Index(x) * 1000f)));
+            var main = e.Main();
+            Assert.That(main.Count, Is.EqualTo(3));
+            Assert.That(main[0].Kind, Is.EqualTo(LandValueFactorKind.Noise));
+            Assert.That(main[0].Permille, Is.EqualTo(-350));
+            Assert.That(main[1].Kind, Is.EqualTo(LandValueFactorKind.Water));
+            Assert.That(main[1].Permille, Is.EqualTo(250));
+            Assert.That(main[2].Kind, Is.EqualTo(LandValueFactorKind.Services));
+            Assert.That(e.Main(most: 1).Count, Is.EqualTo(1));
+            Assert.That(LandValue.ExplainPlace(LandValueInputs.Neutral).Main(), Is.Empty, "an ordinary place has nothing to say");
+        }
+
+        [Test]
+        public void AnAreaIsExplainedAsTheLayerIsBuilt()
+        {
+            NumberLayerSet set = Set();
+            LandValueSources sources = Street();
+            sources.Amenities.Add(new LandValueAmenity { X = 0f, Z = 0f, RadiusMetres = 500f, Points = 80f });
+            sources.GreenPoints.Add((0f, 20f));
+            sources.DemandPermille = 800;
+            NumberLayer layer = LandValue.Build(set, sources);
+
+            LandValueExplanation here = LandValue.Explain(set, sources, 4f, 20f, 0f);
+            Assert.That(here.Places, Is.EqualTo(1));
+            Assert.That(here.IndexPermille, Is.EqualTo(layer.Nearest(4f, 20f) / LandValue.ReferenceEurosPerM2 * 1000f).Within(10f));
+            Assert.That(here.Main().Exists(f => f.Kind == LandValueFactorKind.Services && f.Permille > 0), Is.True);
+            Assert.That(here.Main().Exists(f => f.Kind == LandValueFactorKind.Parks && f.Permille > 0), Is.True);
+            Assert.That(here.Main().Exists(f => f.Kind == LandValueFactorKind.Demand && f.Permille > 0), Is.True);
+
+            LandValueExplanation area = LandValue.Explain(set, sources, 0f, 0f, 150f);
+            Assert.That(area.Places, Is.GreaterThan(1));
+            Assert.That(area.Places, Is.LessThan(36), "places away from the road are not building land");
+            Assert.That(LandValue.Explain(set, sources, 0f, 700f, 100f).Places, Is.Zero);
+            Assert.That(layer.Nearest(4f, 20f), Is.GreaterThan(LandValue.ReferenceEurosPerM2), "explaining leaves the layer alone");
+        }
+
+        [Test]
         public void IndexStaysInItsRange()
         {
             LandValueInputs x = LandValueInputs.Neutral;

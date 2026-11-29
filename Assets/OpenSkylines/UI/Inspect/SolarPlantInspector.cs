@@ -73,6 +73,7 @@ namespace OpenSkylines.UI
             long upkeepCents = site.BuiltCents * UtilityCosts.UpkeepBp(SolarPlants.Type) / 10_000;
             view.Row(IconKind.Money, Translations.T("Built for {0}; upkeep {1} a year", DisplayUnits.Money(site.BuiltCents / 100.0), DisplayUnits.Money(upkeepCents / 100.0)));
             view.Note(Translations.T("Draw its site again with the solar plant tool, starting inside it, to lay the panels out again."));
+            if (SolarPlants.Type is FacilityType type) NeedsChecklist.Facility(em, target.Entity, facility, type, view);   // issue #609
 
             Unity.Mathematics.float3 at = facility.Position;
             WindFarmInspector.PullDownRow(em, at, view);

@@ -421,7 +421,7 @@ namespace OpenSkylines.UI
                 // A freight train (#207): the goods it carries, not a line's passengers.
                 long kg = TransportSystem.Of(world)?.Buses?.FreightAboardKg(line, run) ?? 0;
                 view.Section(IconKind.Freight, Translations.T("Freight train"));
-                view.Row(IconKind.Box, Translations.T("{0} t of goods on board, room for {1} t", DisplayUnits.Number(kg / 1000.0, "0.#"), DisplayUnits.Number(RailFreight.TrainKg / 1000.0, "0.#")),
+                view.Row(IconKind.Box, Translations.T("{0} of goods on board, room for {1}", DisplayUnits.Mass(kg / 1000.0), DisplayUnits.Mass(RailFreight.TrainKg / 1000.0)),
                     Translations.T("{0} container wagons; it runs between its yard in town and the railway out of the map", RailFreight.Wagons));
                 return;
             }
@@ -492,8 +492,8 @@ namespace OpenSkylines.UI
                 goods = Translations.T(economy.Catalog.Goods[shipment.Good].Name);
             }
 
-            view.Row(IconKind.Box, Translations.T("{0}: {1} t", goods, DisplayUnits.Number(load.Load.MassKg / 1000.0, "0.#")),
-                Translations.T("{0}, up to {1} t", Translations.T(VehicleFacts.Cargo(load.Cargo)), DisplayUnits.Number(Deliveries.PayloadKg(load.Load.Vehicle) / 1000.0, "0.#")));
+            view.Row(IconKind.Box, Translations.T("{0}: {1}", goods, DisplayUnits.Mass(load.Load.MassKg / 1000.0)),
+                Translations.T("{0}, up to {1}", Translations.T(VehicleFacts.Cargo(load.Cargo)), DisplayUnits.Mass(Deliveries.PayloadKg(load.Load.Vehicle) / 1000.0)));
 
             Firm firm = null;
             if (economy != null && load.ToFirm >= 0)

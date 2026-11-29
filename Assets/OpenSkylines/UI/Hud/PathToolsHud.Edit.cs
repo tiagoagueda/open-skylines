@@ -141,13 +141,18 @@ namespace OpenSkylines.UI
                 ? r.Reason != null ? Translations.T(r.Reason) : Translations.T("Canal {0} is reshaped.", r.CanalId) + Cost(r.CostCents)
                 : null);
 
-        static PathToolSpec AddGate() => PickSpec("waterworks.gate.add", Translations.Mark("Click a flood wall or levee where a gate 10 m wide should go: a road or a river through it."),
-            (em, p) => WallNear(p) is WaterWall w && w.Kind != WallKind.Retaining && w.Kind != WallKind.Quay
-                ? (Translations.T("A gate in {0} {1} here.", Translations.T(WaterworksSession.KindName(w.Kind)), w.Id), new FloodGateCommand(w.Id, p.xz, 10f))
-                : (null, null),
-            c => c is FloodGateCommand g && (g.GateIndex >= 0 || g.Reason != null)
-                ? g.Reason != null ? Translations.T(g.Reason) : Translations.T("Gate {0} is built.", g.GateIndex + 1) + Cost(g.CostCents)
-                : null);
+        static PathToolSpec AddGate()
+        {
+            PathToolSpec spec = PickSpec("waterworks.gate.add", Translations.Mark("Click a flood wall or levee where a gate {0} wide should go: a road or a river through it."),
+                (em, p) => WallNear(p) is WaterWall w && w.Kind != WallKind.Retaining && w.Kind != WallKind.Quay
+                    ? (Translations.T("A gate in {0} {1} here.", Translations.T(WaterworksSession.KindName(w.Kind)), w.Id), new FloodGateCommand(w.Id, p.xz, 10f))
+                    : (null, null),
+                c => c is FloodGateCommand g && (g.GateIndex >= 0 || g.Reason != null)
+                    ? g.Reason != null ? Translations.T(g.Reason) : Translations.T("Gate {0} is built.", g.GateIndex + 1) + Cost(g.CostCents)
+                    : null);
+            spec.InstructionValues = () => new object[] { DisplayUnits.Height(10) };
+            return spec;
+        }
 
         static PathToolSpec SwitchGates() => PickSpec("waterworks.gate.switch", Translations.Mark("Click a wall with gates: closes them all when any is open, else opens them."),
             (em, p) =>
@@ -172,7 +177,7 @@ namespace OpenSkylines.UI
 
         static PathToolSpec RemovePipeline() => PickSpec("economy.oil.remove", Translations.Mark("Click an oil pipeline to take that stretch out."),
             (em, p) => OilPipelineSession.Current?.At(new MapPoint((int)p.x, (int)p.z)) is PipelineSegment s
-                ? (Translations.T("Take out pipeline {0}: {1}, {2} m.", s.Id, s.Type.Label, s.LengthM), new RemoveOilPipelineCommand(s.Id))
+                ? (Translations.T("Take out pipeline {0}: {1}, {2}.", s.Id, s.Type.Label, DisplayUnits.Length(s.LengthM)), new RemoveOilPipelineCommand(s.Id))
                 : (null, null),
             c => c is RemoveOilPipelineCommand r && (r.Removed != 0 || r.Reason != null) ? r.Reason != null ? Translations.T(r.Reason) : Translations.T("Removed.") : null);
 

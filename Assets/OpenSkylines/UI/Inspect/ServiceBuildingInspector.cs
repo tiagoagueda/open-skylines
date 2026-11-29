@@ -83,7 +83,9 @@ namespace OpenSkylines.UI
             {
                 int room = ServicePlacement.EffectiveCapacity(type, b.StaffingBp);
                 if (type.Warning == null || type.Capacity > 0)   // warning facilities (#357) serve no homes
-                    view.Row(IconKind.Residents, Translations.T(ServiceFacts.ClientsLine(type.Demand), DisplayUnits.Number(b.Load), DisplayUnits.Number(room)),
+                    view.Row(IconKind.Residents, Translations.T(ServiceFacts.ClientsLine(type.Demand),
+                            type.Demand == ServiceDemand.Waste ? DisplayUnits.Mass(b.Load, "#,0") : DisplayUnits.Number(b.Load),
+                            type.Demand == ServiceDemand.Waste ? DisplayUnits.Mass(room, "#,0") : DisplayUnits.Number(room)),
                         Translations.T("Clients taken at the start of the month; the room is its capacity, {0}, times its staff at work.", DisplayUnits.Number(type.Capacity)),
                         ServiceFacts.ClientsTone(b.Load, room, b.Open));
                 if (type.Demand == ServiceDemand.Students && b.Open)
@@ -120,7 +122,7 @@ namespace OpenSkylines.UI
                     }
                     else if (waste != null)
                     {
-                        view.Row(IconKind.Check, Translations.T("{0} tonnes taken today", DisplayUnits.Number(waste.Today(id) / 1_000_000)),
+                        view.Row(IconKind.Check, Translations.T("{0} taken today", DisplayUnits.Mass(waste.Today(id) / 1_000_000.0)),
                             Translations.T("It takes its share of every refuse truck's load up to its tonnes a day, times its staff at work."));
                     }
                 }
@@ -193,8 +195,22 @@ namespace OpenSkylines.UI
                 if (type.Events.Count > 0) FillEvents(em, b, type, view);
             }
 
+            // What it is to visitors (issue #752): its type's attraction, else its asset's as a landmark.
+            AttractionSpec sight = type?.Attraction ?? AssetAttraction.Of(asset?.Definition);
+            if (sight != null) FillVisitors(em, id, sight, view);
+
             VisualElement remove = view.Row(IconKind.Bulldoze, Translations.T("Pull it down"));
             remove.Add(Ui.Button("Pull down", () => CommandQueue.Enqueue(new RemoveServiceBuildingCommand(id))));
+        }
+
+        /// <summary>An attraction's hours and ticket, and the visitors it has had (issue #752).</summary>
+        static void FillVisitors(EntityManager em, int id, AttractionSpec sight, InspectView view)
+        {
+            view.Section(IconKind.Ticket, Translations.T("Visitors"));
+            view.Row(IconKind.Clock, Translations.T("Open {0}", sight.Hours.ToString()));
+            if (sight.TicketCents > 0) view.Row(IconKind.Ticket, Translations.T("Ticket {0}", DisplayUnits.Money(sight.TicketCents / 100.0)));
+            Core.People.AttractionTotals totals = Simulation.People.TourismSystem.Log(em).Of(id);
+            view.Row(IconKind.Residents, Translations.T("{0} visitors so far, {1} in tickets", DisplayUnits.Number(totals.Visitors), DisplayUnits.Money(totals.TicketCents / 100.0)));
         }
 
         /// <summary>A sports venue's events (issue #295): the next of each kind, the last one held and the totals.</summary>

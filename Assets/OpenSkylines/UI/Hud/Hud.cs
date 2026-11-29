@@ -70,6 +70,9 @@ namespace OpenSkylines.UI
         readonly List<(HudTool tool, Button button)> m_ToolButtons = new List<(HudTool, Button)>();
         readonly List<(HudMenu menu, Button button, Icon icon)> m_MenuButtons = new List<(HudMenu, Button, Icon)>();
         readonly List<(HudMenuOption option, VisualElement element, Label value)> m_OptionElements = new List<(HudMenuOption, VisualElement, Label)>();
+
+        /// <summary>What an option's tooltip was last written for, by <see cref="HudBlock"/> (a refusal is its own key).</summary>
+        static readonly string[] BlockKeys = { "", "locked", "refused", "state", "office" };
         HashSet<string> m_ActiveGroups = new HashSet<string>();
 
         // Kept between frames so Update allocates nothing in the usual case (issue #558).
@@ -85,6 +88,7 @@ namespace OpenSkylines.UI
         Button m_OverlayButton;
         VisualElement m_OverlayPopup;
         Timeline m_Timeline;
+        NewsTickerStrip m_Ticker;
         PeoplePanel m_People;
         Button m_TimelineButton;
         Label m_Unread;
@@ -150,7 +154,9 @@ namespace OpenSkylines.UI
             Translations.Changed += Rebuild;
 
             // "Run until something needs me" (#635) does not stop for advisors the player muted, and shows what stopped it.
-            RunUntil.Wanted = n => !(Core.Advisors.AdvisorBoard.IsAdvisorSource(n.Source, out NotificationArea advisor) && UserSettings.Current.IsAdvisorMuted(advisor));
+            // Nor for alerts snoozed on the timeline (#679).
+            RunUntil.Wanted = n => !NotificationFeed.IsSnoozed(n)
+                && !(Core.Advisors.AdvisorBoard.IsAdvisorSource(n.Source, out NotificationArea advisor) && UserSettings.Current.IsAdvisorMuted(advisor));
             RunUntil.Stopped += OnRunStopped;
             RunUntil.Preferred = () => UserSettings.Current.RunUntilMinimum; // the button and the / key (#710)
 
@@ -252,6 +258,42 @@ namespace OpenSkylines.UI
 
         // ---------- Built-in tools and overlays ----------
 
+        /// <summary>A road's or track's building price a kilometre on open ground (#600); earthworks, bridges and tunnels come on top.</summary>
+        internal static HudPrice RoadPrice(CrossSection section) =>
+            section == null ? HudPrice.None : HudPrice.PerKm(RoadCosts.Build(section, 1000.0).Total);
+
+        /// <summary>The road the tool builds: a pictogram per road preset, the name in the tooltip (tram track of its own is in the Tracks menu).</summary>
+        public static void RegisterRoadPresets(RoadTool road)
+        {
+            for (int i = 0; i < RoadPresets.Ids.Count; i++)
+            {
+                string presetId = RoadPresets.Ids[i];
+                CrossSection preset = RoadPresets.Get(presetId);
+                if (preset.Network != TrackNetwork.Road)
+                {
+                    continue;
+                }
+
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.preset." + presetId, Group = "Roads", Row = "presets", Order = 100 + i,
+                    Name = preset.Name ?? presetId, LucideIcon = RoadPresetIcon(preset),
+                    IsSelected = () => RoadTool.Section.Id == presetId,
+                    Price = () => RoadPrice(preset),
+                    // Trunk roads and motorways are the state's: greyed unless the player holds the state's office (god mode).
+                    Permission = () => RoadCosts.PermissionFor(preset, null),
+                    AsksState = () => RoadTool.AsksTheState(preset), // greyed, and still drawn to ask for (#608)
+                    Select = () =>
+                    {
+                        CrossSection chosen = RoadPresets.Get(presetId, GameSetup.Current.TrafficSides.Road);
+                        if (chosen == null) return;
+                        RoadTool.Section = RoadTool.WithStarterLines(chosen); // a town street's water and power (#638)
+                        if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze) road.SetMode(RoadTool.Mode.StraightRoad);
+                    },
+                });
+            }
+        }
+
         void RegisterBuiltIns()
         {
             if (m_RoadTool != null)
@@ -263,6 +305,8 @@ namespace OpenSkylines.UI
                     IsActive = () => road != null && road.CurrentMode == mode,
                     Toggle = () => road.SetMode(road.CurrentMode == mode ? RoadTool.Mode.None : mode),
                     Hint = () => road.Hint(),
+                    Price = mode is RoadTool.Mode.StraightRoad or RoadTool.Mode.CurvedRoad
+                        ? (System.Func<HudPrice>)(() => RoadPrice(RoadTool.Section)) : null,
                 });
                 Road("road.straight", "Road", IconKind.Road, "1", RoadTool.Mode.StraightRoad);
                 Road("road.curved", "Curved road", IconKind.CurvedRoad, "2", RoadTool.Mode.CurvedRoad);
@@ -274,39 +318,18 @@ namespace OpenSkylines.UI
                 AreaBulldozeHud.Register(FindAnyObjectByType<AreaBulldozeTool>()); // rectangle demolition with filters (#689)
                 HudRegistry.Register(new HudMenu { Group = "Roads", Name = "Roads", Icon = IconKind.Road });
 
-                // The road the tool builds: a pictogram per preset, the name in the tooltip.
-                for (int i = 0; i < RoadPresets.Ids.Count; i++)
-                {
-                    string presetId = RoadPresets.Ids[i];
-                    CrossSection preset = RoadPresets.Get(presetId);
-                    if (preset.Network != TrackNetwork.Road)
-                    {
-                        continue;   // tram track of its own is in the Tracks menu
-                    }
+                RegisterRoadPresets(road);
 
-                    HudRegistry.Register(new HudMenuOption
-                    {
-                        Id = "road.preset." + presetId, Group = "Roads", Row = "presets", Order = 100 + i,
-                        Name = preset.Name ?? presetId, LucideIcon = RoadPresetIcon(preset),
-                        IsSelected = () => RoadTool.Section.Id == presetId,
-                        // Trunk roads and motorways are the state's: greyed unless the player holds the state's office (god mode).
-                        Permission = () => RoadCosts.PermissionFor(preset, null),
-                        Select = () =>
-                        {
-                            CrossSection chosen = RoadPresets.Get(presetId, GameSetup.Current.TrafficSides.Road);
-                            if (chosen == null) return;
-                            RoadTool.Section = chosen;
-                            if (road.CurrentMode is RoadTool.Mode.None or RoadTool.Mode.Bulldoze) road.SetMode(RoadTool.Mode.StraightRoad);
-                        },
-                    });
-                }
+                StarterStreetsHud.Register(); // the switch for bare streets (#638)
+                SpeedZoneHud.Register(road); // painting a speed limit over an area (#734)
 
                 RegisterTracks(road);
 
-                // Roundabout sizes, real dimensions in the tooltip.
-                void RoundaboutOption(string id, [Localised] string name, string icon, RoundaboutSize size, int order) => HudRegistry.Register(new HudMenuOption
+                // Roundabout sizes, the real width beside the pictogram, in the player's units (#776).
+                void RoundaboutOption(string id, [Localised] string name, string icon, RoundaboutSize size, int acrossM, int order) => HudRegistry.Register(new HudMenuOption
                 {
                     Id = id, Group = "Roads", Row = "roundabout", Order = order, Name = name, LucideIcon = icon,
+                    Value = () => DisplayUnits.Height(acrossM),
                     IsSelected = () => RoadTool.RoundaboutSize == size,
                     Select = () =>
                     {
@@ -314,13 +337,13 @@ namespace OpenSkylines.UI
                         if (road.CurrentMode != RoadTool.Mode.Roundabout) road.SetMode(RoadTool.Mode.Roundabout);
                     },
                 });
-                RoundaboutOption("road.roundabout.compact", "Compact roundabout, 26 m across, one lane", "circle-dot", RoundaboutSize.Compact, 310);
-                RoundaboutOption("road.roundabout.single", "Single-lane roundabout, 36 m across", "circle", RoundaboutSize.SingleLane, 311);
-                RoundaboutOption("road.roundabout.two-lane", "Two-lane roundabout, 50 m across", "target", RoundaboutSize.TwoLane, 312);
-                RoundaboutOption("road.roundabout.turbo", "Turbo roundabout, 46 m across, two lanes kept apart: pick your lane before entering",
-                    "refresh-ccw", RoundaboutSize.Turbo, 313);
-                RoundaboutOption("road.roundabout.signalised", "Signalised roundabout, 60 m across, two lanes, traffic lights at every entry",
-                    "ellipsis-vertical", RoundaboutSize.Signalised, 314);
+                RoundaboutOption("road.roundabout.compact", "Compact roundabout, one lane", "circle-dot", RoundaboutSize.Compact, 26, 310);
+                RoundaboutOption("road.roundabout.single", "Single-lane roundabout", "circle", RoundaboutSize.SingleLane, 36, 311);
+                RoundaboutOption("road.roundabout.two-lane", "Two-lane roundabout", "target", RoundaboutSize.TwoLane, 50, 312);
+                RoundaboutOption("road.roundabout.turbo", "Turbo roundabout, two lanes kept apart: pick your lane before entering",
+                    "refresh-ccw", RoundaboutSize.Turbo, 46, 313);
+                RoundaboutOption("road.roundabout.signalised", "Signalised roundabout, two lanes, traffic lights at every entry",
+                    "ellipsis-vertical", RoundaboutSize.Signalised, 60, 314);
 
                 // How new roads meet the ground: a choice, not a tool, so it is a submenu row. G cycles it while drawing.
                 void Slope(string id, [Localised] string name, IconKind icon, RoadVerticalMode vertical, int order) => HudRegistry.Register(new HudMenuOption
@@ -508,7 +531,7 @@ namespace OpenSkylines.UI
                     BayUse use = KerbParkingChoices.Uses[i];
                     Parking("road.bays." + use, "parking", 510 + i, KerbParkingChoices.UseName(use), KerbParkingChoices.UseIcon(use),
                         () => HasParking() && RoadTool.Section.Kerb.PerHundred(use) > 0, s => KerbParkingChoices.ToggleReserved(s, use),
-                        () => HasParking() && RoadTool.Section.Kerb.PerHundred(use) > 0 ? Translations.T("{0} per 100 m", RoadTool.Section.Kerb.PerHundred(use)) : null);
+                        () => HasParking() && RoadTool.Section.Kerb.PerHundred(use) > 0 ? DisplayUnits.PerHundredLength(RoadTool.Section.Kerb.PerHundred(use)) : null);
                 }
 
                 for (int i = 0; i < Chargers.All.Length; i++)
@@ -526,10 +549,10 @@ namespace OpenSkylines.UI
                 void Ground(string id, [Localised] string name, IconKind icon, string key, TerraformOperation operation) => HudRegistry.Register(new HudTool
                 {
                     Id = id, Group = "Terrain", Order = 10, Name = name, Icon = icon, Key = key, Feature = Features.Terraform,
-                    IsActive = () => terraform != null && terraform.IsActive && terraform.Operation == operation,
+                    IsActive = () => terraform != null && terraform.IsActive && terraform.Mode == TerraformTool.GroundMode.Brush && terraform.Operation == operation,
                     Toggle = () =>
                     {
-                        if (terraform.IsActive && terraform.Operation == operation) terraform.Deactivate();
+                        if (terraform.IsActive && terraform.Mode == TerraformTool.GroundMode.Brush && terraform.Operation == operation) terraform.Deactivate();
                         else terraform.Select(operation);
                     },
                     Hint = () =>
@@ -553,6 +576,7 @@ namespace OpenSkylines.UI
                 Ground("terrain.flatten", "Flatten to where the stroke starts", IconKind.Flatten, "6", TerraformOperation.Flatten);
                 Ground("terrain.smooth", "Smooth", IconKind.Smooth, "7", TerraformOperation.Smooth);
                 Ground("terrain.restore", "Restore the original ground", IconKind.Restore, "8", TerraformOperation.Restore);
+                GroundHud.Register(terraform); // an even slope between two clicks, levelling to a typed height (#699)
                 HudRegistry.Register(new HudMenu { Group = "Terrain", Name = "Terraforming", Icon = IconKind.Mountain });
                 HudRegistry.Register(new HudMenuOption
                 {
@@ -601,9 +625,7 @@ namespace OpenSkylines.UI
                     Id = "terrain.geology", Group = "Terrain", Order = 10, Name = "Geology", Icon = IconKind.Geology,
                     IsActive = () => geology != null && geology.Shown,
                     Toggle = () => geology.Show(!geology.Shown),
-                    Hint = () => GameSession.IsScenarioEditor
-                        ? Translations.T("Pick a unit in the legend and paint the ground under the map. Ctrl+Z undoes the last stroke.")
-                        : Translations.T("The ground under the map. It can be repainted only in the scenario editor."),
+                    Hint = () => geology.Hint(),
                 });
             }
 
@@ -702,22 +724,20 @@ namespace OpenSkylines.UI
             PluginPanelsHud.Register(); // Lua plugins' panels (#367)
             UtilityHud.Register(FindAnyObjectByType<Presentation.Utilities.UtilityTool>());
             DamHud.Register(FindAnyObjectByType<Presentation.Utilities.DamTool>()); // dams (#394)
-            TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
-            RopewayHud.Register(FindAnyObjectByType<Presentation.Transport.RopewayTool>()); // cable cars (#196)
-            FerryHud.Register(FindAnyObjectByType<Presentation.Transport.FerryTool>()); // ferry lines (#215)
-            AirTourHud.Register(FindAnyObjectByType<Presentation.Transport.AirTourTool>()); // balloons and airships (#222)
-            PathToolsHud.Register(FindAnyObjectByType<PathTool>()); // monorails, street lifts, airports, pipelines, walls, canals, irrigation (#569)
+            RegisterTransport();
             UndergroundHud.Register();
 
             // Map modes from the player experience design, listed with the milestone that brings each.
             void Coming(string id, [Localised] string name, IconKind icon, [Localised] string coming) =>
                 HudRegistry.Register(new HudOverlay { Id = id, Name = name, Icon = icon, Coming = coming });
             TrafficHud.Register();
+            AccidentOverlay.Register(); // where crashes and flood stalls happen (#683)
             Coming("zoning", "Zoning", IconKind.Zoning, "Arrives with zoning and buildings (M2).");
             LandValueOverlay.Register(); // land value per plot (#109)
             AirPollutionOverlay.Register();
             NoiseOverlay.Register();
             ServiceCoverageOverlay.Register();
+            ResponseTimeOverlay.Register(); // emergency response times by district (#741)
             OpinionOverlay.Register();
             AccessibilityOverlay.Register(); // jobs within 30 minutes by mode, and walkability (#117)
             ContaminationOverlay.Register();
@@ -769,7 +789,24 @@ namespace OpenSkylines.UI
             FireRiskOverlay.Register(); // fire spread risk and wildfires (#125, #347)
             CrimeOverlay.Register(); // crime index from its causes, held down by police (#287)
             WellbeingOverlay.Register(); // the other layers and households' satisfaction blended into one index (#126)
+            ParkingOverlay.Register(); // parking taken, and the walk from car to door (#732)
+            AffordabilityOverlay.Register(); // rents against incomes, and the households displaced (#754)
             CityProblemsPanel.Register(); // the five worst problems, each with Go to and its map mode (#665)
+            TourismPanel.Register(); // visitors, cruise ships, hotels, attractions and seasons (#752)
+            EvacuationHud.Register(FindAnyObjectByType<EvacuationTool>()); // drawing, ordering and lifting evacuations (#615)
+            RepairsHud.Register(); // what is left to repair and what goes first (#767)
+        }
+
+        /// <summary>The public transport tools and, among them, those listed from the transport catalogues (#610).</summary>
+        void RegisterTransport()
+        {
+            TransportHud.Unlist();
+            TransportHud.Register(FindAnyObjectByType<Presentation.Transport.TransportTool>());
+            RopewayHud.Register(FindAnyObjectByType<Presentation.Transport.RopewayTool>()); // cable cars (#196)
+            FerryHud.Register(FindAnyObjectByType<Presentation.Transport.FerryTool>()); // ferry lines (#215)
+            AirTourHud.Register(FindAnyObjectByType<Presentation.Transport.AirTourTool>()); // balloons and airships (#222)
+            PathToolsHud.Register(FindAnyObjectByType<PathTool>()); // monorails, street lifts, airports, pipelines, walls, canals, irrigation (#569)
+            TransportHud.ListAll();
         }
 
         /// <summary>
@@ -777,7 +814,7 @@ namespace OpenSkylines.UI
         /// road tool as their own networks. Tram track joins street track at
         /// junctions; railways cross roads at level crossings.
         /// </summary>
-        void RegisterTracks(RoadTool road)
+        public static void RegisterTracks(RoadTool road)
         {
             const string group = "Tracks";
             bool OnTrack() => RoadTool.Section != null && RoadTool.Section.Network != TrackNetwork.Road;
@@ -794,6 +831,7 @@ namespace OpenSkylines.UI
             {
                 Id = id, Group = group, Order = 1, Name = name, Icon = icon,
                 IsActive = () => road != null && road.CurrentMode == mode && OnTrack(),
+                Price = () => OnTrack() ? RoadPrice(RoadTool.Section) : HudPrice.None,
                 Toggle = () =>
                 {
                     if (road.CurrentMode == mode && OnTrack()) { road.SetMode(RoadTool.Mode.None); return; }
@@ -832,6 +870,15 @@ namespace OpenSkylines.UI
             // A short gauge changer, for variable-gauge trains between lines of two gauges.
             presets.Add((RailSections.GaugeChangerId, "arrow-left-right"));
 
+            // Tram track of its own that packages add among their road presets (#603).
+            foreach (string id in RoadPresets.Ids)
+            {
+                if (id != RoadPresets.TramTrack && id != RoadPresets.TramTrackBallast && RoadPresets.Get(id).Network != TrackNetwork.Road)
+                {
+                    presets.Add((id, "tram-front"));
+                }
+            }
+
             for (int i = 0; i < presets.Count; i++)
             {
                 (string presetId, string icon) = presets[i];
@@ -842,12 +889,27 @@ namespace OpenSkylines.UI
                     Id = "track.preset." + presetId, Group = group, Row = "presets", Order = 100 + i,
                     Name = preset.Name ?? presetId, LucideIcon = icon,
                     IsSelected = () => RoadTool.Section != null && RoadTool.Section.Id == presetId,
+                    Price = () => RoadPrice(preset),
                     // Main lines are the state's in most rulesets: greyed unless the player holds the state's office (state.rail);
                     // and track not yet built anywhere in the game's year (rack 1871, maglev 2004, vacuum tube 2045) is greyed too.
-                    Permission = () => RoadCosts.PermissionFor(preset, null) ?? TrackEraReason(presetId),
+                    Permission = () => RoadCosts.PermissionFor(preset, null),
+                    AsksState = () => TrackEraReason(presetId) == null && RoadTool.AsksTheState(preset), // #608
+                    Refusal = () => TrackEraReason(presetId),
                     Select = () => Pick(presetId),
                 });
             }
+
+            // Tracks, electrification, power system, gauge, the tram track's gauge and the packages' presets (#612).
+            RailPickerOptions.Register(presetId =>
+            {
+                bool walls = OnTrack() && RoadSupplements.Has(RoadTool.Section, RoadSupplement.NoiseWalls);
+                Pick(presetId);
+                if (walls && !RoadSupplements.Has(RoadTool.Section, RoadSupplement.NoiseWalls))
+                {
+                    CrossSection walled = RoadSupplements.Toggle(RoadTool.Section, RoadSupplement.NoiseWalls);
+                    if (walled.Validate().Count == 0) RoadTool.Section = walled; // the walls stay on through a change of track
+                }
+            }, TrackEraReason);
 
             // Noise walls along the track (issue #111): the same toggle as the roads' supplement.
             HudRegistry.Register(new HudMenuOption
@@ -939,6 +1001,7 @@ namespace OpenSkylines.UI
             hud.Add(BuildBottom());
 
             m_Timeline = new Timeline();
+            m_Timeline.Now = () => TryGetClock(out SimClock clock) ? clock.CalendarMs : (long?)null; // snoozes run on the city's calendar (#679)
             m_Timeline.OpenChanged += _ => RefreshUnread();
             m_Timeline.FocusRequested += FocusOn;
             hud.Add(m_Timeline.Root);
@@ -1125,9 +1188,20 @@ namespace OpenSkylines.UI
         {
             var bottom = Ui.Box("os-hud-bottom");
             bottom.pickingMode = PickingMode.Ignore;
+            // The news ticker (#668), on top of the bottom column so nothing under it moves much.
+            m_Ticker = new NewsTickerStrip();
+            m_Ticker.FocusRequested += FocusOn;
+            m_Ticker.TimelineRequested += () => m_Timeline?.SetOpen(true);
+            bottom.Add(m_Ticker.Root);
             m_Hint = Ui.Raw(string.Empty, "os-hint");
             m_Hint.pickingMode = PickingMode.Ignore;
             bottom.Add(m_Hint);
+            bottom.Add(StateAskHud.Build()); // "Ask the state to build this", for what a tool has drawn (#608)
+            m_LevelHeight = m_TerraformTool != null ? new LevelHeightBox(m_TerraformTool) : null;
+            if (m_LevelHeight != null) bottom.Add(m_LevelHeight.Root);
+            // The tools and options the player pinned (#695).
+            m_Favourites = Ui.Box("os-panel", "os-favourites", "os-hidden");
+            bottom.Add(m_Favourites);
             // A group's submenu sits in the column above the toolbar, so it never leaves the screen.
             m_Submenu = Ui.Box("os-panel", "os-submenu", "os-hidden");
             m_Submenu.RegisterCallback<GeometryChangedEvent>(_ => PlaceSubmenu());
@@ -1260,8 +1334,137 @@ namespace OpenSkylines.UI
                 b.tooltip = Ui.WithKey(NotYours(Translations.T(t.Name), new[] { t.Id }), t.Key);
             }
 
+            Pinnable(b, t.Id);
             m_ToolButtons.Add((t, b));
             return b;
+        }
+
+        // ---------- Favourites (#695) ----------
+
+        VisualElement m_Favourites;
+        LevelHeightBox m_LevelHeight; // the level tool's typed height (#699)
+
+        /// <summary>A right click pins the tool or option to the favourites bar, or unpins it.</summary>
+        void Pinnable(VisualElement element, string id) => element.RegisterCallback<PointerUpEvent>(e =>
+        {
+            if (e.button != 1) return;
+            e.StopPropagation();
+            UserSettings settings = UserSettings.Current;
+            if (!HudFavourites.Toggle(ref settings.Favourites, id))
+            {
+                CursorRefusalHud.Say(Translations.T("The favourites bar is full: right-click one on it to take it off."));
+                return;
+            }
+
+            settings.Save();
+            m_ToolbarDirty = true; // rebuilt at the next frame, not under this event
+        });
+
+        /// <summary>The pinned tools and options that exist in this city, in the order pinned.</summary>
+        void BuildFavourites()
+        {
+            if (m_Favourites == null) return;
+            m_Favourites.Clear();
+            foreach (string id in UserSettings.Current.Favourites)
+            {
+                HudTool tool = HudRegistry.Tools.FirstOrDefault(t => t.Id == id);
+                if (tool != null)
+                {
+                    m_Favourites.Add(ToolButton(tool));
+                    continue;
+                }
+
+                HudMenuOption option = HudRegistry.Options.FirstOrDefault(o => o.Id == id && o.Select != null);
+                if (option != null) m_Favourites.Add(OptionElement(option));
+            }
+
+            m_Favourites.SetShown(m_Favourites.childCount > 0);
+        }
+
+        /// <summary>
+        /// A greyed entry of the state's that is still chosen, to draw what to ask the state for (#608): never one a
+        /// lock holds (its element's reason says which).
+        /// </summary>
+        static bool TakenUpToAsk(VisualElement element, HudMenuOption option) =>
+            (element.userData as string) != BlockKeys[(int)HudBlock.Locked] && option.AsksState != null && option.AsksState();
+
+        /// <summary>A submenu option's button or read-out, followed each frame like the rest.</summary>
+        VisualElement OptionElement(HudMenuOption o)
+        {
+            VisualElement element;
+            if (o.Select != null)
+            {
+                Button b = null;
+                b = new Button(() =>
+                {
+                    if (!b.ClassListContains("os-locked") || TakenUpToAsk(b, o)) o.Select();
+                });
+                b.AddToClassList("os-tool");
+                b.AddToClassList("os-option");
+                Pinnable(b, o.Id);
+                element = b;
+            }
+            else
+            {
+                element = Ui.Box("os-option", "os-option-readout");
+            }
+
+            element.Add(string.IsNullOrEmpty(o.LucideIcon) ? new Icon(o.Icon) : new Icon(o.LucideIcon));
+            Label value = null;
+            if (o.Value != null)
+            {
+                value = Ui.Raw(o.Value() ?? string.Empty, "os-option-value");
+                value.pickingMode = PickingMode.Ignore;
+                element.Add(value);
+            }
+
+            if (o.Label == null)
+            {
+                Ui.LocaliseTooltip(element, o.Name);
+            }
+            else
+            {
+                // A named button (#601): what it is, and under it what it costs. The HUD rebuilds on a language change.
+                element.AddToClassList("os-variant");
+                var text = Ui.Box("os-col");
+                text.pickingMode = PickingMode.Ignore;
+                Label name = Ui.Raw(o.Label(), "os-variant-name");
+                name.pickingMode = PickingMode.Ignore;
+                text.Add(name);
+                if (o.Price?.Invoke().Text() is string price)
+                {
+                    Label cost = Ui.Raw(price, "os-variant-price");
+                    cost.pickingMode = PickingMode.Ignore;
+                    text.Add(cost);
+                }
+
+                element.Add(text);
+                element.tooltip = OptionTooltip(o);
+            }
+
+            m_OptionElements.Add((o, element, value));
+            return element;
+        }
+
+        /// <summary>An option's name as shown, with its price when it has one.</summary>
+        static string OptionTooltip(HudMenuOption o) =>
+            o.Price?.Invoke().Text() is string price ? Translations.T("{0}, {1}", o.Title(), price) : o.Title();
+
+        // Which options of the open submenu are shown (the variant row of the family in hand, #601), as built.
+        int m_ShownOptions;
+
+        int ShownOptions()
+        {
+            int signature = 17;
+            if (m_OpenMenu == null) return signature;
+            IReadOnlyList<HudMenuOption> options = HudRegistry.Options;
+            for (int i = 0; i < options.Count; i++)
+            {
+                HudMenuOption o = options[i];
+                if (o.Shown != null && o.Group == m_OpenMenu && o.Shown()) signature = signature * 31 + i + 1;
+            }
+
+            return signature;
         }
 
         // ---------- Co-op roles (issue #375) ----------
@@ -1341,8 +1544,10 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            m_ToolButtons.RemoveAll(x => x.button.parent != null && x.button.parent.parent == m_Submenu);
+            m_ToolButtons.RemoveAll(x => x.button.parent != null && (x.button.parent == m_Favourites || x.button.parent.parent == m_Submenu));
             m_OptionElements.Clear();
+            BuildFavourites();
+            m_ShownOptions = ShownOptions();
             m_Submenu.Clear();
             m_Submenu.SetShown(m_OpenMenu != null);
             if (m_OpenMenu == null)
@@ -1358,43 +1563,14 @@ namespace OpenSkylines.UI
 
             if (tools.childCount > 0) m_Submenu.Add(tools);
 
-            foreach (IGrouping<string, HudMenuOption> row in HudRegistry.Options.Where(o => o.Group == m_OpenMenu)
+            foreach (IGrouping<string, HudMenuOption> row in HudRegistry.Options.Where(o => o.Group == m_OpenMenu && (o.Shown == null || o.Shown()))
                          .GroupBy(o => o.Row ?? string.Empty).OrderBy(g => g.Min(o => o.Order)))
             {
                 var box = Ui.Box("os-submenu-row");
                 if (m_Submenu.childCount > 0) box.AddToClassList("os-submenu-more");
                 foreach (HudMenuOption option in row.OrderBy(o => o.Order))
                 {
-                    HudMenuOption o = option;
-                    VisualElement element;
-                    if (o.Select != null)
-                    {
-                        Button b = null;
-                        b = new Button(() =>
-                        {
-                            if (!b.ClassListContains("os-locked")) o.Select();
-                        });
-                        b.AddToClassList("os-tool");
-                        b.AddToClassList("os-option");
-                        element = b;
-                    }
-                    else
-                    {
-                        element = Ui.Box("os-option", "os-option-readout");
-                    }
-
-                    element.Add(string.IsNullOrEmpty(o.LucideIcon) ? new Icon(o.Icon) : new Icon(o.LucideIcon));
-                    Label value = null;
-                    if (o.Value != null)
-                    {
-                        value = Ui.Raw(o.Value() ?? string.Empty, "os-option-value");
-                        value.pickingMode = PickingMode.Ignore;
-                        element.Add(value);
-                    }
-
-                    Ui.LocaliseTooltip(element, o.Name);
-                    box.Add(element);
-                    m_OptionElements.Add((o, element, value));
+                    box.Add(OptionElement(option));
                 }
 
                 m_Submenu.Add(box);
@@ -1763,8 +1939,18 @@ namespace OpenSkylines.UI
                 GameFlow.PlayOnAfterScenario(state.Outcome, state.Mode);
                 SetPauseMenu(false);
             }, "os-primary"));
+            // What went well, what failed and the key moments (#661); Back returns to this question.
+            panel.Add(ChoiceButton(IconKind.Statistics, "Debrief", () => ShowScenarioDebrief(state), "os-quiet"));
             panel.Add(ChoiceButton(IconKind.Home, "Main menu", GameFlow.StopAfterScenario, "os-quiet"));
             m_PauseMenu.Add(panel);
+        }
+
+        void ShowScenarioDebrief(RulesState state)
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (m_PauseMenu == null || world == null || !world.IsCreated) return;
+            m_PauseMenu.Clear();
+            m_PauseMenu.Add(ScenarioDebriefPage.Build(world.EntityManager, () => AskScenarioEnd(state)));
         }
 
         /// <summary>A menu button with a pictogram before its (short) text.</summary>
@@ -1838,6 +2024,8 @@ namespace OpenSkylines.UI
                 return;
             }
 
+            m_Ticker?.Update(Time.unscaledDeltaTime);
+
             Keyboard keyboard = GameConsole.OwnsKeyboard || ToolCoordinator.TextInputActive ? null : Keyboard.current;
             if (keyboard != null)
             {
@@ -1866,6 +2054,18 @@ namespace OpenSkylines.UI
                 {
                     m_People.Toggle();
                 }
+            }
+
+            // Another game's packages brought other transport types: list them again (#610).
+            if (TransportHud.Stale)
+            {
+                RegisterTransport();
+            }
+
+            // The same for the utility types, whose menus are listed from their catalogue (#604).
+            if (UtilityHud.Stale)
+            {
+                UtilityHud.Relist();
             }
 
             FollowRoles();
@@ -1933,6 +2133,12 @@ namespace OpenSkylines.UI
                 SetOpenMenu(newlyActiveGroup);
             }
 
+            // Another family in hand, or none: the submenu shows its variant row (#601).
+            if (ShownOptions() != m_ShownOptions)
+            {
+                BuildSubmenu();
+            }
+
             foreach ((HudTool tool, Button button) in m_ToolButtons)
             {
                 bool unlocked = Unlocked(tool.Feature) && Allowed(tool.Id);
@@ -1984,17 +2190,31 @@ namespace OpenSkylines.UI
 
             foreach ((HudMenuOption option, VisualElement element, Label value) in m_OptionElements)
             {
-                string needs = option.Permission?.Invoke();
-                bool allowed = needs == null ? Allowed(option.Id) : Core.Politics.GovernanceSession.LocalMay(needs);
-                bool unlocked = option.LockedWhy == null && Unlocked(option.Feature) && allowed;
-                if (element.ClassListContains("os-locked") == unlocked)
+                // Greyed, saying why (#602, HudAvailability).
+                string needs = option.Permission?.Invoke() ?? Core.Politics.ToolPermissions.For(option.Id);
+                string refusal = option.Refusal?.Invoke();
+                HudBlock block = HudAvailability.Of(option.LockedWhy != null, Unlocked(option.Feature), refusal,
+                    Core.Politics.GovernanceSession.LocalMay(needs), needs);
+                // The tooltip is written again only when the reason changes; a new element has none written.
+                string reason = block == HudBlock.None ? string.Empty : block == HudBlock.Refused ? refusal : BlockKeys[(int)block];
+                if ((element.userData as string ?? string.Empty) != reason)
                 {
-                    element.EnableInClassList("os-locked", !unlocked);
-                    element.tooltip = option.LockedWhy != null
-                        ? LockedBecause(Translations.T(option.Name), option.LockedWhy())
-                        : !Unlocked(option.Feature) || allowed
-                            ? LockedTooltip(option.Name, option.Feature, option.Id)
-                            : Translations.T("{0} (the state's)", Translations.T(option.Name));
+                    element.userData = reason;
+                    element.EnableInClassList("os-locked", block != HudBlock.None);
+                    element.tooltip = block switch
+                    {
+                        HudBlock.None => OptionTooltip(option),
+                        HudBlock.Locked => option.LockedWhy != null
+                            ? LockedBecause(option.Title(), option.LockedWhy())
+                            : LockedBecause(option.Title(), Scripting.GameAchievements.WhyLocked(world.EntityManager, option.Feature)),
+                        HudBlock.Refused => Translations.T("{0} ({1})", option.Title(), Translations.T(refusal)),
+                        HudBlock.States => Translations.T("{0} (the state's)", option.Title()),
+                        _ => NotYoursTool(option.Title(), option.Id),
+                    };
+                    if (block != HudBlock.None && TakenUpToAsk(element, option))
+                    {
+                        element.tooltip += "\n" + Translations.T("Click to draw it and ask the state to build it.");
+                    }
                 }
 
                 element.EnableInClassList("os-on", option.IsSelected != null && option.IsSelected());
@@ -2004,6 +2224,7 @@ namespace OpenSkylines.UI
 
             m_Hint.text = hint ?? string.Empty;
             m_Hint.SetShown(!string.IsNullOrEmpty(hint));
+            m_LevelHeight?.Refresh();
             bool overlayShown = false;
             IReadOnlyList<HudOverlay> overlays = HudRegistry.Overlays;
             for (int i = 0; i < overlays.Count && !overlayShown; i++) overlayShown = overlays[i].Available && overlays[i].IsShown();
@@ -2108,7 +2329,7 @@ namespace OpenSkylines.UI
             IReadOnlyList<HudTool> tools = HudRegistry.Tools;
             // Planning tools leave Esc to the pause menu, all but the measure tool, which uses it.
             // Nor does the open problems list (#665) hold Esc, which closes it like any frame in a slot.
-            for (int i = 0; i < tools.Count && !any; i++) any = (tools[i].Group != "Planning" || tools[i].Id == "planning.measure") && tools[i].Id != CityProblemsPanel.ToolId && tools[i].IsActive();
+            for (int i = 0; i < tools.Count && !any; i++) any = (tools[i].Group != "Planning" || tools[i].Id == "planning.measure") && tools[i].Id != CityProblemsPanel.ToolId && tools[i].Id != TourismPanel.ToolId && tools[i].Id != RepairsHud.ToolId && tools[i].IsActive();
             m_AnyToolWasActive = any;
         }
 

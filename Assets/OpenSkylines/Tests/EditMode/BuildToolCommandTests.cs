@@ -89,6 +89,50 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void ASpeedZoneSignsTheCitysStreetsUnderTheBrushAndNoOthers()
+        {
+            using World world = NewWorld("speed zone");
+            EntityManager em = world.EntityManager;
+            new BuildRoadGridCommand(float3.zero, 1, 100f).Apply(em, 0);
+            new BuildRoadGridCommand(new float3(500f, 0f, 0f), 1, 100f).Apply(em, 0);
+            new BuildRoadCommand(Bezier3.Line(new float3(-60f, 0f, 0f), new float3(40f, 0f, 0f)), TerraformContext.ScenarioEditor,
+                RoadPresets.Get(RoadPresets.Motorway)).Apply(em, 0);
+
+            float zone = 30f / 3.6f;
+            var paint = new SetSpeedZoneCommand(float2.zero, 80f, zone);
+            Assert.That(paint.Validate(), Is.Null);
+            paint.Apply(em, 0);
+            Assert.That(paint.RoadsChanged, Is.GreaterThan(0));
+
+            using (EntityQuery q = em.CreateEntityQuery(typeof(RoadSegment)))
+            using (var segments = q.ToEntityArray(Unity.Collections.Allocator.Temp))
+            {
+                foreach (Entity segment in segments)
+                {
+                    CrossSection section = SegmentCrossSection.Read(em, segment);
+                    float2 middle = em.GetComponentData<RoadSegment>(segment).Curve.Position(0.5f).xz;
+                    if (section.Class == RoadClass.Motorway)
+                    {
+                        Assert.That(section.SpeedLimit, Is.GreaterThan(zone + 1f), "a motorway keeps its limit");
+                    }
+                    else if (middle.x > 300f)
+                    {
+                        Assert.That(section.SpeedLimit, Is.GreaterThan(zone + 1f), "a street outside the brush keeps its limit");
+                    }
+                }
+            }
+
+            var again = new SetSpeedZoneCommand(float2.zero, 80f, zone);
+            again.Apply(em, 0);
+            Assert.That(again.RoadsChanged, Is.EqualTo(0), "already signed");
+
+            var usual = new SetSpeedZoneCommand(float2.zero, 80f, 0f);
+            Assert.That(usual.Validate(), Is.Null);
+            usual.Apply(em, 0);
+            Assert.That(usual.RoadsChanged, Is.EqualTo(paint.RoadsChanged), "each back to its preset's own");
+        }
+
+        [Test]
         public void ACommandThatDoesNothingSaysWhy()
         {
             using World world = NewWorld("refusals");

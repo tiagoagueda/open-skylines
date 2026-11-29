@@ -122,7 +122,7 @@ namespace OpenSkylines.Simulation.Transport
             m_Minute = minutes;
             long day = GameCalendar.DayNumber(clock.CalendarMs);
             int minute = (int)((clock.CalendarMs - day * GameCalendar.MsPerDay) / GameCalendar.MsPerMinute);
-            ServiceDay serviceDay = Timetable.DayOf((int)day);
+            ServiceDay serviceDay = Timetable.DayOf((int)day, Core.People.PublicHolidayCalendar.Current.IsHoliday((int)day));
             foreach (LineInfo l in m_Lines.Values)
             {
                 l.Headway = l.Timetable.HeadwayAt(serviceDay, minute);

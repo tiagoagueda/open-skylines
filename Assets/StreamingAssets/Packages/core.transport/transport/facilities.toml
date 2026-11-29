@@ -5,6 +5,8 @@
 # kind: surface-parking, parking-garage, underground-parking, bus-depot,
 # bus-stop, tram-depot, rail-depot, rail-station, coach-terminal, freight-yard.
 # cost_key is the type's row in the ruleset's transport_facilities table.
+# needs: what must be there before anything runs (depot, line, stops, power):
+# the tool lists it, the card ticks it, docs/NEEDS.md is written from it (#609).
 # Keys are the type's fields in snake_case (docs/MODDING.md "Transport types");
 # keys left out keep the field's default. Names are English, translated when
 # shown. Money in cents; times of day in minutes after midnight.
@@ -13,6 +15,7 @@ catalog = "facilities"
 
 ["parking.surface"]
 name = "Surface car park, 24 spaces"
+group = "individual"
 kind = "surface-parking"
 asset_id = "core.europe-starter/surface-car-park"
 cost_key = "surface_parking"
@@ -22,6 +25,7 @@ spaces_per_level = 24
 
 ["parking.garage"]
 name = "Multi-storey car park, 280 spaces"
+group = "individual"
 kind = "parking-garage"
 asset_id = "core.europe-starter/multi-storey-car-park"
 cost_key = "parking_garage"
@@ -35,6 +39,7 @@ jobs = 2
 
 ["parking.underground"]
 name = "Underground car park, 76 spaces a level"
+group = "individual"
 kind = "underground-parking"
 asset_id = "core.europe-starter/underground-car-park"
 cost_key = "underground_parking"
@@ -48,7 +53,9 @@ jobs = 2
 
 ["bus.depot"]
 name = "Bus depot, 40 buses"
+group = "buses"
 kind = "bus-depot"
+needs = ["stops", "line"]
 asset_id = "core.europe-starter/bus-depot"
 cost_key = "bus_depot"
 width = 72.06
@@ -58,7 +65,9 @@ jobs = 120
 
 ["bus.stop"]
 name = "Bus stop"
+group = "buses"
 kind = "bus-stop"
+needs = ["depot", "line"]
 asset_id = "core.europe-starter/bus-stop-pole"
 cost_key = "bus_stop"
 width = 0.46
@@ -67,7 +76,9 @@ stop_bays = 1
 
 ["bus.shelter"]
 name = "Bus stop with a shelter"
+group = "buses"
 kind = "bus-stop"
+needs = ["depot", "line"]
 asset_id = "core.europe-starter/bus-shelter"
 cost_key = "bus_shelter"
 width = 4.2
@@ -76,7 +87,9 @@ stop_bays = 1
 
 ["bus.layby"]
 name = "Bus stop with a shelter in a lay-by"
+group = "buses"
 kind = "bus-stop"
+needs = ["depot", "line"]
 asset_id = "core.europe-starter/bus-shelter"
 cost_key = "bus_layby"
 width = 4.2
@@ -86,7 +99,9 @@ off_street = true
 
 ["bus.interchange"]
 name = "Bus interchange, 3 bays"
+group = "buses"
 kind = "bus-stop"
+needs = ["depot", "line"]
 asset_id = "core.europe-transit/bus-interchange"
 cost_key = "bus_interchange"
 width = 42.0
@@ -98,7 +113,9 @@ coach_stop = true
 
 ["bus.charger"]
 name = "Bus terminus with a fast charger"
+group = "buses"
 kind = "bus-stop"
+needs = ["depot", "line", "power"]
 asset_id = "core.europe-starter/bus-shelter"
 cost_key = "bus_charger"
 width = 4.2
@@ -112,7 +129,9 @@ charger_kw = 450
 # without steps (level_boarding, off_board_fares shorten the dwell).
 ["bus.brt"]
 name = "Bus rapid transit station, 3 bays"
+group = "buses"
 kind = "bus-stop"
+needs = ["depot", "line"]
 asset_id = "core.europe-transit/bus-interchange"
 cost_key = "brt_station"
 width = 42.0
@@ -124,7 +143,9 @@ off_board_fares = true
 
 ["tram.depot"]
 name = "Tram depot, 12 trams"
+group = "trams"
 kind = "tram-depot"
+needs = ["power", "stops", "line"]
 asset_id = "core.europe-starter/tram-depot"
 cost_key = "tram_depot"
 width = 44.06
@@ -134,7 +155,9 @@ jobs = 90
 
 ["rail.station"]
 name = "Rail station, 160 m platform"
+group = "rail"
 kind = "rail-station"
+needs = ["depot", "line"]
 asset_id = "core.europe-transit/rail-station"
 cost_key = "rail_station"
 width = 18.8
@@ -144,7 +167,9 @@ jobs = 6
 
 ["rail.station.main"]
 name = "Main rail station, 240 m platform"
+group = "rail"
 kind = "rail-station"
+needs = ["depot", "line"]
 asset_id = "core.europe-transit/rail-station"
 cost_key = "rail_station_main"
 width = 18.8
@@ -155,7 +180,9 @@ jobs = 6
 # A high-speed main station (#209): the European standard 400 m platform, for two coupled high-speed units.
 ["rail.station.highspeed"]
 name = "High-speed station, 400 m platform"
+group = "rail"
 kind = "rail-station"
+needs = ["depot", "line"]
 asset_id = "core.europe-transit/rail-station"
 cost_key = "rail_station_highspeed"
 width = 18.8
@@ -165,7 +192,9 @@ jobs = 6
 
 ["rail.station.underground"]
 name = "Underground station, 120 m platforms"
+group = "rail"
 kind = "rail-station"
+needs = ["depot", "line"]
 asset_id = "core.europe-transit/metro-entrance"
 cost_key = "rail_station_underground"
 width = 4.17
@@ -175,7 +204,9 @@ below_ground = true
 
 ["coach.terminal"]
 name = "Coach terminal, 3 bays, 12 coaches"
+group = "buses"
 kind = "coach-terminal"
+needs = ["stops", "line"]
 asset_id = "core.europe-transit/bus-interchange"
 cost_key = "coach_terminal"
 width = 42.0
@@ -193,7 +224,9 @@ coach_bays = 12
 # railcars of mountain lines (#427), which run on main-line track between rack sections.
 ["rail.depot"]
 name = "Train depot, 6 trains"
+group = "rail"
 kind = "rail-depot"
+needs = ["stops", "line"]
 asset_id = "core.europe-railways/train-depot"
 cost_key = "rail_depot"
 width = 136.0
@@ -209,7 +242,9 @@ jobs = 40
 # sound power (shunting on tight curves, the wash, compressors).
 ["metro.depot.small"]
 name = "Metro depot, small, 12 trains"
+group = "metro-and-light-rail"
 kind = "rail-depot"
+needs = ["power", "stops", "line"]
 asset_id = "core.europe-transit/metro-depot-small"
 cost_key = "metro_depot"
 width = 260.0
@@ -222,7 +257,9 @@ noise_db = 100.0
 
 ["metro.depot"]
 name = "Metro depot, 24 trains"
+group = "metro-and-light-rail"
 kind = "rail-depot"
+needs = ["power", "stops", "line"]
 asset_id = "core.europe-transit/metro-depot"
 cost_key = "metro_depot"
 width = 260.0
@@ -235,7 +272,9 @@ noise_db = 103.0
 
 ["metro.depot.large"]
 name = "Metro depot, large, 48 trains"
+group = "metro-and-light-rail"
 kind = "rail-depot"
+needs = ["power", "stops", "line"]
 asset_id = "core.europe-transit/metro-depot-large"
 cost_key = "metro_depot"
 width = 380.0
@@ -253,7 +292,9 @@ noise_db = 106.0
 # its ventilation draws more power.
 ["metro.depot.underground"]
 name = "Underground metro depot, 12 trains"
+group = "metro-and-light-rail"
 kind = "rail-depot"
+needs = ["power", "stops", "line"]
 asset_id = "core.europe-transit/metro-depot-access"
 cost_key = "metro_depot_underground"
 width = 4.17
@@ -267,7 +308,9 @@ power_kw = 900
 
 ["lightrail.depot"]
 name = "Light rail depot, 10 trains"
+group = "metro-and-light-rail"
 kind = "rail-depot"
+needs = ["power", "stops", "line"]
 asset_id = "core.europe-transit/light-rail-depot"
 cost_key = "rail_depot"
 width = 160.0
@@ -282,7 +325,9 @@ noise_db = 98.0
 # depot of its own system. A tram yard's trams run on street track from its gate.
 ["metro.lightrail.depot"]
 name = "Combined metro and light rail depot, 16 + 8 trains"
+group = "metro-and-light-rail"
 kind = "rail-depot"
+needs = ["power", "stops", "line"]
 asset_id = "core.europe-transit/metro-depot"
 cost_key = "metro_depot"
 width = 260.0
@@ -296,7 +341,9 @@ noise_db = 103.0
 
 ["metro.tram.depot"]
 name = "Combined metro and tram depot, 16 trains + 10 trams"
+group = "metro-and-light-rail"
 kind = "rail-depot"
+needs = ["power", "stops", "line"]
 asset_id = "core.europe-transit/metro-tram-depot"
 cost_key = "metro_depot"
 width = 260.0
@@ -312,7 +359,9 @@ noise_db = 103.0
 # Future rail (issue #420): maglev and vacuum-tube trains share nothing with other trains.
 ["maglev.depot"]
 name = "Maglev depot, 6 trains"
+group = "rail"
 kind = "rail-depot"
+needs = ["power", "stops", "line"]
 asset_id = "core.europe-transit/maglev-depot"
 cost_key = "maglev_depot"
 width = 220.0
@@ -325,7 +374,9 @@ noise_db = 92.0
 
 ["tube.depot"]
 name = "Vacuum tube depot, 12 pods"
+group = "rail"
 kind = "rail-depot"
+needs = ["power", "stops", "line"]
 asset_id = "core.europe-transit/tube-depot"
 cost_key = "vacuum_tube_depot"
 width = 140.0
@@ -339,7 +390,9 @@ noise_db = 95.0
 # A vacuum tube's station (#420): the pods dock at airlocks; tube lines call only where there are some.
 ["tube.station"]
 name = "Vacuum tube station, 4 airlocks"
+group = "rail"
 kind = "rail-station"
+needs = ["depot", "line", "power"]
 asset_id = "core.europe-transit/tube-station"
 cost_key = "tube_station"
 width = 60.0
@@ -352,6 +405,7 @@ power_kw = 600
 # Freight yards (issue #208): the sidings hold a whole freight train off the running line, worked by reach stackers.
 ["rail.freight.sidings"]
 name = "Freight sidings, 4 roads of 120 m"
+group = "rail"
 kind = "freight-yard"
 asset_id = "core.europe-railways/freight-sidings"
 cost_key = "freight_sidings"
@@ -365,6 +419,7 @@ seconds_per_wagon = 30
 # A goods shed: one short siding at its platform, so a long train stands on the line while forklifts work it through the doors.
 ["rail.goods.shed"]
 name = "Goods shed, 3 lorry doors"
+group = "rail"
 kind = "freight-yard"
 asset_id = "core.europe-railways/goods-shed"
 cost_key = "goods_shed"

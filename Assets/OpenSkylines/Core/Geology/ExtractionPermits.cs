@@ -164,6 +164,38 @@ namespace OpenSkylines.Core.Geology
             return given;
         }
 
+        /// <summary>Every resource that needs a permit, in the order the interface offers them.</summary>
+        public static readonly IReadOnlyList<string> Resources = new[] { "aggregates", "clay", "metal_ore", "coal", "salt", "oil_gas", "geothermal" };
+
+        /// <summary>The permit resource that digs or pumps a kind of deposit (a quarry for sand, limestone and building stone), or null.</summary>
+        public static string ResourceFor(ResourceKind kind)
+        {
+            foreach (string resource in Resources)
+            {
+                if (Array.IndexOf(ResourceDeposits.ForIndustryResource(resource), kind) >= 0) return resource;
+            }
+
+            return null;
+        }
+
+        /// <summary>The headline posted when a permit is granted (issue #614).</summary>
+        public static LocalText GrantedNotice(string resource) => new LocalText("Environmental permit granted for {0}", new LocalText(Label(resource)));
+
+        /// <summary>
+        /// The headline posted when politics refuses a permit (issue #614): a proposal for one voted down or
+        /// annulled by a court. Null for every other proposal or outcome (withdrawing it is the player's own doing).
+        /// </summary>
+        public static LocalText? RefusedNotice(Proposal p)
+        {
+            if (p == null || p.Kind != Decisions.EnvironmentalPermit) return null;
+            return p.Stage switch
+            {
+                ProposalStage.Rejected => new LocalText("Environmental permit refused: {0}", p.Title),
+                ProposalStage.StruckDown => new LocalText("Environmental permit annulled by a court: {0}", p.Title),
+                _ => null,
+            };
+        }
+
         /// <summary>The English name of what a resource's site is, marked for translation ("a quarry").</summary>
         public static string Label(string resource) => resource switch
         {
@@ -236,8 +268,8 @@ namespace OpenSkylines.Core.Geology
             return new ProposalRequest
             {
                 Kind = Decisions.EnvironmentalPermit,
-                Title = "An environmental permit for {0} over {1} ha",
-                TitleArgs = new object[] { new LocalText(Label(resource)), hectares },
+                Title = "An environmental permit for {0} over {1}",
+                TitleArgs = new object[] { new LocalText(Label(resource)), LocalText.Area(hectares * 10_000) },
                 HasLocation = true,
                 Location = centre,
                 RadiusM = radiusM + NeighbourhoodM,

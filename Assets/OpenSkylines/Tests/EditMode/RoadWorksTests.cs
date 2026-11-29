@@ -127,15 +127,39 @@ namespace OpenSkylines.Tests
             WorldSaver.Restore(Em, chunks, sections, new List<string>());
             Assert.That(GameSetup.Current.ConstructionSpeed, Is.EqualTo(ConstructionSpeed.Brisk));
 
-            // Version 3 ended before the speed's byte and what came after it (version 5: the empty city name, one byte).
+            // Version 3 ended before the speed's byte and what came after it (version 5: the empty city name, one byte; version 6: the difficulty's three integers).
             int at = chunks.FindIndex(c => c.Id == sections[0].Id);
             SaveChunk game = chunks[at];
-            byte[] old = new byte[game.Data.Length - 2];
+            byte[] old = new byte[game.Data.Length - 14];
             System.Array.Copy(game.Data, old, old.Length);
             var older = new List<SaveChunk>(chunks);
             older[at] = new SaveChunk(game.Id, 3, old);
             WorldSaver.Restore(Em, older, sections, new List<string>());
             Assert.That(GameSetup.Current.ConstructionSpeed, Is.EqualTo(ConstructionSpeed.Realistic));
+        }
+
+        [Test]
+        public void TheDifficultyIsSavedAndOlderSavesAreUsual()
+        {
+            GameSetup.Current = new GameSetup { StartMoneyPercent = 50, DemandPercent = 75, UpkeepPercent = 125 };
+            var sections = new SaveSection[] { new GameSaveSection() };
+            List<SaveChunk> chunks = WorldSaver.Capture(Em, sections, new List<string>());
+            GameSetup.Current = new GameSetup();
+            WorldSaver.Restore(Em, chunks, sections, new List<string>());
+            Assert.That(GameSetup.Current.StartMoneyPercent, Is.EqualTo(50));
+            Assert.That(GameSetup.Current.DemandPercent, Is.EqualTo(75));
+            Assert.That(GameSetup.Current.UpkeepPercent, Is.EqualTo(125));
+
+            // Version 5 ended before the difficulty's three integers.
+            int at = chunks.FindIndex(c => c.Id == sections[0].Id);
+            SaveChunk game = chunks[at];
+            byte[] old = new byte[game.Data.Length - 12];
+            System.Array.Copy(game.Data, old, old.Length);
+            var older = new List<SaveChunk>(chunks);
+            older[at] = new SaveChunk(game.Id, 5, old);
+            WorldSaver.Restore(Em, older, sections, new List<string>());
+            Assert.That(GameSetup.Current.StartMoneyPercent, Is.EqualTo(100));
+            Assert.That(GameSetup.Current.UpkeepPercent, Is.EqualTo(100));
         }
 
         [Test]

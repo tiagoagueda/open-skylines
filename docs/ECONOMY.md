@@ -667,7 +667,7 @@ Draws are keyed by seed, day and party, inputs in id order: deterministic.
 Not yet: guests' meals and shopping are trips only, not sales of the
 restaurants and shops (the guests' money is the hotels' and the tickets');
 there is no museum or beach building in the base game yet (a package adds
-one with `attraction`); attractions are not shown in the inspector.
+one with `attraction`).
 
 ## Seasons of tourism
 
@@ -709,6 +709,33 @@ and the attractions built.
 Not yet: festivals of the ruleset or of the city (a town's own feast day,
 carnival); the season does not change what tourists do in town (only how
 many come), nor day visitors from the neighbours.
+
+## Tourism panel
+
+Issue #752 (`UI/Hud/TourismPanel.cs`, its rows in
+`Core/People/TourismReport.cs`). **Tourism** in the toolbar's City group
+opens a frame that reads again every three seconds while open and changes
+nothing:
+
+- **Visitors:** the hotel parties in town and out on the last day planned,
+  their visits, meals, guests at events and tickets; party-days, visits and
+  tickets so far.
+- **Cruise ships** (once any has come or been turned away): the day's calls,
+  each with its size, passengers, those ashore, its hours and Go to; those
+  turned away; calls, passengers, fees and turned away so far.
+- **Hotels:** last night's rooms taken, occupancy, guests, what the rooms and
+  the tourist tax took, bookings and parties turned away; the eight largest
+  hotels with tonight's rooms and guests, each with Go to.
+- **Attractions:** the extra holiday guests they bring together, and the 15
+  most visited with visitors and tickets so far and Go to.
+- **Seasons:** tomorrow's holiday and business arrivals against an average
+  day, and the twelve months of this year, each the mean of its days with
+  the map's climate and hemisphere, the school holidays and the beaches'
+  share (this month stands out).
+
+A service building that is an attraction also has a **Visitors** section on
+its card (hours, ticket, visitors and tickets so far), as a placed landmark
+has had.
 
 ## Cruise ships
 
@@ -799,7 +826,7 @@ times, fee, where they land and where the ship lies) and the last day's
 cruise parties, out and visits. Draws are keyed by seed and day, so the same
 city, season and weather give the same ships.
 
-Not yet: no panel shows the calls (the log has them); turnaround calls
+Not yet: turnaround calls
 (passengers starting or ending a cruise here, staying in hotels and coming by
 air or rail) and shore excursions by coach beyond the map; passengers' meals
 and shopping are trips only, not sales (as the hotel guests'); a ruleset's
@@ -953,11 +980,12 @@ The economy gives rulesets and scenarios the statistics `money`, `debt`,
 `monthly_income`, `monthly_spending` and `jobs` (`RuleStats`).
 
 The ruleset's `tax_due` hook, if any, computes every tax (brackets,
-allowances). **The debt limit** is the ruleset's `debt` rule applied to the
+allowances). The bank's rate on a new loan follows the city's **credit
+rating** (see "Credit rating"). **The debt limit** is the ruleset's `debt` rule applied to the
 budget's yearly revenue (taxes, fees, utility tariffs and transfers), with at least the
 starting cash, so a new town can borrow to start. **Loans** are annuities;
-the bank's rate is the base rate plus a premium growing with the square of
-debt over the limit, and no loan may take debt over the limit.
+the bank's rate is the base rate plus what the credit rating costs, and no
+loan may take debt over the limit.
 **Grants** are decided about two months after applying, paid at once, and
 clawed back unless the whole project (grant plus co-funding) is reported spent
 on the required tag by the deadline. The state's co-funding the mayor
@@ -1028,6 +1056,28 @@ what the residential buildings used, shared equally over their homes (homes
 off a network bring the average down). Premises in a
 block of homes are on the homes' meters. The bills are not saved: the next
 solve meters everyone again.
+
+### Credit rating
+
+`Core/Economy/CreditRating.cs` (issue #747). The municipality is graded AAA,
+AA, A, BBB, BB, B or CCC from points against it (`CreditRating.Assess`):
+
+| What | Points |
+| --- | --- |
+| Debt against the legal limit | The square of the share used: 250 at half the limit, 1000 at it (no more past twice it) |
+| An overdraft | 400, plus up to 400 as it nears a year's revenue |
+| A reserve of three months of the operating budget | -100 |
+| Running spending above running income over the last 12 closed months (3 needed) | 100 for each tenth of the income it is short, up to 300. Money that comes or goes once (loans, grants, building: the forecast's one-off lines) and repayments of principal do not count |
+
+The grades take up to 50, 150, 300, 500, 700 and 950 points; CCC is above.
+Insolvency holds the grade at B or worse, the state's recovery programme at
+CCC. A new loan costs the bank's `base_interest` plus the grade's share of
+its `risk_premium` (both from the ruleset's fiscal profile, so a region sets
+its own terms): 0, 8, 20, 35, 60, 90 and 150 %, at most 50 % a year in all.
+The rate is that of the debt with the new loan in it; loans already running
+keep theirs. The budget panel shows the grade, what moves it, and the grade
+each offered loan would leave; `loan` on the console prints it. It is worked
+out from the budget's saved state, so it needs nothing in the save.
 
 ### Budget shares per department
 
@@ -1170,17 +1220,23 @@ training for employed workers and a cap on renovation grants a month.
 
 ## Panels
 
-Two toolbar buttons in the City group (UI/Economy/EconomyPanels.cs):
+Two toolbar buttons in the City group (UI/Economy/EconomyPanels.cs; tourism
+has its own, see "Tourism panel"):
 
-- **Budget**: balance, income, spending, debt against the limit; each tax and
+- **Budget**: balance, income, spending, debt against the limit and the
+  credit rating; each tax and
   fee with − and + inside its legal range and what it raised; each
   department's share with − and + (5 % a step) and last month's spending
   against it, or a button to start sharing the budget out; last month's
   income and spending by line; running loans with repay; new loans with the
-  rate a bank offers; grants with their conditions and status.
+  rate a bank offers; grants with their conditions and status; the next
+  twelve months, with a line at the top naming the month the money runs out
+  when it will (see "Budget forecast").
 - **Economy**: firms, jobs, job seekers, in-commuters and shipments; wage,
   open jobs and seekers per skill level; each good's local price, output,
-  use, imports and exports; industries by workers and profit.
+  use, imports and exports; industries by workers and profit; the trade
+  with outside (see "Trade dashboard"); the firms that closed and why (see
+  "Why firms close").
 
 The top bar's money figure is the municipal balance.
 
@@ -1190,6 +1246,52 @@ history, `EconomyWorld.History` (Core/Economy/EconomyHistory.cs): when each
 month closes, the firms open, residents working, workers commuting in, jobs
 open, people looking for work and what the month's imports cost are noted;
 the last 36 months are kept.
+
+### Trade dashboard (issue #748)
+
+Each good's `GoodStats` counts the money that crossed the city's edge:
+`ImportCents` (goods and services firms and builders bought outside, at the
+price paid with freight apart; household shopping and car costs paid outside,
+sales tax apart; outside hauliers' charges) and `ExportCents` (what outside
+buyers paid at their price, before freight, and hotel guests' rooms).
+`ImportValueCents` is something else: it also counts shortages, as room for
+a new firm. The panel shows last month (the running one in a city's first
+month): total exports, imports and balance, then each traded good, the most
+traded first, with the quantities in its tooltip
+(`EconomyWorld.TradeLines`). Not yet: trade by partner region or by link,
+and a chart of the balance over months.
+
+### Why firms close (issue #749)
+
+Each closure at the monthly review is noted (`FirmClosures.cs`,
+`EconomyWorld.Closures`): month, industry, place, jobs lost, cash, last
+month's books, and the reason from the figures the review went by: no
+workers for four months, no sales for four months, losses with no cash left,
+or debts above three months of wages. Twelve months are kept, at most 400.
+The panel counts them by reason, with what would help in each tooltip, and
+lists the latest eight, each with its books and a "Go to" button. Not yet:
+what lay behind a reason (an outage, a rent or tax rise, a lost supplier),
+and closures charted over time.
+
+### Budget forecast (issue #667)
+
+`MunicipalBudget.Forecast` (`BudgetForecast.cs`; read only) projects twelve
+months from the one now running (what it already took in is not counted
+again). Taxes, fees, utility tariffs and concession rent are last month's,
+scaled to today's tax rates and fees, and grow in a straight line by the
+change in filled jobs a month over the last seven closed months
+(`BudgetForecast.GrowthFrom`, within ±2 %; jobs, so a tax change is not
+taken for growth). Transfers follow the rules' formula with the residents
+growing the same way. Upkeep is today's monthly costs within the
+departments' shares, with maintenance put off and caught up; each loan pays
+its own instalments; overdraft interest is added below zero. Other
+recurring lines are the average of the last three months. One-off money is
+left out: building, new loans, grants and their clawback, sales, floods,
+disasters and the like. It starts when the first month has closed, and
+names the first month that ends below zero. Not yet: planned commands (a
+proposal under way), seasons (tourism, heating, snow), a tax whose rate was
+nothing last month (it adds nothing until a month has charged it), and a
+chart.
 
 ## Saves
 
@@ -1217,7 +1319,11 @@ region, link and home, in hiring order; an older save has nobody working
 outside, and those looking take jobs there the next morning), and (version 11,
 `Hauliers.cs`, issue #301) the hauliers' fleets (each vehicle's kind and when
 it is free), their totals and the shipments waiting for their vehicles (an
-older save has no fleets and nothing waiting). Goods and industries are written
+older save has no fleets and nothing waiting), and (version 12, issues #748,
+#749 and #667) each good's trade in money this month and last, the firms
+closed in the last year, and the tax rates and fees the last month closed at
+(an older save has no trade money or closures yet, and its forecast takes
+last month as charged at today's rates). Goods and industries are written
 by id, so a save opens after a mod adds goods; a firm whose industry is gone
 stays closed. Stand-ins in use (the demo's households, sites, freight and
 links) are saved under their type name and come back on load; real systems

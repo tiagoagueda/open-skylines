@@ -51,6 +51,11 @@ namespace OpenSkylines.Simulation.Transport
         public long CostToday;
         public long CostYesterday;
 
+        /// <summary>Its colour in the lines panel, 0xRRGGBB; 0 for its number's.</summary>
+        public int Colour;
+
+        public readonly int ColourRgb => LineColours.Of(Colour, Number);
+
         public readonly FunicularType TypeInfo => Funiculars.Type(Type.ToString());
     }
 
@@ -90,6 +95,32 @@ namespace OpenSkylines.Simulation.Transport
         }
 
         static float GroundAt(float3 p) => MapSession.HasMap ? MapSession.GroundHeight(p.x, p.z) : p.y;
+
+        /// <summary>The funicular of this number, or <see cref="Entity.Null"/>.</summary>
+        public static Entity FindLine(EntityManager em, int number)
+        {
+            foreach ((Entity e, Funicular f) in All(em))
+            {
+                if (f.Number == number) return e;
+            }
+
+            return Entity.Null;
+        }
+
+        /// <summary>Sets a funicular's colour (0xRRGGBB; 0 for its number's). Returns whether there was one.</summary>
+        public static bool SetColour(EntityManager em, int number, int colour)
+        {
+            Entity e = FindLine(em, number);
+            if (e == Entity.Null) return false;
+            Funicular f = em.GetComponentData<Funicular>(e);
+            f.Colour = colour & 0xFFFFFF;
+            em.SetComponentData(e, f);
+            Version++;
+            return true;
+        }
+
+        /// <summary>Tells the panel and the journey planner a funicular changed (renamed).</summary>
+        public static void Touch() => Version++;
 
         /// <summary>
         /// Surveys a line between two points: the lower end becomes the bottom

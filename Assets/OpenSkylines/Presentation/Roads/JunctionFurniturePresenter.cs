@@ -24,6 +24,7 @@ namespace OpenSkylines.Presentation.Roads
     /// the carriageway a little back from the junction: a row of bollards, a bus
     /// gate (its sign each side, the carriageway open between), or a closure
     /// (bollards closer together, the road-closed sign).</item>
+    /// <item>speed limit signs where a limit changes (issue #734).</item>
     /// </list>
     /// Models from core.europe-signs and core.europe-starter; nothing drawn
     /// without them. Placed again when the road network changes. Reads the
@@ -34,6 +35,9 @@ namespace OpenSkylines.Presentation.Roads
         public const string TurnOnRedModel = "core.europe-signs/turn-on-red", TurnOnRedLeftModel = "core.europe-signs/turn-on-red-lh";
         public const string NoTurnOnRedModel = "core.europe-signs/no-turn-on-red", BusGateModel = "core.europe-signs/bus-gate";
         public const string RoadClosedModel = "core.europe-signs/road-closed", BollardModel = "core.europe-starter/bollard";
+
+        /// <summary>Speed limit signs, followed by the limit in km/h.</summary>
+        public const string SpeedLimitModel = "core.europe-signs/speed-limit-";
 
         /// <summary>How far back from the junction's mouth signs and filters stand, metres, and how far outside the carriageway a sign's post is.</summary>
         const float SignBack = 3f, FilterBack = 2f, SignAside = 0.5f;
@@ -134,6 +138,72 @@ namespace OpenSkylines.Presentation.Roads
 
                 if (kind == ModalFilterKind.Closed && closed != 0) AddSign(closed, at + ap.Right * (ap.Carriageway.x - SignAside), ap.Away);
             }
+
+            PlaceSpeedSigns(em, leftHand);
+        }
+
+        /// <summary>
+        /// Speed limit signs (issue #734), from the roads as they are: at a
+        /// junction, a road whose limit none of the others there has is signed
+        /// for the traffic turning into it (<see cref="SpeedZones.NeedsSign"/>).
+        /// Nothing is drawn for a limit the signs pack has no model of.
+        /// </summary>
+        void PlaceSpeedSigns(EntityManager em, bool leftHand)
+        {
+            var keys = new Dictionary<int, uint>();
+            var arms = new List<(Entity segment, CrossSection section)>();
+            var others = new List<float>();
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadNode>(), ComponentType.ReadOnly<NodeSegment>());
+            using NativeArray<Entity> nodes = query.ToEntityArray(Allocator.Temp);
+            foreach (Entity node in nodes)
+            {
+                DynamicBuffer<NodeSegment> buffer = em.GetBuffer<NodeSegment>(node, isReadOnly: true);
+                if (buffer.Length < 2) continue;
+                arms.Clear();
+                for (int i = 0; i < buffer.Length; i++)
+                {
+                    Entity segment = buffer[i].Segment;
+                    if (!em.Exists(segment)) continue;
+                    CrossSection section = SegmentCrossSection.Read(em, segment);
+                    if (section != null && section.Network == TrackNetwork.Road && section.Class != RoadClass.Footway) arms.Add((segment, section));
+                }
+
+                for (int i = 0; i < arms.Count; i++)
+                {
+                    others.Clear();
+                    for (int j = 0; j < arms.Count; j++)
+                    {
+                        if (j != i) others.Add(arms[j].section.SpeedLimit);
+                    }
+
+                    float limit = arms[i].section.SpeedLimit;
+                    if (!SpeedZones.NeedsSign(limit, others)) continue;
+                    float kmh = limit * 3.6f;
+                    int whole = (int)math.round(kmh);
+                    if (math.abs(kmh - whole) > 0.2f) continue;
+                    if (!keys.TryGetValue(whole, out uint key)) keys[whole] = key = Key(SpeedLimitModel + whole);
+                    if (key == 0 || !Mouth(em, node, arms[i].segment, out Approach ap) || !MayEnter(em, node, arms[i].segment, arms[i].section)) continue;
+                    // Traffic turning in heads away from the junction on its right (left, where it keeps left): the sign stands there, facing it.
+                    float offset = leftHand ? ap.Carriageway.x - SignAside : ap.Carriageway.y + SignAside;
+                    AddSign(key, ap.End + ap.Away * SignBack + ap.Right * offset, -ap.Away);
+                }
+            }
+        }
+
+        /// <summary>Whether some lane of the road leaves the junction: no sign for those who may not turn in (a one-way street's far end).</summary>
+        static bool MayEnter(EntityManager em, Entity node, Entity segment, CrossSection section)
+        {
+            bool atStart = em.GetComponentData<RoadSegment>(segment).Start == node;
+            foreach (LaneSpec lane in section.Lanes)
+            {
+                if ((lane.Type == LaneType.Driving || lane.Type == LaneType.Bus) &&
+                    lane.Direction != (atStart ? LaneDirection.Backward : LaneDirection.Forward))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         void AddSign(uint key, float3 at, float3 facing)

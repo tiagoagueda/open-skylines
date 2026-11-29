@@ -61,6 +61,18 @@ approves. It shows approval of the mayor; the legend's last row switches
 it to satisfaction with one topic at a time. It is rebuilt once a game day
 while shown (at most every two seconds) and only reads `Electorate`.
 
+**Opinion over time** (issue #755). On the first day with electors and then
+on the first of each month, politics keeps the town's satisfaction with each
+topic and the mayor's approval (`PoliticsWorld.TopicPolls`, the latest 240
+months, saved); a town with no electors is not polled. The politics panel's
+Public opinion tab draws four lines from them (`PollThemes`): housing
+(housing costs), traffic (commutes), safety, and the environment (air and
+noise, averaged), over the last five years, with the chronicle's events
+marked as on the statistics window's charts ([UI.md](UI.md), "Charts").
+Not yet: the other topics (services, jobs, taxes) and approval on the chart,
+polls by district, and polls of a town before this was saved (an older
+save's chart starts on the next day played).
+
 **News and the citizen feed.** Everything that happens is a `NewsItem`
 with a sentiment towards a party; households read it and it fades over
 weeks. Once a month residents complain about their worst topic (or praise
@@ -84,6 +96,22 @@ The mayor's own day-to-day decisions (`by = "mayor"`, no consultation) are
 enacted at once. Parties vote by their line, what their voters think, and
 loyalty: coalition partners back the mayor, the opposition leans against.
 The player chooses their party's vote on each proposal.
+
+**Votes explained** (issue #763). A vote of an elected body records, for
+each party, its seats that day and why it voted as it did
+(`VoteRecord.Ballots`, saved): either something settled it (the player's
+choice, the player's own proposal, or its place in a motion of no
+confidence) or it weighed the proposal. A weighed vote keeps the points
+that were added up: half its agreement with where the proposal pushes the
+town, the residents for it less those against (-100 to 100), -40 when half
+the neighbours or more are against, and +300 for its own proposal, +120 for
+a partner of the mayor, -40 for the opposition, or -60 for the mayor's party
+on another's proposal. Above 30 votes for, below -30 against. In the
+proposals tab, the "i" button on a voted proposal lists the parties with
+seats, how each voted and the two heaviest reasons for it
+(`VoteExplanation.Why`; the points are in the tooltip). A vote saved before
+this shows how each party voted without reasons. Not yet: what moved voters
+in a referendum, and votes of proposals older than the tab lists (120 days).
 
 **Contested projects** (issue #315). The ruleset's `contested_projects`
 ([RULESETS.md](RULESETS.md#contested-projects)) lists the buildings that
@@ -142,6 +170,15 @@ daily. A delivered petition (2 % of electors) extends the consultation by
 15 days; 8 % forces a referendum where the ruleset allows one. Furious
 neighbours protest, which delays the decision a week each time (three at
 most). Opposition near the mayor's projects lowers approval there.
+
+**Promises as goals** (issue #657). The player's party's open promises
+show as goals with progress bars on the next-goal card, and all its
+promises in the politics panel's campaign tab ([UI.md](UI.md), "Next-goal
+card"). `PoliticsWorld.ProgressOf` measures them as they are judged: a
+build, a tax cut, more jobs or stopping a project is done or not; an
+"improve" promise fills as satisfaction rises towards the 3 points it needs;
+a tax freeze or no new debt fills with the time it has held and empties the
+moment it no longer does. Not yet: other parties' promises as bars.
 
 **Campaigns and promises.** The campaign opens 90 days before the
 election. The player picks up to three promises from the list (freeze or
@@ -408,6 +445,28 @@ of office the player cannot lobby) and the national government decides.
   `LobbyForGridCommand`): a line of a layer the ruleset gives the state (the
   transmission grid) between two points, priced at its line cost. Granted,
   the state builds it as its own (`StateGridCommand`, payload `state.grid`).
+  A station of that grid (a substation, a plant on a layer the ruleset gives
+  the state) is asked for the same way at its place (issue #608,
+  `LobbyForGridFacilityCommand`, priced at its building cost; granted,
+  `StateFacilityCommand`, payload `state.facility`). A solar plant's drawn
+  site cannot be asked for.
+- *From the tools* (issue #608, `Presentation/Tools/StateAsks.cs`): in a
+  game with politics, for an office that lobbies but may not build it, a
+  state road or railway preset, a variant of the state's grid and a service
+  the state runs stay greyed but can still be taken up. The tool draws and
+  checks them as the state would build them; a click builds nothing and
+  leaves the line or place drawn, and the button by the hint, "Ask the state
+  to build this" (`UI/Hud/StateAskHud.cs`), sends the matching command with
+  no share offered by the city. The hint, the button and the request's card
+  (`UI/Inspect/StateRequestInspector.cs`, which opens once asked and on a
+  click on the ground within 40 m of where it was asked for) say how it
+  stands (`PoliticsWorld.LobbyStatus`: asked, accepted and building, built,
+  refused); the card meets the government, withdraws or objects. The notice
+  that announces a project of the state's has "Object to it" in the
+  timeline (`AnnouncedByNotice`). Not yet: offering a share of the cost from
+  the tool; asking for cables and pipes laid under roads, roundabouts, road
+  grids or rebuilding a state road; a marker on the map where something was
+  asked for; the tool search greys these entries without offering to ask.
 - *What the works really cost* (issue #579): once a granted request's
   works are built (`StateWorksCommand`, `StateServiceCommand`,
   `StateGridCommand`, told their request by `PoliticsSystem`), the

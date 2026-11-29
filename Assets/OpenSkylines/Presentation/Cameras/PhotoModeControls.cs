@@ -55,6 +55,20 @@ namespace OpenSkylines.Presentation.Cameras
         public int Order = 100;
     }
 
+    /// <summary>A one-click button in photo mode that sets several things at once: a light preset.</summary>
+    public sealed class PhotoPreset
+    {
+        public string Id;
+
+        /// <summary>The button's text, in English.</summary>
+        [Localised]
+        public string Name;
+
+        public Action Apply = () => { };
+
+        public int Order = 100;
+    }
+
     /// <summary>
     /// What photo mode lets the player change besides the camera. Systems with
     /// something worth posing (the sky thread's time of day and weather, seasons,
@@ -67,6 +81,10 @@ namespace OpenSkylines.Presentation.Cameras
     {
         static readonly List<PhotoSlider> s_Sliders = new List<PhotoSlider>();
         static readonly List<PhotoChoice> s_Choices = new List<PhotoChoice>();
+
+        static readonly List<PhotoPreset> s_Presets = new List<PhotoPreset>();
+
+        public static IReadOnlyList<PhotoPreset> Presets => s_Presets;
 
         public static event Action Changed;
 
@@ -101,9 +119,18 @@ namespace OpenSkylines.Presentation.Cameras
             Changed?.Invoke();
         }
 
+        /// <summary>Adds or replaces (same id) a one-click button.</summary>
+        public static void Register(PhotoPreset preset)
+        {
+            s_Presets.RemoveAll(p => p.Id == preset.Id);
+            s_Presets.Add(preset);
+            s_Presets.Sort((a, b) => a.Order.CompareTo(b.Order));
+            Changed?.Invoke();
+        }
+
         public static void Unregister(string id)
         {
-            if (s_Sliders.RemoveAll(s => s.Id == id) + s_Choices.RemoveAll(c => c.Id == id) > 0)
+            if (s_Sliders.RemoveAll(s => s.Id == id) + s_Choices.RemoveAll(c => c.Id == id) + s_Presets.RemoveAll(p => p.Id == id) > 0)
             {
                 Changed?.Invoke();
             }
@@ -127,6 +154,7 @@ namespace OpenSkylines.Presentation.Cameras
         {
             s_Sliders.Clear();
             s_Choices.Clear();
+            s_Presets.Clear();
             Changed = null;
             Opened = null;
             Closed = null;

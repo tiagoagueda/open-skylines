@@ -231,6 +231,77 @@ the road nearest a point in place. A wider road grades more ground through
 layer 1, at terraforming prices. Splits copy the cross-section, utility lines
 included, to both pieces; bulldozing removes them with the segment.
 
+## Starter streets
+
+The plain town streets (local street, local street with parking, one-way
+street, narrow street) come with a **water main** (150 mm) and a **400 V
+cable** under them when picked in the roads menu (issue #638), so the first
+block works without laying networks street by street. The tool starts that
+way too. It is data: a preset's `starter` key (`core.roads`, [MODDING.md](MODDING.md)),
+so a region with other habits ships its presets with another list or none.
+
+- **The presets themselves stay bare** (`RoadPresets.Get`): saved roads,
+  imported OpenStreetMap streets, the console's and tests' roads and other
+  tools that name a preset (parallel strands, plugins) gain nothing. Only
+  `RoadPresets.WithStarterLines`, which the road tool calls
+  (`RoadTool.WithStarterLines`), adds the lines.
+- **Bare streets:** the plug switch in the underground row takes them off the
+  chosen road and keeps them off the streets picked later (this machine's
+  setting, `BareStreets`). Each line's own toggle beside it still works.
+- **Left out** when a scenario still locks that utility, and when the ruleset
+  gives its distribution layer to another level of government (issue #818:
+  the city could not remove a road with such a line under it). The tool
+  decides when the preset is picked; pick it again after an unlock.
+- **Cost:** the lines are priced and kept like any supplement
+  (`BuildRoadCommand`; about €600 a metre more at the default prices), and
+  the preview shows it. The upgrade tool (U) rebuilds a road with the whole
+  chosen cross-section, so with a starter street chosen it lays them too.
+
+Neither water nor low voltage depends on the year (only telecom does).
+Not yet: a lock lifted while the road tool is open changes the chosen road
+only when it is picked again.
+
+## Roads near capacity
+
+While the road tool is open, in any of its modes, roads close to capacity at
+their busiest hour are marked, orange near it and red over it, and pointing at
+one suggests what to upgrade it to (issue #729; how it is judged:
+[design/TRAFFIC.md](design/TRAFFIC.md), "Roads near capacity"). A road's card
+shows its traffic hour by hour and its rush hours (issue #731, same file,
+"Traffic by hour of the day").
+
+## Speed zones
+
+The speed zone tool (roads menu, the gauge; issue #734) paints a speed
+limit over an area: hold the left button, and every street the round brush
+takes is signed at the limit (`SetSpeedZoneCommand`, `roads.traffic`). The
+brush takes a street whose middle is inside the ring, or the one under the
+pointer (`SpeedZones.Covers`); the whole stretch between its junctions
+changes. The limit starts at 30 km/h (20 mph with imperial units) and steps
+like the road panel's (`RoadSpeedSteps`); **back to usual** paints each
+street back to its preset's limit under the ruleset. `[` and `]` size the
+brush (16 to 500 m). The streets it would change are drawn under the ring.
+
+It changes the municipality's streets only: the state's roads, motorways,
+footways, tracks and a landmark's own deck keep their limits (god mode
+signs a state road with the upgrade tool). It is free, with no roadworks:
+only the signed limit changes (`RoadNetworkEditor.SetSpeedLimits`), which
+is saved with the road as before. A `speed_limit` policy
+([POLITICS.md](POLITICS.md)) still lowers what traffic keeps to where it
+holds. A road later built from a preset takes the preset's limit.
+
+**Signs** are placed on their own, from the roads as they are
+(`JunctionFurniturePresenter`): at a junction, a road whose limit none of
+the other roads there has is signed for the traffic turning into it
+(`SpeedZones.NeedsSign`), so a zone is signed where it is entered and left
+and not at the junctions inside it. This holds for every limit change,
+painted or not. Models from `core.europe-signs` (20 to 100 and 120 km/h);
+nothing is drawn for another limit, so none for mph limits.
+
+Not yet: the signs of other regions' packs (one in miles an hour has no
+model), zone entry plates ("ZONE 30"), traffic calming, and a zone that
+streets built later inside it join.
+
 ## Heights and slopes
 
 Every road keeps a vertical mode (`RoadSegment.Vertical`, saved since

@@ -101,6 +101,42 @@ namespace OpenSkylines.Tests
         // ---- the Portugal ruleset ---------------------------------------------
 
         [Test]
+        public void ThePortugueseAndFrenchRulesetsHaveTheirPublicHolidays()
+        {
+            int Day(int y, int m, int d) => (int)GameCalendar.DaysFromCivil(y, m, d);
+            int InYear(Core.People.PublicHolidayCalendar c, int year)
+            {
+                int n = 0;
+                for (int d = Day(year, 1, 1); d <= Day(year, 12, 31); d++)
+                {
+                    if (c.IsHoliday(d)) n++;
+                }
+
+                return n;
+            }
+
+            using Ruleset pt = LoadShipped("core.rules-portugal");
+            Assert.That(pt.PublicHolidays.Days.Count, Is.EqualTo(13));
+            Assert.That(InYear(pt.PublicHolidays, 2026), Is.EqualTo(13));
+            Assert.That(pt.PublicHolidays.On(Day(2026, 6, 4)).Name, Is.EqualTo("Corpus Christi"));
+            Assert.That(pt.PublicHolidays.IsHoliday(Day(2026, 2, 17)), Is.False, "Carnival is optional");
+
+            using Ruleset fr = LoadShipped("core.rules-france");
+            Assert.That(fr.PublicHolidays.Days.Count, Is.EqualTo(11));
+            Assert.That(fr.PublicHolidays.On(Day(2026, 5, 25)).Name, Is.EqualTo("Whit Monday"));
+            Assert.That(fr.PublicHolidays.On(Day(2026, 7, 14)).Festival, Is.True);
+
+            using Ruleset def = LoadShipped("core.rules");
+            Assert.That(def.PublicHolidays, Is.Null, "the default ruleset keeps the game's New Year's Day");
+
+            const string source = "return { id = \"x\", public_holidays = { { name = \"M\", month = 5, weekday = \"monday\", week = -1 } } }";
+            using Ruleset mod = Ruleset.FromSource("a.mod", source, "r.lua", Clock());
+            Assert.That(mod.PublicHolidays.IsHoliday(Day(2026, 5, 25)), Is.True);
+            Assert.Throws<ScriptException>(() => Ruleset.FromSource("a.mod",
+                "return { id = \"x\", public_holidays = { { name = \"M\", date = \"02-30\" } } }", "r.lua", Clock()));
+        }
+
+        [Test]
         public void PortugalClosesSchoolsForCarnivalEasterAndSummer()
         {
             using Ruleset pt = LoadShipped("core.rules-portugal");

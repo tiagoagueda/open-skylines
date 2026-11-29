@@ -1,9 +1,13 @@
+using System.Collections.Generic;
+using System.Linq;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Layers;
 using OpenSkylines.Presentation.Terrain;
+using OpenSkylines.Simulation.Zoning;
+using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 
@@ -44,7 +48,7 @@ namespace OpenSkylines.UI
             s_Ramp ??= NumberRamp.Goodness(high: 2f * LandValue.ReferenceEurosPerM2, low: 0f);
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.LandValue, "Land value", () => Show(false));
+                s_Legend = new MapLegend(IconKind.LandValue, "Land value", () => Show(false), lens: "landvalue");
                 s_Legend.SetEntries(NumberLegend.Entries(s_Ramp, Label, rows: 5, hiddenName: Translations.T("No road near: not building land")));
                 s_Legend.Root.schedule.Execute(Refresh).Every(250);
                 s_Legend.Root.SetShown(false);
@@ -93,7 +97,7 @@ namespace OpenSkylines.UI
             s_Legend.Refresh();
         }
 
-        static string Label(float euros) => Translations.T("{0} per m²", DisplayUnits.Money(euros));
+        static string Label(float euros) => DisplayUnits.PricePerArea(euros);
 
         static string Note()
         {
@@ -102,9 +106,66 @@ namespace OpenSkylines.UI
             float2 at = ViewCentre();
             float here = layer.Sample(at.x, at.y);
             if (!(here > 0f)) return Translations.T("Where the camera looks: no road near, so no building land.");
-            return Translations.T("Where the camera looks: {0} per m², {1} of an ordinary plot. Rents and what developers pay follow it.",
-                DisplayUnits.Money(here), DisplayUnits.Permille((int)math.round(here / LandValue.ReferenceEurosPerM2 * 1000f)));
+            string note = Translations.T("Where the camera looks: {0}, {1} of an ordinary plot. Rents and what developers pay follow it.",
+                DisplayUnits.PricePerArea(here), DisplayUnits.Permille((int)math.round(here / LandValue.ReferenceEurosPerM2 * 1000f)));
+            LandValueExplanation why = Why(at);
+            if (why == null || why.Places == 0) return note;
+            return note + "\n" + Translations.T("Main factors within {0}, as things stand now:", DisplayUnits.Length(AreaHalfMetres))
+                + "\n" + FactorLines(why);
         }
+
+        /// <summary>Half the side of the area the legend explains (issue #750), metres.</summary>
+        const float AreaHalfMetres = 100f;
+
+        /// <summary>The explanation is worked out again when the view moves this far, the map is rebuilt, or this long has passed.</summary>
+        const float MovedMetres = 16f, AgainSeconds = 5f;
+
+        static LandValueExplanation s_Why;
+        static float2 s_WhyAt;
+        static uint s_WhyRevision;
+        static float s_WhyTime;
+
+        static LandValueExplanation Why(float2 at)
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated) return null;
+            if (s_Why == null || s_WhyRevision != LandValueSession.Revision || math.distance(at, s_WhyAt) > MovedMetres
+                || Time.unscaledTime - s_WhyTime > AgainSeconds)
+            {
+                s_Why = LandValueSession.Explain(world.EntityManager, at, AreaHalfMetres);
+                s_WhyAt = at;
+                s_WhyRevision = LandValueSession.Revision;
+                s_WhyTime = Time.unscaledTime;
+            }
+
+            return s_Why;
+        }
+
+        /// <summary>The factors that weigh most, one a line; a line saying nothing stands out when none does.</summary>
+        static string FactorLines(LandValueExplanation why)
+        {
+            List<LandValueFactor> main = why.Main();
+            if (main.Count == 0) return Translations.T("Nothing near raises or lowers it much.");
+            return string.Join("\n", main.Select(FactorText));
+        }
+
+        /// <summary>"Water in view: +25 %", for the legend and the building's card.</summary>
+        public static string FactorText(LandValueFactor factor) => Translations.T("{0}: {1}", FactorName(factor),
+            (factor.Permille > 0 ? "+" : "−") + DisplayUnits.Permille(math.abs(factor.Permille)));
+
+        static string FactorName(LandValueFactor factor) => factor.Kind switch
+        {
+            LandValueFactorKind.Access => factor.Permille >= 0 ? Translations.T("Daily needs within a walk") : Translations.T("Few daily needs within a walk"),
+            LandValueFactorKind.Services => Translations.T("Services and leisure nearby"),
+            LandValueFactorKind.Parks => Translations.T("Parks and nature nearby"),
+            LandValueFactorKind.Water => Translations.T("Water nearby"),
+            LandValueFactorKind.View => Translations.T("A view from higher ground"),
+            LandValueFactorKind.Trees => Translations.T("Tree cover"),
+            LandValueFactorKind.Noise => Translations.T("Noise"),
+            LandValueFactorKind.Air => Translations.T("Air pollution"),
+            LandValueFactorKind.Crime => Translations.T("Crime"),
+            _ => factor.Permille >= 0 ? Translations.T("The city is short of space") : Translations.T("Space stands empty in the city"),
+        };
 
         /// <summary>Where the camera looks on the ground.</summary>
         static float2 ViewCentre()
@@ -123,6 +184,7 @@ namespace OpenSkylines.UI
             s_On = false;
             s_Legend = null;
             s_Ramp = null;
+            s_Why = null;
         }
 #endif
     }

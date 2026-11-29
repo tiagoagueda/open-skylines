@@ -96,6 +96,7 @@ namespace OpenSkylines.UI
             m_List = Ui.Box("os-row", "os-lines-list", "os-grow");
             header.Add(m_List);
             header.Add(Ui.IconButton(IconKind.Plus, "New line: click a depot, then the stops in order, then Enter", NewLine));
+            header.Add(Ui.IconButton(IconKind.Transport, "Fleet: vehicles by type, to buy and sell (again for the lines)", ToggleFleet));
             header.Add(Ui.IconButton(IconKind.Ticket, "Fares and fare zones (again for the lines)", ToggleFares));
             header.Add(Ui.IconButton(IconKind.Close, "Close (B)", () => SetOpen(false)));
             m_Root.Add(header);
@@ -181,7 +182,11 @@ namespace OpenSkylines.UI
             int serviceLines = service?.Lines.Count ?? 0;
             bool faresChanged = FaresChanged(em);
             bool monorailsChanged = MonorailsChanged(em); // monorails in the panel (issue #569)
-            if (version != m_ShownVersion || m_Selected != m_ShownSelected || m_Day != m_ShownDay || serviceLines != m_ShownServiceLines || faresChanged || monorailsChanged)
+            bool renewalsChanged = RenewalsChanged(); // auto-replace of worn vehicles (issue #719)
+            bool othersChanged = OthersChanged(em); // ferries, cable cars, funiculars and helicopters (#613)
+            bool fleetChanged = FleetChanged();
+            if (version != m_ShownVersion || m_Selected != m_ShownSelected || m_Day != m_ShownDay || serviceLines != m_ShownServiceLines || faresChanged || monorailsChanged || renewalsChanged
+                || othersChanged || fleetChanged)
             {
                 if (version != m_ShownVersion)
                 {
@@ -291,11 +296,20 @@ namespace OpenSkylines.UI
                 return;
             }
 
+            if (m_ShowFleet)
+            {
+                BuildFleet();
+                return;
+            }
+
             List<(Entity e, BusLine line)> lines = TransportEditor.Lines(em);
             lines.Sort((a, b) => a.line.Number.CompareTo(b.line.Number));
             int monorails = AddMonorailChips(em);
+            List<OtherLine> others = AddOtherChips(em);
             if (lines.Count == 0)
             {
+                if (monorails == 0 && m_Other == null && others.Count > 0) m_Other = (others[0].Kind, others[0].Number);
+                if (BuildOtherDetail(em)) return;
                 if (monorails > 0 && m_SelectedMonorail == 0) m_SelectedMonorail = MonorailEditor.Lines(em).Min(l => l.line.Number);
                 if (monorails == 0 || !BuildMonorailDetail(em))
                 {
@@ -322,7 +336,7 @@ namespace OpenSkylines.UI
                 }
             }
 
-            if (m_SelectedMonorail != 0 && BuildMonorailDetail(em))
+            if (BuildOtherDetail(em) || (m_SelectedMonorail != 0 && BuildMonorailDetail(em)))
             {
                 return;
             }
@@ -340,9 +354,10 @@ namespace OpenSkylines.UI
             {
                 m_Selected = number;
                 m_SelectedMonorail = 0;
+                m_Other = null;
             });
             chip.AddToClassList("os-line-chip");
-            chip.SetSelected(number == m_Selected && m_SelectedMonorail == 0);
+            chip.SetSelected(number == m_Selected && m_SelectedMonorail == 0 && m_Other == null);
             chip.style.backgroundColor = ColourOf(info.Line);
             chip.Add(new Icon(ModeIcon(info.Type)).Classes("os-icon-sm", "os-lead-sm"));
             chip.Add(Ui.Raw(number.ToString(Translations.Culture), "os-line-chip-number"));
@@ -477,7 +492,7 @@ namespace OpenSkylines.UI
                 var round = Ui.Box("os-row", "os-lines-stat");
                 round.Add(new Icon(IconKind.Clock).Classes("os-lead-sm"));
                 round.Add(Ui.Raw(Translations.T("{0} min", DisplayUnits.Number(current.CycleSeconds / 60.0, "0")), "os-stat-value"));
-                round.tooltip = Translations.T("One round with stops and rests: {0} km", DisplayUnits.Number(info.Geometry.RoundKm, "0.0"));
+                round.tooltip = Translations.T("One round with stops and rests: {0}", DisplayUnits.Kilometres(info.Geometry.RoundKm * 1000.0, "0.0"));
                 fleet.Add(round);
             }
 
@@ -582,7 +597,7 @@ namespace OpenSkylines.UI
             var top = Ui.Box("os-row");
             top.Add(new Icon(ModeIcon(t)));
             if (t.IsElectric) top.Add(new Icon(IconKind.Electric).Classes("os-icon-sm"));
-            top.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(t.LengthMetres, "0.#")), "os-vehicle-card-small"));
+            top.Add(Ui.Raw(DisplayUnits.Height(t.LengthMetres), "os-vehicle-card-small"));
             card.Add(top);
             card.Add(Figure(IconKind.Residents, DisplayUnits.Count(t.Capacity)));
             card.tooltip = Hud.LockedBecause(Translations.T(t.Name), Scripting.GameAchievements.WhyAssetLocked(lockedAsset));
@@ -599,20 +614,20 @@ namespace OpenSkylines.UI
             var top = Ui.Box("os-row");
             top.Add(new Icon(ModeIcon(t)));
             if (t.IsElectric) top.Add(new Icon(IconKind.Electric).Classes("os-icon-sm"));
-            top.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(t.LengthMetres, "0.#")), "os-vehicle-card-small"));
+            top.Add(Ui.Raw(DisplayUnits.Height(t.LengthMetres), "os-vehicle-card-small"));
             card.Add(top);
             card.Add(Figure(IconKind.Residents, DisplayUnits.Count(t.Capacity)));
             card.Add(Figure(ModeIcon(t), DisplayUnits.Count(e.Fleet)));
             card.Add(Figure(IconKind.Money, Short(e.YearlyCents)));
             card.Add(Figure(IconKind.Environment, DisplayUnits.Number(e.YearlyCo2Tonnes, "0")));
             card.tooltip = Translations.T(
-                "{0}\n{1} seats, {2} places in all ({3} in comfort)\nFleet {4} ({5} in service and spares) · {6} places an hour at peak\nA year: {7} ({8} running, {9} fleet costs) · {10} t CO₂\nBuying the fleet: {11} · {12} cents a place-km",
-                Translations.T(t.Name), t.Seats, t.Capacity, t.ComfortCapacity, e.Fleet, e.Vehicles, DisplayUnits.Count(e.PeakPlacesPerHour),
+                "{0}\n{1} seats, {2} places in all ({3} in comfort)\nFleet {4} ({5} in service and spares) · {6} places an hour at peak\nA year: {7} ({8} running, {9} fleet costs) · {10} of CO₂\nBuying the fleet: {11} · {12}",
+                Translations.T(t.Name) + ", " + DisplayUnits.Height(t.LengthMetres), t.Seats, t.Capacity, t.ComfortCapacity, e.Fleet, e.Vehicles, DisplayUnits.Count(e.PeakPlacesPerHour),
                 MunicipalBudget.Money(e.YearlyCents), MunicipalBudget.Money(e.YearlyRunningCents), MunicipalBudget.Money(e.YearlyFixedCents),
-                DisplayUnits.Number(e.YearlyCo2Tonnes, "0.0"), MunicipalBudget.Money(e.FleetPurchaseCents), DisplayUnits.Number(e.CentsPerPlaceKm, "0.0"));
+                DisplayUnits.Mass(e.YearlyCo2Tonnes), MunicipalBudget.Money(e.FleetPurchaseCents), DisplayUnits.CentsPerPlaceDistance(e.CentsPerPlaceKm));
             if (e.RangeVehicles > e.PeakVehicles)
             {
-                card.tooltip += "\n" + Translations.T("A charge lasts {0} km: the line needs {1} vehicles so each charges overnight", DisplayUnits.Number(t.RangeKm, "0"), e.RangeVehicles);
+                card.tooltip += "\n" + Translations.T("A charge lasts {0}: the line needs {1} vehicles so each charges overnight", DisplayUnits.Kilometres(t.RangeKm * 1000.0, "#,0"), e.RangeVehicles);
                 card.Add(Figure(IconKind.Battery, DisplayUnits.Count(e.RangeVehicles)));
             }
 
@@ -632,7 +647,7 @@ namespace OpenSkylines.UI
             foreach ((string _, int n) in info.Mix) own -= n;
             var ownStat = Ui.Box("os-row", "os-lines-stat");
             ownStat.Add(new Icon(ModeIcon(info.Type)).Classes("os-lead-sm"));
-            ownStat.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(info.Type.LengthMetres, "0.#")), "os-vehicle-card-small"));
+            ownStat.Add(Ui.Raw(DisplayUnits.Height(info.Type.LengthMetres), "os-vehicle-card-small"));
             ownStat.Add(Ui.Raw(Math.Max(0, own).ToString(Translations.Culture), "os-stat-value"));
             ownStat.tooltip = Translations.T("{0}: {1} on the line", Translations.T(info.Type.Name), Math.Max(0, own));
             row.Add(ownStat);
@@ -645,7 +660,7 @@ namespace OpenSkylines.UI
                 row.Add(Ui.IconButton(IconKind.Minus, "One vehicle of this kind fewer", () => SetMix(number, info.Mix, at, info.Mix[at].count - 1)));
                 var stat = Ui.Box("os-row", "os-lines-stat");
                 stat.Add(new Icon(ModeIcon(t)).Classes("os-lead-sm"));
-                stat.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(t.LengthMetres, "0.#")), "os-vehicle-card-small"));
+                stat.Add(Ui.Raw(DisplayUnits.Height(t.LengthMetres), "os-vehicle-card-small"));
                 stat.Add(Ui.Raw(info.Mix[i].count.ToString(Translations.Culture), "os-stat-value"));
                 stat.tooltip = Translations.T("{0}: {1} on the line", Translations.T(t.Name), info.Mix[i].count);
                 row.Add(stat);
@@ -667,7 +682,7 @@ namespace OpenSkylines.UI
                     add.AddToClassList("os-row");
                     add.Add(new Icon(IconKind.Plus).Classes("os-icon-sm"));
                     add.Add(new Icon(ModeIcon(t)).Classes("os-icon-sm"));
-                    add.Add(Ui.Raw(Translations.T("{0} m", DisplayUnits.Number(t.LengthMetres, "0.#")), "os-vehicle-card-small"));
+                    add.Add(Ui.Raw(DisplayUnits.Height(t.LengthMetres), "os-vehicle-card-small"));
                     add.tooltip = Translations.T("Run some {0} on this line too, {1} places each", Translations.T(t.Name), t.Capacity);
                     row.Add(add);
                 }
@@ -717,6 +732,7 @@ namespace OpenSkylines.UI
             presets.Add(PresetButton(number, TimetablePreset.Urban, IconKind.TimetableUrban, "Urban (standard): every 8 minutes at peak, 12 between, 20 in the evening"));
             presets.Add(PresetButton(number, TimetablePreset.Suburban, IconKind.TimetableSuburban, "Suburban: every 15 minutes at peak, 30 otherwise, hourly on Sundays"));
             presets.Add(PresetButton(number, TimetablePreset.Rural, IconKind.TimetableRural, "Rural: hourly on weekdays, every two hours on Saturdays, none on Sundays"));
+            presets.Add(PresetButton(number, TimetablePreset.DayNight, IconKind.Moon, "Every 10 minutes by day (7 to 20) and every 30 at night, round the clock")); // issue #726
             presets.Add(Ui.Box("os-grow"));
             presets.Add(DayTab(ServiceDay.Weekday, IconKind.Weekday, "Monday to Friday"));
             presets.Add(DayTab(ServiceDay.Saturday, IconKind.Saturday, "Saturdays"));
@@ -801,9 +817,11 @@ namespace OpenSkylines.UI
         Button PresetButton(int number, TimetablePreset preset, IconKind icon, [Localised] string tooltip) =>
             Ui.IconButton(icon, tooltip, () =>
             {
-                m_Pending = Timetable.Preset(preset);
-                m_PendingLine = number;
-                CommandQueue.Enqueue(new SetBusLineTimetableCommand(number, m_Pending));
+                Timetable ready = Timetable.Preset(preset);
+                if (!TimetableFits(ready)) return;
+                m_Pending = ready;
+                m_PendingLine = TimetableKey(number);
+                SendTimetable(number, m_Pending);
                 m_ShownVersion = uint.MaxValue;
             });
 
@@ -829,14 +847,14 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            if (t.SameAs(shown))
+            if (t.SameAs(shown) || !TimetableFits(t))
             {
                 return;
             }
 
             m_Pending = t;
-            m_PendingLine = number;
-            CommandQueue.Enqueue(new SetBusLineTimetableCommand(number, t));
+            m_PendingLine = TimetableKey(number);
+            SendTimetable(number, t);
             m_ShownVersion = uint.MaxValue;
         }
 
@@ -900,7 +918,7 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            var km = Ui.Raw(Translations.T("{0} km beyond the map", line.OutsideKm), "os-note");
+            var km = Ui.Raw(Translations.T("{0} beyond the map", DisplayUnits.Kilometres(line.OutsideKm * 1000.0)), "os-note");
             row.Add(km);
             row.Add(Ui.Box("os-grow"));
             float3 edge = new float3(line.OutsideAt.x, 0f, line.OutsideAt.y);
@@ -1009,6 +1027,7 @@ namespace OpenSkylines.UI
             if (picked > 0)
             {
                 m_Selected = picked;
+                m_Other = null;
                 if (!m_Open) SetOpen(true);
             }
         }
@@ -1226,6 +1245,12 @@ namespace OpenSkylines.UI
                 return;
             }
 
+            if (m_Other != null)
+            {
+                RefreshOtherStats(em);
+                return;
+            }
+
             m_Stats.Clear();
             Entity e = TransportEditor.FindLine(em, m_Selected);
             if (e == Entity.Null)
@@ -1245,7 +1270,7 @@ namespace OpenSkylines.UI
             m_Stats.Add(SectionTitle(IconKind.Statistics, yesterday ? "Yesterday" : "Today so far"));
             var tiles = Ui.Box("os-lines-tiles");
             Tile(tiles, IconKind.Residents, DisplayUnits.Count((long)r.Boardings * scale), "Riders");
-            Tile(tiles, IconKind.Pace, DisplayUnits.Permille(r.LoadFactorBp / 10), "Load: passenger-km over place-km");
+            Tile(tiles, IconKind.Pace, DisplayUnits.Permille(r.LoadFactorBp / 10), "Load: the share of the places offered that passengers filled, over the distance run");
             Tile(tiles, IconKind.Wait, Translations.T("{0} min", DisplayUnits.Number(r.AverageWaitSeconds / 60.0, "0.#")), "Average wait at the stop");
             Tile(tiles, IconKind.Ban, DisplayUnits.Count((long)r.LeftBehind * scale), "Left behind by a full vehicle");
             Tile(tiles, IconKind.Ticket, MunicipalBudget.Money(r.FaresCents), "Fares");

@@ -17,11 +17,13 @@ namespace OpenSkylines.Presentation.Tools
 {
     /// <summary>
     /// Zoning: paint zones inside what the land-use plan allows, remove
-    /// zoning, start a building on a plot, demolish one. While it is on, the
+    /// zoning, start a building on a plot, demolish one. Zoning and removing
+    /// work with a brush, a dragged rectangle, a strip along a road or a
+    /// whole block (<see cref="ZoneShape"/>, issue #687). While it is on, the
     /// zoning is shown over the ground and the plots near the pointer are
     /// outlined. Acts only through commands.
     /// </summary>
-    public sealed class ZoningTool : MonoBehaviour
+    public sealed partial class ZoningTool : MonoBehaviour
     {
         public enum Mode
         {
@@ -73,6 +75,7 @@ namespace OpenSkylines.Presentation.Tools
         {
             Destroy(m_OutlineMesh);
             Destroy(m_BrushMesh);
+            DestroyAreaMesh();
         }
 
         void OnToolActivated(object tool)
@@ -89,6 +92,7 @@ namespace OpenSkylines.Presentation.Tools
             CurrentMode = mode;
             ZoneId = mode == Mode.Paint ? zoneId : null;
             m_LastPaint = new float2(float.NaN);
+            ResetArea();
             if (mode != Mode.None)
             {
                 ToolCoordinator.Activate(this);
@@ -139,9 +143,13 @@ namespace OpenSkylines.Presentation.Tools
                     string rules = zone == null || !zone.AllowsBuildings ? string.Empty
                         : "\n" + Translations.T("Up to {0} high, floor area {1}× the plot, {2} of the plot covered.",
                             DisplayUnits.Length(zone.MaxHeight), zone.MaxFloorAreaRatio.ToString("0.##"), (zone.MaxSiteCoverage * 100f).ToString("0") + " %");
-                    return Translations.T("{0}: hold the left button to paint where the land-use plan allows. [ and ] change the brush.", name) + rules;
+                    return (Shape == ZoneShape.Brush
+                        ? Translations.T("{0}: hold the left button to paint where the land-use plan allows. [ and ] change the brush.", name)
+                        : name + ": " + AreaHint()) + rules;
                 case Mode.Erase:
-                    return Translations.T("Hold the left button to remove zoning. Buildings stay.");
+                    return Shape == ZoneShape.Brush
+                        ? Translations.T("Hold the left button to remove zoning. Buildings stay.")
+                        : Translations.T("Remove zoning (buildings stay).") + " " + AreaHint();
                 case Mode.Place:
                     return HoverPlot.HasValue
                         ? Translations.T("Click to start a building on this plot ({0} by {1}).",
@@ -166,12 +174,20 @@ namespace OpenSkylines.Presentation.Tools
             if (mouse == null) return;
             if (keyboard != null)
             {
-                if (keyboard.escapeKey.wasPressedThisFrame) { SetMode(Mode.None); return; }
-                if (keyboard.leftBracketKey.wasPressedThisFrame) Radius = math.max(8f, Radius / 1.25f);
-                if (keyboard.rightBracketKey.wasPressedThisFrame) Radius = math.min(PaintZoneCommand.MaxRadius, Radius * 1.25f);
+                if (keyboard.escapeKey.wasPressedThisFrame) { if (!CancelDrag()) SetMode(Mode.None); return; }
+                if (Shape == ZoneShape.Strip)
+                {
+                    if (keyboard.leftBracketKey.wasPressedThisFrame) StepStripDepth(false);
+                    if (keyboard.rightBracketKey.wasPressedThisFrame) StepStripDepth(true);
+                }
+                else
+                {
+                    if (keyboard.leftBracketKey.wasPressedThisFrame) Radius = math.max(8f, Radius / 1.25f);
+                    if (keyboard.rightBracketKey.wasPressedThisFrame) Radius = math.min(PaintZoneCommand.MaxRadius, Radius * 1.25f);
+                }
             }
 
-            if (mouse.rightButton.wasPressedThisFrame) { SetMode(Mode.None); return; }
+            if (mouse.rightButton.wasPressedThisFrame) { if (!CancelDrag()) SetMode(Mode.None); return; }
 
             Vector2 pointer = mouse.position.ReadValue();
             Camera camera = Camera.main;
@@ -194,6 +210,12 @@ namespace OpenSkylines.Presentation.Tools
             {
                 case Mode.Paint:
                 case Mode.Erase:
+                    if (Shape != ZoneShape.Brush)
+                    {
+                        UpdateArea(mouse, hit.xz);
+                        break;
+                    }
+
                     if (mouse.leftButton.isPressed && (float.IsNaN(m_LastPaint.x) || math.distance(m_LastPaint, hit.xz) > Radius * 0.3f))
                     {
                         CommandQueue.Enqueue(new PaintZoneCommand(hit.xz, Radius, CurrentMode == Mode.Paint ? ZoneId : null));
@@ -224,7 +246,11 @@ namespace OpenSkylines.Presentation.Tools
             if (!HasHover || CurrentMode == Mode.None) return;
             TerrainMap map = MapSession.Current;
 
-            if (CurrentMode == Mode.Paint || CurrentMode == Mode.Erase)
+            if ((CurrentMode == Mode.Paint || CurrentMode == Mode.Erase) && Shape != ZoneShape.Brush)
+            {
+                DrawArea(map);
+            }
+            else if (CurrentMode == Mode.Paint || CurrentMode == Mode.Erase)
             {
                 m_Ring.Clear();
                 m_Ring.AddRing(Hover, Radius, math.max(1f, Radius * 0.04f), 0.6f);

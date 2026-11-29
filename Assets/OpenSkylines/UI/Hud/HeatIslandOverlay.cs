@@ -42,7 +42,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Temperature, "Heat island", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Temperature, "Heat island", () => Show(false), lens: "heat");
                 s_Legend.Root.schedule.Execute(Refresh).Every(500);
                 s_Legend.Root.SetShown(false);
             }

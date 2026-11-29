@@ -135,6 +135,7 @@ namespace OpenSkylines.Core.Economy
                     outsideLeft -= qty;
                     m_ThisMonth[g].ImportedMu += qty;
                     m_ThisMonth[g].ImportValueCents += value;
+                    m_ThisMonth[g].ImportCents += value;
                     m_ThisMonth[g].ConsumedMu += qty;
                     day.OutsideMu += qty;
                     day.PaidCents += value;

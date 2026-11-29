@@ -242,6 +242,7 @@ namespace OpenSkylines.Core.Economy
                 HaulsByOutsideHauliers++;
                 m_ThisMonth[g].ImportedMu += kgKm / 1000;
                 m_ThisMonth[g].ImportValueCents += outsideCharge;
+                m_ThisMonth[g].ImportCents += outsideCharge;
                 pickupMs = NowMs;
                 return false;
             }

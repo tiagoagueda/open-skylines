@@ -98,6 +98,7 @@ namespace OpenSkylines.Scripting
             Core.Zoning.ZoneCatalog.Set(ruleset?.Zones, ruleset?.Construction);
             Core.Roads.RoadEngineering.Set(ruleset == null ? null : RoadLimitsOf(ruleset));
             Core.Roads.RoadSpeedRules.Current = ruleset == null ? null : RoadSpeedRulesOf(ruleset);
+            Core.Transport.BusStopRules.Current = ruleset == null ? null : BusStopRulesOf(ruleset); // issue #824
             Core.Traffic.LorryRules.Current = ruleset == null ? null : LorryRulesOf(ruleset);
             Core.Transport.DeliveryWindows.RulesetDefault = ruleset?.Traffic?.LorryDeliveryWindow; // issue #182
             Core.Roads.RoadCurves.Set(ruleset == null ? null : RoadCurvesOf(ruleset));
@@ -107,6 +108,7 @@ namespace OpenSkylines.Scripting
             Core.Disasters.EarthquakeRules.Current = ruleset?.Earthquakes?.Clone(); // issue #346; null is the defaults
             if (ruleset?.SchoolCalendar is Core.People.SchoolCalendar calendar) Core.People.SchoolCalendar.Current = calendar;
             else Core.People.SchoolCalendar.UseDefault();
+            Core.People.PublicHolidayCalendar.Current = ruleset?.PublicHolidays; // issue #760; null is the default
         }
 
         /// <summary>Who goes first in traffic, from the ruleset's <c>traffic</c> table.</summary>
@@ -156,6 +158,17 @@ namespace OpenSkylines.Scripting
             string wanted = roadClass.ToString();
             RoadClassRule rule = ruleset.Traffic?.RoadClasses?.FirstOrDefault(c => string.Equals(c.GameClass, wanted, StringComparison.OrdinalIgnoreCase));
             return rule == null ? ((int, int)?)null : (rule.SpeedLimitKmh, rule.HeavySpeedLimitKmh);
+        });
+
+        /// <summary>
+        /// Where buses may stop per kind of road (issue #824), from the ruleset's road classes that
+        /// name a <c>game_class</c> (the first class naming a kind wins; kinds none names keep the default).
+        /// </summary>
+        public static Core.Transport.BusStopRules BusStopRulesOf(Ruleset ruleset) => Core.Transport.BusStopRules.From(roadClass =>
+        {
+            string wanted = roadClass.ToString();
+            RoadClassRule rule = ruleset.Traffic?.RoadClasses?.FirstOrDefault(c => string.Equals(c.GameClass, wanted, StringComparison.OrdinalIgnoreCase));
+            return rule?.BusStops;
         });
 
         /// <summary>
@@ -352,11 +365,13 @@ namespace OpenSkylines.Scripting
             Core.Zoning.ZoneCatalog.Clear();
             Core.Roads.RoadEngineering.Reset();
             Core.Roads.RoadSpeedRules.Current = null;
+            Core.Transport.BusStopRules.Current = null;
             Core.Traffic.LorryRules.Current = null;
             Core.Transport.DeliveryWindows.RulesetDefault = null;
             Core.Traffic.TrafficPriorityRules.Current = null;
             Core.Disasters.EarthquakeRules.Current = null;
             Core.People.SchoolCalendar.UseDefault();
+            Core.People.PublicHolidayCalendar.Current = null;
         }
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]

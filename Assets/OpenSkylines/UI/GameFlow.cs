@@ -323,6 +323,8 @@ namespace OpenSkylines.UI
             }
 
             if (outsideRoad != null) PostOutsideRoad(setup.StartCalendarMs, outsideRoad);
+            // The quick start also plans a starter area by the road (#636).
+            if (setup.StarterArea && outsideRoad != null) PostStarterArea(setup.StartCalendarMs, MapCreation.QueueStarterArea(map, outsideRoad));
 
             if (setup.Cheats != Cheats.None)
             {
@@ -331,6 +333,8 @@ namespace OpenSkylines.UI
             }
 
             PostContentErrors(setup.StartCalendarMs);
+            // Tips about this map and these rules as the city opens (#646).
+            LoadingTipsHud.Next = editor ? null : LoadingTipsHud.ForGame(setup, map, scenario, outsideRoad != null);
             SceneManager.LoadScene(CityScene);
             return true;
         }
@@ -423,6 +427,16 @@ namespace OpenSkylines.UI
                 at);
         }
 
+        static void PostStarterArea(long calendarMs, List<ChangeLandUsePlanCommand> planned)
+        {
+            if (planned.Count == 0) return;
+            float2 centre = planned[0].Centre; // the first patch is the homes'
+            NotificationFeed.Post(calendarMs, NotificationArea.General, Importance.Notable,
+                Translations.T("A starter area is planned"),
+                Translations.T("By the road's town end, land is planned for homes on one side, and for shops and light industry on the other. Lay your streets there and zone along them. Press L to see the land-use plan."),
+                new float3(centre.x, MapSession.GroundHeight(centre.x, centre.y), centre.y));
+        }
+
         static void PlaceRealWorldAssets(GameSetup setup)
         {
             PlaceAssetsCommand.EnqueueRealWorld();
@@ -466,6 +480,7 @@ namespace OpenSkylines.UI
             GameSession.IsScenarioEditor = editor;
             GameSession.TerraformSpent = 0;
             NotificationFeed.Clear();
+            Simulation.Chronicle.PlaySession.Current.Clear(); // the scenario author's session is not the player's (#804)
             using (EntityQuery query = world.EntityManager.CreateEntityQuery(typeof(SimClock)))
             {
                 if (query.TryGetSingleton(out SimClock clock))
@@ -575,6 +590,10 @@ namespace OpenSkylines.UI
                 }
             }
 
+            // Opening a save of the city on screen (quickload) is no "since you last played" (#804).
+            bool sameCity = !InMenu && CitySaves.CityIdOf(header) == SaveGames.CityId;
+            Opening opening = quiet ? Opening.Quiet : opened != null ? Opening.Reopened : sameCity ? Opening.SameCity : Opening.Player;
+
             string ruleset = string.IsNullOrEmpty(header.RulesetId) ? null : header.RulesetId;
             IEnumerable<ModRequest> requests = requestsOverride ?? SaveGames.ModRequests(header);
             if (MultiplayerStart)
@@ -593,7 +612,7 @@ namespace OpenSkylines.UI
 
             if (InMenu)
             {
-                if (!Restore(file, map, errors, quiet)) return false;
+                if (!Restore(file, map, errors, opening)) return false;
                 opened?.Invoke();
                 return true;
             }
@@ -601,7 +620,7 @@ namespace OpenSkylines.UI
             ReturnToMenu(() =>
             {
                 var late = new List<string>();
-                if (!Restore(file, map, late, quiet))
+                if (!Restore(file, map, late, opening))
                 {
                     if (failed != null)
                     {
@@ -619,8 +638,25 @@ namespace OpenSkylines.UI
             return true;
         }
 
-        static bool Restore(SaveFile file, MapSaveSection.Reference map, List<string> errors, bool quiet = false)
+        /// <summary>How a save came to be opened, for the summary shown on loading.</summary>
+        enum Opening : byte
         {
+            /// <summary>The player opened a save of a city that is not on screen.</summary>
+            Player,
+
+            /// <summary>The player opened a save of the city on screen.</summary>
+            SameCity,
+
+            /// <summary>The game put its own city back from memory.</summary>
+            Reopened,
+
+            /// <summary>A multiplayer session sent it.</summary>
+            Quiet,
+        }
+
+        static bool Restore(SaveFile file, MapSaveSection.Reference map, List<string> errors, Opening opening)
+        {
+            bool quiet = opening == Opening.Quiet; // a multiplayer session's: nothing is posted
             World world = World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
             {
@@ -645,6 +681,8 @@ namespace OpenSkylines.UI
             }
 
             SaveGames.UseCity(CitySaves.CityIdOf(file.Header)); // its saves stay this city's (#797)
+            if (opening == Opening.Player) SinceLastPlayedPanel.ShowOnOpen();
+            else if (opening == Opening.Reopened) SinceLastPlayedPanel.ResumeOnOpen();
             GameSpeed.Reset();
             GameSpeed.Paused = true;
             SceneManager.LoadScene(CityScene);
@@ -831,6 +869,10 @@ namespace OpenSkylines.UI
 
         static void ResetSessionState()
         {
+            LoadingTipsHud.Next = null;
+            SinceLastPlayedPanel.Forget();
+            Simulation.Chronicle.PlaySession.Current.Clear();
+            Core.People.ViewpointSession.Current.Clear();
             CityImport.Stop();
             CommandQueue.Clear();
             NotificationFeed.Clear();

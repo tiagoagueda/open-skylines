@@ -189,11 +189,11 @@ namespace OpenSkylines.Simulation.Utilities
             WaterBody body = d.BodyId != 0 ? MapSession.Current?.PlayWater.Get(d.BodyId) : null;
             float bottom = ReservoirIntakes.LowestOfftake(d, body?.Table, lowest);
             float active = ReservoirIntakes.ActiveOfftake(bottom, body?.Level ?? float.NaN);
-            string text = Translations.T("Drinking water: {0} intakes ask {1} m³/s, got {2} m³/s; lowest offtake {3} m, drawing at {4}.",
-                count.ToString(System.Globalization.CultureInfo.InvariantCulture), DisplayUnits.Number(asked, "0.###"), DisplayUnits.Number(got, "0.###"),
-                DisplayUnits.Number(bottom, "0.#"), float.IsNaN(active) ? Translations.T("none (below the intake)") : DisplayUnits.Number(active, "0.#") + " m");
-            text += "\n" + Translations.T("It can keep up {0} m³/s through a dry year. Restrictions: {1} ({2}).",
-                DisplayUnits.Number(FirmYieldM3s(d), "0.##"), Translations.T(ReservoirIntakes.StageName(s_Stage)), Translations.T(ReservoirIntakes.PolicyName(s_Policy)));
+            string text = Translations.T("Drinking water: {0} intakes ask {1}, got {2}; lowest offtake {3}, drawing at {4}.",
+                count.ToString(System.Globalization.CultureInfo.InvariantCulture), DisplayUnits.Flow(asked, "0.###"), DisplayUnits.Flow(got, "0.###"),
+                DisplayUnits.Elevation(bottom), float.IsNaN(active) ? Translations.T("none (below the intake)") : DisplayUnits.Elevation(active));
+            text += "\n" + Translations.T("It can keep up {0} through a dry year. Restrictions: {1} ({2}).",
+                DisplayUnits.Flow(FirmYieldM3s(d), "0.##"), Translations.T(ReservoirIntakes.StageName(s_Stage)), Translations.T(ReservoirIntakes.PolicyName(s_Policy)));
             return text;
         }
 

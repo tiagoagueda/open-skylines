@@ -222,14 +222,15 @@ namespace OpenSkylines.UI
             options.AddToClassList("os-wrap-items");
             m_PlaceName = new TextField { value = string.IsNullOrEmpty(m_PlaceName?.value) ? "Lisboa" : m_PlaceName.value };
             body.Add(Ui.Field("Name", m_PlaceName));
-            var width = new FloatField { value = m_Settings.LastWidth / 1000f };
-            var length = new FloatField { value = m_Settings.LastLength / 1000f };
+            float unit = DisplayUnits.DistanceEntryMetres(); // km or miles, as chosen (#776)
+            var width = new FloatField { value = (float)Math.Round(m_Settings.LastWidth / unit, 2) };
+            var length = new FloatField { value = (float)Math.Round(m_Settings.LastLength / unit, 2) };
             width.AddToClassList("os-input-narrow");
             length.AddToClassList("os-input-narrow");
-            options.Add(Ui.Text("Width km", "os-dim"));
+            options.Add(Ui.Raw(Translations.T("Width ({0})", DisplayUnits.DistanceSymbol()), "os-dim"));
             options.Add(width);
             options.Add(Ui.Box("os-gap"));
-            options.Add(Ui.Text("Length km", "os-dim"));
+            options.Add(Ui.Raw(Translations.T("Length ({0})", DisplayUnits.DistanceSymbol()), "os-dim"));
             options.Add(length);
             body.Add(options);
 
@@ -250,7 +251,8 @@ namespace OpenSkylines.UI
 
             m_PlaceSummary = Ui.Raw(string.Empty, "os-note");
             body.Add(RealGridChooser(() => Summarise()));
-            body.Add(Ui.Text("Grid spacing: a finer grid gives finer terraforming, road grading, zoning and shores, but the map takes four times the disk space and build time for each halving. Elevation data has a sample about every 30 m, so 4 m adds smoothness, not real detail.", "os-note"));
+            body.Add(Ui.Raw(Translations.T("Grid spacing: a finer grid gives finer terraforming, road grading, zoning and shores, but the map takes four times the disk space and build time for each halving. Elevation data has a sample about every {0}, so {1} adds smoothness, not real detail.",
+                DisplayUnits.Height(30), DisplayUnits.Height(4)), "os-note"));
             body.Add(m_PlaceSummary);
 
             void Summarise()
@@ -259,8 +261,8 @@ namespace OpenSkylines.UI
                 m_Settings.LastLongitude = m_Picker.AreaLongitude;
                 m_Settings.LastWidth = m_Picker.AreaWidth;
                 m_Settings.LastLength = m_Picker.AreaLength;
-                width.SetValueWithoutNotify((float)Math.Round(m_Picker.AreaWidth / 100f) / 10f);
-                length.SetValueWithoutNotify((float)Math.Round(m_Picker.AreaLength / 100f) / 10f);
+                width.SetValueWithoutNotify((float)Math.Round(m_Picker.AreaWidth / unit, 1));
+                length.SetValueWithoutNotify((float)Math.Round(m_Picker.AreaLength / unit, 1));
                 m_PlaceSummary.text = Translations.T("{0}, centred on {1}, {2}. Elevation from Copernicus GLO-30.",
                     m_Picker.Describe(),
                     m_Picker.AreaLatitude.ToString("0.0000", CultureInfo.InvariantCulture),
@@ -268,17 +270,17 @@ namespace OpenSkylines.UI
                 float cell = Core.Terrain.Import.GridSpacing.ForRealPlace(m_RealCellSize, m_Picker.AreaWidth, m_Picker.AreaLength);
                 if (cell != m_RealCellSize)
                 {
-                    m_PlaceSummary.text += " " + Translations.T("Too large for a {0} m grid; it will be built at {1} m.", m_RealCellSize, cell);
+                    m_PlaceSummary.text += " " + Translations.T("Too large for a {0} grid; it will be built at {1}.", DisplayUnits.Height(m_RealCellSize), DisplayUnits.Height(cell));
                 }
 
-                m_PlaceSummary.text += " " + Translations.T("{0} m grid: {1} million height samples, about {2} MB on disk.", cell,
+                m_PlaceSummary.text += " " + Translations.T("A {0} grid: {1} million height samples, about {2} MB on disk.", DisplayUnits.Height(cell),
                     (Core.Terrain.Import.GridSpacing.Samples(m_Picker.AreaWidth, m_Picker.AreaLength, cell) / 1e6).ToString("0.#", CultureInfo.InvariantCulture),
                     Core.Terrain.Import.GridSpacing.EstimatedMegabytes(m_Picker.AreaWidth, m_Picker.AreaLength, cell).ToString("0", CultureInfo.InvariantCulture));
             }
 
             m_Picker.AreaChanged += Summarise;
-            width.RegisterValueChangedCallback(e => m_Picker.SetArea(m_Picker.AreaLatitude, m_Picker.AreaLongitude, e.newValue * 1000f, m_Picker.AreaLength, false));
-            length.RegisterValueChangedCallback(e => m_Picker.SetArea(m_Picker.AreaLatitude, m_Picker.AreaLongitude, m_Picker.AreaWidth, e.newValue * 1000f, false));
+            width.RegisterValueChangedCallback(e => m_Picker.SetArea(m_Picker.AreaLatitude, m_Picker.AreaLongitude, e.newValue * unit, m_Picker.AreaLength, false));
+            length.RegisterValueChangedCallback(e => m_Picker.SetArea(m_Picker.AreaLatitude, m_Picker.AreaLongitude, m_Picker.AreaWidth, e.newValue * unit, false));
 
             // Lay out first, then centre on the last place used.
             m_Picker.RegisterCallbackOnce<GeometryChangedEvent>(_ =>
@@ -300,7 +302,7 @@ namespace OpenSkylines.UI
         /// <summary>The grid spacing for a real place: only what the elevation data supports (see GridSpacing).</summary>
         VisualElement RealGridChooser(Action changed)
         {
-            var options = Core.Terrain.Import.GridSpacing.RealPlaceChoices.Select(s => (s, s.ToString(CultureInfo.InvariantCulture) + " m")).ToList();
+            var options = Core.Terrain.Import.GridSpacing.RealPlaceChoices.Select(s => (s, DisplayUnits.Height(s))).ToList();
             VisualElement chooser = Ui.Segmented(options, () => m_RealCellSize, v =>
             {
                 m_RealCellSize = v;
@@ -308,20 +310,21 @@ namespace OpenSkylines.UI
                 changed?.Invoke();
             });
             var row = Ui.Box("os-row").With(Ui.Text("Grid spacing", "os-dim"), Ui.Box("os-gap"), chooser);
-            row.tooltip = Translations.T("Distance between height samples. 8 m suits most maps; 4 m is finer but limited to smaller maps; 16 m is lighter for very large ones.");
+            row.tooltip = Translations.T("Distance between height samples. {0} suits most maps; {1} is finer but limited to smaller maps; {2} is lighter for very large ones.",
+                DisplayUnits.Height(8), DisplayUnits.Height(4), DisplayUnits.Height(16));
             return row;
         }
 
         VisualElement CellSizeChooser()
         {
-            var options = MapCreation.CellSizes.Select(s => (s, s.ToString(CultureInfo.InvariantCulture) + " m")).ToList();
+            var options = MapCreation.CellSizes.Select(s => (s, DisplayUnits.Height(s))).ToList();
             VisualElement chooser = Ui.Segmented(options, () => m_CellSize, v =>
             {
                 m_CellSize = v;
                 m_Settings.LastCellSize = v;
             });
             var row = Ui.Box("os-row").With(Ui.Text("Terrain grid", "os-dim"), Ui.Box("os-gap"), chooser);
-            row.tooltip = Translations.T("Distance between height samples. 8 m suits most maps; smaller is more detailed and uses more memory.");
+            row.tooltip = Translations.T("Distance between height samples. {0} suits most maps; smaller is more detailed and uses more memory.", DisplayUnits.Height(8));
             return row;
         }
 
@@ -331,8 +334,9 @@ namespace OpenSkylines.UI
         {
             body.Add(Ui.Text("An invented landscape of hills, valleys, rivers and coast, made from a seed. The same seed always makes the same map.", "os-note"));
             body.Add(Ui.Text("It opens at once, with a main road to the outside world. For a real place, open its tab; the first time, its data takes a few minutes to download.", "os-note"));
-            var width = new FloatField { value = m_GenWidth / 1000f };
-            var length = new FloatField { value = m_GenLength / 1000f };
+            float unit = DisplayUnits.DistanceEntryMetres(); // km or miles, as chosen (#776)
+            var width = new FloatField { value = (float)Math.Round(m_GenWidth / unit, 2) };
+            var length = new FloatField { value = (float)Math.Round(m_GenLength / unit, 2) };
             var seed = new IntegerField { value = (int)m_Setup.Seed };
             m_Preview = new Image { scaleMode = ScaleMode.ScaleToFit };
             m_Preview.AddToClassList("os-preview");
@@ -343,13 +347,20 @@ namespace OpenSkylines.UI
                 m_PreviewUpdate = body.schedule.Execute(UpdatePreview).StartingIn(250);
             }
 
-            width.RegisterValueChangedCallback(e => { m_GenWidth = Mathf.Clamp(e.newValue * 1000f, 1_000f, MapDefinition.MaxSide); QueuePreview(); });
-            length.RegisterValueChangedCallback(e => { m_GenLength = Mathf.Clamp(e.newValue * 1000f, 1_000f, MapDefinition.MaxSide); QueuePreview(); });
+            width.RegisterValueChangedCallback(e => { m_GenWidth = Mathf.Clamp(e.newValue * unit, 1_000f, MapDefinition.MaxSide); QueuePreview(); });
+            length.RegisterValueChangedCallback(e => { m_GenLength = Mathf.Clamp(e.newValue * unit, 1_000f, MapDefinition.MaxSide); QueuePreview(); });
             seed.RegisterValueChangedCallback(e => { m_Setup.Seed = (uint)e.newValue; ShowCityName(); QueuePreview(); });
             BuildCityName(body);
 
-            body.Add(Ui.Field("Width (km)", width));
-            body.Add(Ui.Field("Length (km)", length));
+            // As Ui.Field, with the unit in the label.
+            VisualElement Size(string label, VisualElement field)
+            {
+                field.AddToClassList("os-grow");
+                return Ui.Box("os-row", "os-field").With(Ui.Raw(label, "os-dim", "os-field-label"), field);
+            }
+
+            body.Add(Size(Translations.T("Width ({0})", DisplayUnits.DistanceSymbol()), width));
+            body.Add(Size(Translations.T("Length ({0})", DisplayUnits.DistanceSymbol()), length));
             body.Add(Ui.Field("Seed", Ui.Box("os-row").With(seed, Ui.IconButton(IconKind.Dice, "Another seed", () =>
             {
                 seed.value = UnityEngine.Random.Range(1, int.MaxValue);
@@ -503,7 +514,7 @@ namespace OpenSkylines.UI
                 string where = m.Definition.IsGeographic
                     ? $"{m.Definition.CentreLatitude.ToString("0.000", CultureInfo.InvariantCulture)}, {m.Definition.CentreLongitude.ToString("0.000", CultureInfo.InvariantCulture)}"
                     : Translations.T("generated");
-                text.Add(Ui.Raw($"{DisplayUnits.Length(m.Definition.Width)} × {DisplayUnits.Length(m.Definition.Length)} · {Translations.T("grid {0} m", m.Definition.CellSize)} · {where} · {m.Modified:yyyy-MM-dd}", "os-note"));
+                text.Add(Ui.Raw($"{DisplayUnits.Length(m.Definition.Width)} × {DisplayUnits.Length(m.Definition.Length)} · {Translations.T("grid {0}", DisplayUnits.Height(m.Definition.CellSize))} · {where} · {m.Modified:yyyy-MM-dd}", "os-note"));
                 item.Add(text);
                 item.RegisterCallback<ClickEvent>(_ =>
                 {
@@ -520,6 +531,9 @@ namespace OpenSkylines.UI
 
         // ---------- Cheats ----------
 
+        // Puts the cheat switches back to the setup's after a mode card changed them.
+        Action m_ShowCheats;
+
         /// <summary>
         /// The cheats (issue #616): off, with the list closed, until chosen;
         /// each is explained. Switching the section off drops them all.
@@ -531,7 +545,7 @@ namespace OpenSkylines.UI
             list.AddToClassList("os-col");
             var toggles = new List<Toggle>();
             bool on = m_Setup.Cheats != Cheats.None;
-            side.Add(Ui.Segmented(new List<(bool, string)> { (false, "Off"), (true, "On") },
+            VisualElement onOff = Ui.Segmented(new List<(bool, string)> { (false, "Off"), (true, "On") },
                 () => on, v =>
                 {
                     on = v;
@@ -539,7 +553,8 @@ namespace OpenSkylines.UI
                     if (v) return;
                     m_Setup.Cheats = Cheats.None;
                     toggles.ForEach(t => t.SetValueWithoutNotify(false));
-                }));
+                });
+            side.Add(onOff);
             side.Add(list);
             foreach (Cheats cheat in (Cheats[])Enum.GetValues(typeof(Cheats)))
             {
@@ -553,6 +568,18 @@ namespace OpenSkylines.UI
             }
 
             list.SetShown(on);
+            // The mode cards set cheats too (Creative).
+            m_ShowCheats = () =>
+            {
+                on = m_Setup.Cheats != Cheats.None;
+                (onOff.userData as Action)?.Invoke();
+                list.SetShown(on);
+                int i = 0;
+                foreach (Cheats cheat in (Cheats[])Enum.GetValues(typeof(Cheats)))
+                {
+                    if (cheat != Cheats.None) toggles[i++].SetValueWithoutNotify(m_Setup.Has(cheat));
+                }
+            };
             side.Add(Ui.Text("Chosen now, fixed for the game. Cheats turn off some achievements.", "os-note"));
         }
 
@@ -568,19 +595,34 @@ namespace OpenSkylines.UI
             side.Add(Ui.Text("GAME", "os-h3"));
             m_Scenarios = s_Listings.Get("scenarios", m_PackagesStamp, () => ScenarioCatalog.List());
             var scenarioPanel = Ui.Box("os-col");
-            side.Add(Ui.Segmented(new List<(GameMode, string)> { (GameMode.Sandbox, "Sandbox"), (GameMode.Scenario, "Scenario") },
-                () => m_Setup.Mode, v =>
-                {
-                    m_Setup.Mode = v;
-                    if (v == GameMode.Scenario && SelectedScenario == null && m_Scenarios.Count > 0)
-                    {
-                        m_Setup.ScenarioId = m_Scenarios[0].FullId;
-                    }
-
-                    m_ModeChanged?.Invoke();
-                }));
+            BuildModeCards(side);
             side.Add(scenarioPanel);
             BuildScenarioList(scenarioPanel);
+
+            // The preset stays in sight; the editor's author builds free, so has none.
+            if (!m_Editor)
+            {
+                BuildDifficultyChoice(side);
+            }
+
+            // Everything else folds away (issue #644).
+            var advanced = new Foldout { text = Translations.T("Advanced settings"), value = false, name = "advanced" };
+            side.Add(advanced);
+            side = advanced;
+
+            if (!m_Editor)
+            {
+                side.Add(Ui.Text("DIFFICULTY SLIDERS", "os-h3"));
+                VisualElement money = AddPercentSlider(side, "Start money", "difficulty-money",
+                    Difficulty.MinStartMoney, Difficulty.MaxStartMoney, Difficulty.StartMoneyStep,
+                    () => m_Setup.StartMoneyPercent, v => m_Setup.StartMoneyPercent = v);
+                m_StartMoneyRow = money;
+                AddPercentSlider(side, "Demand", "difficulty-demand", Difficulty.MinDemand, Difficulty.MaxDemand, Difficulty.DemandStep,
+                    () => m_Setup.DemandPercent, v => m_Setup.DemandPercent = v);
+                AddPercentSlider(side, "Upkeep", "difficulty-upkeep", Difficulty.MinUpkeep, Difficulty.MaxUpkeep, Difficulty.UpkeepStep,
+                    () => m_Setup.UpkeepPercent, v => m_Setup.UpkeepPercent = v);
+                side.Add(Ui.Text("100 % is what the rules say. Start money: the sum the city begins with (a scenario that sets one keeps it). Demand: how many want to move in and how much space firms look for. Upkeep: the municipality's monthly running costs. Fixed for the game.", "os-note"));
+            }
 
             side.Add(Ui.Text("TIME", "os-h3"));
             VisualElement pace = Ui.Segmented(new List<(CalendarPace, string)>
@@ -605,7 +647,7 @@ namespace OpenSkylines.UI
                     (ConstructionSpeed.Brisk, "Brisk"),
                     (ConstructionSpeed.Fast, "Fast"),
                 },
-                () => m_Setup.ConstructionSpeed, v => { m_Setup.ConstructionSpeed = m_SandboxSpeed = v; m_ShowPace?.Invoke(); });
+                () => m_Setup.ConstructionSpeed, v => { m_Setup.ConstructionSpeed = m_SandboxSpeed = v; m_ShowPace?.Invoke(); m_ShowDifficulty?.Invoke(); });
             side.Add(construction);
             side.Add(Ui.Text("How long building permits and works take. Realistic: a house takes months. Brisk: a fifth of that. Fast: a house takes a few days. You can change it during the game from the pause menu.", "os-note"));
 
@@ -623,12 +665,20 @@ namespace OpenSkylines.UI
             var frequencyLabel = Ui.Raw(string.Empty, "os-dim");
             frequencyLabel.AddToClassList("os-slider-value");
             void ShowFrequency() => frequencyLabel.text = $"×{m_Setup.DisasterFrequency:0.0}";
-            frequency.RegisterValueChangedCallback(e => { m_Setup.DisasterFrequency = (float)Math.Round(e.newValue, 1); ShowFrequency(); });
+            frequency.RegisterValueChangedCallback(e => { m_Setup.DisasterFrequency = (float)Math.Round(e.newValue, 1); ShowFrequency(); m_ShowDifficulty?.Invoke(); });
             var frequencyRow = Ui.Field("How often", Ui.Box("os-row").With(frequency, frequencyLabel));
             frequency.AddToClassList("os-grow");
             ShowFrequency();
-            side.Add(Ui.Segmented(new List<(DisasterSetting, string)> { (DisasterSetting.Off, "Off"), (DisasterSetting.On, "On") },
-                () => m_Setup.Disasters, v => { m_Setup.Disasters = v; frequencyRow.SetShown(v == DisasterSetting.On); }));
+            VisualElement disasters = Ui.Segmented(new List<(DisasterSetting, string)> { (DisasterSetting.Off, "Off"), (DisasterSetting.On, "On") },
+                () => m_Setup.Disasters, v => { m_Setup.Disasters = v; frequencyRow.SetShown(v == DisasterSetting.On); m_ShowDifficulty?.Invoke(); });
+            side.Add(disasters);
+            m_RefreshDifficultyControls += () =>
+            {
+                (disasters.userData as Action)?.Invoke();
+                frequency.SetValueWithoutNotify(m_Setup.DisasterFrequency);
+                ShowFrequency();
+                frequencyRow.SetShown(m_Setup.Disasters == DisasterSetting.On);
+            };
             frequencyRow.SetShown(m_Setup.Disasters == DisasterSetting.On);
             side.Add(frequencyRow);
             // Which kinds happen, and how often (#765); kept folded.
@@ -722,10 +772,186 @@ namespace OpenSkylines.UI
                 (pace.userData as Action)?.Invoke();
                 m_ShowPace?.Invoke();
                 (construction.userData as Action)?.Invoke();
+                m_StartMoneyRow?.SetEnabled(!(scenario && chosen?.StartMoneyCents != null));
+                m_ShowDifficulty?.Invoke();
                 m_RefreshScenarioList?.Invoke();
                 ShowCityName(); // a scenario's ruleset names in its own country's style
             };
             m_ModeChanged();
+        }
+
+        // ---------- The mode cards (issue #644) ----------
+
+        readonly List<(NewGameCard, VisualElement)> m_Cards = new List<(NewGameCard, VisualElement)>();
+
+        /// <summary>The mode card chosen.</summary>
+        public NewGameCard Card { get; private set; }
+
+        void BuildModeCards(VisualElement side)
+        {
+            Card = m_Setup.Mode == GameMode.Scenario ? NewGameCard.Scenario : NewGameCard.Sandbox;
+            // The editor makes a new scenario (Sandbox) or edits an installed one.
+            if (!m_Editor) AddModeCard(side, NewGameCard.Creative, "Creative", "Build freely: unlimited money and resources, instant construction and every asset at any date.");
+            AddModeCard(side, NewGameCard.Sandbox, "Sandbox", "Everything open and no objectives, on a budget.");
+            if (!m_Editor) AddModeCard(side, NewGameCard.Career, "Career", "Not available yet: services and transport that open as the city grows.");
+            AddModeCard(side, NewGameCard.Scenario, "Scenario", "A starting point with objectives, from a package.");
+            ShowCards();
+        }
+
+        void AddModeCard(VisualElement side, NewGameCard card, [Localised] string englishTitle, [Localised] string englishLine)
+        {
+            var box = Ui.Box("os-list-item", "os-col", "os-mode-card");
+            box.AddToClassList("os-stretch");
+            box.name = "mode-" + card.ToString().ToLowerInvariant();
+            box.Add(Ui.Text(englishTitle, "os-list-item-title"));
+            box.Add(Ui.Text(englishLine, "os-note"));
+            box.SetEnabled(NewGameCards.IsAvailable(card));
+            box.RegisterCallback<ClickEvent>(_ => ChooseCard(card));
+            m_Cards.Add((card, box));
+            side.Add(box);
+        }
+
+        /// <summary>Chooses a mode card, as a click on it does.</summary>
+        public void ChooseCard(NewGameCard card)
+        {
+            NewGameCard chosen = NewGameCards.Choose(m_Setup, Card, card);
+            if (chosen == Card) return;
+            Card = chosen;
+            if (chosen == NewGameCard.Scenario && SelectedScenario == null && m_Scenarios.Count > 0)
+            {
+                m_Setup.ScenarioId = m_Scenarios[0].FullId;
+            }
+
+            ShowCards();
+            m_ShowCheats?.Invoke();
+            m_ModeChanged?.Invoke();
+        }
+
+        void ShowCards()
+        {
+            foreach ((NewGameCard card, VisualElement box) in m_Cards) box.SetSelected(card == Card);
+        }
+
+        // ---------- The difficulty (issue #645) ----------
+
+        // Writes the preset and its figures under the preset buttons.
+        Action m_ShowDifficulty;
+
+        // Puts the sliders and switches back to the setup's values after a preset.
+        Action m_RefreshDifficultyControls;
+
+        VisualElement m_StartMoneyRow;
+
+        void BuildDifficultyChoice(VisualElement side)
+        {
+            side.Add(Ui.Text("DIFFICULTY", "os-h3"));
+            VisualElement presets = Ui.Segmented(new List<(DifficultyPreset, string)>
+                {
+                    (DifficultyPreset.Relaxed, "Relaxed"),
+                    (DifficultyPreset.Standard, "Standard"),
+                    (DifficultyPreset.Hard, "Hard"),
+                },
+                () => Difficulty.Of(m_Setup), ChooseDifficulty);
+            presets.name = "difficulty";
+            side.Add(presets);
+            Label meaning = Ui.Raw(string.Empty, "os-note");
+            meaning.name = "difficulty-meaning";
+            side.Add(meaning);
+            m_ShowDifficulty = () =>
+            {
+                (presets.userData as Action)?.Invoke();
+                meaning.text = DifficultyMeaning(m_Setup);
+            };
+            m_ShowDifficulty();
+        }
+
+        /// <summary>Sets a preset's values, as its button does.</summary>
+        public void ChooseDifficulty(DifficultyPreset preset)
+        {
+            Difficulty.Apply(m_Setup, preset);
+            m_SandboxSpeed = m_Setup.ConstructionSpeed;
+            m_RefreshDifficultyControls?.Invoke();
+            m_ModeChanged?.Invoke(); // a scenario's own construction speed still wins
+        }
+
+        /// <summary>The difficulty's figures in words.</summary>
+        static string DifficultyMeaning(GameSetup setup)
+        {
+            string disasters = setup.Disasters == DisasterSetting.On
+                ? Translations.T("disasters ×{0}", setup.DisasterFrequency.ToString("0.0", CultureInfo.InvariantCulture))
+                : Translations.T("no disasters");
+            string figures = Translations.T("Start money {0} %, demand {1} %, upkeep {2} %, construction: {3}, {4}.",
+                setup.StartMoneyPercent, setup.DemandPercent, setup.UpkeepPercent,
+                GameFlow.ConstructionSpeedName(setup.ConstructionSpeed), disasters);
+            return Difficulty.Of(setup) == DifficultyPreset.Custom ? Translations.T("Your own settings.") + " " + figures : figures;
+        }
+
+        /// <summary>A labelled percentage slider that moves in steps; it follows the presets. Returns its row.</summary>
+        VisualElement AddPercentSlider(VisualElement parent, [Localised] string english, string name, int min, int max, int step,
+            Func<int> get, Action<int> set)
+        {
+            var slider = new SliderInt(min, max) { name = name };
+            slider.AddToClassList("os-grow");
+            var value = Ui.Raw(string.Empty, "os-dim");
+            value.AddToClassList("os-slider-value");
+            void Show()
+            {
+                slider.SetValueWithoutNotify(get());
+                value.text = get() + " %";
+            }
+
+            slider.RegisterValueChangedCallback(e =>
+            {
+                set(Difficulty.Snap(e.newValue, min, max, step));
+                Show();
+                m_ShowDifficulty?.Invoke();
+            });
+            Show();
+            m_RefreshDifficultyControls += Show;
+            VisualElement row = Ui.Field(english, Ui.Box("os-row").With(slider, value));
+            parent.Add(row);
+            return row;
+        }
+
+        // ---------- The quick start (issue #636) ----------
+
+        /// <summary>The tutorial the quick start plays; the first installed one when it is not there.</summary>
+        public const string QuickStartTutorial = "core.tutorials/first-town";
+
+        /// <summary>
+        /// One click to a first city: a small generated map with its road to
+        /// the outside, a planned starter area and the tutorial on
+        /// (<see cref="GameSetup.QuickStart"/>). The player's remembered
+        /// new-game choices are not changed. Returns false with reasons.
+        /// </summary>
+        public static bool QuickStart(List<string> errors)
+        {
+            TerrainMap map = null;
+            try
+            {
+                GameSetup setup = GameSetup.QuickStart(UserSettings.Current.LastSetup);
+                string stamp = PackagesStamp();
+                // Listing the rulesets also finds each one's country, for the city's name.
+                List<(string id, string name)> rulesets = s_Listings.Get("rulesets", stamp, FindRulesets);
+                if (!rulesets.Any(r => r.id == setup.RulesetId)) setup.RulesetId = string.Empty;
+                s_RulesetCountries.TryGetValue(string.IsNullOrEmpty(setup.RulesetId) ? Rules.DefaultRulesetId : setup.RulesetId, out string country);
+                setup.CityName = s_Listings.Get("city names:" + string.Join("\n", setup.EnabledMods), stamp, () => LoadCityNames(setup.EnabledMods))
+                    .Generate(country, setup.Seed, 0);
+
+                map = MapCreation.Generate(DefaultGeneratedSide, DefaultGeneratedSide, 8f, setup.Seed, Core.Sky.ClimateCatalog.StationNames[0]);
+                Core.Tutorials.TutorialCatalog tutorials = s_Listings.Get("tutorials", stamp, () => TutorialsPage.Installed(null));
+                TutorialSession.Next = tutorials.Find(QuickStartTutorial) ?? tutorials.All.FirstOrDefault();
+                if (GameFlow.StartGame(setup, map, Translations.T("Generated map {0}", setup.Seed), errors)) return true;
+            }
+            catch (Exception e)
+            {
+                Debug.LogException(e);
+                errors.Add(e.Message);
+                map?.Dispose();
+            }
+
+            TutorialSession.Next = null;
+            return false;
         }
 
         List<ScenarioInfo> m_Scenarios = new List<ScenarioInfo>();
@@ -951,6 +1177,9 @@ namespace OpenSkylines.UI
                 setup.RulesetId = SelectedScenario.RulesetId;
             }
 
+            // The editor's author works at the rules' own figures, whatever the last game's difficulty (#645).
+            if (m_Editor) setup.StartMoneyPercent = setup.DemandPercent = setup.UpkeepPercent = Difficulty.Usual;
+
             setup.EnabledMods = m_Settings.LastSetup.EnabledMods ?? new string[0];
             // The import option is shown on the real-place tab only.
             if (m_Source != Source.RealPlace) setup.ImportExistingCity = false;
@@ -1037,6 +1266,7 @@ namespace OpenSkylines.UI
             var cancel = Ui.Button("Cancel", () => job.Cancel());
             modal.Add(progress);
             modal.Add(message);
+            modal.Add(LoadingTipsHud.WhileBuilding(setup)); // tips about the choices while waiting (#646)
             modal.Add(Ui.Box("os-footer").With(cancel));
             backdrop.Add(modal);
             host.Add(backdrop);

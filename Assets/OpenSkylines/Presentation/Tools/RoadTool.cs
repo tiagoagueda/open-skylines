@@ -46,6 +46,9 @@ namespace OpenSkylines.Presentation.Tools
 
             /// <summary>Draws a rectangle of streets (issue #686, RoadTool.Grid.cs).</summary>
             Grid,
+
+            /// <summary>Paints a speed limit over an area (issue #734, RoadTool.SpeedZone.cs).</summary>
+            SpeedZone,
         }
 
         /// <summary>A junction (or a point along a road) the junction tool picked, for the junction panel.</summary>
@@ -93,8 +96,44 @@ namespace OpenSkylines.Presentation.Tools
         /// </summary>
         public static CrossSection Section
         {
-            get => s_Section ??= RoadNetworkEditor.DefaultCrossSection();
+            get => s_Section ??= WithStarterLines(RoadNetworkEditor.DefaultCrossSection());
             set => s_Section = value?.Clone();
+        }
+
+        /// <summary>
+        /// Whether a street picked from the roads menu comes with its starter
+        /// water main and low-voltage cable (issue #638); off, the streets are
+        /// bare. This machine's choice (the road menu's switch), not the city's.
+        /// </summary>
+        public static bool StarterLines { get; set; } = true;
+
+        /// <summary>
+        /// A preset as the road tool takes it: with its starter lines while
+        /// <see cref="StarterLines"/> is on, leaving out a utility the scenario
+        /// still locks and a line another level of government owns (issue #818:
+        /// a road holding one could not be removed by the city).
+        /// </summary>
+        public static CrossSection WithStarterLines(CrossSection preset)
+        {
+            if (preset == null || !StarterLines)
+            {
+                return preset;
+            }
+
+            return RoadPresets.WithStarterLines(preset, MayLayLine);
+        }
+
+        static bool MayLayLine(RoadSupplement line)
+        {
+            (Core.Networks.UtilityKind kind, ushort rating) = RoadSupplements.Module(line);
+            Core.Utilities.LineType type = Core.Utilities.UtilityCatalog.ForModule(kind, rating);
+            if (type != null && Core.Utilities.Transmission.StateOwns(Core.Utilities.UtilityRules.Current, type))
+            {
+                return false;
+            }
+
+            World world = World.DefaultGameObjectInjectionWorld;
+            return world == null || !world.IsCreated || Simulation.Utilities.UtilityEditor.Unlocked(world.EntityManager, kind);
         }
 
         /// <summary>
@@ -223,6 +262,7 @@ namespace OpenSkylines.Presentation.Tools
         static void ResetStatics()
         {
             s_Section = null;
+            StarterLines = true;
             Vertical = RoadVerticalMode.FollowTerrain;
             RoundaboutSize = RoundaboutSize.SingleLane;
             VerticalChanged = null;
@@ -504,6 +544,13 @@ namespace OpenSkylines.Presentation.Tools
                 return;
             }
 
+            if (m_Mode == Mode.SpeedZone)
+            {
+                m_Plan = null;
+                UpdateSpeedZone(em, ground, mouse, keyboard);
+                return;
+            }
+
             if (m_Mode == Mode.Roundabout)
             {
                 UpdateRoundabout(em, ground);
@@ -691,9 +738,9 @@ namespace OpenSkylines.Presentation.Tools
 
                     if (AsksTheState(BuildSection))
                     {
-                        // The state's road or railway, drawn by the mayor: a request to the state (issue #325), built if it grants it.
-                        CommandQueue.Enqueue(new LobbyForWorksCommand(m_PreviewCurve, BuildSection, Vertical, Shape,
-                            (long)math.round(m_Plan != null ? m_Plan.TotalCost * 100.0 : 0.0)));
+                        // The state's road or railway, drawn by the mayor: nothing is built; the button by the hint
+                        // asks the state for what was drawn (issues #325 and #608), which builds it if it grants it.
+                        OfferToTheState(m_PreviewCurve, BuildSection, (long)math.round(m_Plan != null ? m_Plan.TotalCost * 100.0 : 0.0));
                     }
                     else
                     {
@@ -707,9 +754,21 @@ namespace OpenSkylines.Presentation.Tools
             }
         }
 
+        /// <summary>Leaves the road just drawn to be asked of the state (<see cref="StateAsks"/>): as drawn now, whatever is changed afterwards.</summary>
+        void OfferToTheState(Core.Roads.Bezier3 curve, CrossSection section, long estimateCents)
+        {
+            var command = new LobbyForWorksCommand(curve, section, Vertical, Shape, estimateCents);
+            string target = section.Id;
+            float3 middle = curve.Position(0.5f);
+            StateAsks.Offer(this, Core.Politics.LobbyKind.Works, target, middle.xz,
+                () => new LobbyForWorksCommand(command.Curve, command.Section, command.Vertical, command.Shape, command.EstimateCents),
+                () => this != null && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad) && BuildSection?.Id == target);
+        }
+
         void LateUpdate()
         {
             DrawDeck();
+            DrawCapacity(); // roads near capacity while the tool is open (#729, RoadTool.Capacity.cs)
             if (!m_HasHover && !(m_Mode == Mode.Junction && Picked.Has))
             {
                 return;
@@ -718,6 +777,12 @@ namespace OpenSkylines.Presentation.Tools
             if (m_Mode == Mode.Grid)
             {
                 DrawGrid();
+                return;
+            }
+
+            if (m_Mode == Mode.SpeedZone)
+            {
+                DrawSpeedZone();
                 return;
             }
 
@@ -867,6 +932,12 @@ namespace OpenSkylines.Presentation.Tools
         /// <summary>One line telling the player what to do next with the current mode, translated.</summary>
         public string Hint()
         {
+            string hint = StateAsks.HintLine(this) is string asked ? ModeHint() + "\n" + asked : ModeHint();
+            return CapacityLine() is string full ? hint + "\n" + full : hint;
+        }
+
+        string ModeHint()
+        {
             switch (m_Mode)
             {
                 case Mode.StraightRoad:
@@ -896,6 +967,8 @@ namespace OpenSkylines.Presentation.Tools
                     return RoundaboutLine();
                 case Mode.Grid:
                     return GridHint();
+                case Mode.SpeedZone:
+                    return SpeedZoneHint();
                 case Mode.Upgrade:
                     return PickingLanes
                         ? Translations.T("Click a road to take its lanes into the lane editor. Esc to stop.")
@@ -1161,7 +1234,7 @@ namespace OpenSkylines.Presentation.Tools
 
             if (plan.StateRoad && AsksTheState(BuildSection))
             {
-                line += " " + Translations.T("Click to ask the state for it.");
+                line += " " + Translations.T("Click to draw it, then ask the state for it.");
             }
 
             return line;

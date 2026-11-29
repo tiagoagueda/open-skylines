@@ -18,6 +18,9 @@ namespace OpenSkylines.Core.Transit
         /// <summary>English, translated when shown.</summary>
         public string Name;
 
+        /// <summary>The group its tool is listed in (issue #610); left out, its kind's.</summary>
+        public Transport.TransportGroup Group;
+
         /// <summary>True: the cars hang under the beam; false: they sit astride it.</summary>
         public bool Suspended;
 

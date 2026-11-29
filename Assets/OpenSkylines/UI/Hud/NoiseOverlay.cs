@@ -38,7 +38,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Sound, "Noise", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Sound, "Noise", () => Show(false), lens: "noise");
                 s_Legend.SetEntries(NumberLegend.Entries(s_Ramp, v => Translations.T("{0} dB", Mathf.RoundToInt(v)), 5, Translations.T("Quiet")));
                 s_Legend.Root.schedule.Execute(Refresh).Every(250);
                 s_Legend.Root.SetShown(false);

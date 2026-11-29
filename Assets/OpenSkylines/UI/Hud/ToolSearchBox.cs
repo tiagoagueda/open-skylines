@@ -138,6 +138,7 @@ namespace OpenSkylines.UI
             if (string.IsNullOrWhiteSpace(query))
             {
                 m_Results.Add(Ui.Text("Type the name of a tool, an option, a map mode or a panel.", "os-note"));
+                m_Results.Add(Ui.Text("Right-click a tool or an option on the toolbar to pin it to the favourites bar.", "os-note"));
                 return;
             }
 
@@ -204,11 +205,18 @@ namespace OpenSkylines.UI
             World world = World.DefaultGameObjectInjectionWorld;
             bool open = world != null && world.IsCreated;
             bool Unlocked(string feature) => string.IsNullOrEmpty(feature) || !open || RulesStateAccess.IsUnlocked(world.EntityManager, feature);
-            string Why(string translatedName, string feature, string toolId, string permission)
+            // The toolbar's own rule (#602, HudAvailability), so the search greys what the toolbar does.
+            string Why(string translatedName, string feature, string toolId, string permission, string refusal = null)
             {
-                if (!Unlocked(feature)) return Hud.LockedBecause(translatedName, Scripting.GameAchievements.WhyLocked(world.EntityManager, feature));
-                bool allowed = GovernanceSession.LocalMay(permission ?? ToolPermissions.For(toolId));
-                return allowed ? null : Hud.NotYoursTool(translatedName, toolId);
+                permission ??= ToolPermissions.For(toolId);
+                return HudAvailability.Of(false, Unlocked(feature), refusal, GovernanceSession.LocalMay(permission), permission) switch
+                {
+                    HudBlock.None => null,
+                    HudBlock.Locked => Hud.LockedBecause(translatedName, Scripting.GameAchievements.WhyLocked(world.EntityManager, feature)),
+                    HudBlock.Refused => Translations.T("{0} ({1})", translatedName, Translations.T(refusal)),
+                    HudBlock.States => Translations.T("{0} (the state's)", translatedName),
+                    _ => Hud.NotYoursTool(translatedName, toolId),
+                };
             }
 
             string GroupName(string group)
@@ -231,13 +239,13 @@ namespace OpenSkylines.UI
             // Read-outs (no Select) are not choices.
             foreach (HudMenuOption option in HudRegistry.Options.Where(o => o.Select != null))
             {
-                string name = Translations.T(option.Name);
+                string name = option.Title(); // a named variant's, its numbers filled in (#601)
                 entries.Add(new HudSearchEntry
                 {
                     Kind = HudSearchKind.Option, Id = option.Id, Name = name, EnglishName = option.Name, Group = GroupName(option.Group),
                     Locked = option.LockedWhy != null
                         ? Hud.LockedBecause(name, option.LockedWhy())
-                        : Why(name, option.Feature, option.Id, option.Permission?.Invoke()),
+                        : Why(name, option.Feature, option.Id, option.Permission?.Invoke(), option.Refusal?.Invoke()),
                     Target = option,
                 });
             }

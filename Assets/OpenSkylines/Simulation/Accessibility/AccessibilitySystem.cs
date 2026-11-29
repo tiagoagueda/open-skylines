@@ -77,7 +77,7 @@ namespace OpenSkylines.Simulation.Accessibility
             var g = new TravelGraph();
             foreach (Intersection x in network.Intersections)
             {
-                g.AddNode(x.Position.x, x.Position.z);
+                g.AddNode(x.Position.x, x.Position.z, true, x.Position.y);
             }
 
             // The fastest lane between each pair of intersections, in the order the pairs first appear.
@@ -126,7 +126,7 @@ namespace OpenSkylines.Simulation.Accessibility
                     else
                     {
                         float3 p = lane.Path.PointAt(lane.Length * k / pieces);
-                        next = g.AddNode(p.x, p.z);
+                        next = g.AddNode(p.x, p.z, true, p.y);
                     }
 
                     if (bothWays)
@@ -222,7 +222,7 @@ namespace OpenSkylines.Simulation.Accessibility
 
                 foreach (BusService.Point p in line.Round)
                 {
-                    g.AddStop(p.Key, p.Position.x, p.Position.y);
+                    g.AddStop(p.Key, p.Position.x, p.Position.y, p.DeckHeight ?? float.NaN);
                 }
 
                 g.AddLine(TransitGraph.Line.Of(line.Def, line.LegSeconds, line.LegMetres, headway));

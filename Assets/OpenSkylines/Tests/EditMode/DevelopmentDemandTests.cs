@@ -35,6 +35,25 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheDifficultyScalesArrivalsAndBusinessSpace()
+        {
+            DevelopmentDemand.Inputs input = City();
+            input.PremisesWantedM2[Shops] = 1000;
+            input.DemandPercent = 100;
+            Assert.That(DevelopmentDemand.Compute(input).Wanted[Shops], Is.EqualTo(1000));
+
+            input.DemandPercent = 150;
+            DevelopmentDemand more = DevelopmentDemand.Compute(input);
+            Assert.That(more.WouldBeArrivals, Is.EqualTo(36));
+            Assert.That(more.Wanted[Shops], Is.EqualTo(1500));
+
+            input.DemandPercent = 50;
+            DevelopmentDemand less = DevelopmentDemand.Compute(input);
+            Assert.That(less.WouldBeArrivals, Is.EqualTo(12));
+            Assert.That(less.Wanted[Shops], Is.EqualTo(500));
+        }
+
+        [Test]
         public void EmptyAndRisingHomesMeetTheNeed()
         {
             DevelopmentDemand.Inputs input = City(vacant: 30);

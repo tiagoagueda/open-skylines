@@ -48,7 +48,7 @@ namespace OpenSkylines.UI
             s_Ramp ??= Wellbeing.Ramp();
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Health, "Wellbeing", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Health, "Wellbeing", () => Show(false), lens: "wellbeing");
                 s_Legend.SetEntries(NumberLegend.Entries(s_Ramp, Label, rows: 5, hiddenName: Translations.T("Nobody lives here, and no building land")));
                 s_Legend.Root.schedule.Execute(Refresh).Every(250);
                 s_Legend.Root.SetShown(false);

@@ -11,6 +11,7 @@ catalog = "ferries"
 # A Tagus commuter catamaran's figures: 450 people, 25 knots, shallow.
 ["ferry.passenger"]
 name = "Passenger ferry, catamaran"
+group = "water"
 asset_id = "core.europe-vehicles/passenger-catamaran"
 passengers = 450
 seats = 400
@@ -32,6 +33,7 @@ jobs_per_pier = 6
 # The base game's 110 m ro-pax ferry (core.europe-vehicles/ro-pax-ferry).
 ["ferry.ropax"]
 name = "Car ferry, ro-pax"
+group = "water"
 asset_id = "core.europe-vehicles/ro-pax-ferry"
 passengers = 800
 seats = 800

@@ -84,8 +84,8 @@ namespace OpenSkylines.Presentation.Tools
             if (string.IsNullOrEmpty(name)) name = TerritoryLayer.NameOf(MapSession.Current, Neighbour);
             if (string.IsNullOrEmpty(name)) name = Translations.T("Neighbour {0}", Neighbour - 1);
             string outcome = Last?.Error != null ? Last.Error + " " : Last != null && Last.Proposed ? Translations.T("Proposed: it goes ahead once approved.") + " " : string.Empty;
-            return outcome + Translations.T("Annex about {0} ha of {1}: about {2} residents and {3} jobs move in. Its assembly votes first, then the municipality's politics.",
-                Hectares, name, Residents, Jobs);
+            return outcome + Translations.T("Annex about {0} of {1}: about {2} residents and {3} jobs move in. Its assembly votes first, then the municipality's politics.",
+                Core.Setup.DisplayUnits.Area(Hectares * 10_000), name, Residents, Jobs);
         }
 
         public void ResizeBrush(bool larger) =>

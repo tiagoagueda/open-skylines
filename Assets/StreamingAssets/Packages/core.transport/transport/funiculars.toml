@@ -9,6 +9,7 @@ catalog = "funiculars"
 
 ["funicular.street"]
 name = "Street funicular"
+group = "funiculars"
 street = true
 gauge_mm = 900
 car_places = 42
@@ -29,6 +30,7 @@ energy_kwh_per_km = 3.0
 
 ["funicular.hill"]
 name = "Hill funicular"
+group = "funiculars"
 gauge_mm = 1000
 car_places = 120
 car_length_m = 14.0

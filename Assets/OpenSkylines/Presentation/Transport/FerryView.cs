@@ -250,7 +250,7 @@ namespace OpenSkylines.Presentation.Transport
 
             long day = GameCalendar.DayNumber(clock.CalendarMs);
             int minute = (int)((clock.CalendarMs - day * GameCalendar.MsPerDay) / GameCalendar.MsPerMinute);
-            ServiceDay serviceDay = Timetable.DayOf((int)day);
+            ServiceDay serviceDay = Timetable.DayOf((int)day, Core.People.PublicHolidayCalendar.Current.IsHoliday((int)day));
             double now = clock.Tick / (double)SimConstants.TicksPerSecond;
             foreach (LineView line in m_Lines)
             {

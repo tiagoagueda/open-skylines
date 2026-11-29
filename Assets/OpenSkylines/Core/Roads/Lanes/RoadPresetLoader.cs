@@ -66,9 +66,10 @@ namespace OpenSkylines.Core.Roads.Lanes
             {
                 var problems = new List<string>();
                 CrossSection section = ToCrossSection(data, problems);
-                if (section != null)
+                List<RoadSupplement> starter = ToStarter(data, problems);
+                if (section != null && starter != null)
                 {
-                    problems.AddRange(RoadPresets.Register(section));
+                    problems.AddRange(RoadPresets.Register(section, starter));
                 }
 
                 Report(where, data.Id, problems, errors, ref count);
@@ -93,6 +94,24 @@ namespace OpenSkylines.Core.Roads.Lanes
             errors.Add($"{where}: {id}: {string.Join("; ", problems)}");
         }
 
+        /// <summary>The preset's starter lines (issue #638), or null (with the problem) for a word that names no utility line.</summary>
+        public static List<RoadSupplement> ToStarter(RoadPresetData data, List<string> problems)
+        {
+            var starter = new List<RoadSupplement>();
+            foreach (string word in data.Starter)
+            {
+                if (!RoadSupplements.TryParse(word, out RoadSupplement line) || RoadSupplements.Module(line).kind == Networks.UtilityKind.None)
+                {
+                    problems.Add($"starter '{word}' is not a utility line");
+                    return null;
+                }
+
+                if (!starter.Contains(line)) starter.Add(line);
+            }
+
+            return starter;
+        }
+
         /// <summary>The cross-section a preset file describes, or null (with the problems) when a supplement or wire is unknown.</summary>
         public static CrossSection ToCrossSection(RoadPresetData data, List<string> problems)
         {
@@ -105,7 +124,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             // The kerb layout first: the "parking" supplement lays its strips out as deep as the layout needs.
             var section = new CrossSection(data.Id, data.Name, data.Class, data.SpeedLimit, lanes)
             {
-                TrackGaugeMm = data.TrackGaugeMm, Kerb = data.Kerb,
+                TrackGaugeMm = data.TrackGaugeMm, Kerb = data.Kerb, BusStops = data.BusStops,
             };
             foreach (string word in data.Supplements)
             {

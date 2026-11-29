@@ -286,9 +286,14 @@ namespace OpenSkylines.Core.Economy
 
         public void NoteUncollected(long cents) => Current.Uncollected += cents;
 
-        /// <summary>Adds or replaces a monthly cost; 0 removes it.</summary>
+        /// <summary>
+        /// Adds or replaces a monthly cost; 0 removes it. The game's difficulty
+        /// scales it (<see cref="GameSetup.UpkeepPercent"/>, #645): callers give
+        /// the full cost, and the budget keeps and saves the scaled one.
+        /// </summary>
         public void SetRecurring(string id, string name, long monthlyCents)
         {
+            monthlyCents = Difficulty.Scale(monthlyCents, GameSetup.Current.UpkeepPercent);
             if (monthlyCents <= 0) m_Recurring.Remove(id);
             else m_Recurring[id] = new RecurringCost { Id = id, Name = name ?? id, MonthlyCents = monthlyCents };
         }
@@ -319,11 +324,8 @@ namespace OpenSkylines.Core.Economy
         public int OfferedRateBp(long debtAfter)
         {
             DebtRule r = Rules.Debt;
-            long limit = Math.Max(1, DebtLimitCents);
-            long ratioBp = EconomyMath.MulDiv(debtAfter, EconomyMath.BasisPoints, limit);
-            // Premium grows with the square of how close the debt is to the limit.
-            long premium = EconomyMath.MulDiv(EconomyMath.MulDiv(ratioBp, ratioBp, EconomyMath.BasisPoints), r.RiskPremiumBp, EconomyMath.BasisPoints);
-            if (Overdrawn) premium += r.RiskPremiumBp / 2;
+            // The base rate plus what the credit rating costs (CreditRating.cs, issue #747).
+            long premium = CreditRating.PremiumBp(RatingWithDebt(debtAfter).Grade, r.RiskPremiumBp);
             return (int)Math.Min(5000, r.BaseInterestBp + premium);
         }
 
@@ -459,10 +461,13 @@ namespace OpenSkylines.Core.Economy
         /// "transport" and "transit"; see <see cref="ProjectTags"/>). The cost
         /// counts once, towards the first approved grant that requires any of them.
         /// </summary>
-        public void ReportProject(long costCents, params string[] tags)
+        public void ReportProject(long costCents, params string[] tags) => ReportProject(costCents, default(ProjectSite), tags);
+
+        /// <summary>The same, saying what the project is and where, for its opening ceremony (issue #762).</summary>
+        public void ReportProject(long costCents, ProjectSite site, params string[] tags)
         {
             if (tags == null || tags.Length == 0) return;
-            ProjectReported?.Invoke(this, costCents, tags[0]);
+            ProjectReported?.Invoke(this, costCents, tags[0], site);
             foreach (Grant g in m_Grants)
             {
                 if (g.Status != GrantStatus.Approved || Array.IndexOf(tags, g.Rule.Requires) < 0) continue;
@@ -479,10 +484,11 @@ namespace OpenSkylines.Core.Economy
 
         /// <summary>
         /// Raised for every project reported: the budget that paid, the cost in
-        /// cents and the first (broad) tag. Output only, for the city's
-        /// chronicle (#672); nothing in the simulation may listen.
+        /// cents, the first (broad) tag, and what and where it is when the
+        /// builder says. Output only, for the city's chronicle (#672); nothing
+        /// in the simulation may listen.
         /// </summary>
-        public static event Action<MunicipalBudget, long, string> ProjectReported;
+        public static event Action<MunicipalBudget, long, string, ProjectSite> ProjectReported;
 
         // ---------- Month end ----------
 
@@ -555,6 +561,7 @@ namespace OpenSkylines.Core.Economy
 
             Current.ClosingBalance = BalanceCents;
             m_History.Add(Current);
+            NoteClosedRates(); // what this month's taxes and fees were charged at (BudgetForecast.cs)
             if (m_History.Count > HistoryMonths) m_History.RemoveAt(0);
 
             bool wasOver = OverDebtLimit;
@@ -579,8 +586,31 @@ namespace OpenSkylines.Core.Economy
         }
     }
 
+    /// <summary>What a reported project is and where; the default says neither.</summary>
+    public readonly struct ProjectSite
+    {
+        /// <summary>English, translated when shown ("Primary school").</summary>
+        public readonly string Name;
+
+        readonly float m_X, m_Z;
+        readonly bool m_Placed;
+
+        public ProjectSite(string name, float x, float z)
+        {
+            Name = name;
+            m_X = x;
+            m_Z = z;
+            m_Placed = true;
+        }
+
+        /// <summary>World metres; NaN when nowhere in particular.</summary>
+        public float X => m_Placed ? m_X : float.NaN;
+
+        public float Z => m_Placed ? m_Z : float.NaN;
+    }
+
     /// <summary>
-    /// The tags a finished project reports to <see cref="MunicipalBudget.ReportProject(long, string[])"/>,
+    /// The tags a finished project reports to<see cref="MunicipalBudget.ReportProject(long, string[])"/>,
     /// which a grant's <c>requires</c> names: the broad one for what kind of
     /// building it is ("roads", "transport", "utilities") and, where it fits,
     /// what it is for ("transit", "water", "school"). <see cref="All"/> lists

@@ -90,6 +90,9 @@ namespace OpenSkylines.Scripting
         /// <summary>School holidays and day care closures from the <c>school_calendar</c> table, or null for the game's default calendar.</summary>
         public Core.People.SchoolCalendar? SchoolCalendar { get; private set; }
 
+        /// <summary>The <c>public_holidays</c> list (issue #760), or null for the game's default (New Year's Day).</summary>
+        public Core.People.PublicHolidayCalendar PublicHolidays { get; private set; }
+
         /// <summary>Factors on the disasters' frequency, overall and per kind, from the <c>disasters</c> table (issue #342); 1 where it says nothing.</summary>
         public Core.Disasters.DisasterRules Disasters { get; private set; } = new Core.Disasters.DisasterRules();
 
@@ -267,6 +270,7 @@ namespace OpenSkylines.Scripting
                 r.Tunnels = ReadTunnels(reader);
                 r.Transit = ReadTransit(reader);
                 r.SchoolCalendar = ReadSchoolCalendar(reader);
+                r.PublicHolidays = ReadPublicHolidays(reader);
                 r.Disasters = ReadDisasters(reader);
                 r.Earthquakes = ReadEarthquakes(reader);
                 r.m_TaxDue = reader.Function("tax_due");
@@ -716,6 +720,7 @@ namespace OpenSkylines.Scripting
                 };
                 rc.Name = c.String("name", rc.Id);
                 rc.GameClass = c.String("game_class", string.Empty);
+                rc.BusStops = c.Bool("bus_stops", !string.Equals(rc.GameClass, "motorway", StringComparison.OrdinalIgnoreCase));
                 rc.HeavySpeedLimitKmh = (int)c.Integer("heavy_speed_limit", rc.SpeedLimitKmh, 5, rc.SpeedLimitKmh);
                 rc.LorryOffsideBanFrom = (int)c.Integer("lorry_offside_ban_from", 0, 0, 8);
                 rc.DesignSpeedKmh = (int)c.Integer("design_speed", rc.SpeedLimitKmh, 5, 300);
@@ -1343,6 +1348,52 @@ namespace OpenSkylines.Scripting
             (int fm, int fd) = MonthDay(p, "from");
             (int tm, int td) = MonthDay(p, "to");
             list.Add(Core.People.HolidayPeriod.Dates(fm, fd, tm, td));
+        }
+
+        /// <summary>
+        /// The <c>public_holidays</c> list: each entry has a <c>name</c> and
+        /// one of <c>date = "MM-DD"</c>, <c>easter = offset</c> or
+        /// <c>month</c>, <c>weekday</c> and <c>week</c> (1 to 4, -1 for the
+        /// last); <c>festival = true</c> for a day of celebrations. An empty
+        /// list means no public holidays; left out, the game's default.
+        /// </summary>
+        static Core.People.PublicHolidayCalendar ReadPublicHolidays(LuaTableReader root)
+        {
+            if (!root.Has("public_holidays"))
+            {
+                return null;
+            }
+
+            var days = new List<Core.People.PublicHoliday>();
+            foreach (LuaTableReader p in root.List("public_holidays"))
+            {
+                if (days.Count >= Core.People.PublicHolidayCalendar.Capacity)
+                {
+                    throw p.Error($"at most {Core.People.PublicHolidayCalendar.Capacity} public holidays");
+                }
+
+                string name = p.String("name");
+                bool festival = p.Bool("festival", false);
+                if (p.Has("easter"))
+                {
+                    days.Add(Core.People.PublicHoliday.FromEaster(name, (int)p.Integer("easter", 0, -120, 120), festival));
+                }
+                else if (p.Has("weekday"))
+                {
+                    DayOfWeek weekday = p.Enum<DayOfWeek>("weekday");
+                    int week = (int)p.Integer("week", 0, -1, 4);
+                    if (week == 0) throw p.Error("'week' must be 1 to 4, or -1 for the last");
+                    int month = (int)p.Integer("month", 0, 1, 12);
+                    days.Add(Core.People.PublicHoliday.OnWeekday(name, month, ((int)weekday + 6) % 7, week, festival));
+                }
+                else
+                {
+                    (int month, int day) = MonthDay(p, "date");
+                    days.Add(Core.People.PublicHoliday.OnDate(name, month, day, festival));
+                }
+            }
+
+            return new Core.People.PublicHolidayCalendar(days);
         }
 
         /// <summary>A "MM-DD" date of a holiday period.</summary>

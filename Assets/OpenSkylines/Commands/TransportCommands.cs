@@ -88,7 +88,7 @@ namespace OpenSkylines.Commands
                 if (budget != null)
                 {
                     budget.Pay("construction:transport", cost);
-                    budget.ReportProject(cost, ProjectTags.ForTransport(type.Kind));
+                    budget.ReportProject(cost, new ProjectSite(type.Name, Position.x, Position.z), ProjectTags.ForTransport(type.Kind));
                 }
             }
         }
@@ -286,8 +286,9 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>
-    /// Names a line (issue #721): a bus, tram, metro or train line, or a
-    /// monorail, by its number; an empty name takes it off. The name is shown
+    /// Names a line (issue #721): a bus, tram, metro or train line, a
+    /// monorail, or a ferry, cable car, funicular or helicopter shuttle line
+    /// (#828), by its number; an empty name takes it off. The name is shown
     /// on stops, the map and the line's card, and is cleaned like a street's
     /// (<see cref="Core.Roads.StreetNames.Clean"/>: control characters
     /// dropped, at most <see cref="Core.Roads.StreetNames.MaxChars"/>
@@ -314,7 +315,7 @@ namespace OpenSkylines.Commands
         }
 
         public string Validate() => CommandLimits.First(
-            Kind <= NamedLineKind.Monorail ? null : "Kind is not one the game knows",
+            Kind <= NamedLineKind.Helicopter ? null : "Kind is not one the game knows",
             Name != null && Name.Length <= MaxSentChars ? null : "Name is missing or too long",
             Name == Core.Roads.StreetNames.Clean(Name) ? null : "Name has characters a line name may not");
 
@@ -476,6 +477,40 @@ namespace OpenSkylines.Commands
                 Sold = sold;
                 Cents = cents;
             }
+        }
+    }
+
+    /// <summary>
+    /// Auto-replace (issue #719): from the next day on, the city's worn
+    /// vehicles of <see cref="From"/> are sold and <see cref="To"/> (the same
+    /// type, or another that fits its lines) bought in their place; a null or
+    /// empty <see cref="To"/> keeps them. Refused, with <see cref="Reason"/>,
+    /// when the model does not fit or is not on sale.
+    /// </summary>
+    public sealed class SetFleetRenewalCommand : ISimCommand, IValidatedCommand
+    {
+        /// <summary>The longest vehicle type id a command may carry.</summary>
+        public const int MaxIdChars = 128;
+
+        public readonly string From;
+        public readonly string To;
+
+        public string Reason { get; private set; }
+
+        public SetFleetRenewalCommand(string from, string to)
+        {
+            From = from;
+            To = to;
+        }
+
+        public string Validate() => CommandLimits.First(
+            From != null && From.Length <= MaxIdChars ? null : "From is missing or too long",
+            To == null || To.Length <= MaxIdChars ? null : "To is too long");
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            TransportSystem transport = TransportSystem.Of(entityManager.World);
+            Reason = transport == null ? Translations.Mark("There is no transport here.") : transport.SetRenewal(From, To);
         }
     }
 }

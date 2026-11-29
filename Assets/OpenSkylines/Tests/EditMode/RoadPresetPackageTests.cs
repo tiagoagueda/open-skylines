@@ -80,6 +80,39 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TownStreetsCarryWaterAndPowerOnlyWhenPicked()
+        {
+            using ModPackage package = CoreRoads();
+            var errors = new List<string>();
+            RoadPresetLoader.Load(new[] { package }, errors);
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
+            foreach (string id in RoadPresets.Ids)
+            {
+                Assert.That(RoadPresets.StarterLines(id), Is.EqualTo(RoadPresets.BuiltInStarter(id)), id);
+            }
+
+            CrossSection bare = RoadPresets.Get(RoadPresets.LocalStreet);
+            Assert.That(bare.Modules, Is.Empty, "older saves, imports and test cities read the bare preset");
+            CrossSection picked = RoadPresets.WithStarterLines(bare);
+            Assert.That(RoadSupplements.Has(picked, RoadSupplement.WaterMain), Is.True);
+            Assert.That(RoadSupplements.Has(picked, RoadSupplement.LowVoltage), Is.True);
+            Assert.That(picked.Modules.Count, Is.EqualTo(2));
+            Assert.That(bare.Modules, Is.Empty, "a copy");
+            Assert.That(RoadPresets.WithoutStarterLines(picked).Modules, Is.Empty);
+
+            CrossSection waterOnly = RoadPresets.WithStarterLines(bare, line => line == RoadSupplement.WaterMain);
+            Assert.That(waterOnly.Modules.Count, Is.EqualTo(1), "a locked or state-owned utility is left out");
+            Assert.That(RoadPresets.WithStarterLines(RoadPresets.Get(RoadPresets.Motorway)).Modules, Is.Empty);
+
+            // A package that replaces a preset without the key gets bare streets.
+            Assert.That(RoadPresetLoader.Register("test.roads", "[\"core.local-street\"]\nclass = \"local\"\nspeed = 50\nlanes = [\"driving backward 3\", \"driving forward 3\"]\n", errors),
+                Is.EqualTo(1), string.Join("\n", errors));
+            Assert.That(RoadPresets.StarterLines(RoadPresets.LocalStreet), Is.Empty);
+            Assert.That(RoadPresetLoader.Register("test.roads", "[\"test.odd\"]\nclass = \"local\"\nspeed = 50\nlanes = [\"driving backward 3\", \"driving forward 3\"]\nstarter = [\"trees\"]\n", errors),
+                Is.EqualTo(0), "starter names utility lines only");
+        }
+
+        [Test]
         public void AModAddsAndReplacesPresetsUntilTheNextGame()
         {
             using ModPackage core = CoreRoads();

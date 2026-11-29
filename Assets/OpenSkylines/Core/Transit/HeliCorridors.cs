@@ -176,7 +176,7 @@ namespace OpenSkylines.Core.Transit
             reason = null;
             if (m_Lines.Count >= MaxCorridors) reason = Translations.Mark("There are as many flight corridors as a city may draw.");
             else if (points == null || points.Count < 2 || points.Count > MaxPoints) reason = Translations.Mark("A flight corridor needs from two to 64 points.");
-            else if (Length(points) < MinLengthM) reason = Translations.Mark("A flight corridor is at least 200 m long.");
+            else if (Length(points) < MinLengthM) reason = Translations.T("A flight corridor is at least {0} long.", Setup.DisplayUnits.Length(MinLengthM));
             if (reason != null) return 0;
             int n = m_Next++;
             m_Lines[n] = new List<(float, float)>(points);

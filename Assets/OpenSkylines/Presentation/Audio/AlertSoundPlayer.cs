@@ -21,9 +21,10 @@ namespace OpenSkylines.Presentation.Audio
     /// level crossing whose barriers are down, and the horns of drivers stuck
     /// in a jam (<see cref="JamHorns"/>). A few voices only
     /// (<see cref="AlertSoundRules"/>), handed to the loudest. Silent while
-    /// paused. Reads the simulation only.
+    /// paused. Reads the simulation only. The cranes and drills of building
+    /// sites are in AlertSoundPlayer.Sites.cs (#794).
     /// </summary>
-    public sealed class AlertSoundPlayer : MonoBehaviour
+    public sealed partial class AlertSoundPlayer : MonoBehaviour
     {
         const float LookInterval = 0.2f;
         const float Sharpness = 6f;
@@ -74,6 +75,8 @@ namespace OpenSkylines.Presentation.Audio
             AudioSystem.CatalogChanged += Forget;
             AddSources(m_Sirens);
             AddSources(m_Bells);
+            AddSources(m_Cranes);
+            AddSources(m_Drills);
         }
 
         void OnDisable()
@@ -102,7 +105,7 @@ namespace OpenSkylines.Presentation.Audio
         {
             m_CatalogVersion++;
             m_Clips.Clear();
-            foreach (LoopVoices loops in new[] { m_Sirens, m_Bells })
+            foreach (LoopVoices loops in new[] { m_Sirens, m_Bells, m_Cranes, m_Drills })
             {
                 foreach (Voice v in loops.Voices)
                 {
@@ -129,6 +132,8 @@ namespace OpenSkylines.Presentation.Audio
             float dt = Time.unscaledDeltaTime;
             Glide(m_Sirens, dt);
             Glide(m_Bells, dt);
+            Glide(m_Cranes, dt);
+            Glide(m_Drills, dt);
         }
 
         void Glide(LoopVoices loops, float dt)
@@ -169,11 +174,14 @@ namespace OpenSkylines.Presentation.Audio
             {
                 Hand(m_Sirens, null);
                 Hand(m_Bells, null);
+                Hand(m_Cranes, null);
+                Hand(m_Drills, null);
                 return;
             }
 
             float3 at = camera.transform.position;
             float2 right = math.normalizesafe(((float3)camera.transform.right).xz, new float2(1f, 0f));
+            LookAtSites(world, at, right);
             ServiceDispatchSystem services = world.GetExistingSystemManaged<ServiceDispatchSystem>();
             ServiceDispatcher dispatcher = services != null && services.Roads != null && services.Roads.Bound == sim ? services.Dispatcher : null;
 
@@ -281,6 +289,14 @@ namespace OpenSkylines.Presentation.Audio
                 v.Source.clip = null;
                 v.Volume = 0f;
                 v.Sound = id;
+            }
+
+            if (SiteSoundRules.IsSiteSound(id) && !AudioSystem.Catalog.Sounds.ContainsKey(id))
+            {
+                // No package gives it a file or silences it: the synthesised loop.
+                v.Gain = 1f;
+                v.Source.clip = SiteClip(id);
+                return;
             }
 
             if (AudioSystem.Instance == null || !AudioSystem.Catalog.TryGet(id, out SoundDefinition sound)) return;

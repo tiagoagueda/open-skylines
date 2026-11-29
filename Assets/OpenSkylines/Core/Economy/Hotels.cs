@@ -316,6 +316,7 @@ namespace OpenSkylines.Core.Economy
                 f.ThisMonth.Exports += value;
                 f.SoldToday[g] += mu;
                 m_ThisMonth[g].ExportedMu += mu;
+                m_ThisMonth[g].ExportCents += value;
                 m_ThisMonth[g].ConsumedMu += mu;
                 m_ThisMonth[g].PriceSumCents += s.RoomPriceCents;
                 m_ThisMonth[g].PriceCount++;

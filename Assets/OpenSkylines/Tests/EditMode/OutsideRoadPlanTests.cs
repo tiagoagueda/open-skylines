@@ -75,6 +75,46 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheStarterAreaLiesBesideTheRoadsTownEnd()
+        {
+            OutsideRoadPlan road = OutsideRoadPlan.Find(8000.0, 8000.0, Flat);
+            var patches = road.StarterArea(8000.0, 8000.0, Flat);
+            Assert.That(patches.ConvertAll(p => p.Use), Is.EqualTo(new[]
+            {
+                OutsideRoadPlan.StarterUse.Homes, OutsideRoadPlan.StarterUse.Shops, OutsideRoadPlan.StarterUse.LightIndustry,
+            }));
+            foreach (OutsideRoadPlan.StarterPatch patch in patches)
+            {
+                Assert.That(patch.Centres, Is.Not.Empty);
+                foreach ((double X, double Z) c in patch.Centres)
+                {
+                    double nearest = double.MaxValue;
+                    for (int i = 1; i < road.Points.Count; i++) nearest = Math.Min(nearest, ToSegment(c, road.Points[i - 1], road.Points[i]));
+                    Assert.That(nearest, Is.InRange(40.0, 140.0), "beside the road, not on it or far off");
+                    double dx = c.X - road.Points[0].X, dz = c.Z - road.Points[0].Z;
+                    Assert.That(Math.Sqrt(dx * dx + dz * dz), Is.LessThan(600.0), "by the town's end");
+                }
+            }
+
+            Assert.That(road.StarterArea(8000.0, 8000.0, Flat)[0].Centres, Is.EqualTo(patches[0].Centres), "the same road, the same area");
+        }
+
+        [Test]
+        public void TheStarterAreaKeepsToDryGround()
+        {
+            OutsideRoadPlan road = OutsideRoadPlan.Find(8000.0, 8000.0, Flat);
+            Assert.That(road.StarterArea(8000.0, 8000.0, (x, z) => -5.0), Is.Empty);
+        }
+
+        static double ToSegment((double X, double Z) p, (double X, double Z) a, (double X, double Z) b)
+        {
+            double dx = b.X - a.X, dz = b.Z - a.Z;
+            double t = Math.Max(0.0, Math.Min(1.0, ((p.X - a.X) * dx + (p.Z - a.Z) * dz) / (dx * dx + dz * dz)));
+            double ex = p.X - a.X - dx * t, ez = p.Z - a.Z - dz * t;
+            return Math.Sqrt(ex * ex + ez * ez);
+        }
+
+        [Test]
         public void AnIslandWithNoDryWayOutGetsNoRoad()
         {
             Assert.That(OutsideRoadPlan.Find(8000.0, 8000.0, (x, z) => x * x + z * z < 1000.0 * 1000.0 ? 10.0 : -5.0), Is.Null);

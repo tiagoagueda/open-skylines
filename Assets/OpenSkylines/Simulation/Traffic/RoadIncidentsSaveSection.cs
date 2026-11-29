@@ -17,7 +17,8 @@ namespace OpenSkylines.Simulation.Traffic
     {
         public override string Id => "traffic.incidents";
 
-        public override int Version => 1;
+        /// <summary>2: the log's format 3, with the places of past incidents (<see cref="AccidentHistory"/>).</summary>
+        public override int Version => 2;
 
         /// <summary>After the traffic (520), its pre-emptions (521) and signal control (522).</summary>
         public override int Order => 523;

@@ -44,6 +44,7 @@ namespace OpenSkylines.UI
         void ToggleFares()
         {
             m_ShowFares = !m_ShowFares;
+            m_ShowFleet = false;
             m_FaresDraft = null;
             m_FaresSent = null;
             m_ShownVersion = uint.MaxValue;
@@ -117,8 +118,8 @@ namespace OpenSkylines.UI
 
             var width = Ui.Box("os-row", "os-lines-stat");
             width.Add(new Icon(IconKind.Ruler).Classes("os-lead-sm"));
-            width.Add(Ui.Raw(Translations.T("{0} km", DisplayUnits.Number(m_RingMetres / 1000.0, "0.##")), "os-stat-value"));
-            width.tooltip = Translations.T("Each ring is {0} km wide", DisplayUnits.Number(m_RingMetres / 1000.0, "0.##"));
+            width.Add(Ui.Raw(DisplayUnits.Kilometres(m_RingMetres), "os-stat-value"));
+            width.tooltip = Translations.T("Each ring is {0} wide", DisplayUnits.Kilometres(m_RingMetres));
             zones.Add(width);
             if (editable)
             {

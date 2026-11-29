@@ -53,8 +53,17 @@ namespace OpenSkylines.Core.Roads
         /// <summary>Overhead wire words: "trolleybus", "tram", "rail", "third-rail".</summary>
         public readonly List<string> Overhead = new List<string>();
 
+        /// <summary>
+        /// Utility supplement words ("water", "low-voltage") the road tool adds when
+        /// a player picks the preset (issue #638). They are not part of the preset.
+        /// </summary>
+        public readonly List<string> Starter = new List<string>();
+
         /// <summary>Gauge of its tram track in millimetres; 0 for standard gauge.</summary>
         public int TrackGaugeMm;
+
+        /// <summary>Whether buses may stop on it (<c>bus_stops</c>), over its class's rule (issue #824).</summary>
+        public BusStoppingRule BusStops;
 
         /// <summary>How the bays of its parking strips are laid out and reserved (the default: parallel, none reserved).</summary>
         public KerbParking Kerb;
@@ -74,9 +83,11 @@ namespace OpenSkylines.Core.Roads
     ///          "driving forward 3.5 turns=left+straight", "driving forward 3.5 turns=right", "sidewalk both 4 calcada"]
     /// supplements = ["water", "trees"]   # optional, switched on in order
     /// overhead = ["trolleybus"]          # optional
+    /// starter = ["water", "low-voltage"] # optional: utility lines the road tool adds when a player picks it
     /// parking = "angled"                 # optional: bay layout of every parking strip
     /// bays = ["disabled 2", "ev-charging 1"]  # optional: reserved bays per 100 m of kerb
     /// charger = "dc-fast"                # optional, with ev-charging bays
+    /// bus_stops = false                  # optional: whether buses may stop on it; left out, the ruleset's rule for its class
     ///
     /// ["someone.rail.heritage"]
     /// network = "rail"
@@ -166,6 +177,7 @@ namespace OpenSkylines.Core.Roads
             }
 
             preset.Supplements.AddRange(List(table, "supplements", false));
+            preset.Starter.AddRange(List(table, "starter", false));
             foreach (string wire in List(table, "overhead", false))
             {
                 if (Array.IndexOf(OverheadWords, wire) < 0)
@@ -177,6 +189,12 @@ namespace OpenSkylines.Core.Roads
             }
 
             preset.Kerb = ReadKerb(table, preset);
+            if (table.TryGetValue("bus_stops", out object busStops))
+            {
+                if (!(busStops is bool allowed)) throw new FormatException("\"bus_stops\" must be true or false");
+                preset.BusStops = allowed ? BusStoppingRule.Allowed : BusStoppingRule.Forbidden;
+            }
+
             return preset;
         }
 
@@ -497,6 +515,12 @@ namespace OpenSkylines.Core.Roads
                 AppendList(sb, "lanes", lanes, true);
                 AppendList(sb, "supplements", road.Supplements, false);
                 AppendList(sb, "overhead", road.Overhead, false);
+                AppendList(sb, "starter", road.Starter, false);
+                if (road.BusStops != BusStoppingRule.ByClass)
+                {
+                    sb.Append("bus_stops = ").Append(road.BusStops == BusStoppingRule.Allowed ? "true" : "false").Append('\n');
+                }
+
                 KerbParking kerb = road.Kerb;
                 if (kerb.Layout != ParkingLayout.Parallel)
                 {

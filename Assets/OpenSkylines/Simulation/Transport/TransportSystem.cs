@@ -107,6 +107,7 @@ namespace OpenSkylines.Simulation.Transport
             Buses.Update(tick, clock.CalendarMs);
             KeepFleet(clock);
             NotifyCuts(clock.CalendarMs);
+            NotifyMovedStops(clock.CalendarMs);
             KeepUpkeep();
             PayTransit();
         }
@@ -274,7 +275,13 @@ namespace OpenSkylines.Simulation.Transport
                 {
                     if (em.Exists(s.Stop) && em.HasComponent<TransportFacility>(s.Stop))
                     {
-                        input.Stops.Add((keys.TryGetValue(s.Stop, out long k) ? k : 0, em.GetComponentData<TransportFacility>(s.Stop).Position.xz));
+                        TransportFacility stop = em.GetComponentData<TransportFacility>(s.Stop);
+                        long stopKey = keys.TryGetValue(s.Stop, out long k) ? k : 0;
+                        input.Stops.Add((stopKey, stop.Position.xz));
+                        if (TransportCatalog.Type(stop.Type.ToString())?.Kind == TransportFacilityKind.BusStop)
+                        {
+                            input.Levels[stopKey] = (stop.Position.y, TransportEditor.StopOffGround(stop.Position)); // issue #824
+                        }
                     }
                 }
 
@@ -528,6 +535,45 @@ namespace OpenSkylines.Simulation.Transport
             }
 
             NoticedServiceLevelBp = level;
+        }
+
+        int m_StopsMoved;
+        readonly List<string> m_StopsLeft = new List<string>();
+
+        /// <summary>
+        /// What loading an older game did with its stops below decks (issue #824,
+        /// <see cref="TransportEditor.MoveStopsToTheirDecks"/>); told once, on the
+        /// next update. Replaces what an earlier load found.
+        /// </summary>
+        public void ReportMovedStops(int moved, IReadOnlyList<string> left)
+        {
+            m_StopsMoved = moved;
+            m_StopsLeft.Clear();
+            m_StopsLeft.AddRange(left);
+        }
+
+        void NotifyMovedStops(long now)
+        {
+            if (m_StopsMoved > 0)
+            {
+                NotificationFeed.Post(now, NotificationArea.Transport, Importance.Info, Translations.T("Bus stops moved to their decks"),
+                    Translations.T("Bus stops that stood below a bridge or above a tunnel now stand on its road: {0}.", m_StopsMoved));
+            }
+
+            if (m_StopsLeft.Count > 0)
+            {
+                var why = new List<string>();
+                foreach (string reason in m_StopsLeft)
+                {
+                    if (!why.Contains(Translations.T(reason))) why.Add(Translations.T(reason));
+                }
+
+                NotificationFeed.Post(now, NotificationArea.Transport, Importance.Warning, Translations.T("Bus stops left below a deck"),
+                    Translations.T("Bus stops below a deck that takes no stop were left where they were: {0}. {1}", m_StopsLeft.Count, string.Join(" ", why)));
+            }
+
+            m_StopsMoved = 0;
+            m_StopsLeft.Clear();
         }
 
         void NotifyCuts(long now)
@@ -808,12 +854,92 @@ namespace OpenSkylines.Simulation.Transport
                 }
             }
 
+            bool renewed = RenewWornVehicles(day, clock.CalendarMs, budget);
+
             // Older vehicles cost more to maintain: the monthly line follows their ages.
             m_Upkeep = -1;
-            if (changed || batteries || Fleet.Short.Count > 0)
+            if (changed || renewed || batteries || Fleet.Short.Count > 0)
             {
                 Reassign(day);
             }
+        }
+
+        /// <summary>
+        /// Auto-replace (issue #719, <see cref="TransitFleet.Renew"/>): the
+        /// city's own worn vehicles that have a rule are sold and the chosen
+        /// model bought in their place, while it is on sale and affordable.
+        /// A line whose mix of types moved takes it at once (so the same
+        /// reconcile gives it its vehicles), and its runs are rebuilt.
+        /// </summary>
+        bool RenewWornVehicles(long day, long calendarMs, MunicipalBudget budget)
+        {
+            if (Fleet.Renewals.Count == 0)
+            {
+                return false;
+            }
+
+            bool free = GameSession.IsScenarioEditor;
+            var moved = new List<int>();
+            int sold = Fleet.Renew(day, m_Demands, PaidByCity,
+                (line, model) => TransportEditor.RenewalFits(EntityManager, line.Line, line.TypeId, model),
+                model =>
+                {
+                    if (free) return true;
+                    if (!TransitVehicleCatalog.Offered(model, calendarMs)) return false;
+                    if (budget == null) return true;
+                    if (!budget.CanAfford(model.PurchaseCents)) return false;
+                    budget.Pay(VehiclePurchaseLine, model.PurchaseCents);
+                    return true;
+                },
+                (vehicle, cents) =>
+                {
+                    if (!free) budget?.Receive(VehicleSalesLine, cents);
+                },
+                moved);
+            foreach (FleetDemand d in m_Demands)
+            {
+                if (moved.Contains(d.Line)) TransportEditor.SetLineTypes(EntityManager, d.Line, d.TypeId, d.Mix);
+            }
+
+            return sold > 0;
+        }
+
+        /// <summary>
+        /// Sets what replaces the city's worn vehicles of a type (issue #719;
+        /// null or empty: they are kept). Returns null, or why not.
+        /// </summary>
+        public string SetRenewal(string fromType, string toType)
+        {
+            TransitVehicleType from = TransitVehicleCatalog.Type(fromType);
+            if (from == null)
+            {
+                return Translations.Mark("There is no such vehicle.");
+            }
+
+            if (string.IsNullOrEmpty(toType))
+            {
+                Fleet.SetRenewal(from.Id, null);
+                return null;
+            }
+
+            TransitVehicleType to = TransitVehicleCatalog.Type(toType);
+            if (to == null)
+            {
+                return Translations.Mark("There is no such vehicle.");
+            }
+
+            if (!TransportEditor.MixFits(from, to))
+            {
+                return Translations.Mark("That vehicle cannot take the other's place: it needs the same kind of vehicle, track and wires.");
+            }
+
+            if (!GameSession.IsScenarioEditor && !TransitVehicleCatalog.Offered(to, TodayMs()))
+            {
+                return Translations.Mark("That vehicle is not on sale now.");
+            }
+
+            Fleet.SetRenewal(from.Id, to.Id);
+            return null;
         }
 
         /// <summary>Lines take spares (or buy what they lack) without a rebuild while each runs as many vehicles as before.</summary>

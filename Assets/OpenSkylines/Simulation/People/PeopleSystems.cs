@@ -54,6 +54,7 @@ namespace OpenSkylines.Simulation.People
             em.AddBuffer<TripRequest>(e);
             em.AddBuffer<TripOutcome>(e);
             em.AddBuffer<PopulationMonth>(e);
+            em.AddBuffer<DisplacedHousehold>(e);
             DynamicBuffer<AgePyramidBand> pyramid = em.AddBuffer<AgePyramidBand>(e);
             pyramid.ResizeUninitialized(AgePyramidBand.Count);
             for (int i = 0; i < AgePyramidBand.Count; i++)
@@ -269,6 +270,7 @@ namespace OpenSkylines.Simulation.People
                 Seed = clock.WorldSeed,
                 SampleEvery = sampleEvery,
                 Calendar = CalendarUnder(SchoolCalendar.Current, response),
+                Holiday = PublicHolidayCalendar.Current.At((int)clock.DayNumber),
                 Trips = trips.AsParallelWriter(),
             }.ScheduleParallel(m_Households, Dependency).Complete();
 
@@ -297,6 +299,12 @@ namespace OpenSkylines.Simulation.People
             planned.Sort(new DayPlanner.DepartureOrder());
             Venues = Core.Economy.TripVenues.From(Core.Economy.EconomySession.Current);
             TripDestinations.Resolve(planned, Venues, clock.WorldSeed);
+
+            // Some daytime outings go to see one of the city's viewpoints instead of the park (issue #790).
+            if (ViewpointSession.Current.All.Count > 0)
+            {
+                ViewpointVisits.Resolve(planned, ViewpointStreets.Reachable(em), clock.WorldSeed);
+            }
 
             // Trips planned yesterday for after midnight (home from a night out
             // or a late shift, issue #272) are not sent yet: they join today's.
@@ -490,10 +498,11 @@ namespace OpenSkylines.Simulation.People
             public uint Seed;
             public int SampleEvery;
             public SchoolCalendar Calendar;
+            public HolidayDay Holiday;
             public NativeQueue<TripRequest>.ParallelWriter Trips;
 
             void Execute(Entity entity, in Household household, in DynamicBuffer<Person> members) =>
-                DayPlanner.Plan(entity, household, members.AsNativeArray(), Day, Seed, SampleEvery, Calendar, Trips);
+                DayPlanner.Plan(entity, household, members.AsNativeArray(), Day, Seed, SampleEvery, Calendar, Holiday, Trips);
         }
     }
 

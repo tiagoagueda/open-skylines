@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using OpenSkylines.Core;
 using OpenSkylines.Core.Assets;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Rules;
@@ -93,25 +94,7 @@ namespace OpenSkylines.UI
                 Hint = () => tool.Hint(),
             });
 
-            // A row per category, in the registry's order; each type shows what it costs to build.
-            int row = 0;
-            foreach ((ServiceCategory category, List<ServiceType> types) in ServicePlacement.Menu(registry))
-            {
-                int order = row++ * 100;
-                foreach (ServiceType type in types)
-                {
-                    string typeId = type.Id;
-                    long cost = type.BuildCostCents;
-                    HudRegistry.Register(new HudMenuOption
-                    {
-                        Id = "services.type." + typeId, Group = Group, Row = "category." + category.Id, Order = order++,
-                        Name = type.Name, LucideIcon = IconOf(type, category), Feature = FeatureOf(type),
-                        IsSelected = () => tool.TypeId == typeId && tool.IsOn(ServiceTool.Mode.Place),
-                        Select = () => tool.Pick(typeId),
-                        Value = () => cost > 0 ? DisplayUnits.Money(cost / 100.0) : null,
-                    });
-                }
-            }
+            RegisterTypes(tool, registry);
 
             HudRegistry.Register(new HudMenuOption
             {
@@ -124,6 +107,52 @@ namespace OpenSkylines.UI
                 Id = "services.face", Group = Group, Row = "precision", Order = 100_001, Name = "Face the nearest road (O)",
                 LucideIcon = "signpost", IsSelected = () => tool.FacesRoad, Select = () => tool.FaceRoad(),
             });
+        }
+
+        /// <summary>A row per category, in the registry's order; each type shows what it costs to build.</summary>
+        public static void RegisterTypes(ServiceTool tool, ServiceRegistry registry)
+        {
+            int row = 0;
+            foreach ((ServiceCategory category, List<ServiceType> types) in ServicePlacement.Menu(registry))
+            {
+                int order = row++ * 100;
+                foreach (ServiceType type in types)
+                {
+                    string typeId = type.Id;
+                    long cost = type.BuildCostCents;
+                    HudRegistry.Register(new HudMenuOption
+                    {
+                        Id = "services.type." + typeId, Group = Group, Row = "category." + category.Id, Order = order++,
+                        Name = type.Name, LucideIcon = IconOf(type, category), Feature = FeatureOf(type),
+                        // Greyed with the reason rather than refused after the click (#602); a state service also names the state's permission.
+                        Refusal = EntryRefusal(type),
+                        Permission = () => GameSession.IsScenarioEditor || ServiceOwnership.PlayerRuns(type.CategoryId) ? null : Core.Politics.Permissions.StateServices,
+                        IsSelected = () => tool.TypeId == typeId && tool.IsOn(ServiceTool.Mode.Place),
+                        Select = () => tool.Pick(typeId),
+                        AsksState = () => ServiceTool.Asks(type, ServiceTool.AssetOf(type)),
+                        // The dock's data (#600): a tab per service category.
+                        Tab = category.Id, Family = "services." + category.Id, Price = () => HudPrice.Each(cost),
+                        Value = () => cost > 0 ? DisplayUnits.Money(cost / 100.0) : null,
+                    });
+                }
+            }
+        }
+
+        /// <summary>The type's <see cref="ServiceTool.EntryRefusal"/>, asked afresh twice a second: it looks the calendar and the assets up.</summary>
+        static System.Func<string> EntryRefusal(ServiceType type)
+        {
+            float next = 0f;
+            string reason = null;
+            return () =>
+            {
+                if (Time.unscaledTime >= next)
+                {
+                    next = Time.unscaledTime + 0.5f;
+                    reason = ServiceTool.EntryRefusal(type, GameSession.IsScenarioEditor);
+                }
+
+                return reason;
+            };
         }
 
         /// <summary>The pictogram of a type: its building's, else its category's, else a public building.</summary>

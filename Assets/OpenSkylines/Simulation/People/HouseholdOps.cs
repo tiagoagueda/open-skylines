@@ -261,6 +261,7 @@ namespace OpenSkylines.Simulation.People
         public static bool LoseHome(EntityManager em, Entity e, IHousingMarket market)
         {
             Household h = em.GetComponentData<Household>(e);
+            if (!h.IsHomeless) DisplacementLog.Record(em, Today(em, h.MovedInDay), h.HomePosition, DisplacementKind.LostHome); // issue #754
             // A home it owned goes with the building; its value and mortgage are settled outside the city (issue #275).
             Zoning.HomeSalesOps.EndDeed(ref h, Core.Zoning.HomeTenure.Tenant);
             h.HomeId = -1;

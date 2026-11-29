@@ -58,6 +58,7 @@ namespace OpenSkylines.Core.People
                     if (!Evacuates(w.Kind)) continue;
                     outNow.Add(w.Id);
                     if (ledger.FindFrom(EvacuationSource.Warning, w.Id) != null) continue;   // followed already (or lifted by hand)
+                    if (ledger.FindFrom(EvacuationSource.Order, w.Id) != null) continue;     // the player's order of its zone stands, lifted or not (#615)
                     if (ledger.Order(ZoneFor(w), nowMs) > 0) changes++;
                 }
             }

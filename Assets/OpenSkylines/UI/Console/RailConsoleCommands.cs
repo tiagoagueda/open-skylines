@@ -3,18 +3,21 @@ using System.Text;
 using OpenSkylines.Core.Economy;
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Rail;
+using OpenSkylines.Core.Roads.Lanes;
 using OpenSkylines.Core.Setup;
+using OpenSkylines.Presentation.Tools;
 
 namespace OpenSkylines.UI
 {
     /// <summary>
     /// The <c>rail</c> console command: chooses and describes the railway
-    /// preset (kind, tracks, electrification, power system, gauge) a rail tool
-    /// lays. Choosing is local to this computer (see docs/COMMANDS.md).
+    /// preset (kind, tracks, electrification, power system, gauge) the track
+    /// tool lays, as the Tracks menu's rows do. Choosing is local to this
+    /// computer (see docs/COMMANDS.md).
     /// </summary>
     static class RailConsoleCommands
     {
-        /// <summary>The preset being chosen, shared with the rail tool when it comes.</summary>
+        /// <summary>The preset being chosen: read from the track tool's railway, when it holds one.</summary>
         public static readonly RailPresetChoice Choice = new RailPresetChoice();
 
         public static void Register()
@@ -40,6 +43,16 @@ namespace OpenSkylines.UI
                     : string.Join("\n", ids) + "\n" + Translations.T("{0} presets", ids.Length);
             }
 
+            // The choice is the road tool's railway (issue #612): the words change only their own axes of it.
+            if (RailSections.RailOf(RoadTool.Section) is RailCrossSection inHand)
+            {
+                Choice.From(inHand);
+                if (args.Length == 0)
+                {
+                    return Describe(inHand, rules);
+                }
+            }
+
             if (args.Length > 0)
             {
                 string unknown = Choice.Apply(args, rules);
@@ -49,7 +62,20 @@ namespace OpenSkylines.UI
                 }
             }
 
-            return Describe(Choice.Section(rules), rules);
+            RailCrossSection chosen = Choice.Section(rules);
+            if (args.Length == 0)
+            {
+                return Describe(chosen, rules);
+            }
+
+            CrossSection section = RoadPresets.Get(chosen.Id, GameSetup.Current.TrafficSides);
+            if (section == null || RailPresets.Get(chosen.Id) == null)
+            {
+                return Describe(chosen, rules) + "\n" + Translations.T("The rules offer no such track: the track tool keeps the one it had.");
+            }
+
+            RoadTool.Section = section;
+            return Describe(chosen, rules) + "\n" + Translations.T("The track tool lays this now.");
         }
 
         static string Owner(Core.Transport.TransportOwner owner) => owner switch

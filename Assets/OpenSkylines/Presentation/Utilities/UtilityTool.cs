@@ -106,55 +106,48 @@ namespace OpenSkylines.Presentation.Utilities
         /// </summary>
         static bool AsState => Core.Politics.GovernanceSession.LocalMay(Core.Politics.Permissions.StateGrid);
 
-        // ------------------------------------------------------------------ families ([ and ] pick within one)
-
-        // 150, 220 and 400 kV (issue #249): the state's lines and substations, which need state.grid (god mode) where the ruleset gives them to the state.
-        public static readonly string[] OverheadLines = { "power.lv_overhead", "power.mv_overhead", "power.hv_overhead", "power.vhv_150_overhead", "power.vhv_220_overhead", "power.vhv_400_overhead" };
-        public static readonly string[] Cables = { "power.lv_cable", "power.mv_cable", "power.hv_cable", "power.vhv_150_cable", "power.vhv_220_cable" };
-        public static readonly string[] Transformers = { "power.transformer", "power.substation", "power.substation_150", "power.substation_220", "power.substation_400",
-            "power.substation_400_220", "power.substation_400_150" };
-        public static readonly string[] Connections = { "power.grid_mv", "power.grid_hv", "power.grid_150", "power.grid_220", "power.grid_400" };
-        public static readonly string[] Plants = { SolarFarm.FacilityTypeId, "power.waste_to_energy", "power.small_hydro",
-            "power.gas_ccgt", "power.gas_peaker", "power.coal", "power.nuclear", "power.biomass", "power.oil", "power.large_hydro" };
+        // ------------------------------------------------------------------ asking the state (issue #608)
 
         /// <summary>
-        /// A wind farm's parts (issue #43), each its own button: turbines one by one
-        /// (on land or offshore), the array cables between them, and the two substations.
+        /// Whether a type in hand is asked of the state rather than built: a line of the grid the ruleset gives the
+        /// state, which the player's office may not build but whose office lobbies the state.
         /// </summary>
-        public static readonly string[] WindTurbines = { "power.wind_turbine", "power.wind_turbine_offshore" };
-        public static readonly string[] WindArrayCables = { WindFarms.ArrayCableId };
-        public static readonly string[] WindSubstations = { "power.wind_substation" };
-        public static readonly string[] WindSubstationsMv = { "power.wind_substation_mv" };
-        public static readonly string[] Mains = { "water.pipe_100", "water.pipe_150", "water.pipe_200", "water.pipe_300", "water.pipe_400", "water.pipe_600", "water.pipe_800" };
-        public static readonly string[] WaterSources = { "water.bulk_connection", "water.river_works", "water.river_intake", "water.lake_intake", "water.reservoir_intake", "water.well", "water.wellfield", "water.desalination" };
-        public static readonly string[] WaterTreatment = { "water.treatment_works" };
-        public static readonly string[] Storage = { "water.reservoir", "water.tower" };
-        public static readonly string[] Pumps = { "water.pump" };
-        public static readonly string[] Demand = { "demand.homes", "demand.shops", "demand.industry" };
-        public static readonly string[] Galleries = { "gallery.standard", "gallery.compact", "gallery.twin" };
+        public static bool Asks(LineType type) => !AsState && StateAsks.MayAsk && Transmission.StateBuilds(UtilityRules.Current, type);
+
+        /// <inheritdoc cref="Asks(LineType)"/>
+        public static bool Asks(FacilityType type) =>
+            type != null && !type.SolarSite && !AsState && StateAsks.MayAsk && Transmission.StateBuilds(UtilityRules.Current, type);
+
+        void OfferLine(string id, float3 from, float3 to) =>
+            StateAsks.Offer(this, Core.Politics.LobbyKind.Grid, id, (from.xz + to.xz) * 0.5f,
+                () => new LobbyForGridCommand(id, from, to), () => this != null && Is(Mode.Line, id));
+
+        void OfferFacility(string id, float3 at, float yaw) =>
+            StateAsks.Offer(this, Core.Politics.LobbyKind.Grid, id, at.xz,
+                () => new LobbyForGridFacilityCommand(id, at, yaw), () => this != null && Is(Mode.Facility, id));
+
+        // ------------------------------------------------------------------ families ([ and ] pick within one)
+
+        // The families are the catalogue's (UtilityFamilies, issue #604); the utility galleries, a catalogue of their own, are one more.
+
+        /// <summary>The family of the utility galleries (<see cref="UtilityGalleries"/>).</summary>
+        public const string GalleryFamily = "gallery";
+
+        static readonly string[] s_Galleries = { "gallery.standard", "gallery.compact", "gallery.twin" };
+
+        /// <summary>The type ids of a family, its variants in order.</summary>
+        public static System.Collections.Generic.IReadOnlyList<string> VariantsOf(string family) =>
+            family == GalleryFamily ? s_Galleries : UtilityFamilies.Members(family);
+
+        /// <summary>The family listing a type id, or null when no menu offers it.</summary>
+        public static string FamilyOf(string typeId) =>
+            UtilityGalleries.Type(typeId) != null ? GalleryFamily : UtilityFamilies.FamilyOfType(typeId);
+
+        /// <summary>The key of the family of sizes a utility is laid under roads in (<see cref="ModuleSizes"/>).</summary>
+        public static string ModuleFamily(UtilityKind kind) => "module." + kind.ToString().ToLowerInvariant();
+
         public static readonly ushort[] PowerModules = { 4, 150 };
         public static readonly ushort[] WaterModules = { 100, 150, 200, 300 };
-        public static readonly string[] Sewers = { "sewage.pipe_200", "sewage.pipe_300", "sewage.pipe_400", "sewage.pipe_600", "sewage.pipe_800", "sewage.pipe_1000" };
-        public static readonly string[] Treatment = { "sewage.treatment_small", "sewage.treatment_large", "sewage.connection" };
-        public static readonly string[] LiftStations = { "sewage.lift" };
-        public static readonly string[] RisingMains = { "sewage.rising_150", "sewage.rising_250", "sewage.rising_400" };
-        public static readonly string[] StormDrains = { "storm.pipe_300", "storm.pipe_400", "storm.pipe_600", "storm.pipe_800", "storm.pipe_1000", "storm.pipe_1500" };
-        public static readonly string[] StormOutlets = { "storm.outfall", "storm.basin", "storm.pump" };
-        public static readonly string[] GasMains = { "gas.pipe_63", "gas.pipe_110", "gas.pipe_200", "gas.steel_300" };
-        public static readonly string[] GasConnections = { "gas.city_gate" };
-        public static readonly string[] GasRegulators = { GasPressure.RegulatorTypeId };   // between the pipeline and the mains (issue #254)
-        public static readonly string[] GasWellheads = { GasWells.TypeId };   // gas from the map's own deposits (issue #256)
-        public static readonly string[] GasLngTerminals = { Regasification.TypeId };   // LNG from the tankers (issue #428)
-        public static readonly string[] FibreCables = { "fibre.cable_96", "fibre.cable_288" };
-        public static readonly string[] FibreExchanges = { "fibre.exchange" };
-        public static readonly string[] CopperCables = { "copper.cable_100", "copper.cable_600", "copper.overhead_20" };
-        public static readonly string[] CopperExchanges = { "copper.exchange" };
-        public static readonly string[] CoaxCables = { "coax.cable", "coax.trunk" };
-        public static readonly string[] CoaxHeadends = { "coax.headend" };
-        public static readonly string[] TvTransmitters = { "radio.tv_transmitter" };
-        public static readonly string[] MobileMasts = { "radio.cell_mast", "radio.small_cell" };
-        public static readonly string[] HeatPipes = { "heat.pipe_100", "heat.pipe_200", "heat.pipe_300", "heat.pipe_400" };
-        public static readonly string[] HeatPlants = { "heat.boiler_plant", "heat.biomass_plant", WasteHeat.ExchangerTypeId };
         public static readonly ushort[] GasModules = { 110, 63, 200 };
         public static readonly ushort[] FibreModules = { 1, 288 };
         public static readonly ushort[] CopperModules = { 100, 600 };
@@ -190,29 +183,66 @@ namespace OpenSkylines.Presentation.Utilities
             _ => UtilityOverlay.Power,
         };
 
-        readonly System.Collections.Generic.Dictionary<object, int> m_Picked = new System.Collections.Generic.Dictionary<object, int>();
-        object m_Family;
+        readonly System.Collections.Generic.Dictionary<string, string> m_Picked = new System.Collections.Generic.Dictionary<string, string>();
+        readonly System.Collections.Generic.Dictionary<UtilityKind, ushort> m_PickedSize = new System.Collections.Generic.Dictionary<UtilityKind, ushort>();
+        string m_Family;
+
+        /// <summary>The variant a family opens at: the last one used in it, else its first; null for an empty family.</summary>
+        public string PickedIn(string family)
+        {
+            System.Collections.Generic.IReadOnlyList<string> ids = VariantsOf(family);
+            if (ids.Count == 0) return null;
+            return m_Picked.TryGetValue(family, out string last) && IndexOf(ids, last) >= 0 ? last : ids[0];
+        }
+
+        static int IndexOf(System.Collections.Generic.IReadOnlyList<string> ids, string id)
+        {
+            for (int i = 0; i < ids.Count; i++)
+            {
+                if (ids[i] == id) return i;
+            }
+
+            return -1;
+        }
 
         /// <summary>Turns on a family of lines or facilities at the variant last used in it.</summary>
-        public void SelectFamily(string[] family)
+        public void SelectFamily(string family)
         {
-            m_Picked.TryGetValue(family, out int i);
-            string id = family[i];
+            string id = PickedIn(family);
+            if (id == null) return;
             if (UtilityCatalog.Line(id) != null) SelectLine(id);
             else if (UtilityGalleries.Type(id) != null) SelectGallery(id);
             else SelectFacility(id);
             m_Family = family;
         }
 
-        public void SelectModuleFamily(UtilityKind kind)
+        /// <summary>Turns on one named variant, in its family (the variant row, issue #601), so [ and ] go on from it.</summary>
+        public void SelectVariant(string id)
         {
-            ushort[] family = ModuleSizes(kind);
-            m_Picked.TryGetValue(family, out int i);
-            SelectModule(kind, family[i]);
-            m_Family = family;
+            string family = FamilyOf(id);
+            if (family == null) return;
+            m_Picked[family] = id;
+            SelectFamily(family);
         }
 
-        public bool InFamily(object family) => CurrentMode != Mode.None && ReferenceEquals(m_Family, family);
+        /// <summary>The size the road tool of a utility opens at: the last one used, else the usual one.</summary>
+        public ushort PickedModuleSize(UtilityKind kind) => m_PickedSize.TryGetValue(kind, out ushort size) ? size : ModuleSizes(kind)[0];
+
+        public void SelectModuleFamily(UtilityKind kind)
+        {
+            SelectModule(kind, PickedModuleSize(kind));
+            m_Family = ModuleFamily(kind);
+        }
+
+        /// <summary>Turns on laying one size under roads (the variant row).</summary>
+        public void SelectModuleSize(UtilityKind kind, ushort size)
+        {
+            m_PickedSize[kind] = size;
+            SelectModuleFamily(kind);
+        }
+
+        /// <summary>Whether the tool is on, in this family.</summary>
+        public bool InFamily(string family) => CurrentMode != Mode.None && m_Family == family;
 
         /// <summary>
         /// Picks the line or facility type of something standing in the city
@@ -221,25 +251,8 @@ namespace OpenSkylines.Presentation.Utilities
         /// </summary>
         public void PickType(string id, float yaw = 0f)
         {
-            foreach (string[] family in new[]
-            {
-                OverheadLines, Cables, Transformers, Connections, Plants, WindTurbines, WindArrayCables, WindSubstations, WindSubstationsMv,
-                Mains, WaterSources, WaterTreatment, Storage, Pumps, Demand,
-                Sewers, Treatment, LiftStations, RisingMains, StormDrains, StormOutlets, GasMains, GasConnections, GasRegulators, GasWellheads,
-                GasLngTerminals, FibreCables, FibreExchanges, CopperCables, CopperExchanges, CoaxCables, CoaxHeadends, TvTransmitters, MobileMasts,
-                HeatPipes, HeatPlants,
-            })
-            {
-                int i = System.Array.IndexOf(family, id);
-                if (i < 0) continue;
-                m_Picked[family] = i;
-                SelectFamily(family);
-                m_Yaw = yaw;
-                return;
-            }
-
-            // A type no menu family lists (a package's own).
-            if (UtilityCatalog.Line(id) != null) SelectLine(id);
+            if (FamilyOf(id) != null) SelectVariant(id);
+            else if (UtilityCatalog.Line(id) != null) SelectLine(id);   // a retired type: no menu offers it, one standing may be copied
             else SelectFacility(id);
             m_Yaw = yaw;
         }
@@ -251,11 +264,18 @@ namespace OpenSkylines.Presentation.Utilities
                 return;
             }
 
-            m_Picked.TryGetValue(m_Family, out int i);
-            int count = m_Family is string[] ids ? ids.Length : ((ushort[])m_Family).Length;
-            m_Picked[m_Family] = (i + direction + count) % count;
-            if (m_Family is string[] f) SelectFamily(f);
-            else SelectModuleFamily(ModuleKind);
+            if (CurrentMode == Mode.RoadModule)
+            {
+                ushort[] sizes = ModuleSizes(ModuleKind);
+                int at = System.Array.IndexOf(sizes, ModuleRating);
+                SelectModuleSize(ModuleKind, sizes[(at + direction + sizes.Length) % sizes.Length]);
+                return;
+            }
+
+            System.Collections.Generic.IReadOnlyList<string> ids = VariantsOf(m_Family);
+            if (ids.Count == 0) return;
+            int i = IndexOf(ids, TypeId);
+            SelectVariant(ids[(i + direction + ids.Count) % ids.Count]);
         }
 
         // ------------------------------------------------------------------ selection (HUD and keys)
@@ -356,8 +376,8 @@ namespace OpenSkylines.Presentation.Utilities
                 return;
             }
 
-            if (keyboard.digit9Key.wasPressedThisFrame) SelectFamily(OverheadLines);
-            if (keyboard.digit0Key.wasPressedThisFrame) SelectFamily(Mains);
+            if (keyboard.digit9Key.wasPressedThisFrame) SelectFamily(UtilityFamilies.OverheadLines);
+            if (keyboard.digit0Key.wasPressedThisFrame) SelectFamily(UtilityFamilies.Mains);
             if (CurrentMode == Mode.None)
             {
                 m_HasHover = false;
@@ -402,7 +422,9 @@ namespace OpenSkylines.Presentation.Utilities
                 {
                     LineType type = UtilityCatalog.Line(TypeId);
                     m_Hover = UtilityEditor.SnapLineEnd(em, ground, type.Kind, type.Rating, out _);
-                    m_Reason = m_HasStart ? UtilityEditor.PreviewLine(em, type, m_Start, m_Hover, editor, AsState) : null;
+                    bool asks = Asks(type);
+                    // Asked of the state, it is checked as the state will build it (issue #608).
+                    m_Reason = m_HasStart ? UtilityEditor.PreviewLine(em, type, m_Start, m_Hover, editor, AsState || asks) : null;
                     m_Valid = m_Reason == null;
                     if (mouse.leftButton.wasPressedThisFrame)
                     {
@@ -413,7 +435,8 @@ namespace OpenSkylines.Presentation.Utilities
                         }
                         else if (m_Valid)
                         {
-                            Send(new BuildUtilityLineCommand(TypeId, m_Start, m_Hover) { AsState = AsState });
+                            if (asks) OfferLine(TypeId, m_Start, m_Hover);
+                            else Send(new BuildUtilityLineCommand(TypeId, m_Start, m_Hover) { AsState = AsState });
                             m_Start = m_Hover;   // keep drawing from here
                         }
                     }
@@ -424,11 +447,13 @@ namespace OpenSkylines.Presentation.Utilities
                 case Mode.Facility:
                 {
                     FacilityType type = UtilityCatalog.Facility(TypeId);
-                    m_Reason = UtilityEditor.PreviewFacility(em, type, ground, editor, AsState);
+                    bool asks = Asks(type);
+                    m_Reason = UtilityEditor.PreviewFacility(em, type, ground, editor, AsState || asks);
                     m_Valid = m_Reason == null;
                     if (mouse.leftButton.wasPressedThisFrame && m_Valid)
                     {
-                        Send(new PlaceUtilityFacilityCommand(TypeId, ground, m_Yaw) { AsState = AsState });
+                        if (asks) OfferFacility(TypeId, ground, m_Yaw);
+                        else Send(new PlaceUtilityFacilityCommand(TypeId, ground, m_Yaw) { AsState = AsState });
                     }
 
                     break;
@@ -738,7 +763,7 @@ namespace OpenSkylines.Presentation.Utilities
 
         /// <summary>A line type's name in the player's language.</summary>
         public static string LineName(LineType type) =>
-            type == null ? string.Empty : type.NameArgument != 0 ? Translations.T(type.Name, type.NameArgument) : Translations.T(type.Name);
+            type == null ? string.Empty : type.ShownName;
 
         /// <summary>
         /// The wind farms in a line (issue #43): the farm under the cursor, by
@@ -788,10 +813,15 @@ namespace OpenSkylines.Presentation.Utilities
 
                     break;
                 case Mode.Facility:
-                    what = Translations.T("Click to place. R turns it.") + " " + (UtilityCatalog.Facility(TypeId) is FacilityType f ? Translations.T(f.Name) : string.Empty);
+                    what = Translations.T("Click to place. R turns it.") + " " + (UtilityCatalog.Facility(TypeId) is FacilityType f ? f.ShownName : string.Empty);
+                    if (UtilityNeeds.Hint(UtilityCatalog.Facility(TypeId)) is string needs)
+                    {
+                        what += "\n" + needs;   // the checklist before placing (issue #609); the card ticks it
+                    }
+
                     if (UtilityCatalog.Facility(TypeId) is FacilityType windPart && (WindFarms.IsTurbine(windPart) || WindFarms.IsSubstation(windPart)))
                     {
-                        what += "\n" + WindFarmNeeds() + "\n" + DescribeWindFarms();
+                        what += "\n" + DescribeWindFarms();
                     }
 
                     if (UtilityCatalog.Facility(TypeId) is FacilityType contested && !GameSession.IsScenarioEditor && !AsState &&
@@ -858,9 +888,15 @@ namespace OpenSkylines.Presentation.Utilities
                     return null;
             }
 
-            if (m_Family != null && !(m_Family is System.Array variants && variants.Length < 2))
+            if (m_Family != null && (CurrentMode == Mode.RoadModule ? ModuleSizes(ModuleKind).Length : VariantsOf(m_Family).Count) > 1)
             {
                 what += " " + Translations.T("[ and ] change the size or type.");
+            }
+
+            if ((CurrentMode == Mode.Line && Asks(UtilityCatalog.Line(TypeId))) || (CurrentMode == Mode.Facility && Asks(UtilityCatalog.Facility(TypeId))))
+            {
+                what += "\n" + (StateAsks.HintLine(this)
+                    ?? Translations.T("The state's to build: click to draw it, then ask the state for it. Nothing is built until the state grants it."));
             }
 
             string extra = m_HasHover && !m_Valid && m_Reason != null ? Translations.T(m_Reason) : LastMessage;

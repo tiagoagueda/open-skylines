@@ -62,7 +62,7 @@ namespace OpenSkylines.Commands
             var spec = new LobbySpec
             {
                 Kind = LobbyKind.Works,
-                Title = new LocalText("{0}, {1} m", new LocalText(Section.Name ?? Section.Id ?? "road"), metres),
+                Title = new LocalText("{0}, {1}", new LocalText(Section.Name ?? Section.Id ?? "road"), LocalText.Length(metres)),
                 Target = Section.Id,
                 CostCents = Math.Max(1, cost),
                 CityShareBp = CityShareBp,

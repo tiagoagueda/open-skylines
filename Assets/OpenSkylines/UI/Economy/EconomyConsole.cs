@@ -167,8 +167,9 @@ namespace OpenSkylines.UI.Economy
             }
 
             if (args.Length > 0) return Translations.T("Use: loan take 1000000 20, or loan repay 1");
-            if (b.Loans.Count == 0) return Translations.T("No loans. A new one now would cost about {0} a year.", Percent(b.OfferedRateBp(b.DebtCents + 1_000_000_00)));
-            return string.Join("\n", b.Loans.Select(l =>
+            if (b.Loans.Count == 0) return Translations.T("No loans. A new one now would cost about {0} a year.", Percent(b.OfferedRateBp(b.DebtCents + 1_000_000_00)))
+                + "\n" + Translations.T("Credit rating: {0}", CreditRating.Letters(b.Rating.Grade));
+            return Translations.T("Credit rating: {0}", CreditRating.Letters(b.Rating.Grade)) + "\n" + string.Join("\n", b.Loans.Select(l =>
                 Translations.T("Loan {0}: {1} left at {2}, {3} a month", l.Id, Money(l.OutstandingCents), Percent(l.RateBp), Money(l.MonthlyPaymentCents))
                 + ", " + Translations.N(l.MonthsLeft, "{0} month to go", "{0} months to go")));
         }

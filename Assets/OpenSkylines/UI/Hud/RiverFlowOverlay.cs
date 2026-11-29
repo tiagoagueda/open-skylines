@@ -50,7 +50,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Water, "River flow", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Water, "River flow", () => Show(false), lens: Id);
                 s_Legend.SetEntries(Entries());
                 s_Legend.Root.schedule.Execute(Refresh).Every(1000);
                 s_Legend.Root.SetShown(false);

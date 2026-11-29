@@ -243,9 +243,26 @@ namespace OpenSkylines.Presentation.Sky
                 Options = new[] { "As it is", "Clear", "Cloudy", "Rain", "Snow", "Fog" },
                 Get = () => m_PreviewWeather, Set = i => m_PreviewWeather = Mathf.Clamp(i, 0, PhotoWeathers.Length - 1),
             });
+            for (int i = 0; i < PhotoLightPresets.All.Count; i++)
+            {
+                PhotoLightPreset light = PhotoLightPresets.All[i];
+                PhotoModeControls.Register(new PhotoPreset { Id = "light." + light.Id, Name = light.Name, Order = i, Apply = () => ApplyLight(light) });
+            }
+
             if (PhotoModeControls.IsOpen)
             {
                 BeginPreview();
+            }
+        }
+
+        /// <summary>One click to a light for a picture: its moment of the previewed day, under its sky.</summary>
+        void ApplyLight(PhotoLightPreset light)
+        {
+            m_PreviewMs = PhotoLightPresets.TimeOn(light, m_PreviewMs, ms => SkySession.SkyAt(ms).Sun.ElevationDegrees);
+            m_PreviewWeather = Mathf.Max(0, Array.IndexOf(PhotoWeathers, light.Weather));
+            if (MotionComfort.Reduced)
+            {
+                m_Cloud = -1f; // no easing: the new sky at once
             }
         }
 
@@ -256,6 +273,10 @@ namespace OpenSkylines.Presentation.Sky
             PhotoModeControls.Unregister("time");
             PhotoModeControls.Unregister("date");
             PhotoModeControls.Unregister("weather");
+            foreach (PhotoLightPreset light in PhotoLightPresets.All)
+            {
+                PhotoModeControls.Unregister("light." + light.Id);
+            }
         }
 
         /// <summary>Photo mode opened: start from the city's own moment and weather.</summary>

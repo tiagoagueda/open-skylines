@@ -217,6 +217,39 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>
+        /// The quick start's planned starter area (issue #636): queues the
+        /// land-use plan by the road's town end
+        /// (<see cref="OutsideRoadPlan.StarterArea"/>), issued as the rules.
+        /// Returns what was queued, in order; empty when there is no road or no
+        /// dry land beside it. The map must be open.
+        /// </summary>
+        public static List<ChangeLandUsePlanCommand> QueueStarterArea(TerrainMap map, OutsideRoadPlan road)
+        {
+            var commands = new List<ChangeLandUsePlanCommand>();
+            if (road == null || !(map?.Source is ProceduralHeightSource source)) return commands;
+            MapDefinition d = map.Definition;
+            foreach (OutsideRoadPlan.StarterPatch patch in road.StarterArea(d.Width, d.Length,
+                (x, z) => source.HeightAt(d, new float2((float)x, (float)z)) - d.SeaLevel))
+            {
+                var centres = new List<float2>(patch.Centres.Count);
+                foreach ((double x, double z) in patch.Centres) centres.Add(new float2((float)x, (float)z));
+                var command = new ChangeLandUsePlanCommand(centres, (float)patch.Radius, StarterLandUse(patch.Use),
+                    Core.Zoning.PlanAuthority.Politics, false);
+                commands.Add(command);
+                CommandQueue.EnqueueFromRules(command);
+            }
+
+            return commands;
+        }
+
+        static Core.Terrain.Layers.LandUse StarterLandUse(OutsideRoadPlan.StarterUse use) => use switch
+        {
+            OutsideRoadPlan.StarterUse.Homes => Core.Terrain.Layers.LandUse.Residential,
+            OutsideRoadPlan.StarterUse.Shops => Core.Terrain.Layers.LandUse.Commercial,
+            _ => Core.Terrain.Layers.LandUse.IndustrialLight,
+        };
+
+        /// <summary>
         /// What builds a planned road to the outside, in the order to apply:
         /// the road, then the grid connection, the transformer that feeds the
         /// streets' 400 V cables with its 15 kV line, and the water connection.

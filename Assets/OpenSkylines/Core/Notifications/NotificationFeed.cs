@@ -87,6 +87,18 @@ namespace OpenSkylines.Core.Notifications
         /// </summary>
         public static bool Silent { get; set; }
 
+        /// <summary>The alerts snoozed on the timeline (issue #679), saved with it.</summary>
+        public static NotificationSnoozes Snoozes { get; } = new NotificationSnoozes();
+
+        /// <summary>Which alert a notice is (<see cref="NotificationGrouping.Key"/>).</summary>
+        public static string KeyOf(in Notification n) => NotificationGrouping.Key(n.Area, n.Importance, n.Source, n.MessageId, n.Title);
+
+        /// <summary>
+        /// Whether a notice's alert was snoozed when it happened: it is still
+        /// recorded, but makes no sound, counts as nothing unread and ends no run.
+        /// </summary>
+        public static bool IsSnoozed(in Notification n) => Snoozes.Count > 0 && Snoozes.IsSnoozed(KeyOf(n), n.CalendarMs);
+
         public static Notification Post(long calendarMs, NotificationArea area, Importance importance, string title,
             string body = null, float3? location = null, string source = null, AlertKind alert = AlertKind.None)
         {
@@ -145,6 +157,7 @@ namespace OpenSkylines.Core.Notifications
         {
             s_Items.Clear();
             s_NextId = 1;
+            Snoozes.Clear();
             Cleared?.Invoke();
         }
 
@@ -155,10 +168,12 @@ namespace OpenSkylines.Core.Notifications
         /// Replaces the timeline with a saved game's entries (oldest first) and
         /// id counter (<see cref="Saving.NotificationSaveSection"/>). Raises
         /// <see cref="Cleared"/>, not <see cref="Posted"/>: nothing new happened.
+        /// The snoozes are forgotten: the save section reads its own after this.
         /// </summary>
         public static void Restore(IEnumerable<Notification> items, long nextId)
         {
             s_Items.Clear();
+            Snoozes.Clear();
             long highest = 0;
             foreach (Notification n in items)
             {
@@ -180,6 +195,7 @@ namespace OpenSkylines.Core.Notifications
         {
             s_Items.Clear();
             s_NextId = 1;
+            Snoozes.Clear();
             Posted = null;
             Cleared = null;
         }

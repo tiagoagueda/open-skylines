@@ -35,6 +35,8 @@ namespace OpenSkylines.Core.Transit
         Frequent,
         Suburban,
         Rural,
+        /// <summary>Every 10 minutes by day and 30 at night, round the clock (issue #726).</summary>
+        DayNight,
     }
 
     /// <summary>Which end of a service period an edit moves.</summary>
@@ -277,12 +279,33 @@ namespace OpenSkylines.Core.Transit
             return t;
         }
 
+        /// <summary>The day of <see cref="DayAndNight"/>: from 7 to 20.</summary>
+        public const int DayStartMinute = 7 * 60;
+        public const int DayEndMinute = 20 * 60;
+
+        /// <summary>
+        /// Every 10 minutes by day (7 to 20) and every 30 at night, round the
+        /// clock, the same every day (issue #726).
+        /// </summary>
+        public static Timetable DayAndNight()
+        {
+            var t = new Timetable();
+            t.SetAllDays(new[]
+            {
+                new ServicePeriod(0, DayStartMinute, 30 * 60),
+                new ServicePeriod(DayStartMinute, DayEndMinute, 10 * 60),
+                new ServicePeriod(DayEndMinute, 24 * 60, 30 * 60),
+            });
+            return t;
+        }
+
         /// <summary>The presets the lines panel offers, by name.</summary>
         public static Timetable Preset(TimetablePreset preset) => preset switch
         {
             TimetablePreset.Frequent => Frequent(),
             TimetablePreset.Suburban => Suburban(),
             TimetablePreset.Rural => Rural(),
+            TimetablePreset.DayNight => DayAndNight(),
             _ => UrbanDefault(),
         };
 

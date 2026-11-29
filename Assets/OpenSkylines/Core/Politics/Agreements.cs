@@ -296,8 +296,8 @@ namespace OpenSkylines.Core.Politics
             {
                 case AgreementKind.WasteDisposal:
                     return t.Side == AgreementSide.CityProvides
-                        ? Translations.T("the city takes {0} t of the partner's waste a month at {1} a tonne, for {2} months", t.Quantity, MunicipalBudget.Money(t.PriceCents), t.Months)
-                        : Translations.T("the partner takes {0} t of the city's waste a month at {1} a tonne, for {2} months", t.Quantity, MunicipalBudget.Money(t.PriceCents), t.Months);
+                        ? Translations.T("the city takes {0} of the partner's waste a month at {1}, for {2} months", Setup.DisplayUnits.Mass(t.Quantity), Setup.DisplayUnits.PricePerMass(t.PriceCents / 100.0), t.Months)
+                        : Translations.T("the partner takes {0} of the city's waste a month at {1}, for {2} months", Setup.DisplayUnits.Mass(t.Quantity), Setup.DisplayUnits.PricePerMass(t.PriceCents / 100.0), t.Months);
                 case AgreementKind.SharedTransit:
                     return Translations.T("the city's public transport serves the partner, which pays {0} % of its running costs, for {1} months", share, t.Months);
                 case AgreementKind.EmergencyCover:

@@ -87,6 +87,11 @@ namespace OpenSkylines.Core.Transit
         /// <summary>Bus, trolleybus, coach, tram, metro and train lines.</summary>
         Transit,
         Monorail,
+        // Append only: commands send these numbers.
+        Ferry,
+        CableCar,
+        Funicular,
+        Helicopter,
     }
 
     /// <summary>

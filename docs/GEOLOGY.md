@@ -407,8 +407,22 @@ with their centre inside it. Forestry and fisheries need none.
   premises (`Grandfather`, marked as such), so it can carry on and reopen
   where it stands.
 
-Not yet: a tool and panel to ask for permits on the map (console only), a
-map mode showing them, permits that lapse or carry conditions (restoring
+**From the HUD** (issue #614). The geology map mode's legend has an
+"Extraction permits" section (`UI/Hud/ExtractionPermitsView.cs`): pick
+what to dig, press "Ask for a permit on the map", size the disc ([ and ],
+or the buttons) and click its middle. Below, every permit granted, with its
+terms (where, how far, since when; it does not lapse, and given up it only
+stops new sites), a "Give up" button (a second click confirms), and every
+request politics has not settled, with its stage. With a mineral map mode
+up (geology, natural resources or resource amounts) and nothing in hand, a
+click on the ground opens the deposit's card
+(`UI/Inspect/DepositInspector.cs`): what is known to lie there, the
+permits over the spot, a button to ask for each that is missing, and the
+restoring of dug ground (below). The timeline says when a permit is granted
+and when politics refuses one or a court annuls it
+(`ExtractionPermits.GrantedNotice`, `RefusedNotice`).
+
+Not yet: a map mode drawing the permits' discs, permits that lapse or carry conditions (restoring
 the pit when the site closes), firms asking for permits themselves, and
 refusing a permit over protected nature (zoning there is refused anyway).
 
@@ -444,7 +458,8 @@ disc of `ExtractionReach.Radius`) as it digs:
   game carries on bit for bit.
 
 **Restoring a worked-out pit.** `RestorePitCommand(method, centre,
-radius)` (permission `terrain.shape`; console `pit restore
+radius)` (permission `terrain.shape`; the deposit's card where ground was
+dug within 150 m, with each method's price or why not; console `pit restore
 <fill|landscape|lake> <x> <z> [radius]`, and `pit <x> <z> [radius]` for the
 quotes) works on the samples in the disc lowered by more than 0.25 m. It is
 refused while an active quarry or clay pit reaches into the disc (it must
@@ -465,7 +480,8 @@ Not yet: the premises' buildings still stand on the original ground
 pit (a pad graded finer than the map's cells) are left as they were,
 pits do not flood by themselves when a site closes (only through the Lake
 restoration), no dust, noise or land-value nuisance of their own beyond
-the industry's, and no map-mode or tool for restoring (console only).
+the industry's, and no map mode of the pits or choice of the restored
+radius outside the console.
 
 ### Surveying
 

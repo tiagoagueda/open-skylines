@@ -96,6 +96,11 @@ namespace OpenSkylines.Simulation.Utilities
                 UtilityStatus.Power.Served, UtilityStatus.Water.Served, UtilityStatus.Sewage.Served,
                 UtilityStatus.Gas.Served, UtilityStatus.Heat.Served, UtilityStatus.Fibre.Served,
             },
+            Capacity = new[]
+            {
+                UtilityStatus.Power.Capacity, UtilityStatus.Water.Capacity, UtilityStatus.Sewage.Capacity,
+                UtilityStatus.Gas.Capacity, UtilityStatus.Heat.Capacity, UtilityStatus.Fibre.Capacity,
+            },
             Tripped = UtilityStatus.Tripped,
             Shed = UtilityStatus.Shed,
             Dry = UtilityStatus.Dry,
@@ -116,8 +121,8 @@ namespace OpenSkylines.Simulation.Utilities
 
         public override string Id => SectionId;
 
-        /// <summary>1; 2 (#590): speed against the limit; 3 (#590): trips on foot (the history's own layout says which, <see cref="NetworkHistory.Version"/>).</summary>
-        public override int Version => 3;
+        /// <summary>1; 2 (#590): speed against the limit; 3 (#590): trips on foot; 4 (#746): capacity and peak demand (the history's own layout says which, <see cref="NetworkHistory.Version"/>).</summary>
+        public override int Version => 4;
 
         public override void Write(SaveWriter w) => NetworkHistorySession.Current.Write(w.Out);
 

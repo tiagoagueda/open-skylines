@@ -2,6 +2,8 @@ using System.Collections.Generic;
 using OpenSkylines.Commands;
 using OpenSkylines.Core;
 using OpenSkylines.Core.Geology;
+using OpenSkylines.Core.Localization;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Terrain.Layers;
 using OpenSkylines.Presentation.Rendering;
@@ -103,9 +105,64 @@ namespace OpenSkylines.Presentation.Tools
         /// <summary>The unit under the pointer while the map mode is up, or null.</summary>
         public GeologyUnit? Hovered { get; private set; }
 
+        // Asking for an extraction permit on the map (issue #614): the resource being placed, or null.
+        string m_Permit;
+        int m_PermitRadius = ExtractionPermits.DefaultRadiusM;
+        int m_PlacedFrame = -1;
+        RequestExtractionPermitCommand m_Asked;
+
+        /// <summary>The resource an extraction permit is being placed for (the next click on the map asks for it), or null.</summary>
+        public string PermitResource => m_Permit;
+
+        /// <summary>The radius of the disc the next permit is asked over, metres.</summary>
+        public int PermitRadius => m_PermitRadius;
+
+        /// <summary>
+        /// Whether a click on the map is the geology tool's: a brush or a permit in hand (or the click that has just
+        /// placed one). Otherwise the map mode is only a view, and a click inspects the deposit under it.
+        /// </summary>
+        public bool TakesClicks => m_Shown && (m_Brush != null || m_Override != null || m_Permit != null || m_PlacedFrame == Time.frameCount);
+
+        /// <summary>Takes a permit for <paramref name="resource"/> in hand (null puts it down); the map mode comes up.</summary>
+        public void PickPermit(string resource)
+        {
+            if (resource != null && !ExtractionPermits.Needed(resource)) resource = null;
+            Pick(null);
+            m_Permit = resource;
+            m_Asked = null;
+            if (resource != null)
+            {
+                if (!m_Shown) Show(true);
+                ToolCoordinator.Activate(this);
+            }
+        }
+
+        /// <summary>Makes the disc of the next permit larger or smaller.</summary>
+        public void ResizePermit(bool larger) =>
+            m_PermitRadius = ExtractionPermits.ClampRadius(m_PermitRadius + (larger ? 1 : -1) * (m_PermitRadius + (larger ? 0 : -1) >= 500 ? 100 : 50));
+
+        /// <summary>What to do now, for the HUD's hint.</summary>
+        public string Hint()
+        {
+            if (m_Permit != null)
+            {
+                return Translations.T("Click the middle of the ground to ask a permit for {0}, {1} around ([ and ] change it). Politics decides; Esc cancels.",
+                    Translations.T(ExtractionPermits.Label(m_Permit)), DisplayUnits.Length(m_PermitRadius));
+            }
+
+            string hint = GameSession.IsScenarioEditor
+                ? Translations.T("Pick a unit in the legend and paint the ground under the map. Ctrl+Z undoes the last stroke.")
+                : Translations.T("The ground under the map: click a deposit for its permits and pits, or ask for a permit in the legend.");
+            RequestExtractionPermitCommand asked = SentCommands.Result(m_Asked);
+            if (asked?.Permit != null) hint += "\n" + Translations.T("The permit is granted.");
+            else if (asked?.Reason != null) hint += "\n" + Translations.T(asked.Reason);
+            return hint;
+        }
+
         /// <summary>Picks a unit to paint, or none (which also drops a strata or water table brush); picking makes this the active tool. Ignored outside the scenario editor.</summary>
         public void Pick(GeologyUnit? unit)
         {
+            m_Permit = null;
             if (unit != null && (!CanPaint || !GeologyUnits.IsKnown((byte)unit.Value))) unit = null;
             bool dropOverride = m_Override != null;
             if (unit != m_Brush || dropOverride) EndStroke();
@@ -138,6 +195,7 @@ namespace OpenSkylines.Presentation.Tools
         public void PickOverride(GeologyEdit? edit)
         {
             if (edit == GeologyEdit.Unit || (edit != null && !CanPaint)) edit = null;
+            m_Permit = null;
             if (edit != m_Override || m_Brush != null) EndStroke();
             m_Brush = null;
             m_Override = edit;
@@ -277,6 +335,12 @@ namespace OpenSkylines.Presentation.Tools
             if ((m_Brush != null || m_Override != null) && !CanPaint) Pick(null);
             if (CanPaint && keyboard.zKey.wasPressedThisFrame && keyboard.ctrlKey.isPressed) Undo();
             bool painting = m_Brush != null || m_Override != null;
+            if (m_Permit != null)
+            {
+                PlacePermit(keyboard, mouse);
+                return;
+            }
+
             if (painting)
             {
                 if (keyboard.escapeKey.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame) { Pick(null); return; }
@@ -323,6 +387,32 @@ namespace OpenSkylines.Presentation.Tools
             }
         }
 
+        /// <summary>A permit in hand: the disc follows the pointer, a click asks for it (<see cref="RequestExtractionPermitCommand"/>).</summary>
+        void PlacePermit(Keyboard keyboard, Mouse mouse)
+        {
+            if (keyboard.escapeKey.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame)
+            {
+                PickPermit(null);
+                return;
+            }
+
+            if (keyboard.leftBracketKey.wasPressedThisFrame) ResizePermit(false);
+            if (keyboard.rightBracketKey.wasPressedThisFrame) ResizePermit(true);
+            Vector2 pointer = mouse.position.ReadValue();
+            Camera camera = Camera.main;
+            if (camera == null || ToolCoordinator.IsOverPanel(pointer)) return;
+            Ray ray = camera.ScreenPointToRay(pointer);
+            if (!MapSession.Current.Raycast(ray.origin, ray.direction, camera.farClipPlane, out m_Hover)) return;
+            m_HasHover = true;
+            if (!mouse.leftButton.wasPressedThisFrame) return;
+
+            var command = new RequestExtractionPermitCommand(m_Permit, m_Hover.xz, m_PermitRadius);
+            SentCommands.Send(command);
+            m_Asked = command;
+            m_Permit = null;
+            m_PlacedFrame = Time.frameCount;
+        }
+
         /// <summary>Finishes the stroke and puts it on the undo stack.</summary>
         void EndStroke()
         {
@@ -344,7 +434,8 @@ namespace OpenSkylines.Presentation.Tools
         {
             if (!m_HasHover) return;
             m_Builder.Clear();
-            m_Builder.AddRing(m_Hover, m_Radius, math.max(1.5f, m_Radius * 0.03f), 0.6f);
+            float radius = m_Permit != null ? m_PermitRadius : m_Radius;
+            m_Builder.AddRing(m_Hover, radius, math.max(1.5f, radius * 0.03f), 0.6f);
             m_Builder.ToMesh(m_BrushMesh);
             Graphics.RenderMesh(new RenderParams(m_BrushMaterial), m_BrushMesh, RoadMeshBuilder.AsphaltSubMesh, Matrix4x4.identity);
         }

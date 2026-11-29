@@ -1,5 +1,6 @@
 using OpenSkylines.Core.Localization;
 using OpenSkylines.Core.Transit;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Presentation.Transport;
 using OpenSkylines.Simulation.Transport;
 
@@ -21,20 +22,23 @@ namespace OpenSkylines.UI
             // The same group as the bus, tram and train tools (TransportHud).
             string group = Translations.Mark("Buses");
 
-            void Build(string id, string name) => HudRegistry.Register(new HudTool
+            // One per type in the catalogue (#610).
+            foreach (FerryType type in FerryCatalog.Types)
             {
-                Id = "transport." + id, Group = group, Order = 42, Name = name, Icon = IconKind.Water, Feature = FerryEditor.Feature,
-                IsActive = () => tool.Is(FerryTool.Mode.Build, id),
-                Toggle = () =>
+                string id = type.Id;
+                TransportHud.List(TransportGroups.Of(type), new HudTool
                 {
-                    if (tool.Is(FerryTool.Mode.Build, id)) tool.Leave();
-                    else tool.SelectBuild(id);
-                },
-                Hint = () => tool.Hint(),
-            });
+                    Id = "transport." + id, Group = group, Order = 42, Name = type.Name, Icon = IconKind.Water, Feature = FerryEditor.Feature,
+                    IsActive = () => tool.Is(FerryTool.Mode.Build, id),
+                    Toggle = () =>
+                    {
+                        if (tool.Is(FerryTool.Mode.Build, id)) tool.Leave();
+                        else tool.SelectBuild(id);
+                    },
+                    Hint = () => tool.Hint(),
+                });
+            }
 
-            Build(FerryCatalog.Passenger, Translations.Mark("Ferry line: passenger catamaran"));
-            Build(FerryCatalog.RoPax, Translations.Mark("Ferry line: car ferry"));
             HudRegistry.Register(new HudTool
             {
                 Id = "transport.ferry.remove", Group = group, Order = 42, Name = Translations.Mark("Close a ferry line"), Icon = IconKind.Remove,

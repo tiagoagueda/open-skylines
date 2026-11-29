@@ -30,7 +30,7 @@ namespace OpenSkylines.UI
 
             // Registered again (a new HUD): the old legend leaves the screen.
             s_Legend?.Root.RemoveFromHierarchy();
-            var legend = new MapLegend(IconKind.Traffic, "Traffic", () => TrafficFlowView.Shown = false);
+            var legend = new MapLegend(IconKind.Traffic, "Traffic", () => TrafficFlowView.Shown = false, lens: "traffic");
             s_Legend = legend;
             string language = null;
 
@@ -129,35 +129,37 @@ namespace OpenSkylines.UI
                 OpenSkylines.Core.Economy.ExternalLink used = ExternalLinkMarkers.EconomyLink(link.Id);
                 long tonnes = (used?.UsedKgToday ?? 0) / 1000;
                 int commuters = used?.Commuters ?? 0;
-                text.Append('\n').Append(Translations.T("{0} ({1} lanes in, {2} out): {3} of {4} t of freight today; {5} of {6} in-commuters.",
-                    ClassName(link.Class), link.LanesIn, link.LanesOut, tonnes, link.CapacityKgPerDay / 1000, commuters, System.Math.Max(0, link.CommutersPerDay)));
+                text.Append('\n').Append(Translations.T("{0} ({1} lanes in, {2} out): {3} of {4} of freight today; {5} of {6} in-commuters.",
+                    ClassName(link.Class), link.LanesIn, link.LanesOut, Freight(tonnes), Freight(link.CapacityKgPerDay / 1000), commuters, System.Math.Max(0, link.CommutersPerDay)));
             }
 
             // Railways leaving the map (#211): freight by their tracks, in-commuters by the trains that leave the map there.
             foreach (OpenSkylines.Simulation.Traffic.RailLinkInfo link in connections.RailLinks)
             {
                 OpenSkylines.Core.Economy.ExternalLink used = ExternalLinkMarkers.EconomyLink(link.Id);
-                text.Append('\n').Append(Translations.T("Railway ({0} tracks, {1} lines out of the map): {2} of {3} t of freight today; {4} of {5} in-commuters.",
-                    link.Tracks, link.Lines, (used?.UsedKgToday ?? 0) / 1000, System.Math.Max(0L, link.CapacityKgPerDay) / 1000, used?.Commuters ?? 0, System.Math.Max(0, link.CommutersPerDay)));
+                text.Append('\n').Append(Translations.T("Railway ({0} tracks, {1} lines out of the map): {2} of {3} of freight today; {4} of {5} in-commuters.",
+                    link.Tracks, link.Lines, Freight((used?.UsedKgToday ?? 0) / 1000), Freight(System.Math.Max(0L, link.CapacityKgPerDay) / 1000), used?.Commuters ?? 0, System.Math.Max(0, link.CommutersPerDay)));
             }
 
             // Ports' sea lanes and airports' air routes (#223): freight by their berths and runways, passengers who may come by them.
             foreach (OpenSkylines.Simulation.Traffic.SeaLinkInfo link in connections.SeaLinks)
             {
                 OpenSkylines.Core.Economy.ExternalLink used = ExternalLinkMarkers.EconomyLink(link.Id);
-                text.Append('\n').Append(Translations.T("Port ({0} cargo berths, {1} passenger berths): {2} of {3} t of freight today; room for {4} passengers a day.",
-                    link.CargoBerths, link.PassengerBerths, (used?.UsedKgToday ?? 0) / 1000, System.Math.Max(0L, link.CapacityKgPerDay) / 1000, System.Math.Max(0, link.PassengersPerDay)));
+                text.Append('\n').Append(Translations.T("Port ({0} cargo berths, {1} passenger berths): {2} of {3} of freight today; room for {4} passengers a day.",
+                    link.CargoBerths, link.PassengerBerths, Freight((used?.UsedKgToday ?? 0) / 1000), Freight(System.Math.Max(0L, link.CapacityKgPerDay) / 1000), System.Math.Max(0, link.PassengersPerDay)));
             }
 
             foreach (OpenSkylines.Simulation.Traffic.AirLinkInfo link in connections.AirLinks)
             {
                 OpenSkylines.Core.Economy.ExternalLink used = ExternalLinkMarkers.EconomyLink(link.Id);
-                text.Append('\n').Append(Translations.T("Airport ({0} runways, longest {1} m): {2} of {3} t of air freight today; room for {4} passengers a day.",
-                    link.Runways, link.LongestRunwayM, (used?.UsedKgToday ?? 0) / 1000, System.Math.Max(0L, link.CapacityKgPerDay) / 1000, System.Math.Max(0, link.PassengersPerDay)));
+                text.Append('\n').Append(Translations.T("Airport ({0} runways, longest {1}): {2} of {3} of air freight today; room for {4} passengers a day.",
+                    link.Runways, Core.Setup.DisplayUnits.Height(link.LongestRunwayM), Freight((used?.UsedKgToday ?? 0) / 1000), Freight(System.Math.Max(0L, link.CapacityKgPerDay) / 1000), System.Math.Max(0, link.PassengersPerDay)));
             }
 
             return text.ToString();
         }
+
+        static string Freight(long tonnes) => Core.Setup.DisplayUnits.Mass(tonnes, "#,0");
 
         /// <summary>A road class's name in the player's language.</summary>
         static string ClassName(OpenSkylines.Core.Roads.Lanes.RoadClass roadClass) => roadClass switch

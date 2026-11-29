@@ -629,6 +629,53 @@ namespace OpenSkylines.Tests
         // ------------------------------------------------------------ simulation
 
         [Test]
+        public void AreaCommandsFillABlockZoneAStripAndARectangle()
+        {
+            using var world = new World("Zoning areas");
+            EntityManager em = world.EntityManager;
+            ZoneCatalog.Set(new[] { Houses(0) }, new ConstructionRules());
+            TerrainMap map = FlatMap();
+            map.LandUsePlan.Paint(float2.zero, 900f, (byte)LandUse.Residential);
+            MapSession.Open(map, "test");
+            var roads = new RoadEdgeList();
+            roads.AddStraight(new float3(-80f, 10f, -80f), new float3(80f, 10f, -80f));
+            roads.AddStraight(new float3(80f, 10f, -80f), new float3(80f, 10f, 80f));
+            roads.AddStraight(new float3(80f, 10f, 80f), new float3(-80f, 10f, 80f));
+            roads.AddStraight(new float3(-80f, 10f, 80f), new float3(-80f, 10f, -80f));
+            PlotService.RoadsOverride = roads;
+            byte houses = 1;
+            var zone = ZoneCatalog.Find("houses");
+
+            // The scenario editor's flag: the test map has no territory to govern.
+            var fill = new ZoneAreaCommand(ZoneShape.Fill, float2.zero, float2.zero, 40f, zone.Id, true);
+            Assert.That(fill.Validate(), Is.Null);
+            fill.Apply(em, 0);
+            Assert.That(fill.Reason, Is.Null);
+            Assert.That(fill.CellsChanged, Is.GreaterThan(300), "a 160 m block of 8 m cells");
+            Assert.That(map.Zoning.At(new float2(64f, -64f)), Is.EqualTo(houses));
+            Assert.That(map.Zoning.At(new float2(120f, 0f)), Is.EqualTo(ZoningMap.NotZoned), "nothing across the road");
+
+            var outside = new ZoneAreaCommand(ZoneShape.Fill, new float2(300f, 300f), float2.zero, 40f, zone.Id, true);
+            outside.Apply(em, 0);
+            Assert.That(outside.CellsChanged, Is.EqualTo(0));
+            Assert.That(outside.Reason, Is.Not.Null, "land that is not closed in says so");
+
+            var strip = new ZoneAreaCommand(ZoneShape.Strip, new float2(100f, 0f), float2.zero, 24f, zone.Id, true);
+            strip.Apply(em, 0);
+            Assert.That(strip.CellsChanged, Is.GreaterThan(0));
+            Assert.That(map.Zoning.At(new float2(104f, 0f)), Is.EqualTo(houses), "the side clicked");
+            Assert.That(map.Zoning.At(new float2(144f, 0f)), Is.EqualTo(ZoningMap.NotZoned), "no deeper than asked");
+
+            var erase = new ZoneAreaCommand(ZoneShape.Rectangle, new float2(-90f, -90f), new float2(0f, 90f), 40f, null, true);
+            erase.Apply(em, 0);
+            Assert.That(erase.CellsChanged, Is.GreaterThan(0));
+            Assert.That(map.Zoning.At(new float2(-40f, 0f)), Is.EqualTo(ZoningMap.NotZoned));
+            Assert.That(map.Zoning.At(new float2(40f, 0f)), Is.EqualTo(houses));
+
+            Assert.That(new ZoneAreaCommand(ZoneShape.Brush, float2.zero, float2.zero, 40f, null, true).Validate(), Is.Not.Null);
+        }
+
+        [Test]
         public void PlacingIsInstantAndBuildingTakesRealTime()
         {
             using var world = new World("Zoning test");

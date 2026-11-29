@@ -22,7 +22,7 @@ rulesets = ["rulesets/portugal.lua"]  # Lua rulesets it provides
 economy = ["economy/goods.lua"]       # goods and industries it adds
 fiscal = ["economy/fiscal.lua"]       # fiscal profiles: fees, transfers, grants, bank terms per ruleset
 services = ["services/health.lua"]    # public service categories and types (see design/SERVICES.md)
-utilities = ["utilities/power.lua"]   # utility line and facility types (see design/NETWORKS.md "Utility types as package data")
+utilities = ["utilities/power.lua"]   # utility line and facility types, each with its menu family (see design/NETWORKS.md "Utility types as package data")
 scenarios = ["scenarios/river-town.lua"]  # Lua scenarios it provides (a scenario may bring a map and city, see RULESETS.md)
 governance = ["governance/portugal.lua"]  # government hierarchies (see GOVERNANCE.md)
 policies = ["policies/transport.lua"]     # policy definitions (see POLITICS.md "Policies")
@@ -682,11 +682,13 @@ lanes = [                           # left to right looking forward, right-hand 
   "sidewalk both 4 calcada",
 ]
 supplements = ["water", "trees"]    # optional: road menu supplements switched on in order
+starter = ["water", "low-voltage"]  # optional: utility lines the road tool adds when a player picks the preset; not part of it
 overhead = ["trolleybus"]           # optional: trolleybus, tram, rail, third-rail
 gauge = 1000                        # optional: tram track gauge, mm (default standard)
 parking = "angled"                  # optional: bays of every parking strip: parallel (default), angled, perpendicular
 bays = ["disabled 2", "ev-charging 1"]  # optional: reserved bays per 100 m of kerb, 1 to 20 each
 charger = "dc-fast"                 # optional, with ev-charging bays: ac-slow (default), ac-fast, dc-fast, dc-high
+bus_stops = false                   # optional: whether buses and trams may stop on it (left out, the ruleset's rule for its class)
 
 ["someone.rail.heritage"]
 network = "rail"                    # a railway preset (default "road")
@@ -776,11 +778,18 @@ keeps the field's default; each catalogue needs a few (a facility its
 `name`, `kind`, `asset_id`, `cost_key`, `width` and `depth`). An unknown
 key, a negative number or an unknown choice is an error.
 
+A facility's `needs` list says what must be there before anything runs
+(`"line"`, `"stops"`, `"depot"`, `"power"`; TRANSIT.md "What a depot or stop
+needs"). Utility types declare theirs in a utilities file's `needs` table
+(design/NETWORKS.md "Utility types as package data"). Both feed the tool's
+hint, the card's checklist and [NEEDS.md](NEEDS.md).
+
 ```toml
 catalog = "facilities"
 
 ["someone.bus.depot.small"]
 name = "Small bus depot, 12 buses"     # translated through the package's languages
+group = "buses"                        # where the toolbar lists it; left out, its kind's group
 kind = "bus-depot"                     # surface-parking, parking-garage, underground-parking, bus-depot,
                                        # bus-stop, tram-depot, rail-depot, rail-station, coach-terminal, freight-yard
 asset_id = "someone.depots/small-depot"  # the model (its footprint should match width and depth)
@@ -790,6 +799,15 @@ depth = 40.0
 bus_bays = 12
 jobs = 30
 ```
+
+Every type the tools build (all catalogues here but `aircraft`, `tunnel-profiles`,
+`mobility` and `tankers`) is listed on the toolbar from these files (#610),
+so a package's type appears on its own: car parks in the Parking menu, the
+rest in the public transport menu, ordered by `group`: `rail`,
+`metro-and-light-rail`, `trams`, `buses`, `individual`, `air`, `water`,
+`cable-cars` or `funiculars` (the nine of #419; also the entry's dock tab,
+docs/UI.md). Left out, a type takes its kind's group (`TransportGroups.Of`).
+A facility's icon and the feature a scenario locks it with follow its `kind`.
 
 A rail depot names the kinds of line its yards serve (issue #433): `yards =
 ["metro"]`, or a combined site's `yards = ["metro", "light_rail"]` with

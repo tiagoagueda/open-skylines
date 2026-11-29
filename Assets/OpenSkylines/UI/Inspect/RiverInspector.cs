@@ -91,7 +91,7 @@ namespace OpenSkylines.UI
             return flow != null && target.Id >= 0 && target.Id < flow.Count;
         }
 
-        static string Flow(double m3s) => Translations.T("{0} m³/s", DisplayUnits.Number(m3s, "0.##"));
+        static string Flow(double m3s) => DisplayUnits.Flow(m3s, "0.##");
 
         public void Fill(EntityManager em, in InspectTarget target, InspectView view)
         {

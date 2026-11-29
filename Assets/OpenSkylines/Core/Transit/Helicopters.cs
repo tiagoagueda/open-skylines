@@ -29,6 +29,14 @@ namespace OpenSkylines.Core.Transit
         public long FromPad { get; internal set; }
         public long ToPad { get; internal set; }
 
+        /// <summary>The name the player gave it (issues #721, #828), cleaned like a street's; empty for none.</summary>
+        public string Name { get; internal set; } = string.Empty;
+
+        /// <summary>Its colour, 0xRRGGBB; 0 for its number's.</summary>
+        public int Colour { get; internal set; }
+
+        public int ColourRgb => LineColours.Of(Colour, Number);
+
         /// <summary>Whether it flew on its last day (false: a pad or its type is gone, or its year has not come).</summary>
         public bool Flying { get; internal set; }
 
@@ -52,8 +60,31 @@ namespace OpenSkylines.Core.Transit
     /// </summary>
     public sealed class HeliLineSet
     {
-        /// <summary>Format of <see cref="Write"/>. 2: each line's route over the corridors (#425). 3: the corridors the player drew.</summary>
-        public const int SaveVersion = 3;
+        /// <summary>Format of <see cref="Write"/>. 2: each line's route over the corridors (#425). 3: the corridors the player drew. 4: each line's name and colour (#828).</summary>
+        public const int SaveVersion = 4;
+
+        /// <summary>Changes whenever a line opens, closes, is renamed or recoloured, or the lines are cleared or read (the lines panel redraws on it; not saved).</summary>
+        public uint Version { get; private set; }
+
+        /// <summary>Names a line (cleaned like a street's; empty takes the name off). False when there is no such line.</summary>
+        public bool SetName(int number, string name)
+        {
+            HeliLine line = Line(number);
+            if (line == null) return false;
+            line.Name = Roads.StreetNames.Clean(name);
+            Version++;
+            return true;
+        }
+
+        /// <summary>Sets a line's colour (0xRRGGBB; 0 for its number's). False when there is no such line.</summary>
+        public bool SetColour(int number, int colour)
+        {
+            HeliLine line = Line(number);
+            if (line == null) return false;
+            line.Colour = colour & 0xFFFFFF;
+            Version++;
+            return true;
+        }
 
         /// <summary>The flight corridors the player drew (#425), saved with the lines.</summary>
         public HeliCorridorSet Corridors { get; } = new HeliCorridorSet();
@@ -100,10 +131,16 @@ namespace OpenSkylines.Core.Transit
             if (reason != null) return 0;
             var line = new HeliLine { Number = m_NextNumber++, TypeId = typeId, FromPad = from.Id, ToPad = to.Id, Flying = true, Route = route };
             m_Lines[line.Number] = line;
+            Version++;
             return line.Number;
         }
 
-        public bool Remove(int number) => m_Lines.Remove(number);
+        public bool Remove(int number)
+        {
+            if (!m_Lines.Remove(number)) return false;
+            Version++;
+            return true;
+        }
 
         /// <summary>
         /// Flies every calendar day begun since the last update (at most
@@ -179,6 +216,7 @@ namespace OpenSkylines.Core.Transit
         public void Clear()
         {
             m_Lines.Clear();
+            Version++;
             m_NextNumber = 1;
             m_LastDay = long.MinValue;
             m_PendingIncome = 0;
@@ -219,6 +257,9 @@ namespace OpenSkylines.Core.Transit
                 // 2: the route (#425).
                 w.Write(l.Route != null);
                 l.Route?.Write(w);
+                // 4: its name and colour (#828).
+                w.Write(l.Name ?? string.Empty);
+                w.Write(l.Colour);
             }
 
             // 3: the corridors the player drew.
@@ -249,6 +290,12 @@ namespace OpenSkylines.Core.Transit
                     },
                 };
                 if (version >= 2 && r.ReadBoolean()) l.Route = HeliRoute.Read(r);
+                if (version >= 4)
+                {
+                    l.Name = Roads.StreetNames.Clean(r.ReadString());
+                    l.Colour = r.ReadInt32() & 0xFFFFFF;
+                }
+
                 m_Lines[l.Number] = l;
             }
 
@@ -270,6 +317,9 @@ namespace OpenSkylines.Core.Transit
 
         /// <summary>English, translated when shown.</summary>
         public string Name;
+
+        /// <summary>The group its tool is listed in (issue #610); left out, its kind's.</summary>
+        public Transport.TransportGroup Group;
 
         /// <summary>The craft's model (full asset id).</summary>
         public string VehicleAsset;

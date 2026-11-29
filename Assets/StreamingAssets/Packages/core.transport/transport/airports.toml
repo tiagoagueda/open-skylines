@@ -10,6 +10,7 @@ catalog = "airports"
 # A regional airport: a small terminal, four walk-out stands, a runway for turboprops (and, from 2 100 m, narrow-bodies).
 ["airport.regional"]
 name = "Regional airport"
+group = "air"
 terminal_asset = "core.europe-airports/terminal-small"
 terminal_width_m = 83.0
 terminal_depth_m = 42.0
@@ -33,6 +34,7 @@ available_year = 1970
 # An international airport: the large terminal with six jet bridges, four remote stands, a hangar and a precision approach.
 ["airport.international"]
 name = "International airport"
+group = "air"
 terminal_asset = "core.europe-airports/terminal-large"
 terminal_width_m = 244.0
 terminal_depth_m = 75.0

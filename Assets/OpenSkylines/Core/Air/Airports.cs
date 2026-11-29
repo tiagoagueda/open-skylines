@@ -54,6 +54,9 @@ namespace OpenSkylines.Core.Air
         /// <summary>English, translated when shown.</summary>
         public string Name;
 
+        /// <summary>The group its tool is listed in (issue #610); left out, its kind's.</summary>
+        public Transport.TransportGroup Group;
+
         /// <summary>The terminal's model, as &lt;package id&gt;/&lt;asset id&gt;: its airside faces +Z (the runway).</summary>
         public string TerminalAsset;
 

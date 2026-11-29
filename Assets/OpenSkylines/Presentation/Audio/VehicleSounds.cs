@@ -291,7 +291,7 @@ namespace OpenSkylines.Presentation.Audio
         /// then the extra tail crossfaded (equal power) into the start, so the
         /// last sample runs on into the first.
         /// </summary>
-        static void AddNoise(float[] samples, Random random, int sampleRate, float cutoff, float gain)
+        internal static void AddNoise(float[] samples, Random random, int sampleRate, float cutoff, float gain)
         {
             int n = samples.Length;
             int fade = Math.Min(n / 4, sampleRate / 10);
@@ -349,7 +349,7 @@ namespace OpenSkylines.Presentation.Audio
             }
         }
 
-        static void AddTone(float[] samples, int sampleRate, float loop, float hz, float gain)
+        internal static void AddTone(float[] samples, int sampleRate, float loop, float hz, float gain)
         {
             float f = Whole(hz, loop);
             for (int i = 0; i < samples.Length; i++)
@@ -359,7 +359,7 @@ namespace OpenSkylines.Presentation.Audio
         }
 
         /// <summary>A short knock: a burst of noise and a low thud, dying away quickly.</summary>
-        static void AddClack(float[] samples, Random random, int sampleRate, float atSeconds, float gain)
+        internal static void AddClack(float[] samples, Random random, int sampleRate, float atSeconds, float gain)
         {
             int start = (int)(atSeconds * sampleRate);
             int length = sampleRate / 12;
@@ -373,7 +373,7 @@ namespace OpenSkylines.Presentation.Audio
             }
         }
 
-        static void Normalise(float[] samples, float peak)
+        internal static void Normalise(float[] samples, float peak)
         {
             float max = 0f;
             foreach (float v in samples) max = MathF.Max(max, MathF.Abs(v));

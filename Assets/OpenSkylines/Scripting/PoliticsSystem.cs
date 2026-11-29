@@ -118,6 +118,7 @@ namespace OpenSkylines.Scripting
             m_World.PlayerActsAsState = Rules.GodMode;
             m_World.News.Published += OnNews;
             m_World.Enacted += OnEnacted;
+            m_World.Settled += OnSettled;
             m_World.LobbyGranted += OnLobbyGranted;
             foreach (string warning in m_World.LoadWarnings)
             {
@@ -137,8 +138,21 @@ namespace OpenSkylines.Scripting
 
             m_World.News.Published -= OnNews;
             m_World.Enacted -= OnEnacted;
+            m_World.Settled -= OnSettled;
             m_World.LobbyGranted -= OnLobbyGranted;
             m_World = null;
+        }
+
+        /// <summary>A refused extraction permit gets a notice of its own, where it was asked for (issue #614; a grant's is the command's).</summary>
+        void OnSettled(Proposal p)
+        {
+            if (Core.Geology.ExtractionPermits.RefusedNotice(p) is LocalText refused)
+            {
+                Unity.Mathematics.float3? at = p.HasLocation && MapSession.HasMap
+                    ? new Unity.Mathematics.float3(p.Location.X, MapSession.GroundHeight(p.Location.X, p.Location.Z), p.Location.Z)
+                    : (Unity.Mathematics.float3?)null;
+                NotificationFeed.Post(m_LastCalendarMs, NotificationArea.Politics, Importance.Warning, refused, location: at, source: "politics");
+            }
         }
 
         void OnNews(NewsItem n)

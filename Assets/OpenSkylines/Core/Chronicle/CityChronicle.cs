@@ -19,6 +19,36 @@ namespace OpenSkylines.Core.Chronicle
         PolicyChanged,
         PolicyRepealed,
         BigBuild,
+
+        /// <summary>A big build that took time to build has opened (issue #762).</summary>
+        Opening,
+    }
+
+    /// <summary>
+    /// A big project waiting for its opening ceremony (issue #762): paid for,
+    /// and opening once it is built.
+    /// </summary>
+    public sealed class ProjectOpening
+    {
+        /// <summary>The calendar time it was paid for, which is when its road works started.</summary>
+        public long PaidMs;
+
+        /// <summary>The project's tag ("roads", "services"...).</summary>
+        public string Tag = string.Empty;
+
+        /// <summary>What it is, English, translated when shown ("Primary school"); empty when only the tag is known.</summary>
+        public string Name = string.Empty;
+
+        /// <summary>Where it is, world metres; NaN when nowhere in particular.</summary>
+        public float X = float.NaN, Z = float.NaN;
+
+        public bool HasPlace => !float.IsNaN(X) && !float.IsNaN(Z);
+
+        /// <summary>What opens, in English (the project's name, else its tag's words).</summary>
+        public string EnglishTitle => Name.Length > 0 ? Name : ChronicleEvent.EnglishProjectName(Tag);
+
+        /// <summary>What opens, in the player's language.</summary>
+        public string Title() => Translations.T(EnglishTitle);
     }
 
     /// <summary>One thing worth marking on a chart or telling in the year in review.</summary>
@@ -57,23 +87,28 @@ namespace OpenSkylines.Core.Chronicle
                 case ChronicleKind.PolicyRepealed:
                     return Place.Length == 0 ? Translations.T("Policy repealed: {0}", Translations.T(Name))
                         : Translations.T("Policy repealed in {1}: {0}", Translations.T(Name), Place);
+                case ChronicleKind.Opening:
+                    return Translations.T("Opening ceremony: {0}", ProjectName(Name));
                 default:
                     return Translations.T("Big build: {0} ({1})", ProjectName(Name), DisplayUnits.Money(Amount / 100.0));
             }
         }
 
-        static string ProjectName(string tag)
+        /// <summary>The English words for a project's tag; anything else (a project's own name) as it is.</summary>
+        internal static string EnglishProjectName(string tag)
         {
             switch (tag)
             {
-                case "roads": return Translations.T("roads and tracks");
-                case "transport": return Translations.T("transport");
-                case "utilities": return Translations.T("utilities");
-                case "services": return Translations.T("a service building");
-                case "social_housing": return Translations.T("social housing");
+                case "roads": return Translations.Mark("roads and tracks");
+                case "transport": return Translations.Mark("transport");
+                case "utilities": return Translations.Mark("utilities");
+                case "services": return Translations.Mark("a service building");
+                case "social_housing": return Translations.Mark("social housing");
                 default: return tag;
             }
         }
+
+        static string ProjectName(string tag) => Translations.T(EnglishProjectName(tag));
     }
 
     /// <summary>
@@ -95,11 +130,18 @@ namespace OpenSkylines.Core.Chronicle
         public const long FallbackStartingCashCents = 10_000_000_00;
 
         /// <summary>The layout <see cref="Write"/> writes (the save section's version).</summary>
-        public const int Layout = 1;
+        public const int Layout = 2;
+
+        /// <summary>The most openings that wait at once; the oldest go without a ceremony.</summary>
+        public const int MaxWaitingOpenings = 32;
 
         const int MaxTracked = 1 << 16;
 
         readonly List<ChronicleEvent> m_Events = new List<ChronicleEvent>();
+        readonly List<ProjectOpening> m_Waiting = new List<ProjectOpening>();
+
+        /// <summary>The big projects waiting for their opening ceremony, oldest first (issue #762).</summary>
+        public IReadOnlyList<ProjectOpening> WaitingOpenings => m_Waiting;
 
         // The policies in force when last looked, "id@district" to value and names, so a change is told once.
         readonly SortedDictionary<string, (int value, string name, string place)> m_Policies =
@@ -129,6 +171,7 @@ namespace OpenSkylines.Core.Chronicle
         public void Clear()
         {
             m_Events.Clear();
+            m_Waiting.Clear();
             m_Policies.Clear();
             m_Disasters.Clear();
             m_LastElectionDay = long.MinValue;
@@ -148,14 +191,45 @@ namespace OpenSkylines.Core.Chronicle
             Revision++;
         }
 
-        /// <summary>A project paid for: kept when it is a big build.</summary>
-        public void ObserveProject(long calendarMs, string tag, long costCents, long startingCashCents)
+        /// <summary>
+        /// A project paid for: kept when it is a big build, which then waits
+        /// for its opening ceremony (one for all the payments of one project:
+        /// the same tag and name at the same moment).
+        /// </summary>
+        public void ObserveProject(long calendarMs, string tag, long costCents, long startingCashCents,
+            string name = null, float x = float.NaN, float z = float.NaN)
         {
-            if (costCents >= Math.Max(1, BigBuildFromCents(startingCashCents)))
+            if (costCents < Math.Max(1, BigBuildFromCents(startingCashCents))) return;
+            Add(calendarMs, ChronicleKind.BigBuild, tag, null, costCents);
+
+            name ??= string.Empty;
+            foreach (ProjectOpening o in m_Waiting)
             {
-                Add(calendarMs, ChronicleKind.BigBuild, tag, null, costCents);
+                if (o.PaidMs == calendarMs && o.Tag == (tag ?? string.Empty) && o.Name == name) return;
             }
+
+            m_Waiting.Add(new ProjectOpening { PaidMs = calendarMs, Tag = tag ?? string.Empty, Name = name, X = x, Z = z });
+            if (m_Waiting.Count > MaxWaitingOpenings) m_Waiting.RemoveAt(0);
         }
+
+        /// <summary>
+        /// The ceremony: <paramref name="opening"/> stops waiting. One that took
+        /// time to build is marked on the day it opens; one open as soon as it
+        /// was paid for has its big build to mark it.
+        /// </summary>
+        public bool Open(ProjectOpening opening, long nowMs)
+        {
+            if (!m_Waiting.Remove(opening)) return false;
+            if (nowMs - opening.PaidMs >= GameCalendar.MsPerDay)
+            {
+                Add(nowMs, ChronicleKind.Opening, opening.Name.Length > 0 ? opening.Name : opening.Tag);
+            }
+
+            return true;
+        }
+
+        /// <summary>The project was pulled down before it was built: no ceremony.</summary>
+        public void CancelOpening(ProjectOpening opening) => m_Waiting.Remove(opening);
 
         /// <summary>Adds the elections held since the last look (all of them the first time).</summary>
         public void ObserveElections(IReadOnlyList<ElectionResult> elections, Func<int, string> partyName)
@@ -299,9 +373,20 @@ namespace OpenSkylines.Core.Chronicle
             YearStart.Write(w);
             w.Write(LastReview != null);
             LastReview?.Write(w);
+
+            // Layout 2: the openings waiting (issue #762).
+            w.Write(m_Waiting.Count);
+            foreach (ProjectOpening o in m_Waiting)
+            {
+                w.Write(o.PaidMs);
+                w.Write(o.Tag);
+                w.Write(o.Name);
+                w.Write(o.X);
+                w.Write(o.Z);
+            }
         }
 
-        public void Read(BinaryReader r)
+        public void Read(BinaryReader r, int layout = Layout)
         {
             Clear();
             Municipality = r.ReadInt32();
@@ -312,7 +397,7 @@ namespace OpenSkylines.Core.Chronicle
                 e.Name = BoundedRead.String(r, 1024);
                 e.Place = BoundedRead.String(r, 1024);
                 e.Amount = r.ReadInt64();
-                if (e.Kind > ChronicleKind.BigBuild) throw new InvalidDataException("The save is damaged (an unknown kind of event).");
+                if (e.Kind > ChronicleKind.Opening) throw new InvalidDataException("The save is damaged (an unknown kind of event).");
                 m_Events.Add(e);
             }
 
@@ -330,6 +415,17 @@ namespace OpenSkylines.Core.Chronicle
             m_LastElectionDay = r.ReadInt64();
             YearStart = YearFigures.Read(r);
             LastReview = r.ReadBoolean() ? YearReview.Read(r) : null;
+
+            if (layout < 2) return;
+            int waiting = BoundedRead.Count(r, 18, MaxWaitingOpenings, "the chronicle's openings");
+            for (int i = 0; i < waiting; i++)
+            {
+                m_Waiting.Add(new ProjectOpening
+                {
+                    PaidMs = r.ReadInt64(), Tag = BoundedRead.String(r, 1024), Name = BoundedRead.String(r, 1024),
+                    X = r.ReadSingle(), Z = r.ReadSingle(),
+                });
+            }
         }
     }
 }

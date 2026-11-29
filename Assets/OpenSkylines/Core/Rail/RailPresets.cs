@@ -48,6 +48,26 @@ namespace OpenSkylines.Core.Rail
             }
         }
 
+        /// <summary>The presets packages registered (their own, or replacing a built-in one), in load order.</summary>
+        public static IEnumerable<string> PackageIds
+        {
+            get
+            {
+                Refresh();
+                foreach (string id in s_Order)
+                {
+                    if (!s_BuiltInIds.Contains(id)) yield return id;
+                }
+            }
+        }
+
+        /// <summary>Whether a package registered the preset of this id.</summary>
+        public static bool IsPackaged(string id)
+        {
+            Refresh();
+            return id != null && s_Registered.ContainsKey(id) && !s_BuiltInIds.Contains(id);
+        }
+
         /// <summary>A copy of a preset as composed (right-hand running), or null if no preset has that id.</summary>
         public static RailCrossSection Get(string id)
         {

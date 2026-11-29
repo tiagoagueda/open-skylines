@@ -43,7 +43,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Warning, "Crime", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Warning, "Crime", () => Show(false), lens: "crime");
                 s_Legend.SetEntries(NumberLegend.Entries(s_Ramp, v => Translations.T("{0} ({1} of 100)", Translations.T(LevelLabel(v)), Mathf.RoundToInt(v)), 4,Translations.T("Little or none")));
                 s_Legend.Root.schedule.Execute(Refresh).Every(250);
                 s_Legend.Root.SetShown(false);

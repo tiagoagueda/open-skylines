@@ -36,6 +36,7 @@ namespace OpenSkylines.Core.Multiplayer
             "camera.cinematic",
             "statistics.networks", // traffic and utility history: each machine's traffic totals restart when it loads (issue #590)
             "statistics.chronicle", // the events marked on charts and the year in review: of this machine's municipality (#672, #655)
+            "statistics.session", // where this machine's last session of play began, for the summary on loading (#804)
         };
 
         /// <summary>The hash round of a hash turn (the session's hash turns are those where (turn + 1) is a multiple of the interval).</summary>

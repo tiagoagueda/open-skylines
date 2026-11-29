@@ -109,7 +109,7 @@ namespace OpenSkylines.UI
         static void OnPosted(Notification n)
         {
             // Only what the player asked to see on the timeline makes a sound.
-            if (n.Importance < UserSettings.Current.TimelineMinimum || UserSettings.Current.IsAdvisorMuted(n.Area))
+            if (n.Importance < UserSettings.Current.TimelineMinimum || UserSettings.Current.IsAdvisorMuted(n.Area) || NotificationFeed.IsSnoozed(n))
             {
                 return;
             }

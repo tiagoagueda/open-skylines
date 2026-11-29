@@ -118,7 +118,7 @@ namespace OpenSkylines.Simulation.Utilities
             {
                 if (!ServiceSpot(em, xs, zs, type, out plan.Service, out plan.ServiceYaw))
                 {
-                    plan.Reason = Translations.Mark("Draw the site next to a road: its service building needs one within 40 m.");
+                    plan.Reason = Translations.T("Draw the site next to a road: its service building needs one within {0}.", Core.Setup.DisplayUnits.Length(40));
                     return plan;
                 }
 

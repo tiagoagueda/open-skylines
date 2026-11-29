@@ -399,6 +399,35 @@ Shader globals: `_OsSkyActive`, `_OsGrassTint`, `_OsSnowLine`,
 The top bar shows a weather pictogram and the temperature; the tooltip has
 the details.
 
+## Fireworks
+
+Milestones and landmark openings are celebrated with fireworks after dark
+(#782). Code: `Presentation/Sky/Fireworks.cs` (the rules, Unity-free,
+`FireworksTests`) and `FireworksPresenter.cs` (drawn with the street lamps'
+glow shader).
+
+- **What asks for one:** an achievement unlocked
+  ([ACHIEVEMENTS.md](ACHIEVEMENTS.md) "Celebration"), over the place that
+  earned it or, with none, where the player is looking when the show starts;
+  and a landmark placed during the game (an asset of type `landmark`), over
+  it. A real landmark put where it stands in reality, as a new game on a real
+  map does, was always there and asks for none. A big project's opening
+  ceremony asks for one too (one show where both are near). Anything else may call
+  `FireworksPresenter.Celebrate`.
+- **When:** at once if the daylight is under 0.2, else on the next night the
+  sky shows (photo mode's previewed night too). A show lasts 24 seconds of
+  real time, also while the game is paused. One at a time; places within
+  200 m share one, and at most three wait.
+- **What shows:** 14 rockets climb 90 to 160 m and burst; from far off each
+  point glows wider. With **reduced motion** nothing flies or flashes: a
+  ring of still lights fades in, holds and fades out.
+
+Local to each machine, never saved (a show still waiting for the night is
+forgotten when the game is left), and nothing in the simulation listens.
+
+Later, perhaps: bangs and crackles, yearly festivals, lights on the landmark
+itself.
+
 ## Photo mode
 
 `SkyPresenter` registers photo mode's time of day, day of the year and

@@ -1610,6 +1610,9 @@ Sites are saved with their buildings (section `zoning.buildings`, see
 [SAVES.md](SAVES.md)): their start and end times, and for a demolition the
 height that stood, so a loaded city's sites carry on at the same stage.
 
+Sites near the camera are heard by day, with cranes and drills
+([AUDIO.md](AUDIO.md) "Building sites").
+
 Tower cranes are the only moving part: the jib slews back and forth, the
 trolley runs along it and the hook rises and falls. That motion is
 presentation only (frame time, no effect on the city). Hoarding,

@@ -173,6 +173,17 @@ Time and weather belong to the sky and weather system: `SkyPresenter`
   snow lying in snow, dry under a clear sky). Clouds, fog and rain or snow
   ease in over a few seconds as they do in play.
 
+**Light presets** (issue #786) are one-click buttons: Sunrise, Golden morning,
+High noon, Golden evening, Sunset, Blue hour and City lights. Each sets the
+time of day and a clear sky; the sliders then show what was set and can be
+changed. A preset is a height of the sun, on its way up or down (5° for the
+golden ones, -5° for blue hour, -12° for City lights), not an hour, so it
+falls where the map's place and the previewed day put it
+(`Core/Sky/PhotoLightPresets.cs`, Unity-free, `PhotoLightPresetsTests`). Where
+the sun never gets that high or low that day, the nearest moment is used. With
+reduced motion the new sky appears at once instead of easing in. The sky
+system registers them as `PhotoPreset`s, as any system may register its own.
+
 This is a preview in the view only. On `PhotoModeControls.Opened` the sky
 starts from the city's own moment and weather; on `Closed` it snaps back to
 them. The calendar clock and the simulated weather are never changed, so
@@ -256,3 +267,22 @@ computer, in `<persistent data>/Bookmarks/<map>.json`; a new game on that map
 starts with those, and so does a save made before saves carried bookmarks.
 Tools ignore their digit keys while Ctrl or Alt is held
 (`ToolCoordinator.PlainKeys`).
+
+## Viewpoints
+
+The Camera group's **Viewpoints** button opens a panel
+(`UI/Hud/ViewpointsPanel.cs`, issue #790). **Mark this view** marks the place
+in the middle of the screen, with the camera's heading, distance and tilt and
+an optional name. A viewpoint's name in the list flies the camera back to that
+view (a cut with reduced motion); the button beside it removes it. A city
+keeps up to 64.
+
+Unlike bookmarks, viewpoints are places in the city: marked and removed by
+commands (`AddViewpointCommand`, `RemoveViewpointCommand`; planning's
+`planning.districts`), shared by all players and saved (`people.viewpoints`).
+Residents go to see them (see [PEOPLE.md](PEOPLE.md), "Every day: plans and
+trips"); one with no street within 400 m only serves the camera, and the panel
+says so.
+
+Not yet: viewpoints drawn on the map, renaming or moving one, outsiders and
+tourists visiting them, a visit adding to wellbeing, and a count of who went.

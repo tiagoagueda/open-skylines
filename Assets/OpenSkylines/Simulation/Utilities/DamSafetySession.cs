@@ -276,8 +276,8 @@ namespace OpenSkylines.Simulation.Utilities
                 {
                     case DamAlertKind.Release:
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Warning, Translations.T("Dam release warning"),
-                            Translations.T("{0} is about to let {1} m³/s down the river, {2} times its usual flow. The banks for {3} below are on alert: keep away from the water.",
-                                name, Core.Setup.DisplayUnits.Number(e.FlowM3s, "#,0.#"), Core.Setup.DisplayUnits.Number(e.TimesMean, "0.#"),
+                            Translations.T("{0} is about to let {1} down the river, {2} times its usual flow. The banks for {3} below are on alert: keep away from the water.",
+                                name, Core.Setup.DisplayUnits.Flow(e.FlowM3s), Core.Setup.DisplayUnits.Number(e.TimesMean, "0.#"),
                                 Core.Setup.DisplayUnits.Length(e.LengthM)),
                             where);
                         break;
@@ -292,8 +292,8 @@ namespace OpenSkylines.Simulation.Utilities
                         break;
                     case DamAlertKind.Forecast:
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Warning, Translations.T("Dam release forecast"),
-                            Translations.T("{0}: tomorrow's rain may bring a flood of {1} m³/s, {2} times the river's usual flow, more than its reservoir can hold. A large release down the river is likely: keep away from the banks below.",
-                                name, Core.Setup.DisplayUnits.Number(e.FlowM3s, "#,0.#"), Core.Setup.DisplayUnits.Number(e.TimesMean, "0.#")),
+                            Translations.T("{0}: tomorrow's rain may bring a flood of {1}, {2} times the river's usual flow, more than its reservoir can hold. A large release down the river is likely: keep away from the banks below.",
+                                name, Core.Setup.DisplayUnits.Flow(e.FlowM3s), Core.Setup.DisplayUnits.Number(e.TimesMean, "0.#")),
                             where);
                         break;
                     case DamAlertKind.FailingOver:
@@ -349,8 +349,8 @@ namespace OpenSkylines.Simulation.Utilities
                     case DamSafetyEventKind.GatesOpened:
                         // A release warning (#584): the river below rises before the flood itself arrives.
                         NotificationFeed.Post(nowMs, NotificationArea.Utilities, Importance.Warning, Translations.T("Dam gates opened"),
-                            Translations.T("{0}: a flood is coming and the gates are open to make room for it. The river below carries {1} m³/s: keep away from its banks.",
-                                name, Core.Setup.DisplayUnits.Number(e.FlowM3s, "#,0.#")),
+                            Translations.T("{0}: a flood is coming and the gates are open to make room for it. The river below carries {1}: keep away from its banks.",
+                                name, Core.Setup.DisplayUnits.Flow(e.FlowM3s)),
                             where);
                         break;
                     case DamSafetyEventKind.Inspected:

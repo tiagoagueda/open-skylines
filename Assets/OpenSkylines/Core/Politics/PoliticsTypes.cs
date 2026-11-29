@@ -143,9 +143,56 @@ namespace OpenSkylines.Core.Politics
 
         public bool IsEmpty => string.IsNullOrEmpty(English);
 
+        // A measured value kept as one: written in the reader's units when shown
+        // (issue #776), and saved like any nested text (a key and a whole number).
+        const string AreaValue = "unit-value:area", LengthValue = "unit-value:length", SpeedValue = "unit-value:speed", WindValue = "unit-value:wind";
+
+        const string MillimetresValue = "unit-value:mm", HeightValue = "unit-value:height", VolumeValue = "unit-value:volume", FlowValue = "unit-value:litres-per-second";
+
+        /// <summary>A pipe's size in millimetres, shown as <see cref="Setup.DisplayUnits.Millimetres"/>.</summary>
+        public static LocalText Millimetres(double millimetres) => Measure(MillimetresValue, millimetres);
+
+        /// <summary>A height in metres, shown as <see cref="Setup.DisplayUnits.Height"/>.</summary>
+        public static LocalText Height(double metres) => Measure(HeightValue, metres);
+
+        /// <summary>A volume in cubic metres, shown as <see cref="Setup.DisplayUnits.Volume"/>.</summary>
+        public static LocalText Volume(double cubicMetres) => Measure(VolumeValue, cubicMetres);
+
+        /// <summary>A flow in litres a second, shown as <see cref="Setup.DisplayUnits.SmallFlow"/>.</summary>
+        public static LocalText SmallFlow(double litresPerSecond) => Measure(FlowValue, litresPerSecond);
+
+        /// <summary>A wind's speed in m/s, shown as <see cref="Setup.DisplayUnits.WindSpeed"/>.</summary>
+        public static LocalText Wind(double metresPerSecond) => Measure(WindValue, metresPerSecond);
+
+        static LocalText Measure(string kind, double value) => new LocalText(kind, new object[] { (long)Math.Round(value) }); // i18n-ignore
+
+        /// <summary>An area in square metres, shown as <see cref="Setup.DisplayUnits.Area"/>.</summary>
+        public static LocalText Area(double squareMetres) => Measure(AreaValue, squareMetres);
+
+        /// <summary>A distance in metres, shown as <see cref="Setup.DisplayUnits.Length"/>.</summary>
+        public static LocalText Length(double metres) => Measure(LengthValue, metres);
+
+        /// <summary>A speed in km/h, shown as <see cref="Setup.DisplayUnits.Speed"/>.</summary>
+        public static LocalText Speed(double kilometresPerHour) => Measure(SpeedValue, kilometresPerHour);
+
         /// <summary>The text in the player's language.</summary>
         public override string ToString()
         {
+            if (Args.Length == 1 && Args[0] is long measured)
+            {
+                switch (English)
+                {
+                    case AreaValue: return Setup.DisplayUnits.Area(measured);
+                    case LengthValue: return Setup.DisplayUnits.Length(measured);
+                    case SpeedValue: return Setup.DisplayUnits.Speed(measured);
+                    case WindValue: return Setup.DisplayUnits.WindSpeed(measured);
+                    case MillimetresValue: return Setup.DisplayUnits.Millimetres(measured);
+                    case HeightValue: return Setup.DisplayUnits.Height(measured);
+                    case VolumeValue: return Setup.DisplayUnits.Volume(measured);
+                    case FlowValue: return Setup.DisplayUnits.SmallFlow(measured, "#,0");
+                }
+            }
+
             if (Args.Length == 0)
             {
                 return Translations.T(English);

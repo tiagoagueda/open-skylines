@@ -50,7 +50,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Health, "Service coverage", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Health, "Service coverage", () => Show(false), lens: "services");
                 s_Legend.Root.schedule.Execute(Refresh).Every(250);
                 s_Legend.Root.SetShown(false);
             }

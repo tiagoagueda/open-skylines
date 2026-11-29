@@ -35,6 +35,7 @@ namespace OpenSkylines.Core.Accessibility
 
         readonly List<float> m_X = new List<float>();
         readonly List<float> m_Z = new List<float>();
+        readonly List<float> m_Y = new List<float>();
         readonly List<bool> m_Access = new List<bool>();
         readonly List<int> m_EdgeFrom = new List<int>();
         readonly List<int> m_EdgeTo = new List<int>();
@@ -52,15 +53,19 @@ namespace OpenSkylines.Core.Accessibility
         public float X(int node) => m_X[node];
         public float Z(int node) => m_Z[node];
 
+        /// <summary>The node's height where the graph's maker gave one (a walkway's), else NaN. Only a stop on a deck or in a tunnel asks (issue #824).</summary>
+        public float Y(int node) => m_Y[node];
+
         /// <summary>Whether a trip may start or end at the node.</summary>
         public bool IsAccess(int node) => m_Access[node];
 
         /// <summary>Adds a node and returns its index.</summary>
-        public int AddNode(float x, float z, bool access = true)
+        public int AddNode(float x, float z, bool access = true, float y = float.NaN)
         {
             int n = m_X.Count;
             m_X.Add(x);
             m_Z.Add(z);
+            m_Y.Add(y);
             m_Access.Add(access);
             if (access)
             {
@@ -196,7 +201,7 @@ namespace OpenSkylines.Core.Accessibility
             var g = new TravelGraph();
             for (int i = 0; i < m_X.Count; i++)
             {
-                g.AddNode(m_X[i], m_Z[i], m_Access[i]);
+                g.AddNode(m_X[i], m_Z[i], m_Access[i], m_Y[i]);
             }
 
             g.m_EdgeFrom.AddRange(m_EdgeFrom);
@@ -220,6 +225,7 @@ namespace OpenSkylines.Core.Accessibility
             {
                 mix(Bits(m_X[i]));
                 mix(Bits(m_Z[i]));
+                if (!float.IsNaN(m_Y[i])) mix(Bits(m_Y[i]));
                 mix(m_Access[i] ? 1UL : 0UL);
             }
 

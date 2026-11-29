@@ -42,6 +42,12 @@ namespace OpenSkylines.UI
         /// <summary>The year in review opens when a year ends (docs/UI.md "Year in review").</summary>
         public bool YearInReview = true;
 
+        /// <summary>The news ticker above the toolbar (docs/UI.md "News ticker").</summary>
+        public bool NewsTicker = true;
+
+        /// <summary>Opening a saved city shows what happened while it was last played (docs/UI.md "Since you last played").</summary>
+        public bool SinceLastPlayed = true;
+
         /// <summary>Accessibility: lightning glows faintly and rarely, and the camera cuts instead of flying (<see cref="MotionComfort"/>). Off by default.</summary>
         public bool ReducedMotion;
 
@@ -88,6 +94,9 @@ namespace OpenSkylines.UI
         /// <summary>Tracks left out of the playlist (<see cref="MusicTrack.Key"/>).</summary>
         public string[] ExcludedMusic = Array.Empty<string>();
 
+        /// <summary>The tools and options pinned to the favourites bar, by id (<see cref="HudFavourites"/>).</summary>
+        public string[] Favourites = Array.Empty<string>();
+
         /// <summary>Minutes of play (unpaused) between autosaves; 0 switches autosave off.</summary>
         public int AutosaveMinutes = 10;
 
@@ -106,6 +115,9 @@ namespace OpenSkylines.UI
         public bool ShowSiteProgress = true;
         /// <summary>A short card on the building or road under the cursor.</summary>
         public bool ShowHoverCard = true;
+
+        /// <summary>The road menu's switch: streets picked there come bare, without their starter water main and power cable (issue #638).</summary>
+        public bool BareStreets;
 
         /// <summary>Lowest importance the notification timeline shows by default.</summary>
         public Importance TimelineMinimum = Importance.Info;
@@ -202,8 +214,14 @@ namespace OpenSkylines.UI
             settings.Language = NormaliseLanguage(settings.Language);
             settings.LastSetup ??= GameSetup.ForNewGame();
             if (!ConstructionSpeeds.IsValid(settings.LastSetup.ConstructionSpeed)) settings.LastSetup.ConstructionSpeed = GameSetup.NewGameConstructionSpeed;
+            // The difficulty (#645): settings from before it, or edited out of range, are brought within it.
+            GameSetup last = settings.LastSetup;
+            last.StartMoneyPercent = Difficulty.Clamp(last.StartMoneyPercent, Difficulty.MinStartMoney, Difficulty.MaxStartMoney);
+            last.DemandPercent = Difficulty.Clamp(last.DemandPercent, Difficulty.MinDemand, Difficulty.MaxDemand);
+            last.UpkeepPercent = Difficulty.Clamp(last.UpkeepPercent, Difficulty.MinUpkeep, Difficulty.MaxUpkeep);
             settings.MutedAdvisors ??= Array.Empty<NotificationArea>();
             settings.ExcludedMusic ??= Array.Empty<string>();
+            settings.Favourites = HudFavourites.Clean(settings.Favourites);
             settings.CameraPanSpeed = CameraPreferences.ClampSpeed(settings.CameraPanSpeed);
             settings.CameraTurnSpeed = CameraPreferences.ClampSpeed(settings.CameraTurnSpeed);
             settings.CameraZoomSpeed = CameraPreferences.ClampSpeed(settings.CameraZoomSpeed);

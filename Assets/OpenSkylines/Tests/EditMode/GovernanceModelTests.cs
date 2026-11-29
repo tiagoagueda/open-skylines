@@ -368,6 +368,25 @@ namespace OpenSkylines.Tests
         // ---- saves ---------------------------------------------------------------
 
         [Test]
+        public void ATownCannotRemoveAStateDam()
+        {
+            // Issue #827: the permission by the dam's owner, against the offices a town holds.
+            string states = Core.Terrain.DamDesign.RemovePermission(stateOwned: true, editor: false);
+            string towns = Core.Terrain.DamDesign.RemovePermission(stateOwned: false, editor: false);
+            Assert.That(states, Is.EqualTo(Permissions.StateGrid));
+            Assert.That(towns, Is.EqualTo(Permissions.UtilitiesRemove));
+            Assert.That(Core.Terrain.DamDesign.RemovePermission(stateOwned: true, editor: true), Is.EqualTo(Permissions.UtilitiesRemove), "the scenario editor sets the scene");
+
+            GovernanceState s = Started(Town(Office("engineer", ("appointed_by", "mayor"), ("playable", true), ("permissions", List("utilities.*")))),
+                VacancyPolicy.AppointerActs);
+            Assert.That(s.Allows(Me, towns), Is.True, "the town's own weirs and small dams");
+            Assert.That(s.Allows(Me, states), Is.False);
+            s.SetGodMode(Me);
+            Assert.That(s.Allows(Me, states), Is.True, "god mode holds the state's office");
+            Assert.That(s.Allows(GovernanceActors.Rules, states), Is.True, "the state itself, as the rules");
+        }
+
+        [Test]
         public void SavesAndLoadsWhoHoldsWhat()
         {
             GovernanceDefinition d = Town();

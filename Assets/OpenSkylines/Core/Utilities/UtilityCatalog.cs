@@ -130,6 +130,22 @@ namespace OpenSkylines.Core.Utilities
         /// <summary>The number in the name (a pipe's diameter), or 0.</summary>
         public int NameArgument;
 
+        /// <summary><see cref="NameArgument"/> is a size in millimetres, written in the player's units (#776); a package's own name writes its own.</summary>
+        public bool NameInMillimetres;
+
+        /// <summary>The name in the player's language, its number filled in.</summary>
+        public string ShownName => NameArgument == 0 ? Translations.T(Name)
+            : NameInMillimetres ? Translations.T(Name, Setup.DisplayUnits.Millimetres(NameArgument))
+            : Translations.T(Name, NameArgument);
+
+        /// <summary>The same in English, in metric units (the tool search also matches it).</summary>
+        public string EnglishName => NameArgument == 0 ? Name
+            : string.Format(Name, NameInMillimetres ? Setup.DisplayUnits.Millimetres(NameArgument, Setup.UnitSystem.Metric) : NameArgument.ToString());
+
+        /// <summary>The name as a text a proposal keeps and saves, its size written in the reader's units.</summary>
+        public Politics.LocalText TitleText => NameArgument == 0 ? new Politics.LocalText(Name ?? Id) // i18n-ignore
+            : new Politics.LocalText(Name, NameInMillimetres ? (object)Politics.LocalText.Millimetres(NameArgument) : NameArgument); // i18n-ignore
+
         public UtilityKind Kind;
         public UtilityLayer Layer;
 
@@ -159,13 +175,70 @@ namespace OpenSkylines.Core.Utilities
 
         /// <summary>Telecom: the technology it needs; it can be built only while that is in service (see <see cref="TelecomEras"/>). None for any year.</summary>
         public TelecomTechnology Technology;
+
+        /// <summary>The menu family it is a variant of (<see cref="UtilityFamilies"/>); null: from what it is. "retired": no menu offers it.</summary>
+        public string Family;
+
+        /// <summary>Its place among its family's variants, lowest first; equal ones keep the catalogue's order.</summary>
+        public int Order = UtilityFamilies.DefaultOrder;
+    }
+
+    /// <summary>The figures a facility's name writes (<see cref="FacilityType.Figures"/>).</summary>
+    public enum NameFigures : byte
+    {
+        None,
+        /// <summary>{0}: its flow, from <see cref="FacilityType.Capacity"/> in millilitres a second.</summary>
+        Flow,
+        /// <summary>{0}: its flow; {1}: its head.</summary>
+        FlowAndHead,
+        /// <summary>{0}: what it holds.</summary>
+        Storage,
     }
 
     /// <summary>A kind of utility facility the player or the map places.</summary>
     public sealed class FacilityType
     {
         public string Id;
+
+        /// <summary>English, translated when shown; may hold {0} and {1} for the figures <see cref="Figures"/> names.</summary>
         public string Name;
+
+        /// <summary>Which of the facility's own figures its name writes, in the player's units (#776).</summary>
+        public NameFigures Figures;
+
+        object[] FigureTexts(Setup.UnitSystem? system) => Figures switch
+        {
+            NameFigures.Flow => new object[] { Setup.DisplayUnits.SmallFlow(Capacity / 1000.0, "#,0", system) },
+            NameFigures.FlowAndHead => new object[]
+            {
+                Setup.DisplayUnits.SmallFlow(Capacity / 1000.0, "#,0", system), Setup.DisplayUnits.Height(HeadAboveGroundMm / 1000.0, system),
+            },
+            NameFigures.Storage => new object[] { Setup.DisplayUnits.Volume(StorageLitres / 1000.0, system) },
+            _ => null,
+        };
+
+        /// <summary>The name in the player's language, its figures filled in.</summary>
+        public string ShownName => FigureTexts(null) is object[] values ? Translations.T(Name, values) : Translations.T(Name);
+
+        /// <summary>The same in English, in metric units (the tool search also matches it).</summary>
+        public string EnglishName => FigureTexts(Setup.UnitSystem.Metric) is object[] values ? string.Format(Name, values) : Name;
+
+        /// <summary>The name as a text a proposal keeps and saves, its figures written in the reader's units.</summary>
+        public Politics.LocalText TitleText
+        {
+            get
+            {
+                object[] figures = Figures switch
+                {
+                    NameFigures.Flow => new object[] { Politics.LocalText.SmallFlow(Capacity / 1000.0) },
+                    NameFigures.FlowAndHead => new object[] { Politics.LocalText.SmallFlow(Capacity / 1000.0), Politics.LocalText.Height(HeadAboveGroundMm / 1000.0) },
+                    NameFigures.Storage => new object[] { Politics.LocalText.Volume(StorageLitres / 1000.0) },
+                    _ => new object[0],
+                };
+                return new Politics.LocalText(Name ?? Id, figures); // i18n-ignore
+            }
+        }
+
         public UtilityKind Kind;
         public UtilityLayer Layer;
         public FacilityRole Role;
@@ -281,6 +354,15 @@ namespace OpenSkylines.Core.Utilities
         /// base game's, whose models are found by id in core.europe-utilities (see <c>UtilityView.ModelOf</c>).
         /// </summary>
         public string Model;
+
+        /// <summary>What it needs around it to work (issue #609, <see cref="UtilityNeeds"/>): the content's <c>needs</c> table.</summary>
+        public UtilityNeed[] Needs = Array.Empty<UtilityNeed>();
+
+        /// <summary>The menu family it is a variant of (<see cref="UtilityFamilies"/>); null: from what it is. "retired": no menu offers it.</summary>
+        public string Family;
+
+        /// <summary>Its place among its family's variants, lowest first; equal ones keep the catalogue's order.</summary>
+        public int Order = UtilityFamilies.DefaultOrder;
     }
 
     /// <summary>
@@ -411,10 +493,10 @@ namespace OpenSkylines.Core.Utilities
 
             // Gas: polyethylene mains at 4 bar in the streets, steel at 20 bar from the city gate.
             // Capacity is the heat they carry, watts (natural gas at about 10.5 kWh/m³, 10 m/s).
-            lines.Add(Flow(UtilityKind.Gas, "gas.pipe_63", Translations.Mark("Gas main, {0} mm"), 63, UtilityLayer.GasDistribution, 4_000_000, 9_000_000, true));
-            lines.Add(Flow(UtilityKind.Gas, "gas.pipe_110", Translations.Mark("Gas main, {0} mm"), 110, UtilityLayer.GasDistribution, 12_000_000, 14_000_000, true));
-            lines.Add(Flow(UtilityKind.Gas, "gas.pipe_200", Translations.Mark("Gas main, {0} mm"), 200, UtilityLayer.GasDistribution, 40_000_000, 25_000_000, true));
-            lines.Add(Flow(UtilityKind.Gas, "gas.steel_300", Translations.Mark("High-pressure gas pipeline, {0} mm"), 300, UtilityLayer.GasTransmission, 400_000_000, 90_000_000, false));
+            lines.Add(Flow(UtilityKind.Gas, "gas.pipe_63", Translations.Mark("Gas main, {0}"), 63, UtilityLayer.GasDistribution, 4_000_000, 9_000_000, true));
+            lines.Add(Flow(UtilityKind.Gas, "gas.pipe_110", Translations.Mark("Gas main, {0}"), 110, UtilityLayer.GasDistribution, 12_000_000, 14_000_000, true));
+            lines.Add(Flow(UtilityKind.Gas, "gas.pipe_200", Translations.Mark("Gas main, {0}"), 200, UtilityLayer.GasDistribution, 40_000_000, 25_000_000, true));
+            lines.Add(Flow(UtilityKind.Gas, "gas.steel_300", Translations.Mark("High-pressure gas pipeline, {0}"), 300, UtilityLayer.GasTransmission, 400_000_000, 90_000_000, false));
 
             // Fibre: cables of 96 and 288 fibres in ducts; on a 1:32 split each fibre serves 32 premises.
             lines.Add(Flow(UtilityKind.Fibre, "fibre.cable_96", Translations.Mark("Fibre cable, {0} fibres"), 96, UtilityLayer.TelecomAccess, 96 * 32, 3_000_000, true, TelecomTechnology.Fibre));
@@ -432,10 +514,10 @@ namespace OpenSkylines.Core.Utilities
             lines.Add(Flow(UtilityKind.Coax, "coax.trunk", Translations.Mark("Cable television trunk, {0} taps"), 5_000, UtilityLayer.TelecomAccess, 5_000, 4_000_000, true, TelecomTechnology.CableTv));
 
             // District heating: pre-insulated flow and return pairs, 40 K apart, 1.5 m/s; capacity in watts of heat.
-            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_100", Translations.Mark("District heating pipe, {0} mm"), 100, UtilityLayer.HeatingDistribution, 2_000_000, 120_000_000, true));
-            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_200", Translations.Mark("District heating pipe, {0} mm"), 200, UtilityLayer.HeatingDistribution, 8_000_000, 180_000_000, true));
-            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_300", Translations.Mark("District heating pipe, {0} mm"), 300, UtilityLayer.HeatingDistribution, 17_000_000, 260_000_000, false));
-            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_400", Translations.Mark("District heating pipe, {0} mm"), 400, UtilityLayer.HeatingDistribution, 31_000_000, 340_000_000, false));
+            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_100", Translations.Mark("District heating pipe, {0}"), 100, UtilityLayer.HeatingDistribution, 2_000_000, 120_000_000, true));
+            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_200", Translations.Mark("District heating pipe, {0}"), 200, UtilityLayer.HeatingDistribution, 8_000_000, 180_000_000, true));
+            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_300", Translations.Mark("District heating pipe, {0}"), 300, UtilityLayer.HeatingDistribution, 17_000_000, 260_000_000, false));
+            lines.Add(Flow(UtilityKind.Heating, "heat.pipe_400", Translations.Mark("District heating pipe, {0}"), 400, UtilityLayer.HeatingDistribution, 31_000_000, 340_000_000, false));
 
             BuiltInLines = lines;
 
@@ -534,50 +616,50 @@ namespace OpenSkylines.Core.Utilities
 
                 new FacilityType { Id = "water.bulk_connection", Name = Translations.Mark("Bulk water connection"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterBulk,
                     Role = FacilityRole.OutsideConnection, Capacity = 300_000, HeadAboveGroundMm = 50_000, Size = 10 },
-                new FacilityType { Id = "water.river_works", Name = Translations.Mark("River intake and treatment works, 200 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                new FacilityType { Id = "water.river_works", Name = Translations.Mark("River intake and treatment works, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 200_000, Output = OutputProfile.RiverFlow, HeadAboveGroundMm = 60_000, WhPerM3 = 500,
                     Site = SiteRequirement.FreshWater, Size = 120, CostCents = 2_500_000_000 },
-                new FacilityType { Id = "water.river_intake", Name = Translations.Mark("River intake, raw water, 300 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                new FacilityType { Id = "water.river_intake", Name = Translations.Mark("River intake, raw water, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 300_000, Output = OutputProfile.RiverFlow, HeadAboveGroundMm = 30_000, WhPerM3 = 120, RawWater = true,
                     Site = SiteRequirement.River, Size = 30, CostCents = 400_000_000 },
-                new FacilityType { Id = "water.lake_intake", Name = Translations.Mark("Lake intake tower, raw water, 200 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                new FacilityType { Id = "water.lake_intake", Name = Translations.Mark("Lake intake tower, raw water, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 200_000, Output = OutputProfile.LakeLevel, HeadAboveGroundMm = 30_000, WhPerM3 = 150, RawWater = true,
                     Site = SiteRequirement.Lake, Size = 20, CostCents = 350_000_000 },
-                new FacilityType { Id = "water.reservoir_intake", Name = Translations.Mark("Reservoir intake tower, raw water, 500 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                new FacilityType { Id = "water.reservoir_intake", Name = Translations.Mark("Reservoir intake tower, raw water, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 500_000, Output = OutputProfile.Constant, HeadAboveGroundMm = 10_000, WhPerM3 = 60, RawWater = true,
                     Site = SiteRequirement.Reservoir, Size = 20, CostCents = 600_000_000 },
-                new FacilityType { Id = "water.treatment_works", Name = Translations.Mark("Water treatment works, 300 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                new FacilityType { Id = "water.treatment_works", Name = Translations.Mark("Water treatment works, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.WaterTreatment, Capacity = 300_000, HeadAboveGroundMm = 60_000, WhPerM3 = 400, Size = 130, CostCents = 2_200_000_000 },
-                new FacilityType { Id = "water.well", Name = Translations.Mark("Borehole well, 15 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                new FacilityType { Id = "water.well", Name = Translations.Mark("Borehole well, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 15_000, HeadAboveGroundMm = 50_000, WhPerM3 = 600, WellDepthM = 80, Size = 10, CostCents = 30_000_000 },
-                new FacilityType { Id = "water.wellfield", Name = Translations.Mark("Well field, 4 boreholes, 60 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                new FacilityType { Id = "water.wellfield", Name = Translations.Mark("Well field, 4 boreholes, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 60_000, HeadAboveGroundMm = 50_000, WhPerM3 = 650, WellDepthM = 120, Boreholes = 4, Size = 90, CostCents = 160_000_000 },
-                new FacilityType { Id = "water.desalination", Name = Translations.Mark("Desalination plant, 100 L/s"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
+                new FacilityType { Id = "water.desalination", Name = Translations.Mark("Desalination plant, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterSources,
                     Role = FacilityRole.Producer, Capacity = 100_000, HeadAboveGroundMm = 60_000, WhPerM3 = 3_500,
                     Site = SiteRequirement.Sea, Size = 100, CostCents = 4_000_000_000 },
-                new FacilityType { Id = "water.reservoir", Name = Translations.Mark("Service reservoir, 5 000 m³"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
+                new FacilityType { Id = "water.reservoir", Name = Translations.Mark("Service reservoir, {0}"), Figures = NameFigures.Storage, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
                     Role = FacilityRole.Reservoir, Capacity = 300_000, HeadAboveGroundMm = 5_000, StorageLitres = 5_000_000, Size = 40, CostCents = 250_000_000 },
-                new FacilityType { Id = "water.tower", Name = Translations.Mark("Water tower, 1 000 m³"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
+                new FacilityType { Id = "water.tower", Name = Translations.Mark("Water tower, {0}"), Figures = NameFigures.Storage, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
                     Role = FacilityRole.Reservoir, Capacity = 100_000, HeadAboveGroundMm = 30_000, StorageLitres = 1_000_000, Size = 16, CostCents = 150_000_000 },
-                new FacilityType { Id = "water.pump", Name = Translations.Mark("Pumping station, 150 L/s, 60 m"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
+                new FacilityType { Id = "water.pump", Name = Translations.Mark("Pumping station, {0}, {1}"), Figures = NameFigures.FlowAndHead, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
                     Role = FacilityRole.Pump, Capacity = 150_000, HeadAboveGroundMm = 60_000, WhPerM3 = 235, Size = 12, CostCents = 80_000_000 },
                 // A small booster pumping station, drawn as the starter pack's brick pump house (#436).
-                new FacilityType { Id = "water.pump_small", Name = Translations.Mark("Pumping station, 50 L/s, 40 m"), Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
+                new FacilityType { Id = "water.pump_small", Name = Translations.Mark("Pumping station, {0}, {1}"), Figures = NameFigures.FlowAndHead, Kind = UtilityKind.Water, Layer = UtilityLayer.WaterDistribution,
                     Role = FacilityRole.Pump, Capacity = 50_000, HeadAboveGroundMm = 40_000, WhPerM3 = 160, Size = 15, CostCents = 40_000_000, Model = "core.europe-starter/pumping-station" },
 
-                new FacilityType { Id = "sewage.connection", Name = Translations.Mark("Connection to the regional interceptor, 300 L/s"), Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageTreatment,
+                new FacilityType { Id = "sewage.connection", Name = Translations.Mark("Connection to the regional interceptor, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageTreatment,
                     Role = FacilityRole.OutsideConnection, Capacity = 300_000, Size = 10 },
-                new FacilityType { Id = "sewage.treatment_small", Name = Translations.Mark("Wastewater treatment works, 50 L/s"), Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageTreatment,
+                new FacilityType { Id = "sewage.treatment_small", Name = Translations.Mark("Wastewater treatment works, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageTreatment,
                     Role = FacilityRole.Treatment, Capacity = 50_000, WhPerM3 = 450, Site = SiteRequirement.AnyWater, Size = 110, CostCents = 1_500_000_000 },
-                new FacilityType { Id = "sewage.treatment_large", Name = Translations.Mark("Wastewater treatment works, 400 L/s"), Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageTreatment,
+                new FacilityType { Id = "sewage.treatment_large", Name = Translations.Mark("Wastewater treatment works, {0}"), Figures = NameFigures.Flow, Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageTreatment,
                     Role = FacilityRole.Treatment, Capacity = 400_000, WhPerM3 = 350, Site = SiteRequirement.AnyWater, Size = 280, CostCents = 9_000_000_000 },
-                new FacilityType { Id = "sewage.lift", Name = Translations.Mark("Sewage lift station, 100 L/s, 15 m"), Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageCollection,
+                new FacilityType { Id = "sewage.lift", Name = Translations.Mark("Sewage lift station, {0}, {1}"), Figures = NameFigures.FlowAndHead, Kind = UtilityKind.Sewage, Layer = UtilityLayer.SewageCollection,
                     Role = FacilityRole.Pump, Capacity = 100_000, HeadAboveGroundMm = 15_000, WhPerM3 = 80, Size = 8, CostCents = 60_000_000 },
                 new FacilityType { Id = "storm.outfall", Name = Translations.Mark("Storm outfall"), Kind = UtilityKind.Storm, Layer = UtilityLayer.StormDrainage,
                     Role = FacilityRole.Outfall, Capacity = 0, Site = SiteRequirement.AnyWater, Size = 6, CostCents = 15_000_000 },
-                new FacilityType { Id = "storm.basin", Name = Translations.Mark("Stormwater retention basin, 20 000 m³"), Kind = UtilityKind.Storm, Layer = UtilityLayer.StormDrainage,
+                new FacilityType { Id = "storm.basin", Name = Translations.Mark("Stormwater retention basin, {0}"), Figures = NameFigures.Storage, Kind = UtilityKind.Storm, Layer = UtilityLayer.StormDrainage,
                     Role = FacilityRole.Basin, Capacity = 2_000_000, StorageLitres = 20_000_000, DrainMlPerS = 150_000, Size = 90, CostCents = 400_000_000 },
-                new FacilityType { Id = "storm.pump", Name = Translations.Mark("Stormwater pumping station, 500 L/s, 8 m"), Kind = UtilityKind.Storm, Layer = UtilityLayer.StormDrainage,
+                new FacilityType { Id = "storm.pump", Name = Translations.Mark("Stormwater pumping station, {0}, {1}"), Figures = NameFigures.FlowAndHead, Kind = UtilityKind.Storm, Layer = UtilityLayer.StormDrainage,
                     Role = FacilityRole.Pump, Capacity = 500_000, HeadAboveGroundMm = 8_000, WhPerM3 = 40, Size = 14, CostCents = 150_000_000 },
 
                 new FacilityType { Id = "gas.city_gate", Name = Translations.Mark("Gas city gate station, 200 MW"), Kind = UtilityKind.Gas, Layer = UtilityLayer.GasTransmission,
@@ -624,8 +706,46 @@ namespace OpenSkylines.Core.Utilities
                     Role = FacilityRole.Consumer, Category = ConsumerCategory.Industrial, Units = 100, Floors = 1, Size = 60 },
             };
 
+            UtilityNeeds.ApplyBuiltIn(BuiltInFacilities);
+            FileBuiltInTypes(BuiltInLines, BuiltInFacilities);
             s_Lines = BuiltInLines;
             s_Facilities = BuiltInFacilities;
+        }
+
+        /// <summary>
+        /// The built-in types' families and places, as core.utilities writes
+        /// them: what each is by <see cref="UtilityFamilies.DefaultFor(FacilityType)"/>,
+        /// the old fixed solar farm retired for the drawn solar plant, and the
+        /// order of the variants where the table's order is not it.
+        /// </summary>
+        static void FileBuiltInTypes(IReadOnlyList<LineType> lines, IReadOnlyList<FacilityType> facilities)
+        {
+            foreach (LineType l in lines)
+            {
+                l.Family = UtilityFamilies.DefaultFor(l);
+            }
+
+            foreach (FacilityType f in facilities)
+            {
+                f.Family = f.Id == "power.solar" ? UtilityFamilies.Retired : UtilityFamilies.DefaultFor(f);
+            }
+
+            foreach (string[] ordered in new[]
+            {
+                new[] { "power.transformer", "power.transformer_compact", "power.substation", "power.substation_compact",
+                    "power.substation_150", "power.substation_220", "power.substation_400", "power.substation_400_220", "power.substation_400_150" },
+                new[] { "power.grid_mv", "power.grid_hv", "power.grid_150", "power.grid_220", "power.grid_400" },
+                new[] { "sewage.treatment_small", "sewage.treatment_large", "sewage.connection" },
+            })
+            {
+                for (int i = 0; i < ordered.Length; i++)
+                {
+                    foreach (FacilityType f in facilities)
+                    {
+                        if (f.Id == ordered[i]) f.Order = (i + 1) * 10;
+                    }
+                }
+            }
         }
 
         static LineType Power(string id, string name, UtilityLayer layer, ushort rating, long watts, bool overhead, long centsPerKm) =>
@@ -654,8 +774,9 @@ namespace OpenSkylines.Core.Utilities
         static LineType Pipe(int mm, UtilityLayer layer, bool service) => new LineType
         {
             Id = $"water.pipe_{mm}",
-            Name = Translations.Mark("Water main, {0} mm"),
+            Name = Translations.Mark("Water main, {0}"),
             NameArgument = mm,
+            NameInMillimetres = true,
             Kind = UtilityKind.Water,
             Layer = layer,
             Rating = (ushort)mm,
@@ -669,7 +790,7 @@ namespace OpenSkylines.Core.Utilities
         static LineType Flow(UtilityKind kind, string id, string name, ushort rating, UtilityLayer layer, long capacity, long centsPerKm, bool service,
             TelecomTechnology technology = TelecomTechnology.None) => new LineType
         {
-            Id = id, Name = name, NameArgument = rating, Kind = kind, Layer = layer, Rating = rating, Capacity = capacity,
+            Id = id, Name = name, NameArgument = rating, NameInMillimetres = kind == UtilityKind.Gas || kind == UtilityKind.Heating, Kind = kind, Layer = layer, Rating = rating, Capacity = capacity,
             CostCentsPerKm = centsPerKm, ServiceConnections = service, Technology = technology,
         };
 
@@ -707,8 +828,9 @@ namespace OpenSkylines.Core.Utilities
         static LineType Gravity(UtilityKind kind, ushort mm, UtilityLayer layer, bool service) => new LineType
         {
             Id = kind == UtilityKind.Sewage ? $"sewage.pipe_{mm}" : $"storm.pipe_{mm}",
-            Name = kind == UtilityKind.Sewage ? Translations.Mark("Sewer, {0} mm") : Translations.Mark("Storm drain, {0} mm"),
+            Name = kind == UtilityKind.Sewage ? Translations.Mark("Sewer, {0}") : Translations.Mark("Storm drain, {0}"),
             NameArgument = mm,
+            NameInMillimetres = true,
             Kind = kind,
             Layer = layer,
             Rating = mm,
@@ -726,8 +848,9 @@ namespace OpenSkylines.Core.Utilities
         static LineType RisingMain(ushort mm) => new LineType
         {
             Id = $"sewage.rising_{mm}",
-            Name = Translations.Mark("Rising main, {0} mm"),
+            Name = Translations.Mark("Rising main, {0}"),
             NameArgument = mm,
+            NameInMillimetres = true,
             Kind = UtilityKind.Sewage,
             Layer = UtilityLayer.SewageCollection,
             Rating = mm,

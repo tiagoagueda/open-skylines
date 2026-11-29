@@ -43,7 +43,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Rain, "Flood depth", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Rain, "Flood depth", () => Show(false), lens: "flood-depth");
                 s_Legend.SetEntries(Entries());
                 s_Legend.Root.schedule.Execute(Refresh).Every(500);
                 s_Legend.Root.SetShown(false);
@@ -108,9 +108,9 @@ namespace OpenSkylines.UI
 
         static IEnumerable<MapLegend.Entry> Entries()
         {
-            yield return new MapLegend.Entry { Colour = Swatch(4f), Name = Translations.T("Over 2 m: deadly, up to the first floor") };
-            yield return new MapLegend.Entry { Colour = Swatch(1f), Name = Translations.T("About 1 m: ground floors ruined") };
-            yield return new MapLegend.Entry { Colour = Swatch(0.3f), Name = Translations.T("30 cm: closed to cars") };
+            yield return new MapLegend.Entry { Colour = Swatch(4f), Name = Translations.T("Over {0}: deadly, up to the first floor", Core.Setup.DisplayUnits.Height(2)) };
+            yield return new MapLegend.Entry { Colour = Swatch(1f), Name = Translations.T("About {0}: ground floors ruined", Core.Setup.DisplayUnits.Height(1)) };
+            yield return new MapLegend.Entry { Colour = Swatch(0.3f), Name = Translations.T("{0}: closed to cars", Core.Setup.DisplayUnits.Depth(300)) };
             yield return new MapLegend.Entry { Colour = Swatch(0.05f), Name = Translations.T("A few centimetres") };
             yield return new MapLegend.Entry { Colour = new Color(0, 0, 0, 0), Name = Translations.T("Dry") };
         }

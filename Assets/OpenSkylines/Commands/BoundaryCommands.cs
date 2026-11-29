@@ -95,7 +95,7 @@ namespace OpenSkylines.Commands
             if (leaving.Count > 0) PopulationStatsSystem.RecountNow = true;
             CellsCeded = cells.Count;
             NotificationFeed.Post(change.NowMs, NotificationArea.Planning, Importance.Notable,
-                Translations.T("The municipality ceded {0} ha to {1}", BoundaryChanges.Hectares(cells.Count, layer.CellSize), change.NameText),
+                Translations.T("The municipality ceded {0} to {1}", Core.Setup.DisplayUnits.Area(BoundaryChanges.Hectares(cells.Count, layer.CellSize) * 10_000), change.NameText),
                 Translations.T("{0} residents live in {1} now.", residents, change.NameText), new float3(Centre.x, 0f, Centre.y), "territory");
         }
 

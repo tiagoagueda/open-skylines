@@ -20,6 +20,9 @@ namespace OpenSkylines.Core.Transit
             /// <summary>The multimodal hub it is in (<see cref="TransitHub.Id"/>, set by <see cref="TransitHubs.ApplyTo"/>; issue #195); 0 for none.</summary>
             public int Hub;
 
+            /// <summary>The height of a stop on a deck or in a tunnel (issue #824): it is walked to along walkways at its level. NaN on the ground.</summary>
+            public float Height = float.NaN;
+
             /// <summary>
             /// The ways in from the street of an underground station (issue #203):
             /// people walk the streets to one of them, then down to the platform.
@@ -134,14 +137,15 @@ namespace OpenSkylines.Core.Transit
         public IReadOnlyList<Stop> Stops => m_StopList;
         public IReadOnlyList<Line> Lines => m_Lines;
 
-        public void AddStop(long key, float x, float z)
+        /// <param name="height">The height of a stop on a deck or in a tunnel, so the walk to it keeps to walkways at its level (issue #824); NaN on the ground.</param>
+        public void AddStop(long key, float x, float z, float height = float.NaN)
         {
             if (m_Stops.ContainsKey(key))
             {
                 return;
             }
 
-            var s = new Stop { Key = key, X = x, Z = z };
+            var s = new Stop { Key = key, X = x, Z = z, Height = height };
             m_Stops[key] = s;
             m_StopList.Add(s);
             m_Calls = null;

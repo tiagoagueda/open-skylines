@@ -67,14 +67,14 @@ namespace OpenSkylines.UI
 
             if (s_Jobs == null)
             {
-                s_Jobs = new MapLegend(IconKind.Jobs, "Accessibility", () => ShowJobs(false));
+                s_Jobs = new MapLegend(IconKind.Jobs, "Accessibility", () => ShowJobs(false), lens: "accessibility");
                 s_Jobs.Root.schedule.Execute(Refresh).Every(500);
                 s_Jobs.Root.SetShown(false);
             }
 
             if (s_Walkability == null)
             {
-                s_Walkability = new MapLegend(IconKind.Person, "Walkability", () => ShowWalkability(false));
+                s_Walkability = new MapLegend(IconKind.Person, "Walkability", () => ShowWalkability(false), lens: "walkability");
                 s_Walkability.SetEntries(NumberLegend.Entries(s_WalkabilityRamp, v => Translations.T("{0} %", Mathf.RoundToInt(v * 100f)),
                     rows: 6, hiddenName: Translations.T("Nothing within a walk")));
                 s_Walkability.SetNote(Translations.T("Everyday needs within a 15-minute walk: work, shops, school, health and leisure."));

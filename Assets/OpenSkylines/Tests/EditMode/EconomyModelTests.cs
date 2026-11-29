@@ -3,6 +3,7 @@ using System.Linq;
 using NUnit.Framework;
 using OpenSkylines.Core.Calendar;
 using OpenSkylines.Core.Economy;
+using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Transport;
 using OpenSkylines.Core.Utilities;
 
@@ -193,6 +194,111 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheDifficultyScalesTheMonthlyCosts()
+        {
+            GameSetup before = GameSetup.Current;
+            try
+            {
+                GameSetup.Current = new GameSetup { UpkeepPercent = 75 };
+                var b = new MunicipalBudget(new FixedFiscalRules(), Start);
+                b.SetRecurring("upkeep.roads", "Roads", 1_000_00);
+                Assert.That(b.RecurringCosts.Single().MonthlyCents, Is.EqualTo(750_00));
+                b.SetRecurring("upkeep.roads", "Roads", 1_000_00);
+                Assert.That(b.RecurringCosts.Single().MonthlyCents, Is.EqualTo(750_00), "given in full again: scaled once");
+                b.SetRecurring("upkeep.roads", "Roads", 0);
+                Assert.That(b.RecurringCosts, Is.Empty);
+            }
+            finally
+            {
+                GameSetup.Current = before;
+            }
+        }
+
+        [Test]
+        public void StandardDifficultyIsWhatANewGameStartsFrom()
+        {
+            GameSetup setup = GameSetup.ForNewGame();
+            Assert.That(Difficulty.Of(setup), Is.EqualTo(DifficultyPreset.Standard));
+            foreach (DifficultyPreset preset in new[] { DifficultyPreset.Relaxed, DifficultyPreset.Hard, DifficultyPreset.Standard })
+            {
+                Difficulty.Apply(setup, preset);
+                Assert.That(Difficulty.Of(setup), Is.EqualTo(preset));
+            }
+
+            Difficulty.Apply(setup, DifficultyPreset.Custom);
+            Assert.That(Difficulty.Of(setup), Is.EqualTo(DifficultyPreset.Standard), "custom changes nothing");
+            setup.DisasterFrequency = 3f;
+            Assert.That(Difficulty.Of(setup), Is.EqualTo(DifficultyPreset.Standard), "with disasters off their frequency does not count");
+            setup.UpkeepPercent = 110;
+            Assert.That(Difficulty.Of(setup), Is.EqualTo(DifficultyPreset.Custom));
+        }
+
+        [Test]
+        public void EveryPresetSetsAllFiveAndStaysWithinTheSliders()
+        {
+            var relaxed = new GameSetup();
+            var hard = new GameSetup();
+            Difficulty.Apply(relaxed, DifficultyPreset.Relaxed);
+            Difficulty.Apply(hard, DifficultyPreset.Hard);
+            Assert.That(relaxed.StartMoneyPercent, Is.GreaterThan(hard.StartMoneyPercent));
+            Assert.That(relaxed.DemandPercent, Is.GreaterThan(hard.DemandPercent));
+            Assert.That(relaxed.UpkeepPercent, Is.LessThan(hard.UpkeepPercent));
+            Assert.That(relaxed.ConstructionSpeed, Is.Not.EqualTo(hard.ConstructionSpeed));
+            Assert.That(relaxed.Disasters, Is.EqualTo(DisasterSetting.Off));
+            Assert.That(hard.Disasters, Is.EqualTo(DisasterSetting.On));
+            foreach (GameSetup s in new[] { relaxed, hard })
+            {
+                Assert.That(Difficulty.Snap(s.StartMoneyPercent, Difficulty.MinStartMoney, Difficulty.MaxStartMoney, Difficulty.StartMoneyStep), Is.EqualTo(s.StartMoneyPercent));
+                Assert.That(Difficulty.Snap(s.DemandPercent, Difficulty.MinDemand, Difficulty.MaxDemand, Difficulty.DemandStep), Is.EqualTo(s.DemandPercent));
+                Assert.That(Difficulty.Snap(s.UpkeepPercent, Difficulty.MinUpkeep, Difficulty.MaxUpkeep, Difficulty.UpkeepStep), Is.EqualTo(s.UpkeepPercent));
+            }
+
+            Assert.That(Difficulty.Snap(112, 50, 200, 5), Is.EqualTo(110));
+            Assert.That(Difficulty.Clamp(0, 50, 200), Is.EqualTo(100), "none given");
+            Assert.That(Difficulty.Clamp(900, 50, 200), Is.EqualTo(200));
+            Assert.That(Difficulty.Scale(5_000_000_00, 50), Is.EqualTo(2_500_000_00));
+            Assert.That(Difficulty.Scale(5_000_000_00, 0), Is.EqualTo(5_000_000_00));
+        }
+
+        [Test]
+        public void CreativeBringsItsCheatsAndTakesThemAway()
+        {
+            var setup = new GameSetup();
+            NewGameCard card = NewGameCards.Choose(setup, NewGameCard.Sandbox, NewGameCard.Creative);
+            Assert.That(setup.Mode, Is.EqualTo(GameMode.Sandbox));
+            Assert.That(setup.Has(Cheats.UnlimitedMoney), Is.True);
+            card = NewGameCards.Choose(setup, card, NewGameCard.Scenario);
+            Assert.That(setup.Mode, Is.EqualTo(GameMode.Scenario));
+            Assert.That(setup.Cheats, Is.EqualTo(Cheats.None));
+            setup.Cheats = Cheats.GodModeDisasters;
+            card = NewGameCards.Choose(setup, card, NewGameCard.Sandbox);
+            Assert.That(setup.Cheats, Is.EqualTo(Cheats.GodModeDisasters), "the player's own cheats stand");
+            Assert.That(NewGameCards.Choose(setup, card, NewGameCard.Career), Is.EqualTo(NewGameCard.Sandbox), "not playable yet");
+        }
+
+        [Test]
+        public void TheQuickStartKeepsOnlyWhereThePlayerPlays()
+        {
+            var last = new GameSetup
+            {
+                Mode = GameMode.Scenario, ScenarioId = "a/b", Cheats = Cheats.UnlimitedMoney, Seed = 7, StartMoneyPercent = 50,
+                RulesetId = "p/rules", EnabledMods = new[] { "p" },
+            };
+            last.TrafficSides.Road = TrafficSide.Left;
+            GameSetup quick = GameSetup.QuickStart(last);
+            Assert.That(quick.StarterArea, Is.True);
+            Assert.That(quick.Mode, Is.EqualTo(GameMode.Sandbox));
+            Assert.That(quick.Cheats, Is.EqualTo(Cheats.None));
+            Assert.That(quick.Seed, Is.EqualTo(GameSetup.DefaultSeed));
+            Assert.That(Difficulty.Of(quick), Is.EqualTo(DifficultyPreset.Standard));
+            Assert.That(quick.RulesetId, Is.EqualTo("p/rules"));
+            Assert.That(quick.TrafficSides.Road, Is.EqualTo(TrafficSide.Left));
+            Assert.That(quick.EnabledMods, Is.EqualTo(new[] { "p" }));
+            Assert.That(quick.EnabledMods, Is.Not.SameAs(last.EnabledMods));
+            Assert.That(GameSetup.QuickStart(null).StarterArea, Is.True);
+        }
+
+        [Test]
         public void TaxRatesStayWithinTheRules()
         {
             var b = new MunicipalBudget(new FixedFiscalRules(), Start);
@@ -223,6 +329,67 @@ namespace OpenSkylines.Tests
             Assert.That(b.Loans, Is.Empty, "repaid after 24 instalments");
             long interest = b.History.Sum(h => h.Expenses.Where(e => e.Key.StartsWith("interest:")).Sum(e => e.Value));
             Assert.That(interest, Is.GreaterThan(0));
+        }
+
+        [Test]
+        public void TheCreditRatingMovesWithDebtAndBalanceAndSetsTheRate()
+        {
+            var rules = new FixedFiscalRules { StartingCashCents = 1_000_000_00 };
+            var b = new MunicipalBudget(rules, Start) { MinimumDebtLimitCents = 2_000_000_00 };
+            Assert.That(b.Rating.Grade, Is.EqualTo(CreditGrade.Aaa), "no debt, money in the bank");
+            Assert.That(b.OfferedRateBp(0), Is.EqualTo(rules.Debt.BaseInterestBp));
+
+            CreditGrade last = CreditGrade.Aaa;
+            int rate = 0;
+            foreach (long debt in new[] { 400_000_00L, 1_000_000_00L, 1_400_000_00L, 1_900_000_00L, 2_600_000_00L })
+            {
+                CreditGrade grade = b.RatingWithDebt(debt).Grade;
+                Assert.That(grade, Is.GreaterThanOrEqualTo(last));
+                Assert.That(b.OfferedRateBp(debt), Is.GreaterThanOrEqualTo(rate));
+                last = grade;
+                rate = b.OfferedRateBp(debt);
+            }
+
+            Assert.That(last, Is.EqualTo(CreditGrade.Ccc), "well over the limit");
+
+            Assert.That(b.TakeLoan(1_200_000_00, 10, Start), Is.Null);
+            CreditGrade sound = b.Rating.Grade;
+            int loanRate = b.Loans[0].RateBp;
+            b.Pay("upkeep:test", b.BalanceCents + 10_00);
+            Assert.That(b.Rating.BalancePoints, Is.GreaterThan(0));
+            Assert.That(b.Rating.Grade, Is.GreaterThan(sound), "an overdraft lowers it");
+            Assert.That(b.Loans[0].RateBp, Is.EqualTo(loanRate), "loans running keep their rate");
+        }
+
+        [Test]
+        public void ARunningDeficitLowersTheRatingAndBuildingDoesNot()
+        {
+            CreditAssessment Rate(string spending)
+            {
+                var b = new MunicipalBudget(new FixedFiscalRules { StartingCashCents = 100_000_000_00 }, Start);
+                long now = Start;
+                for (int m = 0; m < 6; m++)
+                {
+                    b.Receive("tax:income", 100_000_00);
+                    b.Pay(spending, 130_000_00);
+                    b.CloseMonth(now += 31 * EconomyMath.MsPerDay, 0, _ => true);
+                }
+
+                return b.Rating;
+            }
+
+            Assert.That(Rate("upkeep:test").DeficitPoints, Is.GreaterThan(0));
+            Assert.That(Rate("construction:roads").DeficitPoints, Is.Zero);
+        }
+
+        [Test]
+        public void InsolvencyAndOversightHoldTheRatingDown()
+        {
+            CreditAssessment insolvent = CreditRating.Assess(0, 100, 100, 0, 100, 0, 0, 0, insolvent: true, underOversight: false);
+            Assert.That(insolvent.Grade, Is.EqualTo(CreditGrade.B));
+            Assert.That(insolvent.HeldDown, Is.True);
+            Assert.That(CreditRating.Assess(0, 100, 100, 0, 100, 0, 0, 0, false, true).Grade, Is.EqualTo(CreditGrade.Ccc));
+            Assert.That(CreditRating.Letters(CreditGrade.Bbb), Is.EqualTo("BBB"));
         }
 
         [Test]
@@ -646,6 +813,150 @@ namespace OpenSkylines.Tests
             Assert.That(sites.TryFindSite("industrial", 2, 100, "aggregates", new MapPoint(0, 0), out _), Is.False);
             sites.Resources.Add("aggregates");
             Assert.That(sites.TryFindSite("industrial", 2, 100, "aggregates", new MapPoint(0, 0), out _), Is.True);
+        }
+
+        // ---------- Trade, closures and the forecast (issues #748, #749, #667) ----------
+
+        /// <summary>Four months and a few hours from 1 January: April has just closed.</summary>
+        const long FourMonths = 24 * (31 + 28 + 31 + 30) + 5;
+
+        static EconomyWorld Reloaded(EconomyWorld w)
+        {
+            using var stream = new System.IO.MemoryStream();
+            using (var writer = new System.IO.BinaryWriter(stream, System.Text.Encoding.UTF8, true)) w.Write(writer);
+            var loaded = new EconomyWorld(SmallCatalog(), new FixedFiscalRules(), new EconomyServices(), w.Seed, 0);
+            stream.Position = 0;
+            using (var reader = new System.IO.BinaryReader(stream)) loaded.Read(reader);
+            return loaded;
+        }
+
+        [Test]
+        public void TradeIsCountedByGoodInMoneyAndSaved()
+        {
+            EconomyWorld w = World(SmallCatalog());
+            RunHours(w, FourMonths);
+            List<TradeLine> lines = EconomyWorld.TradeLines(w.GoodsLastMonth);
+            Assert.That(lines.Sum(l => l.ImportCents), Is.GreaterThan(0), "a young town buys outside");
+            Assert.That(lines.Select(l => l.ImportCents + l.ExportCents), Is.Ordered.Descending);
+            foreach (TradeLine l in lines)
+            {
+                Assert.That(l.ImportCents, Is.LessThanOrEqualTo(w.GoodsLastMonth[l.Good].ImportValueCents), "shortages are no imports");
+                Assert.That(l.BalanceCents, Is.EqualTo(l.ExportCents - l.ImportCents));
+                if (l.ExportedMu > 0) Assert.That(l.ExportCents, Is.GreaterThan(0));
+            }
+
+            EconomyWorld loaded = Reloaded(w);
+            Assert.That(EconomyWorld.TradeLines(loaded.GoodsLastMonth), Is.EqualTo(lines));
+            Assert.That(EconomyWorld.TradeLines(loaded.GoodsThisMonth), Is.EqualTo(EconomyWorld.TradeLines(w.GoodsThisMonth)));
+        }
+
+        /// <summary>No power, water or broadband anywhere, once switched on.</summary>
+        sealed class AllCut : ISiteServices
+        {
+            public bool Cut;
+            public bool TryGetServices(int siteId, out SiteServices services)
+            {
+                services = Cut ? default : SiteServices.All;
+                return true;
+            }
+        }
+
+        [Test]
+        public void TheReasonOfAClosureFollowsTheReview()
+        {
+            Assert.That(EconomyWorld.ClosureReasonFor(0, 4, 0, 100), Is.EqualTo(ClosureReason.NoStaff));
+            Assert.That(EconomyWorld.ClosureReasonFor(3, 4, 5, -100), Is.EqualTo(ClosureReason.NoSales));
+            Assert.That(EconomyWorld.ClosureReasonFor(3, 0, 3, -100), Is.EqualTo(ClosureReason.Losses));
+            Assert.That(EconomyWorld.ClosureReasonFor(3, 0, 1, -100), Is.EqualTo(ClosureReason.Debts));
+        }
+
+        [Test]
+        public void ClosuresAreKeptForAYearWithTheirReasonsAndSaved()
+        {
+            EconomyWorld w = World(SmallCatalog());
+            var cut = new AllCut();
+            w.Services.Utilities = cut;
+            RunHours(w, FourMonths);
+            cut.Cut = true;
+            RunHours(w, 24 * 200);
+            Assert.That(w.Closures, Is.Not.Empty, "shops without power sell nothing and close");
+            Assert.That(w.Closures.Count, Is.EqualTo(w.Closed), "every closure of the first year is kept");
+            foreach (FirmClosure c in w.Closures) Assert.That(w.Catalog.Industry(c.IndustryId), Is.Not.Null);
+
+            Assert.That(Reloaded(w).Closures.Select(c => (c.Month, c.FirmId, c.IndustryId, c.Reason, c.Position, c.Workers, c.CashCents, c.LastMonth)),
+                Is.EqualTo(w.Closures.Select(c => (c.Month, c.FirmId, c.IndustryId, c.Reason, c.Position, c.Workers, c.CashCents, c.LastMonth))));
+
+            RunHours(w, 24 * 500);
+            int oldest = (int)GameCalendar.MonthNumber(w.NowMs) - EconomyWorld.ClosureMonths;
+            Assert.That(w.Closures.All(c => c.Month >= oldest), "older ones are forgotten");
+        }
+
+        [Test]
+        public void TheForecastPaysUpkeepAndLoansAsTheBudgetWill()
+        {
+            EconomyWorld w = World(SmallCatalog());
+            Assert.That(w.Budget.Forecast(w.Services.Households.Population, 0), Is.Null, "no month has closed");
+            RunHours(w, FourMonths);
+            Assert.That(w.Budget.TakeLoan(1_000_000_00, 1, w.NowMs), Is.Null);
+            w.Budget.SetRecurring("services.test", "Test", 70_000_00);
+
+            BudgetForecast f = w.Budget.Forecast(w.Services.Households.Population, 0);
+            Assert.That(f.Months.Count, Is.EqualTo(BudgetForecast.Length));
+            Assert.That(f.Months[0].Month, Is.EqualTo(5), "the month now running");
+            Assert.That(f.Months[11].Month, Is.EqualTo(4));
+            Assert.That(f.Months[11].Year, Is.EqualTo(f.Months[0].Year + 1));
+
+            RunHours(w, 24 * 31); // May closes
+            BudgetMonth may = w.Budget.History[w.Budget.History.Count - 1];
+            long loans = may.Expenses.Where(e => e.Key.StartsWith("interest:") || e.Key.StartsWith("principal:")).Sum(e => e.Value);
+            Assert.That(f.Months[0].LoanCents, Is.EqualTo(loans));
+            Assert.That(f.Months[0].UpkeepCents, Is.EqualTo(may.Expenses.Where(e => e.Key.StartsWith("upkeep:")).Sum(e => e.Value)));
+            Assert.That(f.Months[11].LoanCents, Is.GreaterThan(0), "a one-year loan is still being paid in the twelfth month");
+        }
+
+        [Test]
+        public void TheForecastNamesTheMonthTheMoneyRunsOut()
+        {
+            EconomyWorld w = World(SmallCatalog());
+            RunHours(w, FourMonths);
+            Assert.That(w.Budget.Forecast(400, 0).RunsOut, Is.EqualTo(-1), "no costs, so the money lasts");
+
+            // Costs that take about a third of the balance a month beyond the income.
+            long income = w.Budget.Forecast(400, 0).Months[1].IncomeCents;
+            w.Budget.SetRecurring("services.test", "Test", income + w.Budget.BalanceCents * 10 / 35);
+            BudgetForecast f = w.Budget.Forecast(400, 0);
+            Assert.That(f.RunsOut, Is.InRange(1, 5));
+            Assert.That(f.Months[f.RunsOut].ClosingBalanceCents, Is.LessThan(0));
+            Assert.That(f.Months.Take(f.RunsOut).All(m => m.ClosingBalanceCents >= 0));
+            Assert.That(f.Months[11].OverdraftCents, Is.GreaterThan(0));
+
+            w.Budget.UnlimitedMoney = true;
+            Assert.That(w.Budget.Forecast(400, 0).RunsOut, Is.EqualTo(-1));
+        }
+
+        [Test]
+        public void TheForecastFollowsTodaysRatesAndGrowthAndSurvivesASave()
+        {
+            EconomyWorld w = World(SmallCatalog());
+            RunHours(w, FourMonths);
+            long before = w.Budget.Forecast(400, 0).Months[1].IncomeCents;
+            long raised = w.Budget.History[w.Budget.History.Count - 1].Income["tax:income"];
+            Assert.That(raised, Is.GreaterThan(0));
+            Assert.That(w.Budget.SetTaxRate("income", 600), Is.Null);
+            Assert.That(w.Budget.Forecast(400, 0).Months[1].IncomeCents, Is.EqualTo(before + raised), "twice the rate, twice that tax");
+            Assert.That(w.Budget.Forecast(400, 100).Months[11].IncomeCents, Is.GreaterThan(w.Budget.Forecast(400, 0).Months[11].IncomeCents));
+            Assert.That(Reloaded(w).Budget.Forecast(400, 0).Months[1].IncomeCents, Is.EqualTo(before + raised), "the rates the month closed at are saved");
+        }
+
+        [Test]
+        public void ForecastGrowthFollowsJobsWithinBounds()
+        {
+            EconomyMonth M(int jobs) => new EconomyMonth { Employed = jobs };
+            Assert.That(BudgetForecast.GrowthFrom(new[] { M(100), M(200) }), Is.EqualTo(0), "too little to go by");
+            Assert.That(BudgetForecast.GrowthFrom(new[] { M(1000), M(1010), M(1020) }), Is.EqualTo(100));
+            Assert.That(BudgetForecast.GrowthFrom(new[] { M(10), M(100), M(1000) }), Is.EqualTo(BudgetForecast.MaxGrowthBp));
+            Assert.That(BudgetForecast.GrowthFrom(new[] { M(1000), M(500), M(100) }), Is.EqualTo(-BudgetForecast.MaxGrowthBp));
+            Assert.That(BudgetForecast.GrowthFrom(new[] { M(0), M(5), M(10) }), Is.EqualTo(0));
         }
 
         [Test]

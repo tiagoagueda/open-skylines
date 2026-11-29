@@ -43,7 +43,7 @@ namespace OpenSkylines.UI
 
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Sewage, "Water pollution", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Sewage, "Water pollution", () => Show(false), lens: "water-pollution");
                 s_Legend.SetEntries(Entries());
                 s_Legend.Root.schedule.Execute(Refresh).Every(500);
                 s_Legend.Root.SetShown(false);
@@ -86,7 +86,7 @@ namespace OpenSkylines.UI
 
             long spilled = UtilityStatus.SewageOverflow;
             s_Legend.SetNote(spilled > 0
-                ? Translations.T("Untreated sewage going into the water now: {0} L/s.", (spilled + 500) / 1000)
+                ? Translations.T("Untreated sewage going into the water now: {0}.", Core.Setup.DisplayUnits.SmallFlow((spilled + 500) / 1000, "#,0"))
                 : Translations.T("No untreated sewage going into the water now."));
             s_Legend.Refresh();
         }

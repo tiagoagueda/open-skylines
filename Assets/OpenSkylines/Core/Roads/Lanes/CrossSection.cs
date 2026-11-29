@@ -129,6 +129,9 @@ namespace OpenSkylines.Core.Roads.Lanes
         /// <summary>Gauge of its tram track in millimetres; 0 for standard gauge (1435 mm).</summary>
         public int TrackGaugeMm;
 
+        /// <summary>A preset's own say on bus stops over its class's rule (<see cref="BusStopRules"/>). Not saved per road: read from the road's preset.</summary>
+        public BusStoppingRule BusStops;
+
         /// <summary>Noise walls along its edges (issue #111), standing just outside the outermost strips.</summary>
         public NoiseWallSides NoiseWalls;
 
@@ -160,6 +163,7 @@ namespace OpenSkylines.Core.Roads.Lanes
             var copy = new CrossSection(Id, Name, Class, SpeedLimit, Lanes)
             {
                 Overhead = Overhead, Kerb = Kerb, TrackGaugeMm = TrackGaugeMm, NoiseWalls = NoiseWalls, NoiseWallHeight = NoiseWallHeight,
+                BusStops = BusStops,
             };
             copy.Modules.AddRange(Modules);
             return copy;

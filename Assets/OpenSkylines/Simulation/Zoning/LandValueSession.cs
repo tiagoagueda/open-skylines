@@ -76,6 +76,35 @@ namespace OpenSkylines.Simulation.Zoning
             return s_Layer;
         }
 
+        // What Explain reads, gathered once for each rebuild of the layer: for the panels only, never read by the simulation.
+        static LandValueSources s_Explained;
+        static uint s_ExplainedRevision;
+        static World s_ExplainedWorld;
+        static TerrainMap s_ExplainedMap;
+
+        /// <summary>
+        /// Why the square of half side <paramref name="halfMetres"/> about
+        /// <paramref name="centre"/> is worth what it is (issue #750); null
+        /// without a map. For the panels: it never rebuilds the layer, so
+        /// looking changes nothing the city computes. Noise, air, trees and
+        /// crime are read as they are now, the rest as gathered since the last
+        /// rebuild, so it can differ a little from the month's map.
+        /// </summary>
+        public static LandValueExplanation Explain(EntityManager em, float2 centre, float halfMetres)
+        {
+            if (!MapSession.HasMap) return null;
+            TerrainMap map = MapSession.Current;
+            if (s_Explained == null || s_ExplainedRevision != Revision || s_ExplainedWorld != em.World || s_ExplainedMap != map)
+            {
+                s_Explained = Gather(em, map);
+                s_ExplainedRevision = Revision;
+                s_ExplainedWorld = em.World;
+                s_ExplainedMap = map;
+            }
+
+            return LandValue.Explain(map.NumberLayers, s_Explained, centre.x, centre.y, halfMetres);
+        }
+
         /// <summary>FNV-1a of the service buildings' ids, types and places, in id order: what a load restores exactly.</summary>
         static ulong ServiceHash(EntityManager em)
         {
@@ -263,6 +292,9 @@ namespace OpenSkylines.Simulation.Zoning
             s_World = null;
             s_HashWorld = null;
             s_Layer = null;
+            s_Explained = null;
+            s_ExplainedWorld = null;
+            s_ExplainedMap = null;
             s_Built = false;
             s_Month = long.MinValue;
         }

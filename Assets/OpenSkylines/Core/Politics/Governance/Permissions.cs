@@ -201,6 +201,7 @@ namespace OpenSkylines.Core.Politics
         {
             ("road.bulldoze", Permissions.RoadsDemolish),
             ("road.junction", Permissions.RoadsTraffic),
+            ("road.speedzone", Permissions.RoadsTraffic), // issue #734
             ("road.", Permissions.RoadsBuild),
             ("terrain.", Permissions.TerrainShape),
             ("planning.annex", Permissions.PoliticsTerritory), // issue #576: the annex tool

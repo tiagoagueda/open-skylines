@@ -40,7 +40,7 @@ namespace OpenSkylines.UI
             s_Ramp ??= HeightLimits.Ramp();
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Eye, "Height limits", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Eye, "Height limits", () => Show(false), lens: "height-limits");
                 s_Legend.SetEntries(Entries());
                 s_Legend.Root.schedule.Execute(Refresh).Every(250);
                 s_Legend.Root.SetShown(false);

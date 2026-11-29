@@ -217,8 +217,20 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>Changes after every solve, so views know to refresh.</summary>
         public static uint Revision;
 
+        /// <summary>
+        /// Each network's graph at the last solve, with its flows (null for water): what the selected card's checklist
+        /// looks into (issue #609). Nodes and links are tagged with entity indices; sources with their facility's.
+        /// </summary>
+        public static readonly Dictionary<UtilityKind, (UtilityGraph graph, PowerResult result)> Graphs =
+            new Dictionary<UtilityKind, (UtilityGraph, PowerResult)>();
+
+        /// <summary>What a district's electricity or water hangs on alone (issue #738).</summary>
+        public static readonly List<DistrictSinglePoint> SinglePoints = new List<DistrictSinglePoint>();
+
         public static void Clear()
         {
+            Graphs.Clear();
+            SinglePoints.Clear();
             Lines.Clear();
             Modules.Clear();
             Facilities.Clear();

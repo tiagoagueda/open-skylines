@@ -45,7 +45,7 @@ namespace OpenSkylines.UI
             s_Ramp ??= LandslideRisk.Ramp();
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Mountain, "Landslide risk", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Mountain, "Landslide risk", () => Show(false), lens: "landslide");
                 s_Legend.SetEntries(NumberLegend.Entries(s_Ramp, Label, rows: 5,
                     hiddenName: Translations.T(LandslideRisk.Label(LandslideRiskClass.None))));
                 s_Legend.Root.schedule.Execute(Refresh).Every(500);
@@ -117,8 +117,8 @@ namespace OpenSkylines.UI
 
             float soil = LandslideSession.SoilWaterMm;
             if (soil >= 1f)
-                note += "\n" + Translations.T("Rain soaked into the ground: {0} mm, the water table {1} higher.",
-                    DisplayUnits.Number(soil, "0"), DisplayUnits.Height(LandslideSession.Instance.WaterRise));
+                note += "\n" + Translations.T("Rain soaked into the ground: {0}, the water table {1} higher.",
+                    DisplayUnits.Millimetres(System.Math.Round(soil)), DisplayUnits.Height(LandslideSession.Instance.WaterRise));
             if (LandslideSession.WatchOn) note += "\n" + Translations.T("A landslide watch is out: the steepest soaked slopes are close to giving way.");
             return note;
         }

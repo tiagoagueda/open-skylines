@@ -174,8 +174,8 @@ namespace OpenSkylines.Core.Terrain
             return new ProposalRequest
             {
                 Kind = Decisions.ContestedProject,
-                Title = l.Households > 0 ? "A {0} m dam flooding {1} ha and {2} homes" : "A {0} m dam flooding {1} ha",
-                TitleArgs = new object[] { (int)Math.Round(heightM), hectares, l.Households },
+                Title = l.Households > 0 ? "A {0} dam flooding {1} and {2} homes" : "A {0} dam flooding {1}",
+                TitleArgs = new object[] { LocalText.Length(heightM), LocalText.Area(hectares * 10_000), l.Households },
                 CostCents = Math.Max(0, costCents),
                 HasLocation = true,
                 Location = new MapPoint((int)Math.Round(x), (int)Math.Round(z)),

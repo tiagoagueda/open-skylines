@@ -303,7 +303,12 @@ namespace OpenSkylines.UI
             switch (command)
             {
                 case BuildRoadCommand road:
-                    if (road.SegmentsCreated > 0) m_Run.Count(TutorialStats.RoadsBuilt);
+                    if (road.SegmentsCreated > 0)
+                    {
+                        m_Run.Count(TutorialStats.RoadsBuilt);
+                        CountRoadLines(road.Section?.Modules);
+                    }
+
                     break;
                 case BuildRoundaboutCommand roundabout:
                     if (roundabout.Built) m_Run.Count(TutorialStats.RoadsBuilt);
@@ -312,13 +317,11 @@ namespace OpenSkylines.UI
                     if (grid.SegmentsCreated > 0) m_Run.Count(TutorialStats.RoadsBuilt);
                     break;
                 case PaintZoneCommand zone when zone.ZoneId != null && zone.CellsChanged > 0:
-                {
-                    m_Run.Count(TutorialStats.ZoneCellsPainted, zone.CellsChanged);
-                    string group = ZoneGroupOf(zone.ZoneId);
-                    if (TutorialStats.ZoneGivesHomes(group)) m_Run.Count(TutorialStats.HomeZoneCells, zone.CellsChanged);
-                    if (TutorialStats.ZoneGivesJobs(group)) m_Run.Count(TutorialStats.JobZoneCells, zone.CellsChanged);
+                    CountZoned(zone.ZoneId, zone.CellsChanged);
                     break;
-                }
+                case ZoneAreaCommand area when area.ZoneId != null && area.CellsChanged > 0: // rectangle, strip or fill (#687)
+                    CountZoned(area.ZoneId, area.CellsChanged);
+                    break;
 
                 case PlaceUtilityFacilityCommand facility when facility.Placed != Entity.Null:
                     CountUtility(UtilityCatalog.Facility(facility.Type)?.Kind, TutorialStats.PowerFacilities, TutorialStats.WaterFacilities);
@@ -330,6 +333,29 @@ namespace OpenSkylines.UI
                     CountUtility(module.Kind, TutorialStats.PowerLines, TutorialStats.WaterMains);
                     break;
             }
+        }
+
+        void CountZoned(string zoneId, int cells)
+        {
+            m_Run.Count(TutorialStats.ZoneCellsPainted, cells);
+            string group = ZoneGroupOf(zoneId);
+            if (TutorialStats.ZoneGivesHomes(group)) m_Run.Count(TutorialStats.HomeZoneCells, cells);
+            if (TutorialStats.ZoneGivesJobs(group)) m_Run.Count(TutorialStats.JobZoneCells, cells);
+        }
+
+        /// <summary>A street laid with its lines already under it counts as laying them (issue #638), once for each utility.</summary>
+        void CountRoadLines(System.Collections.Generic.IEnumerable<Core.Networks.UndergroundModule> modules)
+        {
+            if (modules == null) return;
+            bool power = false, water = false;
+            foreach (Core.Networks.UndergroundModule m in modules)
+            {
+                power |= m.Kind == Core.Networks.UtilityKind.Power;
+                water |= m.Kind == Core.Networks.UtilityKind.Water;
+            }
+
+            if (power) m_Run.Count(TutorialStats.PowerLines);
+            if (water) m_Run.Count(TutorialStats.WaterMains);
         }
 
         void CountUtility(UtilityKind? kind, string power, string water)

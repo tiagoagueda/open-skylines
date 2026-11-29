@@ -348,6 +348,37 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void APublicHolidayIsADayOff()
+        {
+            // The same households over many Mondays, each as an ordinary day and as a holiday (issue #760).
+            int work = 0, workOnHoliday = 0, schoolOnHoliday = 0;
+            var queue = new NativeQueue<TripRequest>(Allocator.Temp);
+            for (int w = 0; w < 100; w++)
+            {
+                int day = Monday + w * 7;
+                var members = new NativeArray<Person>(new[] { Worker(day), Child(2, 12, Activity.Pupil) }, Allocator.Temp);
+                foreach (bool holiday in new[] { false, true })
+                {
+                    DayPlanner.Plan(Entity.Null, Home(), members, day, 7u, 1, default(SchoolCalendar),
+                        new HolidayDay { Holiday = (byte)(holiday ? 1 : 0) }, queue.AsParallelWriter());
+                    while (queue.TryDequeue(out TripRequest t))
+                    {
+                        if (t.Purpose == TripPurpose.Work && holiday) workOnHoliday++;
+                        else if (t.Purpose == TripPurpose.Work) work++;
+                        if (t.Purpose == TripPurpose.School && holiday) schoolOnHoliday++;
+                    }
+                }
+
+                members.Dispose();
+            }
+
+            queue.Dispose();
+            Assert.That(work, Is.GreaterThan(80));
+            Assert.That(workOnHoliday, Is.InRange(1, 30), "as few as at a weekend");
+            Assert.That(schoolOnHoliday, Is.EqualTo(0));
+        }
+
+        [Test]
         public void AnEscortRoundIsSampledWhole()
         {
             for (int w = 0; w < 60; w++)

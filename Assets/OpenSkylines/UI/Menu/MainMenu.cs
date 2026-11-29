@@ -145,6 +145,7 @@ namespace OpenSkylines.UI
             sidebar.Add(Ui.Raw("Open<color=#F2B544>Skylines</color>", "os-title")); // i18n-ignore: the name
             sidebar.Add(Ui.Text("A city builder at real scale, on real places.", "os-subtitle"));
             sidebar.Add(BuildContinue());
+            sidebar.Add(BuildQuickStart());
             AddNav(sidebar, Page.NewGame, "New game");
             AddNav(sidebar, Page.Tutorials, "Tutorials");
             AddNav(sidebar, Page.ScenarioEditor, "Scenario editor");
@@ -184,10 +185,36 @@ namespace OpenSkylines.UI
             return m_Continue;
         }
 
+        Button m_QuickStart;
+        Label m_QuickStartError;
+
+        /// <summary>"Quick start" (issue #636): one click to a first city (<see cref="NewGamePage.QuickStart"/>).</summary>
+        VisualElement BuildQuickStart()
+        {
+            var box = Ui.Box("os-col", "os-continue");
+            m_QuickStart = Ui.Button("Quick start", QuickStart, "os-big");
+            // A tooltip rather than a line under it: the sidebar is already tall.
+            m_QuickStart.tooltip = Translations.T("A small new town: a road to the outside, a planned starter area and the tutorial.");
+            m_QuickStartError = Ui.Raw(string.Empty, "os-error", "os-wrap");
+            return box.With(m_QuickStart, m_QuickStartError);
+        }
+
+        void QuickStart()
+        {
+            m_QuickStartError.text = string.Empty;
+            var errors = new List<string>();
+            if (!NewGamePage.QuickStart(errors))
+            {
+                m_QuickStartError.text = Translations.T("Could not start: {0}", string.Join(" ", errors));
+            }
+        }
+
         // Read again whenever a page opens: saves may have been deleted on the load page.
         void RefreshContinue()
         {
             GameEntry newest = SaveGames.Newest();
+            // With no save to continue, the quick start is the first thing to press.
+            m_QuickStart.EnableInClassList("os-primary", newest == null);
             m_Continue.SetShown(newest != null);
             m_ContinueDetail.text = newest == null ? string.Empty : newest.Title + "\n" + newest.Detail;
             m_ContinueError.text = string.Empty;

@@ -30,6 +30,24 @@ Code: `Core/Transit` (plain .NET, tested by `dotnet test DotNet/OpenSkylines.Pur
 | Operator | `TransitOperator` | Municipal company, concession (gross or net cost), or authority |
 | Fares | `FareRules` | Flat, distance or free; integrated tickets, monthly passes, concessions by age and study |
 
+## What a depot or stop needs
+
+Each depot, stop and station type lists what must be there before anything
+runs (issue #609): `needs` in its transport file, of `line` (a line runs
+from it or calls at it), `stops` (two stops, or two stations for a train
+depot), `depot` (a depot whose lines can call at the stop or station) and
+`power` (a feed from the grid: what it draws now is powered, or, before it
+draws anything, a line of 15 kV or below runs within 150 m). The tool's
+hint lists them before placing; the selected card of a stop or station
+(`TransitStopInspector`) and of a depot (`TransportDepotInspector`) ticks
+them, and "Pick tool" on a missing one takes its tool. The words, texts and
+tools are `Core/Transport/TransportNeeds.cs`; the list is in
+[NEEDS.md](NEEDS.md). Not yet: ferries, monorails, cable cars,
+funiculars, lifts and air services (their own tools build them whole), and
+checking that the depot or the stops are the ones a line could actually
+use (the right kind of track, reachable). When transit system definitions
+become data (#434, M12), the `needs` lists move into them.
+
 ## Choosing a line's vehicle
 
 Each line picks one vehicle type from the vehicles of its mode
@@ -345,6 +363,43 @@ Saved with the lines (`transport.facilities` version 7). A game saved
 before fleets has its lines' vehicles handed over new, at no cost, when it
 loads.
 
+### Replacing worn vehicles (issue #719)
+
+The player may choose, per vehicle type, a model that replaces its **worn**
+vehicles: past their service life by age or distance, or in condition
+under 40 % (`FleetRenewal.IsWorn`). The model may be the same type (a new
+one of it) or another that could share a line with it (`MixFits`: same
+kind of vehicle, track, wires and ends). A type without a rule keeps its
+worn vehicles. The rules are the fleet's, so one holds on every line of
+the municipal company; concessionaires' vehicles are theirs to replace.
+
+- **When.** With the fleet's daily step (`TransitFleet.Renew`), in
+  fleet-number order. One in the workshop or charging waits until it is out.
+- **On a line.** The worn vehicle is sold for what it is worth
+  (`transit:vehicle_sales`) and the model bought (`transit:vehicles`),
+  only while it is on sale and the city can pay its price; otherwise the
+  old one runs on and it is tried again the next day. Both are free of
+  money in the scenario editor.
+- **Another type** moves the line's mix over one vehicle at a time
+  (`FleetRenewal.TryMoveOne`): the new model takes one of the old type's
+  places, and becomes the line's own type once none of the old is left.
+  A line that would then run more than four types, or whose platforms the model does
+  not fit, keeps its old vehicle. As with any mixed fleet each type has
+  its own spares, so the first move buys one more spare, and the old
+  type's last spare goes idle when its last place moves.
+- **Idle** worn vehicles of a type with a rule are sold and not replaced:
+  no line needs them.
+
+Set in the lines panel's fleet view (under each type the city's company
+owns, and each other type with a rule: keep, or the model;
+`UI/Hud/LinesPanel.Renewal.cs`) or by `SetFleetRenewalCommand`
+(`transport.lines`);
+saved in `transport.facilities` version 10.
+
+Not yet: a condition limit the player chooses; replacing a type at once
+instead of as it wears; a console command for the rules; rules for other
+operators; a notice of what was replaced.
+
 ### Mixed fleets (issue #190)
 
 A line may run several vehicle types at once: standard and articulated
@@ -443,18 +498,23 @@ night tariffs, battery ageing, and the range shown in the lines panel's
 vehicle cards from the line's chargers.
 
 Not yet: maintenance capacity of depots (vehicles are repaired wherever
-they are, and need no depot within reach), a fleet view in the lines panel
-(the console's `bus fleet` lists it), breakdowns out on the road (the
-vehicle is swapped at the end of its day), and selling to a buyer's offer.
+they are, and need no depot within reach), the list of single vehicles in
+the lines panel (its fleet view sums them by type; `bus fleet` lists each),
+breakdowns out on the road (the vehicle is swapped at the end of its day),
+and selling to a buyer's offer.
 
 ## Timetables by time of day
 
 A line's timetable is a list of service periods (from, to, headway) for
 weekdays, Saturdays and Sundays/holidays, saved with the line
-(`BusLinePeriod`, save version 3). Lines from older saves, or set with
+(`BusLinePeriod`, save version 3). On the ruleset's public holidays
+([PEOPLE.md](PEOPLE.md), "Public holidays") lines and ferries run the Sunday
+timetable. Lines from older saves, or set with
 `bus timetable ... every|peak`, keep the peak and off-peak minutes until
-given periods. Presets: frequent, urban (the standard), suburban, rural
-(`Timetable.Preset`). Edits (`Timetable.SetHeadway`, `Split`,
+given periods. Presets: frequent, urban (the standard), suburban, rural,
+and day and night (every 10 minutes from 7 to 20 and every 30 the rest of
+the day and night, round the clock, every day; issue #726)
+(`Timetable.Preset`; `bus timetable <line> preset daynight`). Edits (`Timetable.SetHeadway`, `Split`,
 `MergeWithNext`, `MoveBoundary`, `CopyDay`) keep periods at least 30
 minutes long, inside the day and not overlapping; headways step through
 the usual clock-face intervals (2, 3, 4, 5, 6, 7½, 8, 10, 12, 15, 20, 30,
@@ -470,7 +530,9 @@ service and acts only through commands:
 | --- | --- |
 | Lines | A chip per line in its colour, with its mode; plus starts the line tool |
 | Line | Number badge; colour (each click the next of the palette); loop or there and back; operator (municipal company, gross or net concession); close |
-| Name and colour | The line's name (Rename; empty takes it off), the palette's colours, and any colour typed as #RRGGBB or #RGB (Set colour). Monorails have the same row |
+| Name and colour | The line's name (Rename; empty takes it off), the palette's colours, and any colour typed as #RRGGBB or #RGB (Set colour). Monorails, ferries, cable cars, funiculars and helicopter shuttles have the same row |
+| Other lines (issues #613, #828) | Ferry, cable car (and ski lift), funicular and helicopter shuttle lines have a chip each: type, colour, show it on the map, close it, and its figures, refreshed each second (ferry: piers, vessels, how often they sail now, riders, cars and fares; cable car: stations, towers, capacity, riders, fares, whether a ski lift runs; funicular: track, climb, capacity, yesterday's riders, fares and costs; helicopter: the last day's flights, passengers, fares and costs, and its totals). A ferry also has the timetable editor (periods 5 minutes or more apart) and "Back to the standard timetable" (`UI/Hud/LinesPanel.Others.cs`) |
+| Fleet (the bus button; again for the lines) | The municipal company's vehicles by type: owned, in service and idle (spares, workshop, age, condition, past their life and worth in the tooltip); buy one, sell an idle one, sell the oldest (a line that loses one buys a new one), sell all past their service life; what replaces each type's worn vehicles (see "Replacing worn vehicles"); and the other types on sale, to buy ahead (`UI/Hud/LinesPanel.Fleet.cs`, `Core/Transit/FleetSummary.cs`) |
 | Vehicle | A card per vehicle of the line's mode: length, electric, places, fleet needed, yearly cost, CO₂ (tonnes a year), and a battery figure when the range needs more vehicles. The chosen one is lit |
 | Buses | Fewer, the number running, more; what the timetable needs at peak (a warning when fewer run); the round in minutes |
 | Timetable | Presets; weekday, Saturday and Sunday; the day as 24 hours shaded by frequency; per period: earlier or later, more or less often, split, join; same as weekdays; no service |
@@ -481,7 +543,39 @@ service and acts only through commands:
 Commands: `SetBusLineServiceCommand` (vehicle, shape, operator, colour),
 `SetBusLineBusesCommand`, `SetBusLineTimetableCommand`,
 `SetBusLineStopsCommand`, `RemoveBusLineCommand`, `SetTransitFaresCommand`,
-`SetTransitLineNameCommand` (issue #721; `transport.lines`).
+`SetTransitLineNameCommand` (issue #721; `transport.lines`); for the other
+lines `SetFerryTimetableCommand`, `SetFerryColourCommand`,
+`SetCableCarColourCommand`, `SetFunicularColourCommand`,
+`SetHeliLineColourCommand`, `RemoveFerryLineCommand`,
+`RemoveCableCarLineCommand`, `RemoveFunicularCommand`,
+`RemoveHeliLineCommand`; for the fleet `BuyTransitVehiclesCommand` and
+`SellTransitVehiclesCommand`. New lines of these kinds are still opened with
+their own tools (helicopter shuttles also with `heli line`).
+
+**Importing real lines stays in the console on purpose** (`transit import`,
+and the new game's own import of an existing city): it places stops, depots
+and lines as the scenario editor does, at no cost and without a vote, so it
+is not a button of a game in progress.
+
+## Departure boards (issue #676)
+
+A stop's or station's card lists its next departures, soonest first: up to
+eight, at most two from each line each way, with the line in its colour,
+"outbound" or "return" on a there-and-back line, and the minutes to go
+(movement-clock minutes, as headways and waits are). They are estimates
+from where the line's vehicles are (`Core/Transit/DepartureBoard.cs`): each
+runs the rest of its leg and the legs after it at the times the line has
+learnt, rests the layover at a terminus, and leaves a terminus the headway
+after the one before it. A line with none says why: its way is cut, no more
+service today, the time service starts again, or no vehicle on the way.
+The card refreshes each second; the board changes nothing in the
+simulation.
+
+Not yet: boards for ferry piers, cable car, funicular and monorail stations
+and helipads (their lines are not on a stop's card); departures from the
+depot before the first vehicle reaches a stop; delays from traffic ahead;
+trains' platforms and destinations by name; boards drawn at the stops in
+the 3D world.
 
 ## Lines on the map
 
@@ -502,7 +596,11 @@ Saved with the line (`transport.facilities` version 4; older saves load
 with no colour chosen). Black is kept as #000001, since 0 means none.
 
 **Names** (issue #721). A bus, trolleybus, coach, tram, metro or train
-line, and a monorail, may have a name besides its number. It is cleaned
+line, and a monorail, ferry, cable car, funicular or helicopter shuttle
+(#828), may have a name besides its number. A helicopter shuttle is no
+entity, so its name and colour are saved with the helicopter lines
+(`transport.helicopters` version 4); a funicular's colour is in
+`transport.funiculars` version 2. It is cleaned
 like a street name (`StreetNames.Clean`: control and direction characters
 dropped, at most 60 characters) and shown as typed (no rich text). It is
 written, after the number, under each stop of the lines overlay with every
@@ -513,11 +611,29 @@ the line's chip in the panel (tooltip) and on a vehicle's card. It lives on
 the line's entity (`Simulation/Transport/TransitLineNames.cs`) and is saved
 in `transport.line-names`.
 
-Not yet: names for ferry, cable car and funicular lines and helicopter
-shuttles (the lines panel does not list them); monorails, ferries and cable
-cars are not drawn by the lines overlay; no names or badges on the vehicles'
+Not yet: monorails, ferries, cable cars, funiculars and helicopter
+shuttles are not drawn by the lines overlay, and their names show in the
+panel only; no names or badges on the vehicles'
 models or on signs at the stops in the 3D world; what #434 (transit systems
 as data) moves is the list of kinds that take a name (`NamedLineKind`).
+
+## Catchments while drawing a line (issue #724)
+
+While the line tool has a depot, every stop clicked, and the one under the
+cursor, shows a ring as wide as the walk riders make to a stop of that
+kind of line (`TransitModes.WalkReachMetres`, in a straight line, as the
+journey planner measures it: 500 m to a bus or tram stop, 900 m to a metro
+station, 1.2 km to a railway station). The kind is the one chosen in the
+menu, else the depot's usual one. Homes in a ring that no open bus, tram
+or train line reaches yet are dotted, and the hint counts the households
+within the walk and how many of them are near no line yet (`StopCatchment`;
+drawn in `Presentation/Transport/TransportTool.cs`, rings and dots as the
+service tool's reach preview).
+
+Not yet: catchments along the streets instead of straight lines; homes
+already served by monorails, ferries and the other people movers (they
+count as not near a line); jobs and visitors; the same preview when a stop
+is placed or an open line's stops are edited in the panel.
 
 ## Running a line (buses)
 
@@ -584,6 +700,57 @@ A stop takes as many buses at once as it has **bays** (`StopBerths`,
   are drawn in the traffic lane. Multimodal hubs (#195) build on the
   interchange.
 
+## Where a bus stop may go
+
+A kerb stop (bus, tram, trolleybus and coach stops, `TransportFacilityKind.BusStop`)
+may go on a road when two things are true, and only then (issue #824,
+`BusStopRules`). Nothing else about the place matters: water below a bridge is
+no reason to refuse, however impractical the spot.
+
+1. **Stopping is permitted** on the road. Never where no bus or tram runs (a
+   footway, a cycle track, a railway). Else the road preset's own `bus_stops`
+   ([MODDING.md](MODDING.md)), else the ruleset's for the road's class
+   (`traffic.road_classes`, `bus_stops`, [RULESETS.md](RULESETS.md)); left
+   out, everywhere but motorways and their slip roads. The game has no other
+   stopping bans yet (the "no stopping" sign is only a model).
+2. **Pedestrians can reach it.** The stop's side of the road has a pavement,
+   footway or shoulder (never on a motorway), or a separate footway or path
+   runs alongside on that side, within 8 m of its edge and 1.5 m of its
+   height. An island in a street may be reached from either side. That walkway
+   must join walkways that meet the ground on land (within 2 m of it): at
+   once for a road on the ground, at a bridge's ends, a tunnel's portals, or
+   by a street lift landing at a junction on the way. Tram track on its own
+   right of way needs no pavement at ground level (its platform opens onto
+   the ground); on a deck it does.
+
+A refusal names the rule failed, or both, at the cursor before the click; the
+same checks (`TransportEditor.Check`) refuse commands from scripts, other
+players, the console and transit imports. So the Ponte 25 de Abril's upper
+deck, a motorway, fails both, from its road preset alone.
+
+**Which road, and how high.** The stop snaps to the road under the cursor by
+place and height (`TransportEditor.FindStopRoad`): where roads cross or stack,
+the one at the cursor's level. Pointing at a bridge, viaduct or landmark deck
+picks the deck under the pointer. A command that gives a height below the
+ground (0) means the ground. On a deck or in a tunnel the stop stands at the
+road's height; else on the ground. Buses and trams pull in on the lane at
+the stop's level, not on a road below or above it, and riders reach a stop on
+a deck or in a tunnel through the walking network at its level, never straight
+through the air. A lay-by or interchange needs ground beside the road, so it
+is refused on a deck or in a tunnel.
+
+**Older games.** Loading a game saved before this (`transport.facilities`
+below version 11) moves each kerb stop left below a deck or above a tunnel to
+it when both rules pass there; a notification counts those moved, and those
+left where they were, with why.
+
+Not yet: a `stopping` key on a landmark's `[deck-*]` table in its
+`asset.toml` (a deck forbids stops today through its road preset, one of the
+asset's package with `bus_stops = false`); stopping bans the player sets on a
+road; a landmark's own stairs or lifts to a deck as walkways (only walkways
+and street lifts count); doors under a bridge may still link to its
+pavement's walking nodes by map distance.
+
 ## Trams and trolleybuses
 
 Tram and trolleybus lines are bus lines whose vehicle runs on electricity
@@ -594,11 +761,11 @@ a line from a bus depot buses or trolleybuses.
 
 | Vehicle | Type id | Gauge | Steepest | Wire | Battery |
 | --- | --- | --- | --- | --- | --- |
-| Low-floor tram, 30 m | `tram.lowfloor` | 1435 mm | 8 % | needs it | none |
-| Heritage tram, 9 m | `tram.heritage` | 1435 mm | 9 % | needs it | none |
-| Hill tram, 9 m | `tram.hill` | 1000 mm | 13.5 % | needs it | none |
-| Heritage streetcar, 14 m | `tram.streetcar` | 1435 mm | 7 % | needs it | none |
-| Trolleybus, 12 m | `trolleybus.standard` | | 16 % | uses it | 20 km (dual-mode) |
+| Low-floor tram | `tram.lowfloor` | 1435 mm | 8 % | needs it | none |
+| Heritage tram | `tram.heritage` | 1435 mm | 9 % | needs it | none |
+| Hill tram, metre gauge | `tram.hill` | 1000 mm | 13.5 % | needs it | none |
+| Heritage streetcar | `tram.streetcar` | 1435 mm | 7 % | needs it | none |
+| Trolleybus | `trolleybus.standard` | | 16 % | uses it | 20 km (dual-mode) |
 
 Every number comes from the vehicle's asset (docs/ASSETS.md, "Vehicles"):
 `gauge_mm`, `max_gradient_pct`, the `overhead_wire` energy source and, for a
@@ -1482,6 +1649,28 @@ haulier's vehicles are at the seller's door, so a busy fleet delays it:
 
 `transit freight` shows the vehicles, bays, loading zones used (and deliveries with none near), double-parking and queuing, the vehicles that stood in the lane at the kerb and the lorries that waited for a delivery window.
 
+## The track menu (issue #612)
+
+The Tracks menu has a button per kind of line (two tracks, wired where the
+kind may be), the tram tracks, the rack systems and the gauge changer. With
+a railway in hand, rows of named buttons change one thing and keep the
+rest: tracks (single to quadruple), electrification (none, overhead wire,
+third rail), power system, and gauge (the dual pairs among them). A row
+shows only what the ruleset gives the kind (`RailPicker.With`,
+`Core/Rail/RailPresetChoice.cs`: every choice is a built preset), so a
+country's ruleset decides the choices; an unwired line has no power row,
+and a change of electrification keeps the power system if the new one has
+it, else takes the kind's own. A choice the state builds or whose track is
+not built yet in the game's year is greyed like the preset buttons. Noise
+walls stay on through a change. With tram track in hand, a row sets its
+gauge (the light-rail kind's gauges; `WithTrackGauge`). Presets that
+packages add have a row of their own, by name
+(`UI/Hud/RailPickerOptions.cs`). The `rail` console command changes the
+same track in hand.
+
+Not yet: a tram gauge on a street with tram lines chosen in the Roads menu
+(`road gauge`); what #434 moves is the menu's list of kinds.
+
 ## Railway signals and track ends
 
 Drawn by `RailSignalPresenter` from the traffic network's railway lanes
@@ -2000,7 +2189,7 @@ for the track and while a model loads), console
 `funicular` (see [COMMANDS.md](COMMANDS.md)). Mode `TransitMode.Funicular`.
 
 **Building one** (issue #611). In the public transport menu, with the cable
-cars: "Funicular: in the street" and "Funicular: on its own track up a hill"
+cars, one tool per funicular type, named as the type is (#610)
 (click one station, then the other; the lower becomes the bottom station).
 The preview says the track's length, climb and average gradient, the riders
 an hour it can carry and its price, or why it cannot go there
@@ -2052,8 +2241,7 @@ Each funicular keeps its number (from 1) while it stands, saved, so the
 planner's network is the same after a load.
 
 **Not yet.** Riders are not limited by the cars' places (as with cable cars:
-the planned time stands). No lines panel entry (managing them there is
-another issue), no
+the planned time stands). No
 modelled track (boxes along the line), no curved lines, no intermediate stops, no ruleset numbers (the
 types and prices are package data, not the ruleset's) and no network owner (the municipality
 builds and runs them). GTFS `route_type` 7 and OSM `route=funicular` are not
@@ -2134,8 +2322,8 @@ climb sinks its foot into the ground and a taller one gets iron legs drawn
 under it. The cabins (`street-lift-cabin`) ride the open shafts; the
 footbridge past the model's stub is drawn with a deck, parapets and posts.
 
-**Click tools** (issue #569): "Street lift: tower and footbridge" and
-"Street lift: panoramic" with the public transport tools (`UI/Hud/PathToolsHud.cs`
+**Click tools** (issue #569): one per street lift type, named as the type is
+(#610), with the public transport tools (`UI/Hud/PathToolsHud.cs`
 on `PathTool`): click the lower street, then the upper; the rise, the
 footbridge and the price show before the second click (`StreetLiftEditor.Check`,
 `CostCents`), and it builds with `PlaceStreetLiftCommand`. "Take down a
@@ -2224,8 +2412,7 @@ the line's, its mast carried on down to a footing as a box (a lower tower
 stands into the ground). The cabins are drawn instanced from the model's
 own meshes, their `line_livery` material in the line's colour
 (`LiveryModels`). Boxes stand in while a model loads. No crowding (capacity is
-never the limit), no lines panel entry or colour picker in the HUD (the
-`SetCableCarColourCommand` exists), no operators or concessions (the
+never the limit), no operators or concessions (the
 municipality runs them), no politics vote for a new line, station staff are
 not jobs in the employment model, no curved lines or angle stations without
 passengers, and the ruleset's `transit.cable` part does not set the types
@@ -2704,8 +2891,8 @@ under the beams, a suspended portal over them). Columns, legs, lifts and
 the foot of the stairs are carried on down to the ground as boxes. Boxes
 stand in while a model loads.
 
-**Click tools** (issue #569): "Monorail: straddle beam" and "Monorail:
-suspended" with the public transport tools (`PathToolsHud`, `PathTool`):
+**Click tools** (issue #569): one per monorail type, named as the type is
+(#610), with the public transport tools (`PathToolsHud`, `PathTool`):
 click the stations in order, Shift-click for a bend, Enter builds; the beam,
 stations, trains and price show as the cursor moves (`MonorailEditor.Check`),
 and it builds with `AddMonorailLineCommand`. "Take down a monorail" removes
@@ -2718,8 +2905,7 @@ or more (`SetMonorailTrainsCommand`) and taking it down.
 **Not yet.** No crowding
 (the trains' places do not limit the riders), curves do not slow the trains,
 no switches or branches (each line runs end to end on its own beams), no
-shared stations or interchange with another monorail, no lines panel entry
-or colour picker (`SetMonorailColourCommand` exists), no operators or
+shared stations or interchange with another monorail, no operators or
 concessions, no ruleset part of its own (types and prices are package data,
 `core.transport/transport/monorails.toml`;
 `TransitModes.RulesetPart` names light rail's), station staff are not jobs
@@ -2844,8 +3030,7 @@ heading (the shorter turn), so it never jumps;
 foot passengers are not counted in a ferry terminal's hour, and a berth
 booked by another ship does not keep a ferry out. No crowding aboard for passengers (the car decks fill), no
 operators or concessions (the municipality runs them, whatever the
-ruleset's `default_operator` for `ferry`), no lines panel entry or colour
-picker in the HUD (`SetFerryColourCommand` exists), no weather closing the
+ruleset's `default_operator` for `ferry`), no weather closing the
 crossing, pier staff are not jobs in the employment model, and real
 ferry lines from GTFS (`route_type` 4) and OSM (`route=ferry`) are
 recognised but left out of the import (`RealLines.Supported`), not opened

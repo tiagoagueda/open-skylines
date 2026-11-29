@@ -214,7 +214,7 @@ namespace OpenSkylines.Presentation.Tools
             CatalogAsset asset = Asset;
             string name = asset != null ? Translations.T(asset.Definition.Name) : Translations.T("No props in the loaded packages");
             string grid = Grid > 0f ? Translations.T("grid {0}", DisplayUnits.Length(Grid)) : Translations.T("no grid");
-            string at = HasHover ? $"x {Hover.x.ToString("0.00", CultureInfo.InvariantCulture)} m, z {Hover.y.ToString("0.00", CultureInfo.InvariantCulture)} m" : string.Empty;
+            string at = HasHover ? $"x {DisplayUnits.StripWidth(Hover.x)}, z {DisplayUnits.StripWidth(Hover.y)}" : string.Empty;
             string heading = Yaw.ToString("0.#", CultureInfo.InvariantCulture) + "°";
             switch (CurrentMode)
             {

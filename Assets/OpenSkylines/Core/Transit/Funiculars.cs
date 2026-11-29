@@ -12,6 +12,9 @@ namespace OpenSkylines.Core.Transit
         /// <summary>English, translated when shown.</summary>
         public string Name;
 
+        /// <summary>The group its tool is listed in (issue #610); left out, its kind's.</summary>
+        public Transport.TransportGroup Group;
+
         /// <summary>
         /// True: the track is laid in the street and follows the ground, as
         /// Lisbon's ascensores do; false: it runs on its own formation on one

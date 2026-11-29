@@ -344,6 +344,24 @@ readily (#288).
 - Re-damage while it is repaired: the blow combines with the damage
   left, and the repair is planned again from there.
 
+### Repair priority (issue #767)
+
+The player chooses what the city repairs first: nothing (the default, every
+repair at once), roads, utility lines, public buildings or city housing
+(`CityDamage.Priority`, `SetRepairPriorityCommand`, `services.level`; the
+**Repairs** panel in the toolbar's City group, which also lists what each
+kind still needs). While any of the city's repairs of that kind are under
+way (assessed and not done):
+
+- they work **two days a day**, each day paid, so the same cost in about
+  half the time;
+- they are **paid first**, so when money is short they go on and the rest wait;
+- the city's **other repairs go on every other day** (the crews moved).
+
+With nothing of that kind under way, everything else goes at its usual
+pace. Assessment times do not change, and owners repair their own buildings
+in their own time.
+
 ### Recovery funds (by ruleset)
 
 A damage **event** (`DamageEvent`, one per disaster) adds up its losses:
@@ -374,8 +392,9 @@ whose shares are both 0 gets no help.
 ### Saving the damage
 
 `disasters.damage` save section (`DamageSaveSection`, order 610, version
-1, `CityDamage.Write`): the next event id, the last day stepped, the
-totals, every event, every record by (kind, persistent id). The marks,
+3, `CityDamage.Write`): the next event id, the last day stepped, the
+totals, every event, every record by (kind, persistent id), whether
+"Repairs on hold" was said (2) and the repair priority (3). The marks,
 the cut lines and closed services are worked out again on reading. A
 save without it has no damage.
 
@@ -387,8 +406,10 @@ save without it has no damage.
   (roads washed away, buildings destroyed).
 - Pipes and cables in road modules (only drawn lines are cut), and
   bridges' own condition (#153), are not hurt through it.
-- The player cannot yet reorder or speed up repairs, nor see the events
-  in a panel: notices and the budget lines tell them.
+- The player cannot order single things or places first (only a kind,
+  "Repair priority" above), nor pay to speed repairs up, nor see the damage
+  events in a panel: notices, the Repairs panel's backlog and the budget
+  lines tell them.
 
 ## Casualties (issue #580)
 
@@ -598,6 +619,26 @@ a demo grid; off in a bare `TrafficSim`), once a second of the movement clock:
   road edit the incidents of the vehicles put back on the new lanes go on.
 - **Not yet:** a bus's own riders (ten residents stand in); crashes in the
   summed flows beyond the municipality; a crashed car's model damaged.
+
+## Accident blackspots (issue #683)
+
+The **Accident blackspots** map mode (`UI/Hud/AccidentOverlay.cs`, drawn by
+`AccidentSpotsView`) shows where the road incidents above happen. The
+incident log keeps the last 2,000 crashes and flood stalls after their
+vehicles are gone (`Core/Traffic/AccidentHistory.cs`, `AccidentBlackspotTests`;
+saved with the incidents), so the oldest make way and a street made safer
+fades from the map in time. Incidents within 40 m of a spot's first one
+belong to it, a junction and its approaches. Each spot is a disc, wider and
+redder the more it has seen: one incident (yellow), two or three (orange),
+four or more, a **blackspot** (red); a dark centre marks a death. The legend
+counts the incidents, the deadly crashes and the blackspots, and ends with what
+helps (`LensHelp`): crashes grow with speed, snow, ice and bad weather.
+
+A save made before the history reads with none: the map fills in from then.
+**Not yet:** rates against each road's traffic (a busy road gathers more
+incidents than a quiet one just as safe), a list with Go to, the spots of a
+road since removed being dropped, and incidents on the summed flows beyond
+the municipality.
 
 ## Drought (issue #351)
 

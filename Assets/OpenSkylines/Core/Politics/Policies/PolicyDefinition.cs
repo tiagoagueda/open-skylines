@@ -175,6 +175,9 @@ namespace OpenSkylines.Core.Politics.Policies
             return (int)Math.Max(-20_000, Math.Min(20_000, scale));
         }
 
+        /// <summary>Whether its number is a speed: content gives it in km/h.</summary>
+        public bool IsSpeed => Value.Has && !Value.IsChoice && Value.Unit == "km/h"; // units-ignore: the unit content names it in
+
         /// <summary>A value as the player reads it: the choice's English name, or the number and unit ("30 km/h", "+10 %").</summary>
         public string ValueText(int value)
         {
@@ -198,6 +201,8 @@ namespace OpenSkylines.Core.Politics.Policies
             }
 
             string number = (Mechanism == PolicyMechanism.PropertyTax && value > 0 ? "+" : string.Empty) + value.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (IsSpeed) return Setup.DisplayUnits.Speed(value); // in the reader's units (#776)
+
             return string.IsNullOrEmpty(Value.Unit) ? number : number + " " + Value.Unit;
         }
 

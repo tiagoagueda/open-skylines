@@ -10,6 +10,7 @@ using OpenSkylines.Core.Networks;
 using OpenSkylines.Core.Setup;
 using OpenSkylines.Core.Terrain;
 using OpenSkylines.Core.Transit;
+using OpenSkylines.Core.Transport;
 using OpenSkylines.Presentation.Tools;
 using OpenSkylines.Simulation.Transport;
 using OpenSkylines.Simulation.Utilities;
@@ -44,7 +45,7 @@ namespace OpenSkylines.UI
                 return;
             }
 
-            void AddPathTool(PathToolSpec spec, string group, int order, [Localised] string name, IconKind icon, string feature = null) => HudRegistry.Register(new HudTool
+            HudTool PathHudTool(PathToolSpec spec, string group, int order, [Localised] string name, IconKind icon, string feature) => new HudTool
             {
                 Id = spec.Id, Group = group, Order = order, Name = name, Icon = icon, Feature = feature,
                 IsActive = () => tool.Is(spec.Id),
@@ -54,23 +55,40 @@ namespace OpenSkylines.UI
                     else tool.Select(spec);
                 },
                 Hint = () => tool.Hint(),
-            });
+            };
+
+            void AddPathTool(PathToolSpec spec, string group, int order, [Localised] string name, IconKind icon, string feature = null) =>
+                HudRegistry.Register(PathHudTool(spec, group, order, name, icon, feature));
 
             string buses = Translations.Mark("Buses");
-            // Funiculars (#611), with the cable cars (RopewayHud, the same order): the two stations, and taking one up.
-            AddPathTool(Funicular("funicular.street"), buses, 41, "Funicular: in the street", IconKind.Mountain);
-            AddPathTool(Funicular("funicular.hill"), buses, 41, "Funicular: on its own track up a hill", IconKind.Mountain);
+            // One tool per catalogue type (#610): funiculars (#611) between their two stations, monorails,
+            // street lifts, airports and, from pad to pad, helicopter lines (#425).
+            foreach (FunicularType t in Funiculars.Types)
+            {
+                TransportHud.List(TransportGroups.Of(t), PathHudTool(Funicular(t.Id), buses, 41, t.Name, IconKind.Mountain, null));
+            }
+
+            foreach (MonorailType t in MonorailCatalog.Types)
+            {
+                TransportHud.List(TransportGroups.Of(t), PathHudTool(Monorail(t.Id), buses, 42, t.Name, IconKind.Train, MonorailEditor.Feature));
+            }
+
+            foreach (StreetLiftType t in StreetLifts.Types)
+            {
+                TransportHud.List(TransportGroups.Of(t), PathHudTool(Lift(t.Id), buses, 43, t.Name, IconKind.Raise, null));
+            }
+
+            foreach (AirportType t in Airports.Types)
+            {
+                TransportHud.List(TransportGroups.Of(t), PathHudTool(Airport(t.Id), buses, 44, t.Name, IconKind.Departures, null));
+            }
+
+            foreach (HelicopterServiceType t in TransportContent.Current.Helicopters.All)
+            {
+                TransportHud.List(TransportGroups.Of(t), PathHudTool(HeliLine(t.Id), buses, 45, t.Name, IconKind.Departures, null));
+            }
+
             AddPathTool(RemoveFunicular(), buses, 41, "Take up a funicular", IconKind.Remove);
-            AddPathTool(Monorail(MonorailCatalog.Straddle), buses, 42, "Monorail: straddle beam", IconKind.Train, MonorailEditor.Feature);
-            AddPathTool(Monorail(MonorailCatalog.Suspended), buses, 42, "Monorail: suspended", IconKind.Train, MonorailEditor.Feature);
-            AddPathTool(Lift("lift.tower"), buses, 43, "Street lift: tower and footbridge", IconKind.Raise);
-            AddPathTool(Lift("lift.panoramic"), buses, 43, "Street lift: panoramic", IconKind.Raise);
-            AddPathTool(Airport("airport.regional"), buses, 44, "Regional airport", IconKind.Departures);
-            AddPathTool(Airport("airport.international"), buses, 44, "International airport", IconKind.Departures);
-            // Helicopter lines (#425): click the pad it leaves from, then the one it flies to.
-            AddPathTool(HeliLine("heli.shuttle"), buses, 45, "Helicopter shuttle between two pads", IconKind.Departures);
-            AddPathTool(HeliLine("heli.charter"), buses, 45, "Helicopter charter between two pads", IconKind.Departures);
-            AddPathTool(HeliLine("heli.evtol"), buses, 45, "Electric air taxi between two pads", IconKind.Departures);
             // Robotaxi service areas (#423): draw, paint or erase where the operator picks up and drops off, or give it the whole municipality.
             AddPathTool(RobotaxiPolygon(), buses, 46, "Robotaxi service area: draw", IconKind.DrawArea);
             AddPathTool(RobotaxiBrush(true), buses, 46, "Robotaxi service area: paint", IconKind.Paint);
@@ -86,9 +104,10 @@ namespace OpenSkylines.UI
             AirportOptions(buses);
 
             string gas = Translations.Mark("Gas");
-            AddPathTool(Pipeline("oil.crude_300"), gas, 60, "Crude oil pipeline, 300 mm", IconKind.Gas);
-            AddPathTool(Pipeline("oil.crude_600"), gas, 60, "Crude oil pipeline, 600 mm", IconKind.Gas);
-            AddPathTool(Pipeline("oil.products_250"), gas, 60, "Oil products pipeline, 250 mm", IconKind.Gas);
+            // Their diameters are in the tool's hint, in the player's units (#776).
+            AddPathTool(Pipeline("oil.crude_300"), gas, 60, "Crude oil pipeline", IconKind.Gas);
+            AddPathTool(Pipeline("oil.crude_600"), gas, 60, "Large crude oil pipeline", IconKind.Gas);
+            AddPathTool(Pipeline("oil.products_250"), gas, 60, "Oil products pipeline", IconKind.Gas);
             AddPathTool(RemovePipeline(), gas, 61, "Take out an oil pipeline", IconKind.Remove);
 
             AddPathTool(Irrigation(), Translations.Mark("Water"), 32, "Irrigation canal", IconKind.Water);
@@ -160,7 +179,7 @@ namespace OpenSkylines.UI
                 if (!route.Ok) return (route.Refusal, null);
                 if (route.Km > type.RangeKm) return (Translations.Mark("The pads are beyond the craft's range."), null);
                 double km = route.Km;
-                string quote = Translations.T("{0} km, up to {1} flights a day each way, {2} a seat.", km.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture),
+                string quote = Translations.T("{0}, up to {1} flights a day each way, {2} a seat.", DisplayUnits.Kilometres(km * 1000.0, "0.0"),
                     type.DeparturesPerDay, Money(type.FareCents(km)));
                 if (route.ViaCorridor) quote += " " + Translations.T("Round the dense town along a corridor.");
                 else if (route.High) quote += " " + Translations.T("Over the dense town at {0}, {1} minutes longer.", DisplayUnits.Height(route.CruiseM), (int)math.ceil(route.ExtraMinutes));
@@ -222,7 +241,7 @@ namespace OpenSkylines.UI
             {
                 float metres = 0f;
                 for (int i = 1; i < points.Count; i++) metres += math.distance(points[i - 1].xz, points[i].xz);
-                if (metres < HeliCorridorSet.MinLengthM) return (Translations.Mark("A flight corridor is at least 200 m long."), null);
+                if (metres < HeliCorridorSet.MinLengthM) return (Translations.T("A flight corridor is at least {0} long.", DisplayUnits.Length(HeliCorridorSet.MinLengthM)), null);
                 return (null, Translations.T("A corridor {0} long.", DisplayUnits.Length(metres)));
             },
             Make = (points, _) => new AddHeliCorridorCommand(Line(points)),
@@ -284,7 +303,7 @@ namespace OpenSkylines.UI
                 if (reason != null) return (reason, null);
                 double cycle = Monorails.CycleSeconds(type, layout.SectionMetres);
                 int trains = Monorails.DefaultTrains(type, cycle);
-                return (null, Translations.T("{0} m of beam, {1} stations, {2} trains, {3}.", (int)math.round(layout.BeamMetres), layout.Stations, trains,
+                return (null, Translations.T("{0} of beam, {1} stations, {2} trains, {3}.", DisplayUnits.Length(layout.BeamMetres), layout.Stations, trains,
                     Money(layout.BuildCents(type, trains))));
             },
             Make = (points, stops) => new AddMonorailLineCommand(typeId, points, stops),
@@ -306,7 +325,7 @@ namespace OpenSkylines.UI
                 string reason = StreetLiftEditor.Check(em, type, points[0], points[1]);
                 if (reason != null) return (reason, null);
                 (float3 bottom, float3 top) = StreetLiftEditor.Ends(points[0], points[1]);
-                return (null, Translations.T("{0} m up, {1} m of footbridge, {2}.", (int)math.round(top.y - bottom.y), (int)math.round(math.distance(bottom.xz, top.xz)),
+                return (null, Translations.T("{0} up, {1} of footbridge, {2}.", DisplayUnits.Height(top.y - bottom.y), DisplayUnits.Length(math.distance(bottom.xz, top.xz)),
                     Money(StreetLiftEditor.CostCents(type, points[0], points[1]))));
             },
             Make = (points, _) => new PlaceStreetLiftCommand(typeId, points[0], points[1]),
@@ -338,7 +357,7 @@ namespace OpenSkylines.UI
                 (float2 centre, float heading, float length) = Runway(points);
                 string reason = AirportEditor.Check(em, type, centre, heading, length, s_AirportSide, Editor, out AirportLayout layout);
                 if (reason != null) return (reason, null);
-                return (null, Translations.T("Runway {0}, {1} m, {2} stands, {3}.", layout.Runway.Name, (int)math.round(layout.Runway.LengthM), type.Stands,
+                return (null, Translations.T("Runway {0}, {1}, {2} stands, {3}.", layout.Runway.Name, DisplayUnits.Height(layout.Runway.LengthM), type.Stands,
                     Money(Airports.BuildCostCents(type, (int)layout.Runway.LengthM))));
             },
             Make = (points, _) =>
@@ -358,7 +377,8 @@ namespace OpenSkylines.UI
             Id = "economy." + typeId,
             MaxPoints = 2,
             HalfWidth = 1f,
-            Instructions = Translations.Mark("Click the two ends of the pipeline: an end within 25 m of another pipeline's joins it, and one at the map's edge connects to the outside. The oil companies build and pay for it."),
+            Instructions = Translations.Mark("Click the two ends of the pipeline: an end within {0} of another pipeline's joins it, and one at the map's edge connects to the outside. The oil companies build and pay for it."),
+            InstructionValues = () => new object[] { DisplayUnits.Length(25) },
             Check = (em, points, _) =>
             {
                 PipelineType type = OilPipelines.Type(typeId);
@@ -369,8 +389,8 @@ namespace OpenSkylines.UI
                 }
 
                 float length = math.distance(points[0].xz, points[1].xz);
-                if (length < OilPipelines.MinLengthM) return (Translations.Mark("A pipeline needs its ends at least 10 m apart."), null);
-                return (null, Translations.T("{0}: {1} m, up to {2} t a day.", type.Label, (int)math.round(length), DisplayUnits.Number(type.CapacityKgPerDay / 1000, "0")));
+                if (length < OilPipelines.MinLengthM) return (Translations.T("A pipeline needs its ends at least {0} apart.", DisplayUnits.Length(OilPipelines.MinLengthM)), null);
+                return (null, Translations.T("{0}: {1}, up to {2} a day.", type.Label, DisplayUnits.Length(length), DisplayUnits.Mass(type.CapacityKgPerDay / 1000.0, "#,0")));
             },
             Make = (points, _) => new BuildOilPipelineCommand(typeId, points[0].xz, points[1].xz),
             Result = c => c is BuildOilPipelineCommand build && (build.Built != null || build.Reason != null)
@@ -394,7 +414,8 @@ namespace OpenSkylines.UI
         {
             Id = "water.irrigation",
             HalfWidth = 1.5f,
-            Instructions = Translations.Mark("Click the start, at a dam or on a river, then the canal's course; Enter builds it. Farm fields within 300 m of it are watered."),
+            Instructions = Translations.Mark("Click the start, at a dam or on a river, then the canal's course; Enter builds it. Farm fields within {0} of it are watered."),
+            InstructionValues = () => new object[] { DisplayUnits.Length(300) },
             Check = (em, points, _) =>
             {
                 (IrrigationSource source, int dam, float2[] canal) = Scheme(points);

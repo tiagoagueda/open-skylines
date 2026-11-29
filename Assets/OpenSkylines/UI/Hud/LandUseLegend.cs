@@ -21,7 +21,7 @@ namespace OpenSkylines.UI
     {
         public static VisualElement Build(LandUseTool tool)
         {
-            var legend = new MapLegend(IconKind.LandUse, "Land-use plan", () => tool.Show(false));
+            var legend = new MapLegend(IconKind.LandUse, "Land-use plan", () => tool.Show(false), lens: "landuse");
             bool? editor = null;
 
             legend.SetEntries(((LandUse[])Enum.GetValues(typeof(LandUse))).Select(use => new MapLegend.Entry
@@ -39,9 +39,9 @@ namespace OpenSkylines.UI
             tools.Add(Ui.IconButton(IconKind.Plus, "Larger brush (])", () => tool.ResizeBrush(true), "os-quiet"));
             Button undo = Ui.IconButton(IconKind.Restore, "Undo the last change (Ctrl+Z)", () => tool.Undo(), "os-quiet");
             tools.Add(undo);
-            legend.Root.Add(tools);
+            legend.AddBelow(tools);
             Label status = Ui.Raw(string.Empty, "os-note", "os-legend-note");
-            legend.Root.Add(status);
+            legend.AddBelow(status);
 
             void Refresh()
             {

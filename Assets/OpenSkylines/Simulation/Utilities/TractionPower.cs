@@ -70,6 +70,9 @@ namespace OpenSkylines.Simulation.Utilities
         /// <summary>Whether the depot's feed had power at the last solve.</summary>
         public static bool IsPowered(Entity depot) => s_Powered.TryGetValue(depot, out bool on) && on;
 
+        /// <summary>Whether the depot draws anything now (an electric line, a charger, its workshops).</summary>
+        public static bool Draws(Entity depot) => s_Loads.ContainsKey(depot);
+
         /// <summary>Written by the utility system after each solve.</summary>
         public static void SetPowered(Entity depot, bool on) => s_Powered[depot] = on;
 

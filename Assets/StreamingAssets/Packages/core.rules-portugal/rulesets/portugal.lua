@@ -455,6 +455,26 @@ return {
     },
   },
 
+  -- Public holidays: the thirteen compulsory ones of the Código do Trabalho,
+  -- art. 234.º (Lei 7/2009, with the four that Lei 8/2016 brought back).
+  -- Left out: the optional ones of art. 235.º (Carnival Tuesday and each
+  -- municipality's own day).
+  public_holidays = {
+    { name = "New Year's Day", date = "01-01" },
+    { name = "Good Friday", easter = -2 },
+    { name = "Easter Sunday", easter = 0 },
+    { name = "Freedom Day", date = "04-25", festival = true },
+    { name = "Labour Day", date = "05-01" },
+    { name = "Corpus Christi", easter = 60 },
+    { name = "Portugal Day", date = "06-10" },
+    { name = "Assumption Day", date = "08-15" },
+    { name = "Republic Day", date = "10-05" },
+    { name = "All Saints' Day", date = "11-01" },
+    { name = "Restoration of Independence Day", date = "12-01" },
+    { name = "Immaculate Conception Day", date = "12-08" },
+    { name = "Christmas Day", date = "12-25" },
+  },
+
   -- School calendar (Despacho do calendário escolar, 2025/26 as the model):
   -- Christmas from about 20 December to 2 January, Carnival Monday to
   -- Wednesday, the fortnight around Easter, and summer from late June to

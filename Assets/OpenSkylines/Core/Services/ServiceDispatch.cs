@@ -258,6 +258,9 @@ namespace OpenSkylines.Core.Services
 
         public ServiceDispatchStats Stats { get; private set; } = new ServiceDispatchStats();
 
+        /// <summary>The latest emergency calls, where they were and how long the first vehicle took (issue #741). Saved.</summary>
+        public ResponseLog Responses { get; } = new ResponseLog();
+
         /// <summary>The service types the buildings are of (<see cref="SetBuildings"/>).</summary>
         public ServiceRegistry Registry => m_Registry;
 
@@ -492,6 +495,11 @@ namespace OpenSkylines.Core.Services
                     job.Loaded = Math.Max(0, Math.Min(job.Call.Amount, RoomLeft(job)));
                     Stats.Arrivals++;
                     Stats.ResponseTicks += tick - job.CalledTick;
+                    if (job.Call.Emergency)
+                    {
+                        Responses.Add(job.Call.X, job.Call.Z, (int)Math.Min(int.MaxValue, (tick - job.CalledTick) / SimConstants.TicksPerSecond), job.Call.Category);
+                    }
+
                     int seconds = job.Call.ServiceSeconds > 0 ? job.Call.ServiceSeconds : SpecOf(v).ServiceSeconds;
                     v.Until = tick + (ulong)seconds * SimConstants.TicksPerSecond;
                     HandlerOf(job)?.Arrived(this, job, tick);
@@ -657,6 +665,7 @@ namespace OpenSkylines.Core.Services
                 {
                     m_Jobs.Remove(job.Id);
                     Stats.NoFleet++;
+                    NoteNeverCame(job);
                     HandlerOf(job)?.Failed(this, job, ServiceJobEnd.NoFleet, tick);
                     continue;
                 }
@@ -671,9 +680,15 @@ namespace OpenSkylines.Core.Services
                 {
                     m_Jobs.Remove(job.Id);
                     Stats.Expired++;
+                    NoteNeverCame(job);
                     HandlerOf(job)?.Failed(this, job, ServiceJobEnd.Expired, tick);
                 }
             }
+        }
+
+        void NoteNeverCame(ServiceJob job)
+        {
+            if (job.Call.Emergency) Responses.Add(job.Call.X, job.Call.Z, ResponseLog.NeverCame, job.Call.Category);
         }
 
         /// <summary>Whether any building of the category (open or not) is of a type with vehicles: calls of it would not fail at once.</summary>
@@ -789,9 +804,10 @@ namespace OpenSkylines.Core.Services
 
         /// <summary>
         /// Format of <see cref="Write"/>; 1 is the first, 2 adds rounds (loads, stops, carried jobs; issue #283),
-        /// 3 the legs flown and where and when each vehicle's leg started (helicopters, issue #221).
+        /// 3 the legs flown and where and when each vehicle's leg started (helicopters, issue #221),
+        /// 4 the latest emergency calls and their response times (<see cref="Responses"/>, issue #741).
         /// </summary>
-        public const int SaveVersion = 3;
+        public const int SaveVersion = 4;
 
         /// <summary>Writes the counters, the totals, every job not yet over and every vehicle out, by id. Not the buildings or the handlers.</summary>
         public void Write(BinaryWriter w)
@@ -854,6 +870,8 @@ namespace OpenSkylines.Core.Services
                 w.Write(v.FromZ);
                 w.Write(v.Departed);
             }
+
+            Responses.Write(w);
         }
 
         /// <summary>
@@ -956,6 +974,7 @@ namespace OpenSkylines.Core.Services
                 if (v.Agent >= 0) m_ByAgent[v.Agent] = v.Id;
             }
 
+            if (version >= 4) Responses.Read(r); // before: no calls kept (Clear above)
             m_AssignDue = true;
         }
 
@@ -969,6 +988,7 @@ namespace OpenSkylines.Core.Services
             m_NextJob = 1;
             m_NextVehicle = 1;
             Stats = new ServiceDispatchStats();
+            Responses.Clear();
             m_AssignDue = true;
         }
     }

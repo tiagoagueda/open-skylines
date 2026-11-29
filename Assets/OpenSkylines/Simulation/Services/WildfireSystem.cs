@@ -231,7 +231,7 @@ namespace OpenSkylines.Simulation.Services
             if (best > ThreatMetres * ThreatMetres) return;
             m_Threatened.Add(inc.Id);
             Post(clock, Importance.Critical, Translations.T("Wildfire threatens the city"),
-                Translations.T("A wildfire is {0} m from the nearest buildings. Keep fire engines free and clear the way.", (int)System.Math.Round(System.Math.Sqrt(best))), bx, bz,
+                Translations.T("A wildfire is {0} from the nearest buildings. Keep fire engines free and clear the way.", Core.Setup.DisplayUnits.Length(System.Math.Sqrt(best))), bx, bz,
                 AlertKind.DisasterWarning);
             DisasterScheduler scheduler = DisasterSession.Scheduler;
             Disaster d = inc.DisasterId != 0 ? scheduler?.Get(inc.DisasterId) : null;
@@ -244,7 +244,7 @@ namespace OpenSkylines.Simulation.Services
             m_Threatened.Remove(inc.Id);
             m_ForestBurnt |= inc.CellsBurnt > 0;
             Post(clock, Importance.Notable, Translations.T("Wildfire out"),
-                Translations.T("The wildfire is out. It burnt {0} ha and set {1} buildings alight.", inc.Hectares.ToString("0.#"), inc.Buildings.Count), inc.X, inc.Z);
+                Translations.T("The wildfire is out. It burnt {0} and set {1} buildings alight.", Core.Setup.DisplayUnits.Area(inc.Hectares * 10_000.0), inc.Buildings.Count), inc.X, inc.Z);
         }
 
         /// <summary>Works the tree cover out again from the burnt stands, at most once a calendar hour (or now, once every fire is out).</summary>

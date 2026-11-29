@@ -51,8 +51,22 @@ namespace OpenSkylines.UI
             m_Root.Add(m_Label);
         }
 
-        void OnEnable() => SentCommands.RefusalRaised += OnRefusal;
-        void OnDisable() => SentCommands.RefusalRaised -= OnRefusal;
+        static System.Action<string> s_Said;
+
+        /// <summary>Says something the interface itself refuses (already translated) by the pointer, as a command's refusal.</summary>
+        public static void Say(string translated) => s_Said?.Invoke(translated);
+
+        void OnEnable()
+        {
+            SentCommands.RefusalRaised += OnRefusal;
+            s_Said = OnRefusal;
+        }
+
+        void OnDisable()
+        {
+            SentCommands.RefusalRaised -= OnRefusal;
+            s_Said = null;
+        }
 
         void OnRefusal(string text) => m_Message.Show(text, Time.unscaledTimeAsDouble);
 

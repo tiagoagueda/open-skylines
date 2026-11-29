@@ -28,7 +28,7 @@ namespace OpenSkylines.Core.Economy
         public long CapacityKgPerDay;
 
         /// <summary>The name in the player's language.</summary>
-        public string Label => Translations.T(Name, DiameterMm);
+        public string Label => Translations.T(Name, Setup.DisplayUnits.Millimetres(DiameterMm));
     }
 
     /// <summary>One straight length of pipeline between two points of the map.</summary>
@@ -130,9 +130,9 @@ namespace OpenSkylines.Core.Economy
 
         public static readonly IReadOnlyList<PipelineType> Types = new[]
         {
-            new PipelineType { Id = "oil.crude_300", Name = Translations.Mark("Crude oil pipeline, {0} mm"), Product = "crude", DiameterMm = 300, CapacityKgPerDay = 8_000_000 },
-            new PipelineType { Id = "oil.crude_600", Name = Translations.Mark("Crude oil pipeline, {0} mm"), Product = "crude", DiameterMm = 600, CapacityKgPerDay = 40_000_000 },
-            new PipelineType { Id = "oil.products_250", Name = Translations.Mark("Oil products pipeline, {0} mm"), Product = "products", DiameterMm = 250, CapacityKgPerDay = 5_000_000 },
+            new PipelineType { Id = "oil.crude_300", Name = Translations.Mark("Crude oil pipeline, {0}"), Product = "crude", DiameterMm = 300, CapacityKgPerDay = 8_000_000 },
+            new PipelineType { Id = "oil.crude_600", Name = Translations.Mark("Crude oil pipeline, {0}"), Product = "crude", DiameterMm = 600, CapacityKgPerDay = 40_000_000 },
+            new PipelineType { Id = "oil.products_250", Name = Translations.Mark("Oil products pipeline, {0}"), Product = "products", DiameterMm = 250, CapacityKgPerDay = 5_000_000 },
         };
 
         public static PipelineType Type(string id)
@@ -214,7 +214,7 @@ namespace OpenSkylines.Core.Economy
             b = Snap(b, type.Product);
             if (a.DistanceTo(b) < MinLengthM)
             {
-                reason = Translations.Mark("A pipeline needs its ends at least 10 m apart.");
+                reason = Translations.T("A pipeline needs its ends at least {0} apart.", Setup.DisplayUnits.Length(MinLengthM));
                 return null;
             }
 

@@ -212,6 +212,22 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheDayAndNightPresetRunsEveryTenMinutesByDayAndThirtyAtNight()
+        {
+            Timetable t = Timetable.Preset(TimetablePreset.DayNight);
+            foreach (ServiceDay day in new[] { ServiceDay.Weekday, ServiceDay.Saturday, ServiceDay.Sunday })
+            {
+                Assert.That(t.HeadwayAt(day, 3 * 60), Is.EqualTo(30 * 60));
+                Assert.That(t.HeadwayAt(day, 7 * 60), Is.EqualTo(10 * 60));
+                Assert.That(t.HeadwayAt(day, 20 * 60 - 1), Is.EqualTo(10 * 60));
+                Assert.That(t.HeadwayAt(day, 20 * 60), Is.EqualTo(30 * 60));
+                Assert.That(t.HeadwayAt(day, 24 * 60 - 1), Is.EqualTo(30 * 60));
+            }
+
+            Assert.That(t.PeakHeadwaySeconds, Is.EqualTo(10 * 60));
+        }
+
+        [Test]
         public void PresetsRunFromFrequentToRural()
         {
             Assert.That(Timetable.Preset(TimetablePreset.Frequent).PeakHeadwaySeconds, Is.EqualTo(300));

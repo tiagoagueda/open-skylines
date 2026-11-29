@@ -42,7 +42,7 @@ namespace OpenSkylines.UI
             s_Ramp ??= SoilFertility.Ramp();
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Farm, "Soil fertility", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Farm, "Soil fertility", () => Show(false), lens: "soil");
                 s_Legend.SetEntries(NumberLegend.Entries(s_Ramp, Label, rows: 5,
                     hiddenName: Translations.T(SoilFertility.Label(FertilityClass.Unfit))));
                 s_Legend.Root.schedule.Execute(Refresh).Every(500);

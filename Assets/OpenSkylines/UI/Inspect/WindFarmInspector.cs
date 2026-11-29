@@ -118,6 +118,9 @@ namespace OpenSkylines.UI
                 FillSubstation(target.Entity, type, view);
             }
 
+            UtilityFacilityInspector.SinglePointRows(target.Entity, view);
+            NeedsChecklist.Facility(em, target.Entity, facility, type, view);
+
             long upkeepCents = type.CostCents * UtilityCosts.UpkeepBp(type) / 10_000;
             view.Row(IconKind.Money, Translations.T("Built for {0}; upkeep {1} a year", DisplayUnits.Money(type.CostCents / 100.0), DisplayUnits.Money(upkeepCents / 100.0)));
 
@@ -219,7 +222,7 @@ namespace OpenSkylines.UI
             if (farm.RatedWatts > 0)
             {
                 view.Row(IconKind.Wind, Translations.T("The wind lets the farm give {0} % of its rating now", DisplayUnits.Number(100.0 * farm.AvailableWatts / farm.RatedWatts, "0")),
-                    Translations.T("Wind: {0}, from the {1}, measured 10 m above the ground.", Speed(UtilityStatus.Wind.WindSpeed), WindFrom(UtilityStatus.Wind.WindFrom)));
+                    Translations.T("Wind: {0}, from the {1}, measured {2} above the ground.", Speed(UtilityStatus.Wind.WindSpeed), WindFrom(UtilityStatus.Wind.WindFrom), DisplayUnits.Height(10)));
             }
 
             if (farm.RatedWatts > type.Capacity)

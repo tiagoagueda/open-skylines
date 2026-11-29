@@ -253,7 +253,7 @@ namespace OpenSkylines.UI
 
         static string SetTimetable(string[] args)
         {
-            string usage = Translations.T("Use: bus timetable <line> standard | every <minutes> | peak <minutes> offpeak <minutes> | preset urban|frequent|suburban|rural | weekday|saturday|sunday <hh:mm-hh:mm/minutes>...");
+            string usage = Translations.T("Use: bus timetable <line> standard | every <minutes> | peak <minutes> offpeak <minutes> | preset urban|frequent|suburban|rural|daynight | weekday|saturday|sunday <hh:mm-hh:mm/minutes>...");
             if (args.Length < 3 || !int.TryParse(args[1], out int line))
             {
                 return usage;

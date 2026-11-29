@@ -224,6 +224,16 @@ class Screen
         }
 
         [Test]
+        public void FindsTheGamesPublicHolidayNames()
+        {
+            string package = Path.Combine(PackageTexts.PackagesFolder(Root), "core.rules-portugal");
+            List<FoundText> texts = PackageTexts.HolidayTexts(Root, package).ToList();
+            Assert.AreEqual(13, texts.Count);
+            Assert.IsTrue(texts.Any(t => t.Id == "Freedom Day"));
+            Assert.IsTrue(PackageTexts.Find(Root).Any(t => t.Id == "Bastille Day"));
+        }
+
+        [Test]
         public void FindsTheGamesTransportTypeNames()
         {
             string package = Path.Combine(PackageTexts.PackagesFolder(Root), "core.transport");

@@ -49,7 +49,7 @@ namespace OpenSkylines.UI
             s_Ramp ??= GroundContamination.Ramp();
             if (s_Legend == null)
             {
-                s_Legend = new MapLegend(IconKind.Pollution, "Ground contamination", () => Show(false));
+                s_Legend = new MapLegend(IconKind.Pollution, "Ground contamination", () => Show(false), lens: "contamination");
                 s_Legend.SetEntries(Entries());
                 s_Legend.Root.schedule.Execute(Refresh).Every(250);
                 s_Legend.Root.SetShown(false);
@@ -115,7 +115,7 @@ namespace OpenSkylines.UI
             yield return new MapLegend.Entry
             {
                 Colour = new Color(0, 0, 0, 0),
-                Name = Translations.T("Clean up where the camera looks ({0} m around)", Mathf.RoundToInt(CleanUpRadius)),
+                Name = Translations.T("Clean up where the camera looks ({0} around)", DisplayUnits.Length(CleanUpRadius)),
                 IsPicked = () => false,
                 Pick = CleanUpHere,
             };
@@ -134,7 +134,7 @@ namespace OpenSkylines.UI
             long cost = GroundContamination.Quote(layer, at.x, at.y, CleanUpRadius, out _, out int cells);
             string level = Translations.T(GroundContamination.Label(GroundContamination.LevelOf(here)));
             if (cells == 0) return Translations.T("Where the camera looks: {0}. Nothing to clean up.", level);
-            return Translations.T("Where the camera looks: {0}. Cleaning up {1} m around costs {2}.", level, Mathf.RoundToInt(CleanUpRadius),
+            return Translations.T("Where the camera looks: {0}. Cleaning up {1} around costs {2}.", level, DisplayUnits.Length(CleanUpRadius),
                 DisplayUnits.Money(cost / 100.0));
         }
 

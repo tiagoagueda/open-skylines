@@ -214,7 +214,7 @@ namespace OpenSkylines.Commands
             {
                 CostCents = cost;
                 budget.Pay("construction:services", cost);
-                budget.ReportProject(cost, ProjectTags.ForService(type.CategoryId));
+                budget.ReportProject(cost, new ProjectSite(type.Name, Position.x, Position.y), ProjectTags.ForService(type.CategoryId));
             }
 
             // A park or a school the city builds keeps the promise of one (issue #316); the editor's do not count.

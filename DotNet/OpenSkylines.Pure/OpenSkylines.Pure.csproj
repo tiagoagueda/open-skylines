@@ -24,6 +24,11 @@
     <Compile Include="$(OsDir)Core\Notifications\NotificationKinds.cs" />
     <Compile Include="$(OsDir)Core\Notifications\CursorMessage.cs" />
     <Compile Include="$(OsDir)Core\Notifications\PauseRules.cs" />
+    <Compile Include="$(OsDir)Core\Notifications\NewsTicker.cs" />
+    <Compile Include="$(OsDir)Core\People\PublicHolidays.cs" />
+    <Compile Include="$(OsDir)Core\Notifications\NotificationGroups.cs" />
+    <Compile Include="$(OsDir)Core\People\EvacuationNotices.cs" />
+    <Compile Include="$(OsDir)Core\People\EvacuationPreview.cs" />
     <Compile Include="$(OsDir)Core\Roads\StreetGrid.cs" />
     <Compile Include="$(OsDir)Core\Roads\AreaSelection.cs" />
     <Compile Include="$(OsDir)Core\Assets\**\*.cs" />
@@ -63,6 +68,8 @@
     <Compile Include="$(OsDir)Core\Networks\Parallel\**\*.cs" />
     <Compile Include="$(OsDir)Core\Utilities\**\*.cs" Exclude="$(OsDir)Core\Utilities\UtilityComponents.cs" />
     <Compile Include="$(OsDir)Core\Setup\OutsideRoadPlan.cs" />
+    <Compile Include="$(OsDir)Core\Setup\LoadingTips.cs" />
+    <Compile Include="$(OsDir)Core\Rules\ScenarioDebrief.cs" />
     <Compile Include="$(OsDir)Core\Setup\DisplayUnits.cs" />
     <Compile Include="$(OsDir)Core\Setup\Currency.cs" />
     <Compile Include="$(OsDir)Core\Setup\GameSetup.cs" />
@@ -70,6 +77,7 @@
     <Compile Include="$(OsDir)Core\Sky\*.cs" />
     <Compile Include="$(OsDir)Core\Cameras\CinematicPath.cs" />
     <Compile Include="$(OsDir)Core\Transport\**\*.cs" />
+    <Compile Include="$(OsDir)Core\Zoning\ZoneSelection.cs" />
     <Compile Include="$(OsDir)Core\Zoning\SiteStages.cs" />
     <Compile Include="$(OsDir)Core\Zoning\BuildingPermits.cs" />
     <Compile Include="$(OsDir)Core\Zoning\BuildingStyles.cs" />
@@ -90,12 +98,18 @@
     <Compile Include="$(OsDir)Core\People\EvacuationWarnings.cs" />
     <Compile Include="$(OsDir)Core\People\Crime.cs" />
     <Compile Include="$(OsDir)Core\People\Wellbeing.cs" />
+    <Compile Include="$(OsDir)Core\People\Displacement.cs" />
+    <Compile Include="$(OsDir)Core\People\Affordability.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\Layers\SpotGrid.cs" />
+    <Compile Include="$(OsDir)UI\Hud\LensHelp.cs" />
     <Compile Include="$(OsDir)Core\People\NeighbourMigration.cs" />
     <Compile Include="$(OsDir)Core\People\OutsideVisitors.cs" />
     <Compile Include="$(OsDir)Core\People\Tourism.cs" />
     <Compile Include="$(OsDir)Core\People\TourismSeason.cs" />
+    <Compile Include="$(OsDir)Core\People\TourismReport.cs" />
     <Compile Include="$(OsDir)Core\People\CruiseCalls.cs" />
     <Compile Include="$(OsDir)Core\People\CruiseFleet.cs" />
+    <Compile Include="$(OsDir)Core\People\Viewpoints.cs" />
     <Compile Include="$(OsDir)Core\Traffic\TrafficFlowMap.cs" />
     <Compile Include="$(OsDir)Core\Traffic\GridlockLog.cs" />
     <Compile Include="$(OsDir)Core\Traffic\BeforeAfter.cs" />
@@ -105,6 +119,8 @@
     <Compile Include="$(OsDir)Core\Traffic\LorryRules.cs" />
     <Compile Include="$(OsDir)Core\Traffic\LorryBans.cs" />
     <Compile Include="$(OsDir)Core\Traffic\LaneCongestion.cs" />
+    <Compile Include="$(OsDir)Core\Traffic\TrafficByHour.cs" />
+    <Compile Include="$(OsDir)Core\Traffic\RoadCapacity.cs" />
     <Compile Include="$(OsDir)Core\Traffic\TypicalCongestion.cs" />
     <Compile Include="$(OsDir)Core\Traffic\OutsideFlows.cs" />
     <Compile Include="$(OsDir)Core\Traffic\TrafficNoise.cs" />
@@ -114,6 +130,7 @@
     <Compile Include="$(OsDir)Core\Traffic\SignalControl.cs" />
     <Compile Include="$(OsDir)Core\Traffic\RouteOverlay.cs" />
     <Compile Include="$(OsDir)Core\Traffic\RoadIncidents.cs" />
+    <Compile Include="$(OsDir)Core\Traffic\AccidentHistory.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\GeoTiff.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\GridSpacing.cs" />
     <Compile Include="$(OsDir)Core\Terrain\Import\ImportRules.cs" />
@@ -168,9 +185,13 @@
     <Compile Include="$(OsDir)UI\Common\LatestJob.cs" />
     <Compile Include="$(OsDir)UI\Hud\GameDates.cs" />
     <Compile Include="$(OsDir)UI\Hud\HudSlots.cs" />
+    <Compile Include="$(OsDir)UI\Hud\HudAvailability.cs" />
     <Compile Include="$(OsDir)UI\Hud\Celebrations.cs" />
     <Compile Include="$(OsDir)UI\Hud\NextGoals.cs" />
     <Compile Include="$(OsDir)UI\Hud\HudSearch.cs" />
+    <Compile Include="$(OsDir)UI\Hud\HudEntryData.cs" />
+    <Compile Include="$(OsDir)UI\Hud\HudFavourites.cs" />
+    <Compile Include="$(OsDir)Core\Terrain\SlopeRun.cs" />
     <Compile Include="$(OsDir)UI\Inspect\CityProblems.cs" />
     <Compile Include="$(OsDir)UI\Inspect\InspectMaths.cs" />
     <Compile Include="$(OsDir)UI\Inspect\SelectionHistory.cs" />
@@ -189,6 +210,8 @@
     <Compile Include="$(OsDir)Presentation\Audio\VehicleSounds.cs" />
     <Compile Include="$(OsDir)Presentation\Audio\CityNoise.cs" />
     <Compile Include="$(OsDir)Presentation\Audio\ThunderRules.cs" />
+    <Compile Include="$(OsDir)Presentation\Audio\SiteSounds.cs" />
+    <Compile Include="$(OsDir)Presentation\Sky\Fireworks.cs" />
     <Compile Include="$(OsDir)Presentation\Cameras\CameraPreferences.cs" />
     <Compile Include="$(OsDir)Presentation\MotionComfort.cs" />
     <!-- The command wire format's Unity-free half (CommandCodec.cs binds it to ISimCommand in Unity). -->

@@ -93,7 +93,7 @@ namespace OpenSkylines.UI
             else
             {
                 string wet = s_Tool.PreviewWetMm > 0
-                    ? Translations.T("Its floor is {0} m below the water table.", DisplayUnits.Number(s_Tool.PreviewWetMm / 1000.0, "0.0"))
+                    ? Translations.T("Its floor is {0} below the water table.", Core.Setup.DisplayUnits.StripWidth(System.Math.Round(s_Tool.PreviewWetMm / 100.0) / 10.0))
                     : Translations.T("Its floor is above the water table.");
                 s_Status.text = Translations.T("{0} shops for {1}. {2}", type.Units(s_Tool.Levels), MunicipalBudget.Money(s_Tool.PreviewCents), wet);
             }

@@ -161,6 +161,114 @@ namespace OpenSkylines.Core.Setup
     }
 
     /// <summary>
+    /// The cards the new-game screen offers (issue #644). Not saved: a card
+    /// only chooses a <see cref="GameMode"/> and cheats.
+    /// </summary>
+    public enum NewGameCard : byte
+    {
+        Creative,
+        Sandbox,
+
+        /// <summary>Not playable yet: population milestones (issue #647).</summary>
+        Career,
+        Scenario,
+    }
+
+    public static class NewGameCards
+    {
+        /// <summary>The cheats a Creative game starts with.</summary>
+        public const Cheats CreativeCheats = Cheats.UnlimitedMoney | Cheats.UnlimitedResources | Cheats.InstantConstruction | Cheats.AnyEraAssets;
+
+        public static bool IsAvailable(NewGameCard card) => card != NewGameCard.Career;
+
+        /// <summary>
+        /// Goes from one card to another: the game mode, and the cheats, which
+        /// Creative brings and takes away again. Otherwise the player's cheats
+        /// stand. The same card again, or one that is not available, changes
+        /// nothing. Returns the card now chosen.
+        /// </summary>
+        public static NewGameCard Choose(GameSetup setup, NewGameCard from, NewGameCard to)
+        {
+            if (!IsAvailable(to) || to == from) return from;
+            setup.Mode = to == NewGameCard.Scenario ? GameMode.Scenario : GameMode.Sandbox;
+            if (to == NewGameCard.Creative) setup.Cheats = CreativeCheats;
+            else if (from == NewGameCard.Creative) setup.Cheats = Cheats.None;
+            return to;
+        }
+    }
+
+    /// <summary>The difficulty presets (issue #645). Not saved: a setup's values say which it is (<see cref="Difficulty.Of"/>).</summary>
+    public enum DifficultyPreset : byte
+    {
+        Relaxed,
+        Standard,
+        Hard,
+
+        /// <summary>The player's own values.</summary>
+        Custom,
+    }
+
+    /// <summary>
+    /// How hard a game is (issue #645): the starting money, the demand and the
+    /// upkeep as percentages of what the ruleset says (so a ruleset's own
+    /// figures stay its region's), the construction speed and how often
+    /// disasters come. Chosen when the game starts and saved with it.
+    /// Integer arithmetic for money, so every machine gets the same figures.
+    /// </summary>
+    public static class Difficulty
+    {
+        public const int Usual = 100;
+
+        public const int MinStartMoney = 25, MaxStartMoney = 400, StartMoneyStep = 25;
+        public const int MinDemand = 50, MaxDemand = 200, DemandStep = 5;
+        public const int MinUpkeep = 50, MaxUpkeep = 200, UpkeepStep = 5;
+
+        /// <summary>A percentage within a range; none given (0 or less) is the usual 100.</summary>
+        public static int Clamp(int percent, int min, int max) => percent <= 0 ? Usual : Math.Max(min, Math.Min(max, percent));
+
+        /// <summary>The nearest step of a slider within its range.</summary>
+        public static int Snap(int percent, int min, int max, int step) => Clamp((percent + step / 2) / step * step, min, max);
+
+        /// <summary>An amount (not negative) at a percentage; none given (0 or less) leaves it as it is.</summary>
+        public static long Scale(long amount, int percent) => percent <= 0 || percent == Usual ? amount : amount * percent / Usual;
+
+        /// <summary>
+        /// Sets a preset's values; <see cref="DifficultyPreset.Custom"/> changes
+        /// nothing. Standard is what a new game starts from
+        /// (<see cref="GameSetup.ForNewGame"/>).
+        /// </summary>
+        public static void Apply(GameSetup setup, DifficultyPreset preset)
+        {
+            if (preset == DifficultyPreset.Custom) return;
+            bool relaxed = preset == DifficultyPreset.Relaxed, hard = preset == DifficultyPreset.Hard;
+            setup.StartMoneyPercent = relaxed ? 200 : hard ? 50 : Usual;
+            setup.ConstructionSpeed = hard ? ConstructionSpeed.Brisk : GameSetup.NewGameConstructionSpeed;
+            setup.DemandPercent = relaxed ? 125 : hard ? 75 : Usual;
+            setup.UpkeepPercent = relaxed ? 75 : hard ? 125 : Usual;
+            setup.Disasters = hard ? DisasterSetting.On : DisasterSetting.Off;
+            setup.DisasterFrequency = hard ? 1.5f : 1f;
+        }
+
+        /// <summary>The preset a setup's values are, or <see cref="DifficultyPreset.Custom"/>. With disasters off their frequency does not count.</summary>
+        public static DifficultyPreset Of(GameSetup setup)
+        {
+            for (DifficultyPreset preset = DifficultyPreset.Relaxed; preset < DifficultyPreset.Custom; preset++)
+            {
+                var of = new GameSetup();
+                Apply(of, preset);
+                if (setup.StartMoneyPercent == of.StartMoneyPercent && setup.ConstructionSpeed == of.ConstructionSpeed &&
+                    setup.DemandPercent == of.DemandPercent && setup.UpkeepPercent == of.UpkeepPercent && setup.Disasters == of.Disasters &&
+                    (of.Disasters == DisasterSetting.Off || Math.Abs(setup.DisasterFrequency - of.DisasterFrequency) < 0.01f))
+                {
+                    return preset;
+                }
+            }
+
+            return DifficultyPreset.Custom;
+        }
+    }
+
+    /// <summary>
     /// Everything chosen on the new-game screen that changes how the game
     /// plays. It belongs to the game (it will be stored in the save), so the
     /// simulation may read it; changing it during play goes through commands.
@@ -201,6 +309,43 @@ namespace OpenSkylines.Core.Setup
 
         /// <summary>Disasters per simulated decade, relative to a realistic rate (1 = realistic).</summary>
         public float DisasterFrequency = 1f;
+
+        /// <summary>
+        /// The money the game starts with, in percent of the ruleset's
+        /// (<see cref="Difficulty"/>, #645); a scenario's own sum is not changed.
+        /// </summary>
+        public int StartMoneyPercent = Difficulty.Usual;
+
+        /// <summary>How many want to move in, and how much space firms look for, in percent of usual (<see cref="Difficulty"/>, #645).</summary>
+        public int DemandPercent = Difficulty.Usual;
+
+        /// <summary>The municipality's monthly running costs, in percent of usual (<see cref="Difficulty"/>, #645).</summary>
+        public int UpkeepPercent = Difficulty.Usual;
+
+        /// <summary>
+        /// A new generated map also gets a planned starter area by its road to
+        /// the outside (the quick start, #636). Read only when the game starts,
+        /// so not saved: what was planned is.
+        /// </summary>
+        [NonSerialized] public bool StarterArea;
+
+        /// <summary>
+        /// What the quick start plays (#636): a new game's usual choices, with
+        /// the starter area, keeping from the player's last game only what
+        /// belongs to where they play: the ruleset, the sides of the road and
+        /// the packages.
+        /// </summary>
+        public static GameSetup QuickStart(GameSetup last)
+        {
+            GameSetup setup = ForNewGame();
+            setup.StarterArea = true;
+            if (last == null) return setup;
+            setup.RulesetId = last.RulesetId ?? string.Empty;
+            setup.TrafficSides = last.TrafficSides;
+            setup.EnabledMods = (string[])(last.EnabledMods ?? Array.Empty<string>()).Clone();
+            setup.LoadLast = (string[])(last.LoadLast ?? Array.Empty<string>()).Clone();
+            return setup;
+        }
 
         /// <summary>
         /// Which kinds of disaster happen, and how often (issue #765), as

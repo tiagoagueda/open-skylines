@@ -69,12 +69,15 @@ namespace OpenSkylines.Commands
             { typeof(AddStructureDeckCommand), Permissions.RoadsBuild },
             { typeof(BulldozeRoadCommand), Permissions.RoadsDemolish },
             { typeof(TerraformCommand), Permissions.TerrainShape },
+            { typeof(TerraformSlopeCommand), Permissions.TerrainShape },
             { typeof(CleanUpContaminationCommand), Permissions.TerrainShape },
             { typeof(CommissionSurveyCommand), Permissions.TerrainShape },
             { typeof(RestorePitCommand), Permissions.TerrainShape }, // issue #135
 
             // Planning and buildings.
             { typeof(PaintZoneCommand), Permissions.PlanningZone },
+            { typeof(ZoneAreaCommand), Permissions.PlanningZone }, // issue #687
+            { typeof(SetSpeedZoneCommand), Permissions.RoadsTraffic }, // issue #734
             { typeof(ChangeLandUsePlanCommand), Permissions.PlanningLandUsePlan },
             { typeof(RestoreLandUsePlanCommand), Permissions.PlanningLandUsePlan },
             { typeof(RequestExtractionPermitCommand), Permissions.PlanningLandUsePlan }, // environmental permits, issue #136
@@ -90,6 +93,8 @@ namespace OpenSkylines.Commands
             { typeof(DeleteDistrictCommand), Permissions.PlanningDistricts },
             { typeof(PaintDistrictCommand), Permissions.PlanningDistricts },
             { typeof(SetDistrictDeliveryWindowCommand), Permissions.PlanningDistricts }, // issue #182
+            { typeof(AddViewpointCommand), Permissions.PlanningDistricts }, // issue #790: the city's places on the plan
+            { typeof(RemoveViewpointCommand), Permissions.PlanningDistricts },
             { typeof(SetDistrictParkingCommand), Permissions.RoadsTraffic }, // issue #183: kerb charges, time limits, residents' permits
             { typeof(SetMovableBridgeRulesCommand), Permissions.RoadsTraffic }, // issue #39: when a movable bridge opens
             { typeof(OpenMovableBridgeCommand), Permissions.RoadsTraffic },
@@ -112,6 +117,8 @@ namespace OpenSkylines.Commands
             { typeof(SetFerryColourCommand), Permissions.TransportLines },
             { typeof(SetFerryTimetableCommand), Permissions.TransportLines },
             { typeof(SetCableCarColourCommand), Permissions.TransportLines },
+            { typeof(SetFunicularColourCommand), Permissions.TransportLines }, // issue #828
+            { typeof(SetHeliLineColourCommand), Permissions.TransportLines }, // issue #828
             // Monorails (issue #199): built and removed as transport facilities; their trains and colour as lines.
             { typeof(AddMonorailLineCommand), Permissions.TransportFacilities },
             { typeof(RemoveMonorailLineCommand), Permissions.TransportRemove },
@@ -154,6 +161,8 @@ namespace OpenSkylines.Commands
             // Ordering and lifting an evacuation (issue #358): the mayor as head of the municipal civil protection.
             { typeof(OrderEvacuationCommand), Permissions.ServicesLevel },
             { typeof(LiftEvacuationCommand), Permissions.ServicesLevel },
+            { typeof(EvacuateWarningCommand), Permissions.ServicesLevel }, // a warning's own zone (#615)
+            { typeof(SetRepairPriorityCommand), Permissions.ServicesLevel }, // what is repaired first after a disaster (#767)
 
             // Transport.
             { typeof(PlaceTransportFacilityCommand), Permissions.TransportFacilities },
@@ -170,6 +179,7 @@ namespace OpenSkylines.Commands
             { typeof(SetTransitFaresCommand), Permissions.TransportLines },
             { typeof(BuyTransitVehiclesCommand), Permissions.TransportLines },
             { typeof(SellTransitVehiclesCommand), Permissions.TransportLines },
+            { typeof(SetFleetRenewalCommand), Permissions.TransportLines },
 
             // Money.
             // SetTaxRateCommand names its own: finance.taxes, or state.taxes for a tax the state sets (issue #329).
@@ -210,6 +220,7 @@ namespace OpenSkylines.Commands
             { typeof(WithdrawLobbyCommand), Permissions.PoliticsLobby },
             { typeof(LobbyForServiceCommand), Permissions.PoliticsLobby }, // issue #579: a service the state runs
             { typeof(LobbyForGridCommand), Permissions.PoliticsLobby }, // issue #579: a line of the state's grid
+            { typeof(LobbyForGridFacilityCommand), Permissions.PoliticsLobby }, // issue #608: a station of it (StateFacilityCommand names its own)
             { typeof(ObjectToStateProjectCommand), Permissions.PoliticsLobby }, // issue #579: the city's say on the state's projects
             { typeof(StateWorksCommand), Permissions.StateRoads },
             // Agreements with neighbours and the region (issue #336): the mayor's office negotiates;

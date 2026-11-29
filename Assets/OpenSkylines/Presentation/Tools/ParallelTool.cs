@@ -727,7 +727,8 @@ namespace OpenSkylines.Presentation.Tools
                 _ => null,
             };
             if (what == null) return null;
-            string keys = Translations.T("Tab strand, [ ] move 0.5 m (Shift 0.1 m), M mirror, R reverse, N preset, X turn the path round, Ctrl+S save.");
+            string keys = Translations.T("Tab strand, [ ] move {0} (Shift {1}), M mirror, R reverse, N preset, X turn the path round, Ctrl+S save.",
+                DisplayUnits.StripWidth(0.5), DisplayUnits.StripWidth(0.1));
             string length = m_Guide.Count > 0 ? " " + Translations.T("Path {0}.", DisplayUnits.Length((float)PlanarPath.Length(m_Guide))) : string.Empty;
             return $"{Translations.T(Template.Name)}: {what}{length}\n{StrandLines()}\n{keys}";
         }

@@ -204,11 +204,11 @@ namespace OpenSkylines.Core.People
         /// ones are added; returns the trips made in full.
         /// </summary>
         public static int PlanCommuters(int day, uint seed, int sampleEvery, IReadOnlyList<InCommuterPlace> commuters,
-            IReadOnlyList<Gateway> gateways, List<VisitorTrip> into)
+            IReadOnlyList<Gateway> gateways, List<VisitorTrip> into, bool publicHoliday = false)
         {
             if (commuters == null) return 0;
             sampleEvery = Math.Max(1, sampleEvery);
-            bool weekday = DayOfWeek(day) < 5;
+            bool weekday = DayOfWeek(day) < 5 && !publicHoliday;
             int planned = 0;
             foreach (InCommuterPlace c in commuters)
             {

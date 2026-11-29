@@ -341,7 +341,7 @@ namespace OpenSkylines.Presentation.Transport
                     {
                         float metres = m_Layout.RopeMetres;
                         int minutes = (int)math.ceil((metres / type.LineSpeed + (m_Layout.Stations - 1) * type.StationSeconds) / 60f);
-                        what += "\n" + Translations.T("{0} m, {1} towers, {2} min end to end, {3}.", (int)math.round(metres), m_Layout.Towers, minutes,
+                        what += "\n" + Translations.T("{0}, {1} towers, {2} min end to end, {3}.", DisplayUnits.Length(metres), m_Layout.Towers, minutes,
                             DisplayUnits.Money(m_Layout.BuildCents(type) / 100.0));
                     }
 

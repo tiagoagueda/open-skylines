@@ -52,9 +52,10 @@ namespace OpenSkylines.UI
                 var chip = new Button(() =>
                 {
                     m_SelectedMonorail = number;
+                    m_Other = null;
                 });
                 chip.AddToClassList("os-line-chip");
-                chip.SetSelected(number == m_SelectedMonorail);
+                chip.SetSelected(number == m_SelectedMonorail && m_Other == null);
                 chip.style.backgroundColor = ToColor(line.ColourRgb);
                 chip.Add(new Icon(IconKind.Train).Classes("os-icon-sm", "os-lead-sm"));
                 chip.Add(Ui.Raw("M" + number.ToString(Translations.Culture), "os-line-chip-number"));

@@ -217,24 +217,25 @@ namespace OpenSkylines.Core.Transit
         /// <summary>The base game's, in the order lines offer them.</summary>
         public static readonly IReadOnlyList<TransitVehicleType> BaseTypes = new List<TransitVehicleType>
         {
-            Base("bus.city", Translations.Mark("City bus, 12 m"), TransitMode.Bus, "city-bus", 12.05, 80, Grade(Spec(30, 60, 3, 2.0, 1.3, 280_000, 15, 0.35, 3_000, EnergySource.Diesel, 0.42, 500, 1_110), 15)),
-            Base("bus.midi", Translations.Mark("Electric midibus, 8 m"), TransitMode.Bus, "electric-midibus", 8.55, 70, Grade(Spec(20, 35, 2, 2.5, 1.3, 380_000, 12, 0.18, 2_500, EnergySource.Battery, 0.9, 250, 0), 16)),
+            // No lengths in the names (#776): the lines panel shows them in the player's units.
+            Base("bus.city", Translations.Mark("City bus"), TransitMode.Bus, "city-bus", 12.05, 80, Grade(Spec(30, 60, 3, 2.0, 1.3, 280_000, 15, 0.35, 3_000, EnergySource.Diesel, 0.42, 500, 1_110), 15)),
+            Base("bus.midi", Translations.Mark("Electric midibus"), TransitMode.Bus,"electric-midibus", 8.55, 70, Grade(Spec(20, 35, 2, 2.5, 1.3, 380_000, 12, 0.18, 2_500, EnergySource.Battery, 0.9, 250, 0), 16)),
             Base("bus.mini", Translations.Mark("Electric minibus"), TransitMode.Bus, "electric-minibus", 7.02, 90, Grade(Spec(14, 8, 1, 4.0, 1.5, 150_000, 8, 0.1, 1_500, EnergySource.Battery, 0.35, 200, 0), 18)),
-            Base("bus.articulated", Translations.Mark("Articulated bus, 18 m"), TransitMode.Bus, "articulated-bus", 18.05, 80, Grade(Spec(45, 95, 4, 2.0, 1.2, 480_000, 15, 0.45, 4_000, EnergySource.Diesel, 0.48, 550, 1_270), 14)),
+            Base("bus.articulated", Translations.Mark("Articulated bus"), TransitMode.Bus, "articulated-bus", 18.05, 80, Grade(Spec(45, 95, 4, 2.0, 1.2, 480_000, 15, 0.45, 4_000, EnergySource.Diesel, 0.48, 550, 1_270), 14)),
             // The articulated trolleybus first: the high-capacity trolleybus new lines get (#429).
-            Base("trolleybus.articulated", Translations.Mark("Articulated trolleybus, 18 m"), TransitMode.Trolleybus, "articulated-trolleybus", 18.05, 70, Battery(Grade(Spec(45, 100, 4, 2.0, 1.4, 1_100_000, 20, 0.4, 4_000, EnergySource.OverheadWire, 2.4, 0, 0), 15), 2.6, 20)),
+            Base("trolleybus.articulated", Translations.Mark("Articulated trolleybus"), TransitMode.Trolleybus, "articulated-trolleybus", 18.05, 70, Battery(Grade(Spec(45, 100, 4, 2.0, 1.4, 1_100_000, 20, 0.4, 4_000, EnergySource.OverheadWire, 2.4, 0, 0), 15), 2.6, 20)),
             // High capacity (#421): a 24 m double-articulated bus for bus rapid transit.
-            Base("bus.biarticulated", Translations.Mark("Bi-articulated bus, 24 m"), TransitMode.Bus, "biarticulated-bus", 24.05, 70, Grade(Spec(50, 140, 5, 2.0, 1.1, 750_000, 15, 0.6, 6_000, EnergySource.Diesel, 0.6, 550, 1_600), 12)),
+            Base("bus.biarticulated", Translations.Mark("Bi-articulated bus"), TransitMode.Bus, "biarticulated-bus", 24.05, 70, Grade(Spec(50, 140, 5, 2.0, 1.1, 750_000, 15, 0.6, 6_000, EnergySource.Diesel, 0.6, 550, 1_600), 12)),
             // Self-driving (#423): no driver, so remote supervision instead of a wage.
             Base("bus.autonomous", Translations.Mark("Autonomous shuttle"), TransitMode.Bus, "autonomous-shuttle", 6.04, 40, Driverless(Grade(Spec(8, 7, 1, 3.0, 1.0, 350_000, 8, 0.25, 8_000, EnergySource.Battery, 0.25, 120, 0), 12))),
-            Base("trolleybus.standard", Translations.Mark("Trolleybus, 12 m"), TransitMode.Trolleybus, "trolleybus", 12.05, 70, Battery(Grade(Spec(30, 60, 3, 2.0, 1.5, 750_000, 20, 0.3, 3_000, EnergySource.OverheadWire, 1.8, 0, 0), 16), 2.0, 20)),
-            Base("coach.standard", Translations.Mark("Coach, 13 m"), TransitMode.Coach, "coach", 13.01, 100, Grade(Spec(53, 0, 1, 4.0, 1.0, 350_000, 15, 0.2, 4_000, EnergySource.Diesel, 0.3, 1_500, 790), 18)),
+            Base("trolleybus.standard", Translations.Mark("Trolleybus"), TransitMode.Trolleybus, "trolleybus", 12.05, 70, Battery(Grade(Spec(30, 60, 3, 2.0, 1.5, 750_000, 20, 0.3, 3_000, EnergySource.OverheadWire, 1.8, 0, 0), 16), 2.0, 20)),
+            Base("coach.standard", Translations.Mark("Coach"), TransitMode.Coach, "coach", 13.01, 100, Grade(Spec(53, 0, 1, 4.0, 1.0, 350_000, 15, 0.2, 4_000, EnergySource.Diesel, 0.3, 1_500, 790), 18)),
             // Coaches are seated only: 80 seats on two decks is their ceiling, below a high-capacity bus (#431).
-            Base("coach.doubledeck", Translations.Mark("Double-deck coach, 14 m"), TransitMode.Coach, "double-deck-coach", 13.81, 100, Grade(Spec(80, 0, 2, 4.0, 0.9, 480_000, 15, 0.26, 5_000, EnergySource.Diesel, 0.34, 1_400, 900), 16)),
-            Base("tram.lowfloor", Translations.Mark("Low-floor tram, 30 m"), TransitMode.Tram, "tram", 30.0, 70, Rail(Spec(60, 140, 5, 1.5, 1.3, 3_200_000, 30, 1.2, 25_000, EnergySource.OverheadWire, 3.5, 0, 0), 1435, 8)),
-            Base("tram.heritage", Translations.Mark("Heritage tram, 9 m"), TransitMode.Tram, "heritage-tram", 9.3, 40, Rail(Spec(22, 28, 2, 3.5, 1.0, 900_000, 60, 2.0, 30_000, EnergySource.OverheadWire, 1.5, 0, 0), 1435, 9)),
-            Base("tram.hill", Translations.Mark("Hill tram, metre gauge, 9 m"), TransitMode.Tram, "hill-tram", 8.7, 35, Rail(Spec(20, 38, 2, 3.5, 1.0, 950_000, 60, 2.2, 32_000, EnergySource.OverheadWire, 1.6, 0, 0), 1000, 13.5)),
-            Base("tram.streetcar", Translations.Mark("Heritage streetcar, 14 m"), TransitMode.Tram, "heritage-streetcar", 14.5, 50, Rail(Spec(52, 40, 2, 3.0, 1.0, 1_500_000, 60, 2.5, 40_000, EnergySource.OverheadWire, 2.2, 0, 0), 1435, 7)),
+            Base("coach.doubledeck", Translations.Mark("Double-deck coach"), TransitMode.Coach, "double-deck-coach", 13.81, 100, Grade(Spec(80, 0, 2, 4.0, 0.9, 480_000, 15, 0.26, 5_000, EnergySource.Diesel, 0.34, 1_400, 900), 16)),
+            Base("tram.lowfloor", Translations.Mark("Low-floor tram"), TransitMode.Tram, "tram", 30.0, 70, Rail(Spec(60, 140, 5, 1.5, 1.3, 3_200_000, 30, 1.2, 25_000, EnergySource.OverheadWire, 3.5, 0, 0), 1435, 8)),
+            Base("tram.heritage", Translations.Mark("Heritage tram"), TransitMode.Tram, "heritage-tram", 9.3, 40, Rail(Spec(22, 28, 2, 3.5, 1.0, 900_000, 60, 2.0, 30_000, EnergySource.OverheadWire, 1.5, 0, 0), 1435, 9)),
+            Base("tram.hill", Translations.Mark("Hill tram, metre gauge"), TransitMode.Tram, "hill-tram", 8.7, 35, Rail(Spec(20, 38, 2, 3.5, 1.0, 950_000, 60, 2.2, 32_000, EnergySource.OverheadWire, 1.6, 0, 0), 1000, 13.5)),
+            Base("tram.streetcar", Translations.Mark("Heritage streetcar"), TransitMode.Tram, "heritage-streetcar", 14.5, 50, Rail(Spec(52, 40, 2, 3.0, 1.0, 1_500_000, 60, 2.5, 40_000, EnergySource.OverheadWire, 2.2, 0, 0), 1435, 7)),
             // Trains: a whole consist; gauge 0 runs on the rules' gauge for the kind of line.
             Train("metro.4car", Translations.Mark("Metro train, 4 cars"), TransitMode.Metro, "metro-car", null, 4, 72, 90, Rail(Spec(160, 440, 12, 1.0, 1.1, 8_000_000, 35, 4.0, 200_000, EnergySource.ThirdRail, 11, 0, 0), 1435, 4)),
             Train("commuter.emu4", Translations.Mark("Electric commuter train, 4 cars"), TransitMode.CommuterRail, "commuter-train-car", null, 4, 100, 160, Rail(Spec(320, 400, 8, 1.5, 1.0, 12_000_000, 35, 5.0, 250_000, EnergySource.OverheadWire, 14, 0, 0), 0, 3.5)),

@@ -407,6 +407,112 @@ namespace OpenSkylines.Commands
     }
 
     /// <summary>
+    /// Paints a speed limit over an area (issue #734): every road the brush
+    /// takes (<see cref="SpeedZones.Covers"/>) is signed at the limit, or, with
+    /// 0, back at its preset's usual one under the ruleset. It changes the
+    /// municipality's streets only: the state's roads, motorways, footways,
+    /// tracks and a landmark's deck keep their limits. Free: only signs change.
+    /// </summary>
+    public sealed class SetSpeedZoneCommand : ISimCommand, IValidatedCommand
+    {
+        /// <summary>The limits its constructor keeps to, checked again for a peer's copy, which none made (issue #500).</summary>
+        public string Validate() => CommandLimits.First(
+            CommandLimits.Range("Radius", Radius, 1f, SpeedZones.MaxRadius),
+            Limit == 0f ? null : CommandLimits.Range("Limit", Limit, SpeedZones.MinLimit, SpeedZones.MaxLimit));
+
+        public readonly float2 Centre;
+        public readonly float Radius;
+
+        /// <summary>The limit, m/s; 0 for each road's usual one.</summary>
+        public readonly float Limit;
+
+        /// <summary>Roads signed anew when applied.</summary>
+        public int RoadsChanged { get; private set; }
+
+        /// <summary>Why nothing changed (English, marked for translation), or null.</summary>
+        public string Reason { get; private set; }
+
+        public SetSpeedZoneCommand(float2 centre, float radius, float limit)
+        {
+            Centre = centre;
+            Radius = math.clamp(radius, 1f, SpeedZones.MaxRadius);
+            Limit = limit <= 0f ? 0f : math.clamp(limit, SpeedZones.MinLimit, SpeedZones.MaxLimit);
+        }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            var changes = new List<(Entity segment, float limit)>();
+            Find(entityManager, Centre, Radius, Limit, changes, out int kept);
+            RoadNetworkEditor.SetSpeedLimits(entityManager, changes);
+            RoadsChanged = changes.Count;
+            if (RoadsChanged == 0 && kept > 0)
+            {
+                Reason = Translations.Mark("The state's roads, motorways, footways and tracks keep their own speed limits.");
+            }
+        }
+
+        /// <summary>
+        /// The roads the brush would sign anew and the limit each would get;
+        /// <paramref name="kept"/> counts the ways it takes but may not change.
+        /// The command applies it and the tool previews it.
+        /// </summary>
+        public static void Find(EntityManager em, float2 centre, float radius, float limit, List<(Entity segment, float limit)> changes, out int kept)
+        {
+            changes.Clear();
+            kept = 0;
+            using EntityQuery query = em.CreateEntityQuery(typeof(RoadSegment));
+            using Unity.Collections.NativeArray<Entity> entities = query.ToEntityArray(Unity.Collections.Allocator.Temp);
+            foreach (Entity segment in entities)
+            {
+                RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+                float halfWidth = SegmentCrossSection.HalfWidth(em, segment);
+                // The curve lies within its control points: far roads cost four comparisons.
+                float reach = radius + halfWidth;
+                float2 lo = math.min(math.min(data.Curve.A.xz, data.Curve.B.xz), math.min(data.Curve.C.xz, data.Curve.D.xz)) - reach;
+                float2 hi = math.max(math.max(data.Curve.A.xz, data.Curve.B.xz), math.max(data.Curve.C.xz, data.Curve.D.xz)) + reach;
+                if (math.any(centre < lo) || math.any(centre > hi)) continue;
+
+                int pieces = math.clamp((int)math.ceil(data.Length / 4f), 2, 2000);
+                float toRoad = float.MaxValue;
+                float2 previous = data.Curve.Position(0f).xz;
+                for (int k = 1; k <= pieces; k++)
+                {
+                    float2 next = data.Curve.Position(k / (float)pieces).xz;
+                    float2 along = next - previous;
+                    float t = math.saturate(math.dot(centre - previous, along) / math.max(1e-6f, math.lengthsq(along)));
+                    toRoad = math.min(toRoad, math.distance(centre, previous + along * t));
+                    previous = next;
+                }
+
+                if (!SpeedZones.Covers(radius, math.distance(centre, data.Curve.Position(0.5f).xz), toRoad, halfWidth)) continue;
+
+                CrossSection section = SegmentCrossSection.Read(em, segment);
+                if (section == null || section.Network != TrackNetwork.Road || section.Class == RoadClass.Motorway ||
+                    section.Class == RoadClass.Footway || RoadCosts.IsState(section) || RoadNetworkEditor.IsLandmarkDeck(em, segment))
+                {
+                    kept++;
+                    continue;
+                }
+
+                float target = limit > 0f ? limit : UsualLimit(section);
+                if (target > 0f && !RoadSpeedSteps.Same(target, section.SpeedLimit))
+                {
+                    changes.Add((segment, target));
+                }
+            }
+        }
+
+        /// <summary>A road's usual limit, m/s: its preset's under the ruleset, else its kind's.</summary>
+        static float UsualLimit(CrossSection section)
+        {
+            CrossSection preset = string.IsNullOrEmpty(section.Id) ? null : RoadPresets.Get(section.Id);
+            if (preset != null) return preset.SpeedLimit;
+            int kmh = RoadSpeedRules.BuiltInLimitKmh(section.Class);
+            return kmh <= 0 ? 0f : RoadSpeedRules.Current?.LimitFor(section.Class, kmh / 3.6f) ?? kmh / 3.6f;
+        }
+    }
+
+    /// <summary>
     /// Builds a roundabout at a point: on the junction there, on the road there, or
     /// on open ground. Roads that reach the ring are cut and join it. The ring's
     /// ground is graded like any road, priced in the command's context.

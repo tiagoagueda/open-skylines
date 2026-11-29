@@ -17,7 +17,7 @@ namespace OpenSkylines.UI.Economy
     /// first: pictograms and numbers, names in tooltips. They read the running
     /// <see cref="EconomyWorld"/> and act only through commands.
     /// </summary>
-    public sealed class EconomyPanels : MonoBehaviour
+    public sealed partial class EconomyPanels : MonoBehaviour
     {
         enum Page
         {
@@ -329,8 +329,11 @@ namespace OpenSkylines.UI.Economy
             top.Add(Stat(IconKind.Income, Money(month.TotalIncome), last == null ? "Income this month so far" : "Income last month"));
             top.Add(Stat(IconKind.Expense, Money(month.TotalExpenses), last == null ? "Spending this month so far" : "Spending last month"));
             top.Add(Stat(IconKind.Loan, Money(b.DebtCents) + " / " + Money(b.DebtLimitCents), "Debt and the legal limit", b.OverDebtLimit ? "os-econ-bad" : null));
+            top.Add(CreditStat(b));
             m_Body.Add(top);
             BuildStanding(b);
+            BudgetForecast forecast = ForecastOf(world);
+            BuildRunsOut(world, forecast);
 
             // Taxes and fees, each with - and + inside the ruleset's range.
             m_Body.Add(Section(IconKind.Tax, "Taxes"));
@@ -432,7 +435,8 @@ namespace OpenSkylines.UI.Economy
                 take.Add(new Icon(IconKind.Plus));
                 take.Add(Ui.Raw(Money(a)));
                 take.SetEnabled(b.DebtCents + a <= b.DebtLimitCents && !b.UnderOversight);
-                take.tooltip = Translations.N(years, "Borrow {1} over {0} year at {2} a year", "Borrow {1} over {0} years at {2} a year", Money(a), Percent(rate));
+                take.tooltip = Translations.N(years, "Borrow {1} over {0} year at {2} a year", "Borrow {1} over {0} years at {2} a year", Money(a), Percent(rate))
+                    + "\n" + Translations.T("Credit rating with this loan: {0}", CreditRating.Letters(b.RatingWithDebt(b.DebtCents + a).Grade));
                 offers.Add(take);
             }
 
@@ -469,6 +473,31 @@ namespace OpenSkylines.UI.Economy
                     m_Body.Add(Line(new Icon(mark), tip, Cell(Money(g.AmountCents), "os-econ-strong"), Ui.Box("os-grow"), apply));
                 }
             }
+
+            BuildForecast(forecast);
+        }
+
+        /// <summary>The credit rating (issue #747), with what moves it and what a small new loan would cost.</summary>
+        static VisualElement CreditStat(MunicipalBudget b)
+        {
+            CreditAssessment a = b.Rating;
+            var stat = Ui.Box("os-stat", "os-econ-stat");
+            stat.Add(new Icon(IconKind.Loan));
+            Label label = Ui.Raw(CreditRating.Letters(a.Grade), "os-stat-value");
+            if (a.Grade >= CreditGrade.Bb) label.AddToClassList("os-econ-bad");
+            stat.Add(label);
+
+            var lines = new List<string>
+            {
+                Translations.T("Credit rating, from AAA (best) to CCC. It sets the rate on new loans: {0} a year just now. Loans already running keep theirs.", Percent(b.OfferedRateBp(b.DebtCents))),
+                Translations.T("Debt: {0} of the legal limit", DisplayUnits.Permille(a.DebtSharePermille)),
+            };
+            if (a.BalancePoints > 0) lines.Add(Translations.T("The overdraft lowers it."));
+            else if (a.BalancePoints < 0) lines.Add(Translations.N(CreditRating.ReserveMonths, "A reserve of over {0} month of revenue helps it.", "A reserve of over {0} months of revenue helps it."));
+            if (a.DeficitPoints > 0) lines.Add(Translations.T("Running spending above running revenue over the last year lowers it."));
+            if (a.HeldDown) lines.Add(b.UnderOversight ? Translations.T("The state's recovery programme holds it at the bottom.") : Translations.T("Insolvency holds it down."));
+            stat.tooltip = string.Join("\n", lines);
+            return stat;
         }
 
         const int ShareStepBp = 500;
@@ -597,6 +626,9 @@ namespace OpenSkylines.UI.Economy
                     Cell(group.Sum(f => f.Workers).ToString("#,0", Inv)),
                     Cell(Money(profit), profit < 0 ? "os-econ-bad" : "os-econ-good")));
             }
+
+            BuildTrade(world);
+            BuildClosures(world);
         }
     }
 }

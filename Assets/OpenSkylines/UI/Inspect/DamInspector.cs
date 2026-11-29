@@ -104,7 +104,7 @@ namespace OpenSkylines.UI
             return Translations.T("{0} {1}", Translations.T(DamDesign.Name(d.Type)), d.Id);
         }
 
-        static string Flow(double m3s) => Translations.T("{0} m³/s", DisplayUnits.Number(m3s, "0.###"));
+        static string Flow(double m3s) => DisplayUnits.Flow(m3s, "0.###");
 
         /// <summary>Inflows and outflows, the order of the purposes, and how it is operated, with the buttons that change it.</summary>
         static void Water(Dam d, InspectView view)

@@ -319,6 +319,48 @@ length_metres = 60.0
         }
 
         [Test]
+        public void EveryBaseTypeTheHudListsStatesItsGroup()
+        {
+            TransportContent c = Base();
+            var stated = c.Facilities.All.Select(t => (t.Id, t.Group))
+                .Concat(c.Ferries.All.Select(t => (t.Id, t.Group)))
+                .Concat(c.Monorails.All.Select(t => (t.Id, t.Group)))
+                .Concat(c.CableCars.All.Select(t => (t.Id, t.Group)))
+                .Concat(c.AirTours.All.Select(t => (t.Id, t.Group)))
+                .Concat(c.StreetLifts.All.Select(t => (t.Id, t.Group)))
+                .Concat(c.Funiculars.All.Select(t => (t.Id, t.Group)))
+                .Concat(c.Airports.All.Select(t => (t.Id, t.Group)))
+                .Concat(c.Helicopters.All.Select(t => (t.Id, t.Group)))
+                .ToList();
+            Assert.That(stated, Is.Not.Empty);
+            Assert.That(stated.Where(s => s.Group == TransportGroup.Auto).Select(s => s.Id), Is.Empty);
+        }
+
+        [Test]
+        public void ATypeWithoutAGroupTakesItsKinds()
+        {
+            TransportContent c = Base();
+            foreach (TransportFacilityType t in c.Facilities.All)
+            {
+                var bare = new TransportFacilityType { Kind = t.Kind, Yards = t.Yards };
+                // The one the kind cannot tell: a tube station is a rail station like any other.
+                Assert.That(TransportGroups.Of(bare), Is.EqualTo(t.Group), t.Id);
+            }
+
+            Assert.That(TransportGroups.Of(new FerryType()), Is.EqualTo(TransportGroup.Water));
+            Assert.That(TransportGroups.Of(new FunicularType()), Is.EqualTo(TransportGroup.Funiculars));
+            Assert.That(TransportGroups.Id(TransportGroup.MetroAndLightRail), Is.EqualTo("metro-and-light-rail"));
+        }
+
+        [Test]
+        public void APackagesTypeSaysItsGroup()
+        {
+            TransportContent c = Read("catalog = \"ferries\"\n[\"someone.ferry\"]\nname = \"Barge\"\ngroup = \"buses\"\nasset_id = \"a/b\"\npassengers = 10\ncruise_speed = 5.0\nlength_metres = 20.0\n", out List<string> errors);
+            Assert.That(errors, Is.Empty, string.Join("\n", errors));
+            Assert.That(c.Ferries.Find("someone.ferry").Group, Is.EqualTo(TransportGroup.Buses));
+        }
+
+        [Test]
         public void KeysAreTheFieldNamesInSnakeCase()
         {
             Assert.That(TransportContent.PascalCase("acceleration_ms2"), Is.EqualTo("AccelerationMs2"));

@@ -20,7 +20,7 @@ namespace OpenSkylines.UI
     {
         public static VisualElement Build(GeologyTool tool)
         {
-            var legend = new MapLegend(IconKind.Geology, "Geology", () => tool.Show(false));
+            var legend = new MapLegend(IconKind.Geology, "Geology", () => tool.Show(false), lens: "geology");
             bool? editor = null;
 
             var tools = Ui.Box("os-row", "os-mt-s");
@@ -30,7 +30,7 @@ namespace OpenSkylines.UI
             tools.Add(Ui.IconButton(IconKind.Plus, "Larger brush (])", () => tool.ResizeBrush(true), "os-quiet"));
             Button undo = Ui.IconButton(IconKind.Restore, "Undo the last change (Ctrl+Z)", () => tool.Undo(), "os-quiet");
             tools.Add(undo);
-            legend.Root.Add(tools);
+            legend.AddBelow(tools);
 
             // Per-cell strata depths and water table (issue #132): pick, step the value, paint.
             var overrides = Ui.Box("os-mt-s");
@@ -38,9 +38,10 @@ namespace OpenSkylines.UI
             Label waterValue = Ui.Raw(string.Empty, "os-legend-name", "os-grow");
             Button strataPick = OverrideRow(overrides, tool, GeologyEdit.Strata, Ui.Button("Strata depth", () => tool.PickOverride(tool.OverrideBrush == GeologyEdit.Strata ? (GeologyEdit?)null : GeologyEdit.Strata), "os-quiet"), strataValue);
             Button waterPick = OverrideRow(overrides, tool, GeologyEdit.WaterTable, Ui.Button("Water table", () => tool.PickOverride(tool.OverrideBrush == GeologyEdit.WaterTable ? (GeologyEdit?)null : GeologyEdit.WaterTable), "os-quiet"), waterValue);
-            legend.Root.Add(overrides);
+            legend.AddBelow(overrides);
             Label under = Ui.Raw(string.Empty, "os-note", "os-legend-note");
-            legend.Root.Add(under);
+            legend.AddBelow(under);
+            legend.AddBelow(ExtractionPermitsView.LegendSection(tool));   // asking for, seeing and giving up permits (#614)
 
             void Refresh()
             {

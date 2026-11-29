@@ -33,7 +33,8 @@ namespace OpenSkylines.UI
         readonly Label m_Note;
         readonly List<(VisualElement row, Entry entry)> m_Entries = new List<(VisualElement, Entry)>();
 
-        public MapLegend(IconKind icon, [Localised] string englishName, Action close)
+        /// <param name="lens">The map mode's id: its line in <see cref="LensHelp"/> ends the legend (issue #685).</param>
+        public MapLegend(IconKind icon, [Localised] string englishName, Action close, string lens = null)
         {
             Root = Ui.Box("os-panel", "os-legend", "os-col");
             var header = Ui.Box("os-row", "os-legend-header");
@@ -48,9 +49,27 @@ namespace OpenSkylines.UI
             Root.Add(m_Rows);
             m_Note = Ui.Raw(string.Empty, "os-note", "os-legend-note");
             Root.Add(m_Note);
+            m_Help = HelpLine(lens);
+            if (m_Help != null) Root.Add(m_Help);
         }
 
         public VisualElement Root { get; }
+
+        readonly Label m_Help;
+
+        /// <summary>The line that ends a lens's legend, how to improve what it shows (<see cref="LensHelp"/>); null for a lens with none.</summary>
+        public static Label HelpLine(string lens)
+        {
+            string help = LensHelp.For(lens);
+            return help == null ? null : Ui.Text(help, "os-note", "os-legend-help");
+        }
+
+        /// <summary>Adds a map mode's own controls under the note; the help line stays last. Use this rather than <c>Root.Add</c>.</summary>
+        public void AddBelow(VisualElement element)
+        {
+            if (m_Help != null) Root.Insert(Root.IndexOf(m_Help), element);
+            else Root.Add(element);
+        }
 
         Label m_Headline;
 

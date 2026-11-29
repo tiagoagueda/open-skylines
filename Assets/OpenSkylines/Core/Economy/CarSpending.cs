@@ -101,6 +101,7 @@ namespace OpenSkylines.Core.Economy
             {
                 // Bought outside the city: the money leaves, and shows room for a local seller.
                 m_ThisMonth[g.Index].ImportValueCents += left;
+                m_ThisMonth[g.Index].ImportCents += left;
             }
 
             return sold;
