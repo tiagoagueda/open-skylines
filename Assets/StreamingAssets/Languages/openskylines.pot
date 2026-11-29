@@ -25411,6 +25411,11 @@ msgstr ""
 msgid "OpenSkylines is free software under the MIT licence. It is built on the work of others, named here with their licences."
 msgstr ""
 
+#. the non-affiliation notice, also at the top of the README. Keep the names of the companies and of the series as written.
+#: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
+msgid "OpenSkylines is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Colossal Order, Paradox Interactive or the Cities: Skylines series, or any other city-building game. All trademarks belong to their owners."
+msgstr ""
+
 #: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
 msgid "Licence"
 msgstr ""

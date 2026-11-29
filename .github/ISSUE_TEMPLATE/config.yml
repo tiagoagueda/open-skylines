@@ -1,0 +1,8 @@
+# GitHub only: this repository is a read-only mirror there, so the New issue
+# button points at Forgejo (issue #622). Forgejo's own chooser is
+# .forgejo/issue_template/config.yml.
+blank_issues_enabled: false
+contact_links:
+  - name: Open the issue on Forgejo
+    url: https://source.tiagoagueda.com/tiagoagueda/open-skylines/issues/new/choose
+    about: This repository is a read-only mirror. Issues, suggestions and pull requests belong on Forgejo.

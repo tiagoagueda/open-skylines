@@ -18,9 +18,10 @@ tab.
 | `Tests/EditMode/*Benchmarks.cs` | Benchmark tests (category `Benchmark`) of the hot paths. They run with the rest and fail only 25 times over budget; `OPENSKYLINES_BENCH_STRICT=1` makes the budget the limit on the reference machine. See [PERFORMANCE.md](PERFORMANCE.md). |
 | `Tools/ci/check-pure-sources.sh` | Lists Unity-free files that the .NET build does not cover yet. |
 | `Tools/assets/check_generated.py` | Runs every asset generator in a temporary copy and lists the package files that come out different from the repository's (issue #440; [ASSETS.md](ASSETS.md)). |
+| `Tools/ci/github_readme.py` | Writes `.github/README.md`, the README of the GitHub mirror, from `README.md`; `--check` fails when it is out of date (issue #622; [The GitHub mirror](#the-github-mirror)). |
 | `DotNet/OpenSkylines.Pure.Tests/TestCulture.cs` | Runs the .NET tests under the culture `OPENSKYLINES_TEST_CULTURE` names (`pt-PT` in CI). |
 | `Assets/OpenSkylines/Editor/PlayerBuild.cs`, `AssetEditorBuild.cs` | The build entry points the scripts and workflows call (game, asset editor). |
-| `.forgejo/workflows/dotnet-tests.yml` | Active: the plain .NET tests on the Linux runner (`ubuntu-latest`), in the invariant and the pt-PT culture, and the asset generators' check. |
+| `.forgejo/workflows/dotnet-tests.yml` | Active: the plain .NET tests on the Linux runner (`ubuntu-latest`), in the invariant and the pt-PT culture, the asset generators' check and the mirror README's check. |
 | `.forgejo/workflows/unity.yml` | Active: edit-mode tests on pegasus (label `unity`) on every push, and the Windows player on `main` and on demand. |
 | `.forgejo/workflow-templates/unity-gameci.yml` | Not active: the same in GameCI's Docker images, with the license in Forgejo secrets, for a Linux box with Docker (option B below); also builds the asset editor for all three systems. |
 | `.forgejo/workflow-templates/asset-editor-native.yml` | Not active: the asset editor's Linux and macOS players, each on its own system (see [Asset editor players](#asset-editor-players)). |
@@ -154,7 +155,9 @@ then again under pt-PT. The test results (`.trx`, one per run) are an
 artifact of the run. Last, it runs `Tools/assets/check_generated.py`, which
 fails when an asset generator writes a package file other than the
 committed one (a generator that is not byte-stable across machines, or a
-generator change committed without its output), for every generator.
+generator change committed without its output), for every generator, and
+`Tools/ci/github_readme.py --check` (see
+[The GitHub mirror](#the-github-mirror)).
 
 **Unity: `pegasus-unity`**, registered for this repository only, with the
 label `unity`, kept for Unity tests and Windows builds. It runs
@@ -242,6 +245,42 @@ What still carries over between runs is Unity's `Library` (its import cache,
 compiled assemblies included) and `Logs`. Only trusted pushes write to them;
 if anything there is in doubt, delete the clone's `Library` and the next run
 imports from the seed again.
+
+## The GitHub mirror
+
+The project lives on Forgejo, at
+[source.tiagoagueda.com/tiagoagueda/open-skylines](https://source.tiagoagueda.com/tiagoagueda/open-skylines):
+the code, the issues, the pull requests and CI. A copy on GitHub is planned
+as a **read-only mirror** that Forgejo pushes to (not set up yet, issue
+#622); nothing is developed there, and its issues will be turned off. Two
+things in the repository exist only for that copy:
+
+- **`.github/README.md`.** GitHub shows it in preference to the root README,
+  and Forgejo ignores it. It is the root README with a notice on top (this is
+  a mirror; issues, suggestions and pull requests go to Forgejo) and with
+  every relative link and picture made absolute on Forgejo, since GitHub
+  would resolve them from `.github/`. It is **generated**: never edit it by
+  hand. After changing `README.md`, run
+
+  ```
+  python3 Tools/ci/github_readme.py
+  ```
+
+  (`python` on Windows; standard library only) and commit both files. CI runs
+  it with `--check`, which fails when `.github/README.md` is out of date or
+  when `README.md` links to a file that is not in the repository. The file is
+  written with LF line endings on every system and the check ignores line
+  endings, so it gives the same answer on Windows and Linux.
+- **`.github/ISSUE_TEMPLATE/config.yml`.** Turns blank issues off on GitHub
+  and makes its New issue button point at Forgejo's issue chooser. Forgejo's
+  own templates are in `.forgejo/issue_template/`.
+
+Being outside `Assets/`, neither needs a Unity `.meta` file.
+
+Still to do when the mirror is created (on the servers, not in the
+repository): the push mirror in Forgejo's repository settings, and on GitHub
+the description and website pointing at Forgejo, with issues, wiki and
+projects off.
 
 ## Asset editor players
 

@@ -3,24 +3,41 @@
 An open-source city builder made with Unity: draw roads, zone land, and watch a
 city grow with traffic, an economy and public services.
 
-> **Status:** pre-alpha, week 1. There is a camera over an empty 4 km map and a
-> running simulation clock. Roads come next.
+> **Not affiliated.** OpenSkylines is an independent open-source project. It
+> is not affiliated with, endorsed by or sponsored by Colossal Order, Paradox
+> Interactive or the Cities: Skylines series, or any other city-building game.
+> All trademarks belong to their owners. See [TRADEMARKS.md](TRADEMARKS.md).
+
+> **Status** (29 November 2026): pre-alpha, and nothing has been released yet.
+> Work began on 19 November 2026. The game opens on a main menu and starts a
+> city on a real or a generated map. First versions of the systems of roadmap
+> milestones M1 to M11 are in the code: roads and traffic, zoning and growth,
+> utilities, the underground, services, public transport, the economy,
+> politics, sea and air, disasters, plugins and multiplayer. Many are rough,
+> and several can only be reached from the in-game console. Current work
+> makes everything playable from the HUD
+> ([#599](https://source.tiagoagueda.com/tiagoagueda/open-skylines/issues/599)),
+> then redesigns the HUD
+> ([#453](https://source.tiagoagueda.com/tiagoagueda/open-skylines/issues/453)).
+> The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 >
 > "OpenSkylines" is a working title and will change before any public release.
-> This is an original game in the city-builder genre; it does not reuse the
-> name, art, UI or content of any existing game.
+> This is an original game in the city-builder genre; it reuses no art, UI or
+> content of any existing game.
 
 ## Stack
 
 | Part | Choice |
 | --- | --- |
-| Engine | Unity 6 LTS, Universal Render Pipeline |
+| Engine | Unity 6 LTS (6000.3), Universal Render Pipeline |
 | Simulation | DOTS: Entities, Jobs, Burst, Collections, Mathematics |
-| Presentation | GameObjects for camera, input, tools, UI (UI Toolkit), audio |
+| Presentation | GameObjects for camera, input, tools and audio; the UI is UI Toolkit, built in C# |
 | Input | Input System package |
-| Tests | Unity Test Framework (edit mode and play mode) |
-| CI | Forgejo Actions on our own server, using GameCI's Unity images |
-| Platforms | Windows, Linux and macOS desktop |
+| Content | Packages of assets, rules, scenarios and Lua plugins; community content loads the same way as the game's own ([docs/MODDING.md](docs/MODDING.md)) |
+| Translations | gettext PO files, translated on Weblate ([docs/TRANSLATING.md](docs/TRANSLATING.md)) |
+| Tests | Unity Test Framework (edit mode), and plain .NET tests of the code that uses no Unity API |
+| CI | Forgejo Actions on our own runners: the .NET tests on Linux, the Unity tests and the Windows player on a Windows machine ([docs/CI.md](docs/CI.md)) |
+| Platforms | Windows, Linux and macOS desktop; CI builds only the Windows player so far |
 
 ## Getting started
 
@@ -28,12 +45,15 @@ city grow with traffic, an economy and public services.
 2. Clone: `git clone https://source.tiagoagueda.com/tiagoagueda/open-skylines.git`
 3. Open the folder with **Unity 6 LTS** from Unity Hub. The exact editor version
    is in `ProjectSettings/ProjectVersion.txt`.
-4. Open `Assets/Scenes/Sandbox.unity` and press Play.
+4. Open `Assets/Scenes/Sandbox.unity` and press Play to go straight into a
+   city, or `Assets/Scenes/Menu.unity` to start from the main menu.
 
-Controls: WASD or arrows to pan (Shift for faster), Q/E or right-drag to rotate,
-scroll wheel or +/- to zoom, middle-drag to grab and pan, F3 toggles the debug
-overlay. Edge scrolling works in builds (and in the editor if you enable it on
-the camera).
+Controls: WASD or arrows to move (Shift for faster), Q/E to turn, right-drag
+to turn and tilt, scroll wheel or -/= to zoom, middle-drag to grab the ground
+and drag it, F3 toggles the developer overlay. Moving the mouse to a screen
+edge also moves the camera in builds (and in the editor if you enable it on
+the camera). Every key and console command is in
+[docs/COMMANDS.md](docs/COMMANDS.md).
 
 Bringing up a fresh clone for the very first time (before the editor has
 generated its settings) is described in [docs/FIRST_OPEN.md](docs/FIRST_OPEN.md).
@@ -45,13 +65,22 @@ Assets/OpenSkylines/
   Core/          plain data and ECS components; part of the save format
   Simulation/    ECS systems on a fixed tick
   Commands/      player actions, applied at tick boundaries
-  Presentation/  camera, input, UI, overlays; reads simulation, never writes it
-  Editor/        editor tooling
+  Scripting/     packages, Lua rulesets and plugins
+  Presentation/  camera, input, tools, rendering, audio; reads simulation, never writes it
+  UI/            menu, HUD and panels
+  AssetEditor/   the separate asset editor
+  Editor/        editor tooling and the build entry points
   Tests/         edit-mode tests
+Assets/StreamingAssets/
+  Packages/      the game's own content, as packages
+  Languages/     the translation template and the language files
+DotNet/          the Unity-free code built and tested as plain .NET; the string tools
+Tools/           asset generators and CI scripts
+docs/            how each system works, the roadmap and the designs
 ```
 
-Each folder is its own assembly, and references only point down the list. See
-[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Each folder under `Assets/OpenSkylines` is its own assembly, and references
+only point up the list. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Contributing
 
@@ -75,5 +104,7 @@ The same address and code are in the game, on the Credits page.
 
 ## License
 
-Code: [MIT](LICENSE). Art and audio may carry their own licenses, listed next to
-the files that use them.
+Code: [MIT](LICENSE). Third-party code, art, audio and data keep their own
+licenses, listed in [Assets/ThirdParty/CREDITS.md](Assets/ThirdParty/CREDITS.md)
+and next to the files that use them. Names and trademarks:
+[TRADEMARKS.md](TRADEMARKS.md).

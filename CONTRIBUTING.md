@@ -3,6 +3,14 @@
 Thanks for helping. OpenSkylines is run by one person for now, so reviews may
 take a few days. Small, focused changes get merged fastest.
 
+## Where the project lives
+
+The repository, its issues and its pull requests are on Forgejo:
+[source.tiagoagueda.com/tiagoagueda/open-skylines](https://source.tiagoagueda.com/tiagoagueda/open-skylines).
+A copy on GitHub, when there is one, is a read-only mirror: please open
+issues and pull requests on Forgejo. See "The GitHub mirror" in
+[docs/CI.md](docs/CI.md).
+
 ## Before you start
 
 - For anything bigger than a bug fix, open an issue first and say what you plan
@@ -117,6 +125,9 @@ More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
   covers them.
 - Binary files go through Git LFS automatically via `.gitattributes`. If you add
   a new binary type, add it there too.
+- After changing `README.md`, run `python3 Tools/ci/github_readme.py` and
+  commit `.github/README.md` with it: the mirror's README is generated from
+  the root one, and CI fails when it is out of date.
 
 ## Reporting bugs and writing issues
 

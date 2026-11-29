@@ -13,6 +13,9 @@ namespace OpenSkylines.UI
     /// from StreamingAssets/Licences, copied there after the build by the
     /// editor's BuildLicences; the editor reads the repository's own files.
     /// The texts are legal documents and are shown as written, untranslated.
+    /// Above the tabs, whichever is open, is the notice that the project is not
+    /// affiliated with any other city-building game (issue #621), the same
+    /// sentence as at the top of the README, so it travels with every build.
     /// A last tab, "Support the project", shows how to donate (issue #407):
     /// the Bitcoin address, its QR code and a button that copies the address.
     /// </summary>
@@ -45,6 +48,8 @@ namespace OpenSkylines.UI
             var page = Ui.Box("os-col", "os-grow");
             page.Add(Ui.Text("Credits", "os-h2"));
             page.Add(Ui.Text("OpenSkylines is free software under the MIT licence. It is built on the work of others, named here with their licences.", "os-note"));
+            // TRANSLATORS: the non-affiliation notice, also at the top of the README. Keep the names of the companies and of the series as written.
+            page.Add(Ui.Text("OpenSkylines is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Colossal Order, Paradox Interactive or the Cities: Skylines series, or any other city-building game. All trademarks belong to their owners.", "os-note", "os-mt-s"));
             page.Add(Ui.TabView(new List<(Tab, string)>
                 {
                     (Tab.Licence, "Licence"),

@@ -30,7 +30,8 @@ jobs:
     steps:
       - name: Install Git LFS and Python
         # Lua.dll and the asset packs' models are LFS files the tests read;
-        # Python runs the asset generators' check below.
+        # Python runs the asset generators' check and the mirror README's
+        # check below.
         run: |
           apt-get update
           apt-get install -y --no-install-recommends git-lfs python3
@@ -61,6 +62,12 @@ jobs:
         # regenerated output.
         if: always()
         run: python3 Tools/assets/check_generated.py
+      - name: Check that the GitHub mirror's README is up to date
+        # .github/README.md is generated from README.md (issue #622). Fails
+        # when README.md changed without it, or links to a file that is not
+        # in the repository.
+        if: always()
+        run: python3 Tools/ci/github_readme.py --check
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
