@@ -13,9 +13,10 @@ namespace OpenSkylines.UI
     /// from StreamingAssets/Licences, copied there after the build by the
     /// editor's BuildLicences; the editor reads the repository's own files.
     /// The texts are legal documents and are shown as written, untranslated.
-    /// Above the tabs, whichever is open, is the notice that the project is not
-    /// affiliated with any other city-building game (issue #621), the same
-    /// sentence as at the top of the README, so it travels with every build.
+    /// Above the tabs are buttons to the source code and to report an issue
+    /// (issue #831). The notice that the project is not affiliated with any
+    /// other city-building game (issue #621) is at the top of CREDITS.md, so it
+    /// travels with every build.
     /// A last tab, "Support the project", shows how to donate (issues #407,
     /// #623): Buy Me a Coffee, the Bitcoin address, its QR code and a button
     /// that copies the address, and a link to FUNDING.md.
@@ -29,6 +30,10 @@ namespace OpenSkylines.UI
             ThirdParty,
             Support,
         }
+
+        /// <summary>The repository, and its page for opening an issue (it asks to sign in).</summary>
+        public const string SourceCodeUrl = "https://source.tiagoagueda.com/tiagoagueda/open-skylines";
+        public const string ReportIssueUrl = SourceCodeUrl + "/issues/new/choose";
 
         /// <summary>Screen pixels per QR module, and the light margin around the code in modules.</summary>
         const int QrModulePixels = 6;
@@ -48,9 +53,10 @@ namespace OpenSkylines.UI
             List<LicenceFiles.Entry> files = Files();
             var page = Ui.Box("os-col", "os-grow");
             page.Add(Ui.Text("Credits", "os-h2"));
-            page.Add(Ui.Text("OpenSkylines is free software under the MIT licence. It is built on the work of others, named here with their licences.", "os-note"));
-            // TRANSLATORS: the non-affiliation notice, also at the top of the README. Keep the names of the companies and of the series as written.
-            page.Add(Ui.Text("OpenSkylines is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Colossal Order, Paradox Interactive or the Cities: Skylines series, or any other city-building game. All trademarks belong to their owners.", "os-note", "os-mt-s"));
+            var project = Ui.Box("os-row", "os-mt-s", "os-project-links");
+            project.Add(ProjectLink("source-code", "Source code", SourceCodeUrl));
+            project.Add(ProjectLink("report-issue", "Report an issue", ReportIssueUrl));
+            page.Add(project);
             page.Add(Ui.TabView(new List<(Tab, string)>
                 {
                     (Tab.Licence, "Licence"),
@@ -95,6 +101,15 @@ namespace OpenSkylines.UI
                 },
                 t => s_LastTab = t));
             return page;
+        }
+
+        /// <summary>A button that opens a page of the project in the browser; its tooltip shows the address.</summary>
+        static Button ProjectLink(string name, [Localised] string text, string url)
+        {
+            Button button = Ui.Button(text, () => Application.OpenURL(url));
+            button.name = name;
+            button.tooltip = url;
+            return button;
         }
 
         /// <summary>Buy Me a Coffee, the donation address with its QR code and a button that copies it, and the page with both.</summary>

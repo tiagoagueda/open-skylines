@@ -7769,6 +7769,54 @@ msgstr ""
 msgid "Money is unlimited in this game, so the budget will not warn you off anything."
 msgstr ""
 
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Surveying the land…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Pouring foundations…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Arguing about roundabouts…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Asking the ducks to move upstream…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Planting trees nobody asked for…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Teaching the traffic lights to count…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Untangling the water mains…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Waiting for the crane operator's coffee…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Naming streets after nobody in particular…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Convincing the first residents…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Painting the bus stops…"
+msgstr ""
+
+#: Assets/OpenSkylines/Core/Setup/SplashPlan.cs
+msgid "Hiding the substation behind a hedge…"
+msgstr ""
+
 #. name of the asset core.europe-vehicles/motor-launch.
 #: Assets/OpenSkylines/Core/Shipping/Boats.cs Assets/StreamingAssets/Packages/core.europe-vehicles/assets/motor-launch/asset.toml
 msgid "Motor launch"
@@ -29360,12 +29408,11 @@ msgid "Credits"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
-msgid "OpenSkylines is free software under the MIT licence. It is built on the work of others, named here with their licences."
+msgid "Source code"
 msgstr ""
 
-#. the non-affiliation notice, also at the top of the README. Keep the names of the companies and of the series as written.
 #: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
-msgid "OpenSkylines is an independent open-source project. It is not affiliated with, endorsed by or sponsored by Colossal Order, Paradox Interactive or the Cities: Skylines series, or any other city-building game. All trademarks belong to their owners."
+msgid "Report an issue"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/CreditsPage.cs
@@ -30914,6 +30961,10 @@ msgid "LANGUAGE"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
+msgid "Language"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "The game is written in British English. Translations are community files in the gettext PO format: put one in the Languages folder of the game's data folder, or install a package that brings one."
 msgstr ""
 
@@ -31263,6 +31314,10 @@ msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/SettingsPage.cs
 msgid "Music source"
+msgstr ""
+
+#: Assets/OpenSkylines/UI/Menu/SplashScreen.cs
+msgid "Click or press any key to skip"
 msgstr ""
 
 #: Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs

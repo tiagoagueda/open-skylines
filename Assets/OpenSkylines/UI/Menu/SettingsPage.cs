@@ -196,32 +196,32 @@ namespace OpenSkylines.UI
 
             scroll.Add(Ui.Text("LANGUAGE", "os-h3"));
             List<TranslationSource> sources = UserSettings.LanguageSources;
-            var languageRow = Ui.Box("os-segmented");
             // The made-up test language (console: language qps-ploc) is listed only while it is on.
-            foreach (string code in Translations.Available(sources, includePseudo: settings.Language == Translations.Pseudo))
-            {
-                string c = code;
-                Button b = Ui.Button(string.Empty, () =>
+            List<LanguageChoice> languages = KnownLanguages.Choices(
+                Translations.Available(sources, includePseudo: settings.Language == Translations.Pseudo),
+                code => Translations.NativeName(code, sources)); // a language's own name is never translated
+            Button language = Ui.Dropdown(
+                languages.Select(l => (l.Name, l.Available)).ToList(),
+                () => languages.FindIndex(l => l.Code == settings.Language),
+                i =>
                 {
-                    settings.Language = c;
+                    settings.Language = languages[i].Code;
                     Changed();
                     languageChanged?.Invoke();
                 });
-                b.text = Translations.NativeName(code, sources); // a language's own name is never translated
-                b.SetSelected(settings.Language == code);
-                languageRow.Add(b);
-            }
-
-            scroll.Add(languageRow);
+            language.name = "language";
+            scroll.Add(Ui.Field("Language", language));
             scroll.Add(Ui.Text("The game is written in British English. Translations are community files in the gettext PO format: put one in the Languages folder of the game's data folder, or install a package that brings one.", "os-note"));
 
             scroll.Add(Ui.Text("UNITS", "os-h3"));
-            scroll.Add(Ui.Segmented(new List<(UnitSystem, string)>
+            ToggleButtonGroup units = Ui.ToggleGroup(new List<(UnitSystem, string)>
                 {
                     (UnitSystem.Metric, "Metric (m, km)"),
                     (UnitSystem.Imperial, "Imperial (ft, mi)"),
                 },
-                () => settings.Units, v => { settings.Units = v; Changed(); }));
+                () => settings.Units, v => { settings.Units = v; Changed(); });
+            units.name = "units";
+            scroll.Add(units);
             scroll.Add(Ui.Text("Display only: the city is always simulated in metres.", "os-note"));
 
             scroll.Add(Ui.Text("INTERFACE", "os-h3"));

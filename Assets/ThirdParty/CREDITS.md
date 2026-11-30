@@ -1,5 +1,10 @@
 # Third-party assets
 
+OpenSkylines is an independent open-source project. It is not affiliated with,
+endorsed by or sponsored by Colossal Order, Paradox Interactive or the Cities:
+Skylines series, or any other city-building game. All trademarks belong to their
+owners.
+
 Every art, audio or font file not made for this project is listed here with its
 author, source and license. Allowed licenses: CC0, CC BY (with attribution here).
 No Asset Store content.

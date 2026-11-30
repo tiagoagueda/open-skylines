@@ -377,6 +377,8 @@
     <Compile Include="$(OsDir)Tests\EditMode\ScenarioEndTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ScenarioDebriefTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LoadingTipsTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\SplashPlanTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\KnownLanguagesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DistrictComparisonTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ScenarioDraftTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TrafficFlowMapTests.cs" />

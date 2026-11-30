@@ -346,6 +346,54 @@ namespace OpenSkylines.UI
         }
 
         /// <summary>
+        /// One choice out of a list some of which cannot be chosen: a field
+        /// that opens Unity's <see cref="GenericDropdownMenu"/>, with those
+        /// listed greyed (a <see cref="DropdownField"/> has no disabled
+        /// choices). The names are shown as given. The menu's dark look is in
+        /// <c>Theme.tss</c>, as for every dropdown.
+        /// </summary>
+        public static Button Dropdown(IReadOnlyList<(string name, bool enabled)> choices, Func<int> get, Action<int> set)
+        {
+            var field = new Button();
+            field.AddToClassList("os-dropdown");
+            var label = Raw(string.Empty, "os-grow");
+            field.Add(label);
+            field.Add(new Icon("chevron-down").Classes("os-icon-md"));
+            void Show()
+            {
+                int current = get();
+                label.text = current >= 0 && current < choices.Count ? choices[current].name : string.Empty;
+            }
+
+            field.clicked += () =>
+            {
+                var menu = new GenericDropdownMenu();
+                int current = get();
+                for (int i = 0; i < choices.Count; i++)
+                {
+                    int at = i;
+                    if (choices[i].enabled)
+                    {
+                        menu.AddItem(choices[i].name, i == current, () =>
+                        {
+                            set(at);
+                            Show();
+                        });
+                    }
+                    else
+                    {
+                        menu.AddDisabledItem(choices[i].name, false);
+                    }
+                }
+
+                menu.DropDown(field.worldBound, field, true);
+            };
+            Show();
+            field.userData = choices;
+            return field;
+        }
+
+        /// <summary>
         /// Pages behind a row of tabs, as UI Toolkit's <see cref="UnityEngine.UIElements.TabView"/>.
         /// A tab's content is built by <paramref name="fill"/> when the tab opens
         /// and dropped when another opens, so a heavy page (the place picker's map)

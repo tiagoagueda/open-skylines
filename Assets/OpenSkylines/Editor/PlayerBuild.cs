@@ -101,9 +101,21 @@ namespace OpenSkylines.Editor
             PlayerSettings.SetIcons(UnityEditor.Build.NamedBuildTarget.Unknown, new[] { icon }, UnityEditor.IconKind.Any);
         }
 
+        /// <summary>
+        /// Unity's "Made with Unity" screen off: the game shows its own
+        /// (<c>UI/Menu/SplashScreen.cs</c>, issue #830). Also in the project
+        /// settings; set here as well, as with the icon.
+        /// </summary>
+        public static void ApplySplash()
+        {
+            PlayerSettings.SplashScreen.show = false;
+            PlayerSettings.SplashScreen.showUnityLogo = false;
+        }
+
         static void Build(BuildTarget target, string path)
         {
             ApplyAppIcon();
+            ApplySplash();
             var options = new BuildPlayerOptions
             {
                 scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray(),

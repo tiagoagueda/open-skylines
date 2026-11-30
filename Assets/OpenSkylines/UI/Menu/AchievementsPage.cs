@@ -65,16 +65,18 @@ namespace OpenSkylines.UI
         static VisualElement Item(Achievement a, AchievementProfile profile)
         {
             bool unlocked = profile.TryGet(a.FullId, out AchievementUnlock unlock);
-            var item = Ui.Box("os-list-item");
-            var icon = new Icon(LucideIcons.Shapes.ContainsKey(a.Icon) ? a.Icon : Achievement.DefaultIcon);
-            if (!unlocked)
+            // A card as a package's on the Content page (#833): a picture tile, here with the icon, then the text.
+            var item = Ui.Box("os-list-item", "os-achievement");
+            var tile = Ui.Box("os-package-thumb", "os-achievement-tile");
+            tile.Add(new Icon(LucideIcons.Shapes.ContainsKey(a.Icon) ? a.Icon : Achievement.DefaultIcon));
+            if (unlocked)
             {
-                icon.style.opacity = 0.35f;
+                tile.AddToClassList("os-achievement-tile--unlocked");
             }
 
-            item.Add(icon);
+            item.Add(tile);
             var text = Ui.Box("os-col", "os-grow");
-            var title = Ui.Box("os-row").With(Ui.Raw(Translations.T(a.Name), "os-list-item-title"));
+            var title = Ui.Box("os-row", "os-achievement-title").With(Ui.Raw(Translations.T(a.Name), "os-list-item-title"));
             title.Add(unlocked ? Ui.Text("unlocked", "os-badge", "os-badge--core") : Ui.Text("locked", "os-badge"));
             text.Add(title);
             if (!string.IsNullOrEmpty(a.Description))

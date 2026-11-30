@@ -117,6 +117,18 @@
 
 /* ---------- Fields from the default theme, recoloured ---------- */
 
+/* Ui.Dropdown: a field that opens a menu; the menu itself is styled in Theme.tss. */
+.os-root .unity-button.os-dropdown {
+    flex-direction: row;
+    align-items: center;
+    max-width: 340px;
+    min-height: 30px;
+    background-color: #0E171F;
+    border-color: var(--os-line);
+    -unity-text-align: middle-left;
+}
+.os-root .unity-button.os-dropdown:hover { border-color: #46637A; }
+
 .os-root .unity-base-field { margin: 3px 0; flex-shrink: 0; }
 .os-root .unity-base-field__label { color: var(--os-dim); min-width: 150px; }
 .os-root .unity-base-text-field__input,
@@ -162,6 +174,11 @@
 .os-title { font-size: 34px; -unity-font-style: bold; color: var(--os-text); }
 .os-title-accent { color: var(--os-accent); }
 .os-subtitle { color: var(--os-dim); margin-bottom: 28px; white-space: normal; }
+
+/* The splash screen (#830): the name over the city, a status line and the skip hint under it. */
+.os-splash-title { position: absolute; left: 0; right: 0; top: 12%; font-size: 64px; -unity-font-style: bold; color: var(--os-text); -unity-text-align: middle-center; }
+.os-splash-line { position: absolute; left: 0; right: 0; bottom: 11%; font-size: 20px; color: var(--os-text); -unity-text-align: middle-center; }
+.os-splash-skip { position: absolute; right: 20px; bottom: 14px; font-size: 12px; color: var(--os-dim); }
 
 .os-root .unity-button.os-nav {
     font-size: 18px;
@@ -293,6 +310,15 @@
 .os-list-item:hover { border-color: #46637A; }
 .os-list-item.os-selected { border-color: var(--os-on); background-color: var(--os-on-dark); }
 .os-list-item-title { -unity-font-style: bold; }
+/* The Credits page's source and report buttons (#831), set apart from the tabs under them. */
+.os-project-links { margin-bottom: 14px; }
+/* Achievement cards (#833): laid out as the Content page's package cards, the icon in the picture tile. */
+.os-achievement { flex-shrink: 0; align-items: flex-start; padding: 10px 12px; }
+.os-achievement > .os-col { flex-shrink: 1; min-width: 0; }
+.os-achievement-title { flex-wrap: wrap; }
+.os-achievement .os-note, .os-achievement .os-tiny { white-space: normal; }
+.os-achievement-tile--unlocked { background-color: var(--os-accent-dark); }
+.os-package-thumb.os-achievement-tile--unlocked > .os-icon { color: var(--os-accent); }
 /* The new-game screen's mode cards (issue #644); one not yet playable is dimmed. */
 .os-mode-card { padding: 6px 10px; flex-shrink: 0; }
 .os-mode-card:disabled { opacity: 0.55; }

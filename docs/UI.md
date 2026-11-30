@@ -1443,10 +1443,28 @@ the render scale, each step of 5 %) and writes `settings.json` once it has
 rested for 0.4 s or the page closes; the map server fields save on Enter or
 on leaving the field, not on every key (issue #561):
 
-- **General**: language (English plus every installed translation, see [TRANSLATING.md](TRANSLATING.md)), units, interface size, keys on buttons (accessibility, off by default: shows each button's keyboard key beside its pictogram; the key is always in the tooltip), the year in review, advisors, notification filter, what pauses the game and where a run to the next notification stops (see "Pausing"), map data servers.
+- **General**: language (a dropdown: English and every installed translation, see [TRANSLATING.md](TRANSLATING.md); widely spoken languages with none installed are listed greyed, from `Core/Localization/KnownLanguages.cs`), units (a toggle group), interface size, keys on buttons (accessibility, off by default: shows each button's keyboard key beside its pictogram; the key is always in the tooltip), the year in review, advisors, notification filter, what pauses the game and where a run to the next notification stops (see "Pausing"), map data servers.
 - **Graphics**: full screen, resolution, vertical sync, frame rate limit, quality preset, render scale, shadow distance, antialiasing. Render scale, shadows and antialiasing change the URP asset, so they only apply in a player build; the editor keeps the project's asset untouched.
 - **Sound**: master volume and the mixer's channels (city sounds, ambience, interface), mute in the background; problems in sound packages are listed here. See [AUDIO.md](AUDIO.md).
 - **Music**: on or off, volume, shuffle, the music source (pictograms: game music, system media, automatic) and the playlist: previous, play/pause, next, tracks to leave out, click a track to play it. `MusicPlayer` plays the music of the loaded packages and the player's own files in `<persistent data>/Music`. On the top bar a music button (a note, or headphones for the system media source) opens a mini player beside it with the track's name and previous, play/pause and next; with the system media source they pause and skip the music another app plays (see [AUDIO.md](AUDIO.md)). The top bar also shows the city's name and the player's role beside it: their office ("Mayor"), "Acting …" for one they run until someone is appointed, or "God" in god mode.
+
+## Splash screen
+
+Unity's "Made with Unity" screen is off (issue #830): in the project settings,
+and again by `Editor/PlayerBuild.cs` for command-line builds. The game shows
+its own over the start menu, once per launch (`UI/Menu/SplashScreen.cs`): a
+city that builds itself, with the road rolling out, nine buildings rising under
+a crane, the name appearing and the windows lighting at dusk, over playful
+status lines. It lasts five seconds; a click, a key or a gamepad button fades
+it out. With **Reduced motion** the finished city is shown still, for about two
+seconds. The timing and the lines are `Core/Setup/SplashPlan.cs`; the lines are
+translated and belong to no one region.
+
+It is not shown in batch mode, in the editor or with any of the game's `-os…`
+switches, so automated runs are not delayed. The exception is
+`-ossplashshot file.png`, which saves a picture near the end and quits.
+
+Not yet: sound, and the same screen for the asset editor.
 
 ## Credits
 
@@ -1458,7 +1476,12 @@ from `StreamingAssets/Licences`, copied there after the build (see "What a
 player build carries" in [CI.md](CI.md)); the editor reads the repository's
 files where they are, so there is one copy to keep up to date. The page's
 own words are translated; the licence texts are legal documents and are shown
-as written, one label per paragraph with rich text off.
+as written, one label per paragraph with rich text off. Above the tabs are
+**Source code** and **Report an issue** (issue #831), which open the
+repository and its new-issue page in the browser; the tooltip shows the
+address. Reporting needs a sign-in on the project's Forgejo. The notice that
+the project is not affiliated with other city-building games (issue #621) is
+at the top of CREDITS.md.
 
 The fourth, **Support the project** (issues #407, #623), shows how to donate:
 the Buy Me a Coffee address with a button that opens it, a button that opens
@@ -1474,6 +1497,18 @@ format information, that FUNDING.md and the SVG carry the same address and
 code, and that the README, CONTRIBUTING and `.github/FUNDING.yml` lead there.
 If the address ever changes, regenerate the code and the SVG from the new
 `bitcoin:` link and update FUNDING.md.
+
+Dropdown menus, here and everywhere else, are dark like the rest of the
+interface (issue #832). Unity adds a popup to the panel's own root, outside the
+game's stylesheet, so its rules are in `Resources/OpenSkylinesUI/Theme.tss`.
+`Ui.Dropdown` is the choice with greyed entries.
+
+## Achievements page
+
+Each achievement is a card laid out as a package's on the Content page (issue
+#833): a picture tile holding its icon, then the name with its locked or
+unlocked badge and the details. An unlocked card's tile and icon take the
+accent colour.
 
 ## Console
 

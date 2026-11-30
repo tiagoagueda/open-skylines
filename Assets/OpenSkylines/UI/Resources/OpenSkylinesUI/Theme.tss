@@ -1,1 +1,29 @@
 @import url("unity-theme://default");
+
+/* Dropdown menus, dark like the rest of the interface (issue #832). A popup is
+   added to the panel's own root, outside any .os-root, so Common.uss never
+   reaches it: its rules live here, with the theme. The colours are those of
+   Common.uss's variables, which do not exist up there. Two classes each, to
+   weigh more than the default theme's rules. */
+.unity-base-dropdown .unity-base-dropdown__container-outer {
+    background-color: #1B2A37;
+    border-color: #2F4658;
+    border-width: 1px;
+    border-radius: 8px;
+    padding: 4px 0;
+}
+.unity-base-dropdown .unity-base-dropdown__container-inner { background-color: #1B2A37; }
+.unity-base-dropdown .unity-base-dropdown__item { background-color: #1B2A37; padding: 3px 8px 3px 4px; }
+.unity-base-dropdown .unity-base-dropdown__item-content { background-color: rgba(0, 0, 0, 0); }
+.unity-base-dropdown .unity-base-dropdown__item:hover { background-color: #2C465C; }
+.unity-base-dropdown .unity-base-dropdown__item:checked { background-color: #173A33; }
+.unity-base-dropdown .unity-base-dropdown__item:disabled { background-color: #1B2A37; opacity: 1; }
+.unity-base-dropdown .unity-base-dropdown__label { color: #E9EFF3; font-size: 15px; }
+.unity-base-dropdown .unity-base-dropdown__item:disabled .unity-base-dropdown__label { color: #5F7889; }
+.unity-base-dropdown .unity-base-dropdown__checkmark { -unity-background-image-tint-color: #4FC3A1; }
+.unity-base-dropdown .unity-base-dropdown__separator { background-color: #2F4658; }
+.unity-base-dropdown .unity-scroller { background-color: #1B2A37; }
+.unity-base-dropdown .unity-scroller__slider .unity-base-slider__tracker { background-color: #0E171F; border-color: #0E171F; }
+.unity-base-dropdown .unity-scroller__slider .unity-base-slider__dragger { background-color: #2F4658; border-color: #2F4658; }
+.unity-base-dropdown .unity-scroller__low-button,
+.unity-base-dropdown .unity-scroller__high-button { display: none; }

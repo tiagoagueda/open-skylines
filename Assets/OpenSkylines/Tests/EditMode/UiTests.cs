@@ -512,6 +512,52 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        public void TheLanguageIsADropdownAndTheUnitsAToggleGroup()
+        {
+            VisualElement page = SettingsPage.Build(null, SettingsPage.Tab.General);
+            Button language = page.Q<Button>("language");
+            Assert.That(language, Is.Not.Null);
+            var choices = (IReadOnlyList<(string name, bool enabled)>)language.userData;
+            Assert.That(choices.Any(c => c.enabled), "at least English can be chosen");
+            Assert.That(choices.Any(c => !c.enabled), "languages with no translation are listed greyed");
+            Assert.That(page.Q<ToggleButtonGroup>("units"), Is.Not.Null);
+        }
+
+        [Test]
+        public void TheThemeStylesEveryPartOfADropdownMenu()
+        {
+            // Popups sit outside .os-root, so the theme must darken them (#832). The class names are
+            // read from Unity itself, so a Unity update that renames one fails here.
+            string theme = File.ReadAllText(Path.Combine(Application.dataPath, "OpenSkylines/UI/Resources/OpenSkylinesUI/Theme.tss"));
+            var names = typeof(GenericDropdownMenu)
+                .GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic)
+                .Where(f => f.FieldType == typeof(string) && f.Name.EndsWith("UssClassName", System.StringComparison.OrdinalIgnoreCase))
+                .Select(f => (string)f.GetValue(null))
+                .ToList();
+            Assert.That(names, Is.Not.Empty);
+            foreach (string part in new[] { "__container-outer", "__item", "__label", "__checkmark" })
+            {
+                Assert.That(names, Has.Member("unity-base-dropdown" + part));
+                Assert.That(theme, Does.Contain(".unity-base-dropdown" + part), part);
+            }
+        }
+
+        [Test]
+        public void AchievementsAreCardsWithTheirIconInATile()
+        {
+            VisualElement page = AchievementsPage.Build();
+            List<VisualElement> cards = page.Query<VisualElement>(className: "os-achievement").ToList();
+            Assert.That(cards, Is.Not.Empty, "the core achievements are listed");
+            foreach (VisualElement card in cards)
+            {
+                VisualElement tile = card.Q<VisualElement>(className: "os-achievement-tile");
+                Assert.That(tile, Is.Not.Null);
+                Assert.That(card.IndexOf(tile), Is.EqualTo(0), "the picture comes first");
+                Assert.That(tile.Q<Icon>(), Is.Not.Null);
+            }
+        }
+
+        [Test]
         public void TheNewGamePageOpensOnASmallGeneratedMap()
         {
             var page = new NewGamePage(() => new VisualElement());
@@ -550,6 +596,22 @@ namespace OpenSkylines.Tests
             {
                 StringAssert.Contains("`" + command.Name, doc, $"docs/COMMANDS.md does not describe the console command '{command.Name}'");
             }
+        }
+
+        [Test]
+        public void TheCreditsLeadToTheSourceAndToReportingAnIssue()
+        {
+            VisualElement page = CreditsPage.Build(CreditsPage.Tab.Licence);
+            Button source = page.Q<Button>("source-code"), report = page.Q<Button>("report-issue");
+            Assert.That(source, Is.Not.Null);
+            Assert.That(report, Is.Not.Null);
+            Assert.That(source.tooltip, Is.EqualTo(CreditsPage.SourceCodeUrl));
+            Assert.That(report.tooltip, Is.EqualTo(CreditsPage.ReportIssueUrl));
+
+            // The non-affiliation notice travels with the build in the credits text (#621).
+            Core.Licences.LicenceFiles.Entry credits = CreditsPage.Files().Find(f => f.Name == Core.Licences.LicenceFiles.Credits);
+            string text = Regex.Replace(File.ReadAllText(credits.Path), @"\s+", " ");
+            Assert.That(text, Does.Contain("not affiliated with, endorsed by or sponsored by Colossal Order"));
         }
 
         [Test]
