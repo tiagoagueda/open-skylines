@@ -1,3 +1,4 @@
+using System;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -10,10 +11,13 @@ namespace OpenSkylines.Tests
     /// The donation address and its QR code (issue #407). A QR decoder is not
     /// available here, so these check what would break a payment: the
     /// address's bech32 checksum, that the QR code is a well-formed version 4
-    /// code with valid format information, and that FUNDING.md and the SVG in
-    /// docs/images carry the same address and the same code, and that README.md,
-    /// CONTRIBUTING.md and .github/FUNDING.yml lead there. The code itself
-    /// was checked to decode back to the payment link when it was made.
+    /// code with valid format information, that FUNDING.md and both SVGs in
+    /// docs/images carry the same address and the same code, that the two
+    /// variants have no ground and differ only in their module colour (black
+    /// for the light theme, white for the dark one), and that README.md,
+    /// CONTRIBUTING.md, .github/FUNDING.yml and .forgejo/FUNDING.yml lead
+    /// there. The code itself was checked to decode back to the payment link
+    /// when it was made.
     /// </summary>
     public class DonationsTests
     {
@@ -153,13 +157,16 @@ namespace OpenSkylines.Tests
         static int Bit(int x, int y) => Donations.IsDark(x, y) ? 1 : 0;
 
         [Test]
-        public void TheFundingPageAndSvgCarryTheSameAddressAndCode()
+        public void TheFundingPageAndSvgsCarryTheSameAddressAndCode()
         {
             string root = RepositoryRoot();
             string funding = File.ReadAllText(Path.Combine(root, "FUNDING.md"));
             StringAssert.Contains(Donations.BitcoinAddress, funding);
             StringAssert.Contains(Donations.BuyMeACoffeeUrl, funding);
-            StringAssert.Contains("(docs/images/donate-bitcoin.svg)", funding);
+            // One picture for each theme, chosen by the page, not by the image
+            // (issue #822). Both forks that show FUNDING.md read these suffixes.
+            StringAssert.Contains("(docs/images/donate-bitcoin.svg#gh-light-mode-only)", funding);
+            StringAssert.Contains("(docs/images/donate-bitcoin-dark.svg#gh-dark-mode-only)", funding);
             StringAssert.Contains("(FUNDING.md)", File.ReadAllText(Path.Combine(root, "README.md")));
             StringAssert.Contains("(FUNDING.md)", File.ReadAllText(Path.Combine(root, "CONTRIBUTING.md")));
             StringAssert.EndsWith("/FUNDING.md", Donations.FundingPageUrl);
@@ -178,10 +185,30 @@ namespace OpenSkylines.Tests
             Assert.That(forgejo, Has.Member("custom: [\"" + Donations.FundingPageUrl + "\"]"));
             Assert.That(string.Join("\n", forgejo), Does.Not.Contain("github.com"));
 
-            string svg = File.ReadAllText(Path.Combine(root, "docs", "images", "donate-bitcoin.svg"));
-            StringAssert.Contains(Donations.BitcoinUri, svg);
             int n = Donations.BitcoinQr.Length;
             const int quiet = 4;
+
+            // Both variants are the same modules: one source, two colours, no
+            // ground. Black for the light theme, white for the dark one (#822).
+            string light = Svg(Path.Combine(root, "docs", "images", "donate-bitcoin.svg"));
+            string dark = Svg(Path.Combine(root, "docs", "images", "donate-bitcoin-dark.svg"));
+            Assert.AreEqual(Modules(light, n, quiet), Modules(dark, n, quiet), "The variants show different codes.");
+            StringAssert.Contains(Donations.BitcoinUri, light);
+            StringAssert.Contains(Donations.BitcoinUri, dark);
+            CollectionAssert.AreEqual(new[] { "#000000" }, Fills(light), "The light theme's code is black, on no ground.");
+            CollectionAssert.AreEqual(new[] { "#ffffff" }, Fills(dark), "The dark theme's code is white, on no ground.");
+            foreach (string svg in new[] { light, dark })
+            {
+                StringAssert.DoesNotContain("<rect", svg);
+                StringAssert.DoesNotContain("style", svg);
+            }
+        }
+
+        static string Svg(string path) => File.ReadAllText(path).Replace("\r\n", "\n");
+
+        /// <summary>The modules of an SVG as "row/col is dark", checked to be exactly the code's.</summary>
+        static bool[,] Modules(string svg, int n, int quiet)
+        {
             var dark = new bool[n + 2 * quiet, n + 2 * quiet];
             foreach (Match m in Regex.Matches(svg, @"M(\d+) (\d+)h(\d+)v1h-\3z"))
             {
@@ -191,6 +218,7 @@ namespace OpenSkylines.Tests
                     dark[y, x + i] = true;
                 }
             }
+
             for (int y = 0; y < n; y++)
             {
                 for (int x = 0; x < n; x++)
@@ -198,6 +226,25 @@ namespace OpenSkylines.Tests
                     Assert.AreEqual(Donations.IsDark(x, y), dark[y + quiet, x + quiet], $"SVG module ({x}, {y}).");
                 }
             }
+
+            // The quiet zone stays empty: four light modules on every side.
+            for (int y = 0; y < n + 2 * quiet; y++)
+            {
+                for (int x = 0; x < n + 2 * quiet; x++)
+                {
+                    bool inside = x >= quiet && x < quiet + n && y >= quiet && y < quiet + n;
+                    if (!inside)
+                    {
+                        Assert.IsFalse(dark[y, x], $"Quiet-zone module ({x}, {y}) is dark.");
+                    }
+                }
+            }
+
+            return dark;
         }
+
+        /// <summary>Every colour the SVG fills with, once each.</summary>
+        static string[] Fills(string svg) => Regex.Matches(svg, "fill=\"([^\"]*)\"")
+            .Cast<Match>().Select(m => m.Groups[1].Value.ToLowerInvariant()).Distinct().ToArray();
     }
 }

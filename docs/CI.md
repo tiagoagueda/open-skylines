@@ -18,7 +18,8 @@ tab.
 | `Tests/EditMode/*Benchmarks.cs` | Benchmark tests (category `Benchmark`) of the hot paths. They run with the rest and fail only 25 times over budget; `OPENSKYLINES_BENCH_STRICT=1` makes the budget the limit on the reference machine. See [PERFORMANCE.md](PERFORMANCE.md). |
 | `Tools/ci/check-pure-sources.sh` | Lists Unity-free files that the .NET build does not cover yet. |
 | `Tools/assets/check_generated.py` | Runs every asset generator in a temporary copy and lists the package files that come out different from the repository's (issue #440; [ASSETS.md](ASSETS.md)). |
-| `Tools/ci/github_readme.py` | Writes `.github/README.md`, the README of the GitHub mirror, from `README.md`; `--check` fails when it is out of date (issue #622; [The GitHub mirror](#the-github-mirror)). |
+| `Tools/ci/github_readme.py` | Writes `.github/README.md` from `README.md`; `--check` fails when it is out of date (issue #622; [The GitHub mirror](#the-github-mirror)). |
+| `Tools/ci/bitcoin_qr.py` | Writes `docs/images/donate-bitcoin*.svg`, the two theme variants of the Bitcoin QR code, from `Donations.BitcoinQr`; `--check` fails when either is out of date (issue #822; [UI.md](UI.md)). |
 | `DotNet/OpenSkylines.Pure.Tests/TestCulture.cs` | Runs the .NET tests under the culture `OPENSKYLINES_TEST_CULTURE` names (`pt-PT` in CI). |
 | `Assets/OpenSkylines/Editor/PlayerBuild.cs`, `AssetEditorBuild.cs` | The build entry points the scripts and workflows call (game, asset editor). |
 | `.forgejo/workflows/dotnet-tests.yml` | Active: the plain .NET tests on the Linux runner (`ubuntu-latest`), in the invariant and the pt-PT culture, the asset generators' check and the mirror README's check. |
@@ -160,7 +161,10 @@ fails when an asset generator writes a package file other than the
 committed one (a generator that is not byte-stable across machines, or a
 generator change committed without its output), for every generator, and
 `Tools/ci/github_readme.py --check` (see
-[The GitHub mirror](#the-github-mirror)).
+[The GitHub mirror](#the-github-mirror)), and
+`Tools/ci/bitcoin_qr.py --check`, which fails when
+`docs/images/donate-bitcoin*.svg` no longer matches `Donations.BitcoinQr`
+(issue #822).
 
 **Unity: `pegasus-unity`**, registered for this repository only, with the
 label `unity`, kept for Unity tests and Windows builds. It runs

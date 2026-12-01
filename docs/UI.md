@@ -1489,14 +1489,48 @@ FUNDING.md (every way to give), the Bitcoin address
 (`Core/Licences/Donations.cs`), its QR code and a **Copy address** button. The
 QR code is stored in `Donations.BitcoinQr` as rows of modules and drawn into a
 small point-filtered texture at run time, so it stays sharp at any scale and
-needs no texture asset; `docs/images/donate-bitcoin.svg` is the same code for
-FUNDING.md. Both were made offline with a standard QR encoder (error
-correction M) and checked to decode back to the `bitcoin:` link;
+needs no texture asset. Both were made offline with a standard QR encoder (error
+correction M) and checked to decode back to the `bitcoin:` link.
 `DonationsTests` checks the address's bech32 checksum, the code's structure and
-format information, that FUNDING.md and the SVG carry the same address and
-code, and that the README, CONTRIBUTING and `.github/FUNDING.yml` lead there.
-If the address ever changes, regenerate the code and the SVG from the new
+format information, that FUNDING.md and the SVGs carry the same address and
+code, and that the README, CONTRIBUTING, `.github/FUNDING.yml` and
+`.forgejo/FUNDING.yml` lead there.
+If the address ever changes, regenerate the code and the SVGs from the new
 `bitcoin:` link and update FUNDING.md.
+
+### The QR code in FUNDING.md, in both themes (issue #822)
+
+FUNDING.md shows **two files of the same code**, neither with a background, so
+the page shows through. The page picks one by its theme:
+
+| File | Modules | Shown when |
+| --- | --- | --- |
+| `docs/images/donate-bitcoin.svg` | black (`#000000`) | the page's light theme |
+| `docs/images/donate-bitcoin-dark.svg` | white (`#ffffff`) | the page's dark theme |
+
+This is the maintainer's choice (1 December 2026). In the dark theme the code
+is **inverted** (light on dark), which some wallet apps and phone cameras do
+not read, so scan both themes with real apps after any change; the address in
+text above the code always works. The quiet zone has no colour of its own: it
+is the page around the code. A renderer that ignores the link suffixes shows
+both files, and one of them is then hard or impossible to see.
+
+Both variants come from one source: `Tools/ci/bitcoin_qr.py` reads
+`Donations.BitcoinQr` and writes both files, so they cannot encode different
+addresses. `--check` fails when either is out of date with the code, and CI
+runs it (see [CI.md](CI.md)). The test reads both files' modules and colours,
+not the script's output.
+
+The two Markdown lines carry GitHub's `#gh-light-mode-only` and
+`#gh-dark-mode-only` link suffixes, which both GitHub and Forgejo read. Nothing
+in the image itself follows a theme: an SVG's own `prefers-color-scheme` rule
+follows the reader's system setting, not the site's, so the picture could
+disagree with the page around it.
+
+The game's Credits page draws the code itself, not these files, and is only in
+scope here if it glares too; it still draws the code black on white.
+
+## Dropdown menus
 
 Dropdown menus, here and everywhere else, are dark like the rest of the
 interface (issue #832). Unity adds a popup to the panel's own root, outside the

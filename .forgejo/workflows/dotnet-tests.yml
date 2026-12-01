@@ -30,8 +30,8 @@ jobs:
     steps:
       - name: Install Git LFS and Python
         # Lua.dll and the asset packs' models are LFS files the tests read;
-        # Python runs the asset generators' check and the mirror README's
-        # check below.
+        # Python runs the asset generators' check, the mirror README's check
+        # and the Bitcoin QR code's check below.
         run: |
           apt-get update
           apt-get install -y --no-install-recommends git-lfs python3
@@ -74,6 +74,12 @@ jobs:
         # in the repository.
         if: always()
         run: python3 Tools/ci/github_readme.py --check
+      - name: Check that the Bitcoin QR code's SVGs match Donations.BitcoinQr
+        # docs/images/donate-bitcoin*.svg are generated from Donations.BitcoinQr
+        # (issue #822): the same modules, two colours, so no variant can encode
+        # another address. Fails when the code changed without them.
+        if: always()
+        run: python3 Tools/ci/bitcoin_qr.py --check
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
