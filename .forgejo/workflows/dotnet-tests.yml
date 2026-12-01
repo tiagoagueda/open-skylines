@@ -76,7 +76,7 @@ jobs:
         run: python3 Tools/ci/github_readme.py --check
       - name: Check that the Bitcoin QR code's SVGs match Donations.BitcoinQr
         # docs/images/donate-bitcoin*.svg are generated from Donations.BitcoinQr
-        # (issue #822): the same modules, two grounds, so no variant can encode
+        # (issue #822): the same modules, two colours, so no variant can encode
         # another address. Fails when the code changed without them.
         if: always()
         run: python3 Tools/ci/bitcoin_qr.py --check

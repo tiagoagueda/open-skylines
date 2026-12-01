@@ -13,8 +13,8 @@ namespace OpenSkylines.Tests
     /// address's bech32 checksum, that the QR code is a well-formed version 4
     /// code with valid format information, that FUNDING.md and both SVGs in
     /// docs/images carry the same address and the same code, that the two
-    /// variants differ only in their colours and keep a high contrast, and that
-    /// README.md, CONTRIBUTING.md and .github/FUNDING.yml lead there. The code
+    /// variants have no ground and differ only in their module colour (black
+    /// for the light theme, white for the dark one), and that README.md, CONTRIBUTING.md and .github/FUNDING.yml lead there. The code
     /// itself was checked to decode back to the payment link when it was made.
     /// </summary>
     public class DonationsTests
@@ -177,24 +177,20 @@ namespace OpenSkylines.Tests
             int n = Donations.BitcoinQr.Length;
             const int quiet = 4;
 
-            // Both variants are the same modules: one source, two grounds. The
-            // light one is white, the dark one a soft off-white that keeps the
-            // code dark on light, since many scanners read only that way.
+            // Both variants are the same modules: one source, two colours, no
+            // ground. Black for the light theme, white for the dark one (#822).
             string light = Svg(Path.Combine(root, "docs", "images", "donate-bitcoin.svg"));
             string dark = Svg(Path.Combine(root, "docs", "images", "donate-bitcoin-dark.svg"));
             Assert.AreEqual(Modules(light, n, quiet), Modules(dark, n, quiet), "The variants show different codes.");
             StringAssert.Contains(Donations.BitcoinUri, light);
             StringAssert.Contains(Donations.BitcoinUri, dark);
-
-            // Contrast of the modules against the ground, WCAG 2.1: 4.5:1 is the
-            // least a reader needs, 7:1 the level AAA asks for. Both variants
-            // clear 7:1 with room to spare (21:1 and 18.8:1 when #822 was done).
-            Assert.IsTrue(Contrast(ModuleColour(light), GroundColour(light)) >= 7.0, "The light variant's contrast is under 7:1.");
-            Assert.IsTrue(Contrast(ModuleColour(dark), GroundColour(dark)) >= 7.0, "The dark variant's contrast is under 7:1.");
-            // Dark modules on a light ground, both of them: inverting the code
-            // is only safe once several wallets and cameras read it every time.
-            Assert.IsTrue(Luminance(GroundColour(light)) > Luminance(ModuleColour(light)), "The light variant is not dark on light.");
-            Assert.IsTrue(Luminance(GroundColour(dark)) > Luminance(ModuleColour(dark)), "The dark variant is not dark on light.");
+            CollectionAssert.AreEqual(new[] { "#000000" }, Fills(light), "The light theme's code is black, on no ground.");
+            CollectionAssert.AreEqual(new[] { "#ffffff" }, Fills(dark), "The dark theme's code is white, on no ground.");
+            foreach (string svg in new[] { light, dark })
+            {
+                StringAssert.DoesNotContain("<rect", svg);
+                StringAssert.DoesNotContain("style", svg);
+            }
         }
 
         static string Svg(string path) => File.ReadAllText(path).Replace("\r\n", "\n");
@@ -236,36 +232,8 @@ namespace OpenSkylines.Tests
             return dark;
         }
 
-        static string GroundColour(string svg) => FillOf(svg, "rect");
-
-        static string ModuleColour(string svg) => FillOf(svg, "path");
-
-        static string FillOf(string svg, string element)
-        {
-            Match m = Regex.Match(svg, "<" + element + "[^>]*fill=\"(#[0-9a-fA-F]{6})\"");
-            Assert.IsTrue(m.Success, $"The SVG has no {element} with a six-digit fill.");
-            return m.Groups[1].Value.ToLowerInvariant();
-        }
-
-        /// <summary>Relative luminance of "#rrggbb" (WCAG 2.1).</summary>
-        static double Luminance(string colour)
-        {
-            double[] linear = new double[3];
-            for (int i = 0; i < 3; i++)
-            {
-                double c = Convert.ToInt32(colour.Substring(1 + 2 * i, 2), 16) / 255.0;
-                linear[i] = c <= 0.04045 ? c / 12.92 : Math.Pow((c + 0.055) / 1.055, 2.4);
-            }
-
-            return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
-        }
-
-        /// <summary>The contrast ratio of two "#rrggbb" colours, from 1:1 to 21:1.</summary>
-        static double Contrast(string a, string b)
-        {
-            double la = Luminance(a), lb = Luminance(b);
-            double lighter = Math.Max(la, lb), darker = Math.Min(la, lb);
-            return (lighter + 0.05) / (darker + 0.05);
-        }
+        /// <summary>Every colour the SVG fills with, once each.</summary>
+        static string[] Fills(string svg) => Regex.Matches(svg, "fill=\"([^\"]*)\"")
+            .Cast<Match>().Select(m => m.Groups[1].Value.ToLowerInvariant()).Distinct().ToArray();
     }
 }

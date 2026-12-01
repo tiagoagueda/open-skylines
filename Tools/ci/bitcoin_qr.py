@@ -6,13 +6,12 @@
 
 The modules come from Donations.BitcoinQr, the same rows the game draws on the
 Credits page, so no variant can encode another address. Each variant is the code
-with the four-module quiet zone and a ground and a module colour; the colours
-are the ones DonationsTests measures the contrast of.
+with no ground, so the page shows through, inside the four-module quiet zone.
 
-  donate-bitcoin.svg        dark modules on white: what a light page shows.
-  donate-bitcoin-dark.svg   dark modules on soft off-white: for a dark page,
-                            where #fff would glare. Still dark on light, since
-                            many wallet apps and cameras read only that way.
+  donate-bitcoin.svg        black modules: what a light page shows.
+  donate-bitcoin-dark.svg   white modules: what a dark page shows. On a dark
+                            page this is an inverted code, which some wallet
+                            apps and cameras do not read.
 
 Nothing here decides which variant a page shows: FUNDING.md picks.
 
@@ -29,10 +28,9 @@ DONATIONS = os.path.join(REPO, "Assets", "OpenSkylines", "Core", "Licences", "Do
 IMAGES = os.path.join(REPO, "docs", "images")
 
 QUIET = 4
-# The two grounds. Both keep dark modules on a light ground: an inverted code
-# may not scan, so the dark page only loses the glare, not the contrast.
-LIGHT = "#ffffff"
-DARK = "#f2f2f2"
+# The module colour of each variant. Neither file has a ground.
+LIGHT_THEME = "#000000"
+DARK_THEME = "#ffffff"
 
 # The module rows of Donations.BitcoinQr: "#######..#.####..#.#####..#######",
 VARIANT = re.compile(r'"([#.]{9,})"')
@@ -79,8 +77,8 @@ def runs(row):
     return found
 
 
-def svg(rows, uri, ground):
-    """One variant: the same modules, on the given ground."""
+def svg(rows, uri, colour):
+    """One variant: the same modules in the given colour, on no ground."""
     n = len(rows)
     side = n + 2 * QUIET
     parts = [
@@ -88,13 +86,12 @@ def svg(rows, uri, ground):
         f'viewBox="0 0 {side} {side}" width="{side * 6}" height="{side * 6}" '
         'shape-rendering="crispEdges">',
         f"<title>{uri}</title>",
-        f'<rect width="{side}" height="{side}" fill="{ground}"/>',
     ]
     dark = []
     for y, row in enumerate(rows):
         d = "".join(run(y + QUIET, start + QUIET, length) for start, length in runs(row))
         if d:
-            dark.append(f'<path fill="#000000" d="{d}"/>')
+            dark.append(f'<path fill="{colour}" d="{d}"/>')
     parts.append("".join(dark))
     parts.append("</svg>")
     return "".join(parts) + "\n"
@@ -103,8 +100,8 @@ def svg(rows, uri, ground):
 def main(argv):
     rows, uri = modules()
     wanted = {
-        "donate-bitcoin.svg": svg(rows, uri, LIGHT),
-        "donate-bitcoin-dark.svg": svg(rows, uri, DARK),
+        "donate-bitcoin.svg": svg(rows, uri, LIGHT_THEME),
+        "donate-bitcoin-dark.svg": svg(rows, uri, DARK_THEME),
     }
     stale = []
     for name, text in wanted.items():

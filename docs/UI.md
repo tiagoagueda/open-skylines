@@ -1476,19 +1476,20 @@ If the address ever changes, regenerate the code and the SVGs from the new
 
 ### The QR code in FUNDING.md, in both themes (issue #822)
 
-A QR code is a picture of dark modules on a light ground, so a white square on
-a dark page glares. FUNDING.md shows **two files of the same code**, and the
-page picks one by its theme:
+FUNDING.md shows **two files of the same code**, neither with a background, so
+the page shows through. The page picks one by its theme:
 
-| File | Ground | Shown when |
+| File | Modules | Shown when |
 | --- | --- | --- |
-| `docs/images/donate-bitcoin.svg` | `#ffffff` | the page's light theme |
-| `docs/images/donate-bitcoin-dark.svg` | `#f2f2f2` | the page's dark theme |
+| `docs/images/donate-bitcoin.svg` | black (`#000000`) | the page's light theme |
+| `docs/images/donate-bitcoin-dark.svg` | white (`#ffffff`) | the page's dark theme |
 
-The dark one keeps the code dark on light and only softens the ground, since
-many wallet apps and phone cameras read dark modules on a light ground and an
-inverted code may not scan at all. Contrast is 21:1 and 18.8:1 (WCAG 2.1),
-against the 7:1 the test asks for.
+This is the maintainer's choice (1 December 2026). In the dark theme the code
+is **inverted** (light on dark), which some wallet apps and phone cameras do
+not read, so scan both themes with real apps after any change; the address in
+text above the code always works. The quiet zone has no colour of its own: it
+is the page around the code. A renderer that ignores the link suffixes shows
+both files, and one of them is then hard or impossible to see.
 
 Both variants come from one source: `Tools/ci/bitcoin_qr.py` reads
 `Donations.BitcoinQr` and writes both files, so they cannot encode different
@@ -1503,7 +1504,7 @@ follows the reader's system setting, not the site's, so the picture could
 disagree with the page around it.
 
 The game's Credits page draws the code itself, not these files, and is only in
-scope here if it glares too; it draws the same dark-on-light code.
+scope here if it glares too; it still draws the code black on white.
 
 ## Console
 
