@@ -5,11 +5,14 @@ namespace OpenSkylines.Core.Licences
     /// address, its BIP 21 payment link and that link's QR code, shown on the
     /// Credits page and in FUNDING.md, and the Buy Me a Coffee link. The QR code is
     /// stored as modules rather than as an image, so the game draws it sharp at
-    /// any scale and needs no texture asset. docs/images/donate-bitcoin.svg is
-    /// the same code for FUNDING.md. Both were made offline with a standard QR
-    /// encoder (zxing-cpp, error correction M) and checked to decode back to
-    /// <see cref="BitcoinUri"/>; DonationsTests checks the address's checksum
-    /// and the code's structure.
+    /// any scale and needs no texture asset. docs/images/donate-bitcoin.svg and
+    /// donate-bitcoin-dark.svg are the same code for FUNDING.md, on a white and a
+    /// soft off-white ground so the page can pick one by its theme (issue #822);
+    /// Tools/ci/bitcoin_qr.py writes both from this array, so no variant can encode
+    /// another address. The code was made offline with a standard QR encoder
+    /// (zxing-cpp, error correction M) and checked to decode back to
+    /// <see cref="BitcoinUri"/>; DonationsTests checks the address's checksum,
+    /// the code's structure and both files.
     /// </summary>
     public static class Donations
     {

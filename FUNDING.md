@@ -16,7 +16,8 @@ The project accepts Bitcoin at:
 bc1qey658w906vzystkg4946dfngz9azkq4stc84fr
 ```
 
-![QR code for bitcoin:bc1qey658w906vzystkg4946dfngz9azkq4stc84fr](docs/images/donate-bitcoin.svg)
+![QR code for bitcoin:bc1qey658w906vzystkg4946dfngz9azkq4stc84fr](docs/images/donate-bitcoin.svg#gh-light-mode-only)
+![QR code for bitcoin:bc1qey658w906vzystkg4946dfngz9azkq4stc84fr](docs/images/donate-bitcoin-dark.svg#gh-dark-mode-only)
 
 Scan the code with a wallet, or copy the address. **Before sending, check that
 the address your wallet shows matches the one above character for character.**
