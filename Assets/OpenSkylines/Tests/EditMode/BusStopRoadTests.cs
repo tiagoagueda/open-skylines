@@ -104,7 +104,11 @@ line = [[0.0, " + ends + @", -250.0], [0.0, " + top + @", -110.0], [0.0, " + top
             Deck(1, RoadPresets.LocalStreet, deckHeight: -20f);
             Entity stop = Place(new float3(5f, -20f, 20f), out string reason);
             Assert.That(reason, Is.Null);
-            Assert.That(PositionOf(stop).y, Is.EqualTo(-20f).Within(0.1f));
+            float3 position = PositionOf(stop);
+            Entity road = TransportEditor.FindStopRoad(Em, position, TransportEditor.StopSnapRadius, out float t);
+            float roadHeight = Em.GetComponentData<RoadSegment>(road).Curve.Position(t).y;
+            Assert.That(position.y, Is.LessThan(-10f), "beneath the river bed");
+            Assert.That(position.y, Is.EqualTo(roadHeight).Within(0.1f), "at the height of the smoothed tunnel curve");
         }
 
         [Test]
