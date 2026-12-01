@@ -1,0 +1,5 @@
+# Forgejo's donation button (issue #835). Forgejo reads this file and not
+# .github/FUNDING.yml, which is for the GitHub mirror. The custom link is
+# FUNDING.md here on Forgejo, which has the Bitcoin address.
+buy_me_a_coffee: tiagoagueda
+custom: ["https://source.tiagoagueda.com/tiagoagueda/open-skylines/src/branch/main/FUNDING.md"]

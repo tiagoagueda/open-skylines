@@ -7,7 +7,7 @@ take a few days. Small, focused changes get merged fastest.
 
 The repository, its issues and its pull requests are on Forgejo:
 [source.tiagoagueda.com/tiagoagueda/open-skylines](https://source.tiagoagueda.com/tiagoagueda/open-skylines).
-A copy on GitHub, when there is one, is a read-only mirror: please open
+The copy on GitHub is a read-only mirror: please open
 issues and pull requests on Forgejo. See "The GitHub mirror" in
 [docs/CI.md](docs/CI.md).
 

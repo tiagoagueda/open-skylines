@@ -165,9 +165,18 @@ namespace OpenSkylines.Tests
             StringAssert.EndsWith("/FUNDING.md", Donations.FundingPageUrl);
 
             // The mirror's Sponsor button: the same account, and the page for Bitcoin.
+            string account = "buy_me_a_coffee: " + Donations.BuyMeACoffeeUrl.Substring(Donations.BuyMeACoffeeUrl.LastIndexOf('/') + 1);
             string yml = File.ReadAllText(Path.Combine(root, ".github", "FUNDING.yml"));
-            StringAssert.Contains("buy_me_a_coffee: " + Donations.BuyMeACoffeeUrl.Substring(Donations.BuyMeACoffeeUrl.LastIndexOf('/') + 1), yml);
+            StringAssert.Contains(account, yml);
             StringAssert.Contains("/FUNDING.md", yml);
+
+            // Forgejo's own donation button (#835): the same account, and the page on Forgejo,
+            // the one the game's Credits opens. Forgejo reads this file instead of GitHub's.
+            string[] forgejo = File.ReadAllLines(Path.Combine(root, ".forgejo", "FUNDING.yml"))
+                .Where(line => !line.StartsWith("#")).ToArray();
+            Assert.That(forgejo, Has.Member(account));
+            Assert.That(forgejo, Has.Member("custom: [\"" + Donations.FundingPageUrl + "\"]"));
+            Assert.That(string.Join("\n", forgejo), Does.Not.Contain("github.com"));
 
             string svg = File.ReadAllText(Path.Combine(root, "docs", "images", "donate-bitcoin.svg"));
             StringAssert.Contains(Donations.BitcoinUri, svg);

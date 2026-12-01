@@ -253,10 +253,11 @@ imports from the seed again.
 
 The project lives on Forgejo, at
 [source.tiagoagueda.com/tiagoagueda/open-skylines](https://source.tiagoagueda.com/tiagoagueda/open-skylines):
-the code, the issues, the pull requests and CI. A copy on GitHub is planned
-as a **read-only mirror** that Forgejo pushes to (not set up yet, issue
-#622); nothing is developed there, and its issues will be turned off. A
-few things in the repository exist only for that copy:
+the code, the issues, the pull requests and CI. The copy at
+[github.com/tiagoagueda/open-skylines](https://github.com/tiagoagueda/open-skylines)
+is a **read-only mirror** that Forgejo pushes to by itself (issue #622);
+nothing is developed there, and its issues are turned off. A few things in the
+repository exist only for that copy:
 
 - **`.github/README.md`.** GitHub shows it in preference to the root README,
   and Forgejo ignores it. It is the root README with a notice on top (this is
@@ -276,19 +277,21 @@ few things in the repository exist only for that copy:
   endings, so it gives the same answer on Windows and Linux.
 - **`.github/FUNDING.yml`.** The mirror's Sponsor button (issue #623): Buy Me
   a Coffee, and a custom link to [FUNDING.md](../FUNDING.md) on the mirror,
-  which has the Bitcoin address (GitHub has no field for one). The link
-  assumes the mirror is `github.com/tiagoagueda/open-skylines`; correct it
-  if the mirror gets another name. Forgejo shows no button for such a file.
+  which has the Bitcoin address (GitHub has no field for one). Correct the
+  link if the mirror gets another name. Forgejo does not read this file here:
+  its own donation button comes from **`.forgejo/FUNDING.yml`** (issue #835),
+  with the same account and `FUNDING.md` on Forgejo. Forgejo looks in
+  `.forgejo/`, then `.github/`, then the root, and uses only the first funding
+  file it finds.
 - **`.github/ISSUE_TEMPLATE/config.yml`.** Turns blank issues off on GitHub
   and makes its New issue button point at Forgejo's issue chooser. Forgejo's
   own templates are in `.forgejo/issue_template/`.
 
-Being outside `Assets/`, neither needs a Unity `.meta` file.
+Being outside `Assets/`, none of these needs a Unity `.meta` file.
 
-Still to do when the mirror is created (on the servers, not in the
-repository): the push mirror in Forgejo's repository settings, and on GitHub
-the description and website pointing at Forgejo, with issues, wiki and
-projects off.
+The mirror's own settings are on the servers, not in the repository: the push
+mirror in Forgejo's repository settings, and on GitHub the description and
+website pointing at Forgejo, with issues, wiki and projects off.
 
 ## Asset editor players
 
