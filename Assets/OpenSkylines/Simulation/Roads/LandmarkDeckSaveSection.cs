@@ -15,8 +15,8 @@ namespace OpenSkylines.Simulation.Roads
     public sealed class LandmarkDeckSaveSection : SaveSection
     {
         public override string Id => "roads.landmark-decks";
-        /// <summary>Version 2: also the pipe and cable bridges (<see cref="LandmarkUtilityRun"/>); a version 1 save has none.</summary>
-        public override int Version => 2;
+        /// <summary>Version 3 adds the deck stopping rule. Version 2 added pipe and cable bridges (<see cref="LandmarkUtilityRun"/>); a version 1 save has none.</summary>
+        public override int Version => 3;
 
         /// <summary>After the roads, whose segments it refers to.</summary>
         public override int Order => 107;
@@ -32,6 +32,7 @@ namespace OpenSkylines.Simulation.Roads
                 w.Out.Write(d.AssetId);
                 w.Out.Write(d.Deck);
                 w.Out.Write(d.AdvisorySpeed);
+                w.Out.Write((byte)d.Stopping);
             }
 
             // Version 2: the utility lines that are a landmark's pipe or cable bridge (saved with the utilities).
@@ -53,6 +54,7 @@ namespace OpenSkylines.Simulation.Roads
             {
                 Entity deck = r.ReadEntity();
                 var d = new LandmarkDeck { AssetId = r.In.ReadInt32(), Deck = r.In.ReadByte(), AdvisorySpeed = r.In.ReadSingle() };
+                if (r.Version >= 3) d.Stopping = (OpenSkylines.Core.Transport.BusStoppingRule)r.In.ReadByte();
                 if (deck != Entity.Null && r.EntityManager.Exists(deck) && !r.EntityManager.HasComponent<LandmarkDeck>(deck))
                 {
                     r.EntityManager.AddComponentData(deck, d);
