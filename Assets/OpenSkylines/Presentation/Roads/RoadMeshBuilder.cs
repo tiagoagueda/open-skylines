@@ -507,17 +507,18 @@ namespace OpenSkylines.Presentation.Roads
                 }
             }
 
+            bool allTrack = arms.Count > 0 && arms.TrueForAll(a => a.Track);
             // Corners in counter-clockwise order: for an arm pointing away from the
             // junction, its right side comes first going counter-clockwise.
             var ring = new List<float3>(arms.Count * 2);
             foreach (JunctionArm arm in arms)
             {
                 float3 r = Bezier3.RightOf(arm.Direction);
-                ring.Add(level(arm.End) + r * arm.Carriageway.y);
-                ring.Add(level(arm.End) + r * arm.Carriageway.x);
+                // The ballast shoulders continue through a track joint as well as the rails.
+                float2 edges = allTrack ? arm.Outer : arm.Carriageway;
+                ring.Add(level(arm.End) + r * edges.y);
+                ring.Add(level(arm.End) + r * edges.x);
             }
-
-            bool allTrack = arms.Count > 0 && arms.TrueForAll(a => a.Track);
             int plate = allTrack ? BallastSubMesh : SurfaceSubMesh(JunctionSurface(arms));
             for (int i = 0; i < ring.Count; i++)
             {
