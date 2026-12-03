@@ -331,6 +331,9 @@ namespace OpenSkylines.Core.Assets
         /// <summary>Road and path decks: the road preset; rail: an explicit railway preset id, or empty to compose one.</summary>
         public string Preset = string.Empty;
 
+        /// <summary>Inherit the road preset unless the deck explicitly permits or forbids stopping.</summary>
+        public Transport.BusStoppingRule Stopping;
+
         /// <summary>Road: driving lanes forward and backward along the line; -1 to keep the preset's.</summary>
         public int LanesForward = -1, LanesBackward = -1;
 
@@ -414,6 +417,10 @@ namespace OpenSkylines.Core.Assets
                             "utility" => DeckNetwork.Utility,
                             string other => throw new Modding.ModException($"{where} network is road, rail, path or utility, not \"{other}\""),
                         };
+                        break;
+                    case "stopping":
+                        if (!(kv.Value is bool allowed)) throw new Modding.ModException($"{where} stopping must be true or false");
+                        d.Stopping = allowed ? Transport.BusStoppingRule.Allowed : Transport.BusStoppingRule.Forbidden;
                         break;
                     case "preset": d.Preset = Text(where, kv); break;
                     case "lanes":
@@ -519,9 +526,9 @@ namespace OpenSkylines.Core.Assets
             {
                 throw new Modding.ModException($"{where} needs the preset of its {(d.Network == DeckNetwork.Road ? "road" : "path")}");
             }
-            if (d.Network != DeckNetwork.Road && (lanesGiven || d.LaneWidthM > 0 || d.AdvisorySpeedKmh > 0))
+            if (d.Network != DeckNetwork.Road && (lanesGiven || d.Stopping != Transport.BusStoppingRule.ByClass || d.LaneWidthM > 0 || d.AdvisorySpeedKmh > 0))
             {
-                throw new Modding.ModException($"{where} lanes, lane_width_m and advisory_speed_kmh are for road decks");
+                throw new Modding.ModException($"{where} lanes, stopping, lane_width_m and advisory_speed_kmh are for road decks");
             }
 
             if (d.Network != DeckNetwork.Rail && (t.ContainsKey("rail") || t.ContainsKey("tracks") || t.ContainsKey("electrification") || t.ContainsKey("power") || t.ContainsKey("gauge_mm")))
@@ -579,6 +586,7 @@ namespace OpenSkylines.Core.Assets
             w.Set("network", Network switch { DeckNetwork.Road => "road", DeckNetwork.Rail => "rail", DeckNetwork.Path => "path", _ => "utility" });
             if (Preset.Length > 0) w.Set("preset", Preset);
             if (LanesForward >= 0 && LanesBackward >= 0) w.Set("lanes", new long[] { LanesForward, LanesBackward });
+            if (Stopping != Transport.BusStoppingRule.ByClass) w.Set("stopping", Stopping == Transport.BusStoppingRule.Allowed);
             if (LaneWidthM > 0) w.Set("lane_width_m", LaneWidthM);
             if (Network == DeckNetwork.Rail)
             {

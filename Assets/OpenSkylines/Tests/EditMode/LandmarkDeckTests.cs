@@ -36,6 +36,7 @@ network = ""road""
 preset = ""core.motorway""
 lanes = [3, 3]
 lane_width_m = 3.4
+stopping = false
 utilities = [""water:600"", ""power:150""]
 line = [[0.0, 70.0, -1000.0], [0.0, 80.0, 0.0], [0.0, 70.0, 1000.0]]
 
@@ -69,6 +70,7 @@ join = ""none""
             Assert.That(road.Network, Is.EqualTo(DeckNetwork.Road));
             Assert.That(road.Preset, Is.EqualTo("core.motorway"));
             Assert.That((road.LanesForward, road.LanesBackward), Is.EqualTo((3, 3)));
+            Assert.That(road.Stopping, Is.EqualTo(OpenSkylines.Core.Transport.BusStoppingRule.Forbidden));
             Assert.That(road.LaneWidthM, Is.EqualTo(3.4));
             Assert.That(road.Utilities, Is.EqualTo(new List<(UtilityKind, int)> { (UtilityKind.Water, 600), (UtilityKind.Power, 150) }));
             Assert.That(road.Line.Count, Is.EqualTo(3));
@@ -89,6 +91,7 @@ join = ""none""
             {
                 Assert.That(again.Decks[i].Name, Is.EqualTo(a.Decks[i].Name));
                 Assert.That(again.Decks[i].Network, Is.EqualTo(a.Decks[i].Network));
+                Assert.That(again.Decks[i].Stopping, Is.EqualTo(a.Decks[i].Stopping));
                 Assert.That(again.Decks[i].Preset, Is.EqualTo(a.Decks[i].Preset));
                 Assert.That(again.Decks[i].Line, Is.EqualTo(a.Decks[i].Line));
                 Assert.That(again.Decks[i].Utilities, Is.EqualTo(a.Decks[i].Utilities));
