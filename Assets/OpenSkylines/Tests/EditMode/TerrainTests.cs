@@ -7,6 +7,42 @@ namespace OpenSkylines.Tests
 {
     public class TerrainTests
     {
+        [Test]
+        public void PlayWaterUsesDetailHeightsAtItsSamples()
+        {
+            using var map = Flat(256, 256, 4f);
+            map.Detail.SetResidual(1, 128, 128, 3f);
+            map.CommitDeltas(new float4(-2, -2, 2, 2));
+            map.PlayWater.Add(WaterBodyKind.Basin, 15, 16, 0, 0, 32, 32, 5f, 5f);
+            Assert.That(map.PlayWater.BodyAt(15, 16), Is.GreaterThan(0));
+            Assert.That(map.PlayWater.BodyAt(16, 16), Is.EqualTo(0), "The finer ground at seven metres stays above the five-metre lake.");
+        }
+
+        [Test]
+        public void ALeveesFineEarthOpensWithItsGateAndBreach()
+        {
+            using var map = Flat(256, 256, 1f);
+            var ground = new TerrainPitGround(map);
+            var works = new Waterworks();
+            var plan = Waterworks.PlanWall(ground, null, WallKind.Levee, null,
+                new[] { 0f, 0f }, new[] { -128f, 128f }, 3f);
+            var wall = works.BuildWall(plan, ground, 0, false);
+            var flood = map.PlayWater.Add(WaterBodyKind.Flood, 5, 16, 0, 0, 32, 32, 5f, 2f);
+            Assert.That(map.PlayWater.BodyAt(25, 16), Is.Not.EqualTo(flood.Id));
+            int gate = works.AddGate(wall.Id, 0, 0, 16, map.PlayWater);
+            Assert.That(map.HeightAt(float2.zero), Is.EqualTo(1f).Within(.0001));
+            Assert.That(map.PlayWater.BodyAt(25, 16), Is.EqualTo(flood.Id));
+            works.SetGate(wall.Id, gate, true, map.PlayWater);
+            Assert.That(map.HeightAt(float2.zero), Is.EqualTo(3f).Within(.0001));
+            map.PlayWater.SetLevel(flood.Id, 3.6f);
+            works.Step(1000, 60, map.PlayWater);
+            Assert.That(wall.Breached, Is.True);
+            map.PlayWater.SetLevel(flood.Id, 2f);
+            Assert.That(map.PlayWater.BodyAt(25, 16), Is.EqualTo(flood.Id));
+            works.RepairBreach(wall.Id, map.PlayWater);
+            Assert.That(map.PlayWater.BodyAt(25, 16), Is.Not.EqualTo(flood.Id));
+        }
+
         static TerrainMap Flat(float width = 2048f, float length = 1024f, float height = 10f) =>
             new TerrainMap(MapDefinition.Create(width, length, 8f), new FlatHeightSource(height));
 
