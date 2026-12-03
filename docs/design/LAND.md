@@ -666,6 +666,24 @@ heritage raising tourism and land value (protection itself is built, see
 grants are in, issue #312), and blight spreading to the land value around derelict
 buildings (see "Ageing, renovation, dereliction and abandonment").
 
+## Waterworks terrain grading (issue #624)
+
+Quays, retaining walls, levees and canal banks grade the adaptive terrain
+detail layer as well as coarse earthworks (`Core/Terrain/Waterworks.Detail.cs`).
+Near a face the requested spacing is 1 m, easing to 2–4 m farther away;
+64 m tiles share the finest spacing needed within each tile. A quay's apron
+and dredged bed meet opposite sides of its face within a detail sample.
+Concrete flood walls keep the ground beneath them. Road and plot walls use
+the existing fine road-bed and pad grading.
+
+Waterworks keep saved restoration records for the samples they own, including
+overlapping structures. Removal restores the original surface where it has
+not subsequently been edited, while preserving later structures and edits
+at their absolute elevations. Old saves without restoration records retain
+their earthworks. Play-time water reads the detail surface at its existing
+grid samples; this does not increase the water simulation's resolution.
+See [Waterworks in MAPS.md](../MAPS.md) for the construction and save rules.
+
 ## Rent and affordability map modes (issue #754)
 
 Two map modes set what homes cost against what households earn

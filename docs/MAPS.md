@@ -876,8 +876,30 @@ retaining walls as 0.6 m concrete walls to their crest (a retaining wall down
 to its low side), levees as grassed banks with a 3 m crest and sides of 1 in
 2.5, quays as a 1.2 m stone face from the dredged bed to the crest; canals and
 irrigation canals are still bands of water. Every line is map points;
-the ground is changed in layer 1 like any terraforming, so it is saved with
-the map's deltas.
+the ground is changed in layer 1 and the adaptive detail layer (#624), so it
+is saved with the map's deltas and detail tiles. `Waterworks.Detail.cs` grades
+at 1 m near a wall face or canal bank, requesting 2 m and then 4 m farther
+out. Resolution belongs to a 64 m detail tile, so a tile touching the face
+is fine throughout. Outside the grading corridor the existing surface is
+preserved, including previous detail edits. Quay aprons reach the crest and
+the water side reaches the dredged bed within one detail sample of the face;
+the heightfield's remaining transition is at most that sample, not a whole
+map cell. Retaining walls hold their step and levees grade their earth profile.
+Concrete flood walls stand on the existing ground rather than filling earth
+to their crest. A levee's gate or breach also opens its earth bank, and closing
+or repairing it restores the intact bank. Fine canal banks keep the openings
+to source water that the coarse plan leaves wet. Roads and building pads continue to use their existing detail
+grading (`Terraformer.GradeRoadBed` and pad grading) before adding wall meshes.
+
+New waterworks save their original and graded elevations and the samples
+they own (`utilities.waterworks`, format 4). Removing a wall or filling a
+canal restores its ground; reprofiling adds to the same restoration history.
+Later structures and subsequent player edits keep their elevations, even
+when they share a detail tile or coarse sample. Formats 1–3 still load;
+without a backup of the original ground, their earthworks remain on removal.
+The play-time water samples `TerrainMap.HeightAt`, including detail, so
+shorelines and pond calculations use the finer surface at the water grid's
+sample positions. The water simulation's grid spacing itself is unchanged.
 
 - **Retaining walls** (`WallKind.Retaining`) hold a step in the ground
   instead of a slope: the high side (left or right of the line) is levelled

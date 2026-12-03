@@ -177,6 +177,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\NumberLayerTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\PlayWaterTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\WaterworksTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\WaterworksDetailTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RiverFlowTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RiverMapTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\DamTests.cs" />
