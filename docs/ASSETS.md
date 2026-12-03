@@ -520,6 +520,7 @@ is a node.
 network = "road"                  # road, rail, path or utility
 preset = "core.motorway"          # road and path: the road preset (its lanes, class, pavements)
 lanes = [3, 3]                    # optional, road: driving lanes forward and backward, replacing the preset's
+stopping = false                  # optional, road: allow or forbid stops; omit to inherit the road preset
 lane_width_m = 3.4                # optional, road: their width, 2.5 to 5
 speed_kmh = 70                    # optional: the limit; [structure]'s road or rail speed otherwise
 advisory_speed_kmh = 40           # optional, road: drivers' target; [structure]'s otherwise

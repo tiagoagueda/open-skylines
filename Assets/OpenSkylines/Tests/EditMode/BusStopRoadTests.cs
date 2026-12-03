@@ -63,7 +63,7 @@ namespace OpenSkylines.Tests
         }
 
         /// <summary>A deck from the south bank over the river to the north bank, 12 m up over the water, along x = 0.</summary>
-        void Deck(int id, string preset, float bankHeight = 5f, float x = 0f, float deckHeight = 12f)
+        void Deck(int id, string preset, float bankHeight = 5f, float x = 0f, float deckHeight = 12f, bool? stopping = null)
         {
             string ends = bankHeight.ToString(System.Globalization.CultureInfo.InvariantCulture);
             string top = deckHeight.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -77,6 +77,7 @@ height_m = 40.0
 
 [deck-road]
 network = ""road""
+" + (stopping.HasValue ? "stopping = " + (stopping.Value ? "true" : "false") : "") + @"
 preset = """ + preset + @"""
 join = ""none""
 line = [[0.0, " + ends + @", -250.0], [0.0, " + top + @", -110.0], [0.0, " + top + @", 0.0], [0.0, " + top + @", 110.0], [0.0, " + ends + @", 250.0]]
@@ -88,6 +89,42 @@ line = [[0.0, " + ends + @", -250.0], [0.0, " + top + @", -110.0], [0.0, " + top
             TransportEditor.Place(Em, TransportCatalog.Type("bus.stop"), at, 0f, 0, true, out reason, out _);
 
         float3 PositionOf(Entity stop) => Em.GetComponentData<TransportFacility>(stop).Position;
+
+        [Test]
+        public void ALandmarkCanForbidStoppingOnAnOtherwiseAccessibleStreet()
+        {
+            Deck(1, RoadPresets.LocalStreet, stopping: false);
+            Assert.That(Place(new float3(5f, 12f, 20f), out string reason), Is.EqualTo(Entity.Null));
+            Assert.That(reason, Is.EqualTo(BusStopRules.Message(StopRefusal.NoStopping)));
+        }
+
+        [Test]
+        public void ATunnelWithWalkablePortalsTakesAStopBelowTheRiverBed()
+        {
+            Deck(1, RoadPresets.LocalStreet, deckHeight: -20f);
+            Entity stop = Place(new float3(5f, -20f, 20f), out string reason);
+            Assert.That(reason, Is.Null);
+            float3 position = PositionOf(stop);
+            Entity road = TransportEditor.FindStopRoad(Em, position, TransportEditor.StopSnapRadius, out float t);
+            float roadHeight = Em.GetComponentData<RoadSegment>(road).Curve.Position(t).y;
+            Assert.That(position.y, Is.LessThan(-10f), "beneath the river bed");
+            Assert.That(position.y, Is.EqualTo(roadHeight).Within(0.1f), "at the height of the smoothed tunnel curve");
+        }
+
+        [Test]
+        public void ATramPlatformOpensOntoDryGroundButNeedsAWalkwayOnADeck()
+        {
+            var track = RoadPresets.Get(RoadPresets.TramTrack);
+            var curve = Bezier3.Line(new float3(0f, 5f, 300f), new float3(100f, 5f, 300f));
+            Assert.That(RoadNetworkEditor.BuildRoad(Em, curve, track, TerraformContext.ScenarioEditor, out _), Is.GreaterThan(0));
+            Entity stop = Place(new float3(45f, 5f, 303f), out string reason);
+            Assert.That(reason, Is.Null);
+            Assert.That(TransportEditor.BesideTramTrack(Em, stop), Is.True);
+
+            Deck(1, RoadPresets.TramTrack);
+            Assert.That(Place(new float3(5f, 12f, 20f), out reason), Is.EqualTo(Entity.Null));
+            Assert.That(reason, Is.EqualTo(BusStopRules.Message(StopRefusal.NoPedestrians)));
+        }
 
         [Test]
         public void AViaductOverWaterWithPavementsTakesAStopOnItsDeck()

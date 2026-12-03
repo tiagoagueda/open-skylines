@@ -150,6 +150,9 @@ namespace OpenSkylines.Presentation.Roads
         /// <summary>How many railway segments with catenary meet at each node: 2 where a line runs on, anything else an end or a junction.</summary>
         readonly Dictionary<Entity, int> m_CatenaryDegree = new Dictionary<Entity, int>();
 
+        // Wire tips at the first mouth of a two-arm railway joint, in lane order.
+        readonly Dictionary<Entity, (bool atStart, float3[] tips)> m_RailWireEnds = new Dictionary<Entity, (bool, float3[])>();
+
         void Awake()
         {
             m_Mesh = new Mesh { name = "Overhead wires" };
@@ -210,6 +213,7 @@ namespace OpenSkylines.Presentation.Roads
             var sections = new CrossSection[entities.Length];
             // A landmark's decks (#591) carry the wires its model draws: no masts of the game's own on them.
             for (int i = 0; i < entities.Length; i++) sections[i] = RoadNetworkEditor.IsLandmarkDeck(em, entities[i]) ? null : SegmentCrossSection.Read(em, entities[i]);
+            m_RailWireEnds.Clear();
             ChainCatenary(entities, segments, sections);
             var junctions = new Dictionary<Entity, List<TrolleyArm>>();
             var order = new List<Entity>();
@@ -563,9 +567,16 @@ namespace OpenSkylines.Presentation.Roads
                 mounts[k] = MountAt(segment, stretch, section.Class, curve.Position(stations[k]));
             }
 
+            bool sharedStart = false, sharedEnd = false;
+            if (section.Network == TrackNetwork.Rail && section.Overhead == OverheadWires.RailCatenary)
+            {
+                sharedStart = JoinRailWires(em, segment.Start, true, curve, lines, 0, mounts[0]);
+                sharedEnd = JoinRailWires(em, segment.End, false, curve, lines, stations.Count - 1, mounts[stations.Count - 1]);
+            }
+
             if (section.Network == TrackNetwork.Rail)
             {
-                AddRailMasts(curve, section, stations, mounts, TensionStations(entity, segment, curve, stations));
+                AddRailMasts(curve, section, stations, mounts, TensionStations(entity, segment, curve, stations), sharedStart, sharedEnd);
             }
 
             float2 kerbs = section.CarriagewayEdges();
@@ -581,6 +592,7 @@ namespace OpenSkylines.Presentation.Roads
                 float t = stations[k];
                 float3 centre = curve.Position(t);
                 float3 across = curve.Right(t);
+                if ((k == 0 && sharedStart) || (k == stations.Count - 1 && sharedEnd)) continue;
                 if (mounts[k] == Mount.Tunnel)
                 {
                     AddRoofBracket(centre, across, lines);
@@ -630,12 +642,51 @@ namespace OpenSkylines.Presentation.Roads
             }
         }
 
+        // Connect the actual staggered contact and messenger wire tips across the trimmed part
+        // of a simple joint. Retain separate supports at switches and changes of track count.
+        bool JoinRailWires(EntityManager em, Entity node, bool atStart, in Bezier3 curve,
+            List<(float offset, float height, float stagger)> lines, int station, Mount mount)
+        {
+            if (CatenaryDegree(node) != 2 || !em.HasBuffer<NodeSegment>(node) ||
+                em.GetBuffer<NodeSegment>(node, isReadOnly: true).Length != 2) return false;
+
+            float t = atStart ? 0f : 1f;
+            float3 centre = curve.Position(t), across = curve.Right(t);
+            var tips = new float3[lines.Count];
+            for (int i = 0; i < lines.Count; i++)
+            {
+                var line = lines[i];
+                float offset = line.offset + (station % 2 == 0 ? -line.stagger : line.stagger);
+                float height = mount == Mount.Tunnel ? TunnelHeight(line.height) : line.height;
+                tips[i] = centre + across * offset + new float3(0f, height, 0f);
+            }
+
+            if (!m_RailWireEnds.TryGetValue(node, out var other))
+            {
+                m_RailWireEnds.Add(node, (atStart, tips));
+                return false;
+            }
+
+            m_RailWireEnds.Remove(node);
+            if (tips.Length != other.tips.Length) return false;
+            for (int i = 0; i < tips.Length; i++)
+            {
+                // Both segments drawn towards (or away from) the joint: reverse the
+                // tracks, keeping the contact and messenger wires within each pair.
+                int j = atStart == other.atStart ? tips.Length - 2 - (i / 2) * 2 + i % 2 : i;
+                if (math.distancesq(tips[i], other.tips[j]) > 1e-6f)
+                    m_Builder.AddSpan(Wire, tips[i], other.tips[j], 0.02f, true);
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// A railway's masts at each station: one beside every track, on the
         /// outside of the formation (the right of a single track), its
         /// cantilever reaching back over the track to the wires.
         /// </summary>
-        void AddRailMasts(in Bezier3 curve, CrossSection section, List<float> stations, Mount[] mounts, bool[] tension)
+        void AddRailMasts(in Bezier3 curve, CrossSection section, List<float> stations, Mount[] mounts, bool[] tension, bool sharedStart, bool sharedEnd)
         {
             var tracks = new List<float>();
             for (int i = 0; i < section.Lanes.Count; i++)
@@ -646,6 +697,7 @@ namespace OpenSkylines.Presentation.Roads
             tracks.Sort();
             for (int k = 0; k < stations.Count; k++)
             {
+                if ((k == 0 && sharedStart) || (k == stations.Count - 1 && sharedEnd)) continue;
                 if (mounts[k] == Mount.Tunnel) continue; // Hung from the roof instead (AddRoofBracket).
                 float t = stations[k];
                 float3 centre = curve.Position(t);

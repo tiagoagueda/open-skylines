@@ -106,7 +106,7 @@ namespace OpenSkylines.Core.Terrain
     /// A retaining wall, flood wall, levee or quay (issue #38), drawn along a
     /// line of map points (x, z). Flood walls, levees and quays hold water
     /// below their crest (<see cref="PlayWater.SetCrests"/>); a retaining
-    /// wall holds a step in the ground, written to layer 1 when built.
+    /// wall holds a step in the ground, written to layer 1 and adaptive detail when built.
     /// </summary>
     public sealed class WaterWall
     {
@@ -347,6 +347,7 @@ namespace OpenSkylines.Core.Terrain
         public float WaterY, TideFallM;
         public float LengthM, MaxHeightM, MeanHeightM, FoundationDepthM;
         public DigClass Ground;
+        public float EarthBandM;
         public int Bollards;
 
         /// <summary>A wall along a road or a pad (issue #571, <see cref="Waterworks.PlanStepWalls"/>): top and foot at each point; null for one of each.</summary>
@@ -381,6 +382,9 @@ namespace OpenSkylines.Core.Terrain
         /// <summary>Each pound's channel and the samples that hold it in (banks, the gates to the next pound), in sample order.</summary>
         public readonly List<List<(int i, int j)>> Channels = new List<List<(int i, int j)>>();
         public readonly List<List<(int i, int j)>> Barriers = new List<List<(int i, int j)>>();
+
+        // Wet bank cells stay open to the source water during fine grading too.
+        internal Func<int, int, float> BankWaterAt;
 
         public string Reason;
     }
@@ -547,11 +551,12 @@ namespace OpenSkylines.Core.Terrain
     /// and changed through an <see cref="IPitGround"/> (layer 1 over the
     /// original ground), the water through its <see cref="PlayWater"/>.
     /// </summary>
-    public sealed class Waterworks
+    public sealed partial class Waterworks
     {
         // 2: walls along roads and pads (#571): their tops and feet at each point, and developers' walls.
         // 3: the road each wall holds (#571) and the roads built with walls.
-        const byte FormatVersion = 3;
+        // 4: coarse and fine terrain restoration records (#624).
+        const byte FormatVersion = 4;
 
         readonly List<WaterWall> m_Walls = new List<WaterWall>();
         readonly List<WaterCanal> m_Canals = new List<WaterCanal>();
@@ -762,6 +767,7 @@ namespace OpenSkylines.Core.Terrain
             float cell = g.CellSize;
             float side = plan.HighSideLeft ? 1f : -1f;
             band = Math.Max(cell, band);
+            plan.EarthBandM = band;
 
             // The step: the high side's top (the highest ground behind the line by default) over the low side's ground or foot.
             float top = plan.TopY;
@@ -882,6 +888,7 @@ namespace OpenSkylines.Core.Terrain
         static void PlanQuay(IPitGround g, WallPlan plan, float berthDepth, float berthWidth, Func<int, int, float> waterAt, float tideFallM)
         {
             float cell = g.CellSize;
+            plan.EarthBandM = Math.Max(cell, berthWidth);
             if (waterAt == null)
             {
                 plan.Reason = Translations.Mark("A quay is built at the water's edge.");
@@ -1024,7 +1031,7 @@ namespace OpenSkylines.Core.Terrain
                 Private = privateWall,
             };
 
-            if (g != null) ApplyChanges(g, plan.Changes);
+            if (g != null) GradeWall(wall.Id, plan, g);
             m_Walls.Add(wall);
             if (wall.HoldsWater) RefreshCrests(g?.Water);
             return wall;
@@ -1293,12 +1300,13 @@ namespace OpenSkylines.Core.Terrain
             return r;
         }
 
-        /// <summary>Takes a wall away (the ground it levelled stays as it is); the water it held may spread.</summary>
-        public bool RemoveWall(int id, PlayWater water)
+        /// <summary>Takes a wall away and restores its recorded earthworks when ground is supplied; held water may spread.</summary>
+        public bool RemoveWall(int id, PlayWater water, IPitGround ground = null)
         {
             int k = m_Walls.FindIndex(w => w.Id == id);
             if (k < 0) return false;
             m_Walls.RemoveAt(k);
+            RestoreGrading(id, ground);
             RefreshCrests(water);
             return true;
         }
@@ -1312,6 +1320,7 @@ namespace OpenSkylines.Core.Terrain
             w.Gates.Add(new WallGate { Along = along, WidthM = Math.Max(2f, Math.Min(100f, widthM)), Closed = false });
             w.Gates.Sort((a, b) => a.Along.CompareTo(b.Along));
             RefreshCrests(water);
+            UpdateLeveeOpening(w);
             return w.Gates.FindIndex(gt => gt.Along == along);
         }
 
@@ -1326,6 +1335,7 @@ namespace OpenSkylines.Core.Terrain
             }
 
             RefreshCrests(water);
+            UpdateLeveeOpening(w);
             return true;
         }
 
@@ -1343,6 +1353,7 @@ namespace OpenSkylines.Core.Terrain
             w.BreachWidthM = 0f;
             w.OvertopS = 0;
             RefreshCrests(water);
+            UpdateLeveeOpening(w);
             return cents;
         }
 
@@ -1526,6 +1537,7 @@ namespace OpenSkylines.Core.Terrain
         /// </summary>
         static double DigChannel(IPitGround g, IGroundModel geology, CanalPlan plan, float[] along, Func<int, int, float> waterAt)
         {
+            plan.BankWaterAt = waterAt;
             float cell = g.CellSize;
             float[] xs = plan.Xs, zs = plan.Zs;
 
@@ -1594,7 +1606,10 @@ namespace OpenSkylines.Core.Terrain
                 if (now >= kv.Value - 0.01f) continue;
 
                 // Where the bank stands in water (the river it fills from), it is a gate, not a bank: the river is not dammed.
-                if (waterAt != null && !float.IsNaN(waterAt(i, j))) continue;
+                if (waterAt != null && !float.IsNaN(waterAt(i, j)))
+                {
+                    continue;
+                }
                 fill += (kv.Value - now) * (double)cell * cell;
                 changes[kv.Key] = (i, j, kv.Value - g.OriginalY(i, j));
             }
@@ -1643,7 +1658,7 @@ namespace OpenSkylines.Core.Terrain
                 BuiltMs = nowMs,
             };
 
-            ApplyChanges(g, plan.Changes);
+            GradeCanal(canal.Id, plan, g);
             FillPounds(canal, plan, g.Water);
             m_Canals.Add(canal);
             return canal;
@@ -1778,7 +1793,7 @@ namespace OpenSkylines.Core.Terrain
                 if (p.BodyId > 0) water?.Remove(p.BodyId);
             }
 
-            ApplyChanges(g, plan.Changes);
+            GradeCanal(canal.Id, plan, g);
             canal.Widths = plan.Widths;
             canal.Depths = plan.Depths;
             canal.MinWidthM = plan.MinWidthM;
@@ -1897,8 +1912,8 @@ namespace OpenSkylines.Core.Terrain
             }
         }
 
-        /// <summary>Takes a canal away: its water goes (the dug channel stays, dry).</summary>
-        public bool RemoveCanal(int id, PlayWater water)
+        /// <summary>Takes a canal away: its water goes and recorded earthworks are restored when ground is supplied.</summary>
+        public bool RemoveCanal(int id, PlayWater water, IPitGround ground = null)
         {
             int k = m_Canals.FindIndex(c => c.Id == id);
             if (k < 0) return false;
@@ -1908,6 +1923,7 @@ namespace OpenSkylines.Core.Terrain
             }
 
             m_Canals.RemoveAt(k);
+            RestoreGrading(id, ground);
             return true;
         }
 
@@ -2101,31 +2117,19 @@ namespace OpenSkylines.Core.Terrain
                 broke = true;
             }
 
-            if (broke) RefreshCrests(water);
+            if (broke)
+            {
+                RefreshCrests(water);
+                foreach (WaterWall w in m_Walls) if (w.Breached) UpdateLeveeOpening(w);
+            }
         }
 
         // ------------------------------------------------------------------ helpers
 
-        static void ApplyChanges(IPitGround g, List<(int i, int j, float delta)> changes)
-        {
-            if (changes.Count == 0) return;
-            int i0 = int.MaxValue, j0 = int.MaxValue, i1 = int.MinValue, j1 = int.MinValue;
-            foreach ((int i, int j, float delta) in changes)
-            {
-                g.SetDelta(i, j, delta);
-                i0 = Math.Min(i0, i);
-                j0 = Math.Min(j0, j);
-                i1 = Math.Max(i1, i);
-                j1 = Math.Max(j1, j);
-            }
-
-            float c = g.CellSize;
-            g.Commit(g.MinX + (i0 - 1) * c, g.MinZ + (j0 - 1) * c, g.MinX + (i1 + 1) * c, g.MinZ + (j1 + 1) * c);
-        }
-
-        /// <summary>The ground (layers 0 + 1) at the sample nearest a map point.</summary>
+        /// <summary>The ground including detail at a map point; legacy ground adapters use their nearest coarse sample.</summary>
         static float Ground(IPitGround g, float x, float z)
         {
+            if (g is IWaterworksDetailGround detailed) return CoarseAt(g, x, z) + detailed.Detail.ResidualAt(x, z);
             int i = CellOf(g.MinX, g.CellSize, g.SamplesX, x), j = CellOf(g.MinZ, g.CellSize, g.SamplesZ, z);
             return g.OriginalY(i, j) + g.Delta(i, j);
         }
@@ -2314,10 +2318,11 @@ namespace OpenSkylines.Core.Terrain
             // Version 3 (#571): the roads built with walls.
             w.Write(m_WalledRoads.Count);
             foreach (ulong id in m_WalledRoads) w.Write(id);
+            WriteGrading(w);
         }
 
         /// <summary>Reads what <see cref="Write"/> wrote, replacing everything, and puts the crests back into the play-time water.</summary>
-        public void Read(BinaryReader r, PlayWater water)
+        public void Read(BinaryReader r, PlayWater water, IPitGround ground = null)
         {
             byte version = r.ReadByte();
             if (version > FormatVersion) throw new InvalidDataException("Waterworks format " + version + " is newer than this game reads");
@@ -2438,6 +2443,8 @@ namespace OpenSkylines.Core.Terrain
             }
 
             m_Walls.Sort((a, b) => a.Id.CompareTo(b.Id));
+            ReadGrading(r, version);
+            m_GradingGround = ground;
             m_Canals.Sort((a, b) => a.Id.CompareTo(b.Id));
             m_HighWaters.Sort((a, b) => a.Id.CompareTo(b.Id));
             RefreshCrests(water);
@@ -2452,6 +2459,8 @@ namespace OpenSkylines.Core.Terrain
             m_Events.Clear();
             m_NextId = 1;
             m_NextHighWater = 1;
+            m_Grading.Clear();
+            m_GradingGround = null;
             m_WalledRoads.Clear();
             water?.SetDefences(null);
             water?.SetCrests(null);

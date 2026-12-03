@@ -9,13 +9,14 @@ namespace OpenSkylines.Core.Terrain
     /// like any terraforming, so the pit is saved with the terrain's deltas and
     /// <see cref="TerrainMap.CommitDeltas"/> tells views and the play-time water.
     /// </summary>
-    public sealed class TerrainPitGround : IPitGround
+    public sealed class TerrainPitGround : IWaterworksDetailGround
     {
         readonly TerrainMap m_Map;
 
         public TerrainPitGround(TerrainMap map) => m_Map = map;
 
         public TerrainMap Map => m_Map;
+        public TerrainDetail Detail => m_Map.Detail;
         public int SamplesX => m_Map.Definition.SamplesX;
         public int SamplesZ => m_Map.Definition.SamplesZ;
         public float MinX => m_Map.Definition.Min.x;

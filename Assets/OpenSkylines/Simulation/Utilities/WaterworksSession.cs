@@ -363,7 +363,7 @@ namespace OpenSkylines.Simulation.Utilities
                 return;
             }
 
-            works.Read(r, MapSession.Current.PlayWater);
+            works.Read(r, MapSession.Current.PlayWater, Ground(MapSession.Current));
         }
 
         /// <summary>No works (a save without them): the crests go from the water too.</summary>
@@ -399,8 +399,8 @@ namespace OpenSkylines.Simulation.Utilities
         public override string Id => "utilities.waterworks";
 
         // 2 (#571): walls along roads and pads (per-point tops and feet, developers' walls); 3: the road each wall holds and the roads
-        // built with walls; older formats read as before.
-        public override int Version => 3;
+        // built with walls; 4 (#624): coarse and fine terrain restoration records. Older formats read as before.
+        public override int Version => 4;
 
         /// <summary>After the map (0), before the play-time water (8).</summary>
         public override int Order => 7;

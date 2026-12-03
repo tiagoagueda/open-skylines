@@ -363,7 +363,7 @@ namespace OpenSkylines.Core.Terrain
                 if (m_PlayWater == null)
                 {
                     m_PlayWater = new PlayWater(Definition.SamplesX, Definition.SamplesZ, Definition.Min.x, Definition.Min.y,
-                        Definition.CellSize, (i, j) => Sample(0, i, j));
+                        Definition.CellSize, (i, j) => HeightAt(Definition.Min + new float2(i, j) * Definition.CellSize));
                     m_PlayWater.Changed += a => WaterChanged?.Invoke(new float4(a.MinX, a.MinZ, a.MaxX, a.MaxZ));
                 }
 

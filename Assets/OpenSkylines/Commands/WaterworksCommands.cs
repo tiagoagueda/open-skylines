@@ -136,7 +136,7 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             Waterworks works = WaterworksSession.Current;
-            if (works == null || !works.RemoveWall(WallId, MapSession.Current.PlayWater))
+            if (works == null || !works.RemoveWall(WallId, MapSession.Current.PlayWater, WaterworksSession.Ground(MapSession.Current)))
             {
                 Reason = Translations.Mark("No such wall.");
                 return;
@@ -426,7 +426,7 @@ namespace OpenSkylines.Commands
         public void Apply(EntityManager entityManager, ulong tick)
         {
             Waterworks works = WaterworksSession.Current;
-            if (works == null || !works.RemoveCanal(CanalId, MapSession.Current.PlayWater))
+            if (works == null || !works.RemoveCanal(CanalId, MapSession.Current.PlayWater, WaterworksSession.Ground(MapSession.Current)))
             {
                 Reason = Translations.Mark("No such canal.");
                 return;

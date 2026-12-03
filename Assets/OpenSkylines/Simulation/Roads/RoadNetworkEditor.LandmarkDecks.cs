@@ -31,6 +31,8 @@ namespace OpenSkylines.Simulation.Roads
 
         /// <summary>What drivers are asked to keep across it, m/s (<c>road_advisory_speed_kmh</c>); 0 for none.</summary>
         public float AdvisorySpeed;
+
+        public OpenSkylines.Core.Transport.BusStoppingRule Stopping;
     }
 
     public static partial class RoadNetworkEditor
@@ -261,7 +263,7 @@ namespace OpenSkylines.Simulation.Roads
                     var curve = new Bezier3(F3(piece.A), F3(piece.B), F3(piece.C), F3(piece.D))
                         .WithEnds(Position(em, nodes[i]), Position(em, nodes[i + 1]));
                     Entity segment = CreateSegment(em, nodes[i], nodes[i + 1], curve, section, RoadVerticalMode.ConstantSlopeElevated);
-                    em.AddComponentData(segment, new LandmarkDeck { AssetId = assetId, Deck = (byte)d, AdvisorySpeed = advisory > 0f ? advisory : 0f });
+                    em.AddComponentData(segment, new LandmarkDeck { AssetId = assetId, Deck = (byte)d, Stopping = deck.Stopping, AdvisorySpeed = advisory > 0f ? advisory : 0f });
                     made++;
                 }
             }

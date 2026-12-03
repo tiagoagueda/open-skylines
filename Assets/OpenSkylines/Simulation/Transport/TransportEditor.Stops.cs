@@ -117,7 +117,10 @@ namespace OpenSkylines.Simulation.Transport
         {
             CrossSection section = SegmentCrossSection.Read(em, segment);
             StopRefusal refusal = StopRefusal.None;
-            if (!BusStopRules.StoppingAllowed(section, RoadPresets.StoppingOf(section.Id)))
+            BusStoppingRule stopping = em.HasComponent<LandmarkDeck>(segment)
+                ? em.GetComponentData<LandmarkDeck>(segment).Stopping : BusStoppingRule.ByClass;
+            if (stopping == BusStoppingRule.ByClass) stopping = RoadPresets.StoppingOf(section.Id);
+            if (!BusStopRules.StoppingAllowed(section, stopping))
             {
                 refusal |= StopRefusal.NoStopping;
             }
