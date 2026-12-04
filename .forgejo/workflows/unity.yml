@@ -1,7 +1,9 @@
 # Edit-mode tests on every push; the Windows player on main and on demand.
-# Runs on pegasus, the Windows machine registered as the runner
-# "pegasus-unity" with the label "unity" (host mode), which has Unity
+# Runs on whichever Windows machine with the label "unity" (host mode) takes
+# the job first: pegasus ("pegasus-unity") or frigg. Both have Unity
 # 6000.3.29f1 installed and activated. No Unity secret is stored in Forgejo.
+# Tests and build are one job, so a run never splits across the two
+# machines (issue #873).
 #
 # Not on pull_request: host mode runs a job's code as the user holding the
 # Unity licence, in a clone later main builds reuse, so only code pushed to
@@ -9,7 +11,7 @@
 # a fork gets the Unity tests once a maintainer has read it and pushed its
 # branch here, or started this workflow on that branch (docs/CI.md, issue #521).
 #
-# The jobs check out with git into a clone that stays on pegasus, so its
+# The job checks out with git into a clone that stays on the machine, so its
 # Library folder survives between runs and only the first run imports the
 # whole project. Test results and players are uploaded as the run's artifacts
 # and also kept in %USERPROFILE%\forgejo-ci. The log of each run prints the
@@ -31,9 +33,10 @@ concurrency:
 
 jobs:
   editmode:
-    name: Edit-mode tests
+    name: Edit-mode tests and the Windows player
     runs-on: unity
-    timeout-minutes: 90
+    # frigg, the slower Unity runner, needs far longer than pegasus.
+    timeout-minutes: 240
     steps:
       - name: Stop Unity and players a cancelled run left
         # Cancelling a run kills the step's shell, not Unity.exe or the smoke
@@ -129,57 +132,31 @@ jobs:
             'No test results: Unity did not run the tests. Last lines of its log:'
             Get-Content (Join-Path $dir 'Logs\ci-editmode.log') -Tail 80 -ErrorAction SilentlyContinue
           }
-          "Results and log kept on pegasus in $out"
+          "Results and log kept on $env:COMPUTERNAME in $out"
           # For the upload below, which only takes paths inside the workspace.
           New-Item -ItemType Directory -Force -Path results | Out-Null
           Copy-Item (Join-Path $out '*') results -ErrorAction SilentlyContinue
           exit $code
       - name: Upload test results and log
         if: always()
-        # upload-artifact runs Node on pegasus itself: pinned by commit, not by a tag that can move.
+        # upload-artifact runs Node on the runner machine itself: pinned by commit, not by a tag that can move.
         uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
         with:
           name: editmode-results
           path: results
 
-  build:
-    name: Build the Windows player
-    needs: editmode
-    if: github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch'
-    runs-on: unity
-    timeout-minutes: 120
-    steps:
-      - name: Stop players a cancelled run left
-        # As in the test job (issue #522): a cancelled build can leave Unity or
-        # the smoke test's player running. The test job just ran in this clone
-        # and its Unity has exited, so only leftovers match.
-        shell: pwsh
-        run: |
-          $dir = Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines'
-          $names = @($dir, $dir.Replace('\', '/'))
-          $left = @(Get-CimInstance Win32_Process | Where-Object {
-            $p = $_
-            $fromClone = $p.ExecutablePath -and $p.ExecutablePath.StartsWith($dir + '\', [StringComparison]::OrdinalIgnoreCase)
-            $namesClone = ($p.Name -like 'Unity*' -or $p.Name -like 'bee_backend*') -and $p.CommandLine -and
-              @($names | Where-Object { $p.CommandLine.IndexOf($_, [StringComparison]::OrdinalIgnoreCase) -ge 0 }).Count -gt 0
-            $p.ProcessId -ne $PID -and ($fromClone -or $namesClone)
-          })
-          foreach ($p in $left) {
-            "Stopping $($p.Name) ($($p.ProcessId)), left by an earlier run: $($p.CommandLine)"
-            taskkill /PID $p.ProcessId /T /F | Out-Host
-          }
-          if ($left.Count) {
-            Wait-Process -Id $left.ProcessId -Timeout 60 -ErrorAction SilentlyContinue
-          }
-          exit 0
       - name: Build
+        # In the test job, not a job of its own: with two runners carrying
+        # `unity`, a separate job could land on the other machine, whose clone
+        # is not at this commit. One job never leaves the machine it started on.
+        if: success() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         env:
           SHA: ${{ github.sha }}
           RUN: ${{ github.run_number }}
         run: |
           $dir = Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines'
-          # The test job checked out this commit in the same clone just before.
+          # The test steps above checked out this commit in this clone.
           $head = (git -C $dir rev-parse HEAD).Trim()
           if ($head -ne $env:SHA) { "The clone is at $head, not $env:SHA."; exit 1 }
           pwsh -NoProfile -ExecutionPolicy Bypass -File (Join-Path $dir 'Tools\ci\unity.ps1') build windows
@@ -230,23 +207,24 @@ jobs:
           # Keep the ten newest players.
           Get-ChildItem $builds -Filter 'OpenSkylines-windows-*.zip' | Sort-Object LastWriteTime -Descending |
             Select-Object -Skip 10 | Remove-Item -Force
-          "Player kept on pegasus: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
+          "Player kept on $env:COMPUTERNAME: $zip ($([math]::Round((Get-Item $zip).Length / 1MB)) MB)"
           New-Item -ItemType Directory -Force -Path player | Out-Null
           Copy-Item $zip player
       - name: Upload the player
+        if: success() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
         with:
           name: OpenSkylines-windows
           path: player
           retention-days: 14
       - name: Upload the build log
-        if: failure()
+        if: failure() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force -Path buildlog | Out-Null
           Copy-Item (Join-Path $env:USERPROFILE 'forgejo-ci\open-skylines\Logs\ci-build-windows.log') buildlog -ErrorAction SilentlyContinue
       - name: Upload the build log (artifact)
-        if: failure()
+        if: failure() && (github.ref == 'refs/heads/main' || github.event_name == 'workflow_dispatch')
         uses: actions/upload-artifact@ff15f0306b3f739f7b6fd43fb5d26cd321bd4de5 # v3.2.1
         with:
           name: build-log-windows

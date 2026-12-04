@@ -3,8 +3,9 @@
 **Status: running** (issue #379, 28 November 2026). Every push and pull
 request runs the plain .NET tests on the shared Linux runner, twice (the
 second time under the pt-PT culture). Every push to this repository runs the
-Unity edit-mode tests on pegasus; pushes to `main` (and manual runs) also
-build the Windows player there. Pull requests don't run on pegasus (see
+Unity edit-mode tests on a Windows runner labelled `unity` (pegasus or
+frigg); pushes to `main` (and manual runs) also build the Windows player
+there, in the same job. Pull requests don't run on those runners (see
 [Pull requests and the Unity runner](#pull-requests-and-the-unity-runner)).
 See [The runners](#the-runners). Results are on the repository's **Actions**
 tab.
@@ -23,7 +24,7 @@ tab.
 | `DotNet/OpenSkylines.Pure.Tests/TestCulture.cs` | Runs the .NET tests under the culture `OPENSKYLINES_TEST_CULTURE` names (`pt-PT` in CI). |
 | `Assets/OpenSkylines/Editor/PlayerBuild.cs`, `AssetEditorBuild.cs` | The build entry points the scripts and workflows call (game, asset editor). |
 | `.forgejo/workflows/dotnet-tests.yml` | Active: the plain .NET tests on the Linux runner (`ubuntu-latest`), in the invariant and the pt-PT culture, the asset generators' check and the mirror README's check. |
-| `.forgejo/workflows/unity.yml` | Active: edit-mode tests on pegasus (label `unity`) on every push, and the Windows player on `main` and on demand. |
+| `.forgejo/workflows/unity.yml` | Active: one job on pegasus or frigg (label `unity`): edit-mode tests on every push, then the Windows player on `main` and on demand. |
 | `.forgejo/workflow-templates/unity-gameci.yml` | Not active: the same in GameCI's Docker images, with the license in Forgejo secrets, for a Linux box with Docker (option B below); also builds the asset editor for all three systems. |
 | `.forgejo/workflow-templates/asset-editor-native.yml` | Not active: the asset editor's Linux and macOS players, each on its own system (see [Asset editor players](#asset-editor-players)). |
 
@@ -173,11 +174,33 @@ Unity 6000.3.29f1 with Windows and Linux build support, signed in to Unity
 Hub as the runner's user). The project pins the same 6000.3.29f1 (since
 27 November 2026), so `Tools/ci/unity.ps1` finds that editor itself.
 
+**Second Windows runner: `frigg`** (since 5 December 2026, issue #873),
+registered for this repository only, in host mode, with the labels `unity`,
+`windows` and `frigg`. frigg is a small laptop
+(i5-4200U, 2 cores, 8 GB) at the bottom of what Unity 6 accepts. It has
+Unity 6000.3.29f1 with Windows and Linux (Mono) build support, Unity Hub,
+Node.js LTS and Visual Studio 2022 Build Tools (C++ x64). The runner is
+`C:\forgejo-runner\forgejo-runner.exe` v13.2.2, built from source (Forgejo
+publishes no Windows binary), and runs as the scheduled task `forgejo-runner`
+at startup as the runner's user, with its log in
+`C:\forgejo-runner\runner.log`. Unity Hub is signed in as that user.
+
+**Two `unity` runners:** Forgejo does not balance between runners: a queued
+job goes to the first idle runner with the label that asks for work. Pushes
+to two branches can run at once, one per machine, and when one machine is
+off the other takes everything; but a job may land on frigg, which takes
+several times longer than pegasus, while pegasus is free. So that a run
+never splits across machines, the tests and the build are one job (the
+build steps run only on `main` and manual runs): the build needs the clone
+the tests just left, and each machine has its own clone and its own copies
+of results and players.
+
 How the Unity jobs work, and why:
 
-- **Node.js** (LTS, installed with winget on 27 November 2026) is on
-  pegasus for the `upload-artifact` steps. The runner is a scheduled task,
-  `forgejo-runner-unity`; restart it after changing the machine's PATH.
+- **Node.js** (LTS, installed with winget on 27 November 2026, on frigg on
+  5 December) is on both machines for the `upload-artifact` steps. The runner
+  is a scheduled task (`forgejo-runner-unity` on pegasus, `forgejo-runner` on
+  frigg); restart it after changing the machine's PATH.
 - **A clone that stays:** the checkout is done with git, not
   `actions/checkout`, into `%USERPROFILE%\forgejo-ci\open-skylines`. Each run
   fetches the pushed ref, checks out its commit, removes every untracked and
@@ -194,15 +217,15 @@ How the Unity jobs work, and why:
   which keep the project locked. Each job therefore starts by stopping, with
   their process trees, every process whose executable is inside the clone and
   every `Unity*` or `bee_backend` process whose command line names it. That is
-  safe because the runner takes one job at a time; a second runner on pegasus
-  would need its own clone first (issue #522).
+  safe because each runner takes one job at a time; a second runner on the
+  same machine would need its own clone first (issue #522).
 - **Event values through `env:`:** the ref, commit, run number and server URL
   reach the scripts as environment variables (`$env:REF`), never pasted into
   the script text, where a branch name holding `$(...)` or quotes would run as
   code (issue #523).
 - **Pinned actions and image:** every `uses:` names a commit, with its tag in
   a comment, and the .NET job's container image a digest, so a moved tag
-  cannot change what runs (`upload-artifact` runs Node on pegasus itself).
+  cannot change what runs (`upload-artifact` runs Node on the runner machine itself).
   To update one, look up the tag's commit with
   `git ls-remote https://data.forgejo.org/actions/<name> refs/tags/<tag>`
   (the same commits as on GitHub) and the image's index digest with
@@ -210,11 +233,13 @@ How the Unity jobs work, and why:
   28 November 2026: checkout v4.4.0, setup-dotnet v4.3.1, upload-artifact
   v3.2.1 (v4 needs GitHub's artifact service).
 - **Results:** the artifact `editmode-results` (the NUnit XML and Unity's
-  log), also kept on pegasus in `%USERPROFILE%\forgejo-ci\results\<run>\`.
+  log), also kept on the machine that ran the job in
+  `%USERPROFILE%\forgejo-ci\results\<run>\`.
   The run's log prints the totals and every failed test with its message.
 - **Players:** the artifact `OpenSkylines-windows` (a zip, kept 14 days; the
-  build log as `build-log-windows` when a build fails), also kept on pegasus
-  in `%USERPROFILE%\forgejo-ci\builds\`, the ten newest.
+  build log as `build-log-windows` when a build fails), also kept on the
+  machine that built it in `%USERPROFILE%\forgejo-ci\builds\`, the ten
+  newest there. The run's log names the machine.
 - **Checks on the player:** the build fails unless the executable was
   replaced with the shortcut-launch fix (issue #1; Unity's own executable
   hangs when started from a shortcut), which needs the **Visual Studio 2022
@@ -222,7 +247,7 @@ How the Unity jobs work, and why:
   28 November 2026). Then the player is started in batch mode and must stay
   up for 40 s, which catches types the player's Mono cannot load; the run
   fails with its own message when the player or its log is missing.
-- **One job at a time:** the runner takes one job at a time, and a newer push
+- **One job at a time:** each runner takes one job at a time, and a newer push
   to the same branch cancels the older run. The workflow's Unity and a manual
   Unity run on pegasus (`unity-ci`) can overlap; they use separate clones.
 - **Linux and macOS players** are not built: the runner is for Windows builds,
