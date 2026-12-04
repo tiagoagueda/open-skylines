@@ -239,14 +239,25 @@ same server:
   set up; until it is, existing languages do not get new texts.
 - **Out of Weblate:** Weblate commits translations an hour after the last
   change and pushes them, as the `weblate` account, to the `weblate` branch,
-  then opens (or updates) a pull request into `main`. Review and merge it like
-  any other. Its commits only touch `*.po` files, whose problems are only
-  warnings in CI.
+  then opens (or updates) a pull request into `main`. Review it like any other,
+  and **merge it with a merge commit, never squash or rebase it**: Weblate
+  rebases its own commits on `main`, and if they reach `main` as new commits
+  instead, its history and `main` diverge. Its next rebase then conflicts in
+  the `.po` files and Weblate locks the component, so nobody can translate
+  until it is reset (this happened with #843 on 3 December 2026). Its commits
+  only touch `*.po` files, whose problems are only warnings in CI.
 - **If the pull request conflicts** (a `.po` was changed on `main` outside
   Weblate): resolve in favour of Weblate's translations, and Weblate rebases on
   the next pull. Or, on Weblate, *Repository maintenance > Reset* to throw its
   pending changes away (only if nothing there is worth keeping). Feature work
   does not edit `.po` files, so this should not happen.
+- **If Weblate says the component is locked** ("This translation is currently
+  locked", an alert about a failed rebase): its pull request was most likely
+  squashed. Compare its `weblate` branch with `main`
+  (`git diff origin/weblate origin/main -- Assets/StreamingAssets/Languages/`).
+  If `main` already has everything, *Repository maintenance > Reset* and then
+  *Unlock* on the component; nothing is lost. If not, merge `weblate` into
+  `main` first.
 - **A new language started on Weblate** arrives as a new `.po` without a Unity
   `.meta` file; Unity writes one the next time the project is opened, and it
   should be committed with the merge.
