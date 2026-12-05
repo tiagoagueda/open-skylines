@@ -102,7 +102,41 @@ namespace OpenSquare.Simulation.Zoning
                 s_ExplainedMap = map;
             }
 
-            return LandValue.Explain(map.NumberLayers, s_Explained, centre.x, centre.y, halfMetres);
+            LandValueExplanation why = LandValue.Explain(map.NumberLayers, s_Explained, centre.x, centre.y, halfMetres);
+            AddNuisances(why, em.World, centre, halfMetres);
+            return why;
+        }
+
+        /// <summary>
+        /// The nuisances that scale a plot's value but are not in the layer
+        /// (issue #829): sewage and floods, uncollected waste, a waste facility
+        /// and a tanker terminal's safety distance, each averaged over a
+        /// 3 by 3 grid of the square, as things stand now.
+        /// </summary>
+        static void AddNuisances(LandValueExplanation why, World world, float2 centre, float halfMetres)
+        {
+            if (why == null || why.Places == 0) return;
+            int steps = halfMetres <= 4f ? 1 : 3;
+            long sewage = 0, waste = 0, facility = 0, hazard = 0;
+            int count = 0;
+            for (int j = 0; j < steps; j++)
+            {
+                for (int i = 0; i < steps; i++)
+                {
+                    float x = centre.x + (steps == 1 ? 0f : (i - 1) * halfMetres * 0.66f);
+                    float z = centre.y + (steps == 1 ? 0f : (j - 1) * halfMetres * 0.66f);
+                    sewage += Utilities.SanitationSession.LandValuePermille(new float3(x, 0f, z));
+                    waste += WasteRules.LandValuePermille(Services.WasteCollectionSystem.Of(world)?.NuisanceAt(x, z) ?? 0);
+                    facility += WasteFacilityRules.LandValuePermille(Services.WasteFacilitySystem.NuisanceAt(world, x, z));
+                    hazard += Transport.TankerSession.LandValuePermilleAt(x, z);
+                    count++;
+                }
+            }
+
+            LandValue.AddMultiplier(why, LandValueFactorKind.Sewage, (int)(sewage / count));
+            LandValue.AddMultiplier(why, LandValueFactorKind.Waste, (int)(waste / count));
+            LandValue.AddMultiplier(why, LandValueFactorKind.WasteFacility, (int)(facility / count));
+            LandValue.AddMultiplier(why, LandValueFactorKind.Tanker, (int)(hazard / count));
         }
 
         /// <summary>FNV-1a of the service buildings' ids, types and places, in id order: what a load restores exactly.</summary>

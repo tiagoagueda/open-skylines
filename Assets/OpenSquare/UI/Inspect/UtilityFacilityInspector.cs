@@ -95,9 +95,14 @@ namespace OpenSquare.UI
             foreach (DistrictSinglePoint p in UtilityStatus.SinglePoints)
             {
                 if (p.Element != element) continue;
-                view.Row(IconKind.Warning, p.Utility == UtilityKind.Power
-                        ? Translations.T("{0} homes and jobs lose electricity if this fails: there is no other way to them.", p.Point.Units)
-                        : Translations.T("{0} homes and jobs lose water if this fails: there is no other way to them.", p.Point.Units),
+                view.Row(IconKind.Warning, p.Utility switch
+                    {
+                        UtilityKind.Power => Translations.T("{0} homes and jobs lose electricity if this fails: there is no other way to them.", p.Point.Units),
+                        UtilityKind.Gas => Translations.T("{0} homes and jobs lose gas if this fails: there is no other way to them.", p.Point.Units),
+                        UtilityKind.Heating => Translations.T("{0} homes and jobs lose district heat if this fails: there is no other way to them.", p.Point.Units),
+                        UtilityKind.Fibre or UtilityKind.Copper or UtilityKind.Coax => Translations.T("{0} homes and jobs lose their telecom line if this fails: there is no other way to them.", p.Point.Units),
+                        _ => Translations.T("{0} homes and jobs lose water if this fails: there is no other way to them.", p.Point.Units),
+                    },
                     null, FactTone.Warning);
             }
         }

@@ -73,12 +73,23 @@ namespace OpenSquare.Simulation.Utilities
                     : new LocalText(Translations.Mark("A neighbourhood hangs on a single treatment works")),
                 _ when kind == UtilityKind.Power => name != null ? new LocalText(Translations.Mark("{0} hangs on a single power line"), name)
                     : new LocalText(Translations.Mark("A neighbourhood hangs on a single power line")),
+                _ when kind == UtilityKind.Gas => name != null ? new LocalText(Translations.Mark("{0} hangs on a single gas main"), name)
+                    : new LocalText(Translations.Mark("A neighbourhood hangs on a single gas main")),
+                _ when kind == UtilityKind.Heating => name != null ? new LocalText(Translations.Mark("{0} hangs on a single heating main"), name)
+                    : new LocalText(Translations.Mark("A neighbourhood hangs on a single heating main")),
+                _ when kind != UtilityKind.Water => name != null ? new LocalText(Translations.Mark("{0} hangs on a single telecom cable"), name)
+                    : new LocalText(Translations.Mark("A neighbourhood hangs on a single telecom cable")),
                 _ => name != null ? new LocalText(Translations.Mark("{0} hangs on a single water main"), name)
                     : new LocalText(Translations.Mark("A neighbourhood hangs on a single water main")),
             };
-            string body = kind == UtilityKind.Power
-                ? Translations.T("If it fails, {0} homes and jobs lose electricity. A second way in keeps them on.", p.Units)
-                : Translations.T("If it fails, {0} homes and jobs lose water. A second way in keeps them supplied.", p.Units);
+            string body = kind switch
+            {
+                UtilityKind.Power => Translations.T("If it fails, {0} homes and jobs lose electricity. A second way in keeps them on.", p.Units),
+                UtilityKind.Gas => Translations.T("If it fails, {0} homes and jobs lose gas. A second way in keeps them supplied.", p.Units),
+                UtilityKind.Heating => Translations.T("If it fails, {0} homes and jobs lose district heat. A second way in keeps them warm.", p.Units),
+                UtilityKind.Fibre or UtilityKind.Copper or UtilityKind.Coax => Translations.T("If it fails, {0} homes and jobs lose their telecom line. A second way in keeps them connected.", p.Units),
+                _ => Translations.T("If it fails, {0} homes and jobs lose water. A second way in keeps them supplied.", p.Units),
+            };
             NotificationFeed.Post(now, NotificationArea.Utilities, Importance.Warning, title, body, at);
         }
 
@@ -90,7 +101,8 @@ namespace OpenSquare.Simulation.Utilities
             Builder power, PowerResult pr, int[] powerConsumer, Dictionary<Entity, int> transformerLink,
             Builder water, int[] waterConsumer, Dictionary<Entity, int> pumpLink,
             Dictionary<UtilityKind, Builder> flows, Dictionary<UtilityKind, PowerResult> flowResult,
-            Dictionary<Entity, (UtilityKind kind, int link)> lineLink, List<((Entity, UtilityKind, ushort) key, UtilityKind kind, int link)> moduleLink)
+            Dictionary<Entity, (UtilityKind kind, int link)> lineLink, List<((Entity, UtilityKind, ushort) key, UtilityKind kind, int link)> moduleLink,
+            Dictionary<UtilityKind, int[]> flowConsumer)
         {
             UtilityStatus.Graphs.Clear();
             UtilityStatus.Graphs[UtilityKind.Power] = (power.Graph, pr);
@@ -102,7 +114,10 @@ namespace OpenSquare.Simulation.Utilities
 
             var powerElements = new Dictionary<int, (SinglePointKind, Entity)>();
             var waterElements = new Dictionary<int, (SinglePointKind, Entity)>();
-            Dictionary<int, (SinglePointKind, Entity)> Of(UtilityKind k) => k == UtilityKind.Power ? powerElements : k == UtilityKind.Water ? waterElements : null;
+            var flowElements = new Dictionary<UtilityKind, Dictionary<int, (SinglePointKind, Entity)>>();
+            foreach (UtilityKind k in flows.Keys) flowElements[k] = new Dictionary<int, (SinglePointKind, Entity)>();
+            Dictionary<int, (SinglePointKind, Entity)> Of(UtilityKind k) => k == UtilityKind.Power ? powerElements : k == UtilityKind.Water ? waterElements
+                : flowElements.TryGetValue(k, out Dictionary<int, (SinglePointKind, Entity)> d) ? d : null;
             foreach (KeyValuePair<Entity, (UtilityKind kind, int link)> kv in lineLink)
             {
                 Dictionary<int, (SinglePointKind, Entity)> of = Of(kv.Value.kind);
@@ -135,6 +150,13 @@ namespace OpenSquare.Simulation.Utilities
             WarnSinglePoints(now, UtilityKind.Power, power.Graph,
                 s => power.Graph.Sources[s].Tag != -1 && !passing.Contains(power.Graph.Sources[s].Tag), powerConsumer, consumers, powerElements);
             WarnSinglePoints(now, UtilityKind.Water, water.Graph, s => water.Graph.Sources[s].Tag != -1, waterConsumer, consumers, waterElements);
+            // Gas, district heating and the telecom networks (issue #829): every source is a facility, and all stay when the weather turns.
+            foreach (KeyValuePair<UtilityKind, Builder> kv in flows)
+            {
+                if (!flowConsumer.TryGetValue(kv.Key, out int[] byBuilding)) continue;
+                UtilityGraph g = kv.Value.Graph;
+                WarnSinglePoints(now, kv.Key, g, s => g.Sources[s].Tag != -1, byBuilding, consumers, flowElements[kv.Key]);
+            }
         }
     }
 

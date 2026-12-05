@@ -432,12 +432,17 @@ other utilities' outlook.
 Code: `Core/Utilities/Redundancy.cs` (pure, `RedundancyTests`),
 `Simulation/Utilities/UtilitySystem.Redundancy.cs`.
 
-- After each solve, the electricity and water graphs are searched for the
-  elements a district hangs on alone: a **substation or transformer, a
-  pump, a water treatment works, or a line or main** (drawn or under a
-  road) whose loss leaves no path from any firm source to the buildings
-  behind it (a bridge of the graph, found in one pass). Capacity does not
-  count, and a pump counts as a way through either way. Firm sources are
+- After each solve, the electricity, water, gas, district heating and
+  telecom (fibre, copper, coax) graphs are searched for the elements a
+  district hangs on alone: a **substation or transformer, a pump, a water
+  treatment works, or a line or main** (drawn or under a road) whose loss
+  leaves no way from any firm source to the buildings behind it (a bridge
+  of the graph, found in one pass for each capacity class). A second way
+  counts only if every link on it, and its source, can carry as much as
+  the element itself, or all the network's demand when that is less
+  (issue #829); a thinner way is no redundancy. A pump counts as a way
+  through either way. Gas, heat and telecom name mains and cables only
+  (their facilities are not yet checked). Firm sources are
   grid connections, plants that do not hang on the sun or wind, and water
   sources; not solar, wind, batteries, rooftop panels or water towers.
 - **A district:** a named district is warned about when at least 100 of
@@ -451,8 +456,8 @@ Code: `Core/Utilities/Redundancy.cs` (pure, `RedundancyTests`),
   behind it, and on the element's selected card while it lasts. It is not
   saved: a loaded game's repeat of the last solve takes up what was
   already warned about and posts nothing.
-- Not yet: gas, heat and telecom; a second path too small to carry the
-  load counts as one; no map mode marks the elements, and a drawn line or
+- Not yet: a second path is judged by the element's capacity, not by the
+  load actually behind it; no map mode marks the elements, and a drawn line or
   a road module says nothing on its own card.
 
 ### Utility types as package data (issue #78, 28 November 2026)

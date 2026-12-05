@@ -1392,7 +1392,15 @@ namespace OpenSquare.Simulation.Utilities
             UtilityStatus.Revision++;
             // The graphs for the cards' checklists (#609), and what a district hangs on alone (#738).
             KeepGraphsAndWarn(now, facilities, consumers, power, pr, powerConsumer, transformerLink, water, waterConsumer, pumpLink,
-                flows, flowResult, lineLink, moduleLink);
+                flows, flowResult, lineLink, moduleLink,
+                new Dictionary<UtilityKind, int[]>
+                {
+                    [UtilityKind.Gas] = gasConsumer,
+                    [UtilityKind.Heating] = heatConsumer,
+                    [UtilityKind.Fibre] = fibreConsumer,
+                    [UtilityKind.Copper] = copperConsumer,
+                    [UtilityKind.Coax] = coaxConsumer,
+                });
 
             Notify(now, tripped, shed, dry + shortWater, firstDark, firstDry);
             ReportOutages(tripped + shed, dry + shortWater, consumers.Length);
