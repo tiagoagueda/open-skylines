@@ -5,9 +5,9 @@ msgid ""
 msgstr ""
 "Project-Id-Version: OpenSkylines\n"
 "Report-Msgid-Bugs-To: https://source.tiagoagueda.com/tiagoagueda/opensquare/issues\n"
-"PO-Revision-Date: 2026-12-04 21:27+0000\n"
+"PO-Revision-Date: 2026-12-05 09:48+0000\n"
 "Last-Translator: Tiago Águeda <tiago.agueda@tiagoagueda.com>\n"
-"Language-Team: Portuguese (Portugal) <https://translate.tiagoagueda.com/projects/open-skylines/game/pt_PT/>\n"
+"Language-Team: Portuguese (Portugal) <https://translate.tiagoagueda.com/projects/opensquare/game/pt_PT/>\n"
 "Language: pt-PT\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
@@ -30304,10 +30304,8 @@ msgid "The licence files are missing from this copy of the game. They come with 
 msgstr "Faltam os ficheiros de licença nesta cópia do jogo. Vêm com todas as versões, na pasta Licences junto ao jogo."
 
 #: Assets/OpenSquare/UI/Menu/CreditsPage.cs
-#, fuzzy
-#| msgid "If you like OpenSkylines but can't contribute code, art or testing, you can help with a donation: through Buy Me a Coffee, or in Bitcoin."
 msgid "If you like OpenSquare but can't contribute code, art or testing, you can help with a donation: through Buy Me a Coffee, or in Bitcoin."
-msgstr "Se gosta do OpenSkylines mas não pode contribuir com código, arte ou testes, pode ajudar com um donativo: através do Buy Me a Coffee, ou em Bitcoin."
+msgstr "Se gosta do OpenSquare mas não pode contribuir com código, arte ou testes, pode ajudar com um donativo: através do Buy Me a Coffee, ou em Bitcoin."
 
 #: Assets/OpenSquare/UI/Menu/CreditsPage.cs
 msgid "Open Buy Me a Coffee"
