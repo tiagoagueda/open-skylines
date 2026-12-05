@@ -135,9 +135,9 @@ namespace OpenSquare.Simulation.Roads
             if (Indexed(em))
             {
                 float4 box = curve.BoundsXZ();
-                var near = new List<int>();
-                s_SegmentGrid.Query(box.x - IndexPad, box.y - IndexPad, box.z + IndexPad, box.w + IndexPad, near);
-                foreach (int key in near)
+                var nearby = new List<int>();
+                s_SegmentGrid.Query(box.x - IndexPad, box.y - IndexPad, box.z + IndexPad, box.w + IndexPad, nearby);
+                foreach (int key in nearby)
                 {
                     Entity e = s_SegmentOf[key];
                     if (em.Exists(e) && em.HasComponent<RoadSegment>(e)) candidates.Add((e, em.GetComponentData<RoadSegment>(e)));
