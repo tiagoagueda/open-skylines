@@ -133,7 +133,9 @@ the highlighted button while there is no save to continue.
   (`MunicipalBudget.SetRecurring`): upkeep, running costs and utilities
   bought in; not one-off costs, loans or what households and firms pay.
   Panels that work a cost out for themselves, before it reaches the budget,
-  show the full figure. The three percentages are saved with the city
+  scale it the same way (`Difficulty.Upkeep`), so they show what the city
+  pays: the running costs of service buildings, solar and wind farms,
+  waterworks, the utilities' monthly costs and the console's summaries. The three percentages are saved with the city
   (`core.game`, so they reach everyone in a shared game) and fixed for the
   game; construction speed and disasters can still be changed during it.
 - **Cheats** (issue #616) have their own section, **Off** on every visit
