@@ -173,12 +173,58 @@ namespace OpenSquare.Core.Multiplayer
 
         public event Action<ChatMessage> Added;
 
+        readonly HashSet<int> m_Muted = new HashSet<int>();
+
+        /// <summary>The players whose lines this machine does not show (issue #805). Local to this machine: they still play, and nothing is sent.</summary>
+        public IEnumerable<int> Muted => m_Muted;
+
+        public bool IsMuted(int player) => m_Muted.Contains(player);
+
+        /// <summary>Hides a player's lines here, or shows them again. Nothing is sent to anyone.</summary>
+        public void SetMuted(int player, bool muted)
+        {
+            if (muted) m_Muted.Add(player);
+            else m_Muted.Remove(player);
+        }
+
         internal void Add(ChatMessage message)
         {
+            if (!message.Own && m_Muted.Contains(message.Player)) return;
             if (m_Messages.Count >= MaxMessages) m_Messages.RemoveAt(0);
             m_Messages.Add(message);
             Total++;
             Added?.Invoke(message);
+        }
+    }
+
+    /// <summary>
+    /// The typed commands that mute a player here (issue #805): "/mute Name"
+    /// and "/unmute Name", the name as the lobby shows it, without case
+    /// mattering. Nothing is sent: a mute is this machine's own.
+    /// </summary>
+    public static class ChatMute
+    {
+        /// <summary>True when <paramref name="text"/> is one of the two commands; <paramref name="name"/> is what follows, trimmed (may be empty).</summary>
+        public static bool TryParse(string text, out bool muted, out string name)
+        {
+            muted = false;
+            name = null;
+            string t = (text ?? string.Empty).Trim();
+            if (!t.StartsWith("/", StringComparison.Ordinal)) return false;
+            int space = t.IndexOf(' ');
+            string command = space < 0 ? t.Substring(1) : t.Substring(1, space - 1);
+            if (string.Equals(command, "mute", StringComparison.OrdinalIgnoreCase)) muted = true;
+            else if (string.Equals(command, "unmute", StringComparison.OrdinalIgnoreCase)) muted = false;
+            else return false;
+            name = space < 0 ? string.Empty : t.Substring(space + 1).Trim();
+            return true;
+        }
+
+        /// <summary>The player of the lobby with that name (case ignored), or null.</summary>
+        public static LobbyPlayer Find(LobbyState lobby, string name)
+        {
+            if (lobby == null || string.IsNullOrEmpty(name)) return null;
+            return lobby.Players.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
         }
     }
 

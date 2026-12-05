@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -360,6 +361,52 @@ namespace OpenSquare.Tests
 
             CitySaves.Prune(folder, maxBytes: 1);
             Assert.AreEqual("v3", CitySaves.Scan(m_Folder, true).Single(l => l.Earlier).Header.Title);
+        }
+
+        [Test]
+        public void AGroupCanBeRenamedWithoutChangingItsSavesAndTakenBackAgain()
+        {
+            Write("a", CitySave(Lisbon, 1, "first"));
+            Write("b", CitySave(Porto, 2, "porto"));
+
+            Assert.AreEqual("Mar Alto", CitySaves.RenameGroup(m_Folder, Lisbon, "  Mar Alto  "));
+            Assert.IsNull(CitySaves.RenameGroup(m_Folder, Porto, "\t"), "a name with no letters is no name");
+            Assert.AreEqual(new string('x', CitySaves.MaxGroupNameChars), CitySaves.CleanGroupName(new string('x', 150)));
+
+            var names = CitySaves.ReadNames(m_Folder);
+            Assert.AreEqual(1, names.Count);
+            var groups = CitySaves.Group(CitySaves.Scan(m_Folder, true), names);
+            Assert.AreEqual("Mar Alto", groups.Single(g => g.CityId == Lisbon).Name);
+            Assert.AreEqual("Porto", groups.Single(g => g.CityId == Porto).Name, "the other group keeps its name");
+            Assert.AreEqual("first", groups.Single(g => g.CityId == Lisbon).Saves.Single().Header.Title, "the save itself is untouched");
+
+            Assert.IsNull(CitySaves.RenameGroup(m_Folder, Lisbon, string.Empty), "back to the city's own name");
+            Assert.AreEqual(0, CitySaves.ReadNames(m_Folder).Count);
+            Assert.Throws<ArgumentException>(() => CitySaves.RenameGroup(m_Folder, "not an id", "x"));
+        }
+
+        [Test]
+        public void AllOfACitysSavesCanBeDeletedAtOnceAndOnlyTheirs()
+        {
+            Write("a", CitySave(Lisbon, 1, "first"));
+            Write("b", CitySave(Lisbon, 2, "second", auto: true));
+            Write("c", CitySave(Porto, 3, "porto"));
+            string slot = Path.Combine(m_Folder, "replaced.ossave");
+            CitySave(Lisbon, 4, "old").WriteFile(slot);
+            CitySaves.KeepEarlier(m_Folder, slot);
+            CitySaves.RenameGroup(m_Folder, Lisbon, "Mar Alto");
+            Assert.AreEqual(2, CitySaves.Scan(m_Folder, true).Count(l => l.CityId == Lisbon && !l.Earlier));
+
+            int failed = CitySaves.DeleteCity(m_Folder, Lisbon, File.Delete);
+            Assert.AreEqual(0, failed);
+            List<SaveListing> left = CitySaves.Scan(m_Folder, true);
+            CollectionAssert.AreEqual(new[] { Porto }, left.Select(l => l.CityId).Distinct().ToArray(), "Porto's save stays");
+            Assert.IsFalse(Directory.Exists(CitySaves.HistoryFolder(m_Folder, Lisbon)), "its history goes with it");
+            Assert.AreEqual(0, CitySaves.ReadNames(m_Folder).Count, "and its name");
+
+            int refused = CitySaves.DeleteCity(m_Folder, Porto, _ => false);
+            Assert.AreEqual(1, refused, "a file that will not go is counted");
+            Assert.AreEqual(1, CitySaves.Scan(m_Folder, true).Count);
         }
     }
 }

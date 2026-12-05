@@ -787,7 +787,11 @@ square blocks, the nearest number to what was drawn, from 1 to 32 a side
 (`Core/Roads/StreetGrid`, tested in .NET).
 
 - **Block size:** 40, 60, 80, 100, 120, 150, 200 or 300 m, from the menu or
-  <kbd>[</kbd> and <kbd>]</kbd>.
+  <kbd>[</kbd> and <kbd>]</kbd>. That is the block's length along the first
+  side. Its depth across is a second size of the same list, from the menu or
+  with <kbd>Shift</kbd> and the same keys (#828): the blocks are oblong when the
+  two differ, square when they are equal (`StreetGrid.BlockDepth`; the command
+  carries it too).
 - **Roads:** the road chosen in the roads menu, with its supplements. To give
   the four streets round the grid another road, choose it, press "Keep the road
   chosen now for the streets round the grid", then choose the road inside.
@@ -807,9 +811,9 @@ The console and the developer switches use the command's short constructor, a
 free square test grid of the default road, which is never sent to other
 players.
 
-Not yet: oblong blocks, streets on a constant slope or on structures, curved
-grids, one-way streets alternating in direction, and planning the grid as a
-whole (each street is planned alone).
+Not yet: streets on a constant slope or on structures, curved grids, one-way
+streets alternating in direction, and planning the grid as a whole (each
+street is planned alone).
 
 ## Clearing an area
 
@@ -824,6 +828,7 @@ kind; what will go is lit. Nothing goes until **Remove** or <kbd>Enter</kbd>;
 | Roads | Roads and tracks on the ground or on structures, wholly inside | `BulldozeRoadCommand` |
 | Buildings | Zoned buildings and public service buildings with their centre inside | `DemolishBuildingCommand`, `RemoveServiceBuildingCommand` |
 | Props, Trees | Placed assets with their position inside; trees are the placed assets that count as tree cover (`GreenCover.IsTree`) | `RemovePlacedAssetsCommand` |
+| Utilities | Overhead power and other overhead lines wholly inside, utility facilities with their point inside, and oil pipeline segments wholly inside (#828) | `RemoveUtilityCommand`, `RemoveOilPipelineCommand` |
 | Underground (off at first) | Road and rail tunnels, buried utility lines, utility galleries and underground malls, wholly inside | `BulldozeRoadCommand`, `RemoveUtilityCommand`, `RemoveUtilityGalleryCommand`, `RemoveUndergroundMallCommand` |
 
 Each thing goes by its ordinary command, so refunds, demolition costs, the vote
@@ -836,9 +841,14 @@ for the rest. Where one thing lies exactly on another (a tunnel under a road
 along the same line, a tree and a prop at one point), only the one a command
 can name goes, and the panel counts the other.
 
-Not yet: overhead lines, utility facilities, transport stops and stations, oil
-pipelines, walls and canals, natural woodland (only placed trees), a rectangle
-turned to the streets, the price or refund shown before confirming, and undo.
+Overhead lines, utility facilities and oil pipelines are on by default (the
+Utilities filter; #828). A line or facility the state owns is counted and left
+out, as for the underground ones.
+
+Not yet: transport stops and stations, walls and canals, natural woodland (only
+placed trees), a rectangle turned to the streets, the price or refund shown
+before confirming, and undo. Other road tools have no undo either; a removal
+is not something the game can take back.
 
 ## Roundabouts
 

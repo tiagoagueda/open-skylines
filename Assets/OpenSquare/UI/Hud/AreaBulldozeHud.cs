@@ -8,7 +8,7 @@ namespace OpenSquare.UI
 {
     /// <summary>
     /// Clearing an area on the toolbar (issue #689): the tool, and its panel
-    /// with what to take (roads, buildings, props, trees, underground), how
+    /// with what to take (roads, buildings, props, trees, utilities, underground), how
     /// many of each the rectangle holds, and the button that confirms.
     /// </summary>
     public static class AreaBulldozeHud
@@ -51,6 +51,7 @@ namespace OpenSquare.UI
             Kind(DemolitionFilter.Buildings);
             Kind(DemolitionFilter.Props);
             Kind(DemolitionFilter.Trees);
+            Kind(DemolitionFilter.Utilities);
             Kind(DemolitionFilter.Underground);
             frame.Body.Add(row);
 
@@ -112,6 +113,7 @@ namespace OpenSquare.UI
             DemolitionFilter.Buildings => Translations.T("Buildings"),
             DemolitionFilter.Props => Translations.T("Props"),
             DemolitionFilter.Trees => Translations.T("Trees"),
+            DemolitionFilter.Utilities => Translations.T("Utilities"),
             _ => Translations.T("Underground"),
         };
 

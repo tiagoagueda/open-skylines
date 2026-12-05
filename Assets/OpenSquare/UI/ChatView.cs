@@ -35,6 +35,7 @@ namespace OpenSquare.UI
             var row = Ui.Box("os-row");
             m_Field = new TextField { maxLength = ChatText.MaxChars };
             m_Field.AddToClassList("os-grow");
+            Ui.LocaliseTooltip(m_Field, "Type /mute and a name to hide that player's lines here, /unmute to show them again.");
             m_Field.RegisterCallback<KeyDownEvent>(OnKey, TrickleDown.TrickleDown);
             m_Field.RegisterCallback<FocusInEvent>(_ => Typing = true);
             m_Field.RegisterCallback<FocusOutEvent>(_ => Typing = false);
@@ -85,10 +86,35 @@ namespace OpenSquare.UI
         void Send()
         {
             if (string.IsNullOrWhiteSpace(m_Field.value)) return;
+            if (ChatMute.TryParse(m_Field.value, out bool muted, out string who))
+            {
+                Mute(muted, who);
+                return;
+            }
+
             string why = m_Controller.Say(m_Field.value);
             m_Error.text = why == null ? string.Empty : Translations.T(why);
             m_Error.SetShown(why != null);
             if (why == null) m_Field.value = string.Empty;
+        }
+
+        /// <summary>"/mute Name" or "/unmute Name": this machine hides, or shows again, that player's lines (issue #805).</summary>
+        void Mute(bool muted, string who)
+        {
+            LobbyPlayer player = ChatMute.Find(m_Controller.State, who);
+            string why = player == null ? Translations.Mark("No player in the lobby has that name.")
+                : player.Number == m_Controller.LocalPlayer ? Translations.Mark("You cannot mute yourself.")
+                : null;
+            if (why == null)
+            {
+                m_Controller.Chat.SetMuted(player.Number, muted);
+                m_Field.value = string.Empty;
+            }
+
+            m_Error.text = why == null
+                ? Translations.T(muted ? "{0} is muted here." : "{0} is heard again.", player.Name)
+                : Translations.T(why);
+            m_Error.SetShown(true);
         }
 
         void OnKey(KeyDownEvent e)

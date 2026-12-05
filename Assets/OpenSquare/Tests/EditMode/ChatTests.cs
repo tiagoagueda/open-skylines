@@ -79,6 +79,50 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void AMutedPlayersLinesAreNotKeptHereUntilTheyAreHeardAgain()
+        {
+            var log = new ChatLog();
+            log.Add(new ChatMessage(1, "Bea", "Watching", "hi", false));
+            log.SetMuted(1, true);
+            Assert.That(log.IsMuted(1), Is.True);
+            log.Add(new ChatMessage(1, "Bea", "Watching", "hidden", false));
+            log.Add(new ChatMessage(2, "Ana", "Mayor", "shown", false));
+            log.Add(new ChatMessage(1, "Bea", "Watching", "my own", true));
+            Assert.That(log.Messages.Select(m => m.Text), Is.EqualTo(new[] { "hi", "shown", "my own" }));
+            Assert.That(log.Total, Is.EqualTo(3), "what is hidden is not counted either");
+
+            log.SetMuted(1, false);
+            log.Add(new ChatMessage(1, "Bea", "Watching", "back", false));
+            Assert.That(log.Messages.Last().Text, Is.EqualTo("back"));
+            Assert.That(log.IsMuted(1), Is.False);
+        }
+
+        [Test]
+        public void TheMuteCommandsAreParsedAndNothingElseIsAndNamesAreFound()
+        {
+            Assert.That(ChatMute.TryParse("/mute Bea", out bool muted, out string who), Is.True);
+            Assert.That(muted, Is.True);
+            Assert.That(who, Is.EqualTo("Bea"));
+
+            Assert.That(ChatMute.TryParse("  /UNMUTE  Ana Maria ", out muted, out who), Is.True);
+            Assert.That(muted, Is.False);
+            Assert.That(who, Is.EqualTo("Ana Maria"));
+
+            Assert.That(ChatMute.TryParse("/mute", out muted, out who), Is.True);
+            Assert.That(who, Is.Empty, "no name typed");
+
+            Assert.That(ChatMute.TryParse("/muted Bea", out _, out _), Is.False);
+            Assert.That(ChatMute.TryParse("say /mute Bea", out _, out _), Is.False);
+            Assert.That(ChatMute.TryParse("hello", out _, out _), Is.False);
+            Assert.That(ChatMute.TryParse(null, out _, out _), Is.False);
+
+            LobbyState lobby = LobbyState.Create(LobbySessionKind.Mesh, "Ana", new[] { (LobbyState.GovernedMunicipality, "") });
+            Assert.That(ChatMute.Find(lobby, "ANA").Number, Is.EqualTo(0), "case ignored");
+            Assert.That(ChatMute.Find(lobby, "Bea"), Is.Null);
+            Assert.That(ChatMute.Find(lobby, ""), Is.Null);
+        }
+
+        [Test]
         public void RolesComeFromTheLobbyThenTheGovernment()
         {
             LobbyState lobby = LobbyState.Create(LobbySessionKind.Mesh, "Ana", new[] { (LobbyState.GovernedMunicipality, "") });

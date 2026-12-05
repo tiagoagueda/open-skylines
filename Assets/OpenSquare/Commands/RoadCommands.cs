@@ -751,6 +751,7 @@ namespace OpenSquare.Commands
         public string Validate() => CommandLimits.First(CommandLimits.Range("Blocks", Blocks, 1, MaxBlocks),
             CommandLimits.Range("Rows", Rows, 1, MaxBlocks),
             CommandLimits.Range("BlockSize", BlockSize, StreetGrid.MinBlockSize, StreetGrid.MaxBlockSize),
+            CommandLimits.Range("BlockDepth", BlockDepth, StreetGrid.MinBlockSize, StreetGrid.MaxBlockSize),
             CommandLimits.Range("Angle", Angle, -2f * math.PI, 2f * math.PI));
 
         public readonly float3 Centre;
@@ -761,7 +762,11 @@ namespace OpenSquare.Commands
         /// <summary>Blocks across.</summary>
         public readonly int Rows;
 
+        /// <summary>A block's length along the first side, metres.</summary>
         public readonly float BlockSize;
+
+        /// <summary>A block's depth across, metres (issue #828: oblong blocks); equal to <see cref="BlockSize"/> for square ones.</summary>
+        public readonly float BlockDepth;
 
         /// <summary>Radians from the map's +x towards +z of the first side.</summary>
         public readonly float Angle;
@@ -796,6 +801,7 @@ namespace OpenSquare.Commands
             Blocks = blocks;
             Rows = blocks;
             BlockSize = blockSize;
+            BlockDepth = blockSize;
             Context = TerraformContext.ScenarioEditor;
             TestCity = true;
         }
@@ -811,13 +817,14 @@ namespace OpenSquare.Commands
             Blocks = grid.Columns;
             Rows = grid.Rows;
             BlockSize = grid.BlockSize;
+            BlockDepth = grid.BlockDepth;
             Angle = grid.Angle;
             Section = section?.Clone();
             EdgeSection = edgeSection?.Clone();
             Context = context;
         }
 
-        public StreetGrid Grid => new StreetGrid(Centre.x, Centre.z, Angle, Blocks, Rows, BlockSize);
+        public StreetGrid Grid => new StreetGrid(Centre.x, Centre.z, Angle, Blocks, Rows, BlockSize, BlockDepth);
 
         /// <summary>A street of a grid as the curve to build, at height <paramref name="y"/>.</summary>
         public static Bezier3 CurveOf(in StreetGrid.Street street, float y = 0f) =>

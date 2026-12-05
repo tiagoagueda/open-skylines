@@ -153,6 +153,15 @@ namespace OpenSquare.UI
                 ? (s.DedicatedCoordinator ? Translations.T("Server game, on a dedicated server.") : Translations.T("Server game, hosted by {0}.", Name(s, s.Coordinator)))
                 : Translations.T("Serverless game. {0} coordinates: the lowest-numbered player connected.", Name(s, s.Coordinator)), "os-tiny", "os-faint"));
 
+            // The city's name (issue #626), as shown as typed: names are not markup.
+            if (s.CityLabel.Length > 0)
+            {
+                Label city = Ui.Raw(s.CityLabel, "os-h3");
+                city.enableRichText = false;
+                city.tooltip = Translations.T("The city's name, as the game was set up.");
+                panel.Add(city);
+            }
+
             panel.Add(Ui.Text("Players", "os-h3"));
             foreach (LobbyPlayer p in s.Players)
             {

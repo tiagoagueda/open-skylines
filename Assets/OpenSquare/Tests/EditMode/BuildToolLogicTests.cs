@@ -100,6 +100,35 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void OblongBlocksAreLongAlongTheFirstSideAndDeepAcrossIt()
+        {
+            // Three blocks of 100 m along, two of 60 m across: 300 m by 120 m.
+            var grid = new StreetGrid(0f, 0f, 0f, 3, 2, 100f, 60f);
+            Assert.That(grid.Width, Is.EqualTo(300f));
+            Assert.That(grid.Depth, Is.EqualTo(120f));
+            List<StreetGrid.Street> streets = grid.Streets();
+            Assert.That(streets.Count, Is.EqualTo(3 + 4), "three across, four along");
+
+            var across = streets.Where(s => System.Math.Abs(s.Z1 - s.Z0) < 0.01f).ToList();
+            Assert.That(across.Count, Is.EqualTo(3));
+            Assert.That(across.Min(s => s.Z0), Is.EqualTo(-60f).Within(0.01f));
+            Assert.That(across.Max(s => s.Z0), Is.EqualTo(60f).Within(0.01f), "60 m apart, not 100");
+
+            var along = streets.Where(s => System.Math.Abs(s.X1 - s.X0) < 0.01f).ToList();
+            Assert.That(along.Count, Is.EqualTo(4));
+            Assert.That(along.Min(s => s.X0), Is.EqualTo(-150f).Within(0.01f));
+            Assert.That(along.Max(s => s.X0), Is.EqualTo(150f).Within(0.01f));
+
+            // Drawn corners: 310 m along, 120 m across, blocks of 100 by 50: three by two.
+            Assert.That(StreetGrid.FromCorners(0, 0, 310, 0, 0, -120, 100f, 50f, out StreetGrid drawn), Is.True);
+            Assert.That(drawn.Columns, Is.EqualTo(3));
+            Assert.That(drawn.Rows, Is.EqualTo(2));
+            Assert.That(drawn.BlockDepth, Is.EqualTo(50f));
+            Assert.That(drawn.Depth, Is.EqualTo(100f));
+            Assert.That(StreetGrid.FromCorners(0, 0, 310, 0, 0, -120, 100f, 5f, out _), Is.False, "a depth below the smallest block");
+        }
+
+        [Test]
         public void TheBlockSizeStepsThroughTheOfferedOnes()
         {
             Assert.That(StreetGrid.StepBlockSize(100f, true), Is.EqualTo(120f));

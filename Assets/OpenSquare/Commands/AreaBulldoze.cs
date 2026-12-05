@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using OpenSquare.Core;
 using OpenSquare.Core.Assets;
+using OpenSquare.Core.Economy;
 using OpenSquare.Core.Roads;
 using OpenSquare.Core.Terrain;
 using OpenSquare.Core.Terrain.Layers;
 using OpenSquare.Core.Utilities;
 using OpenSquare.Simulation.Assets;
+using OpenSquare.Simulation.Economy;
 using OpenSquare.Simulation.Roads;
 using OpenSquare.Simulation.Services;
 using OpenSquare.Simulation.Underground;
@@ -26,8 +28,10 @@ namespace OpenSquare.Commands
     ///
     /// A road, a line, a gallery or a mall counts when all of it is inside; a
     /// building, a service building, a prop or a tree when its centre is.
-    /// Overhead lines, utility facilities, transport stops and pipelines are
-    /// left alone, as are a landmark's own deck and lines.
+    /// Overhead lines, utility facilities and oil pipelines are taken too
+    /// (issue #828, the utilities filter); transport stops and stations,
+    /// walls, canals and natural woodland are not yet. A landmark's own deck
+    /// and lines are left alone.
     /// </summary>
     public static class AreaBulldoze
     {
@@ -99,6 +103,8 @@ namespace OpenSquare.Commands
         {
             var found = new Found();
             AddUtilityLines(em, area, found);
+            AddUtilityFacilities(em, area, found);
+            AddOilPipelines(area, found);
             AddRoads(em, area, found);
             AddBuildings(em, area, found);
             AddPlacedAssets(em, area, found);
@@ -253,7 +259,8 @@ namespace OpenSquare.Commands
             for (int i = 0; i < entities.Length; i++)
             {
                 LineType type = UtilityCatalog.Line(lines[i].Type.ToString());
-                if (type == null || type.Overhead || em.HasComponent<LandmarkUtilityRun>(entities[i])) continue;
+                if (type == null || em.HasComponent<LandmarkUtilityRun>(entities[i])) continue;
+                DemolitionFilter kind = type.Overhead ? DemolitionFilter.Utilities : DemolitionFilter.Underground;
                 float3 a = em.GetComponentData<UtilityPoint>(lines[i].A).Position;
                 float3 b = em.GetComponentData<UtilityPoint>(lines[i].B).Position;
                 if (!Inside(area, a) || !Inside(area, b)) continue;
@@ -264,13 +271,47 @@ namespace OpenSquare.Commands
                     float3 p = math.lerp(a, b, t);
                     // The command takes a facility at the point before any line.
                     if (UtilityEditor.FindFacility(em, p, PickRadius) != Entity.Null || UtilityEditor.FindLine(em, p, PickRadius) != entities[i]) continue;
-                    found.Items.Add(new Item(DemolitionFilter.Underground, new RemoveUtilityCommand(p, PickRadius) { AsState = ActsAsState },
+                    found.Items.Add(new Item(kind, new RemoveUtilityCommand(p, PickRadius) { AsState = ActsAsState },
                         Bezier3.Line(a, b), 1f));
                     named = true;
                     break;
                 }
 
                 if (!named) found.Hidden++;
+            }
+        }
+
+        // Utility facilities (issue #828): taken by their point, so one that another stands on, or lies within reach of, waits.
+        static void AddUtilityFacilities(EntityManager em, in AreaSelection area, Found found)
+        {
+            using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<UtilityFacility>());
+            using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+            using NativeArray<UtilityFacility> facilities = query.ToComponentDataArray<UtilityFacility>(Allocator.Temp);
+            for (int i = 0; i < entities.Length; i++)
+            {
+                float3 p = facilities[i].Position;
+                if (!Inside(area, p)) continue;
+                if (UtilityEditor.FindFacility(em, p, PickRadius) != entities[i])
+                {
+                    found.Hidden++;
+                    continue;
+                }
+
+                found.Items.Add(new Item(DemolitionFilter.Utilities, new RemoveUtilityCommand(p, PickRadius) { AsState = ActsAsState }, Point(p), 4f));
+            }
+        }
+
+        // Oil pipeline segments wholly inside (issue #828); the command takes one by its id.
+        static void AddOilPipelines(in AreaSelection area, Found found)
+        {
+            OilPipelines pipelines = OilPipelineSession.Current;
+            if (pipelines == null) return;
+            foreach (PipelineSegment s in pipelines.Segments)
+            {
+                if (!area.Contains(s.A.X, s.A.Z) || !area.Contains(s.B.X, s.B.Z)) continue;
+                var a = new float3(s.A.X, 0f, s.A.Z);
+                var b = new float3(s.B.X, 0f, s.B.Z);
+                found.Items.Add(new Item(DemolitionFilter.Utilities, new RemoveOilPipelineCommand(s.Id), Bezier3.Line(a, b), 1.5f));
             }
         }
 

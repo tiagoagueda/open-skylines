@@ -101,6 +101,9 @@ namespace OpenSquare.Core.Multiplayer
         public const int MaxMunicipalities = 254;
         public const int MaxNameChars = 32;
         public const int MaxMunicipalityNameChars = 100;
+
+        /// <summary>The city's own name, at most this many letters (as a municipality's, issue #626).</summary>
+        public const int MaxCityNameChars = 100;
         public const int MaxOfficeChars = 64;
 
         /// <summary>The governed municipality's number (<c>TerritorySet.Governed</c>).</summary>
@@ -134,8 +137,10 @@ namespace OpenSquare.Core.Multiplayer
         /// (<paramref name="dedicated"/>, server games only) is no player: the
         /// lobby starts with nobody in it. The map's neighbours need not be
         /// listed: those that are not follow <see cref="NeighbourFallback"/>.
+        /// <paramref name="cityName"/> is the city's own name (issue #626), shown
+        /// in the lobby; empty when the city goes by its map's name.
         /// </summary>
-        public static LobbyState Create(LobbySessionKind kind, string creatorName, IEnumerable<(byte number, string name)> municipalities, bool dedicated = false, int creatorNumber = 0)
+        public static LobbyState Create(LobbySessionKind kind, string creatorName, IEnumerable<(byte number, string name)> municipalities, bool dedicated = false, int creatorNumber = 0, string cityName = null)
         {
             if (dedicated && kind != LobbySessionKind.Server)
             {
@@ -148,6 +153,7 @@ namespace OpenSquare.Core.Multiplayer
             }
 
             var s = new LobbyState { Kind = kind, ServerPlayer = kind == LobbySessionKind.Server ? (dedicated ? DedicatedServer : creatorNumber) : NoCoordinator };
+            s.CityName = CleanCityName(cityName) ?? string.Empty;
             foreach ((byte number, string name) in municipalities ?? Array.Empty<(byte, string)>())
             {
                 if (number < GovernedMunicipality || number > LastNeighbour || s.m_Municipalities.ContainsKey(number))
@@ -195,6 +201,12 @@ namespace OpenSquare.Core.Multiplayer
 
         /// <summary>Goes up by one with every change applied; a change names the revision it applies to.</summary>
         public uint Revision { get; private set; }
+
+        /// <summary>The city's own name (issue #626), as the new game set it; empty when the city goes by its map's name.</summary>
+        public string CityName { get; private set; } = string.Empty;
+
+        /// <summary>The lobby's name for the city: its own name, else the governed municipality's (the map's).</summary>
+        public string CityLabel => CityName.Length > 0 ? CityName : Municipality(GovernedMunicipality)?.Name ?? string.Empty;
 
         /// <summary>Players by number.</summary>
         public IEnumerable<LobbyPlayer> Players => m_Players.Values;
@@ -387,7 +399,7 @@ namespace OpenSquare.Core.Multiplayer
         /// <summary>A deep copy (a peer can try changes on it).</summary>
         public LobbyState Clone()
         {
-            var c = new LobbyState { Kind = Kind, ServerPlayer = ServerPlayer, Revision = Revision, NeighbourFallback = NeighbourFallback };
+            var c = new LobbyState { Kind = Kind, ServerPlayer = ServerPlayer, Revision = Revision, NeighbourFallback = NeighbourFallback, CityName = CityName };
             foreach (LobbyPlayer p in m_Players.Values) c.m_Players[p.Number] = p.Copy();
             foreach (LobbyMunicipality m in m_Municipalities.Values) c.m_Municipalities[m.Number] = m.Copy();
             foreach (LobbySeat s in m_Seats) c.m_Seats.Add(s.Copy());
@@ -401,6 +413,14 @@ namespace OpenSquare.Core.Multiplayer
             name = name.Trim();
             if (name.Length == 0 || name.Length > MaxNameChars || name.Any(char.IsControl)) return null;
             return name;
+        }
+
+        /// <summary>The city's name trimmed; null when it has control characters or is too long (empty is fine: no own name).</summary>
+        internal static string CleanCityName(string name)
+        {
+            if (string.IsNullOrEmpty(name)) return string.Empty;
+            name = name.Trim();
+            return name.Length > MaxCityNameChars || name.Any(char.IsControl) ? null : name;
         }
 
         static string Clip(string s, int max) => s.Length <= max ? s : s.Substring(0, max);
