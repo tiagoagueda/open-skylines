@@ -56,6 +56,33 @@ namespace OpenSquare.Core.Economy
         Air,
         Crime,
         Demand,
+
+        /// <summary>Sewage backing up, spills and floods (<c>SanitationSession.LandValuePermille</c>).</summary>
+        Sewage,
+
+        /// <summary>Uncollected waste at the building (issue #283).</summary>
+        Waste,
+
+        /// <summary>The smell and noise of a waste facility nearby (issue #284).</summary>
+        WasteFacility,
+
+        /// <summary>Inside a tanker jetty's or tank farm's safety distance (issue #428).</summary>
+        Hazard,
+    }
+
+    /// <summary>
+    /// What a plot loses on top of the land value layer (issue #750), each a
+    /// multiplier in thousandths (1000 takes nothing off), as
+    /// <c>LandValueSession.PlotPermille</c> applies them.
+    /// </summary>
+    public struct LandValuePenalties
+    {
+        public int SewagePermille, WastePermille, WasteFacilityPermille, HazardPermille;
+
+        public static LandValuePenalties None => new LandValuePenalties
+        {
+            SewagePermille = 1000, WastePermille = 1000, WasteFacilityPermille = 1000, HazardPermille = 1000,
+        };
     }
 
     /// <summary>One factor's effect on a place's value, thousandths, positive raising it: for what adds up, a share of an ordinary plot; for what multiplies, how far from 1.</summary>
@@ -138,6 +165,9 @@ namespace OpenSquare.Core.Economy
         public Func<float, float, float> Height;
 
         public int DemandPermille = 500;
+
+        /// <summary>What a plot at a point loses on top of the layer (sewage, waste, tankers); null: nothing. Read by <see cref="LandValue.Explain"/> only, not by <see cref="LandValue.Build"/>.</summary>
+        public Func<float, float, LandValuePenalties> Penalties;
     }
 
     /// <summary>
@@ -242,10 +272,24 @@ namespace OpenSquare.Core.Economy
             sums[(int)LandValueFactorKind.Demand] += p.Demand - 1f;
         }
 
+        /// <summary>The number of <see cref="LandValueFactorKind"/>s.</summary>
+        const int FactorKinds = (int)LandValueFactorKind.Hazard + 1;
+
+        /// <summary>What the penalties at a place take off (issue #750), added to <paramref name="sums"/>; returns their product, the multiplier on the place's index.</summary>
+        static float AddPenalties(in LandValuePenalties x, float[] sums)
+        {
+            float sewage = x.SewagePermille / 1000f, waste = x.WastePermille / 1000f, facility = x.WasteFacilityPermille / 1000f, hazard = x.HazardPermille / 1000f;
+            sums[(int)LandValueFactorKind.Sewage] += sewage - 1f;
+            sums[(int)LandValueFactorKind.Waste] += waste - 1f;
+            sums[(int)LandValueFactorKind.WasteFacility] += facility - 1f;
+            sums[(int)LandValueFactorKind.Hazard] += hazard - 1f;
+            return sewage * waste * facility * hazard;
+        }
+
         /// <summary>One factor's effect at a single place (as <see cref="Explain"/> averages them over many).</summary>
         public static LandValueExplanation ExplainPlace(in LandValueInputs inputs)
         {
-            var sums = new float[(int)LandValueFactorKind.Demand + 1];
+            var sums = new float[FactorKinds];
             AddEffects(inputs, sums);
             return Explanation(sums, Index(inputs), 1);
         }
@@ -266,7 +310,9 @@ namespace OpenSquare.Core.Economy
         /// Why the square of half side <paramref name="halfMetres"/> about
         /// (<paramref name="x"/>, <paramref name="z"/>) is worth what it is
         /// (issue #750): the factors at a grid of places in it that are within
-        /// reach of a road, averaged, read as <see cref="Build"/> reads them.
+        /// reach of a road, averaged, read as <see cref="Build"/> reads them,
+        /// with what a plot loses on top of the layer there
+        /// (<see cref="LandValueSources.Penalties"/>: sewage, waste, tankers).
         /// Only the sources near the square are worked through, and nothing
         /// in <paramref name="set"/> is changed.
         /// </summary>
@@ -279,7 +325,7 @@ namespace OpenSquare.Core.Economy
             float margin = halfMetres + 2f * FieldCellMetres;
             bool Near(float px, float pz, float reach) => Math.Abs(px - x) <= margin + reach && Math.Abs(pz - z) <= margin + reach;
 
-            var near = new LandValueSources { Ground = sources.Ground, Height = sources.Height, DemandPermille = sources.DemandPermille };
+            var near = new LandValueSources { Ground = sources.Ground, Height = sources.Height, DemandPermille = sources.DemandPermille, Penalties = sources.Penalties };
             foreach ((float px, float pz) in sources.RoadPoints)
             {
                 if (Near(px, pz, ReachMetres)) near.RoadPoints.Add((px, pz));
@@ -295,7 +341,7 @@ namespace OpenSquare.Core.Economy
                 if (Near(px, pz, WalkMetres)) near.GreenPoints.Add((px, pz));
             }
 
-            var sums = new float[(int)LandValueFactorKind.Demand + 1];
+            var sums = new float[FactorKinds];
             float indexSum = 0f;
             int places = 0;
             if (near.RoadPoints.Count > 0)
@@ -311,7 +357,8 @@ namespace OpenSquare.Core.Economy
                         if (!InReach(near.RoadPoints, px, pz)) continue;
                         LandValueInputs inputs = reader.At(px, pz);
                         AddEffects(inputs, sums);
-                        indexSum += Index(inputs);
+                        float penalties = near.Penalties == null ? 1f : AddPenalties(near.Penalties(px, pz), sums);
+                        indexSum += Index(inputs) * penalties;
                         places++;
                     }
                 }

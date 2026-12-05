@@ -121,7 +121,7 @@ namespace OpenSquare.UI
                 view.Row(IconKind.Lower, Translations.T("Berth {0} deep at low water: ships drawing up to {1}", DisplayUnits.Height(w.LeastDepthM), DisplayUnits.Height(w.MaxDraughtM)));
             }
 
-            view.Row(IconKind.Money, Translations.T("Cost {0}; upkeep {1} a month", Money(w.CostCents), Money(w.UpkeepCentsPerMonth)),
+            view.Row(IconKind.Money, Translations.T("Cost {0}; upkeep {1} a month", Money(w.CostCents), Money(w.StateOwned ? w.UpkeepCentsPerMonth : Difficulty.Upkeep(w.UpkeepCentsPerMonth))),
                 w.StateOwned ? Translations.T("The state's: it builds and keeps it.") : null);
             if (w.MaxOvertopM > 0f) view.Row(IconKind.Warning, Translations.T("Overtopped by up to {0}", DisplayUnits.Height(w.MaxOvertopM)), null, FactTone.Warning);
 
@@ -194,7 +194,7 @@ namespace OpenSquare.UI
             }
 
             if (!float.IsNaN(c.SourceLevel)) view.Row(IconKind.WaterSource, Translations.T("Fed at {0}", DisplayUnits.Height(c.SourceLevel)));
-            view.Row(IconKind.Money, Translations.T("Cost {0}; upkeep {1} a month", Money(c.CostCents), Money(c.UpkeepCentsPerMonth)),
+            view.Row(IconKind.Money, Translations.T("Cost {0}; upkeep {1} a month", Money(c.CostCents), Money(c.StateOwned ? c.UpkeepCentsPerMonth : Difficulty.Upkeep(c.UpkeepCentsPerMonth))),
                 c.StateOwned ? Translations.T("The state's: it builds and keeps it.") : null);
             var remove = Ui.Box("os-row");
             int id = c.Id;

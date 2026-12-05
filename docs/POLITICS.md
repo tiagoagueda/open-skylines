@@ -110,8 +110,17 @@ on another's proposal. Above 30 votes for, below -30 against. In the
 proposals tab, the "i" button on a voted proposal lists the parties with
 seats, how each voted and the two heaviest reasons for it
 (`VoteExplanation.Why`; the points are in the tooltip). A vote saved before
-this shows how each party voted without reasons. Not yet: what moved voters
-in a referendum, and votes of proposals older than the tab lists (120 days).
+this shows how each party voted without reasons. A referendum records what
+moved its voters (`VoteRecord.Reasons`, saved): each part of the stances of
+those who voted, weighed by their electors (their views against the
+proposal's, what it does for the whole town, what it does to the streets
+near it), the topic that weighed most for the side that won, and how those
+living near it voted. Its card says the two parts that weighed most for the
+winning side ("What weighed most: what it would do to the whole town, above
+all to pollution; those living near it were against it",
+`ReferendumExplanation`) and the share near it that voted for it. A
+referendum saved before this shows its result only. Not yet: votes of
+proposals older than the tab lists (120 days).
 
 **Contested projects** (issue #315). The ruleset's `contested_projects`
 ([RULESETS.md](RULESETS.md#contested-projects)) lists the buildings that

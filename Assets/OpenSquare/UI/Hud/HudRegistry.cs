@@ -62,6 +62,13 @@ namespace OpenSquare.UI
 
         /// <summary>What building with it costs now (the family's current pick), or null when it is free or the price depends on what is drawn.</summary>
         public Func<HudPrice> Price;
+
+        /// <summary>
+        /// Why it cannot be used anywhere on the map now, in English marked for
+        /// translation, or null (issue #602, as <see cref="HudMenuOption.Refusal"/>):
+        /// the button is greyed and its tooltip says why. Asked each frame, so keep it cheap.
+        /// </summary>
+        public Func<string> Refusal;
     }
 
     /// <summary>

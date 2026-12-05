@@ -187,7 +187,9 @@ the highlighted button while there is no save to continue.
   (`MunicipalBudget.SetRecurring`): upkeep, running costs and utilities
   bought in; not one-off costs, loans or what households and firms pay.
   Panels that work a cost out for themselves, before it reaches the budget,
-  show the full figure. The three percentages are saved with the city
+  scale it the same way (`Difficulty.Upkeep`), so they show what the city
+  pays: the running costs of service buildings, solar and wind farms,
+  waterworks, the utilities' monthly costs and the console's summaries. The three percentages are saved with the city
   (`core.game`, so they reach everyone in a shared game) and fixed for the
   game; construction speed and disasters can still be changed during it.
 - **Cheats** (issue #616) have their own section, **Off** on every visit
@@ -453,12 +455,12 @@ after the click only what depends on the spot or the shape.**
 | A scenario's feature lock | greyed, "locked", with what unlocks it | `Feature` |
 | A model an achievement unlocks | greyed, with the achievement | `LockedWhy` |
 | The year: track not built yet, a service with no building today, no vehicle that can be ordered, a utility type | greyed, with the reason | `HudMenuOption.Refusal` |
-| No vehicle for a kind of line in any loaded package; no water of the kind a utility must stand by | greyed, with the reason | `HudMenuOption.Refusal` |
+| No vehicle for a kind of line in any loaded package; no water of the kind a utility must stand by; no water at all for the ferry tools | greyed, with the reason | `HudMenuOption.Refusal`, `HudTool.Refusal` |
 | The state's: trunk roads, main lines, the national grid, a state service | greyed, "(the state's)" or the reason | `Permission` (a `state.` one), or `Refusal` |
 | Another office's (co-op roles) | greyed, "not your office's", naming who holds it | `Permission`, or `ToolPermissions` by the entry's id |
 | The spot or shape: ground, slope, water under it, overlaps, a road at the entrance, the money | refused at the pointer | the tool's check, "Refusals at the pointer" |
 
-An entry that says why has `Refusal` return the reason in English, marked for
+An entry that says why (a submenu option or a toolbar tool) has `Refusal` return the reason in English, marked for
 translation, or null; it is asked each frame while the button shows, so keep
 it cheap. It says only what holds anywhere on the map today, with the check
 the command makes (`ServiceTool.EntryRefusal` is the first part of
@@ -472,10 +474,13 @@ its tooltip adds "Click to draw it and ask the state to build it", and the
 tool it takes up builds nothing: see "From the tools" under "Lobbying the
 state" in [POLITICS.md](POLITICS.md). A lock is never opened this way.
 
+The ferry tools are greyed on a map with no water at all
+(`UtilityEditor.MapWaterRefusal`, the utilities' cached look over the map,
+done again when the terrain changes); where a line may go is still checked
+at the pointer.
+
 Not yet: car parks, depots, stops and stations carry no date, so none is
-greyed for the year; the ferry tools are not greyed on a map without water to
-sail (nothing says cheaply that a map has none; the pointer does); and
-`Refusal` is on submenu options only, not on toolbar tools (`HudTool`).
+greyed for the year.
 
 ### Every type has an entry
 
@@ -668,8 +673,11 @@ lens: "noise")`; a `LayerLens` passes its `Id`). A panel that is not a
 `MapLegend` adds `MapLegend.HelpLine(id)` (the districts panel does), and a
 legend's own controls go in with `AddBelow`, so the line stays last.
 `LensHelpTests` fails for a `MapLegend` without a line, or a line no legend
-shows. Map modes with no legend (the utility networks, the transit lines,
-resources, territory, protected areas) have no line. Not yet: a line that
+shows. The overlay menu's buttons end their tooltip with the same line.
+Map modes with no legend (the utility networks, groundwater, never
+connected, the transit lines, resources, territory, protected areas,
+underground) have their line in `LensHelp.NoLegend` and show it in the
+tooltip only; the test checks each is a map mode. Not yet: a line that
 names the biggest cause where the camera looks, or a button to the tool
 that helps.
 
@@ -1313,18 +1321,21 @@ its sound and camera glance ([ACHIEVEMENTS.md](ACHIEVEMENTS.md),
 "Celebration"; the same **Look at achievements** setting turns the glance
 off). Service buildings and transport facilities open at once, within a
 second of play. Roads and tracks (the `roads` and `transport` tags) open
-when the road works that started as they were paid for are done
-(`ChronicleSystem.StillBuilding`), at a place on them; pulled down before
+when the road works that started as they were paid for are done, and the
+tunnels dug with them too (`ChronicleSystem.StillBuilding`, `RoadTunnel`'s
+works), at a place on them; pulled down before
 then, they get no ceremony. One that took a day or more is also marked in the
 chronicle on the day it opens. The payments of one project at one moment get
 one ceremony. Openings waiting are saved with the chronicle. As the
 chronicle, it is this machine's municipality's only, and nothing in the
 simulation reads it. The editor's free builds have none.
 
-Not yet: a ceremony does not wait for tunnels being dug (it waits for road
-works only), only builders of services and transport facilities say what
-they built and where (a utility, an airport, a monorail or a funicular is
-named by its kind, without a place), and nothing gathers at the site.
+Builders say what they built and where (`ProjectSite`): service buildings,
+transport facilities, utility facilities and lines (at the middle of the
+line), airports, monorails (at the first station), funiculars and utility
+galleries. A utility pipe or cable laid under a road is named by its kind.
+
+Not yet: nothing gathers at the site.
 
 ## News ticker
 
@@ -1346,9 +1357,13 @@ Unity-free, `NewsTickerTests`):
   district it happened in.
 - **Mutable**: the eye on the ticker, or **Settings -> News ticker**, turns it
   off; muted advisors post nothing, and an alert snoozed on the timeline is
-  not read out.
+  not read out. The bell beside it mutes the area of the line on screen
+  (finance, transport, politics...) on the ticker only, and drops its lines
+  waiting; the area buttons under **Settings -> News ticker** turn each back
+  on (`UserSettings.TickerMutedAreas`, `TickerRules.Wants`). The timeline
+  still shows a muted area.
 
-Not yet: muting one area on the ticker only, and lines of its own beyond the
+Not yet: lines of its own beyond the
 timeline's (reporters' stories, residents by name). The News manager (#476)
 is separate.
 

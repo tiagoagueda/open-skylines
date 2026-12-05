@@ -381,9 +381,11 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   The factors are read as things stand now (noise, air, trees and crime live;
   the rest as gathered at the first look since the last rebuild), so they can
   differ a little from the month's map, and looking never rebuilds it.
-  Sewage, floods, uncollected waste, waste facilities and tanker terminals
-  count in the plot's figure but are not among the listed factors (the card
-  names sewage and floods on their own line). **Later:** derelict buildings and
+  Sewage and floods, uncollected waste, a waste facility nearby and a tanker
+  terminal's safety distance, which the plot's figure takes off on top of
+  the layer, are factors too (`LandValuePenalties`,
+  `LandValueSession.PenaltiesAt`), each as how far from 1 it multiplies, and
+  they count in the explained value as they do in the plot's. **Later:** derelict buildings and
   contaminated ground lowering it, heritage and landmarks raising it,
   demand by district and by use, developers choosing what to build by it,
   property tax from it, and its history.

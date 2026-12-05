@@ -12,7 +12,8 @@ namespace OpenSquare.UI
     /// <summary>
     /// The rail picker's rows in the Tracks menu (issue #612): the number of
     /// tracks, the electrification, the power system and the gauge of the
-    /// railway in hand, and the tram track's gauge. A row offers only what the
+    /// railway in hand, and the tram track's gauge (also in the Roads menu,
+    /// for a street with tram track in it). A row offers only what the
     /// ruleset gives the kind of line (<see cref="RailPicker"/>), each choice a
     /// built preset, and shows while track of that network is in hand. Below
     /// them, the presets packages add. Choosing changes the road tool's
@@ -41,6 +42,10 @@ namespace OpenSquare.UI
         }
 
         static bool TramInHand() => RoadTool.Section != null && RoadTool.Section.Network == TrackNetwork.Tram;
+
+        /// <summary>A street with tram track in it in hand: a road that trams share (<see cref="TrackNetwork.Road"/>).</summary>
+        static bool StreetTramInHand() =>
+            RoadTool.Section != null && RoadTool.Section.Network == TrackNetwork.Road && RoadTool.Section.Has(LaneType.LightRail);
 
         /// <param name="pick">Puts a preset in the road tool (the Tracks menu's own way).</param>
         /// <param name="era">Why a preset's track is not built yet in the game's year, or null.</param>
@@ -98,6 +103,24 @@ namespace OpenSquare.UI
                     Select = () =>
                     {
                         if (TramInHand()) RoadTool.Section = RoadTool.Section.WithTrackGauge(gauge);
+                    },
+                });
+            }
+
+            // The same gauges for a street's tram track, in the Roads menu (#829): a street with tram lines is a road.
+            for (int i = 0; i < tramGauges.Count; i++)
+            {
+                int gauge = tramGauges[i];
+                HudRegistry.Register(new HudMenuOption
+                {
+                    Id = "road.tram-gauge." + gauge, Group = "Roads", Row = "tram-gauge", Order = 420 + i,
+                    Name = Translations.Mark("Tram track gauge: a tram only runs on track of its own gauge"), LucideIcon = "ruler",
+                    Label = () => DisplayUnits.Millimetres(gauge),
+                    Shown = StreetTramInHand,
+                    IsSelected = () => StreetTramInHand() && Gauge(RoadTool.Section) == gauge,
+                    Select = () =>
+                    {
+                        if (StreetTramInHand()) RoadTool.Section = RoadTool.Section.WithTrackGauge(gauge);
                     },
                 });
             }

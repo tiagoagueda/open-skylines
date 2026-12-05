@@ -41,12 +41,15 @@ namespace OpenSquare.Core.Politics
     // each topic's satisfaction) and why the parties voted as they did (issue
     // #763: for each proposal that recorded it, its id and each party's seats,
     // basis, loyalty and points); older saves have neither, the polls start on
-    // the next day played and their votes show without reasons.
+    // the next day played and their votes show without reasons. 9 adds, after
+    // that, what moved the voters of each referendum (#829: its proposal's id,
+    // the parts of the stances summed by electors, the topic that weighed most
+    // and how those near it voted); older saves' referendums show without them.
 
     public sealed partial class PoliticsWorld
     {
         /// <summary>The layout version of <see cref="Write"/>; bump it when the layout changes.</summary>
-        public const int SaveVersion = 8;
+        public const int SaveVersion = 9;
 
         readonly List<string> m_LoadWarnings = new List<string>();
 
@@ -127,6 +130,54 @@ namespace OpenSquare.Core.Politics
             WriteLobbyFlags(o); // version 7: the state's projects, objections and real spending (issue #579)
             WriteTopicPolls(o); // version 8: opinion over time (issue #755)
             WriteBallots(o); // version 8: why the parties voted as they did (issue #763)
+            WriteReferendumReasons(o); // version 9: what moved the voters of a referendum (#829)
+        }
+
+        void WriteReferendumReasons(BinaryWriter o)
+        {
+            List<Proposal> explained = m_Proposals.Concat(m_SettledHistory).Where(p => p.Vote != null && p.Vote.Reasons != null).ToList();
+            o.Write(explained.Count);
+            foreach (Proposal p in explained)
+            {
+                ReferendumReasons r = p.Vote.Reasons;
+                o.Write(p.Id);
+                o.Write(r.Views);
+                o.Write(r.Town);
+                o.Write(r.Street);
+                o.Write(r.Topic);
+                o.Write(r.NearVoted);
+                o.Write(r.NearFor);
+            }
+        }
+
+        void ReadReferendumReasons(BinaryReader i)
+        {
+            var byId = new Dictionary<int, Proposal>();
+            foreach (Proposal p in m_Proposals.Concat(m_SettledHistory)) byId[p.Id] = p;
+            int count = i.ReadInt32();
+            if (count < 0 || count > byId.Count)
+            {
+                throw new InvalidDataException($"politics save explains {count} referendums of {byId.Count} proposals");
+            }
+
+            for (int k = 0; k < count; k++)
+            {
+                int id = i.ReadInt32();
+                if (!byId.TryGetValue(id, out Proposal p) || p.Vote == null)
+                {
+                    throw new InvalidDataException($"politics save explains a referendum on proposal {id}, which it does not have");
+                }
+
+                p.Vote.Reasons = new ReferendumReasons
+                {
+                    Views = i.ReadInt64(),
+                    Town = i.ReadInt64(),
+                    Street = i.ReadInt64(),
+                    Topic = i.ReadInt32(),
+                    NearVoted = i.ReadInt64(),
+                    NearFor = i.ReadInt64(),
+                };
+            }
         }
 
         void WriteTopicPolls(BinaryWriter o)
@@ -355,6 +406,11 @@ namespace OpenSquare.Core.Politics
             {
                 w.ReadTopicPolls(i);
                 w.ReadBallots(i);
+            }
+
+            if (version >= 9)
+            {
+                w.ReadReferendumReasons(i);
             }
 
             // The open index, and (a save from before version 6) proposals settled long ago into the history.

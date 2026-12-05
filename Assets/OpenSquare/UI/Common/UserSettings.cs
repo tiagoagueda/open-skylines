@@ -45,6 +45,9 @@ namespace OpenSquare.UI
         /// <summary>The news ticker above the toolbar (docs/UI.md "News ticker").</summary>
         public bool NewsTicker = true;
 
+        /// <summary>Areas the news ticker does not read out; the timeline still shows them (docs/UI.md "News ticker").</summary>
+        public NotificationArea[] TickerMutedAreas = Array.Empty<NotificationArea>();
+
         /// <summary>Opening a saved city shows what happened while it was last played (docs/UI.md "Since you last played").</summary>
         public bool SinceLastPlayed = true;
 
@@ -184,6 +187,17 @@ namespace OpenSquare.UI
             MutedAdvisors = list.ToArray();
         }
 
+        public bool IsTickerMuted(NotificationArea area) => Array.IndexOf(TickerMutedAreas, area) >= 0;
+
+        public void SetTickerMuted(NotificationArea area, bool muted)
+        {
+            if (muted == IsTickerMuted(area)) return;
+            var list = new System.Collections.Generic.List<NotificationArea>(TickerMutedAreas);
+            if (muted) list.Add(area);
+            else list.Remove(area);
+            TickerMutedAreas = list.ToArray();
+        }
+
         /// <summary>The advisors (Simulation) ask the current settings which areas are muted.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void InstallAdvisorMutes() =>
@@ -226,6 +240,7 @@ namespace OpenSquare.UI
             last.DemandPercent = Difficulty.Clamp(last.DemandPercent, Difficulty.MinDemand, Difficulty.MaxDemand);
             last.UpkeepPercent = Difficulty.Clamp(last.UpkeepPercent, Difficulty.MinUpkeep, Difficulty.MaxUpkeep);
             settings.MutedAdvisors ??= Array.Empty<NotificationArea>();
+            settings.TickerMutedAreas ??= Array.Empty<NotificationArea>();
             settings.ExcludedMusic ??= Array.Empty<string>();
             settings.Favourites = HudFavourites.Clean(settings.Favourites);
             settings.CameraPanSpeed = CameraPreferences.ClampSpeed(settings.CameraPanSpeed);

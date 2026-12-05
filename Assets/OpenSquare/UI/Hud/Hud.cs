@@ -1640,7 +1640,10 @@ namespace OpenSquare.UI
                 b.EnableInClassList("os-on", o.Available && o.IsShown());
                 b.EnableInClassList("os-coming", !o.Available);
                 // Disabled buttons get no hover, so a coming overlay stays enabled and does nothing.
-                b.tooltip = o.Available ? Translations.T(o.Name) : Translations.T(o.Name) + " · " + Translations.T(o.Coming);
+                // An available map mode's tooltip ends with how to improve what it shows (issue #685).
+                string help = LensHelp.For(o.Id);
+                b.tooltip = !o.Available ? Translations.T(o.Name) + " · " + Translations.T(o.Coming)
+                    : help != null ? Translations.T(o.Name) + "\n" + Translations.T(help) : Translations.T(o.Name);
 
                 m_OverlayPopup.Add(b);
             }
@@ -2147,11 +2150,17 @@ namespace OpenSquare.UI
             foreach ((HudTool tool, Button button) in m_ToolButtons)
             {
                 bool unlocked = Unlocked(tool.Feature) && Allowed(tool.Id);
-                if (button.ClassListContains("os-locked") == unlocked)
+                // A reason of its own greys it too, after a lock and who may (#602, HudAvailability).
+                string refusal = unlocked ? tool.Refusal?.Invoke() : null;
+                bool usable = unlocked && refusal == null;
+                if (button.ClassListContains("os-locked") == usable || (button.userData as string) != refusal)
                 {
-                    button.EnableInClassList("os-locked", !unlocked);
-                    string tip = LockedTooltip(tool.Name, tool.Feature, tool.Id);
-                    button.tooltip = unlocked ? Ui.WithKey(tip, tool.Key) : tip;
+                    button.userData = refusal;
+                    button.EnableInClassList("os-locked", !usable);
+                    string tip = refusal != null
+                        ? Translations.T("{0} ({1})", Translations.T(tool.Name), Translations.T(refusal))
+                        : LockedTooltip(tool.Name, tool.Feature, tool.Id);
+                    button.tooltip = usable ? Ui.WithKey(tip, tool.Key) : tip;
                 }
 
                 button.EnableInClassList("os-on", tool.IsActive());

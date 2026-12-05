@@ -233,6 +233,13 @@ namespace OpenSquare.Core.Setup
         public static long Scale(long amount, int percent) => percent <= 0 || percent == Usual ? amount : amount * percent / Usual;
 
         /// <summary>
+        /// A running cost of the municipality at this game's upkeep, as the
+        /// budget books it (<c>MunicipalBudget.SetRecurring</c>). For panels
+        /// that work a cost out themselves, so they show what the city pays.
+        /// </summary>
+        public static long Upkeep(long cents) => Scale(cents, GameSetup.Current.UpkeepPercent);
+
+        /// <summary>
         /// Sets a preset's values; <see cref="DifficultyPreset.Custom"/> changes
         /// nothing. Standard is what a new game starts from
         /// (<see cref="GameSetup.ForNewGame"/>).
