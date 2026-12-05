@@ -1543,7 +1543,12 @@ FUNDING.md (every way to give), the Bitcoin address
 (`Core/Licences/Donations.cs`), its QR code and a **Copy address** button. The
 QR code is stored in `Donations.BitcoinQr` as rows of modules and drawn into a
 small point-filtered texture at run time, so it stays sharp at any scale and
-needs no texture asset. Both were made offline with a standard QR encoder (error
+needs no texture asset. The game has one dark theme, so the texture has white
+modules on a transparent ground, the four-module margin included (issue #865):
+the content panel (`--os-panel`, a dark blue at 94 % opacity) shows through,
+with no bright square. Like FUNDING.md's dark variant this is an inverted code,
+which some readers do not decode (see below); the address in text under it
+always works. `CreditsQrTests` checks the pixels. Both were made offline with a standard QR encoder (error
 correction M) and checked to decode back to the `bitcoin:` link.
 `DonationsTests` checks the address's bech32 checksum, the code's structure and
 format information, that FUNDING.md and the SVGs carry the same address and
