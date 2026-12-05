@@ -7,9 +7,11 @@ using Unity.Entities;
 namespace OpenSquare.Simulation.Roads
 {
     /// <summary>
-    /// A road segment's street name (issue #566): from OpenStreetMap's
-    /// <c>name</c> on import, or a rename (<c>RenameStreetCommand</c>). Absent
-    /// means none. Kept by both pieces of a split (<see cref="RoadNetworkEditor"/>),
+    /// A road segment's street name (issue #566): its street's (issue #627,
+    /// <see cref="RoadStreet"/>), the same on every segment of the street:
+    /// from OpenStreetMap's <c>name</c> on import, generated for a street the
+    /// player builds, or a rename (<c>RenameStreetCommand</c>). Absent means
+    /// none yet. Kept by both pieces of a split (<see cref="RoadNetworkEditor"/>),
     /// cleaned by <see cref="StreetNames.Clean"/>, saved by <see cref="StreetNameSaveSection"/>.
     /// </summary>
     public struct RoadName : IComponentData
@@ -51,41 +53,58 @@ namespace OpenSquare.Simulation.Roads
             return true;
         }
 
-        /// <summary>Gives each piece of a road the name the road had (a split, a roundabout's cut).</summary>
-        public static void Carry(EntityManager em, string name, params Entity[] pieces)
+        /// <summary>Gives each piece of a road the name and street the road had (a split, a roundabout's cut).</summary>
+        public static void Carry(EntityManager em, string name, uint street, params Entity[] pieces)
         {
-            if (string.IsNullOrEmpty(name)) return;
-            foreach (Entity piece in pieces) Set(em, piece, name);
+            foreach (Entity piece in pieces)
+            {
+                if (!string.IsNullOrEmpty(name)) Set(em, piece, name);
+                if (street != 0) StreetEditor.SetStreet(em, piece, street);
+            }
         }
     }
 
     /// <summary>
-    /// Street names (issue #566, <see cref="RoadName"/>): each named segment's
-    /// persistent id and name (<see cref="StreetNames.Write"/>). After the
-    /// roads, whose ids it refers to. A save from before it has no names; a
-    /// name whose road is gone is dropped.
+    /// Street names (issue #566, <see cref="RoadName"/>) and streets (issue
+    /// #627, <see cref="RoadStreet"/>): each named segment's persistent id and
+    /// name (<see cref="StreetNames.Write"/>), then, from version 2, each
+    /// street's id and name and each segment's street
+    /// (<see cref="StreetNetwork.Write"/>). After the roads, whose ids it
+    /// refers to. A save from before it has no names; one of version 1 has
+    /// names but no streets: <see cref="StreetSystem"/> groups its segments
+    /// into streets (touching segments of one name together) and names the
+    /// rest. A name whose road is gone is dropped.
     /// </summary>
     [SaveSection]
     public sealed class StreetNameSaveSection : SaveSection
     {
         public override string Id => "core.street-names";
-        public override int Version => StreetNames.Version;
+        public override int Version => StreetNetwork.Version;
         public override int Order => 103;
 
         public override void Write(SaveWriter w)
         {
             EntityManager em = w.EntityManager;
             var names = new List<KeyValuePair<long, string>>();
-            using (EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<RoadName>(), ComponentType.ReadOnly<PersistentId>()))
+            var streets = new Dictionary<uint, string>();
+            var members = new List<KeyValuePair<long, uint>>();
+            using (EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<PersistentId>()))
             using (NativeArray<Entity> segments = query.ToEntityArray(Allocator.Temp))
             {
                 foreach (Entity segment in segments)
                 {
-                    names.Add(new KeyValuePair<long, string>((long)em.GetComponentData<PersistentId>(segment).Value, StreetNameEditor.Get(em, segment)));
+                    long id = (long)em.GetComponentData<PersistentId>(segment).Value;
+                    string name = StreetNameEditor.Get(em, segment);
+                    if (name.Length > 0) names.Add(new KeyValuePair<long, string>(id, name));
+                    uint street = StreetEditor.StreetOf(em, segment);
+                    if (street == 0) continue;
+                    members.Add(new KeyValuePair<long, uint>(id, street));
+                    if (!streets.ContainsKey(street) || streets[street].Length == 0) streets[street] = name;
                 }
             }
 
             StreetNames.Write(w.Out, names);
+            StreetNetwork.Write(w.Out, streets, members);
         }
 
         public override void Read(SaveReader r)
@@ -102,6 +121,15 @@ namespace OpenSquare.Simulation.Roads
             foreach (KeyValuePair<long, string> n in names)
             {
                 if (byId.TryGetValue(n.Key, out Entity segment)) StreetNameEditor.Set(em, segment, n.Value);
+            }
+
+            if (r.Version < 2) return;   // streets are formed after the load (StreetSystem)
+            StreetNetwork.Read(r.In, out Dictionary<uint, string> streets, out List<KeyValuePair<long, uint>> members);
+            foreach (KeyValuePair<long, uint> m in members)
+            {
+                if (!byId.TryGetValue(m.Key, out Entity segment)) continue;
+                StreetEditor.SetStreet(em, segment, m.Value);
+                if (streets.TryGetValue(m.Value, out string name) && name.Length > 0) StreetNameEditor.Set(em, segment, name);
             }
         }
     }

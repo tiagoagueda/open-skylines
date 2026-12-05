@@ -14,8 +14,10 @@ namespace OpenSquare.Sign
     ///   verify PACKAGE [--trusted FILE]  check a .osmod or folder (exit 0 when the signature is valid)
     ///   check PACKAGE [--git] [--require-signature] [--trusted FILE]
     ///                                    the game's checks on a package (see PackageCheck.cs)
-    ///   attest PACKAGE.osmod KEYFILE     run the game's verification on a package file and print the
-    ///                                    result, signed, as the "verified" JSON object of an index entry (#409)
+    ///   attest PACKAGE.osmod KEYFILE [--game VERSION]
+    ///                                    run the game's verification on a package file and print the
+    ///                                    result, signed, as the "verified" JSON object of an index entry (#409);
+    ///                                    --game checks it for that game version instead of this build's (#592)
     /// Keep the key file outside every package and repository.
     /// </summary>
     public static class Program
@@ -25,6 +27,7 @@ namespace OpenSquare.Sign
             var list = new List<string>(args);
             string signer = TakeOption(list, "--signer");
             string trusted = TakeOption(list, "--trusted");
+            string game = TakeOption(list, "--game");
             string command = list.Count > 0 ? list[0] : "help";
             try
             {
@@ -49,14 +52,14 @@ namespace OpenSquare.Sign
                     case "verify" when list.Count == 2:
                         return Verify(list[1], trusted);
                     case "attest" when list.Count == 3:
-                        return Attest(list[1], list[2]);
+                        return Attest(list[1], list[2], game);
                     case "check" when list.Count >= 2:
                         bool git = list.Remove("--git");
                         bool requireSignature = list.Remove("--require-signature");
                         if (list.Count != 2) goto default;
                         return PackageCheck.Run(list[1], git, requireSignature, trusted);
                     default:
-                        Console.Error.WriteLine("usage: ossign keygen KEYFILE --signer NAME | fingerprint KEYFILE | sign FOLDER KEYFILE | pack FOLDER OUT.osmod KEYFILE | verify PACKAGE [--trusted FILE] | check PACKAGE [--git] [--require-signature] [--trusted FILE] | attest PACKAGE.osmod KEYFILE");
+                        Console.Error.WriteLine("usage: ossign keygen KEYFILE --signer NAME | fingerprint KEYFILE | sign FOLDER KEYFILE | pack FOLDER OUT.osmod KEYFILE | verify PACKAGE [--trusted FILE] | check PACKAGE [--git] [--require-signature] [--trusted FILE] | attest PACKAGE.osmod KEYFILE [--game VERSION]");
                         return 2;
                 }
             }
@@ -90,10 +93,24 @@ namespace OpenSquare.Sign
         /// <summary>
         /// The repository's check of one package file (#409): <see cref="ModVerification.Verify"/>
         /// on this build, signed with the repository's key for the file's SHA-256.
+        /// <paramref name="game"/>, when given, is the game version the manifest is checked against and the
+        /// result names (a release made from another build); the checks themselves are this build's.
         /// Prints one line of JSON (the index entry's "verified" object); exit 0 whether it passed or not.
         /// </summary>
-        static int Attest(string path, string keyFile)
+        static int Attest(string path, string keyFile, string game)
         {
+            SemVersion? gameVersion = null;
+            if (game != null)
+            {
+                if (!SemVersion.TryParse(game, out SemVersion parsed))
+                {
+                    Console.Error.WriteLine($"ossign: --game takes a game version such as 0.5.0, not \"{game}\"");
+                    return 2;
+                }
+
+                gameVersion = parsed;
+            }
+
             if (!File.Exists(path))
             {
                 Console.Error.WriteLine("ossign: attest takes a .osmod file (the one the index lists)");
@@ -109,7 +126,7 @@ namespace OpenSquare.Sign
             }
 
             using ModPackage package = ModPackage.Open(path);
-            ModVerificationResult result = ModVerification.Verify(package);
+            ModVerificationResult result = ModVerification.Verify(package, gameVersion: gameVersion);
             foreach (string f in result.Failures) Console.Error.WriteLine($"{path}: failure: {f}");
             Console.WriteLine(RepositoryVerification.Create(result, sha, key).ToJson());
             return 0;

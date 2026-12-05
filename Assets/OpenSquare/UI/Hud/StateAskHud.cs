@@ -28,6 +28,7 @@ namespace OpenSquare.UI
                 SentCommands.Send(draft.Ask());
                 sent = draft;
             }, "os-panel");
+            button.name = "state.ask"; // for scripted runs (-osuiscript)
             row.Add(button);
 
             void Refresh()

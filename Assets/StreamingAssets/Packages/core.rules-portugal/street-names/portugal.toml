@@ -1,0 +1,38 @@
+# Portuguese street names (issue #627; docs/MAPS.md "Street names"): Rua,
+# Avenida, Travessa, Largo and the rest, each with the place, trade or saint it
+# is named after (article included, so the gender agrees), or a person. The
+# people are invented first and last names, no one in particular; the rest are
+# the plain words streets all over the country are named with.
+country = "PT"
+
+[patterns]
+local = ["Rua {of}", "Rua {of}", "Rua {given} {family}", "Rua {saint}", "Rua Nova {of}"]
+collector = ["Rua {of}", "Estrada {of}", "Rua {given} {family}"]
+arterial = ["Avenida {given} {family}", "Avenida {of}", "Avenida {saint}"]
+rural = ["Estrada {of}", "Caminho {of}", "Caminho Velho {of}"]
+motorway = ["Variante {of}", "Via Rápida {of}"]
+trunk = ["Estrada Nacional {road}", "Circular {of}"]
+footway = ["Travessa {of}", "Beco {of}", "Calçada {of}", "Escadinhas {of}", "Travessa {given} {family}"]
+square = ["Largo {of}", "Praça {given} {family}", "Largo {saint}", "Rotunda {of}", "Praça {of}"]
+
+[parts]
+of = [
+  "do Moinho", "da Fonte", "das Flores", "do Comércio", "da Igreja", "do Castelo", "da Estação", "das Escolas",
+  "do Mercado", "da Ribeira", "do Rossio", "das Oliveiras", "dos Pescadores", "dos Ferreiros", "da Alegria", "do Sol",
+  "da Boavista", "do Outeiro", "da Eira", "do Pinhal", "da Cerca", "do Poço", "da Cruz", "das Hortas",
+  "do Chafariz", "do Forno", "das Amoreiras", "dos Lagares", "da Paz", "do Lavadouro", "da Quinta", "do Adro",
+  "dos Sapateiros", "da Olaria", "do Pombal", "das Laranjeiras", "do Cais", "da Azenha", "do Calvário", "das Pedras",
+]
+saint = [
+  "de São Martinho", "de Santo António", "de São Pedro", "de Santa Luzia", "de São Bento", "de Santa Clara",
+  "de São Lourenço", "de Santa Marta", "de São Brás", "de Santa Iria", "de São Romão", "de Santa Justa",
+]
+given = [
+  "António", "Maria", "Joaquim", "Ana", "Manuel", "Rosa", "Francisco", "Isabel",
+  "José", "Teresa", "Luís", "Catarina", "Domingos", "Beatriz", "Henrique", "Leonor",
+]
+family = [
+  "Ferraz", "Lobo", "Tavares", "Brandão", "Seixas", "Valente", "Morais", "Quaresma",
+  "Sarmento", "Gouveia", "Pinheiro", "Calado", "Mourão", "Falcão", "Rebelo", "Vilaça",
+]
+road = ["104", "117", "203", "226", "238", "311", "322", "339", "351", "366", "378", "392"]

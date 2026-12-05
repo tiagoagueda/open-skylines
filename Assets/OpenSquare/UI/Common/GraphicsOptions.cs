@@ -36,6 +36,8 @@ namespace OpenSquare.UI
             }
 
             QualitySettings.vSyncCount = s.VSync ? 1 : 0;
+            Presentation.Sky.NightWork.Spotlight = s.NightSpotlight;
+            Presentation.Sky.NightWork.LiftStrength = s.NightLift;
             Application.targetFrameRate = s.FrameRateCap > 0 ? s.FrameRateCap : -1;
 
             if (CanChangePipeline && GraphicsSettings.currentRenderPipeline is UniversalRenderPipelineAsset urp)

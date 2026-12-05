@@ -98,6 +98,7 @@ namespace OpenSquare.UI
             header.Add(Ui.IconButton(IconKind.Plus, "New line: click a depot, then the stops in order, then Enter", NewLine));
             header.Add(Ui.IconButton(IconKind.Transport, "Fleet: vehicles by type, to buy and sell (again for the lines)", ToggleFleet));
             header.Add(Ui.IconButton(IconKind.Ticket, "Fares and fare zones (again for the lines)", ToggleFares));
+            header.Add(Ui.IconButton(IconKind.DrawArea, "Robotaxi service areas (again for the lines)", ToggleRobotaxi));
             header.Add(Ui.IconButton(IconKind.Close, "Close (B)", () => SetOpen(false)));
             m_Root.Add(header);
             m_Body = new ScrollView(ScrollViewMode.Vertical);
@@ -185,8 +186,9 @@ namespace OpenSquare.UI
             bool renewalsChanged = RenewalsChanged(); // auto-replace of worn vehicles (issue #719)
             bool othersChanged = OthersChanged(em); // ferries, cable cars, funiculars and helicopters (#613)
             bool fleetChanged = FleetChanged();
+            bool robotaxiChanged = RobotaxiChanged(); // robotaxi service areas (#592)
             if (version != m_ShownVersion || m_Selected != m_ShownSelected || m_Day != m_ShownDay || serviceLines != m_ShownServiceLines || faresChanged || monorailsChanged || renewalsChanged
-                || othersChanged || fleetChanged)
+                || othersChanged || fleetChanged || robotaxiChanged)
             {
                 if (version != m_ShownVersion)
                 {
@@ -299,6 +301,12 @@ namespace OpenSquare.UI
             if (m_ShowFleet)
             {
                 BuildFleet();
+                return;
+            }
+
+            if (m_ShowRobotaxi)
+            {
+                BuildRobotaxi();
                 return;
             }
 
@@ -671,9 +679,16 @@ namespace OpenSquare.UI
             {
                 foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
                 {
-                    if (t.Id == info.Type.Id || info.Mix.Exists(m => m.type == t.Id) || !TransportEditor.MixFits(info.Type, t) ||
-                        (today.HasValue && !TransitVehicleCatalog.Offered(t, today.Value)))
+                    if (t.Id == info.Type.Id || info.Mix.Exists(m => m.type == t.Id) || !TransportEditor.MixFits(info.Type, t))
                     {
+                        continue;
+                    }
+
+                    if (today.HasValue && !TransitVehicleCatalog.Offered(t, today.Value))
+                    {
+                        // One an achievement alone keeps back is shown greyed, saying what unlocks it (#828).
+                        string locked = TransitVehicleCatalog.LockedAsset(t, today.Value);
+                        if (locked != null) row.Add(LockedMixButton(t, locked));
                         continue;
                     }
 
@@ -689,6 +704,19 @@ namespace OpenSquare.UI
             }
 
             m_Detail.Add(row);
+        }
+
+        /// <summary>A vehicle for the mixed fleet an achievement locks: greyed, its tooltip saying what unlocks it.</summary>
+        static VisualElement LockedMixButton(TransitVehicleType t, string lockedAsset)
+        {
+            var add = new Button();
+            add.AddToClassList("os-row");
+            add.AddToClassList("os-locked");
+            add.Add(new Icon(IconKind.Plus).Classes("os-icon-sm"));
+            add.Add(new Icon(ModeIcon(t)).Classes("os-icon-sm"));
+            add.Add(Ui.Raw(DisplayUnits.Height(t.LengthMetres), "os-vehicle-card-small"));
+            add.tooltip = Hud.LockedBecause(Translations.T(t.Name), Scripting.GameAchievements.WhyAssetLocked(lockedAsset));
+            return add;
         }
 
         /// <summary>The line's mix with one type's count changed (0 drops it; <paramref name="index"/> -1 adds <paramref name="addType"/>).</summary>

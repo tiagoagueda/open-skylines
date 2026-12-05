@@ -46,14 +46,23 @@ namespace OpenSquare.Core.Localization
         /// out, so its text shows as it did without this file (in English, or
         /// an earlier file's translation); each problem goes to <paramref name="warnings"/>.
         /// </summary>
-        public void Merge(PoFile file, List<string> warnings = null)
+        public void Merge(PoFile file, List<string> warnings = null) => Merge(file, warnings, null);
+
+        /// <summary>
+        /// <see cref="Merge(PoFile, List{string})"/> keeping only the entries
+        /// <paramref name="accept"/> allows (null allows all). Returns the keys
+        /// it set. Without <paramref name="useHeaders"/> the file's plural
+        /// rule and language name are ignored (a package's file must not
+        /// change them for the game's text).
+        /// </summary>
+        public List<string> Merge(PoFile file, List<string> warnings, Func<PoEntry, bool> accept, bool useHeaders = true)
         {
-            if (file.Headers.TryGetValue("Plural-Forms", out string forms))
+            if (useHeaders && file.Headers.TryGetValue("Plural-Forms", out string forms))
             {
                 Rule = PluralRule.TryParse(forms, Rule);
             }
 
-            if (file.Headers.TryGetValue("Language-Name", out string name) && name.Length > 0)
+            if (useHeaders && file.Headers.TryGetValue("Language-Name", out string name) && name.Length > 0)
             {
                 NativeName = name;
             }
@@ -73,13 +82,19 @@ namespace OpenSquare.Core.Localization
                     broken.Add(entry.Key);
                     warnings?.AddRange(problems);
                 }
+                else if (accept != null && !accept(entry))
+                {
+                    broken.Add(entry.Key);
+                }
             }
 
+            var set = new List<string>();
             foreach (KeyValuePair<string, string> e in file.Entries)
             {
                 if (!broken.Contains(e.Key))
                 {
                     m_Singular[e.Key] = e.Value;
+                    set.Add(e.Key);
                 }
             }
 
@@ -88,8 +103,43 @@ namespace OpenSquare.Core.Localization
                 if (!broken.Contains(e.Key))
                 {
                     m_Plural[e.Key] = e.Value;
+                    set.Add(e.Key);
                 }
             }
+
+            return set;
+        }
+
+        // ---------- A package's own text (#821) ----------
+
+        readonly Dictionary<string, Catalog> m_Packages = new Dictionary<string, Catalog>(StringComparer.Ordinal);
+
+        /// <summary>
+        /// The translations a package's own <c>languages/</c> files give, in
+        /// this language; null when it has none. Its text is looked up here
+        /// first (<see cref="Translations.TP(string, string)"/>), so another
+        /// package cannot change its wording.
+        /// </summary>
+        public Catalog Package(string packageId) =>
+            packageId != null && m_Packages.TryGetValue(packageId, out Catalog c) ? c : null;
+
+        /// <summary>The package's own catalog, made when it has none yet.</summary>
+        public Catalog PackageOrNew(string packageId)
+        {
+            if (!m_Packages.TryGetValue(packageId, out Catalog c))
+            {
+                c = new Catalog(Language, Rule);
+                m_Packages[packageId] = c;
+            }
+
+            return c;
+        }
+
+        /// <summary>The translation of <paramref name="english"/> in <paramref name="context"/>, if there is one.</summary>
+        public bool TryGet(string context, string english, out string translation)
+        {
+            translation = null;
+            return !string.IsNullOrEmpty(english) && m_Singular.TryGetValue(KeyOf(context, english), out translation);
         }
 
         /// <summary>Adds plain English to translation pairs (tests, generated tables).</summary>

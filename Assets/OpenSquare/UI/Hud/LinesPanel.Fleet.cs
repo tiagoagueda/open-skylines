@@ -29,7 +29,7 @@ namespace OpenSquare.UI
         void ToggleFleet()
         {
             m_ShowFleet = !m_ShowFleet;
-            if (m_ShowFleet) m_ShowFares = false;
+            if (m_ShowFleet) m_ShowFares = m_ShowRobotaxi = false;
             m_BuySent = null;
             m_ShownVersion = uint.MaxValue;
         }

@@ -233,8 +233,26 @@ namespace OpenSquare.Presentation.Tools
         static string OwnerRefusal(ServiceType type) =>
             ServiceOwnership.PlayerRuns(type.CategoryId) ? null : Translations.Mark("The state runs this service.");
 
-        static string DateRefusal(ServiceType type, CatalogAsset asset) =>
-            asset == null && HasAnyAsset(type) ? Translations.Mark("Not available on this date.") : null;
+        static string DateRefusal(ServiceType type, CatalogAsset asset)
+        {
+            if (asset != null || !HasAnyAsset(type)) return null;
+
+            // Kept back by an achievement alone: say which unlocks it, not that it is out of date (#828).
+            AssetCatalog catalog = AssetCatalog.Current;
+            long? now = AssetCalendar.Now();
+            if (catalog != null && now.HasValue)
+            {
+                Core.Calendar.CalendarDate today = Core.Calendar.GameCalendar.ToDate(now.Value);
+                string locked = ServicePlacement.AssetFor(type, id =>
+                {
+                    CatalogAsset a = catalog.Find(id) ?? catalog.FindLoose(id);
+                    return a != null && Core.Achievements.AchievementAssetRule.HidesOnly(a, today) ? a.FullId : null;
+                });
+                if (Core.Achievements.UnlockHints.ForAsset(locked) is string hint) return Translations.T("Locked: {0}.", hint);
+            }
+
+            return Translations.Mark("Not available on this date.");
+        }
 
         /// <summary>
         /// Why a building of a type may not go up at a spot (English, marked

@@ -1111,6 +1111,19 @@ namespace OpenSquare.Simulation.Transport
             return has;
         }
 
+        /// <summary>
+        /// Why a vehicle type the calendar does not offer cannot be ordered: what
+        /// unlocks it when only an achievement keeps it back (#828), else that it
+        /// is not made on this date.
+        /// </summary>
+        static string NotOffered(TransitVehicleType type, long now)
+        {
+            string hint = Core.Achievements.UnlockHints.ForAsset(TransitVehicleCatalog.LockedAsset(type, now));
+            return hint != null
+                ? Translations.T("That vehicle is locked: {0}.", hint)
+                : Translations.Mark("That vehicle cannot be ordered on this date: it is not made yet or no longer made.");
+        }
+
         /// <summary>Sets how many buses a line runs; null, or why not.</summary>
         public static string SetLineBuses(EntityManager em, int number, int buses)
         {
@@ -1195,7 +1208,7 @@ namespace OpenSquare.Simulation.Transport
                 // A new choice must be on the market today; keeping the one the line runs is always fine.
                 if (type.Id != line.VehicleType.ToString() && TryNow(em, out long now) && !TransitVehicleCatalog.Offered(type, now))
                 {
-                    return Translations.Mark("That vehicle cannot be ordered on this date: it is not made yet or no longer made.");
+                    return NotOffered(type, now);
                 }
 
                 TransportFacilityKind? depotKind = em.Exists(line.Depot) && em.HasComponent<TransportFacility>(line.Depot)
@@ -1375,7 +1388,7 @@ namespace OpenSquare.Simulation.Transport
                 int had = before.Find(m => m.type == type.Id).count;
                 if (count > had && hasNow && !Core.GameSession.IsScenarioEditor && !TransitVehicleCatalog.Offered(type, now))
                 {
-                    return Translations.Mark("That vehicle cannot be ordered on this date: it is not made yet or no longer made.");
+                    return NotOffered(type, now);
                 }
 
                 if (PlatformsTooShort(em, stops, type.Id) is string tooShort)

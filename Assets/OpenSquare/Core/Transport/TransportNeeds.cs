@@ -38,6 +38,31 @@ namespace OpenSquare.Core.Transport
         static bool ForTrains(TransportFacilityType type) =>
             type.Kind == TransportFacilityKind.RailDepot || type.Kind == TransportFacilityKind.RailStation;
 
+        /// <summary>
+        /// A rail depot with a tram yard (the combined metro and tram depot):
+        /// its trams run between tram stops on the street, so two of those
+        /// meet its need for stops as two rail stations do.
+        /// </summary>
+        public static bool HasTramYard(TransportFacilityType type) => type.Kind == TransportFacilityKind.RailDepot && type.TramBays > 0;
+
+        /// <summary>
+        /// Whether a facility of type <paramref name="other"/> is a depot that
+        /// meets the depot need of <paramref name="type"/>: a train depot for
+        /// rail stations; for stops, a bus, tram or coach depot, or a rail
+        /// depot with a tram yard.
+        /// </summary>
+        public static bool IsDepotFor(TransportFacilityType type, TransportFacilityType other) =>
+            ForTrains(type) ? other.Kind == TransportFacilityKind.RailDepot
+                : other.IsDepot && (other.Kind != TransportFacilityKind.RailDepot || HasTramYard(other));
+
+        /// <summary>
+        /// Whether the stops counted for <paramref name="type"/>'s need for
+        /// stops are met: two rail stations for a train depot (or two stops
+        /// for one with a tram yard), two bus stops or coach terminals for the rest.
+        /// </summary>
+        public static bool StopsMet(TransportFacilityType type, int railStations, int streetStops) =>
+            ForTrains(type) ? railStations >= 2 || (HasTramYard(type) && streetStops >= 2) : streetStops >= 2;
+
         /// <summary>What a need says, translated.</summary>
         public static string Text(TransportFacilityType type, string need)
         {
@@ -48,7 +73,8 @@ namespace OpenSquare.Core.Transport
                         ? Translations.T("A line calling here")
                         : Translations.T("A line running from it");
                 case Stops:
-                    return ForTrains(type) ? Translations.T("Two rail stations to run between") : Translations.T("Two bus stops to run between");
+                    return HasTramYard(type) ? Translations.T("Two rail stations, or two tram stops for its trams, to run between")
+                        : ForTrains(type) ? Translations.T("Two rail stations to run between") : Translations.T("Two bus stops to run between");
                 case Depot:
                     return ForTrains(type) ? Translations.T("A train depot to run its lines") : Translations.T("A depot to run its lines: a bus or tram depot, or a coach terminal");
                 default:

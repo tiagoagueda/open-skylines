@@ -70,7 +70,7 @@ namespace OpenSquare.UI
                 site.AzimuthDegrees > 90f && site.AzimuthDegrees < 270f ? Translations.T("south") : Translations.T("north"), DisplayUnits.Length(site.PitchMetres)),
                 Translations.T("Facing the equator, tilted for the latitude, with the rows far enough apart not to shade each other at noon in midwinter."));
 
-            long upkeepCents = site.BuiltCents * UtilityCosts.UpkeepBp(SolarPlants.Type) / 10_000;
+            long upkeepCents = Difficulty.Upkeep(site.BuiltCents * UtilityCosts.UpkeepBp(SolarPlants.Type) / 10_000);
             view.Row(IconKind.Money, Translations.T("Built for {0}; upkeep {1} a year", DisplayUnits.Money(site.BuiltCents / 100.0), DisplayUnits.Money(upkeepCents / 100.0)));
             view.Note(Translations.T("Draw its site again with the solar plant tool, starting inside it, to lay the panels out again."));
             if (SolarPlants.Type is FacilityType type) NeedsChecklist.Facility(em, target.Entity, facility, type, view);   // issue #609

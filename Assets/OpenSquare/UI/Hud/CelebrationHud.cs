@@ -146,7 +146,7 @@ namespace OpenSquare.UI
             header.Add((LucideIcons.Shapes.ContainsKey(icon) ? new Icon(icon) : new Icon(Achievement.DefaultIcon)).Classes("os-lead-lg"));
             var title = Ui.Box("os-col", "os-grow");
             title.Add(a != null ? Ui.Text("Achievement unlocked", "os-tiny", "os-faint") : Ui.Text("Opening ceremony", "os-tiny", "os-faint"));
-            title.Add(Ui.Raw(a != null ? Translations.T(a.Name) : earned.Opening.Title(), "os-celebration-title"));
+            title.Add(Ui.Raw(a != null ? Translations.TP(a.PackageId, a.Name) : earned.Opening.Title(), "os-celebration-title"));
             header.Add(title);
             header.Add(Ui.IconButton(IconKind.Close, "Close", () =>
             {
@@ -156,7 +156,7 @@ namespace OpenSquare.UI
             m_Root.Add(header);
 
             if (a == null) m_Root.Add(Ui.Text("The ribbon is cut and people come to see it open.", "os-celebration-text"));
-            else if (!string.IsNullOrEmpty(a.Description)) m_Root.Add(Ui.Raw(Translations.T(a.Description), "os-celebration-text"));
+            else if (!string.IsNullOrEmpty(a.Description)) m_Root.Add(Ui.Raw(Translations.TP(a.PackageId, a.Description), "os-celebration-text"));
             if (a != null && a.Unlocks.Count > 0)
             {
                 m_Root.Add(Ui.Raw(Translations.T("Unlocks: {0}", string.Join(", ", a.Unlocks.Select(GameAchievements.UnlockName))), "os-tiny"));

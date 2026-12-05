@@ -141,7 +141,7 @@ namespace OpenSquare.Commands
             Reason = reason;
             if (Placed != Entity.Null)
             {
-                CostCents = Charge(entityManager, type.Layer, cost, free);
+                CostCents = Charge(entityManager, type.Layer, cost, free, new ProjectSite(type.EnglishName, Position.x, Position.z));
             }
         }
 
@@ -172,8 +172,12 @@ namespace OpenSquare.Commands
             return new PlaceUtilityFacilityCommand(type, position, yaw, editor, i.ReadInt64(), approved: true);
         }
 
-        /// <summary>Books a building cost to the city, or to the concessionaire when one runs the layer. Returns what the city pays.</summary>
-        internal static long Charge(EntityManager em, UtilityLayer layer, long cents, bool editor)
+        /// <summary>
+        /// Books a building cost to the city, or to the concessionaire when one
+        /// runs the layer. Returns what the city pays. <paramref name="site"/>
+        /// says what was built and where, for its opening ceremony (#762).
+        /// </summary>
+        internal static long Charge(EntityManager em, UtilityLayer layer, long cents, bool editor, ProjectSite site = default)
         {
             if (editor || cents <= 0)
             {
@@ -191,7 +195,7 @@ namespace OpenSquare.Commands
             if (budget != null)
             {
                 budget.Pay("construction:utilities", cents);
-                budget.ReportProject(cents, ProjectTags.ForUtility(layer));
+                budget.ReportProject(cents, site, ProjectTags.ForUtility(layer));
             }
 
             return cents;
@@ -262,7 +266,8 @@ namespace OpenSquare.Commands
             Reason = reason;
             if (Built != Entity.Null)
             {
-                CostCents = PlaceUtilityFacilityCommand.Charge(entityManager, type.Layer, cost, free);
+                CostCents = PlaceUtilityFacilityCommand.Charge(entityManager, type.Layer, cost, free,
+                    new ProjectSite(type.EnglishName, (From.x + To.x) * 0.5f, (From.z + To.z) * 0.5f));
             }
         }
     }
@@ -306,6 +311,14 @@ namespace OpenSquare.Commands
             if (Reason == null)
             {
                 Removed = UtilityEditor.Remove(entityManager, Point, Radius, takeStateLines: Editor || AsState);
+                if (Removed == null)
+                {
+                    // Nothing there, or a landmark's own pipe or cable bridge, which goes only with the landmark (issue #632).
+                    Entity line = UtilityEditor.FindLine(entityManager, Point, Radius);
+                    Reason = line != Entity.Null && entityManager.HasComponent<Simulation.Roads.LandmarkUtilityRun>(line)
+                        ? Translations.Mark("This line belongs to a landmark: it goes only with the landmark.")
+                        : Translations.Mark("There is no utility line or facility there.");
+                }
             }
         }
     }

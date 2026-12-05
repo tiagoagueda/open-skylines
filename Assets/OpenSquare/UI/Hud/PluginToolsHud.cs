@@ -122,10 +122,10 @@ namespace OpenSquare.UI
 
         static string Hint(PluginTool t)
         {
-            if (s_Errors.TryGetValue(t.HudId, out string error)) return Translations.T("{0} failed: {1}", Translations.T(t.Name), error);
+            if (s_Errors.TryGetValue(t.HudId, out string error)) return Translations.T("{0} failed: {1}", Translations.TP(t.Plugin.PackageId, t.Name), error);
             string hover = s_Tool?.HoverText;
             if (!string.IsNullOrEmpty(hover)) return hover;
-            if (!string.IsNullOrEmpty(t.Hint)) return Translations.T(t.Hint);
+            if (!string.IsNullOrEmpty(t.Hint)) return Translations.TP(t.Plugin.PackageId, t.Hint); // its own translations first (#821)
             switch (t.Shape)
             {
                 case PluginToolShape.Line: return Translations.T("Drag across the map. Right click to stop.");
@@ -172,7 +172,7 @@ namespace OpenSquare.UI
             UnityEngine.Debug.LogError(e.Message);
             ModRuntimeErrors.Record(t.Plugin.PackageId, "plugins", e.Message); // shown next to its package on the Content page (#406)
             NotificationFeed.Post(clock.CalendarMs, NotificationArea.General, Importance.Warning,
-                Translations.T("Plugin tool {0} failed", Translations.T(t.Name)), e.Message, source: "plugins");
+                Translations.T("Plugin tool {0} failed", Translations.TP(t.Plugin.PackageId, t.Name)), e.Message, source: "plugins");
         }
 
         static bool TryClock(out SimClock clock, out EntityManager em)

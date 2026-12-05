@@ -9,7 +9,10 @@ namespace OpenSquare.UI
     /// shows (issue #685). One entry a legend, keyed by the lens id the legend
     /// gives (<c>new MapLegend(..., lens: "noise")</c>, usually the
     /// <c>HudOverlay</c>'s id). A new map mode adds its entry here and passes
-    /// its id; <c>LensHelpTests</c> fails for a legend without one. Say what
+    /// its id; <c>LensHelpTests</c> fails for a legend without one. A map
+    /// mode with no legend has its line in <see cref="NoLegend"/>, and the
+    /// overlay menu shows it in the button's tooltip (as it does every
+    /// map mode's). Say what
     /// the player can do in this game, in one sentence, in words that hold in
     /// any region. Unity-free.
     /// </summary>
@@ -49,6 +52,30 @@ namespace OpenSquare.UI
             ["walkability"] = Translations.Mark("To improve: put shops, jobs, schools, healthcare and leisure within a 15-minute walk of homes, with direct footpaths."),
             ["water-pollution"] = Translations.Mark("To improve: connect sewers to treatment works and keep untreated outfalls away from intakes and shores."),
             ["wellbeing"] = Translations.Mark("To improve: look at the weakest part in the breakdown where the camera looks, and put that right first."),
+
+            // Map modes with no legend: the line is in the overlay button's tooltip only.
+            ["power"] = Translations.Mark("To improve: join dark buildings to a substation through powered lines, and build plants or links enough for the peak."),
+            ["water"] = Translations.Mark("To improve: run mains from a pumping station or treatment works to the dry buildings, and add sources before demand passes them."),
+            ["sewage"] = Translations.Mark("To improve: connect buildings to sewers that fall to a treatment works, and enlarge the works before it overflows."),
+            ["storm"] = Translations.Mark("To improve: lay storm drains under the streets that flood, leading downhill to an outfall or a pond."),
+            ["gas"] = Translations.Mark("To improve: run gas mains from a supply to the streets without them, with a regulator where the pressure falls."),
+            ["fibre"] = Translations.Mark("To improve: run fibre from an exchange along the streets left out."),
+            ["telecom"] = Translations.Mark("To improve: bring fibre or cable to the streets with slow internet or no television."),
+            ["heating"] = Translations.Mark("To improve: run heat pipes from a heating plant to the dense blocks near it."),
+            ["groundwater"] = Translations.Mark("To use: sink wells where the water table is high and clean, and keep deep basements and tunnels above it."),
+            ["unconnected"] = Translations.Mark("To improve: bring electricity, water and sewers from the nearest network to the buildings shown."),
+            ["resources"] = Translations.Mark("To use: survey before you build, and open quarries and mines where the richest deposits lie."),
+            ["territory"] = Translations.Mark("To use: build within your municipality; across the border the neighbour decides."),
+            ["protected"] = Translations.Mark("To use: keep building off protected land, or build only what its protection allows."),
+            ["transit.lines"] = Translations.Mark("To improve: add lines where homes and jobs are far from a stop, and more vehicles where lines are full."),
+            ["underground"] = Translations.Mark("To use: cut deeper or shallower to see pipes, tunnels and basements at each depth."),
+        };
+
+        /// <summary>Map modes with no legend: their line shows only in the overlay button's tooltip.</summary>
+        public static readonly IReadOnlyList<string> NoLegend = new[]
+        {
+            "power", "water", "sewage", "storm", "gas", "fibre", "telecom", "heating", "groundwater", "unconnected",
+            "resources", "territory", "protected", "transit.lines", "underground",
         };
 
         /// <summary>The ids that have a line.</summary>

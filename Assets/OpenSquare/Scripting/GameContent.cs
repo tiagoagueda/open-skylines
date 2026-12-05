@@ -32,7 +32,9 @@ namespace OpenSquare.Scripting
         {
             var all = ModPackage.OpenFolder(ModPaths.BasePackagesFolder, errors);
             all.AddRange(ModPackage.OpenFolder(ModPaths.UserModsFolder, errors));
-            return ModSigning.DropInvalid(all, ModTrust.Current, errors);
+            List<ModPackage> valid = ModSigning.DropInvalid(all, ModTrust.Current, errors);
+            PackageLanguages.SeeInstalled(valid); // their text is translated before they are part of a game (#821)
+            return valid;
         }
 
         /// <summary>
@@ -127,6 +129,8 @@ namespace OpenSquare.Scripting
             // City names by country (issue #626, docs/MAPS.md "City names"). A broken file is left out and reported.
             var nameErrors = new List<string>();
             Core.Naming.CityNameCatalog.Current = Core.Naming.CityNameCatalog.Load(resolution.LoadOrder, nameErrors);
+            // Street names by country (issue #627, docs/MAPS.md "Street names"), the same way.
+            Core.Naming.StreetNameCatalog.Current = Core.Naming.StreetNameCatalog.Load(resolution.LoadOrder, nameErrors);
             foreach (string e in nameErrors) Debug.LogWarning("OpenSquare: " + e);
 
             // Achievements from every package (docs/ACHIEVEMENTS.md). A broken file is left out and reported.

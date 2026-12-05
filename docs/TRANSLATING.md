@@ -38,8 +38,10 @@ and your own personal files, not for the base game's files.
 The game reads a language from these places, later ones winning text by text:
 
 1. the game's own files, `<game>/OpenSquare_Data/StreamingAssets/Languages/`;
-2. the `languages/` folder of each package the game loads (see
-   [MODDING.md](MODDING.md)), in load order;
+2. the `languages/` folder of each installed package: those of the game
+   being played first, in load order, then the others (see "Translating a
+   package" below and [MODDING.md](MODDING.md)). A package's file translates
+   its own text first and only fills gaps in the game's;
 3. the player's own files, `<persistent data>/Languages/`. On Windows that is
    `%USERPROFILE%\AppData\LocalLow\<company>\OpenSquare\Languages`.
 
@@ -213,11 +215,93 @@ rule.
   game likes to be translated. A wrong or odd translation is fixed there too,
   and so are choices of words (the glossary above).
 - **As a mod package**: put the file in your package's `languages/` folder
-  (`languages/pt-PT.po`). It also translates the package's own text. Packages
-  that are not part of the base game are translated by their authors, not on
-  the game's Weblate project. The base game's own packages need nothing of
-  their own: their asset names and descriptions are already in the game's
-  template.
+  (`languages/pt-PT.po`). For a language the game does not have yet it
+  translates everything; for one it has, it fills only the texts the game's
+  own file leaves untranslated, unless an entry is flagged `#, override` and
+  the package is part of the game. Packages that are not part of the base
+  game are translated by their authors, not on the game's Weblate project.
+  The base game's own packages need nothing of their own: their asset names
+  and descriptions are already in the game's template.
+
+## Translating a package
+
+Every package, the game's own and yours, follows one rule (#821): **every
+text a package shows is written in English in its content**, and every
+other language is optional. A text with no translation shows in English, so
+a package with English only is complete.
+
+- **English in the content.** Names, descriptions, categories, scenario
+  objectives, tutorial steps, ruleset and policy names, notices, plugin tool
+  names and panel text, labels: write them in English in the `.toml` and
+  `.lua` files. The English is the key (`msgid`) of every translation, so a
+  package written in another language has no text anyone else can
+  translate. The manifest may say so with `language = "en"` (any English
+  code); another language there is refused.
+- **Other languages in `languages/<code>.po`**, one gettext file each, named
+  like the game's (`pt-PT.po`, `pt.po`, `fr.po`). Each text falls back on its
+  own: the player's regional file (`pt-PT.po`), then the base language
+  (`pt.po`), then the English in the content.
+- **`languages/en.po` only corrects wording.** Changing an English text in
+  the content changes its key and loses its translations; an `en.po` entry
+  changes how it reads in English instead. It may only touch the package's
+  own texts.
+- **Your text is yours.** The game looks a package's name, description,
+  achievements, tutorials, scenarios and plugin panels and tools up in that
+  package's own files first, so another package cannot change their wording.
+  Elsewhere (and for the game's text) the files share one table: a package's
+  entry only fills a text nobody else translated, and replaces another's
+  translation only when it is flagged `#, override` and the package is part
+  of the game. When the same English means something else in your package,
+  write a different English text.
+- **Where it shows.** From the moment the package is installed: the Content
+  page, the new-game screen (scenarios, tutorials), the pre-flight dialog and
+  in the game. A repository index may carry translated names and
+  descriptions too (see "Repositories" in [MODDING.md](MODDING.md)).
+- **Display only.** Translations never reach the simulation, saves or the
+  multiplayer hashes, so each player sees their own language in the same game.
+
+An example, a package of benches with Portuguese:
+
+```
+someone.benches/
+  manifest.toml            name = "Benches", language = "en"
+  assets/bench/asset.toml  name = "Park bench"
+  languages/pt.po          msgid "Park bench"  msgstr "…" (the Portuguese)
+  languages/pt-BR.po       only what Brazil says differently
+```
+
+### Tools
+
+`osi18n` (`dotnet run --project DotNet/OpenSquare.I18n -- ...`) works on a
+package folder or `.osmod`; it needs no copy of the game's repository:
+
+| Command | What it does |
+|---|---|
+| `package-template PACKAGE` | writes `PACKAGE/languages/<id>.pot`, every text the package shows, with where it comes from (the game reads only `.po`, so the template can stay in the package) |
+| `package-update PACKAGE CODE [--name "Native name"]` | creates or refreshes `PACKAGE/languages/CODE.po` from the package's texts, keeping what is translated |
+| `package-check PACKAGE` | checks that the texts are English and each `.po` is sound: placeholders, plural forms, markup, size; exits 1 when the package is not in English |
+
+What counts as a text: the manifest's `name` and `description`, and every
+string value of the keys `name`, `description`, `title`, `text`, `message`,
+`body`, `label`, `tooltip`, `summary`, `hint`, `caption`, `objective`,
+`notice`, `subtitle` and `button` in the package's `.toml` files and, as
+literals (`title = "Still no buses"`), in its `.lua` files. Text a script
+builds at run time is not found: write it whole, with `{0}` for what
+changes (plugin panels take `args`).
+
+The same checks run in `ossign check` (a package that is not in English is
+an error, a broken translation a warning), in the game's package
+verification, and in the asset editor, which will not pack a package that
+is not in English. Run `ossign check` in your content repository's CI.
+
+### Limits
+
+A package's language files are untrusted, so the game reads at most 64 of
+them, each up to 2 MB and 20 000 entries, and texts up to 4 000 characters.
+It leaves out an entry with placeholders the English does not have (no
+format-string tricks) or rich-text markup the English does not have
+(`<color>`, `<size>`), and ignores a package file's `Plural-Forms` for the
+game's own text. The log names each entry left out.
 
 ## How Weblate is wired
 

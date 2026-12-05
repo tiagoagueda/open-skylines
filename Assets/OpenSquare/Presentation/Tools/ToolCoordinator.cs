@@ -31,6 +31,13 @@ namespace OpenSquare.Presentation.Tools
         public static bool TextInputActive;
 
         /// <summary>
+        /// True while a tool that works on the map is in hand, set by the game
+        /// UI each frame. At night the view is lit for building meanwhile
+        /// (<see cref="Sky.NightWork"/>, issue #596).
+        /// </summary>
+        public static bool ToolInHand;
+
+        /// <summary>
         /// True when no Ctrl or Alt is held, so a plain shortcut (a digit for a tool) may act;
         /// Ctrl and Alt with a digit save and recall camera bookmarks.
         /// </summary>
@@ -52,6 +59,7 @@ namespace OpenSquare.Presentation.Tools
             PointerOverUi = null;
             GameUiShowsToolbar = false;
             TextInputActive = false;
+            ToolInHand = false;
         }
     }
 }

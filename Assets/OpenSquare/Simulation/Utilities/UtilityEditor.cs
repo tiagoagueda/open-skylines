@@ -383,6 +383,14 @@ namespace OpenSquare.Simulation.Utilities
             };
         }
 
+        /// <summary>
+        /// Why nothing that must stand by this water can be built on the map
+        /// (it has none of the kind), or null; cached until the terrain changes,
+        /// so the HUD may ask each frame (issue #602: the ferry tools).
+        /// </summary>
+        public static string MapWaterRefusal(SiteRequirement site) =>
+            MapSession.HasMap && !MapOffers(MapSession.Current, site) ? NoWater(site) : null;
+
         static string NoWater(SiteRequirement site) => site switch
         {
             SiteRequirement.Sea or SiteRequirement.OpenSea => Translations.Mark("This map has no sea."),

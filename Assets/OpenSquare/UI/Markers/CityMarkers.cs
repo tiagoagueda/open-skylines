@@ -193,6 +193,8 @@ namespace OpenSquare.UI
                 () => UserSettings.Current.ShowSiteProgress, on => UserSettings.Current.ShowSiteProgress = on));
             body.Add(FilterRow(IconKind.Info, "Facts about what is under the cursor",
                 () => UserSettings.Current.ShowHoverCard, on => UserSettings.Current.ShowHoverCard = on));
+            body.Add(FilterRow(IconKind.Road, "Street names along the streets",
+                () => UserSettings.Current.ShowStreetNames, on => UserSettings.Current.ShowStreetNames = on));
         }
 
         VisualElement FilterRow(IconKind icon, [Localised] string english, System.Func<bool> get, System.Action<bool> set)
@@ -200,7 +202,7 @@ namespace OpenSquare.UI
             var row = Ui.Box("os-row", "os-markers-row");
             row.Add(new Icon(icon).Classes("os-lead-sm"));
             row.Add(Ui.Text(english, "os-grow", "os-wrap"));
-            var toggle = new Toggle { value = get() };
+            var toggle = Ui.Checkbox(value: get());
             toggle.RegisterValueChangedCallback(e =>
             {
                 set(e.newValue);

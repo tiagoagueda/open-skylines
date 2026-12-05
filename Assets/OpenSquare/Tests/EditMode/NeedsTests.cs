@@ -111,6 +111,31 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void ACombinedDepotsTramYardCountsForTramStops()
+        {
+            TransportContent content = TransportContent.LoadBase(new List<string>());
+            TransportFacilityType combined = content.Facilities.Find("metro.tram.depot");
+            TransportFacilityType metro = content.Facilities.Find("metro.depot");
+            TransportFacilityType stop = content.Facilities.Find("bus.stop");
+            TransportFacilityType station = content.Facilities.Find("rail.station");
+            Assert.That(TransportNeeds.HasTramYard(combined), Is.True);
+            Assert.That(TransportNeeds.HasTramYard(metro), Is.False);
+
+            // Its trams run between tram stops; the metro's yard still needs two stations.
+            Assert.That(TransportNeeds.StopsMet(combined, 0, 2), Is.True);
+            Assert.That(TransportNeeds.StopsMet(combined, 2, 0), Is.True);
+            Assert.That(TransportNeeds.StopsMet(combined, 1, 1), Is.False);
+            Assert.That(TransportNeeds.StopsMet(metro, 0, 2), Is.False);
+            Assert.That(TransportNeeds.StopsMet(stop, 0, 2), Is.True);
+
+            // A tram stop's depot may be the combined one; a plain metro depot runs no trams.
+            Assert.That(TransportNeeds.IsDepotFor(stop, combined), Is.True);
+            Assert.That(TransportNeeds.IsDepotFor(stop, metro), Is.False);
+            Assert.That(TransportNeeds.IsDepotFor(station, combined), Is.True);
+            Assert.That(TransportNeeds.IsDepotFor(station, content.Facilities.Find("bus.depot")), Is.False);
+        }
+
+        [Test]
         public void TheNeedsPageIsTheOneTheDataWrites()
         {
             string dir = Directory.GetCurrentDirectory();

@@ -63,7 +63,7 @@ namespace OpenSquare.Commands
                 if (budget != null)
                 {
                     budget.Pay("construction:transport", cost);
-                    budget.ReportProject(cost, ProjectTags.Transport, ProjectTags.Transit);
+                    budget.ReportProject(cost, new ProjectSite(type.Name, (From.x + To.x) * 0.5f, (From.z + To.z) * 0.5f), ProjectTags.Transport, ProjectTags.Transit);
                 }
             }
 

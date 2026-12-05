@@ -18,6 +18,7 @@ using OpenSquare.Core.Terrain.Layers;
 using OpenSquare.Simulation.Disasters;
 using OpenSquare.Simulation.People;
 using OpenSquare.Simulation.Roads;
+using OpenSquare.Simulation.Underground;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -71,7 +72,7 @@ namespace OpenSquare.Simulation.Chronicle
         /// <summary>Ticks between looks at the openings waiting: one second of play.</summary>
         public const int OpeningEveryTicks = 30;
 
-        EntityQuery m_Clock, m_People, m_Households, m_Works;
+        EntityQuery m_Clock, m_People, m_Households, m_Works, m_Tunnels;
 
         // The road segments a waiting opening was last seen building: all gone means it was pulled down. Found again after a load.
         readonly Dictionary<ProjectOpening, List<Entity>> m_Building = new Dictionary<ProjectOpening, List<Entity>>();
@@ -82,6 +83,7 @@ namespace OpenSquare.Simulation.Chronicle
             m_People = GetEntityQuery(ComponentType.ReadOnly<PeopleSingleton>(), ComponentType.ReadOnly<PopulationStats>());
             m_Households = GetEntityQuery(ComponentType.ReadOnly<Household>());
             m_Works = GetEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<RoadWorks>());
+            m_Tunnels = GetEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<RoadTunnel>());
             RequireForUpdate(m_Clock);
             if (World == World.DefaultGameObjectInjectionWorld)
             {
@@ -128,20 +130,36 @@ namespace OpenSquare.Simulation.Chronicle
             }
         }
 
-        // Roads and tracks open when the works that started as they were paid for are done.
+        // Roads and tracks open when the works that started as they were paid for are done,
+        // tunnels being dug among them (#829: a tunnel's works end later than its road's).
         bool StillBuilding(ProjectOpening opening)
         {
             if (opening.Tag != ProjectTags.Roads && opening.Tag != ProjectTags.Transport) return false;
             m_Works.CompleteDependency();
-            using NativeArray<Entity> entities = m_Works.ToEntityArray(Allocator.Temp);
             List<Entity> building = null;
             Entity first = Entity.Null;
-            foreach (Entity e in entities)
+            using (NativeArray<Entity> entities = m_Works.ToEntityArray(Allocator.Temp))
             {
-                RoadWorks works = EntityManager.GetComponentData<RoadWorks>(e);
-                if (works.StartMs != opening.PaidMs || (works.Kind != RoadWorksKind.Construction && works.Kind != RoadWorksKind.Rebuild)) continue;
-                (building ??= new List<Entity>()).Add(e);
-                if (first == Entity.Null || e.Index < first.Index) first = e;
+                foreach (Entity e in entities)
+                {
+                    RoadWorks works = EntityManager.GetComponentData<RoadWorks>(e);
+                    if (works.StartMs != opening.PaidMs || (works.Kind != RoadWorksKind.Construction && works.Kind != RoadWorksKind.Rebuild)) continue;
+                    (building ??= new List<Entity>()).Add(e);
+                    if (first == Entity.Null || e.Index < first.Index) first = e;
+                }
+            }
+
+            m_Tunnels.CompleteDependency();
+            using (NativeArray<Entity> tunnels = m_Tunnels.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity e in tunnels)
+                {
+                    RoadTunnel tunnel = EntityManager.GetComponentData<RoadTunnel>(e);
+                    if (!tunnel.UnderConstruction || tunnel.WorksStartMs != opening.PaidMs) continue;
+                    building ??= new List<Entity>();
+                    if (!building.Contains(e)) building.Add(e);
+                    if (first == Entity.Null || e.Index < first.Index) first = e;
+                }
             }
 
             if (building == null) return false;

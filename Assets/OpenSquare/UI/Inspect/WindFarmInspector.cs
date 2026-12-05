@@ -121,7 +121,7 @@ namespace OpenSquare.UI
             UtilityFacilityInspector.SinglePointRows(target.Entity, view);
             NeedsChecklist.Facility(em, target.Entity, facility, type, view);
 
-            long upkeepCents = type.CostCents * UtilityCosts.UpkeepBp(type) / 10_000;
+            long upkeepCents = Difficulty.Upkeep(type.CostCents * UtilityCosts.UpkeepBp(type) / 10_000);
             view.Row(IconKind.Money, Translations.T("Built for {0}; upkeep {1} a year", DisplayUnits.Money(type.CostCents / 100.0), DisplayUnits.Money(upkeepCents / 100.0)));
 
             float3 at = facility.Position;

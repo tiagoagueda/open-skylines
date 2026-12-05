@@ -1,8 +1,10 @@
 using OpenSquare.Core.Localization;
 using OpenSquare.Core.Transit;
 using OpenSquare.Core.Transport;
+using OpenSquare.Core.Utilities;
 using OpenSquare.Presentation.Transport;
 using OpenSquare.Simulation.Transport;
+using OpenSquare.Simulation.Utilities;
 
 namespace OpenSquare.UI
 {
@@ -36,6 +38,8 @@ namespace OpenSquare.UI
                         else tool.SelectBuild(id);
                     },
                     Hint = () => tool.Hint(),
+                    // Greyed on a map with no water to sail (#602); where it goes is still checked at the pointer.
+                    Refusal = () => UtilityEditor.MapWaterRefusal(SiteRequirement.AnyWater),
                 });
             }
 

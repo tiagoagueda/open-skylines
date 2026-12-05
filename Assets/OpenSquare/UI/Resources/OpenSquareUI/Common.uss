@@ -149,6 +149,11 @@
     border-radius: 4px;
     -unity-background-image-tint-color: var(--os-on);
 }
+/* Ui.Checkbox: keep the native input and its text in one clickable row. */
+.os-root .os-checkbox { min-width: 0; min-height: 20px; flex-shrink: 0; }
+.os-root .os-checkbox > .unity-toggle__input { flex-grow: 1; flex-shrink: 1; min-width: 0; align-items: center; }
+.os-root .os-checkbox .unity-toggle__checkmark { width: 16px; height: 16px; flex-shrink: 0; margin-right: 8px; }
+.os-root .os-checkbox .unity-toggle__text { min-width: 0; flex-shrink: 1; white-space: normal; margin-left: 0; }
 .os-root .unity-slider__tracker { background-color: var(--os-line); border-color: var(--os-line); }
 .os-root .unity-slider__dragger { background-color: var(--os-accent); border-color: var(--os-accent); border-radius: 6px; }
 .os-root .unity-scroll-view { flex-grow: 1; }
@@ -172,6 +177,9 @@
 }
 
 .os-title { font-size: 34px; -unity-font-style: bold; color: var(--os-text); }
+.os-sidebar-scroll { flex-shrink: 1; min-height: 0; }
+.os-sidebar .os-title { font-size: 30px; }
+.os-root .os-sidebar .unity-button.os-nav { white-space: normal; }
 .os-title-accent { color: var(--os-accent); }
 .os-subtitle { color: var(--os-dim); margin-bottom: 28px; white-space: normal; }
 
@@ -214,9 +222,10 @@
 
 .os-columns { flex-direction: row; flex-grow: 1; }
 .os-column-main { flex-grow: 1; flex-basis: 0; }
-.os-column-side { width: 380px; margin-left: 20px; flex-shrink: 0; }
+.os-column-side { width: 380px; margin-left: 20px; flex-shrink: 0; flex-grow: 0; }
+.os-root .unity-scroll-view.os-column-side { flex-grow: 0; }
 
-.os-footer { flex-direction: row; justify-content: flex-end; align-items: center; margin-top: 12px; }
+.os-footer { flex-direction: row; justify-content: flex-end; align-items: center; margin-top: 12px; flex-shrink: 0; }
 .os-root .unity-button.os-big { font-size: 18px; padding: 10px 26px; }
 
 .os-error { color: var(--os-danger); white-space: normal; }
@@ -310,6 +319,10 @@
 .os-list-item:hover { border-color: #46637A; }
 .os-list-item.os-selected { border-color: var(--os-on); background-color: var(--os-on-dark); }
 .os-list-item-title { -unity-font-style: bold; }
+.os-package-item { flex-wrap: wrap; }
+.os-package-item > .os-col { min-width: 0; flex-basis: 0; }
+.os-package-item .os-list-item-title, .os-package-item .os-tiny { white-space: normal; }
+.os-package-item--narrow > .os-package-actions { width: 100%; margin-top: 6px; }
 /* The Credits page's source and report buttons (#831), set apart from the tabs under them. */
 .os-project-links { margin-bottom: 14px; }
 /* Achievement cards (#833): laid out as the Content page's package cards, the icon in the picture tile. */
@@ -320,7 +333,7 @@
 .os-achievement-tile--unlocked { background-color: var(--os-accent-dark); }
 .os-package-thumb.os-achievement-tile--unlocked > .os-icon { color: var(--os-accent); }
 /* The new-game screen's mode cards (issue #644); one not yet playable is dimmed. */
-.os-mode-card { padding: 6px 10px; flex-shrink: 0; }
+.os-mode-card { padding: 6px 10px; flex-shrink: 0; flex-direction: column; }
 .os-mode-card:disabled { opacity: 0.55; }
 /* The load page's cities */
 .os-city { margin-bottom: 14px; flex-shrink: 0; }
@@ -1064,8 +1077,18 @@
     -unity-font-style: bold;
     font-size: 14px;
 }
+/* A street's name along it on the map (#627): plain text with a dark edge, no box. */
+.os-street-label {
+    color: #FFFFFF;
+    font-size: 12px;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgba(20, 22, 26, 0.9);
+    white-space: nowrap;
+}
 /* The speed past 4x, written over the speed button's arrows (#635). */
 .os-speed-figure { position: absolute; left: 0; right: 0; bottom: -2px; font-size: 10px; -unity-font-style: bold; -unity-text-align: middle-center; }
+/* The speed actually reached, when the city cannot keep up (#828). */
+.os-speed-figure.os-speed-behind { color: var(--os-warn); }
 
 /* The top bar's speed button (pause, 1x, 2x, 4x in one): amber while paused, so a stopped city is obvious. */
 .os-root .unity-button.os-speed-cycle.os-paused { border-color: var(--os-accent); color: var(--os-accent); background-color: var(--os-accent-dark); }
@@ -1081,7 +1104,11 @@
 
 /* Ui.Field: a label column, then the control */
 .os-field { margin-top: 3px; margin-bottom: 3px; }
-.os-field-label { width: 150px; min-width: 150px; }
+.os-field-label { width: 150px; min-width: 150px; flex-shrink: 0; white-space: normal; margin-right: 8px; }
+.os-narrow-fields .os-field { flex-direction: column; align-items: stretch; }
+.os-narrow-fields .os-field-label { width: auto; min-width: 0; margin-right: 0; }
+.os-narrow-fields .os-field > .os-row { flex-wrap: wrap; }
+.os-narrow-fields .os-field .unity-base-field { min-width: 0; flex-shrink: 1; }
 .os-slider-value { width: 50px; }
 .os-input-narrow { width: 70px; }
 
@@ -1104,6 +1131,7 @@
 
 /* New game */
 .os-map-list { margin-top: 8px; }
+.os-map-list .os-list-item-title { white-space: normal; }
 .os-map-list-actions { margin-top: 8px; }
 .os-fact { margin-right: 12px; }
 .os-build-progress { margin-top: 12px; margin-bottom: 6px; }

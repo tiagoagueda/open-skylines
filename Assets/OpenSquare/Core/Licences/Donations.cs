@@ -30,8 +30,10 @@ namespace OpenSquare.Core.Licences
 
         /// <summary>
         /// The QR code of <see cref="BitcoinUri"/> (version 4, 33 by 33), top row
-        /// first: '#' is a dark module, '.' a light one. Draw it with a light
-        /// margin of at least four modules on every side.
+        /// first: '#' is a dark module, '.' a light one. Draw it with a clear
+        /// margin of at least four modules on every side, the colour of the light
+        /// modules. The Credits page draws the dark modules white on a
+        /// transparent ground (issue #865), an inverted code on the dark panel.
         /// </summary>
         public static readonly string[] BitcoinQr =
         {

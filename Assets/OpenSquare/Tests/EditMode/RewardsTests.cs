@@ -144,6 +144,11 @@ namespace OpenSquare.Tests
                 Assert.That(AchievementAssetRule.HidesOnly(kiosk, before), Is.False, "not made yet: left out as before");
                 Assert.That(AchievementAssetRule.HidesOnly(assets.FindLoose("bench"), now), Is.False);
 
+                // What an editor's refusal says of it (#828).
+                Assert.That(UnlockHints.ForAsset(kiosk.FullId), Is.EqualTo("achievement: Tram network (Run three tram lines)"));
+                Assert.That(UnlockHints.ForAsset("test.props/bench"), Is.Null);
+                Assert.That(UnlockHints.ForAsset(null), Is.Null);
+
                 GameSetup.Current.Achievements = new[] { "tiago.goals/trams" };
                 Assert.That(AchievementAssetRule.HidesOnly(kiosk, now), Is.False, "unlocked");
             }

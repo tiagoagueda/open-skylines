@@ -21,8 +21,9 @@ namespace OpenSquare.UI
 {
     /// <summary>
     /// Inspects a road (issue #566): a click on a street shows its name, its
-    /// class, speed limit and length, and renames it (the whole street, as far
-    /// as its segments share the old name) through <see cref="RenameStreetCommand"/>.
+    /// class, speed limit, its street's length and its own, and renames the
+    /// whole street (issue #627) through <see cref="RenameStreetCommand"/>;
+    /// at its ends it splits the street or joins another to it.
     /// It picks only where nothing else is nearer (a building, a vehicle).
     /// </summary>
     public sealed class RoadInspector : IInspector
@@ -64,9 +65,18 @@ namespace OpenSquare.UI
             string name = StreetNameEditor.Get(em, segment);
             CrossSection section = SegmentCrossSection.Read(em, segment);
             RoadSegment data = em.GetComponentData<RoadSegment>(segment);
+            uint street = StreetEditor.StreetOf(em, segment);
             view.Title(IconKind.Road, name.Length > 0 ? name : Translations.T("Unnamed road"),
                 section != null ? Translations.T("{0}, {1}", Translations.T(section.Name ?? "Road"), DisplayUnits.Speed(section.SpeedLimit * 3.6f)) : null);
-            view.Row(IconKind.Road, Translations.T("{0} long", DisplayUnits.Length(data.Length)));
+            float streetLength = street != 0 ? StreetEditor.LengthOf(em, street) : 0f;
+            if (streetLength > data.Length + 0.5f)
+            {
+                view.Row(IconKind.Road, Translations.T("Street {0} long; this stretch {1}", DisplayUnits.Length(streetLength), DisplayUnits.Length(data.Length)));
+            }
+            else
+            {
+                view.Row(IconKind.Road, Translations.T("{0} long", DisplayUnits.Length(data.Length)));
+            }
             view.GoTo(data.Curve.Position(0.5f));
             view.Lens("traffic");
             view.Edit("road.upgrade");   // build mode on it (#412): the road tool's upgrade
@@ -81,11 +91,77 @@ namespace OpenSquare.UI
             VisualElement row = view.Row(IconKind.Tag, Translations.T("Name"));
             m_Name.AddToClassList("os-grow");
             row.Add(m_Name);
-            row.Add(Ui.Button("Rename", () => CommandQueue.Enqueue(new RenameStreetCommand(at, m_Name.value))));
-            view.Note(Translations.T("Renaming names the whole street: every road joined to it that had the same name."));
+            row.Add(Ui.Button("Rename", () => CommandQueue.Enqueue(new RenameStreetCommand(at, m_Name.value, street))));
+            view.Note(Translations.T("Renaming names the whole street: every stretch of road it runs along."));
+            if (street != 0) FillStreetEnds(em, segment, data, street, at, view);
 
             if (section != null && section.Network != TrackNetwork.Rail && BusStopRules.CarriesBuses(section)) FillTrafficByHour(em, segment, section, data.Length, view);
             if (em.HasComponent<RoadTunnel>(segment)) FillTunnel(em, segment, at, view);
+        }
+
+        // ---------- The street's ends (#627) ----------
+
+        /// <summary>
+        /// At each end of the road: a button to split the street there, where
+        /// it goes on past that end, and one to join each other street that
+        /// meets it there (<see cref="SplitStreetCommand"/>, <see cref="JoinStreetsCommand"/>).
+        /// </summary>
+        static void FillStreetEnds(EntityManager em, Entity segment, RoadSegment data, uint street, float3 at, InspectView view)
+        {
+            var buttons = Ui.Box("os-row", "os-inspect-row");
+            buttons.style.flexWrap = Wrap.Wrap;
+            var joined = new HashSet<uint>();
+            foreach (Entity node in new[] { data.Start, data.End })
+            {
+                if (!em.HasBuffer<NodeSegment>(node)) continue;
+                float3 corner = em.GetComponentData<RoadNode>(node).Position;
+                bool goesOn = false;
+                var arms = new List<Entity>();
+                foreach (NodeSegment n in em.GetBuffer<NodeSegment>(node, isReadOnly: true)) arms.Add(n.Segment);
+                foreach (Entity arm in arms)
+                {
+                    if (arm == segment) continue;
+                    RoadSegment armData = em.GetComponentData<RoadSegment>(arm);
+                    uint other = StreetEditor.StreetOf(em, arm);
+                    if (other == street) goesOn = true;
+                    else if (other != 0 && joined.Add(other))
+                    {
+                        float3 there = armData.Curve.Position(0.5f);
+                        buttons.Add(new Button(() => SentCommands.Send(new JoinStreetsCommand(at, there)))
+                        {
+                            text = Translations.T("Join {0}", StreetNameEditor.Get(em, arm)),
+                            tooltip = Translations.T("Make it part of this street, with this street's name"),
+                        });
+                    }
+                }
+
+                if (!goesOn) continue;
+                float3 away = corner - at;
+                buttons.Add(new Button(() => SentCommands.Send(new SplitStreetCommand(corner, at)))
+                {
+                    text = Translations.T("Split at the {0} end", Towards(away.x, away.z)),
+                    tooltip = Translations.T("This road and the street beyond it on this side become a new street, with a new name"),
+                });
+            }
+
+            if (buttons.childCount > 0) view.Add(buttons);
+        }
+
+        /// <summary>The compass point a ground direction (X east, Z north) is towards, translated.</summary>
+        static string Towards(float x, float z)
+        {
+            int point = (int)math.round(math.atan2(x, z) / (math.PI / 4f)) & 7;
+            switch (point)
+            {
+                case 0: return Translations.T("north");
+                case 1: return Translations.T("north-east");
+                case 2: return Translations.T("east");
+                case 3: return Translations.T("south-east");
+                case 4: return Translations.T("south");
+                case 5: return Translations.T("south-west");
+                case 6: return Translations.T("west");
+                default: return Translations.T("north-west");
+            }
         }
 
         // ---------- Traffic by hour (#731) ----------

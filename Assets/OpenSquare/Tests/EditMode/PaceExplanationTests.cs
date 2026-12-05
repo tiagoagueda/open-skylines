@@ -74,6 +74,33 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void TheSpeedReachedIsMeasuredAndShownOnlyWhenClearlyBehind()
+        {
+            // #828: 16× asks 480 ticks a second; a heavy city here runs 10 a frame at 30 frames a second.
+            var meter = new SpeedMeter();
+            Assert.That(meter.Multiplier, Is.Null, "nothing seen yet");
+            for (int i = 0; i < 300; i++) meter.Frame(10, 1.0 / 30);
+            Assert.That(meter.Multiplier, Is.EqualTo(10.0).Within(0.01));
+            Assert.That(SpeedMeter.Behind(meter.Multiplier, 16), Is.EqualTo(10));
+
+            // The window follows what happens now: the city keeps up again.
+            for (int i = 0; i < 300; i++) meter.Frame(16, 1.0 / 30);
+            Assert.That(meter.Multiplier, Is.EqualTo(16.0).Within(0.1));
+            Assert.That(SpeedMeter.Behind(meter.Multiplier, 16), Is.Null);
+
+            meter.Reset();
+            Assert.That(meter.Multiplier, Is.Null);
+            meter.Frame(5, 0);
+            meter.Frame(5, double.NaN);
+            Assert.That(meter.Multiplier, Is.Null, "a frame with no time counts for nothing");
+
+            Assert.That(SpeedMeter.Behind(15, 16), Is.Null, "within a tenth is keeping up");
+            Assert.That(SpeedMeter.Behind(0.2, 8), Is.EqualTo(1), "never below 1×");
+            Assert.That(SpeedMeter.Behind(0.5, 1), Is.Null, "1× is not a fast speed");
+            Assert.That(SpeedMeter.Behind(null, 16), Is.Null);
+        }
+
+        [Test]
         public void ARunEndsOnceAtItsImportanceAndNotForWhatIsMuted()
         {
             var run = new RunUntilWatch();
