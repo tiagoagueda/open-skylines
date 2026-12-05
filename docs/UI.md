@@ -1257,10 +1257,13 @@ one ceremony. Openings waiting are saved with the chronicle. As the
 chronicle, it is this machine's municipality's only, and nothing in the
 simulation reads it. The editor's free builds have none.
 
+Builders say what they built and where (`ProjectSite`): service buildings,
+transport facilities, utility facilities and lines (at the middle of the
+line), airports, monorails (at the first station), funiculars and utility
+galleries. A utility pipe or cable laid under a road is named by its kind.
+
 Not yet: a ceremony does not wait for tunnels being dug (it waits for road
-works only), only builders of services and transport facilities say what
-they built and where (a utility, an airport, a monorail or a funicular is
-named by its kind, without a place), and nothing gathers at the site.
+works only), and nothing gathers at the site.
 
 ## News ticker
 
