@@ -77,6 +77,22 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void NuisancesThatScaleTheWholePlotAreListedAsFactors()
+        {
+            LandValueInputs x = LandValueInputs.Neutral;
+            x.Water = 1f;
+            LandValueExplanation e = LandValue.ExplainPlace(x);
+            int before = e.IndexPermille;
+            LandValue.AddMultiplier(e, LandValueFactorKind.Sewage, 900);
+            LandValue.AddMultiplier(e, LandValueFactorKind.Tanker, 1000);
+
+            Assert.That(e.IndexPermille, Is.EqualTo((int)LandValue.Scale(before, 900)));
+            var main = e.Main();
+            Assert.That(main.Exists(f => f.Kind == LandValueFactorKind.Sewage && f.Permille == -100), Is.True);
+            Assert.That(main.Exists(f => f.Kind == LandValueFactorKind.Tanker), Is.False, "no effect, nothing to list");
+        }
+
+        [Test]
         public void AnAreaIsExplainedAsTheLayerIsBuilt()
         {
             NumberLayerSet set = Set();

@@ -56,6 +56,14 @@ namespace OpenSquare.Core.Economy
         Air,
         Crime,
         Demand,
+        /// <summary>Sewage problems and floods at the plot (issue #829); the nuisances from here on multiply the plot's figure and are added by <see cref="LandValue.AddMultiplier"/>.</summary>
+        Sewage,
+        /// <summary>Uncollected waste piled up at the building.</summary>
+        Waste,
+        /// <summary>The smell and noise of a waste facility nearby.</summary>
+        WasteFacility,
+        /// <summary>Inside a tanker terminal's safety distance.</summary>
+        Tanker,
     }
 
     /// <summary>One factor's effect on a place's value, thousandths, positive raising it: for what adds up, a share of an ordinary plot; for what multiplies, how far from 1.</summary>
@@ -240,6 +248,20 @@ namespace OpenSquare.Core.Economy
             sums[(int)LandValueFactorKind.Air] += p.Air - 1f;
             sums[(int)LandValueFactorKind.Crime] += p.Crime - 1f;
             sums[(int)LandValueFactorKind.Demand] += p.Demand - 1f;
+        }
+
+        /// <summary>
+        /// Adds a factor that multiplies the whole plot's value, which the
+        /// layer does not hold (sewage, waste, tankers: issue #829), as the
+        /// mean of its multiplier over the places looked at, thousandths
+        /// (1000 changes nothing). The explanation's value is scaled by it.
+        /// </summary>
+        public static void AddMultiplier(LandValueExplanation explanation, LandValueFactorKind kind, int meanPermille)
+        {
+            if (explanation == null) throw new ArgumentNullException(nameof(explanation));
+            if (explanation.Places == 0) return;
+            explanation.Factors.Add(new LandValueFactor(kind, meanPermille - 1000));
+            explanation.IndexPermille = (int)Scale(explanation.IndexPermille, meanPermille);
         }
 
         /// <summary>One factor's effect at a single place (as <see cref="Explain"/> averages them over many).</summary>
