@@ -588,6 +588,14 @@ namespace OpenSquare.UI
                 }
 
                 card.Add(result);
+
+                // A referendum: what moved the voters, and how those near it voted (#829).
+                if (p.Vote.Referendum && ReferendumExplanation.Why(p.Vote) is string referendumWhy)
+                {
+                    card.Add(Ui.Raw(referendumWhy, "os-tiny", "os-dim", "os-politics-why"));
+                    if (ReferendumExplanation.Near(p.Vote) is string near) card.Add(Ui.Raw(near, "os-tiny", "os-dim", "os-politics-why"));
+                }
+
                 if (!p.Vote.Referendum && m_Explained.Contains(p.Id))
                 {
                     VoteReasons(card, w, p.Vote);
