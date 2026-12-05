@@ -46,6 +46,11 @@ namespace OpenSquare.UI
         const int MaxIcons = 150;
         const float IconDistance = 1200f;
         const float IconSpacing = 30f;
+
+        // Far out (issue #828): above this height icons are grouped, by cells of this many screen units, and seen from further.
+        const float ClusterHeight = 350f;
+        const float ClusterCell = 70f;
+        const float FarIconDistance = 3500f;
         const int MaxBars = 40;
         const float BarDistance = 2000f;
         const float BarSpacing = 90f;
@@ -85,6 +90,10 @@ namespace OpenSquare.UI
         readonly MarkerSelector m_Selector = new MarkerSelector();
         readonly List<MarkerSelector.Candidate> m_Candidates = new List<MarkerSelector.Candidate>();
         readonly List<int> m_Chosen = new List<int>();
+        readonly List<MarkerClusters.Cluster> m_Clusters = new List<MarkerClusters.Cluster>();
+        readonly List<int> m_Members = new List<int>();
+        readonly List<MarkerSelector.Candidate> m_ClusterCandidates = new List<MarkerSelector.Candidate>();
+        System.Func<float, float, float> m_Ground;
         readonly List<Badge> m_Badges = new List<Badge>();
         readonly List<Bar> m_Bars = new List<Bar>();
         readonly List<Site> m_Sites = new List<Site>();
@@ -238,6 +247,7 @@ namespace OpenSquare.UI
                 return;
             }
 
+            m_Ground ??= MapSession.GroundHeight;
             if (world != m_World) Follow(world);
             EntityManager em = world.EntityManager;
             long now = m_Clock.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
@@ -387,12 +397,18 @@ namespace OpenSquare.UI
 
         // ---------- Which are drawn ----------
 
-        void Consider(int index, float3 at, float maxDistance, Camera camera)
+        void Consider(int index, float3 at, float maxDistance, Camera camera, bool hideBehindHills = false)
         {
             float distance = math.distancesq(at, (float3)camera.transform.position);
             if (distance > maxDistance * maxDistance) return;
             Vector3 screen = camera.WorldToViewportPoint(at);
             if (screen.z <= 0f || screen.x < -0.02f || screen.x > 1.02f || screen.y < -0.02f || screen.y > 1.02f) return;
+            if (hideBehindHills)
+            {
+                Vector3 eye = camera.transform.position;
+                if (TerrainOcclusion.Blocked(eye.x, eye.y, eye.z, at.x, at.y, at.z, m_Ground)) return;
+            }
+
             // In units of a 1080-high screen, like the interface.
             m_Candidates.Add(new MarkerSelector.Candidate { Index = index, Distance = distance, X = screen.x * camera.aspect * 1080f, Y = screen.y * 1080f });
         }
@@ -401,20 +417,49 @@ namespace OpenSquare.UI
         {
             m_Candidates.Clear();
             var mask = (BuildingProblem)((int)BuildingProblem.All & ~settings.HiddenProblems);
+            Vector3 eye = camera.transform.position;
+            bool far = eye.y - MapSession.GroundHeight(eye.x, eye.z) > ClusterHeight;
             if (settings.ShowProblemIcons)
             {
+                float reach = far ? FarIconDistance : IconDistance;
                 for (int i = 0; i < m_Troubles.Count; i++)
                 {
-                    if ((m_Troubles[i].Problems & mask) != 0) Consider(i, m_Troubles[i].At, IconDistance, camera);
+                    if ((m_Troubles[i].Problems & mask) != 0) Consider(i, m_Troubles[i].At, reach, camera, hideBehindHills: true);
                 }
             }
 
-            m_Selector.Select(m_Candidates, MaxIcons, IconSpacing, m_Chosen);
+            // Far out, the icons close together on screen become one with a count; a lone one stays itself.
+            m_Clusters.Clear();
+            m_Members.Clear();
+            if (far)
+            {
+                MarkerClusters.Group(m_Candidates, ClusterCell, m_Clusters, m_Members);
+                m_ClusterCandidates.Clear();
+                for (int c = 0; c < m_Clusters.Count; c++)
+                {
+                    MarkerClusters.Cluster cluster = m_Clusters[c];
+                    m_ClusterCandidates.Add(new MarkerSelector.Candidate { Index = c, Distance = cluster.Distance, X = cluster.X, Y = cluster.Y });
+                }
+
+                m_Selector.Select(m_ClusterCandidates, MaxIcons, IconSpacing, m_Chosen);
+            }
+            else
+            {
+                m_Selector.Select(m_Candidates, MaxIcons, IconSpacing, m_Chosen);
+            }
+
             for (int k = 0; k < m_Chosen.Count; k++)
             {
-                Trouble trouble = m_Troubles[m_Chosen[k]];
                 if (k == m_Badges.Count) m_Badges.Add(NewBadge());
                 Badge badge = m_Badges[k];
+                MarkerClusters.Cluster group = far ? m_Clusters[m_Chosen[k]] : default;
+                if (far && group.Count > 1)
+                {
+                    ShowCluster(badge, group, mask);
+                    continue;
+                }
+
+                Trouble trouble = m_Troubles[far ? m_Members[group.Start] : m_Chosen[k]];
                 BuildingProblem showing = trouble.Problems & mask;
                 BuildingProblem top = ProblemFacts.Top(showing);
                 badge.At = trouble.At;
@@ -428,6 +473,27 @@ namespace OpenSquare.UI
 
             for (int k = m_Chosen.Count; k < m_Badges.Count; k++) m_Badges[k].Root.SetShown(false);
             m_BadgesShown = m_Chosen.Count;
+        }
+
+        // A cluster: a warning with the number of buildings, in the middle of them; red when any has an urgent problem.
+        void ShowCluster(Badge badge, in MarkerClusters.Cluster group, BuildingProblem mask)
+        {
+            float3 sum = float3.zero;
+            bool urgent = false;
+            for (int m = group.Start; m < group.Start + group.Count; m++)
+            {
+                Trouble t = m_Troubles[m_Members[m]];
+                sum += t.At;
+                BuildingProblem top = ProblemFacts.Top(t.Problems & mask);
+                if ((t.Warnings & top) == 0) urgent = true;
+            }
+
+            badge.At = sum / group.Count;
+            badge.Icon.Kind = IconKind.Warning;
+            badge.Disc.EnableInClassList("os-marker-urgent", urgent);
+            badge.More.text = group.Count.ToString();
+            badge.More.SetShown(true);
+            badge.Root.SetShown(true);
         }
 
         void PickBars(Camera camera, UserSettings settings, long now)

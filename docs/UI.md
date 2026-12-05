@@ -1194,9 +1194,16 @@ from pools, move each frame. The streets grid is rebuilt only when the road
 network changes. The hover card searches the city once each time the pointer
 comes to rest.
 
-Not yet: icons hidden behind hills or taller buildings (they show through),
-clusters when zoomed far out, and bars over works other than building,
-demolition, road and tunnel works.
+An icon is not drawn when the ground rises between the camera and it
+(`TerrainOcclusion`: the line of sight is sampled every 24 m, leaving out the
+last 20 m so the hill a building stands on does not hide it). With the camera
+higher than 350 m over the ground, icons are seen from 3.5 km and those within
+70 screen units of each other become one warning with the number of buildings
+(`MarkerClusters`), red when any of them has an urgent problem; a lone icon
+stays itself.
+
+Not yet: icons hidden behind taller buildings (only hills hide them), and
+bars over works other than building, demolition, road and tunnel works.
 
 ## Statistics window
 
@@ -1325,9 +1332,17 @@ The year as a whole is the average of the grades there are, a half going to
 the worse. The budget is not graded with unlimited money or when no month of
 the year closed, nor approval without politics.
 
-Not yet: grading what the city was aiming for (a scenario's objectives),
-comparing with earlier years, and a list of past reviews (only the last is
-kept).
+A scenario's objectives are graded too, once any is settled: the share met
+of those met or missed by the year's end (A all, B from 75 %, C from 50 %, D
+some, E none; those still open count for nothing), and they take part in the
+year as a whole. Each grade has an arrow against the year before (up, down or
+equal, with last year's grade on mouse-over) when that review is kept. The
+chronicle keeps the last 50 reviews (a save from before has none of the past
+ones), and the panel lists them as buttons, a year and its grade, to open each.
+
+Not yet: objectives that were not reached by the year's end and have no
+deadline are not told apart from those still open (the review cannot see the
+scenario's list), and the arrows compare only the grades, not the figures.
 
 ## Since you last played
 

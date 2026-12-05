@@ -266,5 +266,35 @@ namespace OpenSquare.Tests
             selector.Select(candidates, 2, 30f, chosen);
             Assert.That(chosen, Is.EqualTo(new[] { 1, 2 }), "no more than the pool's worth");
         }
+
+        [Test]
+        public void AHillBetweenTheCameraAndAnIconHidesIt()
+        {
+            // The camera at 200 m height, 400 m west of the icon on flat ground; a 300 m hill stands in the middle.
+            System.Func<float, float, float> flat = (x, z) => 0f;
+            System.Func<float, float, float> hill = (x, z) => x > 150f && x < 250f ? 300f : 0f;
+            Assert.That(TerrainOcclusion.Blocked(-200f, 200f, 0f, 200f, 10f, 0f, flat), Is.False);
+            Assert.That(TerrainOcclusion.Blocked(-200f, 200f, 0f, 400f, 10f, 0f, hill), Is.True);
+            Assert.That(TerrainOcclusion.Blocked(-200f, 200f, 0f, 400f, 10f, 0f, null), Is.False, "no ground to look at");
+            // The icon on the hill itself is not hidden by it.
+            Assert.That(TerrainOcclusion.Blocked(-200f, 500f, 0f, 200f, 310f, 0f, hill), Is.False);
+        }
+
+        [Test]
+        public void IconsInOneCellOfTheScreenFormOneCluster()
+        {
+            var candidates = new List<MarkerSelector.Candidate> { At(0, 50f, 10f), At(1, 10f, 20f), At(2, 20f, 500f), At(3, 30f, 15f) };
+            var clusters = new List<MarkerClusters.Cluster>();
+            var members = new List<int>();
+            MarkerClusters.Group(candidates, 100f, clusters, members);
+            Assert.That(clusters, Has.Count.EqualTo(2));
+            Assert.That(clusters[0].Count, Is.EqualTo(3));
+            Assert.That(clusters[0].Distance, Is.EqualTo(10f));
+            Assert.That(members.GetRange(clusters[0].Start, 3), Is.EqualTo(new[] { 1, 3, 0 }), "nearest first");
+            Assert.That(clusters[1].Count, Is.EqualTo(1));
+            Assert.That(clusters[1].X, Is.EqualTo(500f));
+            MarkerClusters.Group(new List<MarkerSelector.Candidate>(), 100f, clusters, members);
+            Assert.That(clusters, Is.Empty);
+        }
     }
 }

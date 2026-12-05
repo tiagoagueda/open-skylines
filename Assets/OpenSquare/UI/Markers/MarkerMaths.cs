@@ -144,4 +144,97 @@ namespace OpenSquare.UI
             return false;
         }
     }
+
+    /// <summary>
+    /// Whether the ground rises between the camera and a marker (issue #828),
+    /// so an icon behind a hill is not drawn. Terrain only: buildings do not hide icons.
+    /// </summary>
+    public static class TerrainOcclusion
+    {
+        /// <summary>How far in front of the marker the ground is no longer looked at, metres: the hill it stands on does not hide it.</summary>
+        public const float ClearEnd = 20f;
+
+        /// <summary>The ground has to be this much above the line of sight, metres, to hide it.</summary>
+        public const float Tolerance = 1f;
+
+        /// <summary>True when the ground at some step along the line from the camera to the marker is above the line.</summary>
+        public static bool Blocked(float cx, float cy, float cz, float tx, float ty, float tz, Func<float, float, float> groundAt, float step = 24f)
+        {
+            float dx = tx - cx, dy = ty - cy, dz = tz - cz;
+            float length = (float)Math.Sqrt(dx * dx + dy * dy + dz * dz);
+            if (length <= ClearEnd || groundAt == null) return false;
+            float end = (length - ClearEnd) / length;
+            float dt = Math.Max(1f, step) / length;
+            for (float t = dt; t < end; t += dt)
+            {
+                float x = cx + dx * t, z = cz + dz * t;
+                if (groundAt(x, z) > cy + dy * t + Tolerance) return true;
+            }
+
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Markers close together on screen grouped into one with a count (issue
+    /// #828), for when the camera is far out and icons would pile up.
+    /// </summary>
+    public static class MarkerClusters
+    {
+        public struct Cluster
+        {
+            /// <summary>Where its members start in the members list, and how many there are.</summary>
+            public int Start, Count;
+
+            /// <summary>The centre of its members on screen.</summary>
+            public float X, Y;
+
+            /// <summary>The nearest member's distance.</summary>
+            public float Distance;
+        }
+
+        /// <summary>
+        /// Groups the candidates by the square cell of <paramref name="cell"/> screen units they fall in. The
+        /// members of each cluster are the candidates' own <see cref="MarkerSelector.Candidate.Index"/> values, in
+        /// <paramref name="members"/>, nearest first; clusters come cell by cell.
+        /// </summary>
+        public static void Group(List<MarkerSelector.Candidate> candidates, float cell, List<Cluster> clusters, List<int> members)
+        {
+            clusters.Clear();
+            members.Clear();
+            if (candidates.Count == 0) return;
+            float size = Math.Max(1f, cell);
+            var sorted = new List<MarkerSelector.Candidate>(candidates);
+            sorted.Sort((a, b) =>
+            {
+                int ca = (int)Math.Floor(a.X / size), cb = (int)Math.Floor(b.X / size);
+                if (ca != cb) return ca.CompareTo(cb);
+                ca = (int)Math.Floor(a.Y / size);
+                cb = (int)Math.Floor(b.Y / size);
+                if (ca != cb) return ca.CompareTo(cb);
+                int d = a.Distance.CompareTo(b.Distance);
+                return d != 0 ? d : a.Index.CompareTo(b.Index);
+            });
+
+            int i = 0;
+            while (i < sorted.Count)
+            {
+                int cx = (int)Math.Floor(sorted[i].X / size), cy = (int)Math.Floor(sorted[i].Y / size);
+                var c = new Cluster { Start = members.Count, Distance = sorted[i].Distance };
+                float sx = 0f, sy = 0f;
+                while (i < sorted.Count && (int)Math.Floor(sorted[i].X / size) == cx && (int)Math.Floor(sorted[i].Y / size) == cy)
+                {
+                    members.Add(sorted[i].Index);
+                    sx += sorted[i].X;
+                    sy += sorted[i].Y;
+                    c.Count++;
+                    i++;
+                }
+
+                c.X = sx / c.Count;
+                c.Y = sy / c.Count;
+                clusters.Add(c);
+            }
+        }
+    }
 }
