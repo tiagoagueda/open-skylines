@@ -141,7 +141,7 @@ namespace OpenSquare.Commands
             Reason = reason;
             if (Placed != Entity.Null)
             {
-                CostCents = Charge(entityManager, type.Layer, cost, free);
+                CostCents = Charge(entityManager, type.Layer, cost, free, SiteOf(type.Name, Position.x, Position.z));
             }
         }
 
@@ -172,8 +172,15 @@ namespace OpenSquare.Commands
             return new PlaceUtilityFacilityCommand(type, position, yaw, editor, i.ReadInt64(), approved: true);
         }
 
+        /// <summary>
+        /// What a ceremony says of a project (issue #762): its name and where. A name that
+        /// carries a figure ({0}) is left out, the layer's words stand in.
+        /// </summary>
+        internal static ProjectSite SiteOf(string name, float x, float z) =>
+            new ProjectSite(name != null && name.IndexOf('{') < 0 ? name : null, x, z);
+
         /// <summary>Books a building cost to the city, or to the concessionaire when one runs the layer. Returns what the city pays.</summary>
-        internal static long Charge(EntityManager em, UtilityLayer layer, long cents, bool editor)
+        internal static long Charge(EntityManager em, UtilityLayer layer, long cents, bool editor, ProjectSite site = default)
         {
             if (editor || cents <= 0)
             {
@@ -191,7 +198,7 @@ namespace OpenSquare.Commands
             if (budget != null)
             {
                 budget.Pay("construction:utilities", cents);
-                budget.ReportProject(cents, ProjectTags.ForUtility(layer));
+                budget.ReportProject(cents, site, ProjectTags.ForUtility(layer));
             }
 
             return cents;
@@ -262,7 +269,8 @@ namespace OpenSquare.Commands
             Reason = reason;
             if (Built != Entity.Null)
             {
-                CostCents = PlaceUtilityFacilityCommand.Charge(entityManager, type.Layer, cost, free);
+                CostCents = PlaceUtilityFacilityCommand.Charge(entityManager, type.Layer, cost, free,
+                    PlaceUtilityFacilityCommand.SiteOf(type.Name, (From.x + To.x) * 0.5f, (From.z + To.z) * 0.5f));
             }
         }
     }
