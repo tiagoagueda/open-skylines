@@ -429,6 +429,7 @@ Given to the game's executable, for scripted checks.
 | `-osuishot file.png` | Screenshot of the menu after a few seconds, then quit |
 | `-osuitool road.straight` | Turn a toolbar tool on in the city, by its `HudTool.Id` (opens its submenu) |
 | `-osuipanel people\|notifications\|pause` | Open a panel that has no toolbar tool in the city: residents, the notification timeline or the pause menu |
+| `-osuiscript file [-osuireport file]` | Play a script of HUD actions, the way a person would, and write a report (see UI.md, "Scripted HUD runs") |
 
 ### Multiplayer
 

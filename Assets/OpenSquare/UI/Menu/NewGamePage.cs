@@ -120,6 +120,7 @@ namespace OpenSquare.UI
 
             m_Error = Ui.Raw(string.Empty, "os-error", "os-grow");
             m_Start = Ui.Button(editor ? "Open in the editor" : "Start", StartGame, "os-primary", "os-big");
+            m_Start.name = "newgame.start"; // for scripted runs (-osuiscript)
             Root.Add(Ui.Box("os-footer").With(m_Error, m_Start));
 
             m_SourceTabs = Ui.TabView(new List<(Source, string)>
@@ -554,13 +555,14 @@ namespace OpenSquare.UI
                     m_Setup.Cheats = Cheats.None;
                     toggles.ForEach(t => t.SetValueWithoutNotify(false));
                 });
+            onOff.name = "cheats.onoff"; // for scripted runs (-osuiscript): #0 off, #1 on
             side.Add(onOff);
             side.Add(list);
             foreach (Cheats cheat in (Cheats[])Enum.GetValues(typeof(Cheats)))
             {
                 if (cheat == Cheats.None) continue;
                 Cheats c = cheat;
-                var toggle = new Toggle { value = m_Setup.Has(c), text = GameFlow.CheatName(c) };
+                var toggle = new Toggle { value = m_Setup.Has(c), text = GameFlow.CheatName(c), name = "cheat." + c };
                 toggle.RegisterValueChangedCallback(e => m_Setup.Cheats = e.newValue ? m_Setup.Cheats | c : m_Setup.Cheats & ~c);
                 toggles.Add(toggle);
                 list.Add(toggle);
