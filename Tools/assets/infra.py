@@ -69,7 +69,7 @@ class Pack:
 id = "{self.id}"
 name = "{self.name}"
 description = "{self.description}"
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "{self.version}"
 game = ">=0.1"
 kind = ["assets"]

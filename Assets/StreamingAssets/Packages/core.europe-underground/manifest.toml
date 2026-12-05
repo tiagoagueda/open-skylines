@@ -3,7 +3,7 @@
 id = "core.europe-underground"
 name = "European underground fittings"
 description = "Manholes, gullies, valve chambers, hydrants, cable and telecom pits, and 1 m sections of the pipes and ducts under a European street, at true size and depth."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

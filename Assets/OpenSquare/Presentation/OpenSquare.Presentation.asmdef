@@ -1,0 +1,28 @@
+{
+  "name": "OpenSquare.Presentation",
+  "rootNamespace": "OpenSquare.Presentation",
+  "references": [
+    "OpenSquare.Core",
+    "OpenSquare.Simulation",
+    "OpenSquare.Commands",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.InputSystem",
+    "Unity.Burst",
+    "Unity.Transforms",
+    "Unity.Entities.Graphics",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime",
+    "glTFast"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

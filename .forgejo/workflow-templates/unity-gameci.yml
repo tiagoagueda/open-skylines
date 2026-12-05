@@ -68,11 +68,11 @@ jobs:
       matrix:
         include:
           - targetPlatform: StandaloneLinux64
-            executable: OpenSkylines.x86_64
+            executable: OpenSquare.x86_64
           - targetPlatform: StandaloneWindows64
-            executable: OpenSkylines.exe
+            executable: OpenSquare.exe
           - targetPlatform: StandaloneOSX
-            executable: OpenSkylines.app
+            executable: OpenSquare.app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -90,14 +90,14 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           targetPlatform: ${{ matrix.targetPlatform }}
-          buildName: OpenSkylines
-          buildMethod: OpenSkylines.Editor.PlayerBuild.BuildFromCommandLine
+          buildName: OpenSquare
+          buildMethod: OpenSquare.Editor.PlayerBuild.BuildFromCommandLine
           customParameters: -buildOutput build/${{ matrix.targetPlatform }}/${{ matrix.executable }}
           versioning: None
       - name: Upload build
         uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4
         with:
-          name: OpenSkylines-${{ matrix.targetPlatform }}
+          name: OpenSquare-${{ matrix.targetPlatform }}
           path: build/${{ matrix.targetPlatform }}
           retention-days: 14
 
@@ -115,11 +115,11 @@ jobs:
       matrix:
         include:
           - targetPlatform: StandaloneLinux64
-            executable: OpenSkylinesAssetEditor.x86_64
+            executable: OpenSquareAssetEditor.x86_64
           - targetPlatform: StandaloneWindows64
-            executable: OpenSkylinesAssetEditor.exe
+            executable: OpenSquareAssetEditor.exe
           - targetPlatform: StandaloneOSX
-            executable: OpenSkylinesAssetEditor.app
+            executable: OpenSquareAssetEditor.app
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -137,13 +137,13 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
           targetPlatform: ${{ matrix.targetPlatform }}
-          buildName: OpenSkylinesAssetEditor
-          buildMethod: OpenSkylines.Editor.AssetEditorBuild.BuildFromCommandLine
+          buildName: OpenSquareAssetEditor
+          buildMethod: OpenSquare.Editor.AssetEditorBuild.BuildFromCommandLine
           customParameters: -buildOutput build/AssetEditor-${{ matrix.targetPlatform }}/${{ matrix.executable }}
           versioning: None
       - name: Upload build
         uses: https://code.forgejo.org/forgejo/upload-artifact@16871d9e8cfcf27ff31822cac382bbb5450f1e1e # v4
         with:
-          name: OpenSkylinesAssetEditor-${{ matrix.targetPlatform }}
+          name: OpenSquareAssetEditor-${{ matrix.targetPlatform }}
           path: build/AssetEditor-${{ matrix.targetPlatform }}
           retention-days: 14

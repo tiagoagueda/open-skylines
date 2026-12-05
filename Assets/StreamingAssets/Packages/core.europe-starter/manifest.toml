@@ -5,7 +5,7 @@
 id = "core.europe-starter"
 name = "European starter assets"
 description = "Homes, shops, offices, street furniture, trees, car parks, bus and tram depots, stops, and utility structures in styles from across Europe, at true scale."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.1.0"
 game = ">=0.1"
 kind = ["assets"]

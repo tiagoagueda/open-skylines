@@ -4,7 +4,7 @@
 id = "core.roads"
 name = "Roads"
 description = "Twenty-two road types, from footpath and unpaved track to avenue, tram track and motorway."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 category = "transport"

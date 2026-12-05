@@ -10,9 +10,9 @@ ties into is in [ENVIRONMENT.md](ENVIRONMENT.md) "Disaster list".
 systems around them were built against it at the same time. Add to it;
 do not rename or change what is here without changing every user.
 
-Code: `Assets/OpenSkylines/Core/Disasters/` (plain C#, namespace
-`OpenSkylines.Core.Disasters`, linked into the .NET tests) and
-`Assets/OpenSkylines/Simulation/Disasters/` (the session, the system, the
+Code: `Assets/OpenSquare/Core/Disasters/` (plain C#, namespace
+`OpenSquare.Core.Disasters`, linked into the .NET tests) and
+`Assets/OpenSquare/Simulation/Disasters/` (the session, the system, the
 save section, the built-in map features). Command:
 `Commands/DisasterCommands.cs`. Console: `UI/Console/DisasterConsole.cs`.
 Tests: `Tests/EditMode/DisasterSchedulerTests.cs`.
@@ -261,7 +261,7 @@ scheduler. Pass the disaster's id (`d.Id`) so the losses add up to it;
 0 makes hits of the same cause within 7 days one event.
 
 ```csharp
-using OpenSkylines.Simulation.Disasters;
+using OpenSquare.Simulation.Disasters;
 
 // One thing, by its entity: a building, a service building, a road segment (roads and tracks) or a utility line.
 DamageOutcome o = DisasterDamage.Hit(em, entity, 600, DisasterHazard.Shaking, d.Id);
@@ -1888,7 +1888,7 @@ Read by `Ruleset.DisasterFrequency` and `Ruleset.DisasterKindFactor(id)`;
 
 - Kinds are found by reflection (`DisasterRegistry.Discover`). The game
   runs on Mono with no code stripping; an IL2CPP build would need the
-  kinds kept (a `link.xml` for the OpenSkylines assemblies).
+  kinds kept (a `link.xml` for the OpenSquare assemblies).
 - The session rebuilds the site once a game day; a kind whose feature
   changes faster (a fire's dry vegetation) reads its own state in
   `TryPlace` or `RateAt` instead.

@@ -12,10 +12,10 @@ describes it for the game, previews it, and packs it as a `.osmod` package
 
 | Piece | Where |
 | --- | --- |
-| Rules shared with the game | `Assets/OpenSkylines/Core/Assets` (asset schema, glTF measuring, checks, package folders) and `Core/Modding` (`ModManifestDraft`, `TomlWriter`) |
-| The editor program | `Assets/OpenSkylines/AssetEditor` (own assembly, `OpenSkylines.AssetEditor`) |
+| Rules shared with the game | `Assets/OpenSquare/Core/Assets` (asset schema, glTF measuring, checks, package folders) and `Core/Modding` (`ModManifestDraft`, `TomlWriter`) |
+| The editor program | `Assets/OpenSquare/AssetEditor` (own assembly, `OpenSquare.AssetEditor`) |
 | Its scene | `Assets/Scenes/AssetEditor.unity`, not in the game's build list |
-| Its builds | `OpenSkylines.Editor.AssetEditorBuild.BuildWindows64`, `BuildLinux64`, `BuildMacOS` → `Build/AssetEditorWindows64/`, `Build/AssetEditorLinux64/`, `Build/AssetEditorOSX/` (see [Builds](#builds)) |
+| Its builds | `OpenSquare.Editor.AssetEditorBuild.BuildWindows64`, `BuildLinux64`, `BuildMacOS` → `Build/AssetEditorWindows64/`, `Build/AssetEditorLinux64/`, `Build/AssetEditorOSX/` (see [Builds](#builds)) |
 
 Why not a second Unity project: the editor must read and write exactly what
 the game reads. In the same project it compiles against the game's own
@@ -28,38 +28,38 @@ What makes it light: its build contains only its own scene, starts no ECS
 world (`UNITY_DISABLE_AUTOMATIC_SYSTEM_BOOTSTRAP` for that build only), and
 none of the city's bootstraps install themselves in its scene. It reuses the
 game's UI pieces (Lucide pictograms, `Common.uss`, tooltips, translations)
-and adds `AssetEditor/Resources/OpenSkylinesAssetEditor/AssetEditor.uss` for
-its layout. The build runs under the product name "OpenSkylines Asset
+and adds `AssetEditor/Resources/OpenSquareAssetEditor/AssetEditor.uss` for
+its layout. The build runs under the product name "OpenSquare Asset
 Editor", so its settings stay apart from the game's. It puts the game's
 name back and takes its glTF shaders out of Always Included Shaders when it
 ends; a build killed before then leaves a note in
-`Library/OpenSkylines/AssetEditorBuildRestore.json`, and the next build
+`Library/OpenSquare/AssetEditorBuildRestore.json`, and the next build
 undoes it first (`AssetEditorBuild.RestoreProjectSettings`, issue #524).
 
-To try it in the Unity editor, use **OpenSkylines > Asset Editor > Open
+To try it in the Unity editor, use **OpenSquare > Asset Editor > Open
 Scene** and press Play.
 
 ### Builds
 
 The asset editor builds for Windows, Linux and macOS (issue #369), from the
-menu **OpenSkylines > Asset Editor > Build Windows / Linux / macOS
+menu **OpenSquare > Asset Editor > Build Windows / Linux / macOS
 Player**, or from the command line:
 
 ```
 Tools/ci/unity.sh asset-editor linux|windows|macos [output path]     # Linux, macOS
 .\Tools\ci\unity.ps1 asset-editor linux|windows|macos [output path]  # Windows
 
-Unity -batchmode -quit -projectPath . -buildTarget Win64 -executeMethod OpenSkylines.Editor.AssetEditorBuild.BuildWindows64
-Unity -batchmode -quit -projectPath . -buildTarget Linux64 -executeMethod OpenSkylines.Editor.AssetEditorBuild.BuildLinux64
-Unity -batchmode -quit -projectPath . -buildTarget OSXUniversal -executeMethod OpenSkylines.Editor.AssetEditorBuild.BuildMacOS
-Unity -batchmode -quit -projectPath . -buildTarget <target> -executeMethod OpenSkylines.Editor.AssetEditorBuild.BuildFromCommandLine [-buildOutput <path>]
+Unity -batchmode -quit -projectPath . -buildTarget Win64 -executeMethod OpenSquare.Editor.AssetEditorBuild.BuildWindows64
+Unity -batchmode -quit -projectPath . -buildTarget Linux64 -executeMethod OpenSquare.Editor.AssetEditorBuild.BuildLinux64
+Unity -batchmode -quit -projectPath . -buildTarget OSXUniversal -executeMethod OpenSquare.Editor.AssetEditorBuild.BuildMacOS
+Unity -batchmode -quit -projectPath . -buildTarget <target> -executeMethod OpenSquare.Editor.AssetEditorBuild.BuildFromCommandLine [-buildOutput <path>]
 ```
 
 | System | Player | Needs in Unity Hub |
 | --- | --- | --- |
-| Windows | `Build/AssetEditorWindows64/OpenSkylinesAssetEditor.exe` | Windows Build Support |
-| Linux | `Build/AssetEditorLinux64/OpenSkylinesAssetEditor.x86_64` | Linux Build Support (Mono) |
-| macOS | `Build/AssetEditorOSX/OpenSkylinesAssetEditor.app` (universal) | Mac Build Support (Mono) |
+| Windows | `Build/AssetEditorWindows64/OpenSquareAssetEditor.exe` | Windows Build Support |
+| Linux | `Build/AssetEditorLinux64/OpenSquareAssetEditor.x86_64` | Linux Build Support (Mono) |
+| macOS | `Build/AssetEditorOSX/OpenSquareAssetEditor.app` (universal) | Mac Build Support (Mono) |
 
 Every build gets the `Licences` folder next to the executable (next to the
 `.app` on macOS), like the game's ([CI.md](CI.md), "What a player build
@@ -78,7 +78,7 @@ in plain .NET by `AssetEditorPlatformTests`:
   `XDG_DOCUMENTS_DIR` (from the environment or `~/.config/user-dirs.dirs`,
   so a German desktop gets `~/Dokumente`), else `~/Documents`. .NET's own
   "My Documents" is the home folder itself on Linux, which would have put
-  `OpenSkylines Assets` straight into `~`.
+  `OpenSquare Assets` straight into `~`.
 - **The file browser** climbs to `C:\` on Windows and to `/` on Linux and
   macOS (where a backslash is part of a name, not a separator). Above that
   it lists the drives on Windows; on Linux and macOS `/`, the home folder and
@@ -88,7 +88,7 @@ in plain .NET by `AssetEditorPlatformTests`:
 - **The game's Mods folder**, for the install button, is found next to the
   editor's own data folder on all three (`%USERPROFILE%\AppData\LocalLow`,
   `~/.config/unity3d`, `~/Library/Application Support`, then
-  `OpenSkylines/OpenSkylines`).
+  `OpenSquare/OpenSquare`).
 
 CI: the active workflows build only the Windows game. The asset editor's
 players are in two inert templates, to copy into `.forgejo/workflows/` once
@@ -106,7 +106,7 @@ the glTF preview, packing). Check those on the first runner or machine.
 ## Using it
 
 1. **New package** (package-plus icon): an id such as `yourname.lisbon-houses`
-   and a name. It becomes a folder in `Documents/OpenSkylines Assets`.
+   and a name. It becomes a folder in `Documents/OpenSquare Assets`.
    **Open** (folder icon) takes any package folder.
 2. **Import** (file-up icon) a `.glb` or `.gltf`. A `.gltf` brings its
    `.bin` and textures along; they must sit next to it. Each model becomes one
@@ -151,7 +151,7 @@ the glTF preview, packing). Check those on the first runner or machine.
 5. **Look underground** (layers icon): the footprint is drawn at ground level,
    at every basement floor and at the bottom.
 6. **Pack** (package icon): saves, checks, and writes
-   `<id>-<version>.osmod` to `Documents/OpenSkylines Assets/Packed`. The
+   `<id>-<version>.osmod` to `Documents/OpenSquare Assets/Packed`. The
    play icon then copies it into the game's content folder (`Mods` on
    disk); switch it on in the main menu's Content page. Packing also
    renders the asset in the preview, alone and from its front corner, to

@@ -1,13 +1,13 @@
-# Translating OpenSkylines
+# Translating OpenSquare
 
-OpenSkylines is written in **British English (en-GB)**, the game's own
+OpenSquare is written in **British English (en-GB)**, the game's own
 language. Every other language is a community file: anyone can translate the
 game, or share a file of their own as a mod package. This page is for
 translators; programmers adding text should read "Text" in [UI.md](UI.md).
 
 **Translations of the base game come from contributions on Weblate**
 (issue #594):
-[translate.tiagoagueda.com/projects/open-skylines](https://translate.tiagoagueda.com/projects/open-skylines/).
+[translate.tiagoagueda.com/projects/opensquare](https://translate.tiagoagueda.com/projects/opensquare/).
 Sign in, pick a language (or start one), and translate in the browser; your work
 reaches the game through the repository on its own (see "How Weblate is wired"
 below). How complete a language is depends only on those contributions, and no
@@ -29,7 +29,7 @@ and your own personal files, not for the base game's files.
 - One file per language, named with its code: `pt-PT.po`, `fr-FR.po`,
   `pt-BR.po`. A file for the bare language (`pt.po`) serves every region with
   no file of its own; a regional file only needs the texts that differ.
-- `Assets/StreamingAssets/Languages/openskylines.pot` is the **template**:
+- `Assets/StreamingAssets/Languages/opensquare.pot` is the **template**:
   every text of the game, generated from the code. Start a translation from it.
   It also holds the names and descriptions of the game's own assets (from
   every `assets/*/asset.toml` in `Assets/StreamingAssets/Packages`) and
@@ -37,11 +37,11 @@ and your own personal files, not for the base game's files.
 
 The game reads a language from these places, later ones winning text by text:
 
-1. the game's own files, `<game>/OpenSkylines_Data/StreamingAssets/Languages/`;
+1. the game's own files, `<game>/OpenSquare_Data/StreamingAssets/Languages/`;
 2. the `languages/` folder of each package the game loads (see
    [MODDING.md](MODDING.md)), in load order;
 3. the player's own files, `<persistent data>/Languages/`. On Windows that is
-   `%USERPROFILE%\AppData\LocalLow\<company>\OpenSkylines\Languages`.
+   `%USERPROFILE%\AppData\LocalLow\<company>\OpenSquare\Languages`.
 
 Choose the language in **Settings > General**, or in the console
 (Ctrl+Shift+C) with `language pt-PT`. `language` alone lists what is installed.
@@ -53,7 +53,7 @@ Weblate). With the .NET 8 SDK (no Unity needed), from a clone of the
 repository:
 
 ```
-dotnet run --project DotNet/OpenSkylines.I18n -- update pt-PT --name "Português"
+dotnet run --project DotNet/OpenSquare.I18n -- update pt-PT --name "Português"
 ```
 
 This creates `Assets/StreamingAssets/Languages/pt-PT.po` with every text, the
@@ -62,7 +62,7 @@ translations. Run the same command later to bring the file in step with new
 texts: your translations are kept, new texts are added, removed texts are kept
 at the end as `#~` lines so no work is lost.
 
-Without the repository: copy `openskylines.pot` from the game's
+Without the repository: copy `opensquare.pot` from the game's
 `StreamingAssets/Languages` folder, rename it `<code>.po`, open it in Poedit
 (which fills in the header and plural rule when you pick the language) and
 save it in your `<persistent data>/Languages` folder. The game lists it at the
@@ -140,7 +140,7 @@ reads the same units (`DisplayUnits.TryParseHeight`,
 `DistanceEntryMetres`). Units both systems share here (µg/m³, W/m², dB, W,
 kW, MW, kWh, kV, MVA, bit/s) are written as they are.
 
-`UnitsTests` (in `OpenSkylines.I18n.Tests`) fails on a translatable text, or
+`UnitsTests` (in `OpenSquare.I18n.Tests`) fails on a translatable text, or
 an untranslated string in `UI/` or `Presentation/`, that writes a unit
 itself. A line that rightly keeps one says why in a `// units-ignore: reason`
 comment on it or on the line above. Kept metric: the developer console (its
@@ -183,7 +183,7 @@ is a text the game forgot to send to translation (please report it).
 Before offering a file, run the checks:
 
 ```
-dotnet run --project DotNet/OpenSkylines.I18n -- check
+dotnet run --project DotNet/OpenSquare.I18n -- check
 ```
 
 They report missing or extra placeholders, unmatched braces, plural forms that
@@ -206,7 +206,7 @@ rule.
 ## Share it
 
 - **For the base game: on Weblate.** Translate at
-  [translate.tiagoagueda.com/projects/open-skylines](https://translate.tiagoagueda.com/projects/open-skylines/).
+  [translate.tiagoagueda.com/projects/opensquare](https://translate.tiagoagueda.com/projects/opensquare/).
   A new language is started from the template there ("Start new translation").
   Weblate's checks (placeholders, plurals) run as you type, so problems are
   caught at the source, and the project's instructions on Weblate say how the
@@ -224,16 +224,16 @@ rule.
 Set up 27 November 2026 (issue #32), the same way as the Postulo project on the
 same server:
 
-- **Project** `open-skylines`, **component** `game`: Weblate's copy of this
+- **Project** `opensquare`, **component** `game`: Weblate's copy of this
   repository's `main` branch, with `Assets/StreamingAssets/Languages/*.po` as
-  the translations and `openskylines.pot` as the base for new languages.
+  the translations and `opensquare.pot` as the base for new languages.
   Language codes are written `pt-PT` (BCP style), matching the file names.
   Lines are not wrapped (`po_line_wrap` 65535), so Weblate's commits change only
   the lines that changed.
 - **Into Weblate:** a webhook on the Forgejo repository (Settings > Webhooks,
   `https://translate.tiagoagueda.com/hooks/gitea/`, push events) makes Weblate
   pull after every push. Code changes bring only the new template
-  (`openskylines.pot`); merging it into each language is Weblate's job, with
+  (`opensquare.pot`); merging it into each language is Weblate's job, with
   the add-on "Update PO files to match POT (msgmerge)" on the component.
   **Still to do on the server:** that add-on was not installed when Weblate was
   set up; until it is, existing languages do not get new texts.
@@ -264,9 +264,9 @@ same server:
 
 ## For maintainers
 
-- `dotnet run --project DotNet/OpenSkylines.I18n -- extract` rewrites the
+- `dotnet run --project DotNet/OpenSquare.I18n -- extract` rewrites the
   template from the code. Run it after adding or changing text; the test
-  `dotnet test DotNet/OpenSkylines.Pure.sln` fails while it is out of date,
+  `dotnet test DotNet/OpenSquare.Pure.sln` fails while it is out of date,
   or on hard-coded text. Commit the template only: do not edit or `update` the
   base game's `<code>.po` files in feature work.
 - Problems in a language file are warnings: `check` prints them (CI has a step

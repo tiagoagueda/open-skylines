@@ -3,7 +3,7 @@
 id = "core.europe-waste"
 name = "European waste facilities"
 description = "A landfill, a household recycling centre, a materials recovery facility, a transfer station, a composting site and a refuse depot, with street containers, underground containers and bins for every waste stream."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 api = "1"

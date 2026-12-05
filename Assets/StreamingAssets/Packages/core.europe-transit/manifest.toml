@@ -3,7 +3,7 @@
 id = "core.europe-transit"
 name = "European transit stops and stations"
 description = "A tram stop, a metro entrance, a small rail station, a rail platform and its canopy, a bus interchange, a taxi rank and a bike-share dock, in the plain modern style of European networks, at true size."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

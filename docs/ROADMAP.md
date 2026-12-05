@@ -1,6 +1,6 @@
 # Roadmap
 
-This is the working roadmap for OpenSkylines: every system the game needs,
+This is the working roadmap for OpenSquare: every system the game needs,
 how they depend on each other, the order to build them in, and the design
 questions still open. Tiago's ideas from 19 November 2026 are decided scope;
 the order and the details are a proposal and will move as we learn.
@@ -826,7 +826,7 @@ Tiago asked (19 November 2026) to bring in the mechanics of
 November 2026). Apache-2.0 is compatible with an MIT project: we may study,
 port and include their code, as long as ported files keep the Apache-2.0
 notice, say they were changed, and we ship their NOTICE text and a credit.
-OpenSkylines' own code stays MIT. Their code is Rust, so in practice we port
+OpenSquare' own code stays MIT. Their code is Rust, so in practice we port
 algorithms to C#; the map data they use is OpenStreetMap (ODbL), which we
 already handle.
 

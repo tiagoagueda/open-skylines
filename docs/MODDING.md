@@ -150,7 +150,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     before are put back, `GovernanceCatalog.Isolate`). C# assemblies are
     read from their metadata, never loaded or run (`AssemblyReferences`, a
     bounded reader of the TypeRef, MemberRef and AssemblyRef tables): every
-    type and member they use from an `OpenSkylines*` assembly must exist in
+    type and member they use from an `OpenSquare*` assembly must exist in
     this game (`ModVerification.GameTypes`, by reflection over the
     assemblies loaded now; an assembly the game has not loaded is not
     checked); a damaged or hostile file is refused, not trusted. The asset
@@ -165,9 +165,9 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     errors the systems log and plugin hooks that fail. The same run without
     the package goes first, and what fails there too is not counted. It is
     slow next to the load checks, so it runs only from its test
-    (`PackageSimulationCheckTests`), the editor menu *OpenSkylines >
+    (`PackageSimulationCheckTests`), the editor menu *OpenSquare >
     Packages > Check a package…* and headless:
-    `Unity -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.PackageCheckMenu.RunFromCommandLine -ospackage PATH [-osticks N]`
+    `Unity -batchmode -quit -projectPath . -executeMethod OpenSquare.Editor.PackageCheckMenu.RunFromCommandLine -ospackage PATH [-osticks N]`
     (exit 0 passed, 1 failed), never on install, and refuses in play mode
     (it replaces the content in force; afterwards no game is loaded). Not
     covered: trusted C# plugins (never run by any check), presentation,
@@ -429,7 +429,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
       against the 1 GB limit before anything downloads; at most 20 000 LFS
       files; every file is checked against its pointer's SHA-256 and size,
       and refused on a mismatch or when it is larger;
-    - files download into the clone's `.git/openskylines-lfs/` folder: an
+    - files download into the clone's `.git/opensquare-lfs/` folder: an
       interrupted download resumes (an http range request), "Stop the
       download" in the panel stops it, and before an update the game puts
       the pointers back (so git sees no local change) and keeps the files
@@ -451,7 +451,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
       download, and waits for *Download* or *Do not download* (updates at
       game start download without asking, within the same limits).
 - **Signing** (#361, `Core/Modding/ModSigning.cs`; the author tool
-  `ossign` in `DotNet/OpenSkylines.Sign`): a package may carry a
+  `ossign` in `DotNet/OpenSquare.Sign`): a package may carry a
   `signature.toml` at its root that says who vouches for its files.
   - *What is signed*: one text with a header, the signer's name and one
     line per file (every file but `signature.toml`, sorted by path) with its
@@ -494,7 +494,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     package `ModSigning.MayRunCSharp` allows, signed by a trusted key, and
     then only once the player has allowed that exact code (#368, see
     "Trusted C# plugins").
-  - *For authors* (`dotnet run --project DotNet/OpenSkylines.Sign -- ...`):
+  - *For authors* (`dotnet run --project DotNet/OpenSquare.Sign -- ...`):
     `keygen my.oskey --signer "Your name"` makes a key (RSA 3072, never
     overwrites a file), `fingerprint my.oskey` prints what players check,
     `sign FOLDER my.oskey` writes `FOLDER/signature.toml`, `pack FOLDER
@@ -506,7 +506,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     it; the asset editor's checks on every asset; the signature, unsigned
     being a warning unless `--require-signature`; with `--git`, what "Add
     from git" checks) and exits 1 on an error: the CI of
-    `open-skylines-content` and of private git package repositories runs
+    `opensquare-content` and of private git package repositories runs
     it. The key file (`.oskey`) is private: keep it out of every
     package and repository (`.gitignore` ignores `*.oskey`, and signing
     refuses a package that contains a key file, or a key file kept inside
@@ -533,7 +533,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
   and *Install*, or *Update* when a newer version would load.
   - *Where mods are shared*: decided (#362) as self-hosted, plain files,
     any host. The game's own index is `RepositoryRegistry.DefaultRepository`,
-    the `index.json` of the repository `tiagoagueda/open-skylines-content`
+    the `index.json` of the repository `tiagoagueda/opensquare-content`
     on the project's Forgejo (`source.tiagoagueda.com`), served raw from
     its `main` branch; contributions arrive there as pull requests adding a
     package file and its index entry. Anyone can host another index (a
@@ -577,7 +577,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     checked when shown, once per trust change.
 
     ```json
-    { "format": 1, "name": "Open Skylines community content",
+    { "format": 1, "name": "OpenSquare community content",
       "packages": [ { "id": "someone.station-props", "name": "Station props",
         "author": "Someone", "category": ["props"],
         "versions": [ { "version": "1.2.0", "url": "someone.station-props-1.2.0.osmod",
@@ -594,7 +594,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     adds each version's signed `verified` result: it runs
     `ossign attest FILE KEYFILE` per file (the .NET check of the ossign
     build; `--ossign "…"` says how to run it, by default `dotnet run
-    --project DotNet/OpenSkylines.Sign --`), which prints the JSON object.
+    --project DotNet/OpenSquare.Sign --`), which prints the JSON object.
     `--verification results.json` takes results made earlier instead (a
     JSON object of file name to that object). Either way each result is
     checked for shape and the same bounds as the game reads; one that is not
@@ -656,7 +656,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
   or the join is refused with what to change (`ModSetDigest`, `ModSetMatch`;
   [MULTIPLAYER.md](MULTIPLAYER.md), "Same content for everyone").
 
-Code: `Assets/OpenSkylines/Core/Modding/`.
+Code: `Assets/OpenSquare/Core/Modding/`.
 
 **Road and rail presets.** A package adds or replaces road and railway
 presets with TOML files listed under `roads`; the base game's road presets are
@@ -849,7 +849,7 @@ start a new game.
 ## Lua
 
 Lua 5.2 through [Lua-CSharp](https://github.com/nuskey8/Lua-CSharp), wrapped
-by `LuaSandbox` (`Assets/OpenSkylines/Scripting/`), the only class that
+by `LuaSandbox` (`Assets/OpenSquare/Scripting/`), the only class that
 touches the interpreter.
 
 - Available: base library without `dofile`, `loadfile`, `load`, `require`,
@@ -1012,7 +1012,7 @@ return {
   machine and must agree. Share nothing between the two except through the
   world.
 
-Code: `Assets/OpenSkylines/Scripting/Plugin.cs`.
+Code: `Assets/OpenSquare/Scripting/Plugin.cs`.
 
 ## Trusted C# plugins
 
@@ -1047,7 +1047,7 @@ api = "1"
 assemblies = ["bin/HeavyTraffic.dll"]   # .dll paths inside the package, loaded in this order
 ```
 
-The assembly references the game's (`OpenSkylines.Scripting.dll` and
+The assembly references the game's (`OpenSquare.Scripting.dll` and
 whatever else it uses, from the game's `Managed` folder) and has public
 classes implementing `ITrustedPlugin` with a public parameterless
 constructor:
@@ -1106,9 +1106,9 @@ public sealed class HeavyTraffic : ITrustedPlugin
 - Still to do: removing the Lua queries a plugin registered when it
   unloads, and an author template project.
 
-Code: `Assets/OpenSkylines/Core/Modding/TrustedCode.cs` (the gate and the
-permissions, plain .NET), `Assets/OpenSkylines/Scripting/TrustedPlugins.cs`
-(loading), `Assets/OpenSkylines/UI/Menu/TrustedPluginPanel.cs` (the
+Code: `Assets/OpenSquare/Core/Modding/TrustedCode.cs` (the gate and the
+permissions, plain .NET), `Assets/OpenSquare/Scripting/TrustedPlugins.cs`
+(loading), `Assets/OpenSquare/UI/Menu/TrustedPluginPanel.cs` (the
 Content page).
 
 ## Plugin events
@@ -1194,8 +1194,8 @@ error, so a typo is caught. The events, and their fields:
   `PluginEvents.Publish(name)?.Set(...)` from simulation code that runs in
   the tick, in a fixed order, from saved state only, and list it here.
 
-Code: `Assets/OpenSkylines/Core/Modding/PluginEvents.cs`,
-`PluginEventSources.cs`, `Assets/OpenSkylines/Scripting/PluginEventHooks.cs`.
+Code: `Assets/OpenSquare/Core/Modding/PluginEvents.cs`,
+`PluginEventSources.cs`, `Assets/OpenSquare/Scripting/PluginEventHooks.cs`.
 
 ## Plugin panels
 

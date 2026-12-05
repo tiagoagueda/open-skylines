@@ -3,8 +3,8 @@
 Road and rail tunnels under land and water.
 Everything is at true scale: a bore is as wide as what runs in it needs, a
 portal stands where the road meets the ground. The pure model lives in
-`Assets/OpenSkylines/Core/Underground` (tested by `TunnelDesignTests`, also
-in `dotnet test DotNet/OpenSkylines.Pure.sln`); the road tool and the build
+`Assets/OpenSquare/Core/Underground` (tested by `TunnelDesignTests`, also
+in `dotnet test DotNet/OpenSquare.Pure.sln`); the road tool and the build
 use it through `Simulation/Underground/UndergroundTunnels.cs`.
 
 ## Building one

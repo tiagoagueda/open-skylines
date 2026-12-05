@@ -1055,7 +1055,7 @@ def manifest():
 id = "{PACK_ID}"
 name = "{PACK['name']}"
 description = "{PACK['description']}"
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "{VERSION}"
 game = ">=0.1"
 api = "1"

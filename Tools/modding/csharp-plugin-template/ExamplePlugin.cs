@@ -1,5 +1,5 @@
 using System.Collections.Generic;
-using OpenSkylines.Scripting;
+using OpenSquare.Scripting;
 using Unity.Entities;
 
 namespace Example

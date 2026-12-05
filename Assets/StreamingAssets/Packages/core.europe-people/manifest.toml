@@ -3,7 +3,7 @@
 id = "core.europe-people"
 name = "European people"
 description = "People for the streets at true size: walkers of every age, a wheelchair user, a parent with a pushchair, cyclists, and people waiting or sitting."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

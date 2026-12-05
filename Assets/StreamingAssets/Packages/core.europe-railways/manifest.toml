@@ -3,7 +3,7 @@
 id = "core.europe-railways"
 name = "European railway infrastructure"
 description = "A train depot, a goods shed, freight sidings, a level crossing with half barriers, colour-light signals and a signal gantry, a buffer stop, a footbridge and a signal box, at true size."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

@@ -1,4 +1,4 @@
-"""Builds Assets/OpenSkylines/Resources/Data/tides_eot20.bytes from EOT20.
+"""Builds Assets/OpenSquare/Resources/Data/tides_eot20.bytes from EOT20.
 
 EOT20 (Hart-Davis et al. 2021, DGFI-TUM, CC BY 4.0, doi:10.17882/79489) is a
 global ocean tide model on a 0.125 degree grid. The game only needs the tide

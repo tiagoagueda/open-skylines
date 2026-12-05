@@ -3,7 +3,7 @@
 id = "core.vehicles-united-states"
 name = "Rolling stock: United States"
 description = "Trains for the large North American loading gauge: diesel push-pull bilevel commuter trains, electric commuter units, diesel intercity trains, a high-speed trainset, subway, light rail and streetcars."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

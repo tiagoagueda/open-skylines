@@ -5,7 +5,7 @@
 id = "core.utilities"
 name = "Utility networks"
 description = "The power lines, water mains, sewers, drains, gas mains, telecom cables and heating pipes the player lays, and the plants, works and stations of every network."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 api = "1"

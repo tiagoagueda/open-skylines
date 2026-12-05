@@ -3,7 +3,7 @@
 id = "core.vehicles-switzerland"
 name = "Rolling stock: Switzerland"
 description = "Standard-gauge double-deck trains at 15 kV 16.7 Hz, metre-gauge regional and rack railcars, a rack locomotive pushing its coaches, a rubber-tyred metro and metre-gauge trams."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

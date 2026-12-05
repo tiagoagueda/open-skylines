@@ -19,8 +19,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Labels
-    url: https://source.tiagoagueda.com/tiagoagueda/open-skylines/labels
+    url: https://source.tiagoagueda.com/tiagoagueda/opensquare/labels
     about: The area/*, type/* and priority/* labels, with what each covers.
   - name: How issues are written
-    url: https://source.tiagoagueda.com/tiagoagueda/open-skylines/src/branch/main/CONTRIBUTING.md#reporting-bugs-and-writing-issues
+    url: https://source.tiagoagueda.com/tiagoagueda/opensquare/src/branch/main/CONTRIBUTING.md#reporting-bugs-and-writing-issues
     about: The four sections, labels, tracking issues and when to close.

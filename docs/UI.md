@@ -15,7 +15,7 @@ panels, no IMGUI). The design they follow is in
   colour; add an icon by adding its Lucide name to the script and to
   `Icon.Lucide`. Menus and settings screens may use words.
 - **Styling lives in the stylesheet** (Tiago, 23 November 2026):
-  `UI/Resources/OpenSkylinesUI/Common.uss`, with `os-` classes and the colour
+  `UI/Resources/OpenSquareUI/Common.uss`, with `os-` classes and the colour
   tokens at its top. C# adds classes (`Ui.Box("os-row")`, `.Classes(...)`,
   `AddToClassList`); it sets `element.style` only for what is computed while
   playing: positions, a bar's length, a colour from the data (a line's
@@ -65,7 +65,7 @@ panels, no IMGUI). The design they follow is in
 | `Core/Licences/LicenceFiles.cs` | Which licence files ship (LICENSE, CREDITS.md, third-party notices), where the Credits page finds them |
 | `UI/Hud` | Top bar, toolbar, overlays, notification timeline, pause menu |
 | `UI/GameFlow.cs` | Menu to city and back |
-| `UI/Resources/OpenSkylinesUI/Common.uss` | Every colour, size and spacing. Change the look here |
+| `UI/Resources/OpenSquareUI/Common.uss` | Every colour, size and spacing. Change the look here |
 
 Screens are built in C# and styled only by `Common.uss`, so the look can be
 changed without touching code.
@@ -1384,7 +1384,7 @@ simulation's static sessions moved into the world.
 
 The game is written in **British English (en-GB)**, and that English is the
 key of every translation (gettext style). Translators work from
-`StreamingAssets/Languages/openskylines.pot`; their guide is
+`StreamingAssets/Languages/opensquare.pot`; their guide is
 [TRANSLATING.md](TRANSLATING.md). **Every text a player can read goes through
 the translations**; a check fails the build otherwise.
 
@@ -1411,7 +1411,7 @@ translated when posted (`NotificationFeed.Post(..., Translations.T("..."))`).
 Developer-only text (logs, exceptions, the F3 debug overlay, console
 command names) stays in English.
 
-**Checks.** `dotnet test DotNet/OpenSkylines.Pure.sln` (plain .NET 8,
+**Checks.** `dotnet test DotNet/OpenSquare.Pure.sln` (plain .NET 8,
 no Unity) tests the localisation code and fails on:
 
 - a literal with words reaching the screen untranslated: UI Toolkit `text`,
@@ -1419,15 +1419,15 @@ no Unity) tests the localisation code and fails on:
   `Ui.Raw("...")`, notification titles and bodies;
 - an interpolated string given to `T`, `TC`, `N` or a `[Localised]` member;
 - a template that is out of date with the code: run
-  `dotnet run --project DotNet/OpenSkylines.I18n -- extract` and commit
-  `openskylines.pot` with your change (the template only: the `.po` files
+  `dotnet run --project DotNet/OpenSquare.I18n -- extract` and commit
+  `opensquare.pot` with your change (the template only: the `.po` files
   come from Weblate).
 
 A language file with broken placeholders or plural forms does not fail
 anything (issue #594): it is a warning, and the game leaves the broken entry
 out and shows the English.
 
-`dotnet run --project DotNet/OpenSkylines.I18n -- check` prints the same
+`dotnet run --project DotNet/OpenSquare.I18n -- check` prints the same
 problems with file and line, and the language files' warnings; `-- audit` also lists word-like literals it cannot
 classify, to look over by hand. In the game, the console command
 `language qps-ploc` switches to a made-up language that shows every translated
@@ -1534,7 +1534,7 @@ scope here if it glares too; it still draws the code black on white.
 
 Dropdown menus, here and everywhere else, are dark like the rest of the
 interface (issue #832). Unity adds a popup to the panel's own root, outside the
-game's stylesheet, so its rules are in `Resources/OpenSkylinesUI/Theme.tss`.
+game's stylesheet, so its rules are in `Resources/OpenSquareUI/Theme.tss`.
 `Ui.Dropdown` is the choice with greyed entries.
 
 ## Achievements page
@@ -1580,12 +1580,12 @@ closes. `help` lists the commands: `cheats`, `pause`, `speed`,
 | `-osmap`, `-osnewmap`, `-osrealmap`, `-osdemo` | Skip the menu (see `MapBootstrap`, `DevCommandLine`) |
 
 For example, the whole path from menu to city:
-`OpenSkylines.exe -osuipage new -osuitab generated -osuistart -osscreenshot city.png`.
+`OpenSquare.exe -osuipage new -osuitab generated -osuistart -osscreenshot city.png`.
 
 ## Map data for the place picker
 
 Tiles come from `tile.openstreetmap.org` and place search from
-`nominatim.openstreetmap.org`, both with the "OpenSkylines" user agent,
+`nominatim.openstreetmap.org`, both with the "OpenSquare" user agent,
 tiles cached for a week, search only on Enter (at most one a second), and the
 OpenStreetMap attribution on the map. That is within their usage policies
 for light use; both addresses are settings, to point at other servers for

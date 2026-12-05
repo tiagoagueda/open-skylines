@@ -3,7 +3,7 @@
 id = "core.landmarks-uk"
 name = "United Kingdom landmarks"
 description = "Unique landmarks of the United Kingdom at true scale, each placed where it stands when a map is made from its real place."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

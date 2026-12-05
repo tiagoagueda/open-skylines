@@ -1,6 +1,0 @@
-{
-  "name": "OpenSkylines.Tests.PlayMode",
-  "references": ["OpenSkylines.Core", "OpenSkylines.UI"],
-  "optionalUnityReferences": ["TestAssemblies"],
-  "autoReferenced": false
-}

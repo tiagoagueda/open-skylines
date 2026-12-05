@@ -14,15 +14,15 @@ tab.
 
 | Path | What it does |
 | --- | --- |
-| `DotNet/OpenSkylines.Pure.sln` | Builds the Unity-free game code as plain .NET and runs its tests with NUnit, including the string and translation checks. No Unity, no license, about a minute. |
+| `DotNet/OpenSquare.Pure.sln` | Builds the Unity-free game code as plain .NET and runs its tests with NUnit, including the string and translation checks. No Unity, no license, about a minute. |
 | `Tools/ci/unity.sh`, `Tools/ci/unity.ps1` | Run Unity in batch mode: edit-mode tests, or a Linux, Windows or macOS player of the game (`build`) or of the asset editor (`asset-editor`). Same commands on every OS. |
-| `Tests/EditMode/*Benchmarks.cs` | Benchmark tests (category `Benchmark`) of the hot paths. They run with the rest and fail only 25 times over budget; `OPENSKYLINES_BENCH_STRICT=1` makes the budget the limit on the reference machine. See [PERFORMANCE.md](PERFORMANCE.md). |
+| `Tests/EditMode/*Benchmarks.cs` | Benchmark tests (category `Benchmark`) of the hot paths. They run with the rest and fail only 25 times over budget; `OPENSQUARE_BENCH_STRICT=1` makes the budget the limit on the reference machine. See [PERFORMANCE.md](PERFORMANCE.md). |
 | `Tools/ci/check-pure-sources.sh` | Lists Unity-free files that the .NET build does not cover yet. |
 | `Tools/assets/check_generated.py` | Runs every asset generator in a temporary copy and lists the package files that come out different from the repository's (issue #440; [ASSETS.md](ASSETS.md)). |
 | `Tools/ci/github_readme.py` | Writes `.github/README.md` from `README.md`; `--check` fails when it is out of date (issue #622; [The GitHub mirror](#the-github-mirror)). |
 | `Tools/ci/bitcoin_qr.py` | Writes `docs/images/donate-bitcoin*.svg`, the two theme variants of the Bitcoin QR code, from `Donations.BitcoinQr`; `--check` fails when either is out of date (issue #822; [UI.md](UI.md)). |
-| `DotNet/OpenSkylines.Pure.Tests/TestCulture.cs` | Runs the .NET tests under the culture `OPENSKYLINES_TEST_CULTURE` names (`pt-PT` in CI). |
-| `Assets/OpenSkylines/Editor/PlayerBuild.cs`, `AssetEditorBuild.cs` | The build entry points the scripts and workflows call (game, asset editor). |
+| `DotNet/OpenSquare.Pure.Tests/TestCulture.cs` | Runs the .NET tests under the culture `OPENSQUARE_TEST_CULTURE` names (`pt-PT` in CI). |
+| `Assets/OpenSquare/Editor/PlayerBuild.cs`, `AssetEditorBuild.cs` | The build entry points the scripts and workflows call (game, asset editor). |
 | `.forgejo/workflows/dotnet-tests.yml` | Active: the plain .NET tests on the Linux runner (`ubuntu-latest`), in the invariant and the pt-PT culture, the asset generators' check and the mirror README's check. |
 | `.forgejo/workflows/unity.yml` | Active: one job on pegasus or frigg (label `unity`): edit-mode tests on every push, then the Windows player on `main` and on demand. |
 | `.forgejo/workflow-templates/unity-gameci.yml` | Not active: the same in GameCI's Docker images, with the license in Forgejo secrets, for a Linux box with Docker (option B below); also builds the asset editor for all three systems. |
@@ -38,7 +38,7 @@ asset pack tests read the packs' models):
 
 ```
 git lfs pull
-dotnet test DotNet/OpenSkylines.Pure.sln
+dotnet test DotNet/OpenSquare.Pure.sln
 ```
 
 **Edit-mode tests and players** (needs Unity 6000.3.29f1 from Unity Hub, with
@@ -65,7 +65,7 @@ The Unity commands underneath, if you prefer them directly:
 
 ```
 Unity -batchmode -nographics -projectPath . -runTests -testPlatform EditMode -testResults results.xml
-Unity -batchmode -nographics -quit -projectPath . -buildTarget Linux64 -executeMethod OpenSkylines.Editor.PlayerBuild.BuildFromCommandLine [-buildOutput <path>]
+Unity -batchmode -nographics -quit -projectPath . -buildTarget Linux64 -executeMethod OpenSquare.Editor.PlayerBuild.BuildFromCommandLine [-buildOutput <path>]
 ```
 
 `-buildTarget` is `Linux64`, `Win64` or `OSXUniversal`.
@@ -74,7 +74,7 @@ Unity -batchmode -nographics -quit -projectPath . -buildTarget Linux64 -executeM
 
 Besides the game, every player build (from these scripts or the Build
 Profiles window) gets its licence notices, copied after the build by
-`Assets/OpenSkylines/Editor/BuildLicences.cs`:
+`Assets/OpenSquare/Editor/BuildLicences.cs`:
 
 - a `Licences` folder next to the executable (next to the `.app` on macOS)
   with the repository's `LICENSE` (MIT), `Assets/ThirdParty/CREDITS.md`, and
@@ -102,27 +102,27 @@ that builds here builds in Unity. The tests are the edit-mode test files that
 only touch that code (`EconomyModelTests`, `ModdingTests`), run by plain
 NUnit 3. They keep running in Unity's Test Runner too.
 
-The same solution holds the string tools (`OpenSkylines.I18n`) and their tests
-(`OpenSkylines.I18n.Tests`): the localisation code, plus a check of the whole
+The same solution holds the string tools (`OpenSquare.I18n`) and their tests
+(`OpenSquare.I18n.Tests`): the localisation code, plus a check of the whole
 repository that fails on hard-coded player-facing text or a translation
 template out of date with the code. Problems in a language file (`.po`) never
 fail: translations come from Weblate (issue #594). The workflow's "Report
 translation problems" step lists them (`I18n -- check`, lines starting with
 `warning:`). See "Text" in
 [UI.md](UI.md) and [TRANSLATING.md](TRANSLATING.md). It also builds `ossign`
-(`OpenSkylines.Sign`), the package signing tool for authors ("Signing" in
+(`OpenSquare.Sign`), the package signing tool for authors ("Signing" in
 [MODDING.md](MODDING.md)).
 
 **Culture.** The CI container has no `LANG`, so the first run is in the
 invariant culture, but players run the game in their own: pt-PT writes `1,5`
 for 1.5 and compares text by its own rules. CI therefore runs the suite a
-second time with `OPENSKYLINES_TEST_CULTURE=pt-PT`; the `[SetUpFixture]` in
-`DotNet/OpenSkylines.Pure.Tests/TestCulture.cs` (also linked into the string
+second time with `OPENSQUARE_TEST_CULTURE=pt-PT`; the `[SetUpFixture]` in
+`DotNet/OpenSquare.Pure.Tests/TestCulture.cs` (also linked into the string
 tool tests) sets that culture on every test thread, and fails the run if the
 runtime has no such culture. Locally:
 
 ```
-OPENSKYLINES_TEST_CULTURE=pt-PT dotnet test DotNet/OpenSkylines.Pure.sln
+OPENSQUARE_TEST_CULTURE=pt-PT dotnet test DotNet/OpenSquare.Pure.sln
 ```
 
 Code that parses or formats numbers for files, saves or the network names
@@ -137,11 +137,11 @@ Unity is a real failure.
 
 Rules for keeping it working:
 
-- A file can join `OpenSkylines.Pure.csproj` when it uses no `UnityEngine`,
+- A file can join `OpenSquare.Pure.csproj` when it uses no `UnityEngine`,
   `UnityEditor` or `Unity.*` namespace and depends only on files already
   linked. `Tools/ci/check-pure-sources.sh` lists candidates.
-- A test file can join `OpenSkylines.Pure.Tests.csproj` under the same rule.
-- `DotNet/OpenSkylines.Pure/UnityShims.cs` stands in for the few Unity
+- A test file can join `OpenSquare.Pure.Tests.csproj` under the same rule.
+- `DotNet/OpenSquare.Pure/UnityShims.cs` stands in for the few Unity
   attributes and paths such files mention (`RuntimeInitializeOnLoadMethod`,
   `Application.streamingAssetsPath`). Add only attributes and plain values
   there; a file that needs real engine behaviour stays out.
@@ -155,7 +155,7 @@ Rules for keeping it working:
 **.NET tests: `ouranos`**, the server-wide Linux runner (labels
 `ubuntu-latest`, `ubuntu-24.04`, `ubuntu-22.04`). The job runs in a
 `node:22-bookworm` container, as Postulo's CI does, installs Git LFS, checks
-out with the LFS files, sets up .NET 8 and runs `DotNet/OpenSkylines.Pure.sln`,
+out with the LFS files, sets up .NET 8 and runs `DotNet/OpenSquare.Pure.sln`,
 then again under pt-PT. The test results (`.trx`, one per run) are an
 artifact of the run. Last, it runs `Tools/assets/check_generated.py`, which
 fails when an asset generator writes a package file other than the
@@ -201,7 +201,7 @@ framework stops a test after 180 s unless the test method itself carries
 `[Timeout]`; on a class or the assembly the attribute is ignored. So any test
 that takes more than a minute on pegasus gets
 `[Timeout(TestTimeouts.Slow)]` (15 minutes,
-`Assets/OpenSkylines/Tests/EditMode/TestTimeouts.cs`). Without it, it can
+`Assets/OpenSquare/Tests/EditMode/TestTimeouts.cs`). Without it, it can
 pass on pegasus and fail on frigg with "Timeout value of 180000 ms was
 exceeded". The run's results list each test's duration.
 
@@ -212,7 +212,7 @@ How the Unity jobs work, and why:
   is a scheduled task (`forgejo-runner-unity` on pegasus, `forgejo-runner` on
   frigg); restart it after changing the machine's PATH.
 - **A clone that stays:** the checkout is done with git, not
-  `actions/checkout`, into `%USERPROFILE%\forgejo-ci\open-skylines`. Each run
+  `actions/checkout`, into `%USERPROFILE%\forgejo-ci\opensquare`. Each run
   fetches the pushed ref, checks out its commit, removes every untracked and
   ignored file except `Library` and `Logs` (`git clean -ffdx -e /Library/ -e
   /Logs/`: baked EntityScenes, `Build`, `Temp`, `Assets/AssetStoreTools*` and
@@ -246,7 +246,7 @@ How the Unity jobs work, and why:
   log), also kept on the machine that ran the job in
   `%USERPROFILE%\forgejo-ci\results\<run>\`.
   The run's log prints the totals and every failed test with its message.
-- **Players:** the artifact `OpenSkylines-windows` (a zip, kept 14 days; the
+- **Players:** the artifact `OpenSquare-windows` (a zip, kept 14 days; the
   build log as `build-log-windows` when a build fails), also kept on the
   machine that built it in `%USERPROFILE%\forgejo-ci\builds\`, the ten
   newest there. The run's log names the machine.
@@ -291,9 +291,9 @@ imports from the seed again.
 ## The GitHub mirror
 
 The project lives on Forgejo, at
-[source.tiagoagueda.com/tiagoagueda/open-skylines](https://source.tiagoagueda.com/tiagoagueda/open-skylines):
+[source.tiagoagueda.com/tiagoagueda/opensquare](https://source.tiagoagueda.com/tiagoagueda/opensquare):
 the code, the issues, the pull requests and CI. The copy at
-[github.com/tiagoagueda/open-skylines](https://github.com/tiagoagueda/open-skylines)
+[github.com/tiagoagueda/opensquare](https://github.com/tiagoagueda/opensquare)
 is a **read-only mirror** that Forgejo pushes to by itself (issue #622);
 nothing is developed there, and its issues are turned off. A few things in the
 repository exist only for that copy:
@@ -335,7 +335,7 @@ website pointing at Forgejo, with issues, wiki and projects off.
 ## Asset editor players
 
 The asset editor (docs/ASSETS.md, "Builds") has the same three targets as
-the game, through `OpenSkylines.Editor.AssetEditorBuild.BuildFromCommandLine`
+the game, through `OpenSquare.Editor.AssetEditorBuild.BuildFromCommandLine`
 and `Tools/ci/unity.sh asset-editor <linux|windows|macos>`. No active
 workflow builds it yet, since no Linux or Mac runner exists. To turn it on:
 

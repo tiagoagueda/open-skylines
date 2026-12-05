@@ -3,7 +3,7 @@
 id = "core.europe-blocks"
 name = "European street blocks"
 description = "Corner buildings that front two streets, terrace houses, semi-detached pairs and mid-rise blocks with shops below, made to stand wall to wall along a street, at true scale."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

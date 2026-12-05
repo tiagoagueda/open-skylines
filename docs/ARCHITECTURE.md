@@ -1,6 +1,6 @@
 # Architecture
 
-OpenSkylines splits the game into four layers. Dependencies point down only.
+OpenSquare splits the game into four layers. Dependencies point down only.
 
 ```
 Presentation   camera, input, tools UI, overlays, audio      (GameObjects)
@@ -157,8 +157,8 @@ encode alike.
 
 **Safety.** Decoding creates only types on a whitelist. The whitelist holds:
 
-- the concrete `ISimCommand` classes of the game's assemblies (OpenSkylines.*,
-  without `OpenSkylines.Editor` and the tests) and the registered ones;
+- the concrete `ISimCommand` classes of the game's assemblies (OpenSquare.*,
+  without `OpenSquare.Editor` and the tests) and the registered ones;
 - the types their fields reach;
 - for each polymorphic field, the concrete classes in those assemblies that
   it can hold.
@@ -193,7 +193,7 @@ the same state, so all of them stop at the same point.
 A trusted C# plugin that defines its own `ISimCommand` calls
 `CommandCodec.Register(typeof(MyCommand))` on every machine when it loads.
 The classes that command's fields reach in the plugin's assembly can then
-travel inside it. An assembly named `OpenSkylines.*` is picked up without
+travel inside it. An assembly named `OpenSquare.*` is picked up without
 registering. A command class added to the game (such as
 `Commands/MultiplayerCommands.cs`) is picked up automatically.
 

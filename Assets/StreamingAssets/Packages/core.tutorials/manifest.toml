@@ -3,7 +3,7 @@
 id = "core.tutorials"
 name = "Tutorials"
 description = "Guided first steps: roads, zones, electricity and water, and a town that grows."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

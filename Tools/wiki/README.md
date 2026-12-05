@@ -1,20 +1,20 @@
 # Wiki generators
 
-The [wiki](https://source.tiagoagueda.com/tiagoagueda/open-skylines/wiki)'s asset catalog and reference pages
+The [wiki](https://source.tiagoagueda.com/tiagoagueda/opensquare/wiki)'s asset catalog and reference pages
 are generated from the core packages in `Assets/StreamingAssets/Packages`. The guides (Home, Getting started,
 Documentation, Making assets, Modding, the sidebar) are written by hand in the wiki itself.
 
 ```
-git clone https://source.tiagoagueda.com/tiagoagueda/open-skylines.wiki.git ../open-skylines.wiki
+git clone https://source.tiagoagueda.com/tiagoagueda/opensquare.wiki.git ../opensquare.wiki
 
 # 1. Pictures: two views of every model, with Blender 4.2+ (CPU Cycles, about 9 s an asset).
 #    Keeps existing pictures; add --force to redo them, --only id,id for a few.
-blender -b --factory-startup -P Tools/wiki/render_previews.py -- ../open-skylines.wiki/images/assets
+blender -b --factory-startup -P Tools/wiki/render_previews.py -- ../opensquare.wiki/images/assets
 
 # 2. Pages: the catalog, a page per package, by-type pages, indexes, road and transport types.
-python3 Tools/wiki/build_wiki.py ../open-skylines.wiki
+python3 Tools/wiki/build_wiki.py ../opensquare.wiki
 
-cd ../open-skylines.wiki && git add -A && git commit -m "Update the asset catalog" && git push
+cd ../opensquare.wiki && git add -A && git commit -m "Update the asset catalog" && git push
 ```
 
 `build_wiki.py` needs Python 3.11+ and Pillow (for the road cross-sections). It only writes pages that start

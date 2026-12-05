@@ -3,7 +3,7 @@
 id = "core.europe-utilities"
 name = "European utility works"
 description = "Power, water, sewage and storm-water works for every utility facility in the game, each filling its site at true size."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

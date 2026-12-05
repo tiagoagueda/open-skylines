@@ -3,7 +3,7 @@
 id = "core.europe-landmarks"
 name = "European landmarks"
 description = "Cathedrals, castles, palaces, gates, a stadium, an opera house and other great buildings of European towns, as original designs at true size."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 api = "1"

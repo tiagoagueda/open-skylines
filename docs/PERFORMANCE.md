@@ -330,8 +330,8 @@ solution), `SimulationBenchmarks.cs` (Unity only) and the helper
 `Benchmark.cs`.
 
 ```
-dotnet test DotNet/OpenSkylines.Pure.sln -c Release --filter TestCategory=Benchmark --logger "console;verbosity=normal"
-dotnet test DotNet/OpenSkylines.Pure.sln --filter TestCategory!=Benchmark      # everything else
+dotnet test DotNet/OpenSquare.Pure.sln -c Release --filter TestCategory=Benchmark --logger "console;verbosity=normal"
+dotnet test DotNet/OpenSquare.Pure.sln --filter TestCategory!=Benchmark      # everything else
 Unity -batchmode -nographics -projectPath . -runTests -testPlatform EditMode -testCategory Benchmark -testResults bench.xml
 ```
 
@@ -348,8 +348,8 @@ reference machine, with a Release build and nothing else running, set:
 
 | Variable | Effect |
 | --- | --- |
-| `OPENSKYLINES_BENCH_STRICT=1` | The budget itself is the limit: a benchmark over budget fails. |
-| `OPENSKYLINES_BENCH_REPORT=<path>` | Appends every result to a CSV file (`utc,name,runs,median_ms,mean_ms,min_ms,max_ms,budget_ms`), to keep a history. |
+| `OPENSQUARE_BENCH_STRICT=1` | The budget itself is the limit: a benchmark over budget fails. |
+| `OPENSQUARE_BENCH_REPORT=<path>` | Appends every result to a CSV file (`utc,name,runs,median_ms,mean_ms,min_ms,max_ms,budget_ms`), to keep a history. |
 
 The scenarios are seeded (`Benchmark.Seeded`, SplitMix64, so the same on
 every runtime) and never touch the game's own state; they don't change how

@@ -3,7 +3,7 @@
 id = "core.vehicles-portugal"
 name = "Rolling stock: Portugal"
 description = "Iberian-gauge commuter, regional and intercity trains at 25 kV and 1.5 kV DC, a standard-gauge high-speed train to come, Lisbon- and Porto-style metro and light metro, trams, and Lisbon's 900 mm trams."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

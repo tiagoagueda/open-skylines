@@ -64,10 +64,10 @@ case "${1:-}" in
       *) usage ;;
     esac
     if [ "$1" = build ]; then
-      method=OpenSkylines.Editor.PlayerBuild.BuildFromCommandLine
+      method=OpenSquare.Editor.PlayerBuild.BuildFromCommandLine
       log="Logs/ci-build-$2.log"
     else
-      method=OpenSkylines.Editor.AssetEditorBuild.BuildFromCommandLine
+      method=OpenSquare.Editor.AssetEditorBuild.BuildFromCommandLine
       log="Logs/ci-asset-editor-$2.log"
     fi
     extra=()

@@ -3,7 +3,7 @@
 id = "core.achievements"
 name = "Achievements"
 description = "The game's achievements: city size, economy, transport, utilities, politics, real places, scenarios and challenges."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.1.0"
 game = ">=0.1"
 kind = ["assets"]

@@ -1,6 +1,6 @@
-// Entry point of the OpenSkylines Windows player executable (issue #1).
+// Entry point of the OpenSquare Windows player executable (issue #1).
 //
-// Unity's stock OpenSkylines.exe hangs before its window opens when it is
+// Unity's stock OpenSquare.exe hangs before its window opens when it is
 // started from a shortcut (.lnk). Windows then starts the process with
 // STARTF_TITLEISLINKNAME and the shortcut's path as the startup title. While
 // Unity initialises input it activates the WinRT class
@@ -16,7 +16,7 @@
 // starts. The shortcut title is only a hint for the shell; the game does not
 // use it.
 //
-// Assets/OpenSkylines/Editor/WindowsPlayerExecutable.cs compiles this file
+// Assets/OpenSquare/Editor/WindowsPlayerExecutable.cs compiles this file
 // after every Windows player build and swaps it in for Unity's executable.
 
 #define NOMINMAX

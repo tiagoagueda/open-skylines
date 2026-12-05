@@ -7,7 +7,7 @@ trolleybuses, coaches, trams, light rail, metro, trains, ferries and cable cars
 reuse the same lines, stops, timetables, vehicles, operators, fares and
 passengers. Only the guideway the vehicles run on and a few defaults differ.
 
-Code: `Core/Transit` (plain .NET, tested by `dotnet test DotNet/OpenSkylines.Pure.sln`),
+Code: `Core/Transit` (plain .NET, tested by `dotnet test DotNet/OpenSquare.Pure.sln`),
 `Core/Transport/Deliveries.cs`, `Simulation/Transport/BusService.cs`,
 `Simulation/Transport/TransitDemandSystem.cs` and
 `Simulation/Traffic/TrafficEconomy.cs` (freight). Console: `bus`, `transit`

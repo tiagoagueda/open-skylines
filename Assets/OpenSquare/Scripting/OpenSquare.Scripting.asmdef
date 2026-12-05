@@ -1,0 +1,21 @@
+{
+  "name": "OpenSquare.Scripting",
+  "rootNamespace": "OpenSquare.Scripting",
+  "references": [
+    "OpenSquare.Core",
+    "OpenSquare.Simulation",
+    "OpenSquare.Commands",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

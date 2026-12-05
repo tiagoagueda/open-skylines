@@ -614,7 +614,7 @@ across two municipalities' land is checked where each stroke falls.
 | `Core/Politics/Governance/GovernanceTeam.cs` | The team panel's model: every office level by level, its holders, who runs it while vacant, and what the viewer may do (appoint whom, dismiss, resign, delegate), from `GovernanceState.CanAppoint`, `CanDismiss`, `CanDelegate`, `IsPlayableBy` |
 | `UI/Politics/TeamHud.cs` | The team panel (below) |
 | `UI/Console/GovernanceConsole.cs` | The `gov` console command, kept for developers |
-| `Tests/EditMode/GovernanceModelTests.cs`, `GovernanceTeamPoliticsTests.cs`, `GovernanceScriptTests.cs` | Run in Unity and with `dotnet test DotNet/OpenSkylines.Pure.sln` (the script tests load the shipped files with the real interpreter; `git lfs pull` first so `Lua.dll` is there) |
+| `Tests/EditMode/GovernanceModelTests.cs`, `GovernanceTeamPoliticsTests.cs`, `GovernanceScriptTests.cs` | Run in Unity and with `dotnet test DotNet/OpenSquare.Pure.sln` (the script tests load the shipped files with the real interpreter; `git lfs pull` first so `Lua.dll` is there) |
 
 For other systems:
 

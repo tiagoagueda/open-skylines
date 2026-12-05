@@ -1,9 +1,9 @@
-# OpenSkylines
+# OpenSquare
 
 An open-source city builder made with Unity: draw roads, zone land, and watch a
 city grow with traffic, an economy and public services.
 
-> **Not affiliated.** OpenSkylines is an independent open-source project. It
+> **Not affiliated.** OpenSquare is an independent open-source project. It
 > is not affiliated with, endorsed by or sponsored by Colossal Order, Paradox
 > Interactive or the Cities: Skylines series, or any other city-building game.
 > All trademarks belong to their owners. See [TRADEMARKS.md](TRADEMARKS.md).
@@ -16,13 +16,13 @@ city grow with traffic, an economy and public services.
 > politics, sea and air, disasters, plugins and multiplayer. Many are rough,
 > and several can only be reached from the in-game console. Current work
 > makes everything playable from the HUD
-> ([#599](https://source.tiagoagueda.com/tiagoagueda/open-skylines/issues/599)),
+> ([#599](https://source.tiagoagueda.com/tiagoagueda/opensquare/issues/599)),
 > then redesigns the HUD
-> ([#453](https://source.tiagoagueda.com/tiagoagueda/open-skylines/issues/453)).
+> ([#453](https://source.tiagoagueda.com/tiagoagueda/opensquare/issues/453)).
 > The plan is in [docs/ROADMAP.md](docs/ROADMAP.md).
 >
-> "OpenSkylines" is a working title and will change before any public release.
-> This is an original game in the city-builder genre; it reuses no art, UI or
+> OpenSquare is named after the open square at the heart of a town. It is an
+> original game in the city-builder genre; it reuses no art, UI or
 > content of any existing game.
 
 ## Stack
@@ -42,7 +42,7 @@ city grow with traffic, an economy and public services.
 ## Getting started
 
 1. Install [Git LFS](https://git-lfs.com) and run `git lfs install` once.
-2. Clone: `git clone https://source.tiagoagueda.com/tiagoagueda/open-skylines.git`
+2. Clone: `git clone https://source.tiagoagueda.com/tiagoagueda/opensquare.git`
 3. Open the folder with **Unity 6 LTS** from Unity Hub. The exact editor version
    is in `ProjectSettings/ProjectVersion.txt`.
 4. Open `Assets/Scenes/Sandbox.unity` and press Play to go straight into a
@@ -61,7 +61,7 @@ generated its settings) is described in [docs/FIRST_OPEN.md](docs/FIRST_OPEN.md)
 ## Layout
 
 ```
-Assets/OpenSkylines/
+Assets/OpenSquare/
   Core/          plain data and ECS components; part of the save format
   Simulation/    ECS systems on a fixed tick
   Commands/      player actions, applied at tick boundaries
@@ -79,7 +79,7 @@ Tools/           asset generators and CI scripts
 docs/            how each system works, the roadmap and the designs
 ```
 
-Each folder under `Assets/OpenSkylines` is its own assembly, and references
+Each folder under `Assets/OpenSquare` is its own assembly, and references
 only point up the list. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Contributing

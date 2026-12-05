@@ -2,7 +2,7 @@
 id = "core.rules-france"
 name = "France"
 description = "French communes: a conseil municipal elected every six years that elects the maire and the adjoints, taxe foncière set locally, intercommunal services, and the préfet for the État."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "0.1.0"
 game = ">=0.1"
 api = "1"

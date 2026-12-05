@@ -3,7 +3,7 @@
 Every file in this package, its author, where it comes from and its licence.
 Only CC0, public-domain and CC BY files are allowed; nothing from another game.
 
-## Made for OpenSkylines (CC0 1.0)
+## Made for OpenSquare (CC0 1.0)
 
 Synthesised from noise and sine waves by `Tools/audio/synth.py` (no recordings),
 dedicated to the public domain under CC0 1.0

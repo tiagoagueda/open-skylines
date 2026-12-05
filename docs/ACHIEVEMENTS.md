@@ -1,7 +1,7 @@
 # Achievements
 
 Achievements are data in packages, checked during play and kept for the
-player across games. The code is in `Assets/OpenSkylines/Core/Achievements/`
+player across games. The code is in `Assets/OpenSquare/Core/Achievements/`
 (Unity-free, tested in .NET by `AchievementTests`), the in-game check in
 `Scripting/AchievementSystem.cs` and the list in the main menu
 (`UI/Menu/AchievementsPage.cs`).
@@ -33,7 +33,7 @@ unlocks = ["feature:transport.metro"]    # optional; see Unlocks
 - `name` and `description` are English and go through the translations like
   other package text (a package's own `languages/*.po` can translate them).
   The game's own are extracted into the template (`osi18n extract`, through
-  `DotNet/OpenSkylines.I18n/PackageTexts.cs`), each with a comment naming
+  `DotNet/OpenSquare.I18n/PackageTexts.cs`), each with a comment naming
   the achievement.
 - `allows_cheats` and `allows_mods` say which cheats and community packages
   the achievement still counts with ([Which games count](#which-games-count)).

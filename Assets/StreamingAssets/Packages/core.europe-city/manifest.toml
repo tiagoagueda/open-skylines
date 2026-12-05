@@ -4,7 +4,7 @@
 id = "core.europe-city"
 name = "European city assets"
 description = "More homes, shops, offices, industry and farms for every zone, public services, and more street furniture and trees, in styles from across Europe, at true scale."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

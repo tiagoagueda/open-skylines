@@ -3,7 +3,7 @@
 Tutorials are data in packages: a list of steps, each with text to read,
 the HUD controls to light up and a condition that says when it is done.
 They are played in a new city, kept for the player across games, and
-never change the simulation. The code is in `Assets/OpenSkylines/Core/Tutorials/`
+never change the simulation. The code is in `Assets/OpenSquare/Core/Tutorials/`
 (Unity-free, tested in .NET by `TutorialTests`), the in-game panel in
 `UI/Tutorials/TutorialHud.cs` and the list in the main menu
 (`UI/Menu/TutorialsPage.cs`).

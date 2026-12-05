@@ -68,7 +68,7 @@ def main():
     if unknown:
         sys.exit(f"not a generator: {', '.join(unknown)}")
 
-    work = tempfile.mkdtemp(prefix="openskylines-assets-")
+    work = tempfile.mkdtemp(prefix="opensquare-assets-")
     try:
         shutil.copytree(HERE, os.path.join(work, "Tools", "assets"), ignore=shutil.ignore_patterns("__pycache__"))
         shutil.copytree(os.path.join(REPO, PACKAGES), os.path.join(work, PACKAGES))

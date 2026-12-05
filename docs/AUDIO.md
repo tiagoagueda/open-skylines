@@ -4,7 +4,7 @@ How the game sounds: the mixer, the ambience that follows the camera, the
 interface sounds, the music player, and how packages add or replace any of it.
 Everything here is presentation: sound never changes the simulation.
 
-Code: `Assets/OpenSkylines/Presentation/Audio/` (mixer, catalog, ambience,
+Code: `Assets/OpenSquare/Presentation/Audio/` (mixer, catalog, ambience,
 music, other apps' music), `UI/Common/UiSounds.cs` (interface), `UI/Hud/MusicWidget.cs` and the
 Sound and Music tabs of `UI/Menu/SettingsPage.cs`. Tests: `Tests/EditMode/AudioTests.cs`.
 
@@ -245,7 +245,7 @@ carries out the button presses, so a slow app never stalls a frame; the main
 thread reads the latest `ExternalMediaInfo` from `MusicPlayer.Update`. The
 decisions (which source, which player) are in `SystemMediaRules`, tested in
 `Tests/EditMode/SystemMediaTests.cs`. Everything but `SystemMedia` itself is
-Unity-free and also builds in `DotNet/OpenSkylines.Pure`. No native plugins:
+Unity-free and also builds in `DotNet/OpenSquare.Pure`. No native plugins:
 each backend calls the system's own libraries through P/Invoke.
 
 | System | Backend | What works |

@@ -436,7 +436,7 @@ def write_glb(mesh, path, name):
     add_children(nodes[0], mesh)
 
     doc = {
-        "asset": {"version": "2.0", "generator": "OpenSkylines Tools/assets (MIT)"},
+        "asset": {"version": "2.0", "generator": "OpenSquare Tools/assets (MIT)"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
         "nodes": nodes,

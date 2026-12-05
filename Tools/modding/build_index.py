@@ -4,7 +4,7 @@
 Usage:
     python Tools/modding/build_index.py <folder> [--name "My packages"] [--base-url https://host/path/] [--pin-keys]
                                         [--homepage id=https://...]
-                                        [--attest KEYFILE [--ossign "dotnet run --project DotNet/OpenSkylines.Sign --"]]
+                                        [--attest KEYFILE [--ossign "dotnet run --project DotNet/OpenSquare.Sign --"]]
                                         [--verification results.json]
 
 Every <id>-<version>.osmod in <folder> becomes a version of its package. The
@@ -145,13 +145,13 @@ def as_list(value):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("folder", type=pathlib.Path)
-    parser.add_argument("--name", default="Open Skylines packages")
+    parser.add_argument("--name", default="OpenSquare packages")
     parser.add_argument("--base-url", default="")
     parser.add_argument("--pin-keys", action="store_true")
     parser.add_argument("--homepage", action="append", default=[], help="id=https://... (repeatable)")
     parser.add_argument("--attest", type=pathlib.Path, metavar="KEYFILE",
                         help="run the game's check on every file and sign the results with this .oskey")
-    parser.add_argument("--ossign", default="dotnet run --project DotNet/OpenSkylines.Sign --",
+    parser.add_argument("--ossign", default="dotnet run --project DotNet/OpenSquare.Sign --",
                         help="how to run ossign (for --attest)")
     parser.add_argument("--verification", type=pathlib.Path, metavar="FILE",
                         help="JSON object: file name -> \"verified\" object made earlier by ossign attest")

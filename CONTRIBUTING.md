@@ -1,12 +1,12 @@
-# Contributing to OpenSkylines
+# Contributing to OpenSquare
 
-Thanks for helping. OpenSkylines is run by one person for now, so reviews may
+Thanks for helping. OpenSquare is run by one person for now, so reviews may
 take a few days. Small, focused changes get merged fastest.
 
 ## Where the project lives
 
 The repository, its issues and its pull requests are on Forgejo:
-[source.tiagoagueda.com/tiagoagueda/open-skylines](https://source.tiagoagueda.com/tiagoagueda/open-skylines).
+[source.tiagoagueda.com/tiagoagueda/opensquare](https://source.tiagoagueda.com/tiagoagueda/opensquare).
 The copy on GitHub is a read-only mirror: please open
 issues and pull requests on Forgejo. See "The GitHub mirror" in
 [docs/CI.md](docs/CI.md).
@@ -60,16 +60,16 @@ the translations (`Translations.T`, the `Ui` builders): see "Text" in
 [docs/UI.md](docs/UI.md). After adding or changing text, run
 
 ```
-dotnet run --project DotNet/OpenSkylines.I18n -- extract
-dotnet test DotNet/OpenSkylines.Pure.sln
+dotnet run --project DotNet/OpenSquare.I18n -- extract
+dotnet test DotNet/OpenSquare.Pure.sln
 ```
 
 (.NET 8 SDK, no Unity needed) and commit the updated
-`Assets/StreamingAssets/Languages/openskylines.pot`.
+`Assets/StreamingAssets/Languages/opensquare.pot`.
 
 Change only the template. The game's translations (`<code>.po` beside it) are
 contributions made on
-[Weblate](https://translate.tiagoagueda.com/projects/open-skylines/), which
+[Weblate](https://translate.tiagoagueda.com/projects/opensquare/), which
 picks the new texts up from the template: don't edit them in a code change.
 They never block a build or a release: a problem in one is reported as a
 warning, and the game shows the English text instead of a broken entry.
@@ -82,10 +82,10 @@ Four layers, each its own assembly. References only point down:
 
 | Layer | Assembly | May reference |
 | --- | --- | --- |
-| Presentation | `OpenSkylines.Presentation` | Commands, Simulation, Core |
-| Tools and commands | `OpenSkylines.Commands` | Simulation, Core |
-| Simulation systems | `OpenSkylines.Simulation` | Core |
-| Core data | `OpenSkylines.Core` | Unity packages only |
+| Presentation | `OpenSquare.Presentation` | Commands, Simulation, Core |
+| Tools and commands | `OpenSquare.Commands` | Simulation, Core |
+| Simulation systems | `OpenSquare.Simulation` | Core |
+| Core data | `OpenSquare.Core` | Unity packages only |
 
 - **Presentation never writes simulation state.** It reads components and
   enqueues commands.
@@ -110,13 +110,13 @@ More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Tests
 
-- Simulation rules get edit-mode tests in `Assets/OpenSkylines/Tests/EditMode`.
+- Simulation rules get edit-mode tests in `Assets/OpenSquare/Tests/EditMode`.
 - Keep maths out of MonoBehaviours where you can, so it can be tested without a
   scene (see `RtsCameraMath`).
 - Run tests from **Window > General > Test Runner** before opening a pull request,
   or `Tools/ci/unity.sh test-editmode` (`unity.ps1` on Windows) with the editor closed.
 - Code that uses no Unity API also builds and tests as plain .NET in seconds:
-  `dotnet test DotNet/OpenSkylines.Pure.sln`. Link new Unity-free files there
+  `dotnet test DotNet/OpenSquare.Pure.sln`. Link new Unity-free files there
   (see [docs/CI.md](docs/CI.md)).
 - CI runs the .NET tests on every push and pull request, and the Unity tests on
   every push to this repository. A pull request from a fork gets the Unity

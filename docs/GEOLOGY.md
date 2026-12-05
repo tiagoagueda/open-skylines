@@ -2,7 +2,7 @@
 
 What lies under the map: layers of soil and rock, the water table, and
 deposits worth extracting, all at true elevations. Pure code in
-`Assets/OpenSkylines/Core/Geology` (linked into `DotNet/OpenSkylines.Pure`,
+`Assets/OpenSquare/Core/Geology` (linked into `DotNet/OpenSquare.Pure`,
 tested by `GeologyModelTests`); the map glue is
 `Core/Terrain/Layers/GeologyLayer.cs`. Design decisions are in
 [design/UNDERGROUND.md](design/UNDERGROUND.md).

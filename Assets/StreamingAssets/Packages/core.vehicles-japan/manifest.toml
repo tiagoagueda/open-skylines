@@ -3,7 +3,7 @@
 id = "core.vehicles-japan"
 name = "Rolling stock: Japan"
 description = "Narrow-gauge (1067 mm) commuter, limited express and diesel trains at 1.5 kV DC, standard-gauge Shinkansen at 25 kV, a superconducting maglev to come, subway and trams."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

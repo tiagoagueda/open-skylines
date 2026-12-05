@@ -6,9 +6,9 @@
 > This page is kept for reference. Batch-mode equivalents of the steps below:
 >
 > ```
-> Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.ProjectSetup.RunBatch
+> Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSquare.Editor.ProjectSetup.RunBatch
 > Unity.exe -batchmode -projectPath . -runTests -testPlatform EditMode -testResults results.xml
-> Unity.exe -batchmode -quit -projectPath . -buildTarget Win64 -executeMethod OpenSkylines.Editor.PlayerBuild.BuildWindows64
+> Unity.exe -batchmode -quit -projectPath . -buildTarget Win64 -executeMethod OpenSquare.Editor.PlayerBuild.BuildWindows64
 > ```
 
 This repository was set up by hand, without the Unity editor, so a few things
@@ -30,7 +30,7 @@ machine, and commit the result. Nobody needs to repeat it afterwards.
    version marked as recommended for your editor. URP follows the editor
    automatically. Burst, Collections and Mathematics come in as dependencies
    of Entities.
-4. **Automatic setup.** `Assets/OpenSkylines/Editor/ProjectSetup.cs` runs once
+4. **Automatic setup.** `Assets/OpenSquare/Editor/ProjectSetup.cs` runs once
    by itself when scripts compile. It:
    - creates the URP asset and renderer in `Assets/Settings/` and assigns them
      to Graphics and every Quality level,
@@ -40,7 +40,7 @@ machine, and commit the result. Nobody needs to repeat it afterwards.
      debug overlay) and adds it to Build Settings.
 
    When Unity asks to restart for the input change, say yes. If anything was
-   skipped, run **OpenSkylines > Set Up Project** from the menu bar; it is safe
+   skipped, run **OpenSquare > Set Up Project** from the menu bar; it is safe
    to run again.
 5. **Check it works.** Open `Assets/Scenes/Sandbox.unity` and press Play. You
    should be able to pan, rotate and zoom over the green plane, and the top-left
@@ -68,7 +68,7 @@ machine, and commit the result. Nobody needs to repeat it afterwards.
   Manager recommends, or remove the line and add the package again from
   Package Manager.
 - **Pink ground:** the URP asset is not assigned. Run
-  **OpenSkylines > Set Up Project**.
+  **OpenSquare > Set Up Project**.
 - **Camera does not move:** Active Input Handling is still on the old Input
   Manager. Set it in **Project Settings > Player > Other Settings** and restart.
 

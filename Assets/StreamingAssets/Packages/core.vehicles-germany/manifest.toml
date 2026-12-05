@@ -3,7 +3,7 @@
 id = "core.vehicles-germany"
 name = "Rolling stock: Germany"
 description = "Standard-gauge S-Bahn units for overhead wire and third rail, double-deck regional, intercity and high-speed trains at 15 kV 16.7 Hz, U-Bahn and trams."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

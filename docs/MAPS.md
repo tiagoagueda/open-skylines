@@ -287,14 +287,14 @@ across the antimeridian finds its tiles on both sides. Every imported map record
 requires in `map.json`.
 
 ```
-Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.MapImport.ImportBatch ^
+Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSquare.Editor.MapImport.ImportBatch ^
   -osimport-dem D:/dem/copernicus -osimport-out D:/maps/lisbon ^
   -osimport-name Lisbon -osimport-centre 38.72,-9.14 -osimport-size 40000,30000
-OpenSkylines.exe -osmap D:/maps/lisbon
+OpenSquare.exe -osmap D:/maps/lisbon
 ```
 
 Lisbon, 40 by 30 km from two GLO-30 tiles (N38 W010 and N38 W009), imports in
-about 25 seconds and takes 19 MB. There is also an editor menu, OpenSkylines >
+about 25 seconds and takes 19 MB. There is also an editor menu, OpenSquare >
 Maps > Import Elevation Data.
 
 ### In one step
@@ -327,9 +327,9 @@ never leaves a half map. A half map made before this fix still opens as it
 is: delete its folder to build it again.
 
 ```
-Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSkylines.Editor.MapImport.ImportBatch ^
+Unity.exe -batchmode -quit -projectPath . -executeMethod OpenSquare.Editor.MapImport.ImportBatch ^
   -osimport-out D:/maps/lisbon -osimport-name Lisbon -osimport-centre 38.72,-9.14 -osimport-size 40000,30000
-OpenSkylines.exe -osrealmap 38.72,-9.14,40000,30000,Lisbon
+OpenSquare.exe -osrealmap 38.72,-9.14,40000,30000,Lisbon
 ```
 
 Land use is downloaded and seeded the same way (`-osimport-landuse` when
@@ -1343,9 +1343,9 @@ older maps without them use the zone and climate of their place. See
 The sandbox scene opens an invented 24 km by 16 km map. Player command line:
 
 ```
-OpenSkylines.exe -osnewmap 50000,3000,7          # 50 km by 3 km, seed 7
-OpenSkylines.exe -osnewmap 200000,200000,99      # the largest map
-OpenSkylines.exe -osmap path/to/map/folder
+OpenSquare.exe -osnewmap 50000,3000,7          # 50 km by 3 km, seed 7
+OpenSquare.exe -osnewmap 200000,200000,99      # the largest map
+OpenSquare.exe -osmap path/to/map/folder
 ```
 
 ## Known limits

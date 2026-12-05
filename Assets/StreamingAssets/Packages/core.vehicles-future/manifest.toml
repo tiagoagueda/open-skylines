@@ -3,7 +3,7 @@
 id = "core.vehicles-future"
 name = "Rolling stock: Future concepts"
 description = "Vacuum-tube pods for hyperloop-style lines at 1000 km/h, from 2045: future rail for future and sandbox games."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

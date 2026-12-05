@@ -3,7 +3,7 @@
 id = "core.europe-parks"
 name = "European parks and public space"
 description = "Ready-made parks and a town square, playgrounds, fountains, a bandstand, sports grounds, allotments, paving for squares, railings and gates, ponds, and park trees in their seasons."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 api = "1"

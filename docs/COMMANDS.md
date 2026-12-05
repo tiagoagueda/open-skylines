@@ -449,7 +449,7 @@ See [MULTIPLAYER.md](MULTIPLAYER.md), "Running a game".
 
 ## Asset editor
 
-The asset editor is a separate program (`OpenSkylinesAssetEditor.exe`, see
+The asset editor is a separate program (`OpenSquareAssetEditor.exe`, see
 [ASSETS.md](ASSETS.md)). Every toolbar button has its name in a tooltip.
 
 | Keys | Action |

@@ -3,7 +3,7 @@
 id = "core.economy"
 name = "Goods and industries"
 description = "Twenty-eight basic goods from farm and quarry to shop, and the industries that make and sell them."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 api = "1"

@@ -1,4 +1,4 @@
-"""Builds Assets/OpenSkylines/UI/Common/LucideIcons.cs from Lucide icons.
+"""Builds Assets/OpenSquare/UI/Common/LucideIcons.cs from Lucide icons.
 
 Lucide (https://lucide.dev) is ISC licensed; its notice is copied to
 Assets/ThirdParty/Lucide/LICENSE.txt and credited in Assets/ThirdParty/CREDITS.md.
@@ -66,7 +66,7 @@ def fetch(url):
     if local:
         with open(os.path.join(local, url[len(BASE) + 1:]), encoding="utf-8") as f:
             return f.read()
-    request = urllib.request.Request(url, headers={"User-Agent": "OpenSkylines icon generator"})
+    request = urllib.request.Request(url, headers={"User-Agent": "OpenSquare icon generator"})
     with urllib.request.urlopen(request, timeout=30) as response:
         return response.read().decode("utf-8")
 
@@ -89,7 +89,7 @@ def main():
         "// Lucide is ISC licensed: see Assets/ThirdParty/Lucide/LICENSE.txt. Do not edit by hand.",
         "using System.Collections.Generic;",
         "",
-        "namespace OpenSkylines.UI",
+        "namespace OpenSquare.UI",
         "{",
         "    /// <summary>SVG shapes of the Lucide icons the game uses, on Lucide's 24 by 24 grid.</summary>",
         "    public static class LucideIcons",
@@ -103,7 +103,7 @@ def main():
         escaped = body.replace("\\", "\\\\").replace('"', '\\"')
         lines.append(f'            ["{name}"] = "{escaped}",')
     lines += ["        };", "    }", "}", ""]
-    with open("Assets/OpenSkylines/UI/Common/LucideIcons.cs", "w", encoding="utf-8", newline="\n") as f:
+    with open("Assets/OpenSquare/UI/Common/LucideIcons.cs", "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines))
     print(f"{len(shapes)} icons written")
 

@@ -1,0 +1,27 @@
+{
+  "name": "OpenSquare.UI",
+  "rootNamespace": "OpenSquare.UI",
+  "references": [
+    "OpenSquare.Core",
+    "OpenSquare.Simulation",
+    "OpenSquare.Commands",
+    "OpenSquare.Presentation",
+    "OpenSquare.Scripting",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.InputSystem",
+    "UnityEngine.UI",
+    "Unity.RenderPipelines.Core.Runtime",
+    "Unity.RenderPipelines.Universal.Runtime"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

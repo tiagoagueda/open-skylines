@@ -3,7 +3,7 @@
 id = "core.europe-catenary"
 name = "European overhead contact lines"
 description = "Masts, gantries and poles that carry the wires of electrified railways, tramways and trolleybus routes, at true size."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

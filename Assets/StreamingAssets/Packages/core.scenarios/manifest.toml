@@ -3,7 +3,7 @@
 id = "core.scenarios"
 name = "Scenarios"
 description = "Example scenarios: start small, unlock services as the town grows."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 api = "1"

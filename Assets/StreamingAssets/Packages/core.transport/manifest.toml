@@ -8,7 +8,7 @@
 id = "core.transport"
 name = "Transport types"
 description = "Car parks, bus, tram and train depots, stops and stations, ferries, monorails, cable cars, funiculars, balloon fields, street lifts, airports and tunnel profiles: what each holds, how big it is and what it costs to run."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 category = "transport"

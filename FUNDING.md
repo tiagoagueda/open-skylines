@@ -1,6 +1,6 @@
 # Support the project
 
-OpenSkylines is free software under the [MIT licence](LICENSE). If you like it
+OpenSquare is free software under the [MIT licence](LICENSE). If you like it
 but can't contribute code, art or testing, a donation helps the project go on.
 There are two ways to give, and no others.
 

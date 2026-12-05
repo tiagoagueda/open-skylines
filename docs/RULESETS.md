@@ -1304,7 +1304,7 @@ up when the file loads.
 ## For the game's own systems (C#)
 
 Other systems read the rules in force through `Rules.Current`
-(`Assets/OpenSkylines/Scripting/Ruleset.cs`) and the rule state of the
+(`Assets/OpenSquare/Scripting/Ruleset.cs`) and the rule state of the
 saved game through `RulesStateAccess` (`Core/Rules/RulesState.cs`).
 
 | System | Calls |
@@ -1329,7 +1329,7 @@ asks for one.
 
 ## Testing a ruleset
 
-`Assets/OpenSkylines/Tests/EditMode/RulesetTests.cs` loads every shipped
+`Assets/OpenSquare/Tests/EditMode/RulesetTests.cs` loads every shipped
 package, checks that they resolve and that every scenario's ruleset is
 shipped, and tests the two rulesets and the example scenario. Copy its
 patterns for your own package: `Ruleset.FromSource(packageId, source,

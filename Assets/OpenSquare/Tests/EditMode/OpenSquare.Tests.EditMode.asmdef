@@ -1,0 +1,35 @@
+{
+  "name": "OpenSquare.Tests.EditMode",
+  "rootNamespace": "OpenSquare.Tests",
+  "references": [
+    "OpenSquare.Core",
+    "OpenSquare.Simulation",
+    "OpenSquare.Commands",
+    "OpenSquare.Presentation",
+    "OpenSquare.Scripting",
+    "OpenSquare.UI",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner",
+    "Unity.Transforms",
+    "Unity.Burst"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "Lua.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

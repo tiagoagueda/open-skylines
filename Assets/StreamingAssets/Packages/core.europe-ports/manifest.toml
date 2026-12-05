@@ -3,7 +3,7 @@
 id = "core.europe-ports"
 name = "European port infrastructure"
 description = "Quays with crane rails, a container crane and a harbour crane, container stacks, a ferry terminal, a passenger ferry pier, a car ferry berth and a linkspan, marina pontoons, a lighthouse and mooring bollards, at true size."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

@@ -1,4 +1,4 @@
-# A trusted C# plugin for OpenSkylines (docs/MODDING.md, "Trusted C# plugins").
+# A trusted C# plugin for OpenSquare (docs/MODDING.md, "Trusted C# plugins").
 # Rename the id (your own prefix), build the project and sign the package:
 #   dotnet build -c Release
 #   (copies bin/Example.Plugin.dll here; then sign with Tools' ossign, docs/MODDING.md "Signing")

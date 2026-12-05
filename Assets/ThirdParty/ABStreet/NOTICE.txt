@@ -1,4 +1,4 @@
-OpenSkylines includes code ported from A/B Street and osm2streets.
+OpenSquare includes code ported from A/B Street and osm2streets.
 
 A/B Street   https://github.com/a-b-street/abstreet
 osm2streets  https://github.com/a-b-street/osm2streets
@@ -6,13 +6,13 @@ Copyright the A/B Street contributors (Dustin Carlino and others).
 Licensed under the Apache License, Version 2.0 (LICENSE.txt in this folder).
 Neither project ships a NOTICE file; this file records the attribution.
 
-Ported, translated from Rust to C# and changed for OpenSkylines (each file
+Ported, translated from Rust to C# and changed for OpenSquare (each file
 says what changed in its header):
 
-  Assets/OpenSkylines/Core/Roads/Lanes/LaneTypes.cs            lane types (osm2streets)
-  Assets/OpenSkylines/Core/Roads/Lanes/IntersectionGeometry.cs junction shapes (osm2streets src/geometry)
-  Assets/OpenSkylines/Core/Roads/Lanes/TurnModel.cs            turns, movements, control (A/B Street map_model)
-  Assets/OpenSkylines/Core/Roads/Lanes/LaneNetworkBuilder.cs   turn generation, crossings, conflicts,
+  Assets/OpenSquare/Core/Roads/Lanes/LaneTypes.cs            lane types (osm2streets)
+  Assets/OpenSquare/Core/Roads/Lanes/IntersectionGeometry.cs junction shapes (osm2streets src/geometry)
+  Assets/OpenSquare/Core/Roads/Lanes/TurnModel.cs            turns, movements, control (A/B Street map_model)
+  Assets/OpenSquare/Core/Roads/Lanes/LaneNetworkBuilder.cs   turn generation, crossings, conflicts,
                                                                 signal stages (A/B Street map_model/src/make)
 
-The rest of OpenSkylines is MIT licensed.
+The rest of OpenSquare is MIT licensed.

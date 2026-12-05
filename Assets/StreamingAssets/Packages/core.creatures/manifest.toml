@@ -3,7 +3,7 @@
 id = "core.creatures"
 name = "Creatures"
 description = "The game's own giant creature for god mode's monster attack: the Lodomar, a beast of estuary mud with a ridge of basalt columns."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

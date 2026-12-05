@@ -17,7 +17,7 @@ the rules each country sets (elections, seats, what needs a vote) are in
 | `Scripting/PoliticsSystem.cs` | Starts politics on the first tick, steps it each calendar day, posts its news, carries out what it enacts |
 | `Commands/PoliticsCommands.cs` | Player actions, and `PoliticalGate` for decisions that need a vote (taxes, fees, loans, transit lines) |
 | `UI/Politics/PoliticsHud.cs` | The politics panel (toolbar button, key P) |
-| `Tests/EditMode/PoliticsModelTests.cs` | Model tests; run in Unity and with `dotnet test DotNet/OpenSkylines.Pure.sln` |
+| `Tests/EditMode/PoliticsModelTests.cs` | Model tests; run in Unity and with `dotnet test DotNet/OpenSquare.Pure.sln` |
 | `Core/Politics/Agreements.cs`, `Commands/AgreementCommands.cs`, `Simulation/Economy/AgreementSystem.cs` | Agreements with the neighbours and the region (issue #336): kinds, negotiation, monthly money, saving |
 | `Core/Politics/Governance` | The government hierarchy: offices, who appoints whom, what each office may do. See [GOVERNANCE.md](GOVERNANCE.md) |
 

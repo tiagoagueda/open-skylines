@@ -4,5 +4,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Open the issue on Forgejo
-    url: https://source.tiagoagueda.com/tiagoagueda/open-skylines/issues/new/choose
+    url: https://source.tiagoagueda.com/tiagoagueda/opensquare/issues/new/choose
     about: This repository is a read-only mirror. Issues, suggestions and pull requests belong on Forgejo.

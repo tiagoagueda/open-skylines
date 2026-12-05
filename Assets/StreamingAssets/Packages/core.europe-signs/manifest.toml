@@ -3,7 +3,7 @@
 id = "core.europe-signs"
 name = "European road signs"
 description = "Vertical traffic signs after the Vienna Convention: warnings, priority, prohibitions, mandatory directions and information, each on its own post, at true size."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.1.0"
 game = ">=0.1"
 kind = ["assets"]

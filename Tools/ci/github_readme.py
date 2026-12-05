@@ -28,12 +28,12 @@ REPO = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 README = os.path.join(REPO, "README.md")
 MIRROR = os.path.join(REPO, ".github", "README.md")
 
-FORGEJO = "https://source.tiagoagueda.com/tiagoagueda/open-skylines"
+FORGEJO = "https://source.tiagoagueda.com/tiagoagueda/opensquare"
 BRANCH = "main"
 HEADER = "<!-- Generated from ../README.md by Tools/ci/github_readme.py; do not edit by hand. -->\n"
 NOTICE = (
-    "> **This is a read-only mirror.** OpenSkylines is developed at "
-    f"[source.tiagoagueda.com/tiagoagueda/open-skylines]({FORGEJO}). Please open issues, "
+    "> **This is a read-only mirror.** OpenSquare is developed at "
+    f"[source.tiagoagueda.com/tiagoagueda/opensquare]({FORGEJO}). Please open issues, "
     "suggestions and pull requests there.\n\n"
 )
 

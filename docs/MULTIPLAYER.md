@@ -4,7 +4,7 @@ Every machine runs the same deterministic simulation and applies the same
 commands at the same ticks (lockstep, see "Determinism" in
 [ARCHITECTURE.md](ARCHITECTURE.md)). Only commands travel, never state,
 except the one save a joiner loads. The session code (#371) is pure .NET in
-`Assets/OpenSkylines/Core/Net/` (namespace `OpenSkylines.Core.Net`), tested
+`Assets/OpenSquare/Core/Net/` (namespace `OpenSquare.Core.Net`), tested
 in `NetTransportTests` and `LockstepSessionTests`.
 
 ## Two kinds of game
@@ -147,7 +147,7 @@ Multiplayer page and the "Could not connect" notice say so in short.
   a server game, so only the server must be reachable and players only
   connect out, from behind any router. On the VPS: open TCP 47625 in its
   firewall, then run the game headless, for example
-  `OpenSkylines -batchmode -nographics -osserver 47625 -osnewmap 4000,4000 -osroles roles.txt`
+  `OpenSquare -batchmode -nographics -osserver 47625 -osnewmap 4000,4000 -osroles roles.txt`
   (or `-osload city.ossave`). Players join at the VPS's address. The game
   needs the same content on the server as on the players' machines ("Same
   content for everyone").
@@ -515,9 +515,9 @@ session's number from Host or Welcome, and goes back to 0 at the end.
   its lobby itself (`LobbyController.StartGame`); a dedicated server retries
   each second until its lobby may start (with a plan that names a mayor,
   once that mayor is seated).
-- **Smoke test on one machine:** `OpenSkylines.exe -oshost -osnewmap
-  4000,4000 -osplayername A` and `OpenSkylines.exe -osjoin 127.0.0.1:47625
-  -osplayername B`. Each log (Player.log) shows `OpenSkylines multiplayer:
+- **Smoke test on one machine:** `OpenSquare.exe -oshost -osnewmap
+  4000,4000 -osplayername A` and `OpenSquare.exe -osjoin 127.0.0.1:47625
+  -osplayername B`. Each log (Player.log) shows `OpenSquare multiplayer:
   turn T tick N hash H` at every hash turn, plus joins, drops, waits and
   any `DESYNC`; the same turn must show the same hash on both.
 - **Notices** (`UI/MultiplayerNotices.cs`): connecting, receiving and
@@ -958,10 +958,10 @@ other refusal's text as it is.
   restarts. The digest is about 85 bytes per package (3.6 KB for the base
   game), more for packages with C# code or a source address.
 
-Code: `Assets/OpenSkylines/Core/Modding/ModSetDigest.cs`,
+Code: `Assets/OpenSquare/Core/Modding/ModSetDigest.cs`,
 `ModSetMatch.cs` and `ModSetHandshake.cs` (the check and the refusal text);
-`Assets/OpenSkylines/Scripting/MultiplayerContent.cs`;
-`Assets/OpenSkylines/UI/Menu/ModSetRefusalView.cs`. Tests in
+`Assets/OpenSquare/Scripting/MultiplayerContent.cs`;
+`Assets/OpenSquare/UI/Menu/ModSetRefusalView.cs`. Tests in
 `ModSetDigestTests`. Still to do: the lobby showing, before a join, which
 of the coordinator's packages a player lacks (it needs the coordinator's
 digest sent to the joiner, which the protocol does not do yet).

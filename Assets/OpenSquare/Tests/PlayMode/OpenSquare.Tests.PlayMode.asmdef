@@ -1,0 +1,6 @@
+{
+  "name": "OpenSquare.Tests.PlayMode",
+  "references": ["OpenSquare.Core", "OpenSquare.UI"],
+  "optionalUnityReferences": ["TestAssemblies"],
+  "autoReferenced": false
+}

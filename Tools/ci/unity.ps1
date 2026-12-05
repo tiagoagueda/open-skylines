@@ -64,10 +64,10 @@ switch ($Command) {
         $target = if ($Arg1) { @{ linux = 'Linux64'; windows = 'Win64'; macos = 'OSXUniversal' }[$Arg1] }
         if (-not $target) { Show-Usage }
         if ($Command -eq 'build') {
-            $method = 'OpenSkylines.Editor.PlayerBuild.BuildFromCommandLine'
+            $method = 'OpenSquare.Editor.PlayerBuild.BuildFromCommandLine'
             $log = "Logs\ci-build-$Arg1.log"
         } else {
-            $method = 'OpenSkylines.Editor.AssetEditorBuild.BuildFromCommandLine'
+            $method = 'OpenSquare.Editor.AssetEditorBuild.BuildFromCommandLine'
             $log = "Logs\ci-asset-editor-$Arg1.log"
         }
         $unityArgs = @('-quit', '-buildTarget', $target, '-executeMethod', $method)

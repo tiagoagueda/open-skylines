@@ -1,4 +1,4 @@
-# Plain .NET tests of the Unity-free code (DotNet/OpenSkylines.Pure.sln), on
+# Plain .NET tests of the Unity-free code (DotNet/OpenSquare.Pure.sln), on
 # every push and pull request. Needs no Unity and no license. Runs on the
 # shared Linux runner (label ubuntu-latest), in the same Node image Postulo's
 # CI uses, so the JavaScript actions work. About three minutes.
@@ -42,22 +42,22 @@ jobs:
         with:
           dotnet-version: "8.0.x"
       - name: Test
-        run: dotnet test DotNet/OpenSkylines.Pure.sln --logger "trx;LogFileName=dotnet-results.trx" --results-directory DotNet/TestResults
+        run: dotnet test DotNet/OpenSquare.Pure.sln --logger "trx;LogFileName=dotnet-results.trx" --results-directory DotNet/TestResults
       - name: Test under a Portuguese culture
         # The container has no LANG, so the run above is culture-invariant.
         # Players are not: pt-PT writes 1,5 and sorts with its own rules.
-        # TestCulture (DotNet/OpenSkylines.Pure.Tests) sets this culture on
+        # TestCulture (DotNet/OpenSquare.Pure.Tests) sets this culture on
         # every test thread (issue #525).
         if: always()
         env:
-          OPENSKYLINES_TEST_CULTURE: pt-PT
-        run: dotnet test DotNet/OpenSkylines.Pure.sln --logger "trx;LogFileName=dotnet-results-pt-PT.trx" --results-directory DotNet/TestResults
+          OPENSQUARE_TEST_CULTURE: pt-PT
+        run: dotnet test DotNet/OpenSquare.Pure.sln --logger "trx;LogFileName=dotnet-results-pt-PT.trx" --results-directory DotNet/TestResults
       - name: Report translation problems
         # Warnings only (issue #594): translations come from Weblate and never
         # block a build. Hard-coded text and a stale template fail the tests.
         if: always()
         continue-on-error: true
-        run: dotnet run --project DotNet/OpenSkylines.I18n -- check
+        run: dotnet run --project DotNet/OpenSquare.I18n -- check
       - name: List Unity-free files not covered yet
         if: always()
         run: bash Tools/ci/check-pure-sources.sh

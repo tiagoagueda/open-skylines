@@ -24,7 +24,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.abspath(os.path.join(HERE, "..", ".."))
-DONATIONS = os.path.join(REPO, "Assets", "OpenSkylines", "Core", "Licences", "Donations.cs")
+DONATIONS = os.path.join(REPO, "Assets", "OpenSquare", "Core", "Licences", "Donations.cs")
 IMAGES = os.path.join(REPO, "docs", "images")
 
 QUIET = 4

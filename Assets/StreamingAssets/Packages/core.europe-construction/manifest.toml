@@ -3,7 +3,7 @@
 id = "core.europe-construction"
 name = "Building and demolition sites"
 description = "Site cabins, plant and materials that stand on building and demolition sites, at true scale."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.0.0"
 game = ">=0.1"
 kind = ["assets"]

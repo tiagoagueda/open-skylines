@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Export the OpenSkylines app icon from its SVG master to every desktop format.
+"""Export the OpenSquare app icon from its SVG master to every desktop format.
 
 Needs rsvg-convert (librsvg2-bin on Debian/Ubuntu, `brew install librsvg` on
 macOS) and Pillow (`pip install pillow`). Run from the repository root:
@@ -10,8 +10,8 @@ Reads  Branding/Icon/icon.svg            (master, full-bleed rounded tile)
        Branding/Icon/icon-small.svg      (optional: used for 16-32 px if present)
 Writes Branding/Icon/png/              plain PNGs, 16-1024 px
        Branding/Icon/linux/hicolor/     freedesktop icon theme layout
-       Branding/Icon/windows/openskylines.ico
-       Branding/Icon/macos/openskylines.icns  (tile inset to Apple's 824/1024 grid)
+       Branding/Icon/windows/opensquare.ico
+       Branding/Icon/macos/opensquare.icns  (tile inset to Apple's 824/1024 grid)
 """
 import io, os, shutil, subprocess, sys
 from PIL import Image
@@ -20,7 +20,7 @@ ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
 SRC = os.path.normpath(os.path.join(ROOT, "Branding", "Icon"))
 MASTER = os.path.join(SRC, "icon.svg")
 SMALL = os.path.join(SRC, "icon-small.svg")
-NAME = "openskylines"
+NAME = "opensquare"
 
 def render(size, svg=None):
     if svg is None:

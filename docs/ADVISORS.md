@@ -20,7 +20,7 @@ The framework and the first checks are issue #95; the checks by area
 | "Mute this advisor" on an advisor's entry in the timeline | `UI/Hud/Timeline.cs` |
 | Tests | `Tests/EditMode/AdvisorTests.cs` (run in .NET too) |
 
-`Core/Advisors` is Unity-free and linked into `DotNet/OpenSkylines.Pure`, so
+`Core/Advisors` is Unity-free and linked into `DotNet/OpenSquare.Pure`, so
 checks are tested with plain `dotnet test`. `Importance` and
 `NotificationArea` live in `Core/Notifications/NotificationKinds.cs` for the
 same reason.

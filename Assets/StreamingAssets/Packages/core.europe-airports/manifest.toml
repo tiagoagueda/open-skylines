@@ -3,7 +3,7 @@
 id = "core.europe-airports"
 name = "European airport infrastructure"
 description = "A regional and a large passenger terminal, a hangar, a control tower, an airport fire station, a jet bridge, a windsock, an airship mast and hangar, and stands, taxiways and runway pieces with their markings, at true size."
-author = "OpenSkylines"
+author = "OpenSquare"
 version = "1.1.0"
 game = ">=0.1"
 kind = ["assets"]
