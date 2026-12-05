@@ -732,6 +732,8 @@ namespace OpenSquare.Tests
 
             Assert.That(Hud.RoadRowShown("presets", straight, terrain, false), Is.True);
             Assert.That(Hud.RoadRowShown("street", straight, terrain, false), Is.True);
+            Assert.That(Hud.RoadRowShown("tram-gauge", straight, terrain, false), Is.True, "the tram gauge with the road being drawn");
+            Assert.That(Hud.RoadRowShown("tram-gauge", Presentation.Tools.RoadTool.Mode.Bulldoze, terrain, false), Is.False);
             Assert.That(Hud.RoadRowShown("roundabout", straight, terrain, false), Is.False, "roundabout sizes with the roundabout only");
             Assert.That(Hud.RoadRowShown("roundabout", Presentation.Tools.RoadTool.Mode.Roundabout, terrain, false), Is.True);
             Assert.That(Hud.RoadRowShown("grid", straight, terrain, false), Is.False);

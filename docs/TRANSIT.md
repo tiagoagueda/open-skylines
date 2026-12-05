@@ -1668,8 +1668,13 @@ packages add have a row of their own, by name
 (`UI/Hud/RailPickerOptions.cs`). The `rail` console command changes the
 same track in hand.
 
-Not yet: a tram gauge on a street with tram lines chosen in the Roads menu
-(`road gauge`); what #434 moves is the menu's list of kinds.
+A street with tram lines in the Roads menu has the same gauge row
+(`road.tram-gauge.*`, shown with the road being drawn, only while the chosen
+street has tram lines; `RoadSupplements.HasTramLines`, `WithTramGauge`), the
+choices the same as the Tracks menu's tram row. The `road gauge` console
+command does the same.
+
+Not yet: what #434 moves is the menu's list of kinds.
 
 ## Railway signals and track ends
 

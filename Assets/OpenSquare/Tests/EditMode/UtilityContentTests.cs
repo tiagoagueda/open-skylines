@@ -137,6 +137,65 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void TheShippedPackageGivesTheBuiltInModuleSizesAndGalleries()
+        {
+            UtilityTypeSet set = LoadBase();
+            foreach (KeyValuePair<UtilityKind, ushort[]> built in UtilityCatalog.BuiltInModuleSizes)
+            {
+                Assert.That(set.ModuleSizes.ContainsKey(built.Key), Is.True, built.Key + " has module sizes");
+                Assert.That(set.ModuleSizes[built.Key], Is.EqualTo(built.Value), built.Key + " module sizes");
+            }
+
+            Assert.That(set.ModuleSizes.Count, Is.EqualTo(UtilityCatalog.BuiltInModuleSizes.Count));
+            Assert.That(set.Galleries.Select(g => g.Id).ToList(), Is.EqualTo(Core.Underground.UtilityGalleries.BuiltInTypes.Select(g => g.Id).ToList()));
+            for (int i = 0; i < set.Galleries.Count; i++)
+            {
+                AssertSame(Core.Underground.UtilityGalleries.BuiltInTypes[i], set.Galleries[i], set.Galleries[i].Id);
+            }
+        }
+
+        [Test]
+        public void AModAddsModuleSizesAndGalleriesAndUseSwapsThem()
+        {
+            try
+            {
+                UtilityTypeSet set = LoadBase();
+                UtilityContentReader.Read(set, Tree(
+                    "return { module_sizes = { water = { 150, 400 } }, galleries = { " +
+                    "{ id = 'mod.deep', name = 'Deep gallery', inner_width = 3, inner_height = 3, space = 30, cost_per_metre = 9000, order = 40 }, " +
+                    "{ id = 'gallery.compact', name = 'Compact utility gallery', inner_width = 1.8, inner_height = 2.1, space = 9, cost_per_metre = 3500, order = 20 } } }",
+                    "mod.lua"), "mod: mod.lua");
+                Assert.That(set.ModuleSizes[UtilityKind.Water], Is.EqualTo(new List<ushort> { 100, 150, 200, 300, 400 }), "a size is added once, after the others");
+                Assert.That(set.Galleries.Count, Is.EqualTo(4));
+                Assert.That(set.Galleries.First(g => g.Id == "gallery.compact").Space, Is.EqualTo(9), "a known id is retuned in place");
+
+                UtilityCatalog.Use(set);
+                Assert.That(UtilityCatalog.ModuleSizes(UtilityKind.Water), Is.EqualTo(new ushort[] { 100, 150, 200, 300, 400 }));
+                Assert.That(UtilityCatalog.ModuleSizes(UtilityKind.Power), Is.EqualTo(new ushort[] { 4, 150 }));
+                Assert.That(Core.Underground.UtilityGalleries.Type("mod.deep").CostCentsPerMetre, Is.EqualTo(900_000));
+                Assert.That(Core.Underground.UtilityGalleries.MenuOrder(), Is.EqualTo(new List<string> { "gallery.standard", "gallery.compact", "gallery.twin", "mod.deep" }));
+
+                UtilityCatalog.UseBuiltIn();
+                Assert.That(UtilityCatalog.ModuleSizes(UtilityKind.Water), Is.EqualTo(new ushort[] { 100, 150, 200, 300 }));
+                Assert.That(Core.Underground.UtilityGalleries.Type("mod.deep"), Is.Null);
+            }
+            finally
+            {
+                UtilityCatalog.UseBuiltIn();
+            }
+        }
+
+        [Test]
+        public void BadModuleSizesAndGalleriesAreRefused()
+        {
+            Assert.Throws<UtilityContentReader.ContentException>(() => Read("return { module_sizes = { radio = { 5 } } }"));
+            Assert.Throws<UtilityContentReader.ContentException>(() => Read("return { module_sizes = { water = { 0 } } }"));
+            Assert.Throws<UtilityContentReader.ContentException>(() => Read("return { module_sizes = { water = { 1.5 } } }"));
+            Assert.Throws<UtilityContentReader.ContentException>(() => Read("return { galleries = { { id = 'x', name = 'X', space = 4 } } }"));
+            Assert.Throws<UtilityContentReader.ContentException>(() => Read("return { galleries = { { id = 'x', name = 'X', inner_width = 2, inner_height = 2, space = 0 } } }"));
+        }
+
+        [Test]
         public void AModAddsTypesAndRetunesBaseOnesInPlace()
         {
             UtilityTypeSet set = LoadBase();
