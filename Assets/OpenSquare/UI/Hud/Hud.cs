@@ -1638,8 +1638,7 @@ namespace OpenSquare.UI
                 // An available map mode's tooltip ends with how to improve what it shows (issue #685).
                 string help = LensHelp.For(o.Id);
                 b.tooltip = !o.Available ? Translations.T(o.Name) + " · " + Translations.T(o.Coming)
-                    : help != null ? Translations.T(o.Name) + "
-" + Translations.T(help) : Translations.T(o.Name);
+                    : help != null ? Translations.T(o.Name) + "\n" + Translations.T(help) : Translations.T(o.Name);
 
                 m_OverlayPopup.Add(b);
             }
