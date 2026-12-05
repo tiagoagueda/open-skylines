@@ -459,6 +459,11 @@ citizen,eyes -osscreenshot`, see [COMMANDS.md](COMMANDS.md)):
   stretched along the sun's azimuth, changed above (not yet seen again).
 - Lit windows after dark (21:00, the zoning demo): warm, a share of each
   building's windows lit, the same windows from frame to frame: right.
+- The distant sea at night: a dark band at the horizon, darker than the
+  hazed land. The water is see-through and was fogged in colour only, so far
+  out the dark night sky showed through it; now fogged water turns opaque in
+  step with the fog (`Water.shader`, #592), as the land does. Not yet seen
+  again in a build.
 
 Scripted shots need a tilt to see the sky from the RTS camera, and the
 camera used to edge-scroll away while the pointer sat outside the window;
