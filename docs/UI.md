@@ -99,7 +99,10 @@ The 21 page/tab cases cover all Settings tabs, Multiplayer, standalone Git
 and repository forms, all Content sections, generated and existing New game
 maps, generated Scenario editor setup, Load, Achievements, Tutorials, and
 all Credits tabs. Listings currently use installed packages and local data;
-deterministic populated/empty/error fixtures remain to be added.
+deterministic populated/empty/error fixtures remain to be added. Dialogs that
+need no running city are checked in a modal backdrop over the whole screen:
+the scenario export form and the refused-join screen (content, game version
+and a plain refusal).
 
 `UiLayoutAudit` walks application content inside scroll views even below the
 viewport. It audits active tab and expanded foldout content. Tab and foldout
@@ -108,12 +111,18 @@ on closed foldouts; adjacent tab headers must not overlap. Deliberately clipped
 headers verify detection. Native field internals, scroller tracks and foldout
 arrows are not recursively audited: their theme geometry needs separate checks.
 Checkbox internals are checked explicitly. Tab headers may extend outside their
-scroll viewport but their labels must fit inside the headers. There are no
-ignored application-element failures.
+scroll viewport but their labels must fit inside the headers.
 
-#625 remains incomplete: real-place maps, remaining native control geometry,
-live HUD panels and dialogs still need coverage and a complete screen catalogue.
-`CheckboxTests` guards shared-builder use and translation behavior.
+An element drawn over its siblings on purpose (a badge, a marker) carries the
+`os-overlay` class, and siblings do not count as overlapping it. A failure
+that cannot be fixed yet goes on `UiLayoutTests.KnownExceptions` with its
+screen, its element (a name or a class) and a reason; the test fails when an
+entry names no element of its screen. The list is empty.
+
+Not covered yet: real-place maps, the remaining native control geometry, and
+the HUD panels and dialogs that need a running city (pause menu, save prompt,
+scenario end, the city's windows). `CheckboxTests` checks that every
+checkbox is built through `Ui` and follows language changes.
 
 ## Scenes
 

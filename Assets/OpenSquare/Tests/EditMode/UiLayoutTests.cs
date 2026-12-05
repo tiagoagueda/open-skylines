@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.IO;
 using NUnit.Framework;
 using OpenSquare.Core.Localization;
+using OpenSquare.Core.Modding;
 using OpenSquare.UI;
 using UnityEditor;
 using UnityEngine;
@@ -128,6 +129,10 @@ namespace OpenSquare.Tests
             Assert.That(detected.Exists(f => f.StartsWith("Outside parent content") && f.Contains(outside.name)), Is.True);
             Assert.That(detected.Exists(f => f.StartsWith("Clipped text") && f.Contains(clipped.name)), Is.True);
             Assert.That(detected.Exists(f => f.StartsWith("Zero or invalid size") && f.Contains(zero.name)), Is.True);
+            // A sibling marked as an overlay may sit over the others.
+            second.AddToClassList(UiLayoutAudit.OverlayClass);
+            Assert.That(UiLayoutAudit.Tree(probe).Exists(f => f.StartsWith("Overlap:") && f.Contains(first.name)), Is.False,
+                "An element marked as an overlay must not count as overlapping its siblings.");
             probe.style.display = DisplayStyle.None;
             Assert.That(UiLayoutAudit.Tree(probe), Is.Empty, "Hidden descendants must not cause failures.");
             root.Clear();
@@ -226,8 +231,61 @@ namespace OpenSquare.Tests
                 view.Query<Foldout>().ForEach(f => f.value = true);
                 for (int i = 0; i < 10; i++) { EditorApplication.QueuePlayerLoopUpdate(); yield return null; }
                 foreach (string failure in UiLayoutAudit.Tree(content)) failures.Add($"{page.name} {language}/{scale}: {failure}");
+                CheckExceptionsNameRealElements(page.name, content, failures);
             }
+
+            // Dialogs that need no running city: each in a modal backdrop over the
+            // whole screen, as the modal layer shows them.
+            var dialogs = new List<(string name, Func<VisualElement> build)>
+            {
+                ("Dialog/Export scenario", () => Ui.Box("os-modal-backdrop").With(ScenarioExportPage.Build(() => { }))),
+                ("Dialog/Refused join: content", () => ModSetRefusalView.Build(ModSetRefusal.Encode(new ModSetComparison(new[]
+                {
+                    new ModSetDifference(ModSetDifferenceKind.Unreadable),
+                })), () => { }, () => { })),
+                ("Dialog/Refused join: version", () => ModSetRefusalView.Build("GameVersionMismatch 0.1.0", () => { }, () => { })),
+                ("Dialog/Refused join: other", () => ModSetRefusalView.Build("The host is full: it has room for 8 players and 8 are playing.", null, () => { })),
+            };
+            menu.SetShown(false);
+            foreach (var dialog in dialogs)
+            {
+                VisualElement view = dialog.build();
+                root.Add(view);
+                for (int i = 0; i < 10; i++) { EditorApplication.QueuePlayerLoopUpdate(); yield return null; }
+                foreach (string failure in UiLayoutAudit.Tree(view)) failures.Add($"{dialog.name} {language}/{scale}: {failure}");
+                CheckExceptionsNameRealElements(dialog.name, view, failures);
+                view.RemoveFromHierarchy();
+            }
+
+            failures.RemoveAll(Known);
             Assert.That(failures, Is.Empty, string.Join("\n", failures));
+        }
+
+        /// <summary>
+        /// Layout failures accepted for now, each with its reason: the screen
+        /// (as named above, a prefix), the element (its name or one of its
+        /// classes) and why. Kept empty; an entry must name an element its
+        /// screen really has, or the test fails.
+        /// </summary>
+        static readonly (string Screen, string Element, string Reason)[] KnownExceptions =
+        {
+        };
+
+        static bool Known(string failure)
+        {
+            foreach (var known in KnownExceptions)
+                if (failure.StartsWith(known.Screen, StringComparison.Ordinal) && failure.Contains(known.Element)) return true;
+            return false;
+        }
+
+        static void CheckExceptionsNameRealElements(string screen, VisualElement tree, List<string> failures)
+        {
+            foreach (var known in KnownExceptions)
+            {
+                if (!screen.StartsWith(known.Screen, StringComparison.Ordinal)) continue;
+                if (tree.Q(known.Element) == null && tree.Q(className: known.Element) == null)
+                    failures.Add($"{screen}: the known exception '{known.Element}' ({known.Reason}) names no element of this screen.");
+            }
         }
 
         [TearDown]

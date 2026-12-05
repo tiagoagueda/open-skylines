@@ -69,8 +69,13 @@ namespace OpenSquare.Tests
             }
             for (int i = 0; i < children.Count; i++)
                 for (int j = i + 1; j < children.Count; j++)
-                    Separate(children[i], children[j], failures);
+                    if (!Overlay(children[i]) && !Overlay(children[j])) Separate(children[i], children[j], failures);
         }
+
+        /// <summary>The class that marks an element drawn over its siblings on purpose (a badge, a marker).</summary>
+        public const string OverlayClass = "os-overlay";
+
+        static bool Overlay(VisualElement e) => e.ClassListContains(OverlayClass);
 
         static void Header(VisualElement header, List<string> failures)
         {
