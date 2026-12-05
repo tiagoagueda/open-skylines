@@ -417,7 +417,8 @@ the work under the pointer were hard to read (#596). So, only on screen:
   looks the same. The lift comes in and goes over half a second
   (`NightWork.NextLift`). The sky, the fog, the street lamps and the lit
   windows keep the real night; by day nothing changes. Photo mode never
-  lifts.
+  lifts. The 0.3 is a setting, **Light while building at night** (Settings,
+  Graphics), from Off to 0.6, 0.3 by default (`NightWork.LiftStrength`).
 - **Tool overlays** (ghosts, guides, brushes, zone outlines, network
   previews) are URP/Unlit (`CityMaterials.Unlit`), so they read at full
   colour however dark it is.

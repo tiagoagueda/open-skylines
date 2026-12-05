@@ -77,6 +77,8 @@ namespace OpenSquare.UI
         public int Msaa = 4;
         /// <summary>With a tool in hand at night, a soft pool of light follows the pointer (<see cref="Presentation.Sky.NightWork"/>, issue #596). Off by default.</summary>
         public bool NightSpotlight;
+        /// <summary>How much the night is lit while building (<see cref="Presentation.Sky.NightWork.LiftStrength"/>, issue #596): 0 (off) to 0.6, 0.3 by default.</summary>
+        public float NightLift = Presentation.Sky.NightWork.DefaultLift;
 
         // Sound.
         public float MasterVolume = 0.8f;

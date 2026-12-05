@@ -15,8 +15,26 @@ namespace OpenSquare.Presentation.Sky
         /// <summary>The settings' "Spotlight under the cursor at night" (Settings, Graphics). Off by default.</summary>
         public static bool Spotlight { get; set; }
 
-        /// <summary>The daylight the ambient light is drawn with, at least, while a tool is in hand: about dusk (sun 2° down).</summary>
-        public const float LiftedDaylight = 0.3f;
+        /// <summary>The lift's starting strength, and the settings' default (issue #596): about dusk, and two and a half bright full moons.</summary>
+        public const float DefaultLift = 0.3f;
+
+        /// <summary>The strongest lift the settings offer.</summary>
+        public const float MaxLift = 0.6f;
+
+        /// <summary>
+        /// The settings' "Light while building at night" (Settings, Graphics),
+        /// 0 (off) to <see cref="MaxLift"/>: both <see cref="LiftedDaylight"/> and <see cref="LiftedMoonlight"/>.
+        /// </summary>
+        public static float LiftStrength
+        {
+            get => s_Lift;
+            set => s_Lift = value < 0f || float.IsNaN(value) ? 0f : value > MaxLift ? MaxLift : value;
+        }
+
+        static float s_Lift = DefaultLift;
+
+        /// <summary>The daylight the ambient light is drawn with, at least, while a tool is in hand: about dusk (sun 2° down) at the default.</summary>
+        public static float LiftedDaylight => s_Lift;
 
         /// <summary>
         /// The night's main light (the moon, or faint light from overhead with
@@ -24,7 +42,7 @@ namespace OpenSquare.Presentation.Sky
         /// moon's 0.12 times two and a half. The ambient alone did not show in
         /// a player build (the terrain looked the same), the main light does.
         /// </summary>
-        public const float LiftedMoonlight = 0.3f;
+        public static float LiftedMoonlight => s_Lift;
 
         /// <summary>Real seconds the lift takes to come in or go (a time constant).</summary>
         public const float LiftSeconds = 0.5f;

@@ -45,5 +45,24 @@ namespace OpenSquare.Tests
             Assert.That(NightWork.ShowsSpotlight(true, false, 1f), Is.False, "no tool in hand");
             Assert.That(NightWork.ShowsSpotlight(true, true, 0f), Is.False, "by day");
         }
+
+        [Test]
+        public void LiftStrengthIsASettingClampedToItsRange()
+        {
+            try
+            {
+                Assert.That(NightWork.LiftStrength, Is.EqualTo(NightWork.DefaultLift));
+                NightWork.LiftStrength = 0f;
+                Assert.That(NightWork.ShownMoonlight(0.02f, 1f), Is.EqualTo(0.02f), "off: the real night");
+                NightWork.LiftStrength = 5f;
+                Assert.That(NightWork.LiftStrength, Is.EqualTo(NightWork.MaxLift));
+                NightWork.LiftStrength = -1f;
+                Assert.That(NightWork.LiftStrength, Is.EqualTo(0f));
+            }
+            finally
+            {
+                NightWork.LiftStrength = NightWork.DefaultLift;
+            }
+        }
     }
 }

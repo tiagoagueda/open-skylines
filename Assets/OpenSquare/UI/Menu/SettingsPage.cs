@@ -390,6 +390,21 @@ namespace OpenSquare.UI
                 : "Render scale, shadow distance and antialiasing are saved here and apply in the built game; the editor keeps the project's settings.", "os-note"));
 
             scroll.Add(Ui.Text("NIGHT", "os-h3"));
+            Slider lift = SavedSlider(0f, Presentation.Sky.NightWork.MaxLift, s.NightLift);
+            string LiftText(float v) => v <= 0f ? Translations.T("Off") : $"{v / Presentation.Sky.NightWork.MaxLift * 100f:0}%";
+            var liftValue = Ui.Raw(LiftText(s.NightLift), "os-dim");
+            liftValue.AddToClassList("os-slider-value");
+            lift.AddToClassList("os-grow");
+            lift.RegisterValueChangedCallback(e =>
+            {
+                float v = (float)Math.Round(e.newValue * 20f) / 20f;
+                if (v == s.NightLift) return; // between two steps: nothing to do
+                s.NightLift = v;
+                liftValue.text = LiftText(v);
+                GraphicsOptions.Apply(s);
+                SaveSoon(lift);
+            });
+            scroll.Add(Ui.Field("Light while building at night", Ui.Box("os-row").With(lift, liftValue)));
             scroll.Add(Ui.Field("Spotlight under the cursor at night", Check(() => s.NightSpotlight, v => s.NightSpotlight = v)));
             scroll.Add(Ui.Text("With a tool in hand at night the city is lit a little more, so the ground reads for building; the spotlight adds a soft pool of light where you point.", "os-note"));
         }
