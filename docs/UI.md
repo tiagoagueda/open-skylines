@@ -382,8 +382,12 @@ slow a fast speed runs slower than asked instead of stalling the picture. How
 many ticks a frame runs never changes what they do. In a multiplayer game the
 speed is the shared pace ([MULTIPLAYER.md](MULTIPLAYER.md), "Pace"); a machine
 that cannot keep up catches up as it can and the others wait for it. For
-running until a notification, see "Pausing". Not yet: showing the speed
-actually reached when the frame budget holds it back.
+running until a notification, see "Pausing". When the frame budget holds the
+game back, the speed button shows the speed actually reached in amber
+("~11×") and its tooltip says why (#828; `Core/Calendar/SpeedMeter`, Unity-free,
+`PaceExplanationTests`): the tick loop counts each frame's ticks against its
+real time over the last 2 s, and the figure shows once it is under 90 % of
+the speed asked for.
 
 ## Grouped notifications and snoozing
 
@@ -436,9 +440,9 @@ single-player game and in multiplayer (read from the copy that applied):
   tells the same text as the timeline entry.
 
 A tool that checks before it sends (a red preview) still says why in its hint.
-A before and after replay says nothing. Not yet: commands that still do nothing
-without a reason (many changes to a thing that is gone, `SetCrossSectionCommand`
-clicked off a road, utility and mall removal that finds nothing).
+A before and after replay says nothing. A cross-section change off a road, and a
+utility or mall removal that finds nothing, say so (#828). Not yet: many
+changes to a thing that is gone still do nothing without a reason.
 
 ## Hidden, greyed or refused
 
@@ -699,11 +703,12 @@ mode), heating cut off, flood damage, households without a home,
 residents looking for work (once unemployment passes the planning
 advisor's threshold; lens: jobs within 30 minutes), high crime, traffic
 gridlock (vehicles taken off the road in the last hour of play, one person
-each) and abandoned buildings (they affect nobody, so they rank by number,
-under every problem with people). The counting is `CityProblemTally`
+each), buildings no street reaches (#828; the same check as their icon,
+lens: zoning) and abandoned buildings (they affect nobody, so they rank by
+number, under every problem with people). The counting is `CityProblemTally`
 (`UI/Inspect/CityProblems.cs`, Unity-free, `CityProblemsTests`). Not yet:
-pollution and noise, missing public services, road access, and the list
-for one district.
+pollution and noise, missing public services, and the list for one
+district.
 
 The **favourites bar** (issue #695) is a short row above the toolbar. Right
 click a tool or a submenu option (a road preset among them), on the toolbar
@@ -791,12 +796,12 @@ marked `.os-other-roles`. The HUD rebuilds the toolbar when
 entry in `CoopRoles.GrantsOfTool`. Outside co-op nothing of this shows. See
 "Co-op roles" in [MULTIPLAYER.md](MULTIPLAYER.md#co-op-roles).
 
-Saved games appear on the load page through `GameCatalog.ListCities`, `Open`
-and `Delete`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
+Saved games appear on the load page through `GameCatalog.ListCities`, `Open`,
+`Delete` and `DeleteCity`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
 scenarios will set `ListScenarios` (M3). The pause menu's Save and Load pages
 use the same code. The page groups saves by city, the city saved last first:
-a picture of the city, its name, residents, date and when it was saved, then
-its saves (Delete, Open), and **Earlier versions** behind a button
+a picture of the city, its name, residents, date and when it was saved (and
+**Delete the city**, for all its saves), then its saves (Delete, Open), and **Earlier versions** behind a button
 ([SAVES.md](SAVES.md) "Saves of a city"). A save from before pictures shows an
 empty frame and no resident count.
 
@@ -823,8 +828,9 @@ the tool and options for what is under the cursor, as listed in
 [COMMANDS.md](COMMANDS.md). It sends no commands. Locks and co-op roles
 work as for the toolbar: the HUD puts a locked tool down again. The HUD adds
 a line naming the key under the hint of the road, zoning, props, public
-service and utility tools. Not yet: parking, stops and depots, lines,
-cable cars, ferries, walls, canals, dams and the other tools of their own;
+service, utility, transport and dam tools. Parking, stops, depots and
+stations, and dams (their type), are picked too (#828). Not yet: lines,
+cable cars, ferries, walls, canals and the other tools of their own;
 a road's retaining walls, dig method, tunnel bores and end height are left
 as the road tool had them; a prop's row spacing is not read back.
 

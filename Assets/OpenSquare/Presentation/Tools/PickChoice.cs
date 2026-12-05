@@ -12,7 +12,9 @@ namespace OpenSquare.Presentation.Tools
     {
         Prop,
         ServiceBuilding,
+        TransportFacility,
         UtilityFacility,
+        Dam,
         UtilityLine,
         Road,
         Zone,

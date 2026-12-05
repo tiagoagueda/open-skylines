@@ -77,6 +77,21 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void ABuildingNoStreetReachesIsCountedWithItsPeople()
+        {
+            // #828: the same rule as the icon over it.
+            var tally = new CityProblemTally();
+            tally.AddBuilding(new ProblemInput { RoadChecked = true, ReachesRoad = false }, 12, 5f, 0f, 7f);
+            tally.AddBuilding(new ProblemInput { RoadChecked = true, ReachesRoad = true }, 40, 0f, 0f, 0f);
+            tally.AddBuilding(new ProblemInput { RoadChecked = false }, 40, 0f, 0f, 0f);
+            CityProblem p = tally.Worst().Single();
+            Assert.That(p.Kind, Is.EqualTo(CityProblemKind.RoadAccess));
+            Assert.That(p.People, Is.EqualTo(12));
+            Assert.That(p.X, Is.EqualTo(5f));
+            Assert.That(p.LensId, Is.EqualTo("zoning"));
+        }
+
+        [Test]
         public void EveryKindHasANameAndALens()
         {
             foreach (CityProblemKind kind in System.Enum.GetValues(typeof(CityProblemKind)))

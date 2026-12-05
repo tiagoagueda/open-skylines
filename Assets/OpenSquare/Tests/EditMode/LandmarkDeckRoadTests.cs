@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using NUnit.Framework;
+using OpenSquare.Commands;
 using OpenSquare.Core.Assets;
 using OpenSquare.Core.Roads;
 using OpenSquare.Core.Roads.Lanes;
@@ -296,6 +297,44 @@ line = [[-6.0, 18.0, -100.0], [-6.0, 18.0, 0.0], [-6.0, 18.0, 100.0]]
             Assert.That(Segments(), Is.EqualTo(0), "nothing of them is left");
             using EntityQuery nodes = Em.CreateEntityQuery(ComponentType.ReadOnly<RoadNode>());
             Assert.That(nodes.CalculateEntityCount(), Is.EqualTo(0), "nor their nodes");
+        }
+
+        [Test]
+        public void ATownCannotRemoveALandmarkWhoseDeckCarriesTheStatesMain()
+        {
+            // #818, tested in #828: the deck's water main is the state's, and goes with the deck.
+            Core.Utilities.UtilityRules old = Core.Utilities.UtilityRules.Current;
+            Core.Utilities.UtilityRules.Current = Core.Utilities.UtilityRules.FromOwners((network, part) => Core.Utilities.UtilityOwner.State);
+            try
+            {
+                AssetDefinition bridge = AssetDefinition.Parse(Head + Decks);
+                int id = PlacedAssets.Place(Em, 1234u, new float2(50f, 0f), 0f);
+                RoadNetworkEditor.BuildLandmarkDecks(Em, id, bridge, new float2(50f, 0f), 0f, 0f);
+                Assert.That(Decks0().Count, Is.EqualTo(3));
+
+                var town = new RemovePlacedAssetsCommand(new float2(50f, 0f), 5f);
+                town.Apply(Em, 0);
+                Assert.That(town.Removed, Is.EqualTo(0));
+                Assert.That(town.Reason, Does.Contain("national"));
+                Assert.That(Decks0().Count, Is.EqualTo(3), "the decks stay");
+                Assert.That(AreaBulldoze.StateRefusal(Em, town), Is.EqualTo(town.Reason), "area bulldoze leaves it out first");
+
+                var clear = new ClearPlacedAssetsCommand();
+                clear.Apply(Em, 0);
+                Assert.That(clear.Removed, Is.EqualTo(0));
+                Assert.That(clear.Reason, Does.Contain("national"));
+
+                var state = new RemovePlacedAssetsCommand(new float2(50f, 0f), 5f) { AsState = true };
+                Assert.That(CommandPermissions.AllFor(state, Em), Has.Member(Core.Politics.Permissions.StateGrid), "the flag alone is not trusted");
+                Assert.That(AreaBulldoze.StateRefusal(Em, state), Is.Null);
+                state.Apply(Em, 0);
+                Assert.That(state.Removed, Is.EqualTo(1));
+                Assert.That(Decks0(), Is.Empty);
+            }
+            finally
+            {
+                Core.Utilities.UtilityRules.Current = old;
+            }
         }
     }
 }

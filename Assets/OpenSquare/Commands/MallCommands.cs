@@ -82,12 +82,22 @@ namespace OpenSquare.Commands
         /// <summary>Type id of what was removed, or null.</summary>
         public string Removed { get; private set; }
 
+        /// <summary>Why nothing was removed (English, marked for translation), or null.</summary>
+        public string Reason { get; private set; }
+
         public RemoveUndergroundMallCommand(float3 point, float radius = 4f)
         {
             Point = point;
             Radius = radius;
         }
 
-        public void Apply(EntityManager entityManager, ulong tick) => Removed = UndergroundMallEditor.Remove(entityManager, Point, Radius);
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Removed = UndergroundMallEditor.Remove(entityManager, Point, Radius);
+            if (Removed == null)
+            {
+                Reason = Translations.Mark("There is no underground mall there.");
+            }
+        }
     }
 }

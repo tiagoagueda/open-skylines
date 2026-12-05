@@ -434,8 +434,14 @@ or null. The main menu's **Continue** (#640) opens it in one click
 map and game date under it, and is hidden when there is none. It goes by when
 a save was written, so a save only opened and left unsaved does not move it.
 
-**Not yet:** renaming a city's group (it is called by its map's name), and
-deleting a whole city's saves in one step.
+**Deleting a city** (#828). **Delete the city** beside a city's name on the
+load page (two presses) deletes all its saves, its slots and its earlier
+versions, then its history folder if nothing else is left in it
+(`CitySaves.DeleteCity`). Other cities' saves, files that are not saves and
+saves whose header cannot be read stay. It is final, as deleting one save is.
+
+**Not yet:** renaming a city's group (it is called by the city's name in its
+newest save).
 
 ## Determinism checks
 

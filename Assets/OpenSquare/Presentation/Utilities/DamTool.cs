@@ -86,6 +86,13 @@ namespace OpenSquare.Presentation.Utilities
 
         public void SelectRemove() => Enter(Mode.Remove);
 
+        /// <summary>The build tool set to a dam's type, from the pick key (#828); the crest and the spillway's choices start as for a new wall.</summary>
+        public void PickType(DamType type)
+        {
+            Enter(Mode.Build);
+            m_Type = type;
+        }
+
         void Enter(Mode mode)
         {
             CurrentMode = mode;

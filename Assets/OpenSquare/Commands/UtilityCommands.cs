@@ -311,6 +311,14 @@ namespace OpenSquare.Commands
             if (Reason == null)
             {
                 Removed = UtilityEditor.Remove(entityManager, Point, Radius, takeStateLines: Editor || AsState);
+                if (Removed == null)
+                {
+                    // Nothing there, or a landmark's own pipe or cable bridge, which goes only with the landmark (issue #632).
+                    Entity line = UtilityEditor.FindLine(entityManager, Point, Radius);
+                    Reason = line != Entity.Null && entityManager.HasComponent<Simulation.Roads.LandmarkUtilityRun>(line)
+                        ? Translations.Mark("This line belongs to a landmark: it goes only with the landmark.")
+                        : Translations.Mark("There is no utility line or facility there.");
+                }
             }
         }
     }

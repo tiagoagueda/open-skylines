@@ -17,6 +17,7 @@ namespace OpenSquare.UI
         OutOfWork,
         Crime,
         Gridlock,
+        RoadAccess,
         Abandoned,
     }
 
@@ -91,7 +92,7 @@ namespace OpenSquare.UI
 
         /// <summary>
         /// Counts a finished building's problems of the kinds the list has
-        /// (utilities, crime, abandonment), as <see cref="ProblemFacts.Detect"/> finds them.
+        /// (utilities, crime, road access, abandonment), as <see cref="ProblemFacts.Detect"/> finds them.
         /// </summary>
         public void AddBuilding(in ProblemInput building, int people, float x, float y, float z)
         {
@@ -110,6 +111,9 @@ namespace OpenSquare.UI
                         break;
                     case BuildingProblem.Crime:
                         AddAt(CityProblemKind.Crime, people, x, y, z);
+                        break;
+                    case BuildingProblem.NoRoadAccess:
+                        AddAt(CityProblemKind.RoadAccess, people, x, y, z);   // #828
                         break;
                     case BuildingProblem.Abandoned:
                         AddAt(CityProblemKind.Abandoned, people, x, y, z);
@@ -215,6 +219,7 @@ namespace OpenSquare.UI
             CityProblemKind.OutOfWork => "accessibility",
             CityProblemKind.Crime => "crime",
             CityProblemKind.Gridlock => "traffic",
+            CityProblemKind.RoadAccess => "zoning",
             _ => "landvalue",
         };
 
@@ -230,6 +235,7 @@ namespace OpenSquare.UI
             CityProblemKind.OutOfWork => Translations.Mark("Out of work"),
             CityProblemKind.Crime => Translations.Mark("High crime"),
             CityProblemKind.Gridlock => Translations.Mark("Traffic gridlock"),
+            CityProblemKind.RoadAccess => Translations.Mark("No road access"),
             _ => Translations.Mark("Abandoned buildings"),
         };
     }
