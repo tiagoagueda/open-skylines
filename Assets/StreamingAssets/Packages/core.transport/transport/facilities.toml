@@ -15,6 +15,7 @@ catalog = "facilities"
 
 ["parking.surface"]
 name = "Surface car park, 24 spaces"
+first_year = 1920
 group = "individual"
 kind = "surface-parking"
 asset_id = "core.europe-starter/surface-car-park"
@@ -25,6 +26,7 @@ spaces_per_level = 24
 
 ["parking.garage"]
 name = "Multi-storey car park, 280 spaces"
+first_year = 1925
 group = "individual"
 kind = "parking-garage"
 asset_id = "core.europe-starter/multi-storey-car-park"
@@ -39,6 +41,7 @@ jobs = 2
 
 ["parking.underground"]
 name = "Underground car park, 76 spaces a level"
+first_year = 1950
 group = "individual"
 kind = "underground-parking"
 asset_id = "core.europe-starter/underground-car-park"
@@ -53,6 +56,7 @@ jobs = 2
 
 ["bus.depot"]
 name = "Bus depot, 40 buses"
+first_year = 1920
 group = "buses"
 kind = "bus-depot"
 needs = ["stops", "line"]
@@ -65,6 +69,7 @@ jobs = 120
 
 ["bus.stop"]
 name = "Bus stop"
+first_year = 1920
 group = "buses"
 kind = "bus-stop"
 needs = ["depot", "line"]
@@ -76,6 +81,7 @@ stop_bays = 1
 
 ["bus.shelter"]
 name = "Bus stop with a shelter"
+first_year = 1925
 group = "buses"
 kind = "bus-stop"
 needs = ["depot", "line"]
@@ -87,6 +93,7 @@ stop_bays = 1
 
 ["bus.layby"]
 name = "Bus stop with a shelter in a lay-by"
+first_year = 1950
 group = "buses"
 kind = "bus-stop"
 needs = ["depot", "line"]
@@ -99,6 +106,7 @@ off_street = true
 
 ["bus.interchange"]
 name = "Bus interchange, 3 bays"
+first_year = 1960
 group = "buses"
 kind = "bus-stop"
 needs = ["depot", "line"]
@@ -113,6 +121,7 @@ coach_stop = true
 
 ["bus.charger"]
 name = "Bus terminus with a fast charger"
+first_year = 2010
 group = "buses"
 kind = "bus-stop"
 needs = ["depot", "line", "power"]
@@ -129,6 +138,7 @@ charger_kw = 450
 # without steps (level_boarding, off_board_fares shorten the dwell).
 ["bus.brt"]
 name = "Bus rapid transit station, 3 bays"
+first_year = 1990
 group = "buses"
 kind = "bus-stop"
 needs = ["depot", "line"]
@@ -143,6 +153,7 @@ off_board_fares = true
 
 ["tram.depot"]
 name = "Tram depot, 12 trams"
+first_year = 1880
 group = "trams"
 kind = "tram-depot"
 needs = ["power", "stops", "line"]
@@ -155,6 +166,7 @@ jobs = 90
 
 ["rail.station"]
 name = "Rail station, 160 m platform"
+first_year = 1840
 group = "rail"
 kind = "rail-station"
 needs = ["depot", "line"]
@@ -167,6 +179,7 @@ jobs = 6
 
 ["rail.station.main"]
 name = "Main rail station, 240 m platform"
+first_year = 1850
 group = "rail"
 kind = "rail-station"
 needs = ["depot", "line"]
@@ -180,6 +193,7 @@ jobs = 6
 # A high-speed main station (#209): the European standard 400 m platform, for two coupled high-speed units.
 ["rail.station.highspeed"]
 name = "High-speed station, 400 m platform"
+first_year = 1964
 group = "rail"
 kind = "rail-station"
 needs = ["depot", "line"]
@@ -192,6 +206,7 @@ jobs = 6
 
 ["rail.station.underground"]
 name = "Underground station, 120 m platforms"
+first_year = 1900
 group = "rail"
 kind = "rail-station"
 needs = ["depot", "line"]
@@ -204,6 +219,7 @@ below_ground = true
 
 ["coach.terminal"]
 name = "Coach terminal, 3 bays, 12 coaches"
+first_year = 1930
 group = "buses"
 kind = "coach-terminal"
 needs = ["stops", "line"]
@@ -224,6 +240,7 @@ coach_bays = 12
 # railcars of mountain lines (#427), which run on main-line track between rack sections.
 ["rail.depot"]
 name = "Train depot, 6 trains"
+first_year = 1840
 group = "rail"
 kind = "rail-depot"
 needs = ["stops", "line"]
@@ -242,6 +259,7 @@ jobs = 40
 # sound power (shunting on tight curves, the wash, compressors).
 ["metro.depot.small"]
 name = "Metro depot, small, 12 trains"
+first_year = 1890
 group = "metro-and-light-rail"
 kind = "rail-depot"
 needs = ["power", "stops", "line"]
@@ -257,6 +275,7 @@ noise_db = 100.0
 
 ["metro.depot"]
 name = "Metro depot, 24 trains"
+first_year = 1890
 group = "metro-and-light-rail"
 kind = "rail-depot"
 needs = ["power", "stops", "line"]
@@ -272,6 +291,7 @@ noise_db = 103.0
 
 ["metro.depot.large"]
 name = "Metro depot, large, 48 trains"
+first_year = 1900
 group = "metro-and-light-rail"
 kind = "rail-depot"
 needs = ["power", "stops", "line"]
@@ -292,6 +312,7 @@ noise_db = 106.0
 # its ventilation draws more power.
 ["metro.depot.underground"]
 name = "Underground metro depot, 12 trains"
+first_year = 1900
 group = "metro-and-light-rail"
 kind = "rail-depot"
 needs = ["power", "stops", "line"]
@@ -308,6 +329,7 @@ power_kw = 900
 
 ["lightrail.depot"]
 name = "Light rail depot, 10 trains"
+first_year = 1980
 group = "metro-and-light-rail"
 kind = "rail-depot"
 needs = ["power", "stops", "line"]
@@ -325,6 +347,7 @@ noise_db = 98.0
 # depot of its own system. A tram yard's trams run on street track from its gate.
 ["metro.lightrail.depot"]
 name = "Combined metro and light rail depot, 16 + 8 trains"
+first_year = 1980
 group = "metro-and-light-rail"
 kind = "rail-depot"
 needs = ["power", "stops", "line"]
@@ -341,6 +364,7 @@ noise_db = 103.0
 
 ["metro.tram.depot"]
 name = "Combined metro and tram depot, 16 trains + 10 trams"
+first_year = 1900
 group = "metro-and-light-rail"
 kind = "rail-depot"
 needs = ["power", "stops", "line"]
@@ -359,6 +383,7 @@ noise_db = 103.0
 # Future rail (issue #420): maglev and vacuum-tube trains share nothing with other trains.
 ["maglev.depot"]
 name = "Maglev depot, 6 trains"
+first_year = 1984
 group = "rail"
 kind = "rail-depot"
 needs = ["power", "stops", "line"]
@@ -374,6 +399,7 @@ noise_db = 92.0
 
 ["tube.depot"]
 name = "Vacuum tube depot, 12 pods"
+first_year = 2030
 group = "rail"
 kind = "rail-depot"
 needs = ["power", "stops", "line"]
@@ -390,6 +416,7 @@ noise_db = 95.0
 # A vacuum tube's station (#420): the pods dock at airlocks; tube lines call only where there are some.
 ["tube.station"]
 name = "Vacuum tube station, 4 airlocks"
+first_year = 2030
 group = "rail"
 kind = "rail-station"
 needs = ["depot", "line", "power"]
@@ -405,6 +432,7 @@ power_kw = 600
 # Freight yards (issue #208): the sidings hold a whole freight train off the running line, worked by reach stackers.
 ["rail.freight.sidings"]
 name = "Freight sidings, 4 roads of 120 m"
+first_year = 1840
 group = "rail"
 kind = "freight-yard"
 asset_id = "core.europe-railways/freight-sidings"
@@ -419,6 +447,7 @@ seconds_per_wagon = 30
 # A goods shed: one short siding at its platform, so a long train stands on the line while forklifts work it through the doors.
 ["rail.goods.shed"]
 name = "Goods shed, 3 lorry doors"
+first_year = 1840
 group = "rail"
 kind = "freight-yard"
 asset_id = "core.europe-railways/goods-shed"

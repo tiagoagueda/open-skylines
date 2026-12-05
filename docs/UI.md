@@ -418,10 +418,16 @@ its tooltip adds "Click to draw it and ask the state to build it", and the
 tool it takes up builds nothing: see "From the tools" under "Lobbying the
 state" in [POLITICS.md](POLITICS.md). A lock is never opened this way.
 
-Not yet: car parks, depots, stops and stations carry no date, so none is
-greyed for the year; the ferry tools are not greyed on a map without water to
-sail (nothing says cheaply that a map has none; the pointer does); and
-`Refusal` is on submenu options only, not on toolbar tools (`HudTool`).
+A toolbar tool says why too: `HudTool.Refusal` is the same as the option's,
+and the button is greyed with "name (reason)" for its tooltip. Transport types
+carry a `first_year` (0 or left out: any year; `TransportEra`): car parks,
+depots, stops and stations, ferries, cable cars and ski lifts, funiculars,
+monorails, street lifts and helicopter services are greyed before it
+(`TransportHud.EraRefusal`; the scenario editor is not). The ferry tools are
+greyed too on a map with no water at all (`UtilityEditor.MapHasWater`).
+
+Not yet: the greying is the toolbar's; placing a transport type by a script or
+console before its year is not refused. Air tours and airports carry no year.
 
 ### Every type has an entry
 

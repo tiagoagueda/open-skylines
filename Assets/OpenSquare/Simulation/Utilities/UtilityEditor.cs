@@ -517,6 +517,9 @@ namespace OpenSquare.Simulation.Utilities
         /// sampled once a map (and again after the ground changes); a river
         /// centre line counts as fresh water however narrow.
         /// </summary>
+        /// <summary>Whether the map has any water to sail or build by (a game with no map: true); the ferry tools grey without it (#829).</summary>
+        public static bool MapHasWater() => !MapSession.HasMap || MapOffers(MapSession.Current, SiteRequirement.AnyWater);
+
         static bool MapOffers(TerrainMap map, SiteRequirement site)
         {
             if (site == SiteRequirement.Anywhere)

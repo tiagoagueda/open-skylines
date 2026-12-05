@@ -29,6 +29,7 @@ namespace OpenSquare.UI
                 TransportHud.List(TransportGroups.Of(type), new HudTool
                 {
                     Id = "transport." + id, Group = group, Order = 41, Name = type.Name, Icon = IconKind.Mountain, Feature = RopewayEditor.Feature,
+                    Refusal = () => TransportHud.EraRefusal(type.FirstYear),
                     IsActive = () => tool.Is(RopewayTool.Mode.Build, id),
                     Toggle = () =>
                     {

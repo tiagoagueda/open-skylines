@@ -16,6 +16,7 @@ catalog = "cable-cars"
 
 ["cable.gondola"]
 name = "Gondola lift, 10-seat cabins"
+first_year = 1908
 group = "cable-cars"
 station_asset = "core.europe-transit/gondola-station"
 tower_asset = "core.europe-transit/ropeway-tower"
@@ -48,6 +49,7 @@ jobs_per_station = 8
 
 ["cable.tricable"]
 name = "Tricable gondola, 30-seat cabins"
+first_year = 1960
 group = "cable-cars"
 station_asset = "core.europe-transit/ropeway-station"
 tower_asset = "core.europe-transit/tricable-tower"
@@ -90,6 +92,7 @@ jobs_per_station = 10
 
 ["ski.chairlift"]
 name = "Chairlift, fixed-grip 4-seat chairs"
+first_year = 1936
 group = "cable-cars"
 kind = "chairlift"
 detachable = false
@@ -128,6 +131,7 @@ lift_pass_cents = 4500
 
 ["ski.chairlift.detachable"]
 name = "Chairlift, detachable 6-seat chairs with bubbles"
+first_year = 1980
 group = "cable-cars"
 kind = "chairlift"
 detachable = true
@@ -167,6 +171,7 @@ lift_pass_cents = 5500
 
 ["ski.tbar"]
 name = "T-bar drag lift"
+first_year = 1934
 group = "cable-cars"
 kind = "drag-lift"
 detachable = false
@@ -204,6 +209,7 @@ lift_pass_cents = 3000
 
 ["ski.carpet"]
 name = "Magic carpet"
+first_year = 1980
 group = "cable-cars"
 kind = "magic-carpet"
 detachable = false
