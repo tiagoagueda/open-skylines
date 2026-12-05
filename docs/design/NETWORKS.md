@@ -607,6 +607,12 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   tank level or pump outlet, less Hazen-Williams friction) minus the ground:
   high ground needs a pump or a high tank. Buildings need 100 kPa plus 40
   kPa per floor (DR 23/95) and take at most 600 kPa.
+  A home about 35 m or more above the water connection (which holds 50 m of
+  head) is low on pressure by design, not a bug (issue #828). A pumping
+  station or water tower raises it: they hold their head above their own
+  ground, so they belong on higher ground, and the house's panel says so
+  ("Low water pressure ... needs a pumping station or a water tower on
+  higher ground"). Tested in `UtilityModelTests`.
 - **Pressure solved over the network** (issue #238,
   `Core/Utilities/WaterPressure.cs`). Once the routing has decided what each
   building gets and what each reservoir gives or takes, the heads and pipe

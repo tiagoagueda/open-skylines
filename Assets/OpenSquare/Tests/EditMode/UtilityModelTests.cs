@@ -256,6 +256,26 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void ABoosterPumpFixesLowPressureOnHighGround()
+        {
+            // A house 35 m above the connection, which holds 50 m of head: only 15 m (about 147 kPa) left, under a 3-floor house's 180.
+            UtilityGraph g = Valley(35_000, 50_000, out int town);
+            g.AddConsumer(town, 5 * Ls, minPressureKpa: 180, maxPressureKpa: 600);
+            WaterResult low = WaterSolver.Solve(g);
+            Assert.That(low.Consumer[0], Is.EqualTo(WaterService.LowPressure));
+
+            // A booster pump up the slope, at 30 m, holds its outlet 40 m above its own ground (70 m): 35 m of head at the house.
+            var g2 = new UtilityGraph(UtilityKind.Water);
+            int works = g2.AddNode(10_000), foot = g2.AddNode(30_000), top = g2.AddNode(30_000), house = g2.AddNode(35_000);
+            g2.AddLine(works, foot, 100 * Ls, 500, 5000);
+            g2.AddPump(foot, top, 100 * Ls, 40_000);
+            g2.AddLine(top, house, 100 * Ls, 500, 5000);
+            g2.AddSource(works, 200 * Ls, 50_000);
+            g2.AddConsumer(house, 5 * Ls, minPressureKpa: 180, maxPressureKpa: 600);
+            Assert.That(WaterSolver.Solve(g2).Consumer[0], Is.EqualTo(WaterService.Ok));
+        }
+
+        [Test]
         public void ASmallPipeLimitsSupply()
         {
             var g = new UtilityGraph(UtilityKind.Water);

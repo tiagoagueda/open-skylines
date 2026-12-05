@@ -165,7 +165,8 @@ namespace OpenSquare.Scripting
                     case "day": return new SetCalendarPaceCommand(CalendarPace.DayPerHour);
                     case "week": return new SetCalendarPaceCommand(CalendarPace.WeekPerHour);
                     case "month": return new SetCalendarPaceCommand(CalendarPace.MonthPerHour);
-                    default: throw new ArgumentException($"set_calendar_pace: pace must be \"day\", \"week\" or \"month\", not \"{pace}\"");
+                    case "quarter": return new SetCalendarPaceCommand(CalendarPace.QuarterPerHour);
+                    default: throw new ArgumentException($"set_calendar_pace: pace must be \"day\", \"week\", \"month\" or \"quarter\", not \"{pace}\"");
                 }
             });
             RegisterRulesCommands();
