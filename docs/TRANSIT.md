@@ -539,7 +539,7 @@ service and acts only through commands:
 | Stops | In order, with the distance to the next: show it, call earlier or later, call next at the bus stop nearest the middle of the screen, stop calling there |
 | Yesterday (or today so far) | Riders, load, average wait, left behind, fares, costs, the share fares cover (amber under 25 %), busiest hour, and the load hour by hour (amber where vehicles ran crowded) |
 | Fares (the ticket button; again for the lines) | Single ticket, monthly pass and the price per extra zone, each cheaper or dearer; fare zones: fewer or more rings, narrower or wider, centred where the camera looks, and the stops in each zone; apply, or back to the ruleset's prices. Read-only, with the reason, where another level runs the buses (`UI/Hud/LinesPanel.Fares.cs`) |
-| Robotaxi areas (the area button; again for the lines; #592) | Each robotaxi service's service area: the whole municipality, or its km² and the rides refused outside it; "Whole municipality" gives a service with an area of its own the whole municipality again (`SetServiceAreaCommand`). The areas are drawn with the robotaxi tools (`UI/Hud/LinesPanel.Robotaxi.cs`) |
+| Robotaxi areas (the area button; again for the lines; #592) | Each robotaxi service's service area: the whole municipality, or its area and the rides refused outside it; "Whole municipality" gives a service with an area of its own the whole municipality again (`SetServiceAreaCommand`). The areas are drawn with the robotaxi tools (`UI/Hud/LinesPanel.Robotaxi.cs`) |
 
 Commands: `SetBusLineServiceCommand` (vehicle, shape, operator, colour),
 `SetBusLineBusesCommand`, `SetBusLineTimetableCommand`,

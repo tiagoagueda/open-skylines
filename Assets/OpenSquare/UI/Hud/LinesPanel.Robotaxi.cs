@@ -79,7 +79,7 @@ namespace OpenSquare.UI
                 row.Add(Ui.Raw(Translations.T(t.Name), "os-grow"));
                 row.Add(Ui.Raw(area == null
                     ? Translations.T("the whole municipality")
-                    : Translations.T("{0} km², {1} rides refused outside it", DisplayUnits.Number(area.SquareKm, "0.0"), refused), "os-note"));
+                    : Translations.T("{0}, {1} rides refused outside it", DisplayUnits.Area(area.SquareKm * 1_000_000d), DisplayUnits.Count(refused)), "os-note"));
                 if (area != null)
                 {
                     string id = t.Id;
