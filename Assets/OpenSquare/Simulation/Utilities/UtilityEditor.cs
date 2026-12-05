@@ -190,6 +190,181 @@ namespace OpenSquare.Simulation.Utilities
             return p;
         }
 
+        /// <summary>Beyond a street's edge, how far a line end still joins the lines under it (#877), metres.</summary>
+        public const float StreetJoinMargin = 3f;
+
+        /// <summary>
+        /// What a line end joins a street's module by: power the voltage, gas its
+        /// pressure tier's <see cref="GasPressure.NodeKey"/> (issue #254); any size of the rest.
+        /// </summary>
+        public static ushort JoinKey(LineType type) =>
+            type.Kind == UtilityKind.Gas ? GasPressure.NodeKey(GasPressure.TierOf(type)) : type.Kind == UtilityKind.Power ? type.Rating : (ushort)0;
+
+        /// <summary>Whether a street's module joins a line end of this kind and <see cref="JoinKey"/> (#877).</summary>
+        public static bool ModuleJoins(UndergroundModule m, UtilityKind kind, ushort key)
+        {
+            if (m.Kind != kind || !(UtilityCatalog.ForModule(m.Kind, m.Rating) is LineType type))
+            {
+                return false;
+            }
+
+            return kind == UtilityKind.Power ? m.Rating == key
+                : kind == UtilityKind.Gas ? GasPressure.NodeKey(GasPressure.TierOf(type)) == key
+                : true;
+        }
+
+        /// <summary>
+        /// The street a line end at <paramref name="p"/> stands on (on it, or within
+        /// <see cref="StreetJoinMargin"/> of its edge) with a line under it that
+        /// <paramref name="carries"/> takes, out of a tunnel's bore; with a null
+        /// <paramref name="carries"/>, any street. Entity.Null when there is none.
+        /// An end standing there away from the street's junctions joins its lines
+        /// through <paramref name="junction"/>, the street's nearer end, as a point
+        /// at a junction joins them (#877). <paramref name="segments"/> and
+        /// <paramref name="data"/> are the streets to look at in a fixed order (the
+        /// solve's, in persistent-id order); null takes every road.
+        /// </summary>
+        public static Entity StreetUnder(EntityManager em, float3 p, System.Func<UndergroundModule, bool> carries, out Entity junction,
+            Entity[] segments = null, RoadSegment[] data = null)
+        {
+            junction = Entity.Null;
+            if (segments == null || data == null)
+            {
+                using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>());
+                using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+                using NativeArray<RoadSegment> found = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+                segments = entities.ToArray();
+                data = found.ToArray();
+            }
+
+            const float widest = 40f;   // no street reaches further from its centre line: only the near ones are measured
+            Entity best = Entity.Null;
+            float bestDistance = float.MaxValue;
+            for (int i = 0; i < segments.Length; i++)
+            {
+                RoadSegment seg = data[i];
+                float4 bounds = seg.Curve.BoundsXZ();
+                if (p.x < bounds.x - widest || p.x > bounds.z + widest || p.z < bounds.y - widest || p.z > bounds.w + widest)
+                {
+                    continue;
+                }
+
+                Entity e = segments[i];
+                if (!em.Exists(e) || !em.Exists(seg.Start) || !em.Exists(seg.End))
+                {
+                    continue;
+                }
+
+                float t = seg.Curve.ClosestT(p);
+                float d = math.sqrt(Bezier3.DistanceSqXZ(seg.Curve.Position(t), p));
+                if (d >= bestDistance || d > SegmentCrossSection.HalfWidth(em, e) + StreetJoinMargin || !Carries(em, e, carries) || InBore(em, e, seg, t))
+                {
+                    continue;
+                }
+
+                best = e;
+                bestDistance = d;
+                junction = t < 0.5f ? seg.Start : seg.End;
+            }
+
+            return best;
+        }
+
+        /// <summary>Whether a road has a line under it that <paramref name="carries"/> takes (any road for a null one).</summary>
+        static bool Carries(EntityManager em, Entity segment, System.Func<UndergroundModule, bool> carries)
+        {
+            if (carries == null)
+            {
+                return true;
+            }
+
+            if (!em.HasBuffer<SegmentUndergroundModule>(segment))
+            {
+                return false;
+            }
+
+            DynamicBuffer<SegmentUndergroundModule> modules = em.GetBuffer<SegmentUndergroundModule>(segment, true);
+            for (int i = 0; i < modules.Length; i++)
+            {
+                if (carries(modules[i].Module))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>Whether a road runs in a tunnel's bore at t, out of reach from the surface (as the utility solve judges its pieces).</summary>
+        static bool InBore(EntityManager em, Entity segment, in RoadSegment seg, float t)
+        {
+            if (!MapSession.HasMap)
+            {
+                return false;
+            }
+
+            RoadClass roadClass = em.HasComponent<RoadCrossSectionInfo>(segment) ? em.GetComponentData<RoadCrossSectionInfo>(segment).Class : RoadClass.Local;
+            float3 at = seg.Curve.Position(t);
+            return seg.InTunnelAt(t, MapSession.GroundHeight(at.x, at.z), roadClass);
+        }
+
+        /// <summary>
+        /// Whether a line of <paramref name="type"/> ending at <paramref name="end"/>
+        /// (where <see cref="SnapLineEnd"/> put it) joins something there: a point of
+        /// its network, or the lines of its kind under a street, at a junction or
+        /// anywhere along it (#877). <paramref name="onStreet"/> tells whether the end
+        /// stands at a junction or on a street at all, joined or not. The utility
+        /// tool colours the line's end and words its hint with this.
+        /// </summary>
+        public static bool LineEndJoins(EntityManager em, LineType type, float3 end, out bool onStreet)
+        {
+            onStreet = false;
+            if (type == null)
+            {
+                return false;
+            }
+
+            if (FindPoint(em, end, type.Kind, type.Rating, s_EndpointSnap) != Entity.Null)
+            {
+                return true;
+            }
+
+            UtilityKind kind = type.Kind;
+            ushort key = JoinKey(type);
+            System.Func<UndergroundModule, bool> carries = m => ModuleJoins(m, kind, key);
+            Entity node = RoadNetworkEditor.FindNode(em, end, RoadAnchorRadius);
+            if (node != Entity.Null)
+            {
+                // Near a junction the end joins there (CreatePoint), whatever street it stands on.
+                onStreet = true;
+                if (!em.HasBuffer<NodeSegment>(node))
+                {
+                    return false;
+                }
+
+                DynamicBuffer<NodeSegment> arms = em.GetBuffer<NodeSegment>(node, true);
+                for (int i = 0; i < arms.Length; i++)
+                {
+                    Entity arm = arms[i].Segment;
+                    if (em.Exists(arm) && Carries(em, arm, carries))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            if (StreetUnder(em, end, carries, out _) != Entity.Null)
+            {
+                onStreet = true;
+                return true;
+            }
+
+            onStreet = StreetUnder(em, end, null, out _) != Entity.Null;
+            return false;
+        }
+
         // ------------------------------------------------------------ checks
 
         /// <summary>
