@@ -944,6 +944,7 @@ namespace OpenSquare.Core.Politics
         void Referendum(Proposal p)
         {
             long yes = 0, no = 0, electors = 0;
+            var why = new ReferendumReasons();
             IReadOnlyList<VoterHousehold> voters = Electorate.Voters;
             IReadOnlyList<HouseholdOpinion> opinions = Electorate.Opinions;
             for (int i = 0; i < voters.Count; i++)
@@ -956,12 +957,16 @@ namespace OpenSquare.Core.Politics
                     continue;
                 }
 
-                int stance = Electorate.Stance(o, v, p) + PoliticsRandom.Range(PoliticsRandom.Hash(m_Seed, 0x7EF0, v.Id, p.Id), -800, 801);
+                StanceParts parts = Electorate.StanceOf(o, v, p);
+                int stance = (int)PMath.Clamp(parts.Outlook + parts.Town + parts.Street, -10_000, 10_000)
+                    + PoliticsRandom.Range(PoliticsRandom.Hash(m_Seed, 0x7EF0, v.Id, p.Id), -800, 801);
+                why.Add(parts, v.Electors, stance >= 0);
                 if (stance >= 0) yes += Math.Max(0, v.Electors);
                 else no += Math.Max(0, v.Electors);
             }
 
-            var record = new VoteRecord { Day = Day, Referendum = true, For = yes, Against = no, Abstain = electors - yes - no, Total = electors, Passed = yes > no };
+            var record = new VoteRecord { Day = Day, Referendum = true, For = yes, Against = no, Abstain = electors - yes - no, Total = electors, Passed = yes > no, Why = why };
+            why.Close();
             p.Vote = record;
             Publish(NewsKind.Referendum, record.Passed ? "Referendum: yes to {0}" : "Referendum: no to {0}", Sponsor(p), record.Passed ? 1_500 : -1_500, 2, p, args: p.Title);
             Decided(p, record.Passed, announce: false);

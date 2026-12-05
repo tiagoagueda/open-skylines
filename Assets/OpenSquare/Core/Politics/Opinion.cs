@@ -310,7 +310,19 @@ namespace OpenSquare.Core.Politics
         /// </summary>
         public static int Stance(HouseholdOpinion o, in VoterHousehold v, Proposal p)
         {
+            StanceParts parts = StanceOf(o, v, p);
+            return (int)PMath.Clamp(parts.Outlook + parts.Town + parts.Street, -10_000, 10_000);
+        }
+
+        /// <summary>
+        /// What <see cref="Stance"/> is made of, before it is clamped (issue #763): the household's
+        /// own outlook, what the proposal does for the whole town and what it does to its street.
+        /// </summary>
+        public static StanceParts StanceOf(HouseholdOpinion o, in VoterHousehold v, Proposal p)
+        {
             long s = o.Ideology.Agreement(p.Stance) * 12L;
+            long outlook = s;
+            s = 0;
             for (int t = 0; t < Topics.Count; t++)
             {
                 if (p.CityImpactBp[t] != 0)
@@ -319,6 +331,8 @@ namespace OpenSquare.Core.Politics
                 }
             }
 
+            long town = s;
+            s = 0;
             if (p.HasLocation && p.RadiusM > 0)
             {
                 long d = v.Home.DistanceTo(p.Location);
@@ -335,7 +349,7 @@ namespace OpenSquare.Core.Politics
                 }
             }
 
-            return (int)PMath.Clamp(s, -10_000, 10_000);
+            return new StanceParts { Outlook = outlook, Town = town, Street = s };
         }
 
         /// <summary>
