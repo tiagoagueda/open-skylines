@@ -58,6 +58,13 @@ namespace OpenSquare.UI
         /// <summary>Takes in hand the tool of a utility type, or the HUD tool with this id.</summary>
         public static void Pick(string id)
         {
+            // A placed asset (an LNG jetty) is picked in the props tool (#829).
+            if (OpenSquare.Core.Assets.AssetCatalog.Current.Find(id) != null)
+            {
+                UnityEngine.Object.FindAnyObjectByType<OpenSquare.Presentation.Tools.PropTool>()?.Pick(id);
+                return;
+            }
+
             if (UtilityCatalog.Line(id) != null || UtilityCatalog.Facility(id) != null)
             {
                 UnityEngine.Object.FindAnyObjectByType<UtilityTool>()?.PickType(id);
