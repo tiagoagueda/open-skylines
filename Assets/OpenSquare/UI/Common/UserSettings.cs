@@ -75,6 +75,8 @@ namespace OpenSquare.UI
         public float ShadowDistance = 1500f;
         /// <summary>Antialiasing samples: 1 (off), 2, 4 or 8.</summary>
         public int Msaa = 4;
+        /// <summary>With a tool in hand at night, a soft pool of light follows the pointer (<see cref="Presentation.Sky.NightWork"/>, issue #596). Off by default.</summary>
+        public bool NightSpotlight;
 
         // Sound.
         public float MasterVolume = 0.8f;

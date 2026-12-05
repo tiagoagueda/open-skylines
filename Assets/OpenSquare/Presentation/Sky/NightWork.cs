@@ -1,0 +1,58 @@
+using System;
+
+namespace OpenSquare.Presentation.Sky
+{
+    /// <summary>
+    /// Building at night (issue #596, docs/SKY.md "Building at night"). While a
+    /// tool is in hand the ambient light is lifted towards dusk's, and fades
+    /// back when it is put down; the sky, the lamps and the lit windows keep
+    /// the real night. As an option, a soft pool of light follows the pointer.
+    /// Only the view changes; the clock and the simulation are untouched.
+    /// Unity-free, so the rules are tested in .NET.
+    /// </summary>
+    public static class NightWork
+    {
+        /// <summary>The settings' "Spotlight under the cursor at night" (Settings, Graphics). Off by default.</summary>
+        public static bool Spotlight { get; set; }
+
+        /// <summary>The daylight the ambient light is drawn with, at least, while a tool is in hand: about dusk (sun 2° down).</summary>
+        public const float LiftedDaylight = 0.3f;
+
+        /// <summary>Real seconds the lift takes to come in or go (a time constant).</summary>
+        public const float LiftSeconds = 0.5f;
+
+        /// <summary>The spotlight's radius, metres: about 100 m across near the ground to 200 m from high up.</summary>
+        public const float SpotMinRadius = 50f, SpotMaxRadius = 100f;
+
+        /// <summary>
+        /// The daylight (0 night to 1 day) the ambient light is drawn with:
+        /// the real <paramref name="daylight"/> raised towards
+        /// <see cref="LiftedDaylight"/> by <paramref name="lift"/> (0 to 1).
+        /// Daylight above it is never lowered.
+        /// </summary>
+        public static float ShownDaylight(float daylight, float lift)
+        {
+            float l = Clamp01(lift);
+            return daylight + l * Math.Max(0f, LiftedDaylight - daylight);
+        }
+
+        /// <summary>The lift a moment later: towards 1 with a tool in hand, towards 0 without, over <see cref="LiftSeconds"/>.</summary>
+        public static float NextLift(float lift, bool toolInHand, float seconds)
+        {
+            float target = toolInHand ? 1f : 0f;
+            float ease = 1f - (float)Math.Exp(-Math.Max(0f, seconds) / LiftSeconds);
+            float next = lift + (target - lift) * ease;
+            return Math.Abs(next - target) < 0.001f ? target : next;
+        }
+
+        /// <summary>The spotlight's radius for a camera <paramref name="height"/> metres above the ground under the pointer.</summary>
+        public static float SpotRadius(float height) =>
+            Math.Min(SpotMaxRadius, Math.Max(SpotMinRadius, height * 0.25f));
+
+        /// <summary>Whether the spotlight shows: the setting on, a tool in hand, and the street lamps on (it fades with them).</summary>
+        public static bool ShowsSpotlight(bool setting, bool toolInHand, float streetLights) =>
+            setting && toolInHand && streetLights > 0.01f;
+
+        static float Clamp01(float v) => v < 0f ? 0f : v > 1f ? 1f : v;
+    }
+}

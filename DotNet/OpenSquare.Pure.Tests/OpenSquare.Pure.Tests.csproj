@@ -18,6 +18,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\BeforeAfterTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AccidentBlackspotTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\FireworksTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\NightWorkTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SiteSoundsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetDateOverridesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LitWindowsTests.cs" />

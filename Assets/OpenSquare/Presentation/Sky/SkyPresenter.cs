@@ -8,6 +8,7 @@ using OpenSquare.Core.Localization;
 using OpenSquare.Core.Sky;
 using OpenSquare.Presentation.Cameras;
 using OpenSquare.Presentation.Debugging;
+using OpenSquare.Presentation.Tools;
 using Unity.Entities;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -29,6 +30,10 @@ namespace OpenSquare.Presentation.Sky
     /// here: while photo mode is open the sky shows that moment and weather
     /// instead of the city's, and goes back when it closes. Only the view
     /// changes; the clock and the simulated weather carry on untouched.
+    ///
+    /// While a tool is in hand at night the ambient light is lifted towards
+    /// dusk's so the ground can be read for building (<see cref="NightWork"/>,
+    /// issue #596); the sky, fog, lamps and windows keep the real night.
     /// </summary>
     public sealed class SkyPresenter : MonoBehaviour
     {
@@ -81,6 +86,9 @@ namespace OpenSquare.Presentation.Sky
             "January", "February", "March", "April", "May", "June",
             "July", "August", "September", "October", "November", "December",
         };
+
+        // How far the ambient light is lifted for building at night, 0 to 1, eased.
+        float m_Lift;
 
         bool m_Preview;
         long m_PreviewMs;
@@ -198,7 +206,9 @@ namespace OpenSquare.Presentation.Sky
             float cloudDim = 1f - 0.75f * m_Cloud * m_Cloud;
 
             UpdateMainLight(sky, sunEl, daylight, cloudDim);
-            UpdateSkyAndAmbient(sunEl, daylight, cloudDim, MoonSkyLight(sky.Moon));
+            // A tool in hand at night: the ambient is lifted towards dusk's (not in photo mode, which shows the real light).
+            m_Lift = NightWork.NextLift(m_Lift, ToolCoordinator.ToolInHand && !m_Preview, Time.unscaledDeltaTime);
+            UpdateSkyAndAmbient(sunEl, daylight, NightWork.ShownDaylight(daylight, m_Lift), cloudDim, MoonSkyLight(sky.Moon));
             UpdateLightning(weather);
 
             // Shader globals for the terrain, lamps and buildings.
@@ -376,7 +386,12 @@ namespace OpenSquare.Presentation.Sky
             return elevation <= 0f ? 0f : (float)moon.Illumination * Mathf.InverseLerp(0f, 20f, elevation);
         }
 
-        void UpdateSkyAndAmbient(float sunEl, float daylight, float cloudDim, float moonSky)
+        /// <summary>
+        /// Sky, ambient light and fog. <paramref name="ambientDaylight"/> is the
+        /// daylight the ambient is drawn with: the real one, or more while a
+        /// tool is in hand at night.
+        /// </summary>
+        void UpdateSkyAndAmbient(float sunEl, float daylight, float ambientDaylight, float cloudDim, float moonSky)
         {
             float twilight = Mathf.Clamp01(1f - Mathf.Abs(sunEl) / 8f);
             Color daySky = new Color(0.55f, 0.68f, 0.88f);
@@ -386,12 +401,14 @@ namespace OpenSquare.Presentation.Sky
 
             Color sky = Color.Lerp(daySky, overcast, m_Cloud);
             sky = Color.Lerp(sky, Color.Lerp(dusk, overcast, m_Cloud), twilight * 0.5f);
-            sky = Color.Lerp(nightSky, sky, daylight);
+            Color litSky = sky;
+            sky = Color.Lerp(nightSky, litSky, daylight);
+            Color ambientSky = Color.Lerp(nightSky, litSky, ambientDaylight);
             float flash = m_Flash * 3f;
 
-            Color skyAmbient = sky * (0.9f + flash);
-            Color equator = Color.Lerp(sky, new Color(0.5f, 0.5f, 0.48f) * daylight, 0.4f) * (0.8f + flash);
-            Color ground = Color.Lerp(new Color(0.01f, 0.01f, 0.015f), new Color(0.3f, 0.29f, 0.26f), daylight) * (1f + flash);
+            Color skyAmbient = ambientSky * (0.9f + flash);
+            Color equator = Color.Lerp(ambientSky, new Color(0.5f, 0.5f, 0.48f) * ambientDaylight, 0.4f) * (0.8f + flash);
+            Color ground = Color.Lerp(new Color(0.01f, 0.01f, 0.015f), new Color(0.3f, 0.29f, 0.26f), ambientDaylight) * (1f + flash);
             RenderSettings.ambientSkyColor = skyAmbient;
             RenderSettings.ambientEquatorColor = equator;
             RenderSettings.ambientGroundColor = ground;

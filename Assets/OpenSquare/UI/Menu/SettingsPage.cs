@@ -388,6 +388,10 @@ namespace OpenSquare.UI
             scroll.Add(Ui.Text(GraphicsOptions.CanChangePipeline
                 ? "Render scale draws the city at a lower or higher resolution than the screen; the interface stays sharp."
                 : "Render scale, shadow distance and antialiasing are saved here and apply in the built game; the editor keeps the project's settings.", "os-note"));
+
+            scroll.Add(Ui.Text("NIGHT", "os-h3"));
+            scroll.Add(Ui.Field("Spotlight under the cursor at night", Check(() => s.NightSpotlight, v => s.NightSpotlight = v)));
+            scroll.Add(Ui.Text("With a tool in hand at night the city is lit a little more, so the ground reads for building; the spotlight adds a soft pool of light where you point.", "os-note"));
         }
 
         // ---------- Camera ----------

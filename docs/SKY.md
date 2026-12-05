@@ -25,6 +25,7 @@ by default.
 | Console commands `time`, `weather`, `climate` | `UI/Console/SkyConsoleCommands.cs` |
 | Light, sky, fog, lightning, shader globals | `Presentation/Sky/SkyPresenter.cs` |
 | Street lamps | `Presentation/Sky/StreetLampPresenter.cs`, `Resources/Shaders/LampGlow.shader` |
+| Building at night: the ambient lift and the cursor spotlight | `Presentation/Sky/NightWork.cs`, `CursorSpotlight.cs`, `Resources/Shaders/LampPool.shader` |
 | Rain and snow | `Presentation/Sky/WeatherParticles.cs`, `Resources/Shaders/Precipitation.shader` |
 | Star sphere, star field, the moon's lit side; the cloud layer | `Core/Sky/NightSky.cs`, `Core/Sky/CloudLayer.cs` |
 | Stars, the moon's disc, cloud shadows | `Presentation/Sky/SkyLayersPresenter.cs`, `Resources/Shaders/Stars.shader`, `Moon.shader` |
@@ -398,6 +399,33 @@ Shader globals: `_OsSkyActive`, `_OsGrassTint`, `_OsSnowLine`,
 
 The top bar shows a weather pictogram and the temperature; the tooltip has
 the details.
+
+## Building at night
+
+A new city starts at 06:00 in January, and at night the ground, the roads and
+the work under the pointer were hard to read (#596). So, only on screen:
+
+- **The ambient lift.** While a tool that works on the map is in hand (any
+  but the panels kept as tools in the City, Camera and Politics menus; the
+  HUD sets `ToolCoordinator.ToolInHand`), the ambient light is drawn as if
+  the daylight were at least 0.3, about dusk with the sun 2° down
+  (`NightWork.ShownDaylight`). It comes in and goes over half a second
+  (`NightWork.NextLift`). The sky, the fog, the main light, the street lamps
+  and the lit windows keep the real night, so the night still looks like
+  night; by day nothing changes. Photo mode never lifts.
+- **Tool overlays** (ghosts, guides, brushes, zone outlines, network
+  previews) are URP/Unlit (`CityMaterials.Unlit`), so they read at full
+  colour however dark it is.
+- **Spotlight under the cursor at night** (Settings, Graphics; off by
+  default): with a tool in hand while the street lamps are on, a soft pool of
+  cool light follows the pointer on the ground, 100 m across near the
+  ground and up to 200 m from high up (a quarter of the camera's height,
+  `NightWork.SpotRadius`). It is one of the street lamps' light volumes
+  (`LampPool.shader`), so it lights the terrain, roads and buildings alike
+  and fades with the lamps. The light volumes read the camera's depth
+  texture, asked for only while one is drawn (`Rendering/SceneDepth.cs`).
+
+The clock and the simulation are untouched. Tests: `NightWorkTests`.
 
 ## Fireworks
 

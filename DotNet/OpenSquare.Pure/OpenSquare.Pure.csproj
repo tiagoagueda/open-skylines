@@ -214,6 +214,7 @@
     <Compile Include="$(OsDir)Presentation\Audio\ThunderRules.cs" />
     <Compile Include="$(OsDir)Presentation\Audio\SiteSounds.cs" />
     <Compile Include="$(OsDir)Presentation\Sky\Fireworks.cs" />
+    <Compile Include="$(OsDir)Presentation\Sky\NightWork.cs" />
     <Compile Include="$(OsDir)Presentation\Cameras\CameraPreferences.cs" />
     <Compile Include="$(OsDir)Presentation\MotionComfort.cs" />
     <!-- The command wire format's Unity-free half (CommandCodec.cs binds it to ISimCommand in Unity). -->
