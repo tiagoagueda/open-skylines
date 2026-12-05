@@ -265,6 +265,9 @@ Locked things are shown greyed, and their tooltip says what unlocks them
 - **Props and landmarks** an achievement locks follow the offered ones in
   the props menu.
 - **Vehicles** an achievement locks follow the cards in the lines panel.
+  Ordering one anyway (a line's vehicle or its mixed fleet) is refused with
+  "That vehicle is locked: achievement: ..." rather than as not made on this
+  date (`UnlockHints.ForAsset`, #828).
 - The `prop` console command says the achievement too.
 
 An achievement that does not count in this game ([Which games
