@@ -24,6 +24,9 @@ namespace OpenSquare.UI
     /// <summary>One city's saved games, as the load page groups them.</summary>
     public sealed class CityEntry
     {
+        /// <summary>The city's id (<c>CitySaves.CityIdOf</c>): what renaming and deleting it go by.</summary>
+        public string CityId = string.Empty;
+
         public string Name;
 
         /// <summary>Residents in its newest save that records them; -1 when none does.</summary>
@@ -76,6 +79,12 @@ namespace OpenSquare.UI
 
         /// <summary>Deletes a saved game's file; null when saves cannot be deleted.</summary>
         public static System.Func<string, bool> Delete;
+
+        /// <summary>Deletes all of a city's saves and earlier versions (by city id); null when saves cannot be deleted (issue #799).</summary>
+        public static System.Func<string, bool> DeleteCity;
+
+        /// <summary>Gives a city's group a name (by city id; empty takes it back); null when saves cannot be renamed (issue #797).</summary>
+        public static System.Func<string, string, bool> RenameCity;
     }
 
     public static class LoadPage
@@ -183,6 +192,43 @@ namespace OpenSquare.UI
                 facts.Add(Translations.T("saved {0}", When(newest.Modified)));
                 box.Add(Ui.Box("os-city-head").With(picture,
                     Ui.Box("os-col", "os-grow").With(Plain(city.Name, "os-city-title"), Plain(string.Join(" · ", facts), "os-note"))));
+
+                // The city's group: renamed in the list only (its saves keep the city's name), or all of its saves deleted at once (issue #799).
+                if (GameCatalog.RenameCity != null || GameCatalog.DeleteCity != null)
+                {
+                    var row = Ui.Box("os-row");
+                    if (GameCatalog.RenameCity != null)
+                    {
+                        var nameField = new TextField { value = city.Name, maxLength = CitySaves.MaxGroupNameChars };
+                        Ui.LocaliseTooltip(nameField, "The name this city is listed under. Its saves keep the city's own name.");
+                        row.Add(nameField);
+                        row.Add(Ui.Button("Rename", () =>
+                        {
+                            if (GameCatalog.RenameCity(city.CityId, nameField.value)) Show(true);
+                        }, "os-quiet"));
+                    }
+
+                    if (GameCatalog.DeleteCity != null)
+                    {
+                        Button deleteAll = null;
+                        deleteAll = Ui.Button("Delete all", () =>
+                        {
+                            // Two presses: the first asks, the second deletes every save of the city.
+                            if (!deleteAll.ClassListContains("os-danger"))
+                            {
+                                deleteAll.AddToClassList("os-danger");
+                                Ui.Localise(deleteAll, "Delete all?");
+                                return;
+                            }
+
+                            if (GameCatalog.DeleteCity(city.CityId)) Show(true);
+                        }, "os-quiet");
+                        Ui.LocaliseTooltip(deleteAll, "Deletes every saved game of this city and its earlier versions. Nothing is copied.");
+                        row.Add(deleteAll);
+                    }
+
+                    box.Add(row);
+                }
 
                 foreach (GameEntry e in city.Saves)
                 {

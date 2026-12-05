@@ -434,8 +434,17 @@ or null. The main menu's **Continue** (#640) opens it in one click
 map and game date under it, and is hidden when there is none. It goes by when
 a save was written, so a save only opened and left unsaved does not move it.
 
-**Not yet:** renaming a city's group (it is called by its map's name), and
-deleting a whole city's saves in one step.
+**Renaming and deleting a city** (#797, #799). Each city on the load page has
+a name field with **Rename** and a **Delete all** button (pressed twice, as a
+single save's delete). Rename gives the group a name in the list only: the
+name is kept in `Saves/city-names.txt` (a line per city: its id, a tab, the
+name; 100 letters at most), and the saves keep the city's own name. An empty
+name takes it back. Delete all removes every save of the city and its earlier
+versions (`CitySaves.DeleteCity`), the empty history folder and the name; a
+file that cannot be deleted stays and is reported in the log, and the rest go.
+
+**Not yet:** a rename that changes the city's name inside its saves (that is
+done in the game, by the city's name), and an undo for either.
 
 ## Determinism checks
 
