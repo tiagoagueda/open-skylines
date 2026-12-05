@@ -1282,9 +1282,13 @@ Unity-free, `NewsTickerTests`):
   district it happened in.
 - **Mutable**: the eye on the ticker, or **Settings -> News ticker**, turns it
   off; muted advisors post nothing, and an alert snoozed on the timeline is
-  not read out.
+  not read out. The bell beside it mutes the area of the line on screen
+  (finance, transport, politics...) on the ticker only, and drops its lines
+  waiting; the area buttons under **Settings -> News ticker** turn each back
+  on (`UserSettings.TickerMutedAreas`, `TickerRules.Wants`). The timeline
+  still shows a muted area.
 
-Not yet: muting one area on the ticker only, and lines of its own beyond the
+Not yet: lines of its own beyond the
 timeline's (reporters' stories, residents by name). The News manager (#476)
 is separate.
 

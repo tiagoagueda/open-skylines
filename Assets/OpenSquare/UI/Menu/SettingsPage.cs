@@ -251,6 +251,24 @@ namespace OpenSquare.UI
             scroll.Add(Ui.Text("When a year ends, one screen shows how it went, with grades. The statistics window opens the last one again.", "os-note"));
             scroll.Add(Ui.Field("News ticker", Check(() => settings.NewsTicker, v => settings.NewsTicker = v)));
             scroll.Add(Ui.Text("One line of news at a time above the toolbar. Click it to look at the place it is about.", "os-note"));
+            var tickerAreas = Ui.Box("os-segmented");
+            foreach (NotificationArea area in Enum.GetValues(typeof(NotificationArea)))
+            {
+                NotificationArea a = area;
+                Button b = null;
+                b = Ui.Button(string.Empty, () =>
+                {
+                    settings.SetTickerMuted(a, !settings.IsTickerMuted(a));
+                    b.EnableInClassList("os-on", !settings.IsTickerMuted(a));
+                    Changed();
+                });
+                b.text = AreaName(area);
+                b.EnableInClassList("os-on", !settings.IsTickerMuted(area));
+                tickerAreas.Add(b);
+            }
+
+            scroll.Add(tickerAreas);
+            scroll.Add(Ui.Text("The areas the ticker reads out; a muted area stays on the timeline.", "os-note"));
             scroll.Add(Ui.Field("Summary on loading", Check(() => settings.SinceLastPlayed, v => settings.SinceLastPlayed = v)));
             scroll.Add(Ui.Text("Opening a saved city shows what happened while you last played it.", "os-note"));
 

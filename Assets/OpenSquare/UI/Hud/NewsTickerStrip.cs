@@ -12,7 +12,8 @@ namespace OpenSquare.UI
     /// The news ticker above the toolbar (issue #668, docs/UI.md "News
     /// ticker"): one line of the notification feed at a time, under a local
     /// lead-in. A click goes to the place it is about, or opens the timeline;
-    /// the eye mutes it (Settings brings it back). The rules are
+    /// the eye mutes it (Settings brings it back), the bell only the area of
+    /// the line on screen (#829). The rules are
     /// <see cref="TickerRules"/> and <see cref="NewsTicker{T}"/>.
     /// </summary>
     public sealed class NewsTickerStrip
@@ -21,6 +22,7 @@ namespace OpenSquare.UI
         readonly Button m_Line;
         readonly Label m_Lead;
         readonly Label m_Text;
+        readonly Button m_MuteArea;
         bool m_Changed = true;
 
         public VisualElement Root { get; }
@@ -43,6 +45,8 @@ namespace OpenSquare.UI
             m_Line.Add(m_Lead);
             m_Line.Add(m_Text);
             Root.Add(m_Line);
+            m_MuteArea = Ui.IconButton(IconKind.Bell, string.Empty, MuteArea, "os-quiet");
+            Root.Add(m_MuteArea);
             Root.Add(Ui.IconButton(IconKind.EyeOff, "Mute the news ticker (Settings turns it back on)", () =>
             {
                 UserSettings.Current.NewsTicker = false;
@@ -62,7 +66,7 @@ namespace OpenSquare.UI
         void OnPosted(Notification n)
         {
             // An alert snoozed on the timeline (#679) is muted here too.
-            if (UserSettings.Current.NewsTicker && TickerRules.Wants(n.Importance, n.Area) && !NotificationFeed.IsSnoozed(n)
+            if (UserSettings.Current.NewsTicker && TickerRules.Wants(n.Importance, n.Area, UserSettings.Current.TickerMutedAreas) && !NotificationFeed.IsSnoozed(n)
                 && m_Ticker.Add(n, n.Importance))
             {
                 m_Changed = true;
@@ -96,6 +100,18 @@ namespace OpenSquare.UI
             m_Text.text = n.Title;
             string go = n.HasLocation ? Translations.T("Click to look") : Translations.T("Click for the timeline");
             m_Line.tooltip = string.IsNullOrEmpty(n.Body) ? go : n.Body + "\n" + go;
+            m_MuteArea.tooltip = Translations.T("No more news about {0} on the ticker (Settings turns it back on)", SettingsPage.AreaName(n.Area));
+        }
+
+        /// <summary>Mutes the area of the line on screen on the ticker only, and drops its lines waiting.</summary>
+        void MuteArea()
+        {
+            if (!m_Ticker.Showing) return;
+            NotificationArea area = m_Ticker.Current.Area;
+            UserSettings.Current.SetTickerMuted(area, true);
+            UserSettings.Current.Save();
+            m_Ticker.Drop(n => n.Area == area);
+            m_Changed = true;
         }
 
         static string DistrictOf(in Notification n)
