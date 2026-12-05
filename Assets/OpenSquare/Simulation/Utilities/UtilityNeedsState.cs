@@ -90,11 +90,7 @@ namespace OpenSquare.Simulation.Utilities
                         }
                         else if (t.Kind == TransportFacilityKind.BusStop || t.Kind == TransportFacilityKind.CoachTerminal)
                         {
-                            railStops++;
-                        }
-                        else if (t.Kind == TransportFacilityKind.BusStop || t.Kind == TransportFacilityKind.CoachTerminal)
-                        {
-                            roadStops++;
+                            stops++;
                         }
                     }
 

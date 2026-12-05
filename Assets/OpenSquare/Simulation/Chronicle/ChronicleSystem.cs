@@ -163,17 +163,6 @@ namespace OpenSquare.Simulation.Chronicle
                 }
             }
 
-            // A tunnel dug as it was paid for is still being dug while its works run (RoadTunnel.UnderConstruction).
-            m_Tunnels.CompleteDependency();
-            using NativeArray<Entity> tunnels = m_Tunnels.ToEntityArray(Allocator.Temp);
-            foreach (Entity e in tunnels)
-            {
-                RoadTunnel tunnel = EntityManager.GetComponentData<RoadTunnel>(e);
-                if (!tunnel.UnderConstruction || tunnel.WorksStartMs != opening.PaidMs) continue;
-                (building ??= new List<Entity>()).Add(e);
-                if (first == Entity.Null || e.Index < first.Index) first = e;
-            }
-
             if (building == null) return false;
             m_Building[opening] = building;
             if (!opening.HasPlace)

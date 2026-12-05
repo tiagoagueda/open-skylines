@@ -30196,18 +30196,6 @@ msgid "The name this city is listed under. Its saves keep the city's own name."
 msgstr ""
 
 #: Assets/OpenSquare/UI/Menu/LoadPage.cs
-msgid "Delete all"
-msgstr ""
-
-#: Assets/OpenSquare/UI/Menu/LoadPage.cs
-msgid "Delete all?"
-msgstr ""
-
-#: Assets/OpenSquare/UI/Menu/LoadPage.cs
-msgid "Deletes every saved game of this city and its earlier versions. Nothing is copied."
-msgstr ""
-
-#: Assets/OpenSquare/UI/Menu/LoadPage.cs
 #, csharp-format
 msgid "Earlier versions ({0})"
 msgstr ""

@@ -255,7 +255,7 @@ line = [[0.0, 30.0, -300.0], [0.0, 33.0, 0.0], [0.0, 30.0, 300.0]]
             var mall = new RemoveUndergroundMallCommand(new float3(9000f, 0f, 9000f));
             mall.Apply(em, 0);
             Assert.That(mall.Removed, Is.Null);
-            Assert.That(CommandRefusalText.Of(mall), Is.EqualTo("There is no mall there."));
+            Assert.That(CommandRefusalText.Of(mall), Is.EqualTo("There is no underground mall there."));
 
             var utility = new RemoveUtilityCommand(new float3(9000f, 0f, 9000f));
             utility.Apply(em, 0);
