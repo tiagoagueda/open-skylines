@@ -61,7 +61,8 @@ namespace OpenSquare.Presentation.Roads
             CityMaterials.Lit(new Color(0.55f, 0.56f, 0.58f), 0.7f),    // rails
             CityMaterials.Lit(new Color(0.36f, 0.52f, 0.28f)),          // grass under tram track
             // Carriageway surfaces other than asphalt, in RoadMeshBuilder's submesh order.
-            CityMaterials.Lit(new Color(0.50f, 0.50f, 0.49f)),          // concrete
+            // Concrete is paler and cooler than the warm pavement grey (0.62) behind the kerbs, so the two read apart (#592).
+            CityMaterials.Lit(new Color(0.74f, 0.75f, 0.76f)),          // concrete
             CityMaterials.Lit(new Color(0.37f, 0.33f, 0.30f)),          // setts
             CityMaterials.Lit(new Color(0.56f, 0.52f, 0.45f)),          // gravel
             CityMaterials.Lit(new Color(0.46f, 0.36f, 0.26f)),          // dirt

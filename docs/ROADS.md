@@ -58,7 +58,8 @@ Surfaces: asphalt, concrete, setts, calçada, gravel, dirt, pavers, grass.
 upkeep cost per square metre.
 
 Carriageways, shoulders and other low strips are drawn in their surface's
-colour: asphalt dark grey, concrete (and pavers) light grey, setts (and
+colour: asphalt dark grey, concrete (and pavers) a pale cool grey, lighter
+than the warm pavement grey behind the kerbs, setts (and
 calçada) a warm grey-brown, gravel and dirt in their tones, grass and ballast
 as before (`RoadMeshBuilder.SurfaceSubMesh`, one submesh and material each).
 Raised strips behind kerbs (sidewalks, verges, medians) stay pavement grey. A
