@@ -84,6 +84,11 @@ namespace OpenSquare.Core.Chronicle
 
         public Grade PopulationGrade = Grade.None, BudgetGrade = Grade.None, ApprovalGrade = Grade.None, OverallGrade = Grade.None;
 
+        /// <summary>The scenario's objectives met and missed by the year's end (issue #828); both 0 in a sandbox game.</summary>
+        public int ObjectivesMet, ObjectivesMissed;
+
+        public Grade ObjectivesGrade = Grade.None;
+
         public long NetCents => IncomeCents - SpendingCents;
 
         /// <summary>Builds the review of the year that <paramref name="start"/> belongs to, ending with the figures <paramref name="end"/>.</summary>
@@ -127,6 +132,33 @@ namespace OpenSquare.Core.Chronicle
             review.OverallGrade = Overall(review.PopulationGrade, review.BudgetGrade, review.ApprovalGrade);
             return review;
         }
+
+        /// <summary>
+        /// Notes the objectives of the scenario that were settled by the year's
+        /// end, grades them and takes them into the year as a whole. Objectives
+        /// still open count for nothing either way.
+        /// </summary>
+        public void SetObjectives(int met, int missed)
+        {
+            ObjectivesMet = Math.Max(0, met);
+            ObjectivesMissed = Math.Max(0, missed);
+            ObjectivesGrade = GradeObjectives(ObjectivesMet, ObjectivesMissed);
+            OverallGrade = Overall(PopulationGrade, BudgetGrade, ApprovalGrade, ObjectivesGrade);
+        }
+
+        /// <summary>The share of the settled objectives that were met: A all, B from 75 %, C from 50 %, D some, E none; none when none is settled.</summary>
+        public static Grade GradeObjectives(int met, int missed)
+        {
+            if (met < 0 || missed < 0 || met + missed == 0) return Grade.None;
+            if (missed == 0) return Grade.A;
+            if (met == 0) return Grade.E;
+            double share = met / (double)(met + missed);
+            return share >= 0.75 ? Grade.B : share >= 0.5 ? Grade.C : Grade.D;
+        }
+
+        /// <summary>How the grades of this year compare with the year before: +1 better, 0 the same, -1 worse; 0 too when either has none.</summary>
+        public static int Trend(Grade now, Grade before) =>
+            now == Grade.None || before == Grade.None ? 0 : now < before ? 1 : now > before ? -1 : 0;
 
         /// <summary>The happiest and unhappiest of the districts with enough households (the worst only when there are two).</summary>
         void PickDistricts(IReadOnlyList<DistrictScore> districts)
@@ -228,6 +260,22 @@ namespace OpenSquare.Core.Chronicle
             ApprovalGrade = ReadGrade(r),
             OverallGrade = ReadGrade(r),
         };
+
+        /// <summary>What came after the first layout: the objectives.</summary>
+        public void WriteExtra(BinaryWriter w)
+        {
+            w.Write(ObjectivesMet);
+            w.Write(ObjectivesMissed);
+            w.Write((sbyte)ObjectivesGrade);
+        }
+
+        public void ReadExtra(BinaryReader r)
+        {
+            ObjectivesMet = r.ReadInt32();
+            ObjectivesMissed = r.ReadInt32();
+            if (ObjectivesMet < 0 || ObjectivesMissed < 0) throw new InvalidDataException("The save is damaged (objectives).");
+            ObjectivesGrade = ReadGrade(r);
+        }
 
         static void WriteScore(BinaryWriter w, in DistrictScore d)
         {

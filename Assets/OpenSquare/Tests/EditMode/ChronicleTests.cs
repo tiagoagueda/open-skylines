@@ -218,6 +218,58 @@ namespace OpenSquare.Tests
             Assert.That(loaded.WaitingOpenings, Has.No.Member(gone));
         }
 
+        [Test]
+        public void ObjectivesAreGradedByTheShareMet()
+        {
+            Assert.That(YearReview.GradeObjectives(0, 0), Is.EqualTo(Grade.None));
+            Assert.That(YearReview.GradeObjectives(3, 0), Is.EqualTo(Grade.A));
+            Assert.That(YearReview.GradeObjectives(3, 1), Is.EqualTo(Grade.B));
+            Assert.That(YearReview.GradeObjectives(1, 1), Is.EqualTo(Grade.C));
+            Assert.That(YearReview.GradeObjectives(1, 3), Is.EqualTo(Grade.D));
+            Assert.That(YearReview.GradeObjectives(0, 2), Is.EqualTo(Grade.E));
+
+            YearReview review = YearReview.Build(new YearFigures { Year = 2026, Residents = 100, ApprovalBp = -1 },
+                new YearFigures { Year = 2027, Residents = 100, ApprovalBp = -1 }, null, 0, false, null);
+            Assert.That(review.OverallGrade, Is.EqualTo(Grade.C));
+            review.SetObjectives(2, 0);
+            Assert.That(review.ObjectivesGrade, Is.EqualTo(Grade.A));
+            Assert.That(review.OverallGrade, Is.EqualTo(Grade.B), "the objectives count in the year as a whole");
+        }
+
+        [Test]
+        public void ATrendComparesGradesWithTheYearBefore()
+        {
+            Assert.That(YearReview.Trend(Grade.A, Grade.B), Is.EqualTo(1));
+            Assert.That(YearReview.Trend(Grade.D, Grade.B), Is.EqualTo(-1));
+            Assert.That(YearReview.Trend(Grade.C, Grade.C), Is.EqualTo(0));
+            Assert.That(YearReview.Trend(Grade.None, Grade.C), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void PastReviewsAreKeptAndSaved()
+        {
+            var chronicle = new CityChronicle { Municipality = 0 };
+            for (int year = 2025; year <= 2027; year++)
+            {
+                YearReview r = YearReview.Build(new YearFigures { Year = year, Residents = 10 }, new YearFigures { Year = year + 1, Residents = 20 },
+                    null, 0, false, null);
+                r.SetObjectives(year - 2024, 1);
+                chronicle.RecordReview(r);
+            }
+
+            Assert.That(chronicle.LastReview.Year, Is.EqualTo(2027));
+            Assert.That(chronicle.PastReviews, Has.Count.EqualTo(2));
+            Assert.That(chronicle.ReviewOf(2026).ObjectivesMet, Is.EqualTo(2));
+            Assert.That(chronicle.ReviewOf(2020), Is.Null);
+
+            var loaded = new CityChronicle();
+            loaded.Read(new BinaryReader(new MemoryStream(Saved(chronicle))));
+            Assert.That(loaded.PastReviews, Has.Count.EqualTo(2));
+            Assert.That(loaded.LastReview.ObjectivesMet, Is.EqualTo(3));
+            Assert.That(loaded.ReviewOf(2025).ObjectivesGrade, Is.EqualTo(chronicle.ReviewOf(2025).ObjectivesGrade));
+            CollectionAssert.AreEqual(Saved(chronicle), Saved(loaded));
+        }
+
         static byte[] Saved(CityChronicle chronicle)
         {
             using var stream = new MemoryStream();

@@ -248,9 +248,21 @@ Code: `Core/Zoning` (rules, plots, building generator), `Simulation/Zoning`
   homes the homeless, those who would move in or the empty homes moves
   need; for business no jobs (the job seekers' share outweighs the firms')
   or no shops, offices, industrial or farm space; or that what is wanted
-  is empty or being built. High taxes are never the reason: taxes are not
-  an input of the demand (a household's satisfaction does not count them
-  either). Not yet: taxes weighing on demand and so in that line,
+  is empty or being built; or that taxes hold it back. Taxes weigh on
+  demand (issue #828): each side's **tax pressure** (`TaxPressure`) is the
+  mean, over the taxes that fall on it, of the rate in force as a share of
+  the ruleset's own rate, which is taken as neutral (income, sales and
+  home property taxes on households; profit and business property taxes
+  on firms; a tax with no neutral rate is left out). At the neutral rate
+  nothing changes; no tax counts for more than twice its neutral rate: at
+  that rate or more the households that would move in, or the floor
+  area firms look for, are 20 % fewer, and with no tax 20 % more
+  (`DevelopmentDemand.TaxWeightPercent`, a default to tune). Taxes are
+  named as the reason, before the others, when for the use in most demand
+  they took away a tenth of what would be wanted and more than is still
+  wanted ("Held back by taxes"). A household's satisfaction and the
+  attraction of the city still do not count them. Not yet: taxes as a
+  term of the city's attraction, rates by district,
   land value and rents deciding which plots pay best (M4), developers
   choosing what to build on a plot by its return (the building still comes
   from the zone's rules), and demand by district.
