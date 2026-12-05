@@ -104,7 +104,9 @@ before any has run) and timetable, what each vehicle would take: the round
 with its dwells and rests, vehicles at the busiest headway, vehicles the
 range needs (a weekday's kilometres over 85 % of a charge), the fleet with
 one spare in ten, comfortable places an hour at peak, a year's running and
-fixed costs (251 weekdays, 52 Saturdays, 62 Sundays and holidays), what
+fixed costs (the weekdays, Saturdays, and Sundays with public holidays of a
+year as the ruleset's holidays make them, 261, 52 and 52 without any but New
+Year's Day; `PublicHolidayCalendar.ServiceDaysPerYear`), what
 buying the fleet costs, CO₂, and the cost per place-km. The lines panel
 shows one card per vehicle; `bus vehicles <line>` lists them.
 
