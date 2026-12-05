@@ -1,0 +1,44 @@
+# The parts street names are built from where no country has its own (issue
+# #627; docs/MAPS.md "Street names"). A package replaces a country's style with
+# a street-names/*.toml of its own of the same country. Each kind of street has
+# its patterns (local, collector, arterial, rural, motorway, trunk, footway,
+# square: the ring round a roundabout); a kind left out takes local's. Invented
+# names and plain words, so the result is no real street's name in particular.
+country = ""
+
+[patterns]
+local = ["{name} Street", "{tree} Street", "{name} Road", "{tree} Grove", "{name} Close", "{given} {name} Street"]
+collector = ["{name} Road", "{name} Drive", "{tree} Road", "{place} Road", "{given} {name} Road"]
+arterial = ["{name} Avenue", "{tree} Avenue", "{name} Boulevard", "{place} Avenue", "{given} {name} Avenue"]
+rural = ["{place} Road", "Old {place} Road", "{tree} Lane", "{place} {tree} Lane"]
+motorway = ["{place} Motorway", "{place} Expressway", "{place} {name} Expressway"]
+trunk = ["{place} Highway", "{place} Way", "{place} {name} Highway"]
+footway = ["{name} Walk", "{tree} Walk", "{name} Passage", "{name} Steps", "{tree} Path", "{given} {name} Walk"]
+square = ["{name} Square", "{tree} Circle", "{name} Circus", "{place} Square", "{given} {name} Square"]
+
+[parts]
+# Given names from many places, for streets named after people.
+given = [
+  "Ada", "Amara", "Arjun", "Aisha", "Chen", "Diego", "Elena", "Emeka",
+  "Freya", "Hana", "Ines", "Ivan", "Jonah", "Kai", "Kofi", "Leila",
+  "Lina", "Malik", "Mateo", "Mei", "Nia", "Noor", "Omar", "Ravi",
+  "Rosa", "Selin", "Sofia", "Tariq", "Tomas", "Vera", "Yuki", "Zara",
+]
+name = [
+  "Alder", "Amberlin", "Ashwyn", "Bellwether", "Bramble", "Brightwell", "Cinder", "Cobalt",
+  "Copperleaf", "Dunmarrow", "Elderfen", "Fallowmere", "Fernlight", "Foxglove", "Goldrush", "Greyheron",
+  "Hollyhock", "Juniper", "Kestrel", "Larkspur", "Lindenfall", "Marigold", "Mossgate", "Nettlewood",
+  "Oakenshaw", "Pennyroyal", "Quillan", "Rowanmoor", "Saltmarten", "Silverreed", "Sorrel", "Starling",
+  "Teasel", "Thistledown", "Umberfield", "Vesper", "Whinberry", "Wrenfold", "Yarrow", "Zephyrine",
+  "Harbour", "Market", "Mill", "Church", "School", "Station", "Bridge", "Castle",
+  "Orchard", "Meadow", "Spring", "Quarry", "Garden", "Tower", "Well", "Ferry",
+]
+tree = [
+  "Oak", "Elm", "Ash", "Birch", "Cedar", "Maple", "Willow", "Pine",
+  "Chestnut", "Linden", "Olive", "Cypress", "Acacia", "Magnolia", "Palm", "Plane",
+  "Poplar", "Rowan", "Hazel", "Laurel", "Fig", "Almond", "Cherry", "Jacaranda",
+]
+place = [
+  "Northgate", "Southgate", "Eastfield", "Westfield", "Riverside", "Hillcrest", "Lakeside", "Brookvale",
+  "Fairview", "Highmoor", "Stonebridge", "Greenhill", "Redcliff", "Clearwater", "Ridgeway", "Seaview",
+]
