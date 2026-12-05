@@ -147,7 +147,7 @@ namespace OpenSquare.Tests
             float3 far = end - side * 160f;
             Apply(new BuildRoadCommand(Bezier3.Line(end, far)));
             float3 middle = math.lerp(end, far, 0.5f);
-            ushort cable = Presentation.Utilities.UtilityTool.PowerModules[0], main = Presentation.Utilities.UtilityTool.WaterModules[0];
+            ushort cable = Presentation.Utilities.UtilityTool.ModuleSizes(UtilityKind.Power)[0], main = Presentation.Utilities.UtilityTool.ModuleSizes(UtilityKind.Water)[0];
             Apply(new LayRoadUtilityCommand(middle, UtilityKind.Power, cable));
             Apply(new LayRoadUtilityCommand(middle, UtilityKind.Water, main));
             Entity homes = Homes(middle + along * 25f);

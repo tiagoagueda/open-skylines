@@ -397,6 +397,33 @@ namespace OpenSquare.Core.Utilities
         /// <summary>Sizes of sewage rising mains, millimetres.</summary>
         public static readonly ushort[] RisingMainSizes = { 150, 250, 400 };
 
+        /// <summary>The usual sizes of each kind laid under roads, a rating for power and a diameter in mm for pipes, the usual one first (a copy of <c>module_sizes</c> in <c>core.utilities</c>).</summary>
+        public static readonly IReadOnlyDictionary<UtilityKind, ushort[]> BuiltInModuleSizes = new Dictionary<UtilityKind, ushort[]>
+        {
+            { UtilityKind.Power, new ushort[] { 4, 150 } },
+            { UtilityKind.Water, new ushort[] { 100, 150, 200, 300 } },
+            { UtilityKind.Gas, new ushort[] { 110, 63, 200 } },
+            { UtilityKind.Fibre, new ushort[] { 1, 288 } },
+            { UtilityKind.Copper, new ushort[] { 100, 600 } },
+            { UtilityKind.Coax, new ushort[] { 500, 5_000 } },
+            { UtilityKind.Heating, new ushort[] { 200, 100 } },
+            { UtilityKind.Sewage, new ushort[] { 300, 200, 400, 600 } },
+            { UtilityKind.Storm, new ushort[] { 400, 300, 600, 800 } },
+        };
+
+        static Dictionary<UtilityKind, ushort[]> s_ModuleSizes;
+
+        /// <summary>
+        /// The sizes a utility can be laid under roads in, first the usual one:
+        /// what packages give for the kind (<c>module_sizes</c>), else the
+        /// built-in sizes; the water sizes for a kind with none.
+        /// </summary>
+        public static ushort[] ModuleSizes(UtilityKind kind)
+        {
+            if (s_ModuleSizes != null && s_ModuleSizes.TryGetValue(kind, out ushort[] given) && given.Length > 0) return given;
+            return BuiltInModuleSizes.TryGetValue(kind, out ushort[] sizes) ? sizes : BuiltInModuleSizes[UtilityKind.Water];
+        }
+
         /// <summary>The line types in play, in catalogue order (what the tools offer).</summary>
         public static IReadOnlyList<LineType> Lines => s_Lines;
 
@@ -424,6 +451,8 @@ namespace OpenSquare.Core.Utilities
         /// </summary>
         public static void Use(UtilityTypeSet set)
         {
+            s_ModuleSizes = set == null ? null : set.ModuleSizes.ToDictionary(e => e.Key, e => e.Value.ToArray());
+            Core.Underground.UtilityGalleries.Use(set?.Galleries);
             if (set == null || set.IsEmpty)
             {
                 UseBuiltIn();
@@ -439,6 +468,8 @@ namespace OpenSquare.Core.Utilities
         /// <summary>Back to the built-in table.</summary>
         public static void UseBuiltIn()
         {
+            s_ModuleSizes = null;
+            Core.Underground.UtilityGalleries.UseBuiltIn();
             s_Lines = BuiltInLines;
             s_Facilities = BuiltInFacilities;
             FromPackages = false;

@@ -121,6 +121,18 @@ namespace OpenSquare.Core.Roads.Lanes
             };
         }
 
+        /// <summary>Whether this is a street with tram lines in it (not track of its own): the Roads menu then offers the tram gauge (#612).</summary>
+        public static bool HasTramLines(CrossSection section) =>
+            section != null && section.Network == TrackNetwork.Road && section.Has(LaneType.LightRail);
+
+        /// <summary>The gauge of a street's tram lines, millimetres (a section that names none is standard gauge, 1435).</summary>
+        public static int TramGaugeMm(CrossSection section) =>
+            section != null && section.TrackGaugeMm > 0 ? section.TrackGaugeMm : 1435;
+
+        /// <summary>The street with its tram lines in this gauge; a street without tram lines is returned as it is.</summary>
+        public static CrossSection WithTramGauge(CrossSection section, int gaugeMm) =>
+            HasTramLines(section) ? section.WithTrackGauge(gaugeMm) : section;
+
         /// <summary>Whether the supplement makes sense on this road (no bus lane on a footway, no pavement width without pavements).</summary>
         public static bool AppliesTo(CrossSection section, RoadSupplement supplement)
         {

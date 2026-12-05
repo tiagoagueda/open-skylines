@@ -284,7 +284,7 @@ namespace OpenSquare.UI
                 "roundabout" => mode == RoadTool.Mode.Roundabout,
                 "grid" => mode == RoadTool.Mode.Grid,
                 "speedzone" => mode == RoadTool.Mode.SpeedZone,
-                "underground" or "street" or "speed" or "parking" or "chargers" => section,
+                "underground" or "street" or "speed" or "parking" or "chargers" or "tram-gauge" => section,
                 _ => true,
             };
         }
@@ -573,6 +573,23 @@ namespace OpenSquare.UI
                 // Their keys (G, B, M, [ and ]) work whether the row is shown or not.
                 PathTool paths = FindAnyObjectByType<PathTool>();
                 bool DeckInHand() => paths != null && paths.Spec?.Id != null && paths.Spec.Id.StartsWith("road.deck.", System.StringComparison.Ordinal);
+
+                // The gauge of the tram lines of the chosen street, the choices of the Tracks menu's tram row (#612, #829); only with tram lines in it.
+                System.Collections.Generic.List<int> tramGauges = Core.Rail.RailPicker.TramGauges(Core.Rail.RailRules.Current);
+                for (int i = 0; i < tramGauges.Count; i++)
+                {
+                    int gauge = tramGauges[i];
+                    HudRegistry.Register(new HudMenuOption
+                    {
+                        Id = "road.tram-gauge." + gauge, Group = "Roads", Row = "tram-gauge", Order = 600 + i,
+                        Name = Translations.Mark("Tram track gauge: a tram only runs on track of its own gauge"), LucideIcon = "ruler",
+                        Label = () => DisplayUnits.Millimetres(gauge),
+                        Shown = () => RoadSupplements.HasTramLines(RoadTool.Section) && RoadRowShown("tram-gauge", road.CurrentMode, RoadTool.Vertical, DeckInHand()),
+                        IsSelected = () => RoadSupplements.HasTramLines(RoadTool.Section) && RoadSupplements.TramGaugeMm(RoadTool.Section) == gauge,
+                        Select = () => RoadTool.Section = RoadSupplements.WithTramGauge(RoadTool.Section, gauge),
+                    });
+                }
+
                 foreach (HudMenuOption option in HudRegistry.Options)
                 {
                     if (option.Group != "Roads" || option.Shown != null) continue;

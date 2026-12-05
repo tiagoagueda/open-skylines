@@ -38,6 +38,9 @@ namespace OpenSquare.Core.Underground
         /// <summary>Building cost per metre in soil at the usual cover, euro cents (excavation, shoring, the box, ventilation, lighting, drainage, access shafts).</summary>
         public long CostCentsPerMetre;
 
+        /// <summary>Its place in the menu, lowest first (types with the same place keep the order they were read in).</summary>
+        public int Order = 1000;
+
         public float OuterWidth => InnerWidth + 2f * Wall;
         public float OuterHeight => InnerHeight + 2f * Wall;
     }
@@ -72,29 +75,65 @@ namespace OpenSquare.Core.Underground
         /// <summary>Pieces a gallery is cut into so it follows the ground, metres.</summary>
         public const float Piece = 10f;
 
-        /// <summary>The galleries the player can build, smallest first.</summary>
-        public static readonly IReadOnlyList<GalleryType> Types = new[]
+        /// <summary>The galleries in play, smallest first: the base game's, or what the packages define (<see cref="Use"/>).</summary>
+        public static IReadOnlyList<GalleryType> Types => s_Types;
+
+        /// <summary>The base game's galleries, a copy of <c>utilities/underground.lua</c> in <c>core.utilities</c> (a test checks they agree).</summary>
+        public static readonly IReadOnlyList<GalleryType> BuiltInTypes = new[]
         {
             new GalleryType
             {
-                Id = "gallery.compact", Name = Translations.Mark("Compact utility gallery"),
+                Id = "gallery.compact", Name = Translations.Mark("Compact utility gallery"), Order = 20,
                 InnerWidth = 1.8f, InnerHeight = 2.1f, Space = 8, CostCentsPerMetre = 350_000,
             },
             new GalleryType
             {
-                Id = "gallery.standard", Name = Translations.Mark("Utility gallery"),
+                Id = "gallery.standard", Name = Translations.Mark("Utility gallery"), Order = 10,
                 InnerWidth = 2.4f, InnerHeight = 2.5f, Space = 14, LargePipes = true, CostCentsPerMetre = 550_000,
             },
             new GalleryType
             {
-                Id = "gallery.twin", Name = Translations.Mark("Twin-cell utility gallery"),
+                Id = "gallery.twin", Name = Translations.Mark("Twin-cell utility gallery"), Order = 30,
                 InnerWidth = 4.2f, InnerHeight = 2.6f, Space = 22, LargePipes = true, GasCell = true, CostCentsPerMetre = 850_000,
             },
         };
 
+        static IReadOnlyList<GalleryType> s_Types = BuiltInTypes;
+
+        /// <summary>Puts the galleries packages define in play; none at all leaves the built-in ones.</summary>
+        public static void Use(IReadOnlyList<GalleryType> types) => s_Types = types == null || types.Count == 0 ? BuiltInTypes : types;
+
+        /// <summary>Back to the built-in galleries.</summary>
+        public static void UseBuiltIn() => s_Types = BuiltInTypes;
+
+        /// <summary>The ids of the galleries in the order the menu lists them (by <see cref="GalleryType.Order"/>, then as read).</summary>
+        public static List<string> MenuOrder()
+        {
+            var sorted = new List<GalleryType>(s_Types);
+            // A stable sort: List.Sort is not, so compare the read order too.
+            sorted.Sort((x, y) =>
+            {
+                int c = x.Order.CompareTo(y.Order);
+                return c != 0 ? c : IndexIn(s_Types, x).CompareTo(IndexIn(s_Types, y));
+            });
+            var ids = new List<string>(sorted.Count);
+            foreach (GalleryType t in sorted) ids.Add(t.Id);
+            return ids;
+        }
+
+        static int IndexIn(IReadOnlyList<GalleryType> list, GalleryType t)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (ReferenceEquals(list[i], t)) return i;
+            }
+
+            return -1;
+        }
+
         public static GalleryType Type(string id)
         {
-            foreach (GalleryType t in Types)
+            foreach (GalleryType t in s_Types)
             {
                 if (t.Id == id)
                 {

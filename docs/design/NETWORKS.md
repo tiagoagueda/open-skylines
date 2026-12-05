@@ -514,9 +514,16 @@ Code: `Core/Utilities/UtilityContentReader.cs` (format, `UtilityTypeSet`),
   farm, which cities that have one keep. The menus are listed again when the
   catalogue changes. Battery and pumped storage have their own button
   ("Battery or pumped storage"); the compact substation and transformer are
-  with the transformers and the small pump with the pumping stations. Not
-  yet: the sizes laid under roads are a list in the code
-  (`UtilityTool.ModuleSizes`), and so are the utility galleries.
+  with the transformers and the small pump with the pumping stations. The
+  sizes a kind is laid under roads in (`module_sizes`, the road module menu,
+  the usual size first) and the utility galleries (`galleries`: inner size,
+  room, cost a metre, gas cell, menu `order`) are package data too, in
+  `utilities/underground.lua` of `core.utilities` (issue #829;
+  `UtilityCatalog.ModuleSizes`, `UtilityGalleries.Types`). A mod's file adds
+  sizes to a kind after those it has, and a gallery with a new id is a new
+  menu choice, with a known id it retunes that gallery. Both are copied
+  into the code (`BuiltInModuleSizes`, `UtilityGalleries.BuiltInTypes`) for
+  runs without packages; `UtilityContentTests` checks they agree.
 - **What a type needs is data too** (issue #609,
   `Core/Utilities/UtilityNeeds.cs`, `NeedsTests`). A file's `needs` table
   gives, by facility type id, what must be around it before it works:

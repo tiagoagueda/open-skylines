@@ -136,11 +136,10 @@ namespace OpenSquare.Presentation.Utilities
         /// <summary>The family of the utility galleries (<see cref="UtilityGalleries"/>).</summary>
         public const string GalleryFamily = "gallery";
 
-        static readonly string[] s_Galleries = { "gallery.standard", "gallery.compact", "gallery.twin" };
 
         /// <summary>The type ids of a family, its variants in order.</summary>
         public static System.Collections.Generic.IReadOnlyList<string> VariantsOf(string family) =>
-            family == GalleryFamily ? s_Galleries : UtilityFamilies.Members(family);
+            family == GalleryFamily ? (System.Collections.Generic.IReadOnlyList<string>)UtilityGalleries.MenuOrder() : UtilityFamilies.Members(family);
 
         /// <summary>The family listing a type id, or null when no menu offers it.</summary>
         public static string FamilyOf(string typeId) =>
@@ -149,29 +148,8 @@ namespace OpenSquare.Presentation.Utilities
         /// <summary>The key of the family of sizes a utility is laid under roads in (<see cref="ModuleSizes"/>).</summary>
         public static string ModuleFamily(UtilityKind kind) => "module." + kind.ToString().ToLowerInvariant();
 
-        public static readonly ushort[] PowerModules = { 4, 150 };
-        public static readonly ushort[] WaterModules = { 100, 150, 200, 300 };
-        public static readonly ushort[] GasModules = { 110, 63, 200 };
-        public static readonly ushort[] FibreModules = { 1, 288 };
-        public static readonly ushort[] CopperModules = { 100, 600 };
-        public static readonly ushort[] CoaxModules = { 500, 5_000 };
-        public static readonly ushort[] HeatModules = { 200, 100 };
-        public static readonly ushort[] SewerModules = { 300, 200, 400, 600 };
-        public static readonly ushort[] StormModules = { 400, 300, 600, 800 };
-
-        /// <summary>The sizes a utility can be laid under roads in, first the usual one.</summary>
-        public static ushort[] ModuleSizes(UtilityKind kind) => kind switch
-        {
-            UtilityKind.Power => PowerModules,
-            UtilityKind.Sewage => SewerModules,
-            UtilityKind.Storm => StormModules,
-            UtilityKind.Gas => GasModules,
-            UtilityKind.Fibre => FibreModules,
-            UtilityKind.Copper => CopperModules,
-            UtilityKind.Coax => CoaxModules,
-            UtilityKind.Heating => HeatModules,
-            _ => WaterModules,
-        };
+        /// <summary>The sizes a utility can be laid under roads in, first the usual one (package data, <see cref="UtilityCatalog.ModuleSizes"/>).</summary>
+        public static ushort[] ModuleSizes(UtilityKind kind) => UtilityCatalog.ModuleSizes(kind);
 
         /// <summary>The map mode that goes with a utility.</summary>
         public static UtilityOverlay OverlayOf(UtilityKind kind) => kind switch
