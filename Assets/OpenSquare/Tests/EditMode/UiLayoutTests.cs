@@ -238,7 +238,7 @@ namespace OpenSquare.Tests
             // whole screen, as the modal layer shows them.
             var dialogs = new List<(string name, Func<VisualElement> build)>
             {
-                ("Dialog/Export scenario", () => Ui.Box("os-modal-backdrop").With(ScenarioExportPage.Build(() => { }))),
+                ("Dialog/Export scenario", () => Ui.Box("os-modal-backdrop").With(ExportScenarioPage())),
                 ("Dialog/Refused join: content", () => ModSetRefusalView.Build(ModSetRefusal.Encode(new ModSetComparison(new[]
                 {
                     new ModSetDifference(ModSetDifferenceKind.Unreadable),
@@ -259,6 +259,14 @@ namespace OpenSquare.Tests
 
             failures.RemoveAll(Known);
             Assert.That(failures, Is.Empty, string.Join("\n", failures));
+        }
+
+        /// <summary>The scenario editor's export page; its class is internal to the UI assembly.</summary>
+        static VisualElement ExportScenarioPage()
+        {
+            Type page = typeof(Ui).Assembly.GetType("OpenSquare.UI.ScenarioExportPage", true);
+            return (VisualElement)page.GetMethod("Build", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public)
+                .Invoke(null, new object[] { (Action)(() => { }) });
         }
 
         /// <summary>
