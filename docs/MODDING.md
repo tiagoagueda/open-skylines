@@ -499,9 +499,9 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     overwrites a file), `fingerprint my.oskey` prints what players check,
     `sign FOLDER my.oskey` writes `FOLDER/signature.toml`, `pack FOLDER
     out.osmod my.oskey` signs and packs, `verify PACKAGE [--trusted FILE]`
-    checks one. `attest FILE.osmod repo.oskey` runs the game's verification
-    on a package file and prints the result signed for a repository index
-    ("Repositories", *Verification results*). `check PACKAGE [--git] [--require-signature]` runs the
+    checks one. `attest FILE.osmod repo.oskey [--game VERSION]` runs the
+    game's verification on a package file and prints the result signed for
+    a repository index ("Repositories", *Verification results*). `check PACKAGE [--git] [--require-signature]` runs the
     game's own checks on a folder or `.osmod` (it opens as the game opens
     it; the asset editor's checks on every asset; the signature, unsigned
     being a warning unless `--require-signature`; with `--git`, what "Add
@@ -599,7 +599,10 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     JSON object of file name to that object). Either way each result is
     checked for shape and the same bounds as the game reads; one that is not
     is left out with a message. The game version in a result is the one
-    ossign was built as, so rebuild it for each release. The Lua half and the
+    ossign was built as, unless `--game VERSION` (passed on to `ossign
+    attest`) names another: the manifest is then checked against that
+    version, but the checks are still the build's, so rebuild ossign when a
+    release changes them. The Lua half and the
     simulation tick need Unity and are not part of a repository's result.
   - *Installing* (`RepositoryClient.Plan`, `Install`): the same resolver a
     game start uses, over the installed packages plus every indexed

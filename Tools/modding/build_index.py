@@ -4,7 +4,7 @@
 Usage:
     python Tools/modding/build_index.py <folder> [--name "My packages"] [--base-url https://host/path/] [--pin-keys]
                                         [--homepage id=https://...]
-                                        [--attest KEYFILE [--ossign "dotnet run --project DotNet/OpenSquare.Sign --"]]
+                                        [--attest KEYFILE [--game VERSION] [--ossign "dotnet run --project DotNet/OpenSquare.Sign --"]]
                                         [--verification results.json]
 
 Every <id>-<version>.osmod in <folder> becomes a version of its package. The
@@ -19,7 +19,9 @@ package's key (signature.toml), so the game refuses a file signed otherwise.
 Verification results (#409): --attest KEYFILE runs the game's own check on
 every file (`ossign attest FILE KEYFILE`, the .NET verification of this
 build) and puts the result, signed with the repository's key, in that
-version's "verified" object. The game shows "Verified by <repository>" only to
+version's "verified" object. --game VERSION makes the results for that game
+version (`ossign attest ... --game VERSION`) instead of the one ossign was
+built as; the checks are still that build's. The game shows "Verified by <repository>" only to
 players who trust that key. --verification FILE instead takes results made
 earlier: a JSON object mapping each file name to the "verified" object
 `ossign attest` printed for it. Results are checked for shape and size here
@@ -115,10 +117,11 @@ def check_verified(value):
     return value if ok else None
 
 
-def attest(ossign, path, key_file):
+def attest(ossign, path, key_file, game=None):
     """Runs `ossign attest` on one file; its "verified" object, or None (with a message)."""
+    command = ossign + ["attest", str(path), str(key_file)] + (["--game", game] if game else [])
     try:
-        run = subprocess.run(ossign + ["attest", str(path), str(key_file)], capture_output=True,
+        run = subprocess.run(command, capture_output=True,
                              timeout=ATTEST_TIMEOUT_S, check=False)
     except (OSError, subprocess.TimeoutExpired) as e:
         print(f"not verified {path.name}: {e}", file=sys.stderr)
@@ -151,6 +154,8 @@ def main():
     parser.add_argument("--homepage", action="append", default=[], help="id=https://... (repeatable)")
     parser.add_argument("--attest", type=pathlib.Path, metavar="KEYFILE",
                         help="run the game's check on every file and sign the results with this .oskey")
+    parser.add_argument("--game", metavar="VERSION",
+                        help="the game version the results are made for (for --attest; default: the one ossign was built as)")
     parser.add_argument("--ossign", default="dotnet run --project DotNet/OpenSquare.Sign --",
                         help="how to run ossign (for --attest)")
     parser.add_argument("--verification", type=pathlib.Path, metavar="FILE",
@@ -158,6 +163,8 @@ def main():
     args = parser.parse_args()
     if args.attest and args.verification:
         parser.error("use --attest or --verification, not both")
+    if args.game and not args.attest:
+        parser.error("--game goes with --attest")
 
     results = {}
     if args.verification:
@@ -196,7 +203,7 @@ def main():
                 entry[table] = manifest[table]
         if key and args.pin_keys:
             entry["key"] = key
-        verified = attest(ossign, path, args.attest) if args.attest else None
+        verified = attest(ossign, path, args.attest, args.game) if args.attest else None
         if args.verification and path.name in results:
             verified = check_verified(results[path.name])
             if verified is None:
