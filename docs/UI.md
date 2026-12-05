@@ -1616,7 +1616,8 @@ at the end, with exit code 1 if any step was not ok. Scripts live in
 One step a line; `#` starts a comment. A point is `x z`, metres from the
 start point, or `@type` for the newest utility or transport facility of that
 type, and `@type:A` / `@type:B` for its first or second point (a
-transformer's high and low side): what a player clicks on screen.
+transformer's high and low side), or `@node:type` for the road junction
+nearest it (where a street is started off it): what a player clicks on screen.
 
 | Step | Does |
 | --- | --- |

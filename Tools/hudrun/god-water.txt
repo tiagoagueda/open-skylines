@@ -23,23 +23,13 @@ click 650 850
 click 1000 850
 rclick 1000 850
 
-note Power: a 15 kV grid connection, a transformer, 400 V to the middle junction
-camera 650 930 700 0
-tool power.connection
-option utility.variant.electricity.power.grid_mv
-click 650 1010
-tool power.transformer
-option utility.variant.electricity.power.transformer
-click 650 930
-tool power.overhead
-option utility.variant.electricity.power.mv_overhead
-click @power.grid_mv
-click @power.transformer:A
-rclick @power.transformer:A
-option utility.variant.electricity.power.lv_overhead
-click @power.transformer:B
-click 650 850
-rclick 650 850
+note Power from the map's starter kiosk, where the outside road comes in: a street from its junction to ours
+expect-count power.transformer 1
+tool road.straight
+option road.preset.core.local-street
+click @node:power.transformer
+click 300 850
+rclick 300 850
 wait 3
 expect-works power.grid_mv
 expect-works power.transformer
@@ -100,10 +90,10 @@ expect-works sewage.connection
 expect-served sewage
 
 note Storm drains: drains under the street to a retention basin north of the east end
-camera 1000 780 700 0
+camera 650 850 1000 0
 tool storm.road
-drag 650 850 1000 850
-drag 300 850 650 850
+drag 300 850 1000 850
+camera 1000 780 700 0
 tool storm.outlet
 option utility.variant.storm-drains.storm.basin
 click 1000 700

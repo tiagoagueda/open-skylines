@@ -539,6 +539,23 @@ namespace OpenSquare.UI
 
         static float3 Facility(string spec)
         {
+            // @node:type, the road junction or end nearest that facility: where a player starts a street off it.
+            if (spec.StartsWith("node:", StringComparison.Ordinal))
+            {
+                float3 near = Facility(spec.Substring(5));
+                EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
+                using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<Core.Roads.RoadNode>());
+                using NativeArray<Core.Roads.RoadNode> nodes = q.ToComponentDataArray<Core.Roads.RoadNode>(Allocator.Temp);
+                if (nodes.Length == 0) throw new InvalidOperationException("no road junction on the map");
+                float3 best = nodes[0].Position;
+                foreach (Core.Roads.RoadNode n in nodes)
+                {
+                    if (math.distancesq(n.Position.xz, near.xz) < math.distancesq(best.xz, near.xz)) best = n.Position;
+                }
+
+                return best;
+            }
+
             string side = null;
             int colon = spec.LastIndexOf(':');
             if (colon > 0)
@@ -801,8 +818,20 @@ namespace OpenSquare.UI
                 return;
             }
 
+            // The state of those not served, to say why.
+            Func<UtilityService, string> state = service switch
+            {
+                "power" => s => s.Power.ToString(),
+                "water" => s => s.Water.ToString(),
+                "sewage" => s => s.Sewage + (s.HasWater ? string.Empty : " (no water)"),
+                "storm" => s => s.Storm.ToString(),
+                "heat" => s => s.Heat + ", heated by " + s.HeatedBy,
+                "gas" => s => s.Gas.ToString(),
+                _ => s => s.Fibre.ToString(),
+            };
             EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
             int count = 0, total = 0;
+            var others = new List<string>();
             using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<UtilityService>()))
             using (NativeArray<UtilityService> all = q.ToComponentDataArray<UtilityService>(Allocator.Temp))
             {
@@ -810,10 +839,13 @@ namespace OpenSquare.UI
                 {
                     total++;
                     if (served(s)) count++;
+                    else others.Add(state(s));
                 }
             }
 
-            if (count < atLeast) outcome.Fail($"{count} of {total} buildings served, expected at least {atLeast}");
+            string why = others.Count == 0 ? string.Empty
+                : "; the others: " + string.Join(", ", others.GroupBy(o => o).Select(g => $"{g.Count()} {g.Key}"));
+            if (count < atLeast) outcome.Fail($"{count} of {total} buildings served, expected at least {atLeast}{why}");
             else outcome.Detail = $"{count} of {total} buildings served";
         }
 
