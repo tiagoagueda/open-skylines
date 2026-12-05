@@ -38,8 +38,10 @@ namespace OpenSquare.Presentation.Sky
 
         void LateUpdate()
         {
+            Vector3 ground = default;
+            float height = 0f;
             bool shown = NightWork.ShowsSpotlight(NightWork.Spotlight, ToolCoordinator.ToolInHand, SkyPresenter.StreetLights)
-                         && TryPointerGround(out Vector3 ground, out float height);
+                         && TryPointerGround(out ground, out height);
             SceneDepth.Use(this, shown);
             if (!shown)
             {
