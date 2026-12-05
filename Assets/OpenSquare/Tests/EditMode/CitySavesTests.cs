@@ -297,6 +297,34 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void DeletingACityTakesAllItsSavesAndNothingElse()
+        {
+            // #828: the city's saves, slots and earlier versions; another city's and other files stay.
+            Write("a", CitySave(Lisbon, 1, "first"));
+            Write("Lisboa aaaaaaaa - Quicksave", CitySave(Lisbon, 2, "Quicksave"));
+            string porto = Write("b", CitySave(Porto, 3, "porto"));
+            string junk = Path.Combine(m_Folder, "junk.ossave");
+            File.WriteAllText(junk, "not a save");
+            string notes = Path.Combine(m_Folder, "notes.txt");
+            File.WriteAllText(notes, "mine");
+            string history = CitySaves.HistoryFolder(m_Folder, Lisbon);
+            CitySave(Lisbon, 0, "earlier").WriteFile(Path.Combine(history, "20261129-120000-0000000-manual.ossave"));
+            string portoHistory = CitySaves.HistoryFolder(m_Folder, Porto);
+            CitySave(Porto, 0, "earlier").WriteFile(Path.Combine(portoHistory, "20261129-120000-0000000-manual.ossave"));
+
+            int failed = 0;
+            Assert.AreEqual(3, CitySaves.DeleteCity(m_Folder, Lisbon, (path, e) => failed++));
+            Assert.AreEqual(1, failed, "the unreadable file is reported and left");
+            Assert.IsFalse(Directory.Exists(history), "the emptied history folder goes too");
+            Assert.IsTrue(File.Exists(porto) && File.Exists(junk) && File.Exists(notes));
+            CollectionAssert.AreEqual(new[] { Porto }, CitySaves.Group(CitySaves.Scan(m_Folder, true)).Select(g => g.CityId).ToArray());
+            Assert.AreEqual(2, CitySaves.Scan(m_Folder, true).Count);
+
+            Assert.AreEqual(0, CitySaves.DeleteCity(m_Folder, "../" + Porto.Substring(3)), "only a city id names a folder");
+            Assert.AreEqual(0, CitySaves.DeleteCity(Path.Combine(m_Folder, "none"), Porto));
+        }
+
+        [Test]
         public void AReplacedSaveIsKeptWithItsDateInItsOwnCitysHistory()
         {
             string path = Write("My city", CitySave(Porto, 5, "before"));

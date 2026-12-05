@@ -729,12 +729,12 @@ marked `.os-other-roles`. The HUD rebuilds the toolbar when
 entry in `CoopRoles.GrantsOfTool`. Outside co-op nothing of this shows. See
 "Co-op roles" in [MULTIPLAYER.md](MULTIPLAYER.md#co-op-roles).
 
-Saved games appear on the load page through `GameCatalog.ListCities`, `Open`
-and `Delete`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
+Saved games appear on the load page through `GameCatalog.ListCities`, `Open`,
+`Delete` and `DeleteCity`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
 scenarios will set `ListScenarios` (M3). The pause menu's Save and Load pages
 use the same code. The page groups saves by city, the city saved last first:
-a picture of the city, its name, residents, date and when it was saved, then
-its saves (Delete, Open), and **Earlier versions** behind a button
+a picture of the city, its name, residents, date and when it was saved (and
+**Delete the city**, for all its saves), then its saves (Delete, Open), and **Earlier versions** behind a button
 ([SAVES.md](SAVES.md) "Saves of a city"). A save from before pictures shows an
 empty frame and no resident count.
 

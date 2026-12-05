@@ -288,6 +288,7 @@ namespace OpenSquare.UI
                 var city = new CityEntry
                 {
                     Name = Shown(group.Name),
+                    CityId = group.CityId,
                     Population = group.Population,
                     Thumbnail = group.Thumbnail,
                     Saves = Entries(group.Saves),
@@ -371,6 +372,20 @@ namespace OpenSquare.UI
             }
         }
 
+        /// <summary>Deletes all of a city's saves and earlier versions (#828); false when none could be deleted.</summary>
+        public static bool DeleteCity(string cityId)
+        {
+            try
+            {
+                return CitySaves.DeleteCity(Folder, cityId, (path, e) => Debug.LogWarning($"OpenSquare: could not delete {path} ({e.Message})")) > 0;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                Debug.LogWarning($"OpenSquare: could not delete the city's saves ({e.Message})");
+                return false;
+            }
+        }
+
         /// <summary>Reads a save and brings it up to this version's format. Null with a reason when it cannot.</summary>
         public static SaveFile Open(string path, List<string> errors)
         {
@@ -413,6 +428,7 @@ namespace OpenSquare.UI
             GameCatalog.ListCities = Cities;
             GameCatalog.Open = (entry, errors) => GameFlow.AskThenLoadGame(entry.Path, entry.Title, errors);
             GameCatalog.Delete = Delete;
+            GameCatalog.DeleteCity = DeleteCity;
         }
     }
 }
