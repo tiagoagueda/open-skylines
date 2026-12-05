@@ -79,7 +79,15 @@ namespace OpenSquare.Core.Economy
         public bool OpensOn(int dayOfWeek) => (Days & (1 << (((dayOfWeek % 7) + 7) % 7))) != 0;
 
         /// <summary>Whether it is open at <paramref name="minuteOfDay"/> (0 to 1439) on that day of the week.</summary>
-        public bool IsOpen(int dayOfWeek, int minuteOfDay)
+        public bool IsOpen(int dayOfWeek, int minuteOfDay) => IsOpen(dayOfWeek, dayOfWeek + 6, minuteOfDay);
+
+        /// <summary>
+        /// Whether it is open at <paramref name="minuteOfDay"/> on a day that
+        /// is a <paramref name="dayOfWeek"/> and followed one that was a
+        /// <paramref name="previousDayOfWeek"/> (a public holiday counts as a
+        /// Sunday, so the two need not be neighbours in the week).
+        /// </summary>
+        public bool IsOpen(int dayOfWeek, int previousDayOfWeek, int minuteOfDay)
         {
             if (!IsSet) return false;
             if (!PastMidnight)
@@ -88,7 +96,7 @@ namespace OpenSquare.Core.Economy
             }
 
             // Open from tonight's opening, or still open from last night's.
-            return (OpensOn(dayOfWeek) && minuteOfDay >= OpenMinute) || (OpensOn(dayOfWeek + 6) && minuteOfDay < CloseMinute);
+            return (OpensOn(dayOfWeek) && minuteOfDay >= OpenMinute) || (OpensOn(previousDayOfWeek) && minuteOfDay < CloseMinute);
         }
 
         /// <summary>Whether it is open at a calendar time (see <see cref="GameCalendar"/>).</summary>
@@ -96,8 +104,15 @@ namespace OpenSquare.Core.Economy
         {
             long day = GameCalendar.DayNumber(calendarMs);
             int minute = (int)((calendarMs - day * GameCalendar.MsPerDay) / GameCalendar.MsPerMinute);
-            return IsOpen(DayOfWeek(day), minute);
+            return IsOpen(EffectiveDayOfWeek(day), EffectiveDayOfWeek(day - 1), minute);
         }
+
+        /// <summary>
+        /// The weekday a day's hours follow: its own, or a Sunday's on a
+        /// public holiday (issue #829, <c>PublicHolidayCalendar</c>).
+        /// </summary>
+        public static int EffectiveDayOfWeek(long day) =>
+            day >= int.MinValue && day <= int.MaxValue && Core.People.PublicHolidayCalendar.Current.IsHoliday((int)day) ? 6 : DayOfWeek(day);
 
         /// <summary>
         /// These hours varied a little for one firm, so a street's shops don't

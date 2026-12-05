@@ -713,9 +713,6 @@ namespace OpenSquare.Core.Transit
     /// </summary>
     public static class FerryService
     {
-        /// <summary>Days of each kind in a year: weekdays (less public holidays), Saturdays, Sundays and holidays.</summary>
-        public const int WeekdaysPerYear = 251, SaturdaysPerYear = 52, SundaysPerYear = 62;
-
         /// <summary>Seconds from a pier to the next over <paramref name="metres"/> of water: the run at cruise speed, coming alongside and getting away, and the berth at the next pier.</summary>
         public static float SectionSeconds(FerryType type, float metres) =>
             type == null || type.CruiseSpeed <= 0f ? 0f : metres / type.CruiseSpeed + type.ManoeuvreSeconds + type.BerthSeconds;
@@ -831,9 +828,10 @@ namespace OpenSquare.Core.Transit
             double roundKm = 0;
             foreach (float m in sectionMetres) roundKm += 2.0 * m / 1000.0;
             double roundCents = roundKm * type.CostPerKmCents + plan.CycleSeconds / 3600.0 * type.CostPerHourCents;
-            double rounds = timetable.DepartureMinutes(ServiceDay.Weekday).Count * (double)WeekdaysPerYear
-                + timetable.DepartureMinutes(ServiceDay.Saturday).Count * (double)SaturdaysPerYear
-                + timetable.DepartureMinutes(ServiceDay.Sunday).Count * (double)SundaysPerYear;
+            int[] daysPerYear = Core.People.PublicHolidayCalendar.Current.ServiceDaysPerYear();
+            double rounds = timetable.DepartureMinutes(ServiceDay.Weekday).Count * (double)daysPerYear[0]
+                + timetable.DepartureMinutes(ServiceDay.Saturday).Count * (double)daysPerYear[1]
+                + timetable.DepartureMinutes(ServiceDay.Sunday).Count * (double)daysPerYear[2];
             return fixedCents + (long)Math.Round(rounds * roundCents);
         }
 

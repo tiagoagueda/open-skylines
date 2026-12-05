@@ -122,7 +122,8 @@ namespace OpenSquare.Tests
             Assert.That(pt.PublicHolidays.IsHoliday(Day(2026, 2, 17)), Is.False, "Carnival is optional");
 
             using Ruleset fr = LoadShipped("core.rules-france");
-            Assert.That(fr.PublicHolidays.Days.Count, Is.EqualTo(11));
+            Assert.That(fr.PublicHolidays.Days.Count, Is.EqualTo(13));
+            Assert.That(InYear(fr.PublicHolidays, 2026), Is.EqualTo(11), "Alsace-Moselle's two are kept only in that region");
             Assert.That(fr.PublicHolidays.On(Day(2026, 5, 25)).Name, Is.EqualTo("Whit Monday"));
             Assert.That(fr.PublicHolidays.On(Day(2026, 7, 14)).Festival, Is.True);
 
@@ -134,6 +135,29 @@ namespace OpenSquare.Tests
             Assert.That(mod.PublicHolidays.IsHoliday(Day(2026, 5, 25)), Is.True);
             Assert.Throws<ScriptException>(() => Ruleset.FromSource("a.mod",
                 "return { id = \"x\", public_holidays = { { name = \"M\", date = \"02-30\" } } }", "r.lua", Clock()));
+        }
+
+        [Test]
+        public void ARulesetReadsSubstituteLunarAndRegionalHolidays()
+        {
+            int Day(int y, int m, int d) => (int)GameCalendar.DaysFromCivil(y, m, d);
+            const string source = "return { id = \"x\", holiday_regions = { \"Lisbon\" }, public_holidays = {"
+                + " { name = \"A\", date = \"12-25\", substitute = \"next_monday\" },"
+                + " { name = \"B\", chinese_new_year = 0 },"
+                + " { name = \"C\", islamic = \"10-01\" },"
+                + " { name = \"D\", date = \"06-13\", region = \"Lisbon\" },"
+                + " { name = \"E\", date = \"06-24\", region = \"Porto\" } } }";
+            using Ruleset mod = Ruleset.FromSource("a.mod", source, "r.lua", Clock());
+            Core.People.PublicHolidayCalendar c = mod.PublicHolidays;
+            Assert.That(c.On(Day(2027, 12, 27)).Name, Is.EqualTo("A"), "Christmas on a Saturday moves to Monday");
+            Assert.That(c.On(Day(2024, 2, 10)).Name, Is.EqualTo("B"));
+            Assert.That(c.On(Day(2024, 4, 10)).Name, Is.EqualTo("C"));
+            Assert.That(c.IsHoliday(Day(2026, 6, 13)), Is.True, "the city lies in Lisbon");
+            Assert.That(c.IsHoliday(Day(2026, 6, 24)), Is.False, "and not in Porto");
+            Assert.Throws<ScriptException>(() => Ruleset.FromSource("a.mod",
+                "return { id = \"x\", public_holidays = { { name = \"M\", date = \"12-25\", substitute = \"later\" } } }", "r.lua", Clock()));
+            Assert.Throws<ScriptException>(() => Ruleset.FromSource("a.mod",
+                "return { id = \"x\", public_holidays = { { name = \"M\", islamic = \"13-01\" } } }", "r.lua", Clock()));
         }
 
         [Test]
