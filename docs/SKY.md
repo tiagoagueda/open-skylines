@@ -405,14 +405,19 @@ the details.
 A new city starts at 06:00 in January, and at night the ground, the roads and
 the work under the pointer were hard to read (#596). So, only on screen:
 
-- **The ambient lift.** While a tool that works on the map is in hand (any
-  but the panels kept as tools in the City, Camera and Politics menus; the
-  HUD sets `ToolCoordinator.ToolInHand`), the ambient light is drawn as if
-  the daylight were at least 0.3, about dusk with the sun 2° down
-  (`NightWork.ShownDaylight`). It comes in and goes over half a second
-  (`NightWork.NextLift`). The sky, the fog, the main light, the street lamps
-  and the lit windows keep the real night, so the night still looks like
-  night; by day nothing changes. Photo mode never lifts.
+- **The lift.** While a tool that works on the map is in hand (any but the
+  panels kept as tools in the City, Camera and Politics menus; the HUD sets
+  `ToolCoordinator.ToolInHand`), the night's main light (the moon, or light
+  from overhead with no moon up) is at least 0.3, two and a half times a
+  bright full moon (`NightWork.ShownMoonlight`), and the ambient is drawn as
+  if the daylight were at least 0.3, about dusk with the sun 2° down
+  (`NightWork.ShownDaylight`). The ambient alone did not show in a player
+  build; the main light does. The procedural sky is lit by the main light
+  after dark, so its exposure is scaled back by as much and the night sky
+  looks the same. The lift comes in and goes over half a second
+  (`NightWork.NextLift`). The sky, the fog, the street lamps and the lit
+  windows keep the real night; by day nothing changes. Photo mode never
+  lifts.
 - **Tool overlays** (ghosts, guides, brushes, zone outlines, network
   previews) are URP/Unlit (`CityMaterials.Unlit`), so they read at full
   colour however dark it is.

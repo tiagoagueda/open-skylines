@@ -31,8 +31,8 @@ namespace OpenSquare.Presentation.Sky
     /// instead of the city's, and goes back when it closes. Only the view
     /// changes; the clock and the simulated weather carry on untouched.
     ///
-    /// While a tool is in hand at night the ambient light is lifted towards
-    /// dusk's so the ground can be read for building (<see cref="NightWork"/>,
+    /// While a tool is in hand at night the ambient light and the moonlight
+    /// are lifted so the ground can be read for building (<see cref="NightWork"/>,
     /// issue #596); the sky, fog, lamps and windows keep the real night.
     /// </summary>
     public sealed class SkyPresenter : MonoBehaviour
@@ -87,8 +87,10 @@ namespace OpenSquare.Presentation.Sky
             "July", "August", "September", "October", "November", "December",
         };
 
-        // How far the ambient light is lifted for building at night, 0 to 1, eased.
+        // How far the light is lifted for building at night, 0 to 1, eased; and the
+        // real moonlight over the shown one, so the night sky keeps its exposure.
         float m_Lift;
+        float m_SkyLightScale = 1f;
 
         bool m_Preview;
         long m_PreviewMs;
@@ -205,9 +207,9 @@ namespace OpenSquare.Presentation.Sky
             float daylight = (float)sky.Daylight;
             float cloudDim = 1f - 0.75f * m_Cloud * m_Cloud;
 
-            UpdateMainLight(sky, sunEl, daylight, cloudDim);
-            // A tool in hand at night: the ambient is lifted towards dusk's (not in photo mode, which shows the real light).
+            // A tool in hand at night: the light is lifted (not in photo mode, which shows the real light).
             m_Lift = NightWork.NextLift(m_Lift, ToolCoordinator.ToolInHand && !m_Preview, Time.unscaledDeltaTime);
+            UpdateMainLight(sky, sunEl, daylight, cloudDim);
             UpdateSkyAndAmbient(sunEl, daylight, NightWork.ShownDaylight(daylight, m_Lift), cloudDim, MoonSkyLight(sky.Moon));
             UpdateLightning(weather);
 
@@ -360,6 +362,11 @@ namespace OpenSquare.Presentation.Sky
             float sunIntensity = 1.25f * Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(-1f, 12f, sunEl)) * cloudDim;
             float moonIntensity = (moonEl > 0f ? 0.12f * (float)moon.Illumination * Mathf.InverseLerp(0f, 10f, moonEl) : 0f) + 0.02f;
             moonIntensity *= cloudDim;
+            // Building at night (#596): more moonlight while a tool is in hand. The procedural sky is
+            // lit by this light after dark, so its exposure is scaled back by as much (UpdateSkyAndAmbient).
+            float shownMoon = NightWork.ShownMoonlight(moonIntensity, m_Lift);
+            m_SkyLightScale = moonIntensity / Mathf.Max(shownMoon, 1e-4f);
+            moonIntensity = shownMoon;
 
             Vector3 toLight = sunWeight > 0f ? sunDir : moonDir;
             if (sunEl < 0f)
@@ -429,7 +436,7 @@ namespace OpenSquare.Presentation.Sky
                 // with no moon up, a light straight overhead): at a constant exposure a low moon got a
                 // sunset glow round it and a moonless sky a pale daytime blue (seen in a player build,
                 // issue #589). So the night exposure follows how much the moon lights the sky.
-                float nightExposure = Mathf.Lerp(0.03f, 0.08f, moonSky);
+                float nightExposure = Mathf.Lerp(0.03f, 0.08f, moonSky) * m_SkyLightScale;
                 m_Skybox.SetFloat("_Exposure", Mathf.Lerp(nightExposure, 1.3f, daylight) * Mathf.Lerp(1f, 0.65f, m_Cloud) + flash * 0.4f);
                 m_Skybox.SetFloat("_AtmosphereThickness", Mathf.Lerp(1f, 2.2f, m_Cloud));
                 m_Skybox.SetColor("_SkyTint", Color.Lerp(new Color(0.5f, 0.5f, 0.5f), new Color(0.6f, 0.6f, 0.6f), m_Cloud));

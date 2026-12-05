@@ -4,9 +4,9 @@ namespace OpenSquare.Presentation.Sky
 {
     /// <summary>
     /// Building at night (issue #596, docs/SKY.md "Building at night"). While a
-    /// tool is in hand the ambient light is lifted towards dusk's, and fades
-    /// back when it is put down; the sky, the lamps and the lit windows keep
-    /// the real night. As an option, a soft pool of light follows the pointer.
+    /// tool is in hand the ambient light and the night's main light are lifted,
+    /// and fade back when it is put down; the sky, the lamps and the lit
+    /// windows keep the real night. As an option, a soft pool of light follows the pointer.
     /// Only the view changes; the clock and the simulation are untouched.
     /// Unity-free, so the rules are tested in .NET.
     /// </summary>
@@ -17,6 +17,14 @@ namespace OpenSquare.Presentation.Sky
 
         /// <summary>The daylight the ambient light is drawn with, at least, while a tool is in hand: about dusk (sun 2° down).</summary>
         public const float LiftedDaylight = 0.3f;
+
+        /// <summary>
+        /// The night's main light (the moon, or faint light from overhead with
+        /// no moon up), at least, while a tool is in hand: about a bright full
+        /// moon's 0.12 times two and a half. The ambient alone did not show in
+        /// a player build (the terrain looked the same), the main light does.
+        /// </summary>
+        public const float LiftedMoonlight = 0.3f;
 
         /// <summary>Real seconds the lift takes to come in or go (a time constant).</summary>
         public const float LiftSeconds = 0.5f;
@@ -35,6 +43,10 @@ namespace OpenSquare.Presentation.Sky
             float l = Clamp01(lift);
             return daylight + l * Math.Max(0f, LiftedDaylight - daylight);
         }
+
+        /// <summary>The night's main light intensity shown: the real <paramref name="moonlight"/> raised towards <see cref="LiftedMoonlight"/> by <paramref name="lift"/>.</summary>
+        public static float ShownMoonlight(float moonlight, float lift) =>
+            moonlight + Clamp01(lift) * Math.Max(0f, LiftedMoonlight - moonlight);
 
         /// <summary>The lift a moment later: towards 1 with a tool in hand, towards 0 without, over <see cref="LiftSeconds"/>.</summary>
         public static float NextLift(float lift, bool toolInHand, float seconds)

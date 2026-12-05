@@ -14,6 +14,10 @@ namespace OpenSquare.Tests
             Assert.That(NightWork.ShownDaylight(0f, 0.5f), Is.EqualTo(NightWork.LiftedDaylight / 2f).Within(1e-6f));
             Assert.That(NightWork.ShownDaylight(0.8f, 1f), Is.EqualTo(0.8f), "daylight is never lowered");
             Assert.That(NightWork.ShownDaylight(0.2f, 1f), Is.EqualTo(NightWork.LiftedDaylight).Within(1e-6f));
+
+            Assert.That(NightWork.ShownMoonlight(0.02f, 0f), Is.EqualTo(0.02f), "no tool: the real moonlight");
+            Assert.That(NightWork.ShownMoonlight(0.02f, 1f), Is.EqualTo(NightWork.LiftedMoonlight).Within(1e-6f), "a moonless night is lifted");
+            Assert.That(NightWork.ShownMoonlight(1.25f, 1f), Is.EqualTo(1.25f), "the sun is never dimmed");
         }
 
         [Test]
