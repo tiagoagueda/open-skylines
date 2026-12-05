@@ -1,9 +1,9 @@
-# OpenSkylines: pt-PT translation.
+# OpenSquare: pt-PT translation.
 # The English (en-GB) text is the msgid. Edit with any PO editor (Poedit, Weblate, Lokalize)
 # or by hand; an empty msgstr shows in English. Guide: docs/TRANSLATING.md.
 msgid ""
 msgstr ""
-"Project-Id-Version: OpenSkylines\n"
+"Project-Id-Version: OpenSquare\n"
 "Report-Msgid-Bugs-To: https://source.tiagoagueda.com/tiagoagueda/opensquare/issues\n"
 "PO-Revision-Date: 2026-12-05 09:48+0000\n"
 "Last-Translator: Tiago Águeda <tiago.agueda@tiagoagueda.com>\n"
@@ -40291,9 +40291,6 @@ msgstr "Uma carruagem de 18 m de um metro de oito carruagens, 625 V por terceiro
 #, csharp-format
 #~ msgid "{0}, {1} km/h"
 #~ msgstr "{0}, {1} km/h"
-
-#~ msgid "OpenSkylines is free software under the MIT licence. It is built on the work of others, named here with their licences."
-#~ msgstr "OpenSkylines é software livre sob a licença MIT. Assenta no trabalho de outros, aqui nomeados com as suas licenças."
 
 #~ msgid "Width km"
 #~ msgstr "Largura km"
