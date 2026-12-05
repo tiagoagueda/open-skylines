@@ -73,6 +73,7 @@
     <Compile Include="$(OsDir)Core\Rules\ScenarioDebrief.cs" />
     <Compile Include="$(OsDir)Core\Setup\DisplayUnits.cs" />
     <Compile Include="$(OsDir)Core\Setup\Currency.cs" />
+    <Compile Include="$(OsDir)Core\Setup\NameUnits.cs" />
     <Compile Include="$(OsDir)Core\Setup\GameSetup.cs" />
     <Compile Include="$(OsDir)Core\Setup\CityImportProgress.cs" />
     <Compile Include="$(OsDir)Core\Sky\*.cs" />

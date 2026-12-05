@@ -131,21 +131,26 @@ namespace OpenSquare.Tests
         }
 
         [Test]
-        public void InGodModeTheStatesRailDepotsAndStationsAreThePlayersToBuild()
+        public void ATrainWithNoGaugeOfItsOwnIsBuiltToTheTracks()
         {
-            try
-            {
-                TransportRules.GodMode = false;
-                Assert.That(Simulation.Transport.TransportEditor.OwnerReason(TransportOwner.State), Is.Not.Null);
-                TransportRules.GodMode = true;
-                Assert.That(Simulation.Transport.TransportEditor.OwnerReason(TransportOwner.State), Is.Null, "the player acts as the state (issue #619)");
-                Assert.That(Simulation.Transport.TransportEditor.OwnerReason(TransportOwner.Regional), Is.Not.Null, "the metropolitan authority's stays negotiated");
-                Assert.That(Simulation.Transport.TransportEditor.OwnerReason(TransportOwner.Private), Is.Not.Null);
-            }
-            finally
-            {
-                TransportRules.GodMode = false;
-            }
+            var commuter = (byte)(RailKind.Commuter + 1);
+            TransitVehicleType generic = TransitVehicleCatalog.ChoicesFor(TransitMode.CommuterRail).FirstOrDefault(t => t.GaugeMm == 0);
+            Assume.That(generic, Is.Not.Null, "a commuter train on the rules' gauge");
+            Assert.That(TrainRoutes.CanRun(generic, TrainRoutes.GaugeOf(generic, RailRules.Current), commuter, RailRules.IberianGaugeMm, true, false, false), Is.False);
+
+            TransitVehicleType iberian = TransitVehicleCatalog.AtGauge(generic, RailRules.IberianGaugeMm);
+            Assert.That(iberian, Is.Not.Null, "commuter track is laid to Iberian gauge too, so its trains are built to it (issue #619)");
+            Assert.That(iberian.Id, Is.EqualTo(generic.Id + "@" + RailRules.IberianGaugeMm));
+            Assert.That(TransitVehicleCatalog.Type(iberian.Id), Is.SameAs(iberian), "a line keeps the id and finds the same train");
+            Assert.That(TrainRoutes.CanRun(iberian, TrainRoutes.GaugeOf(iberian, RailRules.Current), commuter, RailRules.IberianGaugeMm, true, false, false), Is.True);
+            Assert.That(TrainRoutes.CanRun(iberian, TrainRoutes.GaugeOf(iberian, RailRules.Current), commuter, RailRules.StandardGaugeMm, true, false, false), Is.False);
+            Assert.That(TransitVehicleCatalog.AtEveryGauge(generic), Does.Contain(iberian));
+            Assert.That(TransitVehicleCatalog.AtGauge(generic, TrainRoutes.GaugeOf(generic, RailRules.Current)), Is.SameAs(generic));
+
+            TransitVehicleType ownGauge = TransitVehicleCatalog.Type("highspeed.8car");
+            Assert.That(TransitVehicleCatalog.AtGauge(ownGauge, RailRules.IberianGaugeMm), Is.Null, "a train with its own gauge is not rebuilt");
+            Assert.That(TransitVehicleCatalog.Type("highspeed.8car@1668"), Is.Null);
+            Assert.That(TransitVehicleCatalog.AtGauge(TransitVehicleCatalog.DefaultFor(TransitMode.Bus), RailRules.IberianGaugeMm), Is.Null);
         }
 
         [Test]

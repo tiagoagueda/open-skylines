@@ -214,13 +214,15 @@ line = [[0.0, 30.0, -300.0], [0.0, 33.0, 0.0], [0.0, 30.0, 300.0]]
                 Assert.That(AreaBulldoze.StateRefusal(em, new BulldozeRoadCommand(street) { AsState = true }), Is.Null, "the state can");
                 Assert.That(AreaBulldoze.StateRefusal(em, new BulldozeRoadCommand(new float3(0f, 0f, 50f))), Is.Null, "a street without the cable");
 
+                // No government runs here, so the player acts as the state and the area's commands say so;
+                // the same streets taken by a normal game's player are checked.
                 AreaBulldoze.Found found = AreaBulldoze.Find(em, AreaSelection.Drag(-60f, -60f, 60f, 60f));
                 int refused = 0;
                 foreach (AreaBulldoze.Item item in found.Items)
                 {
-                    if (AreaBulldoze.StateRefusal(em, item.Command) == null) continue;
-                    refused++;
-                    Assert.That(item.Command, Is.TypeOf<BulldozeRoadCommand>());
+                    if (item.Command is not BulldozeRoadCommand road) continue;
+                    Assert.That(AreaBulldoze.StateRefusal(em, road), Is.Null, "acting as the state");
+                    if (AreaBulldoze.StateRefusal(em, new BulldozeRoadCommand(road.Point, road.Radius)) != null) refused++;
                 }
 
                 Assert.That(refused, Is.GreaterThanOrEqualTo(1), "the state's street is named to be left out");

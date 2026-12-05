@@ -472,7 +472,8 @@ namespace OpenSquare.Core.Chronicle
 
             if (layout < 3) return;
             LastReview?.ReadExtra(r);
-            int past = BoundedRead.Count(r, 100, MaxPastReviews, "the chronicle's past reviews");
+            // A review is at least 80 bytes: 71 of figures, grades and two empty district names, 9 of objectives.
+            int past = BoundedRead.Count(r, 80, MaxPastReviews, "the chronicle's past reviews");
             for (int i = 0; i < past; i++)
             {
                 YearReview p = YearReview.Read(r);

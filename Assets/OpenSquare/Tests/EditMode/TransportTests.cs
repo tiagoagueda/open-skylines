@@ -651,6 +651,24 @@ namespace OpenSquare.Tests
     /// <summary>Car parks, depots, stops and lines on a real ECS world (no map loaded: flat ground at 0 m).</summary>
     public class TransportSystemTests
     {
+        [Test]
+        public void InGodModeTheStatesRailDepotsAndStationsAreThePlayersToBuild()
+        {
+            try
+            {
+                TransportRules.GodMode = false;
+                Assert.That(TransportEditor.OwnerReason(TransportOwner.State), Is.Not.Null);
+                TransportRules.GodMode = true;
+                Assert.That(TransportEditor.OwnerReason(TransportOwner.State), Is.Null, "the player acts as the state (issue #619)");
+                Assert.That(TransportEditor.OwnerReason(TransportOwner.Regional), Is.Not.Null, "the metropolitan authority's stays negotiated");
+                Assert.That(TransportEditor.OwnerReason(TransportOwner.Private), Is.Not.Null);
+            }
+            finally
+            {
+                TransportRules.GodMode = false;
+            }
+        }
+
         World m_World;
         EntityManager Em => m_World.EntityManager;
 

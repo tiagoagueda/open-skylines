@@ -812,6 +812,8 @@ namespace OpenSquare.Tests
             PoliticsWorld w = World(out _);
             Proposal p = w.Submit(new ProposalRequest { Kind = Decisions.ContestedProject, Title = "Tower by the river", SponsorParty = w.PlayerPartyId, Stance = new Ideology(0, 0, 50, 0) });
             Assert.IsTrue(w.CallReferendum(p.Id));
+            RunDays(w, 30); // the consultation first
+            Assert.AreEqual(ProposalStage.Referendum, p.Stage);
             RunDays(w, PoliticsWorld.ReferendumDays + 1);
 
             VoteRecord vote = p.Vote;

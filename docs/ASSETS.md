@@ -331,7 +331,10 @@ The same keys serve every mode:
   `primary = "none"`, but brakes of their own. `turning_radius_m` is the
   tightest curve it can take; `max_units` how many run coupled;
   `gauge_mm` the track gauge (a metre-gauge tram only runs on metre-gauge
-  track, see the rail presets); `cabs` whether it can change ends (a
+  track, see the rail presets; a train with none runs on the rules' gauge
+  for its kind and is built to the other gauges that kind's track is laid
+  to, as `<id>@<gauge>`, so an Iberian-gauge commuter line gets
+  Iberian-gauge trains, issue #619); `cabs` whether it can change ends (a
   single-ended tram, `cabs = 1`, always turns on a loop; docs/TRANSIT.md,
   "Termini"). A train for lines says what the route rules check
   (`TrainRoutes`): `second_gauge_mm` for a variable-gauge train (it

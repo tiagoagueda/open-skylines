@@ -74,8 +74,9 @@ namespace OpenSquare.Core.Setup
         public (double X, double Z)? WaterAt { get; private set; }
 
         /// <summary>
-        /// The plan for a map of this size, or null when no dry route leads from
-        /// near the middle to an edge. <paramref name="aboveSea"/> gives the
+        /// The plan for a map of this size, or null when no route leads from
+        /// near the middle to an edge: dry, or from an island of at least
+        /// <see cref="MinIslandArea"/> over water no wider than <see cref="MaxBridge"/>. <paramref name="aboveSea"/> gives the
         /// ground's height over the sea at a position.
         /// </summary>
         public static OutsideRoadPlan Find(double width, double length, Func<double, double, double> aboveSea)
@@ -98,11 +99,19 @@ namespace OpenSquare.Core.Setup
 
             starts.Sort((a, b) => a.d != b.d ? a.d.CompareTo(b.d) : a.node.CompareTo(b.node));
             var dead = new bool[nx * nz];
+            double cellArea = spanX / (nx - 1) * (spanZ / (nz - 1));
             foreach ((double _, int start) in starts)
             {
                 if (dead[start] || grid.Height(start) < DryHeight) continue;
+                int deadBefore = Count(dead);
                 List<int> route = grid.RouteToEdge(start, dead);
-                if (route == null) continue; // an island: everything it reaches is marked dead
+                if (route == null)
+                {
+                    // An island: everything it reaches is marked dead. An islet is passed over for land farther
+                    // out; an island the town can stand on is its land, and the road bridges out from it.
+                    if ((Count(dead) - deadBefore) * cellArea < MinIslandArea) continue;
+                    return FindBridged(width, length, aboveSea, grid, new List<(double d, int node)> { (0.0, start) }, step);
+                }
 
                 var corners = new List<(double X, double Z)>(route.Count);
                 foreach (int node in route) corners.Add(grid.At(node));
@@ -113,6 +122,16 @@ namespace OpenSquare.Core.Setup
             }
 
             return FindBridged(width, length, aboveSea, grid, starts, step);
+        }
+
+        /// <summary>Square metres an island needs for the town to stand on it, and the road to bridge out from it; a smaller islet is passed over.</summary>
+        public const double MinIslandArea = 1_000_000.0;
+
+        static int Count(bool[] flags)
+        {
+            int n = 0;
+            foreach (bool f in flags) if (f) n++;
+            return n;
         }
 
         // An island: no dry route leads out. The cheapest route that may cross

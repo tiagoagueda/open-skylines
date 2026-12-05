@@ -395,7 +395,7 @@ namespace OpenSquare.Tests
             CitySave(Lisbon, 4, "old").WriteFile(slot);
             CitySaves.KeepEarlier(m_Folder, slot);
             CitySaves.RenameGroup(m_Folder, Lisbon, "Mar Alto");
-            Assert.AreEqual(2, CitySaves.Scan(m_Folder, true).Count(l => l.CityId == Lisbon && !l.Earlier));
+            Assert.AreEqual(3, CitySaves.Scan(m_Folder, true).Count(l => l.CityId == Lisbon && !l.Earlier), "a, b and the slot, whose copy went to the history");
 
             int failed = CitySaves.DeleteCity(m_Folder, Lisbon, p => { File.Delete(p); return true; });
             Assert.AreEqual(0, failed);

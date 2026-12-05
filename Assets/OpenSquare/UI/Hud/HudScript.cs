@@ -893,7 +893,7 @@ namespace OpenSquare.UI
                 }
             }
 
-            if (best == float.MaxValue) throw new InvalidOperationException($"no {resource} within 2.5 km of the start");
+            if (best == float.MaxValue) throw new InvalidOperationException($"no {resource} rich enough near the start, on dry ground"); // searched within 2.5 km
             return new float3(at.x, MapSession.GroundHeight(at.x, at.y), at.y);
         }
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using OpenSquare.Core.Assets;
 using OpenSquare.Core.Localization;
+using OpenSquare.Core.Rail;
 
 namespace OpenSquare.Core.Transit
 {
@@ -15,6 +16,15 @@ namespace OpenSquare.Core.Transit
     public sealed class TransitVehicleType
     {
         public string Id;
+
+        /// <summary>This train built to another gauge (issue #619): a copy under <paramref name="id"/>.</summary>
+        internal TransitVehicleType WithGauge(string id, int gaugeMm)
+        {
+            var t = (TransitVehicleType)MemberwiseClone();
+            t.Id = id;
+            t.GaugeMm = gaugeMm;
+            return t;
+        }
 
         /// <summary>English, translated when shown.</summary>
         public string Name;
@@ -262,7 +272,52 @@ namespace OpenSquare.Core.Transit
             }
 
             // The freight train (#207) runs only the freight services, so lines are never offered it.
-            return id == RailFreight.TypeId ? RailFreight.Train : null;
+            if (id == RailFreight.TypeId) return RailFreight.Train;
+            int at = id?.LastIndexOf('@') ?? -1;
+            return at > 0 && int.TryParse(id.Substring(at + 1), out int gauge) ? AtGauge(Type(id.Substring(0, at)), gauge) : null;
+        }
+
+        /// <summary>Gauge variants made so far, by id: one object each, so a line's vehicles share it.</summary>
+        static readonly Dictionary<string, TransitVehicleType> s_Gauged = new Dictionary<string, TransitVehicleType>();
+
+        /// <summary>
+        /// A train built to another gauge (issue #619): a train with no gauge
+        /// of its own (<see cref="TransitVehicleType.GaugeMm"/> 0, the rules'
+        /// gauge for its kind) comes in every gauge its kind of track is laid
+        /// to (<see cref="RailRules.GaugesOf"/>), as Iberian-gauge commuter
+        /// trains are built like standard-gauge ones. Its id is the train's
+        /// with "@" and the gauge. The train itself for its own gauge, and null
+        /// for a gauge it is not built to (a train with a gauge of its own, a
+        /// road vehicle, a gauge its kind is never laid to).
+        /// </summary>
+        public static TransitVehicleType AtGauge(TransitVehicleType type, int gaugeMm)
+        {
+            RailKind? kind = type == null ? null : TrainRoutes.KindOf(type.Mode);
+            if (kind == null) return null;
+            if (gaugeMm == TrainRoutes.GaugeOf(type, RailRules.Current)) return type;
+            if (type.GaugeMm != 0 || !RailRules.Current.GaugesOf(kind.Value).Contains(gaugeMm)) return null;
+            string id = type.Id + "@" + gaugeMm;
+            if (System.Text.Encoding.UTF8.GetByteCount(id) > MaxIdBytes) return null;
+            if (!s_Gauged.TryGetValue(id, out TransitVehicleType t) || t.AssetId != type.AssetId)
+            {
+                s_Gauged[id] = t = type.WithGauge(id, gaugeMm);
+            }
+
+            return t;
+        }
+
+        /// <summary>A train and its builds to the other gauges of its kind's track (<see cref="AtGauge"/>), its own gauge first.</summary>
+        public static IEnumerable<TransitVehicleType> AtEveryGauge(TransitVehicleType type)
+        {
+            if (type == null) yield break;
+            yield return type;
+            RailKind? kind = TrainRoutes.KindOf(type.Mode);
+            if (kind == null || type.GaugeMm != 0) yield break;
+            int own = TrainRoutes.GaugeOf(type, RailRules.Current);
+            foreach (int gauge in RailRules.Current.GaugesOf(kind.Value))
+            {
+                if (gauge != own && AtGauge(type, gauge) is TransitVehicleType built) yield return built;
+            }
         }
 
         /// <summary>The first vehicle type of a mode, the one a new line gets.</summary>
@@ -343,6 +398,7 @@ namespace OpenSquare.Core.Transit
             }
 
             s_RefreshedFor = catalog;
+            s_Gauged.Clear();
             var all = new List<TransitVehicleType>(BaseTypes);
             if (catalog != null)
             {

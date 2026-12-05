@@ -1028,17 +1028,30 @@ namespace OpenSquare.Simulation.Transport
                 }
 
                 TransitVehicleType candidate = dated ? TransitVehicleCatalog.DefaultFor(m, now) : TransitVehicleCatalog.DefaultFor(m);
-                string why = candidate == null
-                    ? Translations.Mark("No vehicle for this kind of line is made yet.")
-                    : PlatformsTooShort(em, stops, candidate.Id) ?? AirlocksMissing(em, stops, m) ?? CannotReach(em, depot, stops, candidate.Id, LineShape.Loop);
-                if (why == null)
+                if (candidate == null)
                 {
-                    first = candidate;
+                    reason ??= Translations.Mark("No vehicle for this kind of line is made yet.");
+                    continue;
+                }
+
+                // A train with no gauge of its own is built to the track's (#619): Iberian-gauge commuter trains for Iberian track.
+                foreach (TransitVehicleType built in TransitVehicleCatalog.AtEveryGauge(candidate))
+                {
+                    string why = PlatformsTooShort(em, stops, built.Id) ?? AirlocksMissing(em, stops, m) ?? CannotReach(em, depot, stops, built.Id, LineShape.Loop);
+                    if (why == null)
+                    {
+                        first = built;
+                        break;
+                    }
+
+                    reason ??= why;
+                }
+
+                if (first != null)
+                {
                     mode = m;
                     break;
                 }
-
-                reason ??= why;
             }
 
             if (first == null)
