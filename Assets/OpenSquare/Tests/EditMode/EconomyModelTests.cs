@@ -205,6 +205,7 @@ namespace OpenSquare.Tests
                 Assert.That(b.RecurringCosts.Single().MonthlyCents, Is.EqualTo(750_00));
                 b.SetRecurring("upkeep.roads", "Roads", 1_000_00);
                 Assert.That(b.RecurringCosts.Single().MonthlyCents, Is.EqualTo(750_00), "given in full again: scaled once");
+                Assert.That(Difficulty.Upkeep(1_000_00), Is.EqualTo(b.RecurringCosts.Single().MonthlyCents), "a panel that works the cost out shows what is booked");
                 b.SetRecurring("upkeep.roads", "Roads", 0);
                 Assert.That(b.RecurringCosts, Is.Empty);
             }

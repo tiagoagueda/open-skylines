@@ -53,7 +53,7 @@ namespace OpenSquare.UI
         Button m_SpeedButton;
         Icon m_SpeedIcon;
         int? m_SpeedShown;
-        int m_SpeedReachedShown; // the speed reached when held back, rounded, 0 when not (#828)
+        int? m_BehindShown;
         Label m_SpeedLabel;
         Button m_RunUntilButton;
         (bool running, Importance target)? m_RunUntilShown;
@@ -197,6 +197,7 @@ namespace OpenSquare.UI
         {
             ToolCoordinator.GameUiShowsToolbar = false;
             ToolCoordinator.PointerOverUi = null;
+            ToolCoordinator.ToolInHand = false;
             AudioSystem.CoveredByMenu = false;
             if (GameFlow.AskBeforeLeaving == (System.Action<System.Action>)AskToSave) GameFlow.AskBeforeLeaving = null;
             HudRegistry.Changed -= MarkToolbarDirty;
@@ -772,6 +773,7 @@ namespace OpenSquare.UI
 
             DistrictsHud.Register(FindAnyObjectByType<DistrictTool>());
             ConnectionLabels.Register(); // where a new town meets the outside world (#637)
+            StreetLabels.Register(); // street names along the streets (#627)
             DisasterHud.Register(FindAnyObjectByType<DisasterTool>()); // god mode's disaster trigger (#343)
             CityOptionsHud.Register(); // which disasters happen (#765) and clearing ruins (#690)
             WarningLabelsHud.Register(); // the countdowns over warned areas (#766)
@@ -1714,7 +1716,10 @@ namespace OpenSquare.UI
                 b.EnableInClassList("os-on", o.Available && o.IsShown());
                 b.EnableInClassList("os-coming", !o.Available);
                 // Disabled buttons get no hover, so a coming overlay stays enabled and does nothing.
-                b.tooltip = o.Available ? Translations.T(o.Name) : Translations.T(o.Name) + " · " + Translations.T(o.Coming);
+                // An available map mode's tooltip ends with how to improve what it shows (issue #685).
+                string help = LensHelp.For(o.Id);
+                b.tooltip = !o.Available ? Translations.T(o.Name) + " · " + Translations.T(o.Coming)
+                    : help != null ? Translations.T(o.Name) + "\n" + Translations.T(help) : Translations.T(o.Name);
 
                 m_OverlayPopup.Add(b);
             }
@@ -2220,15 +2225,18 @@ namespace OpenSquare.UI
 
             foreach ((HudTool tool, Button button) in m_ToolButtons)
             {
-                string refusal = tool.Refusal?.Invoke();
-                bool unlocked = Unlocked(tool.Feature) && Allowed(tool.Id) && refusal == null;
-                if (button.ClassListContains("os-locked") == unlocked)
+                bool unlocked = Unlocked(tool.Feature) && Allowed(tool.Id);
+                // A reason of its own greys it too, after a lock and who may (#602, HudAvailability).
+                string refusal = unlocked ? tool.Refusal?.Invoke() : null;
+                bool usable = unlocked && refusal == null;
+                if (button.ClassListContains("os-locked") == usable || (button.userData as string) != refusal)
                 {
-                    button.EnableInClassList("os-locked", !unlocked);
-                    string tip = refusal != null && Unlocked(tool.Feature) && Allowed(tool.Id)
+                    button.userData = refusal;
+                    button.EnableInClassList("os-locked", !usable);
+                    string tip = refusal != null
                         ? Translations.T("{0} ({1})", Translations.T(tool.Name), Translations.T(refusal))
                         : LockedTooltip(tool.Name, tool.Feature, tool.Id);
-                    button.tooltip = unlocked ? Ui.WithKey(tip, tool.Key) : tip;
+                    button.tooltip = usable ? Ui.WithKey(tip, tool.Key) : tip;
                 }
 
                 button.EnableInClassList("os-on", tool.IsActive());
@@ -2413,7 +2421,20 @@ namespace OpenSquare.UI
             // Nor does the open problems list (#665) hold Esc, which closes it like any frame in a slot.
             for (int i = 0; i < tools.Count && !any; i++) any = (tools[i].Group != "Planning" || tools[i].Id == "planning.measure") && tools[i].Id != CityProblemsPanel.ToolId && tools[i].Id != TourismPanel.ToolId && tools[i].Id != RepairsHud.ToolId && tools[i].IsActive();
             m_AnyToolWasActive = any;
+
+            // A tool in hand that works on the map: at night the view is lit for building (#596).
+            bool inHand = false;
+            for (int i = 0; i < tools.Count && !inHand; i++) inHand = WorksOnTheMap(tools[i]) && tools[i].IsActive();
+            ToolCoordinator.ToolInHand = inHand;
         }
+
+        /// <summary>
+        /// Whether a tool works on the map, not a panel or a camera kept as a
+        /// tool: the City, Camera and Politics menus hold panels, but for the
+        /// disasters and the evacuation zones, drawn on the map.
+        /// </summary>
+        static bool WorksOnTheMap(HudTool tool) =>
+            tool.Group is not ("City" or "Camera" or "Politics") || tool.Id is "god.disasters" or EvacuationHud.ToolId;
 
         void UpdateClock()
         {
@@ -2521,24 +2542,30 @@ namespace OpenSquare.UI
         {
             RefreshRunUntilButton();
             int? now = GameSpeed.Paused ? (int?)null : GameSpeed.Multiplier;
-            double? heldBack = now == null || GameSpeed.Shared ? null : GameSpeed.Meter.HeldBack(now.Value);
-            int reached = heldBack.HasValue ? System.Math.Max(1, (int)System.Math.Round(heldBack.Value)) : 0;
-            if (now == m_SpeedShown && reached == m_SpeedReachedShown && m_SpeedButton.tooltip != null && m_SpeedButton.tooltip.Length > 0)
+            // The speed reached when the city's ticks cannot keep up (#828).
+            int? behind = now == null ? null : Core.Calendar.SpeedMeter.Behind(GameSpeed.Reached.Multiplier, now.Value);
+            if (now == m_SpeedShown && behind == m_BehindShown && m_SpeedButton.tooltip != null && m_SpeedButton.tooltip.Length > 0)
             {
                 return;
             }
 
             m_SpeedShown = now;
-            m_SpeedReachedShown = reached;
+            m_BehindShown = behind;
             m_SpeedIcon.Kind = now == null ? IconKind.Pause : SpeedIcon(now.Value);
             m_SpeedButton.EnableInClassList("os-paused", now == null);
-            bool figure = now > 4;
-            m_SpeedLabel.text = figure ? SpeedName(now) : string.Empty;
+            bool figure = now > 4 || behind != null;
+            m_SpeedLabel.text = behind != null ? "~" + SpeedName(behind) : figure ? SpeedName(now) : string.Empty;
             m_SpeedLabel.SetShown(figure);
-            m_SpeedButton.tooltip = Translations.T("{0}. Click for {1}, right-click for {2}. Space pauses; comma and period slow down and speed up.",
+            m_SpeedLabel.EnableInClassList("os-speed-behind", behind != null);
+            string tooltip = Translations.T("{0}. Click for {1}, right-click for {2}. Space pauses; comma and period slow down and speed up.",
                 now == null ? Translations.T("Paused") : Translations.T("Speed {0}×", now.Value),
-                SpeedName(GameSpeed.CycleTarget(+1)), SpeedName(GameSpeed.CycleTarget(-1)))
-                + (reached > 0 ? "\n" + Translations.T("Reaching about {0}×: the city is too busy for more.", reached) : string.Empty);
+                SpeedName(GameSpeed.CycleTarget(+1)), SpeedName(GameSpeed.CycleTarget(-1)));
+            if (behind != null)
+            {
+                tooltip += "\n" + Translations.T("The city reaches about {0}×: its ticks take longer than this speed allows.", behind.Value);
+            }
+
+            m_SpeedButton.tooltip = tooltip;
         }
 
         static string SpeedName(int? speed) => speed == null ? Translations.T("pause") : speed.Value + "×";

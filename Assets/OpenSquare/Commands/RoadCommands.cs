@@ -404,6 +404,13 @@ namespace OpenSquare.Commands
                 RoadCharges.PayGrading(owner, grading.Cost);
                 RoadCharges.PayStructures(owner, structures.Cost, becomes);
             }
+            else
+            {
+                // RoadNetworkEditor.SetCrossSection refuses only these two (issue #632).
+                Reason = becomes.Validate().Count > 0
+                    ? Translations.Mark("This cross-section is not valid.")
+                    : Translations.Mark("A railway of another kind cannot join the lines at this road's ends.");
+            }
         }
     }
 

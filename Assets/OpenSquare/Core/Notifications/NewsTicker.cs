@@ -35,6 +35,24 @@ namespace OpenSquare.Core.Notifications
         }
 
         /// <summary>
+        /// <see cref="Wants(Importance, NotificationArea)"/>, unless the player
+        /// muted the entry's area on the ticker (<paramref name="muted"/>, null
+        /// or empty for none): the timeline still has it.
+        /// </summary>
+        public static bool Wants(Importance importance, NotificationArea area, IReadOnlyList<NotificationArea> muted)
+        {
+            if (muted != null)
+            {
+                for (int i = 0; i < muted.Count; i++)
+                {
+                    if (muted[i] == area) return false;
+                }
+            }
+
+            return Wants(importance, area);
+        }
+
+        /// <summary>
         /// The lead-in of a line, in the player's language, in the voice of
         /// the city: one of two for the entry's area, by its number, and the
         /// district it happened in (<paramref name="district"/>, empty or null
@@ -148,6 +166,13 @@ namespace OpenSquare.Core.Notifications
             (T line, Importance importance) = m_Waiting[best];
             m_Waiting.RemoveAt(best);
             Show(line, importance);
+        }
+
+        /// <summary>Drops the waiting lines that match, and the one on screen too (the next takes its place).</summary>
+        public void Drop(System.Predicate<T> match)
+        {
+            m_Waiting.RemoveAll(w => match(w.line));
+            if (Showing && match(Current)) Next();
         }
 
         public void Clear()

@@ -74,7 +74,7 @@ namespace OpenSquare.Commands
             if (cost > 0 && budget != null)
             {
                 budget.Pay("construction:transport", cost);
-                budget.ReportProject(cost, PlaceUtilityFacilityCommand.SiteOf(type?.Name, Centre.x, Centre.y), ProjectTags.Transport);
+                budget.ReportProject(cost, new ProjectSite(type.Name, Centre.x, Centre.y), ProjectTags.Transport);   // what and where, for its opening (#762)
             }
         }
     }

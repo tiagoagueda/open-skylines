@@ -74,6 +74,33 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void TheSpeedReachedIsMeasuredAndShownOnlyWhenClearlyBehind()
+        {
+            // #828: 16× asks 480 ticks a second; a heavy city here runs 10 a frame at 30 frames a second.
+            var meter = new SpeedMeter();
+            Assert.That(meter.Multiplier, Is.Null, "nothing seen yet");
+            for (int i = 0; i < 300; i++) meter.Frame(10, 1.0 / 30);
+            Assert.That(meter.Multiplier, Is.EqualTo(10.0).Within(0.01));
+            Assert.That(SpeedMeter.Behind(meter.Multiplier, 16), Is.EqualTo(10));
+
+            // The window follows what happens now: the city keeps up again.
+            for (int i = 0; i < 300; i++) meter.Frame(16, 1.0 / 30);
+            Assert.That(meter.Multiplier, Is.EqualTo(16.0).Within(0.1));
+            Assert.That(SpeedMeter.Behind(meter.Multiplier, 16), Is.Null);
+
+            meter.Reset();
+            Assert.That(meter.Multiplier, Is.Null);
+            meter.Frame(5, 0);
+            meter.Frame(5, double.NaN);
+            Assert.That(meter.Multiplier, Is.Null, "a frame with no time counts for nothing");
+
+            Assert.That(SpeedMeter.Behind(15, 16), Is.Null, "within a tenth is keeping up");
+            Assert.That(SpeedMeter.Behind(0.2, 8), Is.EqualTo(1), "never below 1×");
+            Assert.That(SpeedMeter.Behind(0.5, 1), Is.Null, "1× is not a fast speed");
+            Assert.That(SpeedMeter.Behind(null, 16), Is.Null);
+        }
+
+        [Test]
         public void ARunEndsOnceAtItsImportanceAndNotForWhatIsMuted()
         {
             var run = new RunUntilWatch();
@@ -85,52 +112,6 @@ namespace OpenSquare.Tests
             Assert.That(run.Offer(Importance.Critical), Is.True);
             Assert.That(run.Armed, Is.False);
             Assert.That(run.Offer(Importance.Critical), Is.False);
-        }
-
-        [Test]
-        public void TheSpeedReachedIsReadFromTicksRunAgainstRealTime()
-        {
-            var meter = new SpeedMeter();
-            Assert.That(meter.Reached, Is.Null, "no reading yet");
-            for (int i = 0; i < 60; i++)
-            {
-                meter.Record(1.0 / 60, 4, 8); // 240 ticks a second is 8x
-            }
-
-            Assert.That(meter.Reached.Value, Is.EqualTo(8.0).Within(0.01));
-            Assert.That(meter.HeldBack(8), Is.Null, "reached what was asked");
-        }
-
-        [Test]
-        public void ASpeedTheFrameBudgetHoldsBackIsReportedAndAChangeOfSpeedForgetsIt()
-        {
-            var meter = new SpeedMeter();
-            for (int i = 0; i < 120; i++)
-            {
-                meter.Record(1.0 / 30, 2, 16); // 60 ticks a second is 2x
-            }
-
-            Assert.That(meter.HeldBack(16).Value, Is.EqualTo(2.0).Within(0.01));
-            Assert.That(meter.HeldBack(8), Is.Null, "another speed than the one measured");
-            meter.Record(1.0 / 30, 2, 8);
-            Assert.That(meter.Reached, Is.Null, "a new speed starts a new reading");
-        }
-
-        [Test]
-        public void TheReadingLooksBackOnlyOverAWindow()
-        {
-            var meter = new SpeedMeter();
-            for (int i = 0; i < 300; i++)
-            {
-                meter.Record(0.1, 1, 8); // 10 ticks a second, a third of 1x
-            }
-
-            for (int i = 0; i < 300; i++)
-            {
-                meter.Record(0.1, 24, 8); // then 240 a second
-            }
-
-            Assert.That(meter.Reached.Value, Is.EqualTo(8.0).Within(0.01), "the slow minute is forgotten");
         }
     }
 }

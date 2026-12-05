@@ -154,7 +154,7 @@ checklist ([TRANSIT.md](TRANSIT.md)).
 | Underground metro depot, 12 trains (`metro.depot.underground`) | Electricity: a power line of 15 kV or below near it, with power on it; Two rail stations to run between; A line running from it |
 | Light rail depot, 10 trains (`lightrail.depot`) | Electricity: a power line of 15 kV or below near it, with power on it; Two rail stations to run between; A line running from it |
 | Combined metro and light rail depot, 16 + 8 trains (`metro.lightrail.depot`) | Electricity: a power line of 15 kV or below near it, with power on it; Two rail stations to run between; A line running from it |
-| Combined metro and tram depot, 16 trains + 10 trams (`metro.tram.depot`) | Electricity: a power line of 15 kV or below near it, with power on it; Two rail stations, or two bus stops for its trams, to run between; A line running from it |
+| Combined metro and tram depot, 16 trains + 10 trams (`metro.tram.depot`) | Electricity: a power line of 15 kV or below near it, with power on it; Two rail stations, or two tram stops for its trams, to run between; A line running from it |
 | Maglev depot, 6 trains (`maglev.depot`) | Electricity: a power line of 15 kV or below near it, with power on it; Two rail stations to run between; A line running from it |
 | Vacuum tube depot, 12 pods (`tube.depot`) | Electricity: a power line of 15 kV or below near it, with power on it; Two rail stations to run between; A line running from it |
 | Vacuum tube station, 4 airlocks (`tube.station`) | A train depot to run its lines; A line calling here; Electricity: a power line of 15 kV or below near it, with power on it |

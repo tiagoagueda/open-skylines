@@ -331,6 +331,7 @@ namespace OpenSquare.Simulation.Roads
                 bool underWorks = em.HasComponent<RoadWorks>(cut.Segment);
                 RoadWorks works = underWorks ? em.GetComponentData<RoadWorks>(cut.Segment) : default;
                 string name = StreetNameEditor.Get(em, cut.Segment); // #566: the pieces outside the ring keep the street's name
+                uint street = StreetEditor.StreetOf(em, cut.Segment); // #627: and its street
 
                 // None of the tunnel is inside the ring, so the pieces kept share all its upkeep and load.
                 float keptRange = 0f, sharedRange = 0f;
@@ -352,7 +353,7 @@ namespace OpenSquare.Simulation.Roads
                     Bezier3 piece = cut.Data.Curve.Sub(t0, t1).WithEnds(Position(em, start), Position(em, end));
                     Entity kept = CreateSegment(em, start, end, piece, cut.Section, cut.Data.Vertical);
                     CopyBridges(em, bridges, t0, t1, kept);
-                    StreetNameEditor.Carry(em, name, kept);
+                    StreetNameEditor.Carry(em, name, street, kept);
 
                     // As old as the road it came from, or cutting a road would renew its demolition refund.
                     if (dated) em.SetComponentData(kept, built);

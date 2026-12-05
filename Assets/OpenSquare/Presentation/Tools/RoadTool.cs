@@ -526,8 +526,12 @@ namespace OpenSquare.Presentation.Tools
                 {
                     m_LastBulldozed = Entity.Null;
                 }
-                else if (m_HoverSegment != Entity.Null && m_HoverSegment != m_LastBulldozed && !RoadNetworkEditor.IsLandmarkDeck(em, m_HoverSegment) &&
-                         BulldozeRefusal(em) == null)
+                else if (BulldozeBlock(em) is string blocked)
+                {
+                    // A click on a road it may not remove says why by the pointer, as a refused command does (#591).
+                    if (mouse.leftButton.wasPressedThisFrame) SentCommands.Tell(blocked);
+                }
+                else if (m_HoverSegment != Entity.Null && m_HoverSegment != m_LastBulldozed)
                 {
                     // Holding the button bulldozes every road the cursor passes over, once each.
                     CommandQueue.Enqueue(new BulldozeRoadCommand(ground) { AsState = ActsAsState });
@@ -631,6 +635,21 @@ namespace OpenSquare.Presentation.Tools
             ActsAsState || GameSession.IsScenarioEditor || m_HoverSegment == Entity.Null || !em.Exists(m_HoverSegment)
                 ? null
                 : Simulation.Utilities.UtilityEditor.RoadRemovalRefusal(SegmentCrossSection.Read(em, m_HoverSegment));
+
+        /// <summary>
+        /// Why the bulldozer may not remove the road under the cursor, translated, or null: a landmark's own deck
+        /// (#591), which goes only with the landmark, or the state's line under it.
+        /// </summary>
+        string BulldozeBlock(EntityManager em)
+        {
+            if (m_HoverSegment == Entity.Null || !em.Exists(m_HoverSegment)) return null;
+            if (RoadNetworkEditor.IsLandmarkDeck(em, m_HoverSegment))
+            {
+                return Translations.T("Part of {0}: remove the landmark to remove its road.", RoadNetworkEditor.LandmarkNameOf(em, m_HoverSegment));
+            }
+
+            return BulldozeRefusal(em) is string states ? Translations.T(states) : null;
+        }
 
         static string RoundaboutStateRefusal(RoundaboutPlan plan) =>
             ActsAsState || GameSession.IsScenarioEditor ? null : plan.StateLineRefusal;
@@ -949,16 +968,10 @@ namespace OpenSquare.Presentation.Tools
                         + "\n" + PlanLine();
                 case Mode.Bulldoze:
                 {
-                    // A landmark's own deck (#591) goes only with the landmark.
                     World w = World.DefaultGameObjectInjectionWorld;
-                    if (m_HasHover && w != null && w.IsCreated && RoadNetworkEditor.IsLandmarkDeck(w.EntityManager, m_HoverSegment))
+                    if (m_HasHover && w != null && w.IsCreated && BulldozeBlock(w.EntityManager) is string blocked)
                     {
-                        return Translations.T("Part of {0}: remove the landmark to remove its road.", RoadNetworkEditor.LandmarkNameOf(w.EntityManager, m_HoverSegment));
-                    }
-
-                    if (m_HasHover && w != null && w.IsCreated && BulldozeRefusal(w.EntityManager) is string states)
-                    {
-                        return Translations.T(states);
+                        return blocked;
                     }
 
                     return Translations.T("Click or drag over roads to remove them.");

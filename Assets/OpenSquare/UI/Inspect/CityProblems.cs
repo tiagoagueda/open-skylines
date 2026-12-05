@@ -17,7 +17,7 @@ namespace OpenSquare.UI
         OutOfWork,
         Crime,
         Gridlock,
-        NoRoadAccess,
+        RoadAccess,
         Noise,
         Pollution,
         MissingService,
@@ -101,7 +101,7 @@ namespace OpenSquare.UI
 
         /// <summary>
         /// Counts a finished building's problems of the kinds the list has
-        /// (utilities, crime, abandonment), as <see cref="ProblemFacts.Detect"/> finds them.
+        /// (utilities, crime, road access, abandonment), as <see cref="ProblemFacts.Detect"/> finds them.
         /// </summary>
         public void AddBuilding(in ProblemInput building, int people, float x, float y, float z)
         {
@@ -118,11 +118,11 @@ namespace OpenSquare.UI
                             : problem == BuildingProblem.NoWater ? CityProblemKind.Water : CityProblemKind.Sewage;
                         AddFact(utility, ProblemFacts.Describe(problem, building), people, x, y, z, ProblemFacts.NeverConnected(problem, building));
                         break;
-                    case BuildingProblem.NoRoadAccess:
-                        AddAt(CityProblemKind.NoRoadAccess, people, x, y, z);
-                        break;
                     case BuildingProblem.Crime:
                         AddAt(CityProblemKind.Crime, people, x, y, z);
+                        break;
+                    case BuildingProblem.NoRoadAccess:
+                        AddAt(CityProblemKind.RoadAccess, people, x, y, z);   // #828
                         break;
                     case BuildingProblem.Abandoned:
                         AddAt(CityProblemKind.Abandoned, people, x, y, z);
@@ -251,7 +251,7 @@ namespace OpenSquare.UI
             CityProblemKind.OutOfWork => "accessibility",
             CityProblemKind.Crime => "crime",
             CityProblemKind.Gridlock => "traffic",
-            CityProblemKind.NoRoadAccess => "landuse",
+            CityProblemKind.RoadAccess => "zoning",
             CityProblemKind.Noise => "noise",
             CityProblemKind.Pollution => "pollution",
             CityProblemKind.MissingService => "services",
@@ -270,7 +270,7 @@ namespace OpenSquare.UI
             CityProblemKind.OutOfWork => Translations.Mark("Out of work"),
             CityProblemKind.Crime => Translations.Mark("High crime"),
             CityProblemKind.Gridlock => Translations.Mark("Traffic gridlock"),
-            CityProblemKind.NoRoadAccess => Translations.Mark("No road access"),
+            CityProblemKind.RoadAccess => Translations.Mark("No road access"),
             CityProblemKind.Noise => Translations.Mark("Noise"),
             CityProblemKind.Pollution => Translations.Mark("Air pollution"),
             CityProblemKind.MissingService => Translations.Mark("Public services missing"),

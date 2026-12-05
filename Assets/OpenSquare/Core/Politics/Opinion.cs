@@ -48,6 +48,25 @@ namespace OpenSquare.Core.Politics
         Environment,
     }
 
+    /// <summary>A household's stance on a proposal in its parts (<see cref="Electorate.StanceOf"/>).</summary>
+    public struct StanceParts
+    {
+        /// <summary>Where it stands against the proposal's stance.</summary>
+        public long Views;
+
+        /// <summary>What the proposal does for the whole town, by what the household cares about.</summary>
+        public long Town;
+
+        /// <summary>What it does to the household's street, nearer counting more.</summary>
+        public long Street;
+
+        /// <summary>The household lives within the proposal's reach.</summary>
+        public bool Near;
+
+        /// <summary>The stance, -10 000 to 10 000.</summary>
+        public int Stance => (int)PMath.Clamp(Views + Town + Street, -10_000, 10_000);
+    }
+
     public static class PollThemes
     {
         public const int Count = 4;
@@ -308,48 +327,48 @@ namespace OpenSquare.Core.Politics
         /// proposal, -10 000 to 10 000: where it stands, what the proposal
         /// does to its street and what it does for the whole town.
         /// </summary>
-        public static int Stance(HouseholdOpinion o, in VoterHousehold v, Proposal p)
-        {
-            StanceParts parts = StanceOf(o, v, p);
-            return (int)PMath.Clamp(parts.Outlook + parts.Town + parts.Street, -10_000, 10_000);
-        }
+        public static int Stance(HouseholdOpinion o, in VoterHousehold v, Proposal p) => StanceOf(o, v, p, null).Stance;
 
         /// <summary>
-        /// What <see cref="Stance"/> is made of, before it is clamped (issue #763): the household's
-        /// own outlook, what the proposal does for the whole town and what it does to its street.
+        /// <see cref="Stance"/> in its parts (issue #763, to explain a
+        /// referendum): where the household stands against the proposal's
+        /// stance, what it does for the whole town, and what it does to its
+        /// street; each topic's points (town and street) are added to
+        /// <paramref name="byTopic"/> when given (<see cref="Topics.Count"/> long).
         /// </summary>
-        public static StanceParts StanceOf(HouseholdOpinion o, in VoterHousehold v, Proposal p)
+        public static StanceParts StanceOf(HouseholdOpinion o, in VoterHousehold v, Proposal p, long[] byTopic)
         {
-            long s = o.Ideology.Agreement(p.Stance) * 12L;
-            long outlook = s;
-            s = 0;
+            var parts = new StanceParts { Views = o.Ideology.Agreement(p.Stance) * 12L };
             for (int t = 0; t < Topics.Count; t++)
             {
                 if (p.CityImpactBp[t] != 0)
                 {
-                    s += (long)p.CityImpactBp[t] * o.Weight[t] / 200;
+                    long points = (long)p.CityImpactBp[t] * o.Weight[t] / 200;
+                    parts.Town += points;
+                    if (byTopic != null) byTopic[t] += points;
                 }
             }
 
-            long town = s;
-            s = 0;
             if (p.HasLocation && p.RadiusM > 0)
             {
                 long d = v.Home.DistanceTo(p.Location);
                 if (d < p.RadiusM)
                 {
+                    parts.Near = true;
                     long closeness = (p.RadiusM - d) * 1_000 / p.RadiusM;
                     for (int t = 0; t < Topics.Count; t++)
                     {
                         if (p.LocalImpactBp[t] != 0)
                         {
-                            s += (long)p.LocalImpactBp[t] * o.Weight[t] / 100 * closeness / 1_000;
+                            long points = (long)p.LocalImpactBp[t] * o.Weight[t] / 100 * closeness / 1_000;
+                            parts.Street += points;
+                            if (byTopic != null) byTopic[t] += points;
                         }
                     }
                 }
             }
 
-            return new StanceParts { Outlook = outlook, Town = town, Street = s };
+            return parts;
         }
 
         /// <summary>

@@ -1645,6 +1645,7 @@ namespace OpenSquare.Simulation.Roads
             bool filtered = em.HasComponent<RoadModalFilter>(segment);
             RoadModalFilter filter = filtered ? em.GetComponentData<RoadModalFilter>(segment) : default;
             string name = StreetNameEditor.Get(em, segment); // #566: both pieces keep the street's name
+            uint street = StreetEditor.StreetOf(em, segment); // #627: and stay on its street
             bool landmark = em.HasComponent<LandmarkDeck>(segment);   // #591: both pieces stay the landmark's deck
             LandmarkDeck owner = landmark ? em.GetComponentData<LandmarkDeck>(segment) : default;
 
@@ -1670,7 +1671,7 @@ namespace OpenSquare.Simulation.Roads
             }
 
             CarrySharedStructure(em, segment, carried, share, leftSegment, rightSegment);   // #34
-            StreetNameEditor.Carry(em, name, leftSegment, rightSegment);
+            StreetNameEditor.Carry(em, name, street, leftSegment, rightSegment);
             if (filtered)
             {
                 ModalFilterEditor.CarryOverSplit(em, filter, leftSegment, rightSegment); // #168: each end's filter stays at its end

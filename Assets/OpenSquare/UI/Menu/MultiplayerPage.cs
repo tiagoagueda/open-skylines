@@ -28,8 +28,10 @@ namespace OpenSquare.UI
 
         public static VisualElement Build(Action refresh)
         {
-            var page = Ui.Box("os-col", "os-grow");
-            page.Add(Ui.Text("Multiplayer", "os-h2"));
+            var root = Ui.Box("os-col", "os-grow");
+            root.Add(Ui.Text("Multiplayer", "os-h2"));
+            var page = new ScrollView(ScrollViewMode.Vertical);
+            root.Add(page);
             page.Add(Ui.Text("Play one city together, live. Players connect to each other directly by address: on the same network, through a forwarded port, or over a VPN such as NetBird, Tailscale or ZeroTier.", "os-note"));
 
             var status = Ui.Raw(string.Empty, "os-note");
@@ -52,7 +54,7 @@ namespace OpenSquare.UI
                     MultiplayerRuntime.Leave();
                     refresh();
                 }, "os-mt-m"));
-                return page;
+                return root;
             }
 
             s_Name ??= Environment.UserName;
@@ -78,7 +80,7 @@ namespace OpenSquare.UI
             var port = new TextField { value = s_Port, maxLength = 5 };
             port.RegisterValueChangedCallback(e => s_Port = e.newValue);
             host.Add(Ui.Field("Port", port));
-            var announce = new Toggle { value = s_Announce, text = Translations.T("Show the game to players on this network") };
+            var announce = Ui.Checkbox("Show the game to players on this network", value: s_Announce);
             announce.RegisterValueChangedCallback(e => s_Announce = e.newValue);
             host.Add(announce);
             host.Add(Ui.Button("Host", () =>
@@ -147,7 +149,7 @@ namespace OpenSquare.UI
             join.Add(Ui.Text("Cannot connect from another network? The game's machine must be reachable: forward its port (TCP) on its router, or put every player on one VPN (NetBird, Tailscale, ZeroTier). In a game with a server only the server must be reachable, so it can run on a rented server. See the multiplayer guide (docs/MULTIPLAYER.md).", "os-note", "os-mt-s"));
             page.Add(join);
             page.Add(status);
-            return page;
+            return root;
         }
 
         // ---------------------------------------------------------------- the local network (#449)

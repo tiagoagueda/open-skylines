@@ -273,6 +273,20 @@ namespace OpenSquare.Presentation.Transport
             TypeId = typeId;
         }
 
+        /// <summary>
+        /// The place tool set as a facility on the map stands, from the pick key
+        /// (#828): its type, heading and basement levels. A stop still faces its
+        /// road wherever it is put.
+        /// </summary>
+        public void Pick(string typeId, float yaw, int levels)
+        {
+            SelectPlace(typeId);
+            if (CurrentMode != Mode.Place) return;
+            m_Yaw = yaw;
+            m_ManualYaw = true;
+            if (levels > 0) Levels = math.clamp(levels, 1, TransportCatalog.MaxUndergroundLevels);
+        }
+
         public void SelectLine() => Enter(Mode.Line);
 
         /// <summary>The line tool, for lines of a kind (null: automatic).</summary>

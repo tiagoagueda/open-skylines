@@ -29,6 +29,9 @@ namespace OpenSquare.UI
 
         public string Name;
 
+        /// <summary>The city's id (<c>CitySaves.CityIdOf</c>), for deleting all its saves.</summary>
+        public string CityId;
+
         /// <summary>Residents in its newest save that records them; -1 when none does.</summary>
         public long Population = -1;
 
@@ -80,11 +83,8 @@ namespace OpenSquare.UI
         /// <summary>Deletes a saved game's file; null when saves cannot be deleted.</summary>
         public static System.Func<string, bool> Delete;
 
-        /// <summary>Deletes all of a city's saves and earlier versions (by city id); null when saves cannot be deleted (issue #799).</summary>
+        /// <summary>Deletes all of a city's saves and earlier versions, by its id; null when they cannot be deleted.</summary>
         public static System.Func<string, bool> DeleteCity;
-
-        /// <summary>Gives a city's group a name (by city id; empty takes it back); null when saves cannot be renamed (issue #797).</summary>
-        public static System.Func<string, string, bool> RenameCity;
     }
 
     public static class LoadPage
@@ -122,6 +122,27 @@ namespace OpenSquare.UI
                 pictures.Clear();
             }
 
+            // Two presses: the first asks, the second does it.
+            Button Confirmed([Localised] string text, [Localised] string ask, System.Func<bool> act)
+            {
+                Button button = null;
+                button = Ui.Button(text, () =>
+                {
+                    if (!button.ClassListContains("os-danger"))
+                    {
+                        button.AddToClassList("os-danger");
+                        Ui.Localise(button, ask);
+                        return;
+                    }
+
+                    if (act())
+                    {
+                        Show(true);
+                    }
+                }, "os-quiet");
+                return button;
+            }
+
             VisualElement Item(GameEntry e, bool showSaves)
             {
                 var item = Ui.Box("os-list-item");
@@ -129,23 +150,7 @@ namespace OpenSquare.UI
                 item.Add(Ui.Box("os-col", "os-grow").With(Plain(e.Title, "os-list-item-title"), Plain(e.Detail + when, "os-note")));
                 if (showSaves && GameCatalog.Delete != null)
                 {
-                    Button delete = null;
-                    delete = Ui.Button("Delete", () =>
-                    {
-                        // Two presses: the first asks, the second deletes.
-                        if (!delete.ClassListContains("os-danger"))
-                        {
-                            delete.AddToClassList("os-danger");
-                            Ui.Localise(delete, "Delete?");
-                            return;
-                        }
-
-                        if (GameCatalog.Delete(e.Path))
-                        {
-                            Show(true);
-                        }
-                    }, "os-quiet");
-                    item.Add(delete);
+                    item.Add(Confirmed("Delete", "Delete?", () => GameCatalog.Delete(e.Path)));
                 }
 
                 item.Add(Ui.Button(showSaves ? "Open" : "Play", () =>
@@ -190,8 +195,14 @@ namespace OpenSquare.UI
                 GameEntry newest = city.Saves.Count > 0 ? city.Saves[0] : city.Earlier[0];
                 facts.Add(newest.GameDay);
                 facts.Add(Translations.T("saved {0}", When(newest.Modified)));
-                box.Add(Ui.Box("os-city-head").With(picture,
-                    Ui.Box("os-col", "os-grow").With(Plain(city.Name, "os-city-title"), Plain(string.Join(" · ", facts), "os-note"))));
+                VisualElement head = Ui.Box("os-city-head").With(picture,
+                    Ui.Box("os-col", "os-grow").With(Plain(city.Name, "os-city-title"), Plain(string.Join(" · ", facts), "os-note")));
+                if (GameCatalog.DeleteCity != null && !string.IsNullOrEmpty(city.CityId))
+                {
+                    head.Add(Confirmed("Delete the city", "Delete all its saves?", () => GameCatalog.DeleteCity(city.CityId)));
+                }
+
+                box.Add(head);
 
                 // The city's group: renamed in the list only (its saves keep the city's name), or all of its saves deleted at once (issue #799).
                 if (GameCatalog.RenameCity != null || GameCatalog.DeleteCity != null)

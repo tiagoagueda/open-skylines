@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using OpenSquare.Core.Localization;
+using OpenSquare.Core.Modding;
 
 namespace OpenSquare.I18n
 {
@@ -14,6 +15,11 @@ namespace OpenSquare.I18n
     ///   audit             also list word-like literals that are neither translated nor clearly technical
     ///   update CODE [--name "Native name"]
     ///                     create or refresh Assets/StreamingAssets/Languages/CODE.po from the template
+    /// For a package of your own (#821; a folder or .osmod; no repository needed):
+    ///   package-template PACKAGE        write PACKAGE/languages/&lt;id&gt;.pot: every text the package shows
+    ///   package-update PACKAGE CODE [--name "Native name"]
+    ///                     create or refresh PACKAGE/languages/CODE.po from its texts
+    ///   package-check PACKAGE           check that its texts are English and its .po files sound
     /// Options: --root PATH (the repository; found from the current folder otherwise).
     /// </summary>
     public static class Program
@@ -21,6 +27,11 @@ namespace OpenSquare.I18n
         public static int Main(string[] args)
         {
             var list = new List<string>(args);
+            if (list.Count > 0 && list[0].StartsWith("package-", StringComparison.Ordinal))
+            {
+                return PackageCommand(list, Console.Out);
+            }
+
             string root = TakeOption(list, "--root") ?? FindRoot(Directory.GetCurrentDirectory());
             if (root == null)
             {
@@ -198,6 +209,99 @@ namespace OpenSquare.I18n
             int done = updated.Messages.Count(m => m.IsTranslated && !m.IsFuzzy);
             Console.WriteLine($"{Relative(root, path)}: {done} of {updated.Messages.Count} texts translated");
             return 0;
+        }
+
+        // ---------- A package's own translations (#821) ----------
+
+        /// <summary>package-template, package-update and package-check; see the class summary.</summary>
+        public static int PackageCommand(List<string> args, TextWriter output)
+        {
+            string name = TakeOption(args, "--name");
+            string command = args[0];
+            if (args.Count < 2 || (command == "package-update" && args.Count < 3))
+            {
+                output.WriteLine("osi18n package-template PACKAGE | package-update PACKAGE CODE [--name \"Native name\"] | package-check PACKAGE   (docs/TRANSLATING.md)");
+                return 2;
+            }
+
+            string path = args[1];
+            ModPackage package;
+            try
+            {
+                package = ModPackage.Open(path);
+            }
+            catch (ModException e)
+            {
+                output.WriteLine($"{path}: error: {e.Message}");
+                return 1;
+            }
+
+            using (package)
+            {
+                switch (command)
+                {
+                    case "package-template":
+                    {
+                        string folder = WritableFolder(path, output);
+                        if (folder == null) return 1;
+                        PoFile template = PackageTranslations.Template(package);
+                        string file = Path.Combine(folder, package.Id + ".pot");
+                        File.WriteAllText(file, template.Write(), s_Utf8);
+                        output.WriteLine($"{template.Messages.Count} texts written to {file}");
+                        foreach (string e in PackageTranslations.NotEnglish(package)) output.WriteLine("error: " + e);
+                        return 0;
+                    }
+
+                    case "package-update":
+                    {
+                        string code = LanguageCode.Normalise(args[2]);
+                        if (code.Length == 0)
+                        {
+                            output.WriteLine($"osi18n: '{args[2]}' is not a language code");
+                            return 2;
+                        }
+
+                        string folder = WritableFolder(path, output);
+                        if (folder == null) return 1;
+                        string file = Path.Combine(folder, code + ".po");
+                        PoFile existing = File.Exists(file) ? PoFile.Parse(TranslationSource.StripBom(File.ReadAllText(file))) : null;
+                        PoFile updated = Template.Update(PackageTranslations.Template(package), existing, code, name);
+                        updated.Headers["Project-Id-Version"] = $"{package.Id} {package.Version}";
+                        if (updated.HeaderComments.Count > 0) updated.HeaderComments[0] = $"{package.Id}: {name ?? code} translation.";
+                        File.WriteAllText(file, Template.Write(updated), s_Utf8);
+                        int done = updated.Messages.Count(m => m.IsTranslated && !m.IsFuzzy);
+                        output.WriteLine($"{file}: {done} of {updated.Messages.Count} texts translated");
+                        return 0;
+                    }
+
+                    case "package-check":
+                    {
+                        PackageTranslationReport report = PackageTranslations.CheckFiles(package);
+                        foreach (string i in report.Infos) output.WriteLine($"{path}: info: {i}");
+                        foreach (string w in report.Warnings) output.WriteLine($"{path}: warning: {w}");
+                        foreach (string e in report.Errors) output.WriteLine($"{path}: error: {e}");
+                        return report.Errors.Count == 0 ? 0 : 1;
+                    }
+
+                    default:
+                        output.WriteLine($"osi18n: unknown command {command}");
+                        return 2;
+                }
+            }
+        }
+
+        // The package folder's languages/, made when missing; null (and a message) for a packed .osmod.
+        static string WritableFolder(string path, TextWriter output)
+        {
+            if (!Directory.Exists(path))
+            {
+                output.WriteLine($"{path}: write the template from the package's folder, not a packed file");
+                return null;
+            }
+
+            string folder = Path.Combine(path, PackageTranslations.Folder.TrimEnd('/'));
+            Directory.CreateDirectory(folder);
+            return folder;
         }
 
         static string Relative(string root, string path) => Path.GetRelativePath(root, path).Replace('\\', '/');

@@ -52,11 +52,21 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
 - **Tutorials**: one TOML file per tutorial, listed under
   `tutorials = ["tutorials/first-town.toml"]`: its steps, what each lights
   up on the HUD and when it is done. See [TUTORIALS.md](TUTORIALS.md).
-- **Translations**: a package may carry gettext PO files in `languages/`
-  (`languages/pt-PT.po`). Once the package is part of a game they translate
-  its own text and may add to the game's, after the game's own files and
-  before the player's community files (`PackageLanguages`). How to write one:
-  [TRANSLATING.md](TRANSLATING.md).
+- **Translations**: every text a package shows is written in **English** in
+  its content; other languages are optional gettext PO files in `languages/`
+  (`languages/pt-PT.po`), and `languages/en.po` may only correct the English
+  wording. A text with no translation falls back on its own: regional file,
+  base language, English. They count from the moment the package is
+  installed (Content page, new-game screen, pre-flight) and in the game,
+  after the game's own files and before the player's community files; a
+  package's own text is looked up in its own files first, and its entries
+  never replace the game's or another package's translation unless flagged
+  `#, override` (`PackageTranslations`, `PackageLanguages`). The manifest may
+  state `language = "en"`; a package that is not in English (another
+  `language`, or texts with no Latin letters) fails `ossign check`,
+  verification and the asset editor's pack. Template, update and check
+  tools (`osi18n package-template`, `package-update`, `package-check`) and
+  the limits: "Translating a package" in [TRANSLATING.md](TRANSLATING.md).
 - **Where packages are found**: the game's own in
   `StreamingAssets/Packages` (folders in the editor, packed into `.osmod`
   files by every player build), community packages in
@@ -161,7 +171,8 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     policies, Lua plugins) with the core packages and its dependencies, makes
     a throwaway entity world with every game system (simulation, commands,
     scripting) on an empty flat 1 km map, and runs N ticks (300 by default)
-    with the clock set so a new day starts half way, collecting exceptions,
+    with the clock set so a new year (so a month and a day too) starts half
+    way, so the day, month and year hooks run (#592), collecting exceptions,
     errors the systems log and plugin hooks that fail. The same run without
     the package goes first, and what fails there too is not counted. It is
     slow next to the load checks, so it runs only from its test
@@ -171,7 +182,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     (exit 0 passed, 1 failed), never on install, and refuses in play mode
     (it replaces the content in force; afterwards no game is loaded). Not
     covered: trusted C# plugins (never run by any check), presentation,
-    month and year hooks, and what only a built city reaches (an empty map
+    and what only a built city reaches (an empty map
     has no roads, buildings or people for content to act on); `ossign`
     cannot run it (no Unity). *Repository results*: a repository can
     publish its own signed check per version in the index (see
@@ -499,9 +510,9 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     overwrites a file), `fingerprint my.oskey` prints what players check,
     `sign FOLDER my.oskey` writes `FOLDER/signature.toml`, `pack FOLDER
     out.osmod my.oskey` signs and packs, `verify PACKAGE [--trusted FILE]`
-    checks one. `attest FILE.osmod repo.oskey` runs the game's verification
-    on a package file and prints the result signed for a repository index
-    ("Repositories", *Verification results*). `check PACKAGE [--git] [--require-signature]` runs the
+    checks one. `attest FILE.osmod repo.oskey [--game VERSION]` runs the
+    game's verification on a package file and prints the result signed for
+    a repository index ("Repositories", *Verification results*). `check PACKAGE [--git] [--require-signature]` runs the
     game's own checks on a folder or `.osmod` (it opens as the game opens
     it; the asset editor's checks on every asset; the signature, unsigned
     being a warning unless `--require-signature`; with `--git`, what "Add
@@ -551,7 +562,13 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     most 1 GB), and the manifest's `game`, `api`, `kind`, `dependencies`
     and `conflicts`, so the game can resolve and badge a version before
     downloading it; optional `key`, the fingerprint of the signing key the
-    file must carry. Entries that are not valid are skipped and listed, not
+    file must carry. Optional `translations` (#821): the package's name and
+    description in other languages, `{ "pt-PT": { "name": "…",
+    "description": "…" } }`, at most 64 languages, clipped like the English
+    ones, which stay required; the browser shows the player's language,
+    falling back text by text to the base language and then the English.
+    `build_index.py` fills it from the package's `languages/<code>.po`.
+    Entries that are not valid are skipped and listed, not
     the whole index; an index of another format is refused with a hint to
     update the game. At most 16 MB.
   - *Verification results* (#409, `RepositoryVerification` in
@@ -599,7 +616,10 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     JSON object of file name to that object). Either way each result is
     checked for shape and the same bounds as the game reads; one that is not
     is left out with a message. The game version in a result is the one
-    ossign was built as, so rebuild it for each release. The Lua half and the
+    ossign was built as, unless `--game VERSION` (passed on to `ossign
+    attest`) names another: the manifest is then checked against that
+    version, but the checks are still the build's, so rebuild ossign when a
+    release changes them. The Lua half and the
     simulation tick need Unity and are not part of a repository's result.
   - *Installing* (`RepositoryClient.Plan`, `Install`): the same resolver a
     game start uses, over the installed packages plus every indexed

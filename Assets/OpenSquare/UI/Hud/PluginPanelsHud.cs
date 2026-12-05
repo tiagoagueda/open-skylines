@@ -99,7 +99,7 @@ namespace OpenSquare.UI
             var header = Ui.Box("os-row", "os-legend-header");
             header.Add(LucideIcons.Shapes.ContainsKey(e.Panel.Icon ?? string.Empty) ? new Icon(e.Panel.Icon) : new Icon(IconKind.Package));
             // The plugin's own English, translated through the game's and its package's language files.
-            e.Title = Ui.Raw(Translations.T(e.Panel.Title), "os-legend-title", "os-grow");
+            e.Title = Ui.Raw(Translations.TP(e.Plugin.PackageId, e.Panel.Title), "os-legend-title", "os-grow");
             header.Add(e.Title);
             header.Add(Ui.IconButton(IconKind.Close, "Hide", () => SetOpen(null), "os-quiet"));
             e.Root.Add(header);
@@ -122,7 +122,7 @@ namespace OpenSquare.UI
             if (now < e.NextDraw) return;
             e.NextDraw = now + e.Panel.RefreshSeconds;
             if (!TryClock(out SimClock clock)) return;
-            e.Title.text = Translations.T(e.Panel.Title); // follows a change of language
+            e.Title.text = Translations.TP(e.Plugin.PackageId, e.Panel.Title); // follows a change of language
 
             List<PanelItem> items;
             try
@@ -153,10 +153,10 @@ namespace OpenSquare.UI
             switch (item.Kind)
             {
                 case PanelItemKind.Heading:
-                    return WithIcon(item, Ui.Raw(Text(item.Text, item.Args), "os-h3"));
+                    return WithIcon(item, Ui.Raw(Text(e, item.Text, item.Args), "os-h3"));
                 case PanelItemKind.Text:
                 {
-                    Label text = Ui.Raw(Text(item.Text, item.Args), "os-plugin-panel-text");
+                    Label text = Ui.Raw(Text(e, item.Text, item.Args), "os-plugin-panel-text");
                     if (!item.Enabled) text.AddToClassList("os-note");
                     return WithIcon(item, text);
                 }
@@ -164,7 +164,7 @@ namespace OpenSquare.UI
                 {
                     var row = Ui.Box("os-row", "os-plugin-panel-row");
                     AddIcon(row, item);
-                    row.Add(Ui.Raw(Text(item.Text, item.Args), "os-grow", "os-shrink"));
+                    row.Add(Ui.Raw(Text(e, item.Text, item.Args), "os-grow", "os-shrink"));
                     Label value = Ui.Raw(FormatValue(item), "os-stat-value");
                     if (item.Tone != null) value.AddToClassList("os-plugin-tone-" + item.Tone);
                     row.Add(value);
@@ -175,7 +175,7 @@ namespace OpenSquare.UI
                     var box = Ui.Box("os-col", "os-plugin-panel-row");
                     var top = Ui.Box("os-row");
                     AddIcon(top, item);
-                    top.Add(Ui.Raw(Text(item.Text, item.Args), "os-grow", "os-shrink"));
+                    top.Add(Ui.Raw(Text(e, item.Text, item.Args), "os-grow", "os-shrink"));
                     top.Add(Ui.Raw(DisplayUnits.Permille((int)System.Math.Round(item.Value * 1000)), "os-dim"));
                     box.Add(top);
                     var bar = Ui.Box("os-plugin-bar");
@@ -194,13 +194,13 @@ namespace OpenSquare.UI
                     b.AddToClassList("os-plugin-panel-button");
                     b.SetEnabled(item.Enabled);
                     AddIcon(b, item);
-                    b.Add(Ui.Raw(Text(item.Text, item.Args)));
+                    b.Add(Ui.Raw(Text(e, item.Text, item.Args)));
                     return b;
                 }
                 case PanelItemKind.Toggle:
                 {
                     // Inputs (#587): the plugin keeps the value in its UI state; a button acts on it.
-                    var toggle = new Toggle(Text(item.Text, item.Args)) { value = e.Plugin.PanelInputValue(e.Panel, item) is bool on && on };
+                    var toggle = Ui.CheckboxRaw(Text(e, item.Text, item.Args), value: e.Plugin.PanelInputValue(e.Panel, item) is bool on && on);
                     toggle.AddToClassList("os-plugin-panel-input");
                     toggle.SetEnabled(item.Enabled);
                     toggle.RegisterValueChangedCallback(ev => Changed(e, item, ev.newValue));
@@ -209,7 +209,7 @@ namespace OpenSquare.UI
                 case PanelItemKind.Slider:
                 {
                     double start = e.Plugin.PanelInputValue(e.Panel, item) is double d ? d : item.Min;
-                    var slider = new Slider(Text(item.Text, item.Args), (float)item.Min, (float)item.Max) { value = (float)start, showInputField = true };
+                    var slider = new Slider(Text(e, item.Text, item.Args), (float)item.Min, (float)item.Max) { value = (float)start, showInputField = true };
                     slider.AddToClassList("os-plugin-panel-input");
                     slider.SetEnabled(item.Enabled);
                     slider.RegisterValueChangedCallback(ev => Changed(e, item, (double)ev.newValue));
@@ -217,7 +217,7 @@ namespace OpenSquare.UI
                 }
                 case PanelItemKind.Input:
                 {
-                    var field = new TextField(Text(item.Text, item.Args), item.MaxLength, false, false, '*')
+                    var field = new TextField(Text(e, item.Text, item.Args), item.MaxLength, false, false, '*')
                     {
                         value = e.Plugin.PanelInputValue(e.Panel, item) as string ?? string.Empty,
                     };
@@ -273,16 +273,18 @@ namespace OpenSquare.UI
             ModRuntimeErrors.Record(e.Plugin.PackageId, "plugins", message); // shown next to its package on the Content page
         }
 
-        static string Text(string english, object[] args)
+        // The plugin's package's own translations first (#821), then the game's, then the English.
+        static string Text(Entry e, string english, object[] args)
         {
-            if (args.Length == 0) return Translations.T(english);
+            string package = e.Plugin.PackageId;
+            if (args.Length == 0) return Translations.TP(package, english);
             var shown = new object[args.Length];
             for (int i = 0; i < args.Length; i++)
             {
                 shown[i] = args[i] is double d ? DisplayUnits.Number(d, "#,0.##") : args[i];
             }
 
-            return Translations.T(english, shown);
+            return Translations.TP(package, english, shown);
         }
 
         static string FormatValue(PanelItem item)

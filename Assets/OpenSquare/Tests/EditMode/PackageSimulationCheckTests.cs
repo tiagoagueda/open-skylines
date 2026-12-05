@@ -13,7 +13,7 @@ namespace OpenSquare.Tests
     /// <summary>
     /// The headless simulation tick of verified compatibility (#409): a
     /// package's content in force with the game's own packages, every game
-    /// system stepped on an empty map across a day boundary, exceptions and
+    /// system stepped on an empty map across a new year, exceptions and
     /// failing hooks reported against the package.
     /// </summary>
     public class PackageSimulationCheckTests
@@ -70,6 +70,18 @@ namespace OpenSquare.Tests
             LogAssert.Expect(LogType.Error, new Regex("broken at midnight"));
             List<string> failures = PackageSimulationCheck.Run(p, m_Base, Ticks, new List<string>());
             Assert.That(failures.Any(f => f.Contains("broken at midnight")), Is.True, string.Join("\n", failures));
+        }
+
+        [Test]
+        public void HooksThatFailAtANewMonthOrYearFailTheCheck()
+        {
+            // The run crosses a new year (#592), so the month and year hooks are reached too.
+            ModPackage p = Plugin("a.newyear",
+                "return { on_new_month = function(date) error('broken at a new month') end, on_new_year = function(date) error('broken at a new year') end }");
+            LogAssert.Expect(LogType.Error, new Regex("broken at a new"));
+            List<string> failures = PackageSimulationCheck.Run(p, m_Base, Ticks, new List<string>());
+            Assert.That(failures.Any(f => f.Contains("broken at a new month")), Is.True, string.Join("\n", failures));
+            Assert.That(failures.Any(f => f.Contains("broken at a new year")), Is.True, string.Join("\n", failures));
         }
 
         [Test]

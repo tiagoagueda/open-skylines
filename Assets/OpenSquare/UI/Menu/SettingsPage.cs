@@ -192,7 +192,7 @@ namespace OpenSquare.UI
 
         static Toggle Check(Func<bool> get, Action<bool> set, Action after = null)
         {
-            var toggle = new Toggle { value = get() };
+            var toggle = Ui.Checkbox(value: get());
             toggle.RegisterValueChangedCallback(e =>
             {
                 set(e.newValue);
@@ -266,23 +266,23 @@ namespace OpenSquare.UI
             scroll.Add(Ui.Field("News ticker", Check(() => settings.NewsTicker, v => settings.NewsTicker = v)));
             scroll.Add(Ui.Text("One line of news at a time above the toolbar. Click it to look at the place it is about.", "os-note"));
             var tickerAreas = Ui.Box("os-segmented");
-            foreach (NotificationArea area in TickerAreas)
+            foreach (NotificationArea area in Enum.GetValues(typeof(NotificationArea)))
             {
                 NotificationArea a = area;
                 Button b = null;
                 b = Ui.Button(string.Empty, () =>
                 {
-                    settings.SetTickerAreaMuted(a, !settings.IsTickerAreaMuted(a));
-                    b.EnableInClassList("os-on", !settings.IsTickerAreaMuted(a));
+                    settings.SetTickerMuted(a, !settings.IsTickerMuted(a));
+                    b.EnableInClassList("os-on", !settings.IsTickerMuted(a));
                     Changed();
                 });
                 b.text = AreaName(area);
-                b.tooltip = Translations.T("Off: news from this area stays off the ticker (the timeline still lists it).");
-                b.EnableInClassList("os-on", !settings.IsTickerAreaMuted(area));
+                b.EnableInClassList("os-on", !settings.IsTickerMuted(area));
                 tickerAreas.Add(b);
             }
 
             scroll.Add(tickerAreas);
+            scroll.Add(Ui.Text("The areas the ticker reads out; a muted area stays on the timeline.", "os-note"));
             scroll.Add(Ui.Field("Summary on loading", Check(() => settings.SinceLastPlayed, v => settings.SinceLastPlayed = v)));
             scroll.Add(Ui.Text("Opening a saved city shows what happened while you last played it.", "os-note"));
 
@@ -420,6 +420,25 @@ namespace OpenSquare.UI
             scroll.Add(Ui.Text(GraphicsOptions.CanChangePipeline
                 ? "Render scale draws the city at a lower or higher resolution than the screen; the interface stays sharp."
                 : "Render scale, shadow distance and antialiasing are saved here and apply in the built game; the editor keeps the project's settings.", "os-note"));
+
+            scroll.Add(Ui.Text("NIGHT", "os-h3"));
+            Slider lift = SavedSlider(0f, Presentation.Sky.NightWork.MaxLift, s.NightLift);
+            string LiftText(float v) => v <= 0f ? Translations.T("Off") : $"{v / Presentation.Sky.NightWork.MaxLift * 100f:0}%";
+            var liftValue = Ui.Raw(LiftText(s.NightLift), "os-dim");
+            liftValue.AddToClassList("os-slider-value");
+            lift.AddToClassList("os-grow");
+            lift.RegisterValueChangedCallback(e =>
+            {
+                float v = (float)Math.Round(e.newValue * 20f) / 20f;
+                if (v == s.NightLift) return; // between two steps: nothing to do
+                s.NightLift = v;
+                liftValue.text = LiftText(v);
+                GraphicsOptions.Apply(s);
+                SaveSoon(lift);
+            });
+            scroll.Add(Ui.Field("Light while building at night", Ui.Box("os-row").With(lift, liftValue)));
+            scroll.Add(Ui.Field("Spotlight under the cursor at night", Check(() => s.NightSpotlight, v => s.NightSpotlight = v)));
+            scroll.Add(Ui.Text("With a tool in hand at night the city is lit a little more, so the ground reads for building; the spotlight adds a soft pool of light where you point.", "os-note"));
         }
 
         // ---------- Camera ----------
@@ -539,7 +558,7 @@ namespace OpenSquare.UI
                 foreach (MusicTrack track in player.Tracks)
                 {
                     var item = Ui.Box("os-list-item");
-                    var include = new Toggle { value = MusicPlayer.IsIncluded(track) };
+                    var include = Ui.Checkbox(value: MusicPlayer.IsIncluded(track));
                     Ui.LocaliseTooltip(include, "In the playlist");
                     include.RegisterValueChangedCallback(e =>
                     {

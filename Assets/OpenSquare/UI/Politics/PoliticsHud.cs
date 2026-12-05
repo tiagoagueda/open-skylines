@@ -574,11 +574,11 @@ namespace OpenSquare.UI
                 result.Add(Stat(IconKind.ThumbsUp, DisplayUnits.Number(p.Vote.For), "For"));
                 result.Add(Stat(IconKind.ThumbsDown, DisplayUnits.Number(p.Vote.Against), "Against"));
                 result.Add(Stat(IconKind.Minus, DisplayUnits.Number(p.Vote.Abstain), p.Vote.Referendum ? "Did not vote" : "Abstained"));
-                if (p.Vote.Referendum ? p.Vote.Why != null : p.Vote.ByParty.Length > 0)
+                if (!p.Vote.Referendum && p.Vote.ByParty.Length > 0)
                 {
                     int voted = p.Id;
                     result.Add(Ui.Box("os-grow"));
-                    Button why = Ui.IconButton(IconKind.Info, p.Vote.Referendum ? Translations.Mark("What moved the voters") : Translations.Mark("How each party voted, and why"), () =>
+                    Button why = Ui.IconButton(IconKind.Info, "How each party voted, and why", () =>
                     {
                         if (!m_Explained.Remove(voted)) m_Explained.Add(voted);
                         Refresh();
@@ -588,16 +588,17 @@ namespace OpenSquare.UI
                 }
 
                 card.Add(result);
-                if (m_Explained.Contains(p.Id))
+
+                // A referendum: what moved the voters, and how those near it voted (#829).
+                if (p.Vote.Referendum && ReferendumExplanation.Why(p.Vote) is string referendumWhy)
                 {
-                    if (p.Vote.Referendum)
-                    {
-                        ExplainReferendum(card, p.Vote);
-                    }
-                    else
-                    {
-                        VoteReasons(card, w, p.Vote);
-                    }
+                    card.Add(Ui.Raw(referendumWhy, "os-tiny", "os-dim", "os-politics-why"));
+                    if (ReferendumExplanation.Near(p.Vote) is string near) card.Add(Ui.Raw(near, "os-tiny", "os-dim", "os-politics-why"));
+                }
+
+                if (!p.Vote.Referendum && m_Explained.Contains(p.Id))
+                {
+                    VoteReasons(card, w, p.Vote);
                 }
             }
 
@@ -675,25 +676,6 @@ namespace OpenSquare.UI
         static string VoteName(Vote v) => v == Vote.For ? Translations.T("For") : v == Vote.Against ? Translations.T("Against") : Translations.T("Abstained");
 
         /// <summary>Who voted how and why (issue #763): the parties with seats, the biggest first.</summary>
-        // What moved those who voted yes, and those who voted no (issue #763): the heaviest things, the points on mouse-over.
-        static void ExplainReferendum(VisualElement card, VoteRecord vote)
-        {
-            if (vote.Why == null) return;
-            AddGroup(card, IconKind.ThumbsUp, Translations.T("For"), vote.Why.Yes, true);
-            AddGroup(card, IconKind.ThumbsDown, Translations.T("Against"), vote.Why.No, false);
-        }
-
-        static void AddGroup(VisualElement card, IconKind icon, string name, ReferendumGroup g, bool yes)
-        {
-            var row = Ui.Box("os-row", "os-politics-promise");
-            row.Add(new Icon(icon) { tooltip = name }.Classes("os-icon-sm", "os-lead"));
-            row.Add(Ui.Raw(DisplayUnits.Number(g.Electors), "os-small", "os-grow"));
-            card.Add(row);
-            Label reason = Ui.Raw(ReferendumExplanation.Why(g, yes), "os-tiny", "os-dim", "os-politics-why");
-            reason.tooltip = Translations.T("Their outlook {0}, the town {1}, their street {2}, on average for each of them.", g.Outlook, g.Town, g.Street);
-            card.Add(reason);
-        }
-
         static void VoteReasons(VisualElement card, PoliticsWorld w, VoteRecord vote)
         {
             bool explained = vote.Ballots.Length == vote.ByParty.Length;

@@ -113,6 +113,7 @@ namespace OpenSquare.Presentation
             AddIfMissing<GameSpeedControls>(city);
             AddIfMissing<SkyPresenter>(city);
             AddIfMissing<StreetLampPresenter>(city);
+            AddIfMissing<CursorSpotlight>(city);   // the option to light the ground under the pointer at night (#596)
             AddIfMissing<WeatherParticles>(city);
             AddIfMissing<SkyLayersPresenter>(city);
             AddIfMissing<CameraBookmarks>(city);

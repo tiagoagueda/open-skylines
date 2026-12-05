@@ -64,9 +64,9 @@ namespace OpenSquare.UI
         public Func<HudPrice> Price;
 
         /// <summary>
-        /// Why it cannot be chosen right now (the date, no water on the map), as on
-        /// <see cref="HudMenuOption.Refusal"/>: marked English, null when it can. The button is greyed
-        /// and its tooltip says why (issue #829).
+        /// Why it cannot be used anywhere on the map now, in English marked for
+        /// translation, or null (issue #602, as <see cref="HudMenuOption.Refusal"/>):
+        /// the button is greyed and its tooltip says why. Asked each frame, so keep it cheap.
         /// </summary>
         public Func<string> Refusal;
     }

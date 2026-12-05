@@ -551,6 +551,7 @@ service and acts only through commands:
 | Stops | In order, with the distance to the next: show it, call earlier or later, call next at the bus stop nearest the middle of the screen, stop calling there |
 | Yesterday (or today so far) | Riders, load, average wait, left behind, fares, costs, the share fares cover (amber under 25 %), busiest hour, and the load hour by hour (amber where vehicles ran crowded) |
 | Fares (the ticket button; again for the lines) | Single ticket, monthly pass and the price per extra zone, each cheaper or dearer; fare zones: fewer or more rings, narrower or wider, centred where the camera looks, and the stops in each zone; apply, or back to the ruleset's prices. Read-only, with the reason, where another level runs the buses (`UI/Hud/LinesPanel.Fares.cs`) |
+| Robotaxi areas (the area button; again for the lines; #592) | Each robotaxi service's service area: the whole municipality, or its area and the rides refused outside it; "Whole municipality" gives a service with an area of its own the whole municipality again (`SetServiceAreaCommand`). The areas are drawn with the robotaxi tools (`UI/Hud/LinesPanel.Robotaxi.cs`) |
 
 Commands: `SetBusLineServiceCommand` (vehicle, shape, operator, colour),
 `SetBusLineBusesCommand`, `SetBusLineTimetableCommand`,
@@ -561,7 +562,7 @@ lines `SetFerryTimetableCommand`, `SetFerryColourCommand`,
 `SetHeliLineColourCommand`, `RemoveFerryLineCommand`,
 `RemoveCableCarLineCommand`, `RemoveFunicularCommand`,
 `RemoveHeliLineCommand`; for the fleet `BuyTransitVehiclesCommand` and
-`SellTransitVehiclesCommand`. New lines of these kinds are still opened with
+`SellTransitVehiclesCommand`; for robotaxi areas `SetServiceAreaCommand`. New lines of these kinds are still opened with
 their own tools (helicopter shuttles also with `heli line`).
 
 **Importing real lines stays in the console on purpose** (`transit import`,
@@ -1540,11 +1541,9 @@ the member). A type runs from its `available_year` where the rules allow it.
   2 km) for the robotaxi service chosen in the buses menu's options row (click
   for the next); while one is open the area's edge is drawn on the map. Rides
   refused for an end outside are counted (`OnDemandStats.OutsideArea`), shown
-  by the tools and the `robotaxi` console command with each service's area
-  and km². Saved with the fleets (version 5).
-
-Not yet: a panel of its own for the areas (the console and the tools' hint
-list them).
+  by the tools, the lines panel's robotaxi view ("The lines panel") and the
+  `robotaxi` console command with each service's area and km². Saved with
+  the fleets (version 5).
 
 ### Fares and fare zones set by the player
 
@@ -1720,11 +1719,8 @@ packages add have a row of their own, by name
 (`UI/Hud/RailPickerOptions.cs`). The `rail` console command changes the
 same track in hand.
 
-A street with tram lines in the Roads menu has the same gauge row
-(`road.tram-gauge.*`, shown with the road being drawn, only while the chosen
-street has tram lines; `RoadSupplements.HasTramLines`, `WithTramGauge`), the
-choices the same as the Tracks menu's tram row. The `road gauge` console
-command does the same.
+With a street with tram track in it in hand, the Roads menu has the same
+gauge row (`road gauge` in the console).
 
 Not yet: what #434 moves is the menu's list of kinds.
 

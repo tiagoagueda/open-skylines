@@ -2077,19 +2077,32 @@ namespace OpenSquare.Scripting
             date["day"] = (double)d.Day;
             // The one place a ruleset or scenario may act (#509); only the chosen ones' hooks run.
             using IDisposable open = sandbox.OpenCommands();
-            if (Has(m_Day))
+            // A hook's error does not keep the later ones from running on the same day (#592);
+            // the errors are reported together once all have run. A stop for time or memory still ends the day at once.
+            List<string> errors = null;
+            Call(sandbox, Has(m_Day) ? m_Day : LuaValue.Nil, "on_new_day", date, ref errors);
+            Call(sandbox, clock.StartedNewMonth && Has(m_Month) ? m_Month : LuaValue.Nil, "on_new_month", date, ref errors);
+            Call(sandbox, clock.StartedNewYear && Has(m_Year) ? m_Year : LuaValue.Nil, "on_new_year", date, ref errors);
+            if (errors != null)
             {
-                sandbox.Call(m_Day, "on_new_day", date);
+                throw new ScriptException(string.Join("; ", errors));
+            }
+        }
+
+        static void Call(LuaSandbox sandbox, LuaValue hook, string name, LuaTable date, ref List<string> errors)
+        {
+            if (!Has(hook))
+            {
+                return;
             }
 
-            if (clock.StartedNewMonth && Has(m_Month))
+            try
             {
-                sandbox.Call(m_Month, "on_new_month", date);
+                sandbox.Call(hook, name, date);
             }
-
-            if (clock.StartedNewYear && Has(m_Year))
+            catch (ScriptException e) when (!e.OverBudget)
             {
-                sandbox.Call(m_Year, "on_new_year", date);
+                (errors ??= new List<string>()).Add(e.Message);
             }
         }
     }

@@ -289,6 +289,7 @@ namespace OpenSquare.UI
                 {
                     CityId = group.CityId,
                     Name = Shown(group.Name),
+                    CityId = group.CityId,
                     Population = group.Population,
                     Thumbnail = group.Thumbnail,
                     Saves = Entries(group.Saves),
@@ -372,29 +373,14 @@ namespace OpenSquare.UI
             }
         }
 
-        /// <summary>Gives a city's group a name in the load page (issue #797); empty takes it back. False when the names file cannot be written.</summary>
-        public static bool RenameCity(string cityId, string name)
-        {
-            try
-            {
-                CitySaves.RenameGroup(Folder, cityId, name);
-                return true;
-            }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
-            {
-                Debug.LogWarning($"OpenSquare: could not rename the city's saves ({e.Message})");
-                return false;
-            }
-        }
-
-        /// <summary>Deletes all of a city's saves and earlier versions (issue #799); false when any file could not be deleted.</summary>
+        /// <summary>Deletes all of a city's saves and earlier versions (#828); false when none could be deleted.</summary>
         public static bool DeleteCity(string cityId)
         {
             try
             {
-                return CitySaves.DeleteCity(Folder, cityId, Delete) == 0;
+                return CitySaves.DeleteCity(Folder, cityId, (path, e) => Debug.LogWarning($"OpenSquare: could not delete {path} ({e.Message})")) > 0;
             }
-            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
             {
                 Debug.LogWarning($"OpenSquare: could not delete the city's saves ({e.Message})");
                 return false;
@@ -444,7 +430,6 @@ namespace OpenSquare.UI
             GameCatalog.Open = (entry, errors) => GameFlow.AskThenLoadGame(entry.Path, entry.Title, errors);
             GameCatalog.Delete = Delete;
             GameCatalog.DeleteCity = DeleteCity;
-            GameCatalog.RenameCity = RenameCity;
         }
     }
 }

@@ -85,7 +85,7 @@ namespace OpenSquare.UI
             var item = Ui.Box("os-list-item");
             item.Add(new Icon(LucideIcons.Shapes.ContainsKey(t.Icon) ? t.Icon : Tutorial.DefaultIcon));
             var text = Ui.Box("os-col", "os-grow");
-            var title = Ui.Box("os-row").With(Ui.Raw(Translations.T(t.Name), "os-list-item-title"));
+            var title = Ui.Box("os-row").With(Ui.Raw(Translations.TP(t.PackageId, t.Name), "os-list-item-title"));
             if (progress.State == TutorialState.Finished)
             {
                 title.Add(Ui.Text("finished", "os-badge", "os-badge--core"));
@@ -94,7 +94,7 @@ namespace OpenSquare.UI
             text.Add(title);
             if (!string.IsNullOrEmpty(t.Description))
             {
-                text.Add(Ui.Raw(Translations.T(t.Description), "os-note"));
+                text.Add(Ui.Raw(Translations.TP(t.PackageId, t.Description), "os-note"));
             }
 
             text.Add(Ui.Raw(Status(progress, t.Steps.Count), "os-tiny", "os-faint"));

@@ -418,7 +418,7 @@ namespace OpenSquare.UI
             return line;
         }
 
-        /// <summary>What the utilities cost the city a month (<see cref="UtilityCosts"/>), as booked on the budget.</summary>
+        /// <summary>What the utilities cost the city a month (<see cref="UtilityCosts"/>), as booked on the budget: at the game's upkeep (<see cref="Difficulty.Upkeep"/>).</summary>
         public static string CostsSummary()
         {
             UtilityMonthlyCosts c = UtilityCostSystem.Last;
@@ -426,7 +426,7 @@ namespace OpenSquare.UI
             // The city's share of regional bodies' networks (issue #578), when the ruleset gives it one.
             string regional = regionalBp > 0
                 ? "\n" + Translations.T("Of that, {0} is the city's {1} share of the regional networks' upkeep and running.",
-                    Core.Economy.MunicipalBudget.Money(c.RegionalCents), Core.Setup.DisplayUnits.Permille(regionalBp / 10))
+                    Core.Economy.MunicipalBudget.Money(Difficulty.Upkeep(c.RegionalCents)), Core.Setup.DisplayUnits.Permille(regionalBp / 10))
                 : string.Empty;
             return CostsLines(c) + regional;
         }
@@ -434,11 +434,11 @@ namespace OpenSquare.UI
         static string CostsLines(UtilityMonthlyCosts c)
         {
             return Translations.T("Utilities a month: {0} upkeep, {1} staff, {2} energy, {3} fuel, {4} bought in; {5} in all. The city pays for {6} lines and works; {7} are another level's or a concessionaire's.",
-                Core.Economy.MunicipalBudget.Money(c.UpkeepCents), Core.Economy.MunicipalBudget.Money(c.StaffCents), Core.Economy.MunicipalBudget.Money(c.EnergyCents),
-                Core.Economy.MunicipalBudget.Money(c.FuelCents), Core.Economy.MunicipalBudget.Money(c.BoughtCents), Core.Economy.MunicipalBudget.Money(c.TotalCents), c.Paid, c.NotPaid) +
+                Core.Economy.MunicipalBudget.Money(Difficulty.Upkeep(c.UpkeepCents)), Core.Economy.MunicipalBudget.Money(Difficulty.Upkeep(c.StaffCents)), Core.Economy.MunicipalBudget.Money(Difficulty.Upkeep(c.EnergyCents)),
+                Core.Economy.MunicipalBudget.Money(Difficulty.Upkeep(c.FuelCents)), Core.Economy.MunicipalBudget.Money(Difficulty.Upkeep(c.BoughtCents)), Core.Economy.MunicipalBudget.Money(Difficulty.Upkeep(c.TotalCents)), c.Paid, c.NotPaid) +
                 "\n" + Translations.T("Bought in through outside connections: {0} kWh of electricity for {1}, {2} of water for {3}, {4} kWh of gas for {5}.",
-                c.PowerBoughtKwh, Core.Economy.MunicipalBudget.Money(c.PowerBoughtCents), Core.Setup.DisplayUnits.Volume(c.WaterBoughtM3), Core.Economy.MunicipalBudget.Money(c.WaterBoughtCents),
-                c.GasBoughtKwh, Core.Economy.MunicipalBudget.Money(c.GasBoughtCents));
+                c.PowerBoughtKwh, Core.Economy.MunicipalBudget.Money(Difficulty.Upkeep(c.PowerBoughtCents)), Core.Setup.DisplayUnits.Volume(c.WaterBoughtM3), Core.Economy.MunicipalBudget.Money(Difficulty.Upkeep(c.WaterBoughtCents)),
+                c.GasBoughtKwh, Core.Economy.MunicipalBudget.Money(Difficulty.Upkeep(c.GasBoughtCents)));
         }
 
         public static string GasSummary()

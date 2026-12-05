@@ -14,6 +14,8 @@ namespace OpenSquare.UI
     {
         /// <summary>"package/id", what <see cref="GameContent.StartScenario"/> takes.</summary>
         public string FullId;
+        /// <summary>The package it comes from, whose translations its text uses first (#821).</summary>
+        public string PackageId => FullId == null || FullId.IndexOf('/') < 0 ? FullId : FullId.Substring(0, FullId.IndexOf('/'));
         public string Name;
         public string Description;
         public string RulesetId;

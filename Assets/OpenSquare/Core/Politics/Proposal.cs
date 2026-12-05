@@ -393,109 +393,63 @@ namespace OpenSquare.Core.Politics
         /// <summary>Why each party voted as it did, with its seats that day, by party id; empty for referendums and votes saved before it was recorded.</summary>
         public PartyBallot[] Ballots = Array.Empty<PartyBallot>();
 
-        /// <summary>What moved the voters of a referendum (issue #763); null for the votes of bodies and for referendums saved before it was recorded.</summary>
-        public ReferendumReasons Why;
+        /// <summary>What moved the voters of a referendum (#829); null for a body's vote and a referendum saved before it was recorded.</summary>
+        public ReferendumReasons Reasons;
     }
 
-    /// <summary>What a household's stance on a proposal is made of, in points (before it is held to -10 000 to 10 000).</summary>
-    public struct StanceParts
-    {
-        /// <summary>How the proposal fits the household's own outlook.</summary>
-        public long Outlook;
-
-        /// <summary>What it does for the whole town, by what the household cares about.</summary>
-        public long Town;
-
-        /// <summary>What it does to the household's street, when it is near.</summary>
-        public long Street;
-    }
-
-    /// <summary>One side of a referendum: how many electors voted that way, and the average of each thing that moved them (points, signed: positive pushes for).</summary>
-    public struct ReferendumGroup
-    {
-        public long Electors;
-        public int Outlook;
-        public int Town;
-        public int Street;
-    }
-
-    /// <summary>What moved the voters of a referendum, for those who voted yes and those who voted no (issue #763).</summary>
+    /// <summary>
+    /// What moved the voters of a referendum (issue #763, #829): the parts of
+    /// their stances (<see cref="StanceParts"/>), summed over those who voted,
+    /// each weighed by its electors, and how those near the proposal voted.
+    /// </summary>
     public sealed class ReferendumReasons
     {
-        public ReferendumGroup Yes;
-        public ReferendumGroup No;
+        /// <summary>Their views against the proposal's stance.</summary>
+        public long Views;
 
-        /// <summary>Adds up a voter's stance: <paramref name="electors"/> of them, who voted yes or no.</summary>
-        public void Add(StanceParts parts, long electors, bool yes)
-        {
-            if (electors <= 0) return;
-            if (yes)
-            {
-                m_Yes.Add(parts, electors);
-            }
-            else
-            {
-                m_No.Add(parts, electors);
-            }
-        }
+        /// <summary>What it does for the whole town.</summary>
+        public long Town;
 
-        /// <summary>Works the averages out once every voter is added.</summary>
-        public void Close()
-        {
-            Yes = m_Yes.Average();
-            No = m_No.Average();
-        }
+        /// <summary>What it does to the streets near it.</summary>
+        public long Street;
 
-        struct Sum
-        {
-            long m_Electors, m_Outlook, m_Town, m_Street;
+        /// <summary>The topic (<see cref="Topics.All"/> index) that weighed most for the side that won, or -1.</summary>
+        public int Topic = -1;
 
-            public void Add(StanceParts p, long electors)
-            {
-                m_Electors += electors;
-                m_Outlook += p.Outlook * electors;
-                m_Town += p.Town * electors;
-                m_Street += p.Street * electors;
-            }
-
-            public ReferendumGroup Average() => m_Electors == 0
-                ? default
-                : new ReferendumGroup
-                {
-                    Electors = m_Electors,
-                    Outlook = (int)(m_Outlook / m_Electors),
-                    Town = (int)(m_Town / m_Electors),
-                    Street = (int)(m_Street / m_Electors),
-                };
-        }
-
-        Sum m_Yes, m_No;
+        /// <summary>Electors near the proposal who voted, and those of them for it.</summary>
+        public long NearVoted, NearFor;
     }
 
-    /// <summary>Why the voters of a referendum voted as they did, in words (issue #763).</summary>
+    /// <summary>A referendum's result in words (#829, <see cref="ReferendumReasons"/>).</summary>
     public static class ReferendumExplanation
     {
-        /// <summary>
-        /// The two heaviest things that spoke for the side (for yes, what pushed for; for no,
-        /// what pushed against), in the player's language; what moved them little says so.
-        /// </summary>
-        public static string Why(in ReferendumGroup g, bool yes)
+        /// <summary>What weighed most for the side that won, in the player's language; null when nothing is recorded.</summary>
+        public static string Why(VoteRecord v)
         {
-            var factors = new List<(int points, string text)>();
-            void Add(int points, string text)
+            ReferendumReasons r = v?.Reasons;
+            if (r == null) return null;
+            int sign = v.Passed ? 1 : -1;
+            string topic = r.Topic >= 0 && r.Topic < Topics.Count ? Translations.T(Topics.Name(Topics.All[r.Topic])) : null;
+            var parts = new List<(long points, string text)>
             {
-                if (points != 0 && (points > 0) == yes) factors.Add((points, text));
-            }
+                (r.Views, v.Passed ? Translations.T("the proposal suits most voters' views") : Translations.T("the proposal goes against most voters' views")),
+                (r.Town, topic == null
+                    ? (v.Passed ? Translations.T("what it does for the whole town") : Translations.T("what it would do to the whole town"))
+                    : (v.Passed ? Translations.T("what it does for the whole town, above all for {0}", topic) : Translations.T("what it would do to the whole town, above all to {0}", topic))),
+                (r.Street, v.Passed ? Translations.T("those living near it wanted it") : Translations.T("those living near it were against it")),
+            };
+            string[] reasons = parts.Where(x => x.points * sign > 0).OrderByDescending(x => Math.Abs(x.points)).Take(2).Select(x => x.text).ToArray();
+            if (reasons.Length == 0) return Translations.T("Nothing moved the voters much either way.");
+            string joined = reasons.Length == 1 ? reasons[0] : Translations.T("{0}; {1}", reasons[0], reasons[1]);
+            return Translations.T("What weighed most: {0}.", joined);
+        }
 
-            Add(g.Outlook, yes ? Translations.T("it fits their outlook") : Translations.T("it goes against their outlook"));
-            Add(g.Town, yes ? Translations.T("it does the town good") : Translations.T("it does the town harm"));
-            Add(g.Street, yes ? Translations.T("it helps their street") : Translations.T("it hurts their street"));
-            if (factors.Count == 0) return Translations.T("Nothing moved them much either way");
-
-            string[] ordered = factors.Select((f, i) => (f.points, f.text, i)).OrderByDescending(f => Math.Abs(f.points)).ThenBy(f => f.i)
-                .Take(VoteExplanation.MaxReasons).Select(f => f.text).ToArray();
-            string joined = ordered.Length == 1 ? ordered[0] : Translations.T("{0}; {1}", ordered[0], ordered[1]);
-            return joined.Length == 0 ? joined : char.ToUpper(joined[0], System.Globalization.CultureInfo.CurrentCulture) + joined.Substring(1);
+        /// <summary>How those living near the proposal voted, in the player's language; null when none did or nothing is recorded.</summary>
+        public static string Near(VoteRecord v)
+        {
+            ReferendumReasons r = v?.Reasons;
+            if (r == null || r.NearVoted <= 0) return null;
+            return Translations.T("Near it, {0} % voted for it ({1} voters).", r.NearFor * 100 / r.NearVoted, r.NearVoted);
         }
     }
 

@@ -167,7 +167,7 @@ namespace OpenSquare.UI
             LandValueFactorKind.Sewage => Translations.T("Sewage and floods"),
             LandValueFactorKind.Waste => Translations.T("Uncollected waste"),
             LandValueFactorKind.WasteFacility => Translations.T("A waste facility nearby"),
-            LandValueFactorKind.Tanker => Translations.T("A tanker terminal's safety distance"),
+            LandValueFactorKind.Hazard => Translations.T("A tanker terminal's safety distance"),
             _ => factor.Permille >= 0 ? Translations.T("The city is short of space") : Translations.T("Space stands empty in the city"),
         };
 

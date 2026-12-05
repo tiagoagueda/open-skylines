@@ -234,7 +234,7 @@ namespace OpenSquare.UI
                 entries.Add(new HudSearchEntry
                 {
                     Kind = HudSearchKind.Tool, Id = tool.Id, Name = name, EnglishName = tool.Name, Group = GroupName(tool.Group),
-                    Locked = Why(name, tool.Feature, tool.Id, null), Target = tool,
+                    Locked = Why(name, tool.Feature, tool.Id, null, tool.Refusal?.Invoke()), Target = tool,
                 });
             }
 

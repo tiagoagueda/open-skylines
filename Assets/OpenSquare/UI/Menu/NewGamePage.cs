@@ -109,12 +109,16 @@ namespace OpenSquare.UI
 
             // Left: the map.
             // The map's source, as a TabView; ShowSource below builds the open tab's page.
-            var left = Ui.Box("os-column-main", "os-col");
+            var left = new ScrollView(ScrollViewMode.Vertical);
+            left.AddToClassList("os-column-main");
+            left.AddToClassList("os-col");
+            left.RegisterCallback<GeometryChangedEvent>(e => left.EnableInClassList("os-narrow-fields", e.newRect.width < 420f));
             columns.Add(left);
 
             // Right: the rules of the game.
             var right = new ScrollView(ScrollViewMode.Vertical);
             right.AddToClassList("os-column-side");
+            right.AddToClassList("os-narrow-fields");
             BuildRules(right);
             columns.Add(right);
 
@@ -237,12 +241,12 @@ namespace OpenSquare.UI
 
             var dataRow = Ui.Box("os-row");
             dataRow.AddToClassList("os-wrap-items");
-            var water = new Toggle { value = m_IncludeWater, text = Translations.T("Rivers, lakes and the sea from OpenStreetMap") };
+            var water = Ui.Checkbox("Rivers, lakes and the sea from OpenStreetMap", value: m_IncludeWater);
             water.RegisterValueChangedCallback(e => m_IncludeWater = e.newValue);
-            var landUse = new Toggle { value = m_IncludeLandUse, text = Translations.T("Land-use plan seeded from OpenStreetMap") };
+            var landUse = Ui.Checkbox("Land-use plan seeded from OpenStreetMap", value: m_IncludeLandUse);
             landUse.RegisterValueChangedCallback(e => m_IncludeLandUse = e.newValue);
             // Import the existing city (issue #151): off by default, remembered with the rest of the setup.
-            var city = new Toggle { value = m_Setup.ImportExistingCity, text = Translations.T("Import the existing city: streets, buildings and people") };
+            var city = Ui.Checkbox("Import the existing city: streets, buildings and people", value: m_Setup.ImportExistingCity);
             city.RegisterValueChangedCallback(e => m_Setup.ImportExistingCity = e.newValue);
             city.tooltip = Translations.T("Starts with the place's streets and buildings from OpenStreetMap and its census population in their homes, mainly for scenarios. Off, a real place brings land and water only. A big city takes a while to import once the game opens; a panel shows how far it has got.");
             dataRow.Add(water);
@@ -310,7 +314,7 @@ namespace OpenSquare.UI
                 m_Settings.LastCellSize = v;
                 changed?.Invoke();
             });
-            var row = Ui.Box("os-row").With(Ui.Text("Grid spacing", "os-dim"), Ui.Box("os-gap"), chooser);
+            var row = Ui.Field("Grid spacing", chooser);
             row.tooltip = Translations.T("Distance between height samples. {0} suits most maps; {1} is finer but limited to smaller maps; {2} is lighter for very large ones.",
                 DisplayUnits.Height(8), DisplayUnits.Height(4), DisplayUnits.Height(16));
             return row;
@@ -324,7 +328,7 @@ namespace OpenSquare.UI
                 m_CellSize = v;
                 m_Settings.LastCellSize = v;
             });
-            var row = Ui.Box("os-row").With(Ui.Text("Terrain grid", "os-dim"), Ui.Box("os-gap"), chooser);
+            var row = Ui.Field("Terrain grid", chooser);
             row.tooltip = Translations.T("Distance between height samples. {0} suits most maps; smaller is more detailed and uses more memory.", DisplayUnits.Height(8));
             return row;
         }
@@ -562,7 +566,8 @@ namespace OpenSquare.UI
             {
                 if (cheat == Cheats.None) continue;
                 Cheats c = cheat;
-                var toggle = new Toggle { value = m_Setup.Has(c), text = GameFlow.CheatName(c), name = "cheat." + c };
+                var toggle = Ui.CheckboxRaw(GameFlow.CheatName(c), value: m_Setup.Has(c));
+                toggle.name = "cheat." + c; // for scripted runs (-osuiscript)
                 toggle.RegisterValueChangedCallback(e => m_Setup.Cheats = e.newValue ? m_Setup.Cheats | c : m_Setup.Cheats & ~c);
                 toggles.Add(toggle);
                 list.Add(toggle);
@@ -988,7 +993,7 @@ namespace OpenSquare.UI
 
             side.Add(Ui.Text("TUTORIAL", "os-h3"));
             var choices = new List<(string id, string name)> { (null, Translations.T("None")) };
-            choices.AddRange(m_Tutorials.All.Select(t => (t.FullId, Translations.T(t.Name))));
+            choices.AddRange(m_Tutorials.All.Select(t => (t.FullId, Translations.TP(t.PackageId, t.Name))));
             int chosen = Math.Max(0, choices.FindIndex(c => c.id == m_TutorialId));
             m_TutorialId = choices[chosen].id;
             var dropdown = new DropdownField(choices.Select(c => c.name).ToList(), chosen) { name = "tutorial" };
@@ -1016,10 +1021,10 @@ namespace OpenSquare.UI
                 ScenarioInfo s = info;
                 var card = Ui.Box("os-list-item", "os-col");
                 card.AddToClassList("os-stretch");
-                card.Add(Ui.Raw(s.Name, "os-list-item-title"));
+                card.Add(Ui.Raw(Translations.TP(s.PackageId, s.Name), "os-list-item-title")); // its own translations first (#821)
                 if (!string.IsNullOrEmpty(s.Description))
                 {
-                    card.Add(Ui.Raw(s.Description, "os-note"));
+                    card.Add(Ui.Raw(Translations.TP(s.PackageId, s.Description), "os-note"));
                 }
 
                 var facts = Ui.Box("os-row");
@@ -1057,7 +1062,7 @@ namespace OpenSquare.UI
                 {
                     var row = Ui.Box("os-row");
                     row.Add(new Icon(optional ? IconKind.Info : IconKind.Notable).Classes("os-icon-sm", "os-lead"));
-                    Label label = Ui.Raw(text, "os-note");
+                    Label label = Ui.Raw(Translations.TP(s.PackageId, text), "os-note");
                     label.AddToClassList("os-shrink");
                     row.Add(label);
                     objectives.Add(row);

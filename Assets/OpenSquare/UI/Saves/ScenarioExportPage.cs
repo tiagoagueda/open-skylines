@@ -27,8 +27,8 @@ namespace OpenSquare.UI
             var id = new TextField { value = export.PackageId };
             var version = new TextField { value = export.Version };
             var description = new TextField { value = export.Description, multiline = true };
-            var city = new Toggle { value = true, text = Translations.T("Start from this city") };
-            var mapOnly = new Toggle { value = false, text = Translations.T("The map alone, with no scenario") };
+            var city = Ui.Checkbox("Start from this city", value: true);
+            var mapOnly = Ui.Checkbox("The map alone, with no scenario", value: false);
             panel.Add(Ui.Field("Name", name));
             panel.Add(Ui.Field("Package id", id));
             panel.Add(Ui.Field("Version", version));

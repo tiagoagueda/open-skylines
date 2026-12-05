@@ -252,6 +252,14 @@ namespace OpenSquare.Core.Achievements
                 : Translations.T("achievement: {0} ({1})", Translations.T(a.Name), Translations.T(a.Description).TrimEnd('.'))));
         }
 
+        /// <summary>
+        /// The achievements of the current content that unlock an asset
+        /// ("achievement: Tram network (Run three tram lines)"), for an
+        /// editor's refusal; null when none does (#828).
+        /// </summary>
+        public static string ForAsset(string assetFullId) =>
+            string.IsNullOrEmpty(assetFullId) ? null : Achievements(AchievementContent.Current.UnlockedBy(ContentUnlock.Asset(assetFullId)));
+
         /// <summary>A condition of statistics: its alternatives, each a list of comparisons.</summary>
         public static string Conditions(IReadOnlyList<IReadOnlyList<Comparison>> anyOf) =>
             anyOf == null ? null : Alternatives(anyOf.Select(g => All(g.Select(One))));

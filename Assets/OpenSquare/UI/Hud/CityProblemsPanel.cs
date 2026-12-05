@@ -139,13 +139,16 @@ namespace OpenSquare.UI
             CityProblemKind.Homeless => IconKind.Home,
             CityProblemKind.OutOfWork => IconKind.Jobs,
             CityProblemKind.Gridlock => IconKind.Traffic,
-            CityProblemKind.NoRoadAccess => IconKind.Road,
+            CityProblemKind.RoadAccess => IconKind.Warning,
             CityProblemKind.Noise => IconKind.Sound,
             CityProblemKind.Pollution => IconKind.Pollution,
             CityProblemKind.MissingService => IconKind.Hospital,
             CityProblemKind.Abandoned => IconKind.Vacant,
             _ => IconKind.Warning,
         };
+
+        /// <summary>Which buildings a street reaches, kept between counts (rebuilt when the roads change).</summary>
+        static readonly ProblemReader s_Roads = new ProblemReader();
 
         /// <summary>
         /// Counts the city's troubles now. A building's people are those living
@@ -168,6 +171,7 @@ namespace OpenSquare.UI
             NumberLayer air = AirPollutionSession.Layer;
             s_Reader.FollowRoads(world);
             bool solved = UtilityStatus.SolvedAtMs != 0;
+            s_Roads.FollowRoads(world);   // road access (#828), as the icons read it
             using (EntityQuery query = em.CreateEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Building>() },
@@ -195,6 +199,9 @@ namespace OpenSquare.UI
                         people += employed;
                     }
 
+                    if (layers != null) input.CrimeIndex = Crime.At(layers, x, z);
+                    s_Roads.ReadRoad(b, ref input);
+                    ProblemReader.ReadUtilities(em, e, ref input);
                     tally.AddBuilding(input, people, x, y, z);
                     if (layers != null) tally.AddNoise(TrafficNoise.LevelAt(layers, x, z), people, x, y, z);
                     if (air != null) tally.AddPollution(air.Sample(x, z), people, x, y, z);

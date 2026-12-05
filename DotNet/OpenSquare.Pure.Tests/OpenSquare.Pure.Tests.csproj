@@ -18,6 +18,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\BeforeAfterTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AccidentBlackspotTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\FireworksTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\NightWorkTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\SiteSoundsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetDateOverridesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\LitWindowsTests.cs" />
@@ -156,6 +157,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\ModListFilterTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModPreflightTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModVerificationTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\PackageTranslationsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RepositoryVerificationTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetRolesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModRepositoryTests.cs" />
@@ -400,6 +402,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\OsmStreetRulesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RoadSpatialGridTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\StreetNamesTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\StreetsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RealLinesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\CityImportTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ImportRulesTests.cs" />

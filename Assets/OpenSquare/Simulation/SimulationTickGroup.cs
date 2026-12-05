@@ -59,6 +59,9 @@ namespace OpenSquare.Simulation
         /// <summary>The fastest of <see cref="Steps"/>.</summary>
         public static int Fastest => Steps[Steps.Length - 1];
 
+        /// <summary>The speed this machine actually reaches (#828), measured by the tick loop; the HUD shows it when it falls short.</summary>
+        public static readonly Core.Calendar.SpeedMeter Reached = new Core.Calendar.SpeedMeter();
+
         /// <summary>
         /// The player chose a pace (the speed button or keys, <see cref="Set"/>)
         /// or the pace was reset (a new or loaded game): what runs on the old
@@ -153,9 +156,6 @@ namespace OpenSquare.Simulation
             s_Paused = paused;
             s_Multiplier = Clamp(multiplier);
         }
-
-        /// <summary>The speed the game reaches, measured over the last seconds (issue #828); the speed button shows it when the frame budget holds it back.</summary>
-        public static readonly Core.Calendar.SpeedMeter Meter = new Core.Calendar.SpeedMeter();
 
         /// <summary>Ticks per real second right now, 0 when paused.</summary>
         public static int TicksPerRealSecond => Paused ? 0 : SimConstants.TicksPerSecond * Multiplier;
@@ -279,6 +279,7 @@ namespace OpenSquare.Simulation
         long m_TicksRun;
         long m_FrameStarted;
         double m_FrameDelta;
+        int m_MeteredSpeed;
         int m_TicksThisFrame;
         int m_ExtraThisFrame;
         bool m_InFrame;
@@ -306,15 +307,10 @@ namespace OpenSquare.Simulation
                 m_FrameStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 m_TicksThisFrame = 0;
                 m_ExtraThisFrame = 0;
-                m_FrameDelta = 0;
-                if (GameSpeed.Paused)
-                {
-                    GameSpeed.Meter.Reset();
-                }
-                else
+                m_FrameDelta = group.World.Time.DeltaTime;
+                if (!GameSpeed.Paused)
                 {
                     double delta = group.World.Time.DeltaTime;
-                    m_FrameDelta = delta;
                     if (delta > 0.25)
                     {
                         delta = 0.25;
@@ -358,11 +354,7 @@ namespace OpenSquare.Simulation
                     m_DidPushTime = false;
                 }
 
-                if (m_InFrame && !GameSpeed.Paused && !gateRefused && !GameSpeed.Shared)
-                {
-                    GameSpeed.Meter.Record(m_FrameDelta, m_TicksThisFrame, GameSpeed.Multiplier);
-                }
-
+                MeterFrame();
                 m_InFrame = false;
                 return false;
             }
@@ -381,6 +373,22 @@ namespace OpenSquare.Simulation
             }
 
             return true;
+        }
+
+        // The frame's ticks against its real time (#828); a pause or another speed starts the count again.
+        void MeterFrame()
+        {
+            int speed = GameSpeed.Paused ? 0 : GameSpeed.Multiplier;
+            if (speed != m_MeteredSpeed)
+            {
+                m_MeteredSpeed = speed;
+                GameSpeed.Reached.Reset();
+            }
+
+            if (speed > 0)
+            {
+                GameSpeed.Reached.Frame(m_TicksThisFrame, System.Math.Min(m_FrameDelta, 0.25)); // a long hitch (a load) is not the pace
+            }
         }
     }
 }

@@ -74,17 +74,21 @@ namespace OpenSquare.Simulation.Utilities
                     return false;
                 case TransportNeeds.Stops:
                 case TransportNeeds.Depot:
-                    bool trains = type.Kind == TransportFacilityKind.RailDepot || type.Kind == TransportFacilityKind.RailStation;
-                    int railStops = 0, roadStops = 0;
+                    int stations = 0, stops = 0;
                     foreach ((Entity _, TransportFacility other) in TransportEditor.Facilities(em))
                     {
                         TransportFacilityType t = TransportCatalog.Type(other.Type.ToString());
                         if (t == null) continue;
                         if (need == TransportNeeds.Depot)
                         {
-                            if (trains ? t.Kind == TransportFacilityKind.RailDepot : t.IsDepot && t.Kind != TransportFacilityKind.RailDepot) return true;
+                            // A combined depot's tram yard runs the trams that call at a stop (#829).
+                            if (TransportNeeds.IsDepotFor(type, t)) return true;
                         }
                         else if (t.Kind == TransportFacilityKind.RailStation)
+                        {
+                            stations++;
+                        }
+                        else if (t.Kind == TransportFacilityKind.BusStop || t.Kind == TransportFacilityKind.CoachTerminal)
                         {
                             railStops++;
                         }
@@ -94,7 +98,7 @@ namespace OpenSquare.Simulation.Utilities
                         }
                     }
 
-                    return need == TransportNeeds.Stops && TransportNeeds.StopsMet(type, railStops, roadStops);
+                    return need == TransportNeeds.Stops && TransportNeeds.StopsMet(type, stations, stops);
                 case TransportNeeds.Power:
                     // What draws now says whether it is fed; before any line runs, whether a line is near enough to feed it.
                     return TractionPower.Draws(entity) ? TractionPower.IsPowered(entity) : PowerLineNear(em, facility.Position, TractionPower.Reach);

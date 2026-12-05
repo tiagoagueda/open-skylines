@@ -10,7 +10,6 @@ using Unity.Entities;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Rendering;
-using UnityEngine.Rendering.Universal;
 
 namespace OpenSquare.Presentation.Sky
 {
@@ -55,7 +54,6 @@ namespace OpenSquare.Presentation.Sky
         const float HeadGlowRadius = 1.4f;
 
         Mesh m_Pole, m_Quad, m_Box;
-        Camera m_DepthCamera;
         Material m_PoleMaterial, m_PoolMaterial, m_HeadMaterial;
         readonly List<Matrix4x4> m_Poles = new List<Matrix4x4>();
         readonly List<Matrix4x4> m_Pools = new List<Matrix4x4>();
@@ -141,28 +139,8 @@ namespace OpenSquare.Presentation.Sky
             }
         }
 
-        /// <summary>
-        /// The pools read the camera's depth texture, which costs a little, so
-        /// the main camera asks for it only while the lamps are lit.
-        /// </summary>
-        void UseDepth(bool on)
-        {
-            Camera camera = on ? Camera.main : m_DepthCamera;
-            if (camera == null || (on && m_DepthCamera == camera))
-            {
-                return;
-            }
-
-            if (on && m_DepthCamera != null)
-            {
-                UseDepth(false);    // the main camera changed
-            }
-
-            // The renderer copies the depth after opaques (OpenSquare_URP_Renderer), so the pools, drawn with the transparents, can read it.
-            camera.GetUniversalAdditionalCameraData().requiresDepthOption = on ? CameraOverrideOption.On : CameraOverrideOption.UsePipelineSettings;
-
-            m_DepthCamera = on ? camera : null;
-        }
+        /// <summary>The pools read the camera's depth texture, which costs a little: asked for only while the lamps are lit.</summary>
+        void UseDepth(bool on) => SceneDepth.Use(this, on);
 
         /// <summary>The lamp column model once loaded (starts loading it), null before then or without the pack.</summary>
         AssetModel Column()
@@ -307,8 +285,8 @@ namespace OpenSquare.Presentation.Sky
             return mesh;
         }
 
-        /// <summary>A cube from -1 to 1, for the pools' light volumes.</summary>
-        static Mesh BuildBox()
+        /// <summary>A cube from -1 to 1, for light volumes (the pools, the cursor spotlight).</summary>
+        internal static Mesh BuildBox()
         {
             var vertices = new List<Vector3>();
             var normals = new List<Vector3>();

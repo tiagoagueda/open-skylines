@@ -1125,6 +1125,19 @@ namespace OpenSquare.Simulation.Transport
             return has;
         }
 
+        /// <summary>
+        /// Why a vehicle type the calendar does not offer cannot be ordered: what
+        /// unlocks it when only an achievement keeps it back (#828), else that it
+        /// is not made on this date.
+        /// </summary>
+        static string NotOffered(TransitVehicleType type, long now)
+        {
+            string hint = Core.Achievements.UnlockHints.ForAsset(TransitVehicleCatalog.LockedAsset(type, now));
+            return hint != null
+                ? Translations.T("That vehicle is locked: {0}.", hint)
+                : Translations.Mark("That vehicle cannot be ordered on this date: it is not made yet or no longer made.");
+        }
+
         /// <summary>Sets how many buses a line runs; null, or why not.</summary>
         public static string SetLineBuses(EntityManager em, int number, int buses)
         {
@@ -1209,7 +1222,7 @@ namespace OpenSquare.Simulation.Transport
                 // A new choice must be on the market today; keeping the one the line runs is always fine.
                 if (type.Id != line.VehicleType.ToString() && TryNow(em, out long now) && !TransitVehicleCatalog.Offered(type, now))
                 {
-                    return NotOrderable(type, now);
+                    return NotOffered(type, now);
                 }
 
                 TransportFacilityKind? depotKind = em.Exists(line.Depot) && em.HasComponent<TransportFacility>(line.Depot)
@@ -1312,15 +1325,6 @@ namespace OpenSquare.Simulation.Transport
         }
 
         /// <summary>
-        /// Why a vehicle cannot be ordered today (marked English): locked by an
-        /// achievement when that alone keeps it back (issue #828), else the dates.
-        /// </summary>
-        public static string NotOrderable(TransitVehicleType type, long calendarMs, Core.Assets.AssetCatalog catalog = null) =>
-            TransitVehicleCatalog.LockedAsset(type, calendarMs, catalog) != null
-                ? Translations.Mark("That vehicle is locked: an achievement unlocks it.")
-                : Translations.Mark("That vehicle cannot be ordered on this date: it is not made yet or no longer made.");
-
-        /// <summary>
         /// Whether <paramref name="other"/> can run in one fleet with a line's own
         /// type <paramref name="own"/> (issue #190): the same mode, and the same
         /// track gauge, wires and ends, so every vehicle keeps to the line's route.
@@ -1398,7 +1402,7 @@ namespace OpenSquare.Simulation.Transport
                 int had = before.Find(m => m.type == type.Id).count;
                 if (count > had && hasNow && !Core.GameSession.IsScenarioEditor && !TransitVehicleCatalog.Offered(type, now))
                 {
-                    return NotOrderable(type, now);
+                    return NotOffered(type, now);
                 }
 
                 if (PlatformsTooShort(em, stops, type.Id) is string tooShort)

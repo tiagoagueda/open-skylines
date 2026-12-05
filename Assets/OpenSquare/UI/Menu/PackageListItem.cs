@@ -42,9 +42,14 @@ namespace OpenSquare.UI
         /// <param name="versions">Every installed version of one package.</param>
         /// <param name="categories">Its categories, the main one first (<see cref="ModCategories.Of"/>); the main one picks the placeholder.</param>
         /// <param name="compatibility">Its badge (<see cref="ModCompatibility.Best"/>); null shows none.</param>
-        public PackageListItem(IReadOnlyCollection<ModPackage> versions, IReadOnlyList<ModCategory> categories, ModCompatibilityReport compatibility)
+        /// <param name="shownName">The name to show instead of the manifest's (a repository's translation), or null.</param>
+        /// <param name="shownDescription">The description to show instead of the manifest's, or null.</param>
+        public PackageListItem(IReadOnlyCollection<ModPackage> versions, IReadOnlyList<ModCategory> categories, ModCompatibilityReport compatibility,
+            string shownName = null, string shownDescription = null)
         {
             AddToClassList("os-list-item");
+            AddToClassList("os-package-item");
+            RegisterCallback<GeometryChangedEvent>(e => EnableInClassList("os-package-item--narrow", e.newRect.width < 900));
             Newest = versions.OrderByDescending(p => p.Version).First();
             Compatibility = compatibility;
             ModManifest m = Newest.Manifest;
@@ -52,8 +57,9 @@ namespace OpenSquare.UI
             Add(Thumbnail(Newest, categories != null && categories.Count > 0 ? categories[0] : ModCategory.Other));
 
             Details = Ui.Box("os-col", "os-grow");
-            Badges = Ui.Box("os-row");
-            Badges.Add(Ui.Raw(string.IsNullOrEmpty(m.Name) ? m.Id : m.Name, "os-list-item-title"));
+            Badges = Ui.Box("os-row", "os-wrap-items");
+            // The package's own translation, or the repository's (#821); English otherwise.
+            Badges.Add(Ui.Raw(shownName ?? (string.IsNullOrEmpty(m.Name) ? m.Id : Translations.TP(m.Id, m.Name)), "os-list-item-title"));
             Badges.Add(Ui.Raw(string.Join(", ", versions.OrderBy(p => p.Version).Select(p => p.Version.ToString())), "os-badge"));
             if (compatibility != null) Badges.Add(CompatibilityBadge(compatibility, versions.Count > 1));
             Label evidence = compatibility == null ? null : EvidenceBadge(compatibility);
@@ -65,7 +71,8 @@ namespace OpenSquare.UI
             if (!m.IsCore || Signature.Status != ModSignatureStatus.Unsigned) Badges.Add(SignatureBadge(Signature));
             Details.Add(Badges);
             Details.Add(Ui.Raw(m.Id + (string.IsNullOrEmpty(m.Author) ? string.Empty : " · " + m.Author), "os-tiny", "os-faint"));
-            if (!string.IsNullOrEmpty(m.Description)) Details.Add(Ui.Raw(m.Description, "os-note"));
+            string description = shownDescription ?? (string.IsNullOrEmpty(m.Description) ? m.Description : Translations.TP(m.Id, m.Description));
+            if (!string.IsNullOrEmpty(description)) Details.Add(Ui.Raw(description, "os-note"));
             if (compatibility != null && compatibility.State != ModCompatibilityState.Compatible)
             {
                 foreach (string reason in compatibility.Reasons)
@@ -83,7 +90,7 @@ namespace OpenSquare.UI
             }
 
             Add(Details);
-            Actions = Ui.Box("os-row");
+            Actions = Ui.Box("os-row", "os-wrap-items", "os-package-actions");
             Add(Actions);
         }
 

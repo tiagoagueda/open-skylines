@@ -70,6 +70,60 @@ panels, no IMGUI). The design they follow is in
 Screens are built in C# and styled only by `Common.uss`, so the look can be
 changed without touching code.
 
+### Checkboxes and field layout
+
+Build checkboxes with `Ui.Checkbox(english, value: initialValue)`. The label
+wraps beside a fixed-size box with an 8 px gap. It remains part of the native
+toggle, so clicking the words or submitting from the keyboard changes the
+value. For text already translated by a plugin or another caller, use
+`Ui.CheckboxRaw(text, value: initialValue)`. Attach value callbacks after
+construction as usual. Do not construct `Toggle` directly outside `Ui`.
+
+`Ui.Field(englishLabel, Ui.Checkbox(...))` gives an unlabelled checkbox its
+own clickable, translated label. Other controls retain a separate 150 px
+label column, with wrapping and a gap before the control.
+
+`UiLayoutTests` renders to a 1366×768 texture using the game's theme and
+scaling at 100% and 160%, in English and the shipped pt-PT translation.
+It checks checkbox input/text separation, field bounds, sibling overlap,
+application children against their parent's content box, text clipping,
+and positive sizes for text, fields, buttons and images. Empty decorative
+containers may have zero size. Deliberately broken controls verify overlap,
+padding containment, clipping and zero-size detection; hidden trees are ignored.
+Failures name the screen, language, scale, elements and rectangles.
+
+In the test, the menu sidebar is built without starting network update checks and tested
+with no save and with a fixed long saved-city description and error. It scrolls
+when navigation exceeds the available height, including at 160% scale.
+The 21 page/tab cases cover all Settings tabs, Multiplayer, standalone Git
+and repository forms, all Content sections, generated and existing New game
+maps, generated Scenario editor setup, Load, Achievements, Tutorials, and
+all Credits tabs. Listings currently use installed packages and local data;
+deterministic populated/empty/error fixtures remain to be added. Dialogs that
+need no running city are checked in a modal backdrop over the whole screen:
+the scenario export form and the refused-join screen (content, game version
+and a plain refusal).
+
+`UiLayoutAudit` walks application content inside scroll views even below the
+viewport. It audits active tab and expanded foldout content. Tab and foldout
+header labels are checked for positive size, containment and clipping, even
+on closed foldouts; adjacent tab headers must not overlap. Deliberately clipped
+headers verify detection. Native field internals, scroller tracks and foldout
+arrows are not recursively audited: their theme geometry needs separate checks.
+Checkbox internals are checked explicitly. Tab headers may extend outside their
+scroll viewport but their labels must fit inside the headers.
+
+An element drawn over its siblings on purpose (a badge, a marker) carries the
+`os-overlay` class, and siblings do not count as overlapping it. A failure
+that cannot be fixed yet goes on `UiLayoutTests.KnownExceptions` with its
+screen, its element (a name or a class) and a reason; the test fails when an
+entry names no element of its screen. The list is empty.
+
+Not covered yet: real-place maps, the remaining native control geometry, and
+the HUD panels and dialogs that need a running city (pause menu, save prompt,
+scenario end, the city's windows). `CheckboxTests` checks that every
+checkbox is built through `Ui` and follows language changes.
+
 ## Scenes
 
 `Assets/Scenes/Menu.unity` is the first scene of a build: just a camera; the
@@ -132,13 +186,10 @@ the highlighted button while there is no save to continue.
   monthly cost of the municipality as it is booked
   (`MunicipalBudget.SetRecurring`): upkeep, running costs and utilities
   bought in; not one-off costs, loans or what households and firms pay.
-  Panels that work a cost out for themselves show it at the same scale
-  (`Difficulty.Upkeep`, issue #829): the bridges' and the roads' municipal
-  upkeep, the waterworks, social housing, service buildings (their running
-  cost, and the service tool's price line), and the solar and wind plants'
-  upkeep. Not yet: the road tool's upkeep line, the rail and tunnel figures,
-  which still show the full figure (they mix in shares the city does not
-  pay, or are not booked to the budget). The three percentages are saved with the city
+  Panels that work a cost out for themselves, before it reaches the budget,
+  scale it the same way (`Difficulty.Upkeep`), so they show what the city
+  pays: the running costs of service buildings, solar and wind farms,
+  waterworks, the utilities' monthly costs and the console's summaries. The three percentages are saved with the city
   (`core.game`, so they reach everyone in a shared game) and fixed for the
   game; construction speed and disasters can still be changed during it.
 - **Cheats** (issue #616) have their own section, **Off** on every visit
@@ -336,11 +387,12 @@ slow a fast speed runs slower than asked instead of stalling the picture. How
 many ticks a frame runs never changes what they do. In a multiplayer game the
 speed is the shared pace ([MULTIPLAYER.md](MULTIPLAYER.md), "Pace"); a machine
 that cannot keep up catches up as it can and the others wait for it. For
-running until a notification, see "Pausing". The speed actually reached is
-measured (`SpeedMeter`, `GameSpeed.Meter`: ticks run against real time over
-the last two seconds); when it falls clearly short of the speed asked for,
-the speed button's tooltip adds "Reaching about 5×" (issue #828). It is not
-shown in a multiplayer game, where catching up skews the reading.
+running until a notification, see "Pausing". When the frame budget holds the
+game back, the speed button shows the speed actually reached in amber
+("~11×") and its tooltip says why (#828; `Core/Calendar/SpeedMeter`, Unity-free,
+`PaceExplanationTests`): the tick loop counts each frame's ticks against its
+real time over the last 2 s, and the figure shows once it is under 90 % of
+the speed asked for.
 
 ## Grouped notifications and snoozing
 
@@ -393,10 +445,9 @@ single-player game and in multiplayer (read from the copy that applied):
   tells the same text as the timeline entry.
 
 A tool that checks before it sends (a red preview) still says why in its hint.
-A before and after replay says nothing. `SetCrossSectionCommand` clicked off a
-road and utility and mall removal that find nothing now say so (issue #828).
-Not yet: commands that still do nothing without a reason (many changes to a
-thing that is gone).
+A before and after replay says nothing. A cross-section change off a road, and a
+utility or mall removal that finds nothing, say so (#828). Not yet: many
+changes to a thing that is gone still do nothing without a reason.
 
 ## Hidden, greyed or refused
 
@@ -413,12 +464,12 @@ after the click only what depends on the spot or the shape.**
 | A scenario's feature lock | greyed, "locked", with what unlocks it | `Feature` |
 | A model an achievement unlocks | greyed, with the achievement | `LockedWhy` |
 | The year: track not built yet, a service with no building today, no vehicle that can be ordered, a utility type | greyed, with the reason | `HudMenuOption.Refusal` |
-| No vehicle for a kind of line in any loaded package; no water of the kind a utility must stand by | greyed, with the reason | `HudMenuOption.Refusal` |
+| No vehicle for a kind of line in any loaded package; no water of the kind a utility must stand by; no water at all for the ferry tools | greyed, with the reason | `HudMenuOption.Refusal`, `HudTool.Refusal` |
 | The state's: trunk roads, main lines, the national grid, a state service | greyed, "(the state's)" or the reason | `Permission` (a `state.` one), or `Refusal` |
 | Another office's (co-op roles) | greyed, "not your office's", naming who holds it | `Permission`, or `ToolPermissions` by the entry's id |
 | The spot or shape: ground, slope, water under it, overlaps, a road at the entrance, the money | refused at the pointer | the tool's check, "Refusals at the pointer" |
 
-An entry that says why has `Refusal` return the reason in English, marked for
+An entry that says why (a submenu option or a toolbar tool) has `Refusal` return the reason in English, marked for
 translation, or null; it is asked each frame while the button shows, so keep
 it cheap. It says only what holds anywhere on the map today, with the check
 the command makes (`ServiceTool.EntryRefusal` is the first part of
@@ -432,16 +483,13 @@ its tooltip adds "Click to draw it and ask the state to build it", and the
 tool it takes up builds nothing: see "From the tools" under "Lobbying the
 state" in [POLITICS.md](POLITICS.md). A lock is never opened this way.
 
-A toolbar tool says why too: `HudTool.Refusal` is the same as the option's,
-and the button is greyed with "name (reason)" for its tooltip. Transport types
-carry a `first_year` (0 or left out: any year; `TransportEra`): car parks,
-depots, stops and stations, ferries, cable cars and ski lifts, funiculars,
-monorails, street lifts and helicopter services are greyed before it
-(`TransportHud.EraRefusal`; the scenario editor is not). The ferry tools are
-greyed too on a map with no water at all (`UtilityEditor.MapHasWater`).
+The ferry tools are greyed on a map with no water at all
+(`UtilityEditor.MapWaterRefusal`, the utilities' cached look over the map,
+done again when the terrain changes); where a line may go is still checked
+at the pointer.
 
-Not yet: the greying is the toolbar's; placing a transport type by a script or
-console before its year is not refused. Air tours and airports carry no year.
+Not yet: car parks, depots, stops and stations carry no date, so none is
+greyed for the year.
 
 ### Every type has an entry
 
@@ -651,14 +699,13 @@ lens: "noise")`; a `LayerLens` passes its `Id`). A panel that is not a
 `MapLegend` adds `MapLegend.HelpLine(id)` (the districts panel does), and a
 legend's own controls go in with `AddBelow`, so the line stays last.
 `LensHelpTests` fails for a `MapLegend` without a line, or a line no legend
-shows. The utility map modes (electricity, water, sewage, storm drains,
-groundwater, gas, fibre, internet and television, district heating, never
-connected; `UtilityHud`) and the transit lines overlay (`LinesPanel`) each
-have a key with a title and their line (issue #685). The map modes that the
-HUD paints from `Hud.cs` (natural resources, the municipality, protected
-areas) still have no key or line. Not yet: those three, a line that names
-the biggest cause where the camera looks, or a button to the tool that
-helps.
+shows. The overlay menu's buttons end their tooltip with the same line.
+Map modes with no legend (the utility networks, groundwater, never
+connected, the transit lines, resources, territory, protected areas,
+underground) have their line in `LensHelp.NoLegend` and show it in the
+tooltip only; the test checks each is a map mode. Not yet: a line that
+names the biggest cause where the camera looks, or a button to the tool
+that helps.
 
 **Tourism** (City group, `TourismPanel`, issue #752) is a `PanelFrame` in the
 same slot: visitors, cruise ships, hotels, attractions and the seasons (see
@@ -678,17 +725,12 @@ mode), heating cut off, flood damage, households without a home,
 residents looking for work (once unemployment passes the planning
 advisor's threshold; lens: jobs within 30 minutes), high crime, traffic
 gridlock (vehicles taken off the road in the last hour of play, one person
-each) and abandoned buildings (they affect nobody, so they rank by number,
-under every problem with people). The counting is `CityProblemTally`
-(`UI/Inspect/CityProblems.cs`, Unity-free, `CityProblemsTests`). Four more
-kinds (issue #828): no road access (the icons' rule; lens: land use); noise,
-for the residents and workers of buildings at 65 dB(A) or more (lens: noise);
-air pollution, for those where fine particles reach 25 µg/m³, "poor" on the
-European index (lens: air pollution); and public services missing, for the
-residents of homes that a service the city has built somewhere does not
-reach, the reason naming the service (lens: services). A service the
-scenario still locks, or that has no building yet, is not counted. Not yet:
-the list for one district.
+each), buildings no street reaches (#828; the same check as their icon,
+lens: zoning) and abandoned buildings (they affect nobody, so they rank by
+number, under every problem with people). The counting is `CityProblemTally`
+(`UI/Inspect/CityProblems.cs`, Unity-free, `CityProblemsTests`). Not yet:
+pollution and noise, missing public services, and the list for one
+district.
 
 The **favourites bar** (issue #695) is a short row above the toolbar. Right
 click a tool or a submenu option (a road preset among them), on the toolbar
@@ -778,12 +820,12 @@ marked `.os-other-roles`. The HUD rebuilds the toolbar when
 entry in `CoopRoles.GrantsOfTool`. Outside co-op nothing of this shows. See
 "Co-op roles" in [MULTIPLAYER.md](MULTIPLAYER.md#co-op-roles).
 
-Saved games appear on the load page through `GameCatalog.ListCities`, `Open`
-and `Delete`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
+Saved games appear on the load page through `GameCatalog.ListCities`, `Open`,
+`Delete` and `DeleteCity`, set by `UI/Saves/SaveGames.cs` (see [SAVES.md](SAVES.md));
 scenarios will set `ListScenarios` (M3). The pause menu's Save and Load pages
 use the same code. The page groups saves by city, the city saved last first:
-a picture of the city, its name, residents, date and when it was saved, then
-its saves (Delete, Open), and **Earlier versions** behind a button
+a picture of the city, its name, residents, date and when it was saved (and
+**Delete the city**, for all its saves), then its saves (Delete, Open), and **Earlier versions** behind a button
 ([SAVES.md](SAVES.md) "Saves of a city"). A save from before pictures shows an
 empty frame and no resident count.
 
@@ -810,10 +852,10 @@ the tool and options for what is under the cursor, as listed in
 [COMMANDS.md](COMMANDS.md). It sends no commands. Locks and co-op roles
 work as for the toolbar: the HUD puts a locked tool down again. The HUD adds
 a line naming the key under the hint of the road, zoning, props, public
-service and utility tools. A parking lot, stop or depot (`TransportTool`) and
-a built dam (`DamTool`, its type for the next wall) are picked too (issue
-#828). Not yet: lines, cable cars, ferries, walls, canals and the other tools
-of their own; a road's retaining walls, dig method, tunnel bores and end height are left
+service, utility, transport and dam tools. Parking, stops, depots and
+stations, and dams (their type), are picked too (#828). Not yet: lines,
+cable cars, ferries, walls, canals and the other tools of their own;
+a road's retaining walls, dig method, tunnel bores and end height are left
 as the road tool had them; a prop's row spacing is not read back.
 
 **Measure** (#705, `Presentation/Tools/MeasureTool.cs`, maths in
@@ -1238,6 +1280,24 @@ stays itself.
 Not yet: icons hidden behind taller buildings (only hills hide them), and
 bars over works other than building, demolition, road and tunnel works.
 
+### Street names on the map
+
+`UI/Hud/StreetLabels.cs` (issue #627) writes each street's name along it,
+once per 400 m of street (a shorter street once, at its middle), turned to
+the road's way where it stands and never upside down. Only at close zoom:
+the 40 nearest on screen within 700 m of the camera. The window of markers
+over the city has the switch that hides them ("Street names along the
+streets", `UserSettings.ShowStreetNames`, on by default). Where the names go
+is worked out again when the roads change; the names are read each frame.
+
+A building's card is headed with its address (issue #627,
+`UI/Inspect/Addresses.cs`) when it fronts a named street within 40 m: the
+street and the house number ("Rua Direita 12"; translators set the order),
+with its zone, use and storeys under it; the trail of the selected card
+shows the address too. A notice with a place by a named street
+(`Timeline`) shows that place's address under its title
+(`Addresses.Near`).
+
 ## Statistics window
 
 The Statistics button in the City group (`UI/Hud/StatisticsWindow.cs`) opens
@@ -1298,22 +1358,21 @@ its sound and camera glance ([ACHIEVEMENTS.md](ACHIEVEMENTS.md),
 "Celebration"; the same **Look at achievements** setting turns the glance
 off). Service buildings and transport facilities open at once, within a
 second of play. Roads and tracks (the `roads` and `transport` tags) open
-when the road works that started as they were paid for are done
-(`ChronicleSystem.StillBuilding`), at a place on them; pulled down before
+when the road works that started as they were paid for are done, and the
+tunnels dug with them too (`ChronicleSystem.StillBuilding`, `RoadTunnel`'s
+works), at a place on them; pulled down before
 then, they get no ceremony. One that took a day or more is also marked in the
 chronicle on the day it opens. The payments of one project at one moment get
 one ceremony. Openings waiting are saved with the chronicle. As the
 chronicle, it is this machine's municipality's only, and nothing in the
 simulation reads it. The editor's free builds have none.
 
-A tunnel dug as it was paid for is road works too: the ceremony waits until
-its works are done (`RoadTunnel.UnderConstruction`), and is placed on it.
-Services, transport facilities, utility facilities and lines, airports,
-monorails, funiculars and utility galleries say what they built and where (a
-name that carries a figure is left out, and the layer's words stand in).
+Builders say what they built and where (`ProjectSite`): service buildings,
+transport facilities, utility facilities and lines (at the middle of the
+line), airports, monorails (at the first station), funiculars and utility
+galleries. A utility pipe or cable laid under a road is named by its kind.
 
-Not yet: nothing gathers at the site, and a solar plant, a dam and an
-irrigation scheme are named by their kind, without a place.
+Not yet: nothing gathers at the site.
 
 ## News ticker
 
@@ -1335,14 +1394,15 @@ Unity-free, `NewsTickerTests`):
   district it happened in.
 - **Mutable**: the eye on the ticker, or **Settings -> News ticker**, turns it
   off; muted advisors post nothing, and an alert snoozed on the timeline is
-  not read out.
-- **One area at a time** (issue #829): under **Settings -> News ticker** a
-  row of areas leaves that area's news off the ticker alone, and the timeline
-  still lists it. The choice is saved with the other ticker settings
-  (`UserSettings.MutedTickerAreas`, `TickerRules.AreaMuted`).
+  not read out. The bell beside it mutes the area of the line on screen
+  (finance, transport, politics...) on the ticker only, and drops its lines
+  waiting; the area buttons under **Settings -> News ticker** turn each back
+  on (`UserSettings.TickerMutedAreas`, `TickerRules.Wants`). The timeline
+  still shows a muted area.
 
-Not yet: lines of its own beyond the timeline's (reporters' stories, residents
-by name). The News manager (#476) is separate.
+Not yet: lines of its own beyond the
+timeline's (reporters' stories, residents by name). The News manager (#476)
+is separate.
 
 ## Year in review
 
@@ -1516,7 +1576,7 @@ rested for 0.4 s or the page closes; the map server fields save on Enter or
 on leaving the field, not on every key (issue #561):
 
 - **General**: language (a dropdown: English and every installed translation, see [TRANSLATING.md](TRANSLATING.md); widely spoken languages with none installed are listed greyed, from `Core/Localization/KnownLanguages.cs`), units (a toggle group), interface size, keys on buttons (accessibility, off by default: shows each button's keyboard key beside its pictogram; the key is always in the tooltip), the year in review, advisors, notification filter, what pauses the game and where a run to the next notification stops (see "Pausing"), map data servers.
-- **Graphics**: full screen, resolution, vertical sync, frame rate limit, quality preset, render scale, shadow distance, antialiasing. Render scale, shadows and antialiasing change the URP asset, so they only apply in a player build; the editor keeps the project's asset untouched.
+- **Graphics**: full screen, resolution, vertical sync, frame rate limit, quality preset, render scale, shadow distance, antialiasing, **Light while building at night** (how much the night is lit with a tool in hand, Off to 0.6, 0.3 by default) and **Spotlight under the cursor at night** (off by default; [SKY.md](SKY.md) "Building at night"). Render scale, shadows and antialiasing change the URP asset, so they only apply in a player build; the editor keeps the project's asset untouched.
 - **Sound**: master volume and the mixer's channels (city sounds, ambience, interface), mute in the background; problems in sound packages are listed here. See [AUDIO.md](AUDIO.md).
 - **Music**: on or off, volume, shuffle, the music source (pictograms: game music, system media, automatic) and the playlist: previous, play/pause, next, tracks to leave out, click a track to play it. `MusicPlayer` plays the music of the loaded packages and the player's own files in `<persistent data>/Music`. On the top bar a music button (a note, or headphones for the system media source) opens a mini player beside it with the track's name and previous, play/pause and next; with the system media source they pause and skip the music another app plays (see [AUDIO.md](AUDIO.md)). The top bar also shows the city's name and the player's role beside it: their office ("Mayor"), "Acting …" for one they run until someone is appointed, or "God" in god mode.
 
@@ -1561,7 +1621,12 @@ FUNDING.md (every way to give), the Bitcoin address
 (`Core/Licences/Donations.cs`), its QR code and a **Copy address** button. The
 QR code is stored in `Donations.BitcoinQr` as rows of modules and drawn into a
 small point-filtered texture at run time, so it stays sharp at any scale and
-needs no texture asset. Both were made offline with a standard QR encoder (error
+needs no texture asset. The game has one dark theme, so the texture has white
+modules on a transparent ground, the four-module margin included (issue #865):
+the content panel (`--os-panel`, a dark blue at 94 % opacity) shows through,
+with no bright square. Like FUNDING.md's dark variant this is an inverted code,
+which some readers do not decode (see below); the address in text under it
+always works. `CreditsQrTests` checks the pixels. Both were made offline with a standard QR encoder (error
 correction M) and checked to decode back to the `bitcoin:` link.
 `DonationsTests` checks the address's bech32 checksum, the code's structure and
 format information, that FUNDING.md and the SVGs carry the same address and

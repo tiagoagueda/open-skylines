@@ -9,15 +9,18 @@ using OpenSquare.Core.Roads.Lanes;
 using OpenSquare.Core.Services;
 using OpenSquare.Core.Setup;
 using OpenSquare.Core.Terrain;
+using OpenSquare.Core.Transport;
 using OpenSquare.Core.Underground;
 using OpenSquare.Core.Utilities;
 using OpenSquare.Core.Zoning;
 using OpenSquare.Presentation.Assets;
+using OpenSquare.Presentation.Transport;
 using OpenSquare.Presentation.Underground;
 using OpenSquare.Presentation.Utilities;
 using OpenSquare.Simulation.Assets;
 using OpenSquare.Simulation.Roads;
 using OpenSquare.Simulation.Services;
+using OpenSquare.Simulation.Transport;
 using OpenSquare.Simulation.Utilities;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -29,8 +32,9 @@ namespace OpenSquare.Presentation.Tools
     /// <summary>
     /// Pick from the world (issue #694): the key left of 1 takes up the tool,
     /// with its options, for whatever is under the cursor: a prop or tree
-    /// (and its heading), a public service building, a utility facility or
-    /// line, a road or track (its cross-section, how it meets the ground and
+    /// (and its heading), a public service building, a parking, stop, depot
+    /// or station (its heading and levels, #828), a utility facility, a dam
+    /// (its type), a utility line, a road or track (its cross-section, how it meets the ground and
     /// its bridge type) or, on open ground, the painted zone. It only chooses
     /// a tool: nothing in the city changes. A scenario's or a role's lock
     /// puts the tool down again, as for its toolbar button.
@@ -45,6 +49,9 @@ namespace OpenSquare.Presentation.Tools
 
         /// <summary>How far past a road's edge still picks it, and how far its centre line is searched for, metres.</summary>
         const float RoadMargin = 1f, RoadSearch = 40f;
+
+        /// <summary>How near a dam's wall the cursor must be, metres.</summary>
+        const float DamReach = 10f;
 
         readonly List<PickCandidate> m_Candidates = new List<PickCandidate>();
         readonly List<System.Action> m_Takes = new List<System.Action>();
@@ -68,7 +75,7 @@ namespace OpenSquare.Presentation.Tools
         static ServiceTool s_Service;
         static PropTool s_Prop;
         static UtilityTool s_Utility;
-        static OpenSquare.Presentation.Transport.TransportTool s_Transport;
+        static TransportTool s_Transport;
         static DamTool s_Dam;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -97,11 +104,11 @@ namespace OpenSquare.Presentation.Tools
             ServiceTool service = Tool(ref s_Service);
             PropTool prop = Tool(ref s_Prop);
             UtilityTool utility = Tool(ref s_Utility);
-            OpenSquare.Presentation.Transport.TransportTool transport = Tool(ref s_Transport);
+            TransportTool transport = Tool(ref s_Transport);
             DamTool dam = Tool(ref s_Dam);
-            bool on = transport != null && transport.IsActive || dam != null && dam.IsActive || road != null && road.CurrentMode != RoadTool.Mode.None || zoning != null && zoning.CurrentMode != ZoningTool.Mode.None ||
+            bool on = road != null && road.CurrentMode != RoadTool.Mode.None || zoning != null && zoning.CurrentMode != ZoningTool.Mode.None ||
                       service != null && service.CurrentMode != ServiceTool.Mode.None || prop != null && prop.CurrentMode != PropTool.Mode.None ||
-                      utility != null && utility.IsActive;
+                      utility != null && utility.IsActive || transport != null && transport.IsActive || dam != null && dam.IsActive;
             return on ? Translations.T("{0} picks the tool for what is under the cursor.", KeyName) : null;
         }
 
@@ -128,8 +135,8 @@ namespace OpenSquare.Presentation.Tools
             AddProps(em, ground.xz);
             AddService(em, ground.xz);
             AddTransport(em, ground);
-            AddDam(ground.xz);
             AddUtilities(em, ground);
+            AddDam(ground.xz);
             AddRoad(em, ground);
             AddZone(ground.xz);
             int chosen = PickChoice.Choose(m_Candidates);
@@ -182,35 +189,30 @@ namespace OpenSquare.Presentation.Tools
             Add(PickKind.ServiceBuilding, math.distance(point, building.Position), () => tool.Pick(type.Id));
         }
 
-        /// <summary>A car park, depot or stop: takes up the transport tool placing that type (issue #828).</summary>
         void AddTransport(EntityManager em, float3 ground)
         {
-            OpenSquare.Presentation.Transport.TransportTool tool = FindAnyObjectByType<OpenSquare.Presentation.Transport.TransportTool>();
-            if (tool == null) return;
-            Entity found = OpenSquare.Simulation.Transport.TransportEditor.FindFacility(em, ground, 1f);
+            TransportTool tool = FindAnyObjectByType<TransportTool>();
+            Entity found = tool != null ? TransportEditor.FindFacility(em, ground, 0.5f) : Entity.Null;
             if (found == Entity.Null) return;
-            OpenSquare.Simulation.Transport.TransportFacility facility = em.GetComponentData<OpenSquare.Simulation.Transport.TransportFacility>(found);
-            string id = facility.Type.ToString();
-            OpenSquare.Core.Transport.TransportFacilityType type = OpenSquare.Core.Transport.TransportCatalog.Type(id);
-            if (type == null) return;
-            float distance = OpenSquare.Simulation.Transport.TransportEditor.DistanceToRect(facility.Footprint(type), ground.xz);
-            Add(PickKind.TransportFacility, distance, () => tool.SelectPlace(id));
+            TransportFacility f = em.GetComponentData<TransportFacility>(found);
+            string id = f.Type.ToString();
+            TransportFacilityType type = TransportCatalog.Type(id);
+            // A station or depot below ground only while the underground shows, as for buried lines.
+            if (type == null || type.IsUndergroundStation && UndergroundView.Mode == UndergroundViewMode.Off) return;
+            float yaw = f.Yaw;
+            int levels = f.Levels;
+            Add(PickKind.TransportFacility, TransportEditor.DistanceToRect(f.Footprint(type), ground.xz), () => tool.Pick(id, yaw, levels));
         }
 
-        /// <summary>A built dam: takes up the dam tool, a new wall starting as its type (issue #828).</summary>
         void AddDam(float2 point)
         {
             DamTool tool = FindAnyObjectByType<DamTool>();
-            Dam dam = tool != null ? DamSession.At(point, LineReach) : null;
-            if (dam == null || !dam.Built || dam.Xs == null || dam.Zs == null) return;
-            float distance = float.MaxValue;
-            for (int i = 0; i < dam.Xs.Length && i < dam.Zs.Length; i++)
-            {
-                distance = math.min(distance, math.distance(point, new float2(dam.Xs[i], dam.Zs[i])));
-            }
-
+            Dam dam = tool != null ? DamSession.At(point, DamReach) : null;
+            if (dam == null || dam.Xs == null || dam.Xs.Length == 0) return;
+            float nearest = float.MaxValue;
+            for (int i = 0; i < dam.Xs.Length; i++) nearest = math.min(nearest, math.distance(point, new float2(dam.Xs[i], dam.Zs[i])));
             DamType type = dam.Type;
-            Add(PickKind.Dam, distance, () => tool.PickType(type));
+            Add(PickKind.Dam, nearest, () => tool.PickType(type));
         }
 
         void AddUtilities(EntityManager em, float3 ground)

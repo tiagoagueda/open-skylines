@@ -944,7 +944,10 @@ namespace OpenSquare.Core.Politics
         void Referendum(Proposal p)
         {
             long yes = 0, no = 0, electors = 0;
-            var why = new ReferendumReasons();
+            // What moved them (#829): each part of the voters' stances, by their electors.
+            var reasons = new ReferendumReasons();
+            var parts = new long[Topics.Count];
+            var byTopic = new long[Topics.Count];
             IReadOnlyList<VoterHousehold> voters = Electorate.Voters;
             IReadOnlyList<HouseholdOpinion> opinions = Electorate.Opinions;
             for (int i = 0; i < voters.Count; i++)
@@ -957,16 +960,34 @@ namespace OpenSquare.Core.Politics
                     continue;
                 }
 
-                StanceParts parts = Electorate.StanceOf(o, v, p);
-                int stance = (int)PMath.Clamp(parts.Outlook + parts.Town + parts.Street, -10_000, 10_000)
-                    + PoliticsRandom.Range(PoliticsRandom.Hash(m_Seed, 0x7EF0, v.Id, p.Id), -800, 801);
-                why.Add(parts, v.Electors, stance >= 0);
-                if (stance >= 0) yes += Math.Max(0, v.Electors);
-                else no += Math.Max(0, v.Electors);
+                System.Array.Clear(parts, 0, parts.Length);
+                StanceParts stanceParts = Electorate.StanceOf(o, v, p, parts);
+                int stance = stanceParts.Stance + PoliticsRandom.Range(PoliticsRandom.Hash(m_Seed, 0x7EF0, v.Id, p.Id), -800, 801);
+                long e = Math.Max(0, v.Electors);
+                if (stance >= 0) yes += e;
+                else no += e;
+                reasons.Views += stanceParts.Views * e;
+                reasons.Town += stanceParts.Town * e;
+                reasons.Street += stanceParts.Street * e;
+                for (int t = 0; t < Topics.Count; t++) byTopic[t] += parts[t] * e;
+                if (stanceParts.Near)
+                {
+                    reasons.NearVoted += e;
+                    if (stance >= 0) reasons.NearFor += e;
+                }
             }
 
-            var record = new VoteRecord { Day = Day, Referendum = true, For = yes, Against = no, Abstain = electors - yes - no, Total = electors, Passed = yes > no, Why = why };
-            why.Close();
+            // The topic that weighed most for the side that won.
+            int sign = yes > no ? 1 : -1;
+            for (int t = 0; t < Topics.Count; t++)
+            {
+                if (byTopic[t] * sign > 0 && (reasons.Topic < 0 || byTopic[t] * sign > byTopic[reasons.Topic] * sign)) reasons.Topic = t;
+            }
+
+            var record = new VoteRecord
+            {
+                Day = Day, Referendum = true, For = yes, Against = no, Abstain = electors - yes - no, Total = electors, Passed = yes > no, Reasons = reasons,
+            };
             p.Vote = record;
             Publish(NewsKind.Referendum, record.Passed ? "Referendum: yes to {0}" : "Referendum: no to {0}", Sponsor(p), record.Passed ? 1_500 : -1_500, 2, p, args: p.Title);
             Decided(p, record.Passed, announce: false);

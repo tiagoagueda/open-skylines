@@ -141,7 +141,7 @@ namespace OpenSquare.Commands
             Reason = reason;
             if (Placed != Entity.Null)
             {
-                CostCents = Charge(entityManager, type.Layer, cost, free, SiteOf(type.Name, Position.x, Position.z));
+                CostCents = Charge(entityManager, type.Layer, cost, free, new ProjectSite(type.EnglishName, Position.x, Position.z));
             }
         }
 
@@ -173,13 +173,10 @@ namespace OpenSquare.Commands
         }
 
         /// <summary>
-        /// What a ceremony says of a project (issue #762): its name and where. A name that
-        /// carries a figure ({0}) is left out, the layer's words stand in.
+        /// Books a building cost to the city, or to the concessionaire when one
+        /// runs the layer. Returns what the city pays. <paramref name="site"/>
+        /// says what was built and where, for its opening ceremony (#762).
         /// </summary>
-        internal static ProjectSite SiteOf(string name, float x, float z) =>
-            new ProjectSite(name != null && name.IndexOf('{') < 0 ? name : null, x, z);
-
-        /// <summary>Books a building cost to the city, or to the concessionaire when one runs the layer. Returns what the city pays.</summary>
         internal static long Charge(EntityManager em, UtilityLayer layer, long cents, bool editor, ProjectSite site = default)
         {
             if (editor || cents <= 0)
@@ -270,7 +267,7 @@ namespace OpenSquare.Commands
             if (Built != Entity.Null)
             {
                 CostCents = PlaceUtilityFacilityCommand.Charge(entityManager, type.Layer, cost, free,
-                    PlaceUtilityFacilityCommand.SiteOf(type.Name, (From.x + To.x) * 0.5f, (From.z + To.z) * 0.5f));
+                    new ProjectSite(type.EnglishName, (From.x + To.x) * 0.5f, (From.z + To.z) * 0.5f));
             }
         }
     }
@@ -316,7 +313,11 @@ namespace OpenSquare.Commands
                 Removed = UtilityEditor.Remove(entityManager, Point, Radius, takeStateLines: Editor || AsState);
                 if (Removed == null)
                 {
-                    Reason = Translations.Mark("There is no utility line or facility there.");
+                    // Nothing there, or a landmark's own pipe or cable bridge, which goes only with the landmark (issue #632).
+                    Entity line = UtilityEditor.FindLine(entityManager, Point, Radius);
+                    Reason = line != Entity.Null && entityManager.HasComponent<Simulation.Roads.LandmarkUtilityRun>(line)
+                        ? Translations.Mark("This line belongs to a landmark: it goes only with the landmark.")
+                        : Translations.Mark("There is no utility line or facility there.");
                 }
             }
         }

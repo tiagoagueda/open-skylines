@@ -73,6 +73,12 @@ Shader "OpenSquare/Water"
                 half glint = pow(saturate(dot(n, halfway)), 400.0) * 2.0;
                 color.rgb = color.rgb * (SampleSH(n) + light.color * 0.6) + light.color * glint;
                 color.rgb = MixFog(color.rgb, input.fogFactor);
+
+                // Fogged water is opaque in step with the fog, as the hazed land is: otherwise, far out, the sky
+                // behind shows through it, which at night is a dark band at the horizon (#592). Mixing white
+                // into black gives how much of the water is left after the fog (1 with no fog).
+                half seen = MixFogColor(half3(1, 1, 1), half3(0, 0, 0), input.fogFactor).r;
+                color.a = lerp(1.0, color.a, seen);
                 return color;
             }
             ENDHLSL

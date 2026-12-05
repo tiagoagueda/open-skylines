@@ -88,7 +88,8 @@ namespace OpenSquare.Simulation.Zoning
         /// without a map. For the panels: it never rebuilds the layer, so
         /// looking changes nothing the city computes. Noise, air, trees and
         /// crime are read as they are now, the rest as gathered since the last
-        /// rebuild, so it can differ a little from the month's map.
+        /// rebuild, so it can differ a little from the month's map. Sewage,
+        /// waste and tankers (<see cref="PenaltiesAt"/>) are read now too.
         /// </summary>
         public static LandValueExplanation Explain(EntityManager em, float2 centre, float halfMetres)
         {
@@ -100,43 +101,10 @@ namespace OpenSquare.Simulation.Zoning
                 s_ExplainedRevision = Revision;
                 s_ExplainedWorld = em.World;
                 s_ExplainedMap = map;
+                s_Explained.Penalties = PenaltiesAt;
             }
 
-            LandValueExplanation why = LandValue.Explain(map.NumberLayers, s_Explained, centre.x, centre.y, halfMetres);
-            AddNuisances(why, em.World, centre, halfMetres);
-            return why;
-        }
-
-        /// <summary>
-        /// The nuisances that scale a plot's value but are not in the layer
-        /// (issue #829): sewage and floods, uncollected waste, a waste facility
-        /// and a tanker terminal's safety distance, each averaged over a
-        /// 3 by 3 grid of the square, as things stand now.
-        /// </summary>
-        static void AddNuisances(LandValueExplanation why, World world, float2 centre, float halfMetres)
-        {
-            if (why == null || why.Places == 0) return;
-            int steps = halfMetres <= 4f ? 1 : 3;
-            long sewage = 0, waste = 0, facility = 0, hazard = 0;
-            int count = 0;
-            for (int j = 0; j < steps; j++)
-            {
-                for (int i = 0; i < steps; i++)
-                {
-                    float x = centre.x + (steps == 1 ? 0f : (i - 1) * halfMetres * 0.66f);
-                    float z = centre.y + (steps == 1 ? 0f : (j - 1) * halfMetres * 0.66f);
-                    sewage += Utilities.SanitationSession.LandValuePermille(new float3(x, 0f, z));
-                    waste += WasteRules.LandValuePermille(Services.WasteCollectionSystem.Of(world)?.NuisanceAt(x, z) ?? 0);
-                    facility += WasteFacilityRules.LandValuePermille(Services.WasteFacilitySystem.NuisanceAt(world, x, z));
-                    hazard += Transport.TankerSession.LandValuePermilleAt(x, z);
-                    count++;
-                }
-            }
-
-            LandValue.AddMultiplier(why, LandValueFactorKind.Sewage, (int)(sewage / count));
-            LandValue.AddMultiplier(why, LandValueFactorKind.Waste, (int)(waste / count));
-            LandValue.AddMultiplier(why, LandValueFactorKind.WasteFacility, (int)(facility / count));
-            LandValue.AddMultiplier(why, LandValueFactorKind.Tanker, (int)(hazard / count));
+            return LandValue.Explain(map.NumberLayers, s_Explained, centre.x, centre.y, halfMetres);
         }
 
         /// <summary>FNV-1a of the service buildings' ids, types and places, in id order: what a load restores exactly.</summary>
@@ -229,15 +197,21 @@ namespace OpenSquare.Simulation.Zoning
             float2 c = footprint.Centre;
             float r = math.max(4f, math.cmax(footprint.HalfSize));
             int place = LandValue.PlotPermille(layer, new LayerArea(c.x - r, c.y - r, c.x + r, c.y + r));
-            int nuisance = Utilities.SanitationSession.LandValuePermille(new float3(c.x, 0f, c.y));
-            // Uncollected waste piled up at the building (issue #283).
-            int waste = WasteRules.LandValuePermille(Services.WasteCollectionSystem.Of(s_World)?.NuisanceAt(c.x, c.y) ?? 0);
-            // The smell and noise of a waste facility nearby (issue #284).
-            int facility = WasteFacilityRules.LandValuePermille(Services.WasteFacilitySystem.NuisanceAt(s_World, c.x, c.y));
-            // Inside a tanker jetty's or tank farm's safety distance (issue #428).
-            int hazard = Transport.TankerSession.LandValuePermilleAt(c.x, c.y);
-            return (int)LandValue.Scale(LandValue.Scale(LandValue.Scale(LandValue.Scale(place, nuisance), waste), facility), hazard);
+            LandValuePenalties p = PenaltiesAt(c.x, c.y);
+            return (int)LandValue.Scale(LandValue.Scale(LandValue.Scale(LandValue.Scale(place, p.SewagePermille), p.WastePermille), p.WasteFacilityPermille), p.HazardPermille);
         }
+
+        /// <summary>What a plot at a point loses on top of the layer, as things stand now (issue #750 lists them as factors).</summary>
+        public static LandValuePenalties PenaltiesAt(float x, float z) => new LandValuePenalties
+        {
+            SewagePermille = Utilities.SanitationSession.LandValuePermille(new float3(x, 0f, z)),
+            // Uncollected waste piled up at the building (issue #283).
+            WastePermille = WasteRules.LandValuePermille(Services.WasteCollectionSystem.Of(s_World)?.NuisanceAt(x, z) ?? 0),
+            // The smell and noise of a waste facility nearby (issue #284).
+            WasteFacilityPermille = WasteFacilityRules.LandValuePermille(Services.WasteFacilitySystem.NuisanceAt(s_World, x, z)),
+            // Inside a tanker jetty's or tank farm's safety distance (issue #428).
+            HazardPermille = Transport.TankerSession.LandValuePermilleAt(x, z),
+        };
 
         static uint RoadVersion(EntityManager em)
         {

@@ -25,7 +25,8 @@ namespace OpenSquare.Scripting
     /// depends on, in a throwaway world on an empty small flat map, and runs
     /// <c>ticks</c> simulation ticks of every game system (simulation,
     /// commands, scripting), catching exceptions and the errors systems log.
-    /// The clock starts so that a new day begins half way, so day hooks run.
+    /// The clock starts so that a new year begins half way, so day, month and
+    /// year hooks all run (#592).
     /// The same run without the package goes first, and what fails there too
     /// is not counted against it.
     ///
@@ -91,7 +92,7 @@ namespace OpenSquare.Scripting
                 .Distinct()
                 .Take(MaxFailures)
                 .ToList();
-            log.Add($"simulation: {ticks} ticks of every game system on an empty {MapSide:0} m map with {string.Join(", ", ids)}, across a day boundary; C# plugins not run"
+            log.Add($"simulation: {ticks} ticks of every game system on an empty {MapSide:0} m map with {string.Join(", ", ids)}, across a new year; C# plugins not run"
                     + (before.Count > 0 ? $"; {before.Count} problems of the core packages alone were not counted" : string.Empty));
             return failures;
         }
@@ -134,9 +135,9 @@ namespace OpenSquare.Scripting
                 SimulationSystemGroup group = world.GetExistingSystemManaged<SimulationSystemGroup>();
                 group.SortSystems();
 
-                // A new game's clock, set back so that a day starts half way through the run.
+                // A new game's clock, set so that a year (and with it a month and a day) starts half way through the run.
                 SimClock probe = SimClock.Create(SimClockSystem.DefaultWorldSeed, GameCalendar.DefaultStartMs);
-                long midnight = (GameCalendar.DayNumber(GameCalendar.DefaultStartMs) + 1) * GameCalendar.MsPerDay;
+                long midnight = GameCalendar.ToMilliseconds(GameCalendar.YearOf(GameCalendar.DefaultStartMs) + 1, 1, 1);
                 long start = midnight - (long)probe.CalendarMsPerTick * (ticks / 2);
                 EntityManager em = world.EntityManager;
                 using (EntityQuery q = em.CreateEntityQuery(typeof(SimClock)))

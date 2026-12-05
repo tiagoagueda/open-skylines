@@ -380,6 +380,62 @@ namespace OpenSquare.Core.Saving
             }
         }
 
+        /// <summary>
+        /// Deletes all of a city's saves (#828): its saves in the saves folder
+        /// and its earlier versions, then its history folder if that is left
+        /// empty. Only save files are touched; a file that cannot be read or
+        /// deleted is reported to <paramref name="failed"/> and the rest go on.
+        /// Returns how many were deleted.
+        /// </summary>
+        public static int DeleteCity(string savesFolder, string cityId, Action<string, Exception> failed = null)
+        {
+            if (!IsCityId(cityId) || !Directory.Exists(savesFolder))
+            {
+                return 0;
+            }
+
+            int deleted = 0;
+            void Delete(string path)
+            {
+                try
+                {
+                    File.Delete(path);
+                    deleted++;
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    failed?.Invoke(path, e);
+                }
+            }
+
+            var current = new List<SaveListing>();
+            ScanFolder(savesFolder, false, current, failed);
+            foreach (SaveListing l in current)
+            {
+                if (l.CityId == cityId) Delete(l.Path);
+            }
+
+            string history = HistoryFolder(savesFolder, cityId);
+            if (Directory.Exists(history))
+            {
+                foreach (string path in Directory.GetFiles(history, "*" + SaveFile.Extension))
+                {
+                    Delete(path);
+                }
+
+                try
+                {
+                    if (!Directory.EnumerateFileSystemEntries(history).Any()) Directory.Delete(history);
+                }
+                catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+                {
+                    failed?.Invoke(history, e);
+                }
+            }
+
+            return deleted;
+        }
+
         /// <summary>The save to go on with: the newest current one this build can read, or null.</summary>
         public static SaveListing Newest(IEnumerable<SaveListing> listings) => listings
             .Where(l => !l.Earlier && !l.NeedsNewerGame)

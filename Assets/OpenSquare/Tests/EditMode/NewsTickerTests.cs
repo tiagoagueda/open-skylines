@@ -17,6 +17,24 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void AMutedAreaIsNotReadOut()
+        {
+            var muted = new[] { NotificationArea.Politics };
+            Assert.That(TickerRules.Wants(Importance.Critical, NotificationArea.Politics, muted), Is.False);
+            Assert.That(TickerRules.Wants(Importance.Notable, NotificationArea.Finance, muted), Is.True);
+            Assert.That(TickerRules.Wants(Importance.Notable, NotificationArea.Politics, null), Is.True);
+
+            var ticker = new NewsTicker<(NotificationArea area, int n)>();
+            ticker.Add((NotificationArea.Politics, 1), Importance.Notable);
+            ticker.Add((NotificationArea.Finance, 2), Importance.Notable);
+            ticker.Add((NotificationArea.Politics, 3), Importance.Notable);
+            ticker.Drop(l => l.area == NotificationArea.Politics);
+            Assert.That(ticker.Showing, Is.True);
+            Assert.That(ticker.Current.n, Is.EqualTo(2), "the line on screen goes, the next takes its place");
+            Assert.That(ticker.Waiting, Is.Zero, "its lines waiting go too");
+        }
+
+        [Test]
         public void TheLeadNamesTheCityAndTheDistrict()
         {
             foreach (NotificationArea area in (NotificationArea[])System.Enum.GetValues(typeof(NotificationArea)))

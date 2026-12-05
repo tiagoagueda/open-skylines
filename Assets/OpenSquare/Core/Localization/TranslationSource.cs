@@ -22,12 +22,31 @@ namespace OpenSquare.Core.Localization
         /// <summary>The PO text for exactly <paramref name="language"/>, or null.</summary>
         public abstract string Read(string language);
 
+        /// <summary>
+        /// The package whose <c>languages/</c> files these are; null for the
+        /// game's own files and the player's community files. A package's
+        /// files are untrusted: <see cref="Translations.Build"/> bounds them
+        /// and lets them translate its own text first (#821).
+        /// </summary>
+        public virtual string Package => null;
+
+        /// <summary>
+        /// Whether entries flagged <c>#, override</c> may replace a translation
+        /// the game or another package already gave. True only for packages
+        /// that are part of the game being played.
+        /// </summary>
+        public virtual bool MayOverride => false;
+
         /// <summary>A folder of <c>&lt;code&gt;.po</c> files. A missing folder has no languages.</summary>
         public static TranslationSource Folder(string path) => new FolderSource(path);
 
         /// <summary>A source from two functions, e.g. over a package's files.</summary>
         public static TranslationSource From(string name, Func<IEnumerable<string>> languages, Func<string, string> read) =>
             new DelegateSource(name, languages, read);
+
+        /// <summary>A package's <c>languages/</c> files (<see cref="Package"/>, <see cref="MayOverride"/>).</summary>
+        public static TranslationSource ForPackage(string packageId, Func<IEnumerable<string>> languages, Func<string, string> read, bool mayOverride) =>
+            new DelegateSource(packageId, languages, read, packageId, mayOverride);
 
         /// <summary>Text with a byte order mark removed, as editors on Windows like to add one.</summary>
         public static string StripBom(string text) => text != null && text.Length > 0 && text[0] == '﻿' ? text.Substring(1) : text;
@@ -78,15 +97,23 @@ namespace OpenSquare.Core.Localization
             readonly string m_Name;
             readonly Func<IEnumerable<string>> m_Languages;
             readonly Func<string, string> m_Read;
+            readonly string m_Package;
+            readonly bool m_MayOverride;
 
-            public DelegateSource(string name, Func<IEnumerable<string>> languages, Func<string, string> read)
+            public DelegateSource(string name, Func<IEnumerable<string>> languages, Func<string, string> read, string package = null, bool mayOverride = false)
             {
                 m_Name = name;
                 m_Languages = languages;
                 m_Read = read;
+                m_Package = package;
+                m_MayOverride = mayOverride;
             }
 
             public override string Name => m_Name;
+
+            public override string Package => m_Package;
+
+            public override bool MayOverride => m_MayOverride;
 
             public override IEnumerable<string> Languages()
             {

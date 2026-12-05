@@ -45,8 +45,8 @@ namespace OpenSquare.UI
         /// <summary>The news ticker above the toolbar (docs/UI.md "News ticker").</summary>
         public bool NewsTicker = true;
 
-        /// <summary>The areas the news ticker leaves out, one at a time; the timeline still lists them (issue #829).</summary>
-        public NotificationArea[] MutedTickerAreas = Array.Empty<NotificationArea>();
+        /// <summary>Areas the news ticker does not read out; the timeline still shows them (docs/UI.md "News ticker").</summary>
+        public NotificationArea[] TickerMutedAreas = Array.Empty<NotificationArea>();
 
         /// <summary>Opening a saved city shows what happened while it was last played (docs/UI.md "Since you last played").</summary>
         public bool SinceLastPlayed = true;
@@ -78,6 +78,10 @@ namespace OpenSquare.UI
         public float ShadowDistance = 1500f;
         /// <summary>Antialiasing samples: 1 (off), 2, 4 or 8.</summary>
         public int Msaa = 4;
+        /// <summary>With a tool in hand at night, a soft pool of light follows the pointer (<see cref="Presentation.Sky.NightWork"/>, issue #596). Off by default.</summary>
+        public bool NightSpotlight;
+        /// <summary>How much the night is lit while building (<see cref="Presentation.Sky.NightWork.LiftStrength"/>, issue #596): 0 (off) to 0.6, 0.3 by default.</summary>
+        public float NightLift = Presentation.Sky.NightWork.DefaultLift;
 
         // Sound.
         public float MasterVolume = 0.8f;
@@ -118,6 +122,8 @@ namespace OpenSquare.UI
         public bool ShowSiteProgress = true;
         /// <summary>A short card on the building or road under the cursor.</summary>
         public bool ShowHoverCard = true;
+        /// <summary>Street names along the streets at close zoom (UI/Hud/StreetLabels.cs, issue #627).</summary>
+        public bool ShowStreetNames = true;
 
         /// <summary>The road menu's switch: streets picked there come bare, without their starter water main and power cable (issue #638).</summary>
         public bool BareStreets;
@@ -181,9 +187,16 @@ namespace OpenSquare.UI
             MutedAdvisors = list.ToArray();
         }
 
-        public bool IsTickerAreaMuted(NotificationArea area) => TickerRules.AreaMuted(area, MutedTickerAreas);
+        public bool IsTickerMuted(NotificationArea area) => Array.IndexOf(TickerMutedAreas, area) >= 0;
 
-        public void SetTickerAreaMuted(NotificationArea area, bool muted) => MutedTickerAreas = TickerRules.WithAreaMuted(MutedTickerAreas, area, muted);
+        public void SetTickerMuted(NotificationArea area, bool muted)
+        {
+            if (muted == IsTickerMuted(area)) return;
+            var list = new System.Collections.Generic.List<NotificationArea>(TickerMutedAreas);
+            if (muted) list.Add(area);
+            else list.Remove(area);
+            TickerMutedAreas = list.ToArray();
+        }
 
         /// <summary>The advisors (Simulation) ask the current settings which areas are muted.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -227,7 +240,7 @@ namespace OpenSquare.UI
             last.DemandPercent = Difficulty.Clamp(last.DemandPercent, Difficulty.MinDemand, Difficulty.MaxDemand);
             last.UpkeepPercent = Difficulty.Clamp(last.UpkeepPercent, Difficulty.MinUpkeep, Difficulty.MaxUpkeep);
             settings.MutedAdvisors ??= Array.Empty<NotificationArea>();
-            settings.MutedTickerAreas ??= Array.Empty<NotificationArea>();
+            settings.TickerMutedAreas ??= Array.Empty<NotificationArea>();
             settings.ExcludedMusic ??= Array.Empty<string>();
             settings.Favourites = HudFavourites.Clean(settings.Favourites);
             settings.CameraPanSpeed = CameraPreferences.ClampSpeed(settings.CameraPanSpeed);
@@ -261,7 +274,8 @@ namespace OpenSquare.UI
 
         /// <summary>
         /// Where translations come from, weakest first: the game's own files,
-        /// the loaded packages' <c>languages/</c> files, the player's community files.
+        /// the packages' <c>languages/</c> files (the game's, then the other
+        /// installed ones, <see cref="PackageLanguages.Sources"/>), the player's community files.
         /// </summary>
         public static List<TranslationSource> LanguageSources
         {
@@ -356,6 +370,8 @@ namespace OpenSquare.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void ApplyAtStart()
         {
+            // Installed packages bring their own translations (#821): load the language again when they change.
+            PackageLanguages.Changed += () => s_Current?.ReloadLanguage();
             Current.Apply();
             _ = MusicPlayer.Instance;
         }

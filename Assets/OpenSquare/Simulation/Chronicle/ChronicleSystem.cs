@@ -131,20 +131,36 @@ namespace OpenSquare.Simulation.Chronicle
             }
         }
 
-        // Roads and tracks open when the works (road works, and tunnels being dug) that started as they were paid for are done.
+        // Roads and tracks open when the works that started as they were paid for are done,
+        // tunnels being dug among them (#829: a tunnel's works end later than its road's).
         bool StillBuilding(ProjectOpening opening)
         {
             if (opening.Tag != ProjectTags.Roads && opening.Tag != ProjectTags.Transport) return false;
             m_Works.CompleteDependency();
-            using NativeArray<Entity> entities = m_Works.ToEntityArray(Allocator.Temp);
             List<Entity> building = null;
             Entity first = Entity.Null;
-            foreach (Entity e in entities)
+            using (NativeArray<Entity> entities = m_Works.ToEntityArray(Allocator.Temp))
             {
-                RoadWorks works = EntityManager.GetComponentData<RoadWorks>(e);
-                if (works.StartMs != opening.PaidMs || (works.Kind != RoadWorksKind.Construction && works.Kind != RoadWorksKind.Rebuild)) continue;
-                (building ??= new List<Entity>()).Add(e);
-                if (first == Entity.Null || e.Index < first.Index) first = e;
+                foreach (Entity e in entities)
+                {
+                    RoadWorks works = EntityManager.GetComponentData<RoadWorks>(e);
+                    if (works.StartMs != opening.PaidMs || (works.Kind != RoadWorksKind.Construction && works.Kind != RoadWorksKind.Rebuild)) continue;
+                    (building ??= new List<Entity>()).Add(e);
+                    if (first == Entity.Null || e.Index < first.Index) first = e;
+                }
+            }
+
+            m_Tunnels.CompleteDependency();
+            using (NativeArray<Entity> tunnels = m_Tunnels.ToEntityArray(Allocator.Temp))
+            {
+                foreach (Entity e in tunnels)
+                {
+                    RoadTunnel tunnel = EntityManager.GetComponentData<RoadTunnel>(e);
+                    if (!tunnel.UnderConstruction || tunnel.WorksStartMs != opening.PaidMs) continue;
+                    building ??= new List<Entity>();
+                    if (!building.Contains(e)) building.Add(e);
+                    if (first == Entity.Null || e.Index < first.Index) first = e;
+                }
             }
 
             // A tunnel dug as it was paid for is still being dug while its works run (RoadTunnel.UnderConstruction).

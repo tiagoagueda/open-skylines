@@ -19,6 +19,9 @@ namespace OpenSquare.Sign
     /// <item>when it has an <c>assets/</c> folder, the asset editor's checks of
     /// the manifest and every asset (<see cref="AssetPackageFolder.CheckAll"/>);
     /// otherwise the thumbnail check;</item>
+    /// <item>its texts are English and its <c>languages/*.po</c> files are
+    /// sound (<see cref="PackageTranslations"/>, #821): not English is an
+    /// error, a broken translation entry a warning;</item>
     /// <item>its signature: broken is an error; unsigned a warning, or an error
     /// with <c>--require-signature</c>.</item>
     /// </list>
@@ -101,7 +104,12 @@ namespace OpenSquare.Sign
                     // The game's verification on this build (#409): manifest, listed files, presets, assets, Lua plugins' game API.
                     ModVerificationResult verified = ModVerification.Verify(package);
                     foreach (string f in verified.Failures) errors.Add("verify: " + f);
-                    foreach (string l in verified.Log) infos.Add("verify: " + l);
+                    foreach (string l in verified.Log)
+                    {
+                        // Broken translation entries warn (#821): the game leaves them out.
+                        if (l.StartsWith("warning: ", StringComparison.Ordinal)) warnings.Add("verify: " + l.Substring("warning: ".Length));
+                        else infos.Add("verify: " + l);
+                    }
 
                     ModTrust trust = trustedFile != null ? ModTrust.Load(trustedFile) : ModTrust.GameOnly();
                     ModSignatureReport report = ModSigning.Verify(package, trust);

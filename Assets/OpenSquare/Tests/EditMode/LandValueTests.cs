@@ -77,22 +77,6 @@ namespace OpenSquare.Tests
         }
 
         [Test]
-        public void NuisancesThatScaleTheWholePlotAreListedAsFactors()
-        {
-            LandValueInputs x = LandValueInputs.Neutral;
-            x.Water = 1f;
-            LandValueExplanation e = LandValue.ExplainPlace(x);
-            int before = e.IndexPermille;
-            LandValue.AddMultiplier(e, LandValueFactorKind.Sewage, 900);
-            LandValue.AddMultiplier(e, LandValueFactorKind.Tanker, 1000);
-
-            Assert.That(e.IndexPermille, Is.EqualTo((int)LandValue.Scale(before, 900)));
-            var main = e.Main();
-            Assert.That(main.Exists(f => f.Kind == LandValueFactorKind.Sewage && f.Permille == -100), Is.True);
-            Assert.That(main.Exists(f => f.Kind == LandValueFactorKind.Tanker), Is.False, "no effect, nothing to list");
-        }
-
-        [Test]
         public void AnAreaIsExplainedAsTheLayerIsBuilt()
         {
             NumberLayerSet set = Set();
@@ -114,6 +98,31 @@ namespace OpenSquare.Tests
             Assert.That(area.Places, Is.LessThan(36), "places away from the road are not building land");
             Assert.That(LandValue.Explain(set, sources, 0f, 700f, 100f).Places, Is.Zero);
             Assert.That(layer.Nearest(4f, 20f), Is.GreaterThan(LandValue.ReferenceEurosPerM2), "explaining leaves the layer alone");
+        }
+
+        [Test]
+        public void SewageWasteAndTankersAreListedAsFactors()
+        {
+            NumberLayerSet set = Set();
+            LandValueSources sources = Street();
+            LandValue.Build(set, sources);
+            LandValueExplanation clean = LandValue.Explain(set, sources, 4f, 20f, 0f);
+
+            sources.Penalties = (x, z) =>
+            {
+                LandValuePenalties p = LandValuePenalties.None;
+                p.SewagePermille = 800;
+                p.HazardPermille = 900;
+                return p;
+            };
+            LandValueExplanation here = LandValue.Explain(set, sources, 4f, 20f, 0f);
+            System.Collections.Generic.List<LandValueFactor> main = here.Main();
+            Assert.That(main[0].Kind, Is.EqualTo(LandValueFactorKind.Sewage));
+            Assert.That(main[0].Permille, Is.EqualTo(-200));
+            Assert.That(main[1].Kind, Is.EqualTo(LandValueFactorKind.Hazard));
+            Assert.That(main[1].Permille, Is.EqualTo(-100));
+            Assert.That(main.Exists(f => f.Kind == LandValueFactorKind.Waste || f.Kind == LandValueFactorKind.WasteFacility), Is.False, "none: not listed");
+            Assert.That(here.IndexPermille, Is.EqualTo(clean.IndexPermille * 720 / 1000).Within(2), "the index counts them as the plot's value does");
         }
 
         [Test]

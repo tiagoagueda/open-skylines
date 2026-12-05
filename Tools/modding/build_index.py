@@ -4,14 +4,15 @@
 Usage:
     python Tools/modding/build_index.py <folder> [--name "My packages"] [--base-url https://host/path/] [--pin-keys]
                                         [--homepage id=https://...]
-                                        [--attest KEYFILE [--ossign "dotnet run --project DotNet/OpenSquare.Sign --"]]
+                                        [--attest KEYFILE [--game VERSION] [--ossign "dotnet run --project DotNet/OpenSquare.Sign --"]]
                                         [--verification results.json]
 
 Every <id>-<version>.osmod in <folder> becomes a version of its package. The
 fields the game needs before downloading (game range, api, kind, category,
 dependencies, conflicts) are copied from each file's manifest.toml; the
 SHA-256 and size are computed here. Package name, description and author come
-from the newest version. Without --base-url the download addresses are the
+from the newest version, with the name and description in other languages
+("translations", #821) from its languages/<code>.po files. Without --base-url the download addresses are the
 file names, relative to wherever index.json is served, so the folder can be
 uploaded as it is. --pin-keys records the fingerprint of each signed
 package's key (signature.toml), so the game refuses a file signed otherwise.
@@ -19,7 +20,9 @@ package's key (signature.toml), so the game refuses a file signed otherwise.
 Verification results (#409): --attest KEYFILE runs the game's own check on
 every file (`ossign attest FILE KEYFILE`, the .NET verification of this
 build) and puts the result, signed with the repository's key, in that
-version's "verified" object. The game shows "Verified by <repository>" only to
+version's "verified" object. --game VERSION makes the results for that game
+version (`ossign attest ... --game VERSION`) instead of the one ossign was
+built as; the checks are still that build's. The game shows "Verified by <repository>" only to
 players who trust that key. --verification FILE instead takes results made
 earlier: a JSON object mapping each file name to the "verified" object
 `ossign attest` printed for it. Results are checked for shape and size here
@@ -33,6 +36,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import shlex
 import subprocess
 import sys
@@ -40,9 +44,81 @@ import tomllib
 import zipfile
 
 
+def po_entries(text):
+    """The translated, non-fuzzy msgid -> msgstr pairs of a gettext file (singular entries without context)."""
+    entries, cur, field = {}, {}, None
+
+    def finish():
+        if "fuzzy" not in cur.get("flags", "") and cur.get("msgid") and cur.get("msgstr") and "msgctxt" not in cur and "msgid_plural" not in cur:
+            entries[cur["msgid"]] = cur["msgstr"]
+
+    def unquote(s):
+        s = s.strip()
+        if len(s) < 2 or s[0] != '"' or s[-1] != '"':
+            return ""
+        out, i, body = [], 0, s[1:-1]
+        while i < len(body):
+            c = body[i]
+            if c == "\\" and i + 1 < len(body):
+                i += 1
+                out.append({"n": "\n", "t": "\t"}.get(body[i], body[i]))
+            else:
+                out.append(c)
+            i += 1
+        return "".join(out)
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        word, _, rest = line.partition(" ")
+        if line.startswith("#,") or word in ("msgctxt", "msgid"):
+            if "msgstr" in cur:
+                finish()
+                cur = {}
+            if line.startswith("#,"):
+                cur["flags"] = cur.get("flags", "") + line
+                field = None
+                continue
+        if not line or line.startswith("#"):
+            continue
+        if word in ("msgctxt", "msgid", "msgid_plural", "msgstr", "msgstr[0]"):
+            field = "msgstr" if word == "msgstr[0]" else word
+            cur[field] = unquote(rest)
+        elif line.startswith('"') and field:
+            cur[field] = cur.get(field, "") + unquote(line)
+    finish()
+    return entries
+
+
+LANGUAGE_CODE = re.compile(r"^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$")
+
+
+def read_translations(z, manifest):
+    """The manifest's name and description in each languages/<code>.po of the package (#821), English left out."""
+    out = {}
+    for name in sorted(z.namelist()):
+        if not (name.startswith("languages/") and name.endswith(".po")) or name.count("/") != 1:
+            continue
+        code = name[len("languages/"):-3].replace("_", "-")
+        if not LANGUAGE_CODE.match(code) or code.split("-")[0].lower() == "en" or len(out) >= 64:
+            continue
+        info = z.getinfo(name)
+        if info.file_size > 2 * 1024 * 1024:
+            continue
+        entries = po_entries(z.read(name).decode("utf-8-sig", errors="replace"))
+        shown = {}
+        if manifest.get("name") in entries:
+            shown["name"] = entries[manifest["name"]][:200]
+        if manifest.get("description") in entries:
+            shown["description"] = entries[manifest["description"]][:4000]
+        if shown:
+            out[code] = shown
+    return out
+
+
 def read_package(path):
     with zipfile.ZipFile(path) as z:
         manifest = tomllib.loads(z.read("manifest.toml").decode("utf-8-sig"))
+        manifest["__translations"] = read_translations(z, manifest)
         key = None
         if "signature.toml" in z.namelist():
             signature = tomllib.loads(z.read("signature.toml").decode("utf-8-sig"))
@@ -115,10 +191,11 @@ def check_verified(value):
     return value if ok else None
 
 
-def attest(ossign, path, key_file):
+def attest(ossign, path, key_file, game=None):
     """Runs `ossign attest` on one file; its "verified" object, or None (with a message)."""
+    command = ossign + ["attest", str(path), str(key_file)] + (["--game", game] if game else [])
     try:
-        run = subprocess.run(ossign + ["attest", str(path), str(key_file)], capture_output=True,
+        run = subprocess.run(command, capture_output=True,
                              timeout=ATTEST_TIMEOUT_S, check=False)
     except (OSError, subprocess.TimeoutExpired) as e:
         print(f"not verified {path.name}: {e}", file=sys.stderr)
@@ -151,6 +228,8 @@ def main():
     parser.add_argument("--homepage", action="append", default=[], help="id=https://... (repeatable)")
     parser.add_argument("--attest", type=pathlib.Path, metavar="KEYFILE",
                         help="run the game's check on every file and sign the results with this .oskey")
+    parser.add_argument("--game", metavar="VERSION",
+                        help="the game version the results are made for (for --attest; default: the one ossign was built as)")
     parser.add_argument("--ossign", default="dotnet run --project DotNet/OpenSquare.Sign --",
                         help="how to run ossign (for --attest)")
     parser.add_argument("--verification", type=pathlib.Path, metavar="FILE",
@@ -158,6 +237,8 @@ def main():
     args = parser.parse_args()
     if args.attest and args.verification:
         parser.error("use --attest or --verification, not both")
+    if args.game and not args.attest:
+        parser.error("--game goes with --attest")
 
     results = {}
     if args.verification:
@@ -196,7 +277,7 @@ def main():
                 entry[table] = manifest[table]
         if key and args.pin_keys:
             entry["key"] = key
-        verified = attest(ossign, path, args.attest) if args.attest else None
+        verified = attest(ossign, path, args.attest, args.game) if args.attest else None
         if args.verification and path.name in results:
             verified = check_verified(results[path.name])
             if verified is None:
@@ -215,6 +296,8 @@ def main():
                 package[field] = newest[field]
         if newest.get("category"):
             package["category"] = as_list(newest["category"])
+        if newest.get("__translations"):
+            package["translations"] = newest["__translations"]
         if pid in homepages:
             package["homepage"] = homepages[pid]
         package["versions"] = [v[1] for v in versions]

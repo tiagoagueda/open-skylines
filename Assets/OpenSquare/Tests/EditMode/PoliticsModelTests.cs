@@ -424,6 +424,50 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void AReferendumSaysWhatMovedItsVoters()
+        {
+            var rules = new SimpleRules();
+            PoliticsWorld w = World(out _, rules: rules);
+            var request = new ProposalRequest
+            {
+                Kind = Decisions.ContestedProject, Title = "Incinerator by the river", SponsorParty = w.PlayerPartyId, Stance = new Ideology(0, 0, 0, 0),
+                HasLocation = true, Location = new MapPoint(0, 0), RadiusM = 100_000,
+                CityImpactBp = new int[Topics.Count], LocalImpactBp = new int[Topics.Count],
+            };
+            request.CityImpactBp[(int)Topic.Pollution] = -8_000;
+            request.LocalImpactBp[(int)Topic.Noise] = -6_000;
+            Proposal p = w.Submit(request);
+            Assert.IsTrue(w.CallReferendum(p.Id));
+            // A petition against it may hold the consultation up first.
+            for (int day = 0; day < 400 && p.Vote == null; day++) RunDays(w, 1);
+            Assert.IsNotNull(p.Vote, "voted on within 400 days");
+            Assert.IsTrue(p.Vote.Referendum);
+            Assert.IsFalse(p.Vote.Passed, "everyone near it and the whole town are against it");
+
+            ReferendumReasons r = p.Vote.Reasons;
+            Assert.IsNotNull(r);
+            Assert.Less(r.Town, 0);
+            Assert.Less(r.Street, 0);
+            Assert.That(r.Topic, Is.EqualTo((int)Topic.Pollution).Or.EqualTo((int)Topic.Noise));
+            Assert.AreEqual(p.Vote.For + p.Vote.Against, r.NearVoted, "the whole town lives within its reach");
+            Assert.AreEqual(p.Vote.For, r.NearFor);
+            StringAssert.StartsWith("What weighed most: ", ReferendumExplanation.Why(p.Vote));
+            Assert.IsNotNull(ReferendumExplanation.Near(p.Vote));
+
+            // Saved with it (version 9); a body's vote has none.
+            var services = new PoliticsServices { Voters = new StubVoters { Count = () => 600, Seed = 3 }, City = new Taxes() };
+            using var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(Save(w)));
+            ReferendumReasons back = PoliticsWorld.Read(reader, rules, services).Proposal(p.Id).Vote.Reasons;
+            Assert.AreEqual(r.Views, back.Views);
+            Assert.AreEqual(r.Town, back.Town);
+            Assert.AreEqual(r.Street, back.Street);
+            Assert.AreEqual(r.Topic, back.Topic);
+            Assert.AreEqual(r.NearVoted, back.NearVoted);
+            Assert.AreEqual(r.NearFor, back.NearFor);
+            Assert.IsNull(ReferendumExplanation.Why(new VoteRecord()));
+        }
+
+        [Test]
         public void ElectionsAreHeldOnTimeAndFillTheSeats()
         {
             PoliticsWorld w = World(out _);
@@ -697,12 +741,16 @@ namespace OpenSquare.Tests
             // Version 6 adds the settled proposals' history at the very end (issue #560): a version 5 save is a current one without its count.
             // Version 7 then adds the state's projects and spending (issue #579): a version 6 save is a current one without that count.
             // Version 8 then adds the monthly polls and the votes' reasons (issues #755 and #763): a version 7 save is a current one without them.
-            // Version 9 adds the state's works under way (issue #829), and 10 what moved a referendum's voters (issue #763), after those:
-            // a version 8 save is a current one without those two counts.
+            // Version 9 then adds what moved a referendum's voters (#829): a version 8 save is a current one without its count.
+            // Version 10 then adds the state's works under way (#829): a version 9 save is a current one without its count.
             byte[] settled = Save(b);
-            byte[] version7 = settled.Take(settled.Length - PollAndReasonBytes(b)).ToArray();
+            byte[] version9 = settled.Take(settled.Length - LobbyWorksBytes(b)).ToArray();
+            CollectionAssert.AreEqual(settled, Save(Load(version9, 9)), "no works under way: an empty count");
+            byte[] version8 = version9.Take(version9.Length - ReferendumBytes(b)).ToArray();
+            CollectionAssert.AreEqual(settled, Save(Load(version8.Concat(new byte[4]).ToArray(), 9)), "no referendum: an empty count");
+            byte[] version7 = version8.Take(version8.Length - PollAndReasonBytes(b)).ToArray();
             CollectionAssert.AreEqual(new byte[8], version7.Skip(version7.Length - 8).ToArray(), "nothing settled long enough for the history, no state projects");
-            byte[] emptied = version7.Concat(new byte[16]).ToArray(); // what a version 7 save reads as: no polls, no reasons, no works, no referendum reasons
+            byte[] emptied = version7.Concat(new byte[16]).ToArray(); // what a version 7 save reads as: no polls, no reasons, no referendums, no works
             CollectionAssert.AreEqual(emptied, Save(Load(version7, 7)));
             byte[] version6 = version7.Take(version7.Length - 4).ToArray();
             CollectionAssert.AreEqual(emptied, Save(Load(version6, 6)));
@@ -722,12 +770,17 @@ namespace OpenSquare.Tests
             CollectionAssert.AreEqual(expected, Save(Load(version1, 1)));
         }
 
-        /// <summary>The version 8 to 10 blocks at the end of a save: each monthly poll, each explained vote's reasons, the state's works under way, then each referendum's reasons.</summary>
+        /// <summary>The version 10 block at the end of a save: each lobbying request whose works are under way (#829).</summary>
+        static int LobbyWorksBytes(PoliticsWorld w) => 4 + w.Lobbies.Count(r => r.WorksUnderWay) * (4 + 8);
+
+        /// <summary>The version 9 block at the end of a save: each referendum's reasons (#829).</summary>
+        static int ReferendumBytes(PoliticsWorld w) =>
+            4 + w.Proposals.Concat(w.SettledHistory).Count(p => p.Vote != null && p.Vote.Reasons != null) * (4 + 3 * 8 + 4 + 2 * 8);
+
+        /// <summary>The version 8 blocks at the end of a save: each monthly poll, then each explained vote's reasons.</summary>
         static int PollAndReasonBytes(PoliticsWorld w) =>
             4 + w.TopicPolls.Count * (8 + 4 + 4 + Topics.Count * 4)
-            + 4 + w.Proposals.Concat(w.SettledHistory).Where(p => p.Vote != null && p.Vote.Ballots.Length > 0).Sum(p => 4 + 4 + p.Vote.Ballots.Length * 22)
-            + 4 + w.Lobbies.Count(r => r.WorksUnderWay) * (4 + 8)
-            + 4 + w.Proposals.Concat(w.SettledHistory).Where(p => p.Vote != null && p.Vote.Why != null).Sum(p => 4 + 2 * 20);
+            + 4 + w.Proposals.Concat(w.SettledHistory).Where(p => p.Vote != null && p.Vote.Ballots.Length > 0).Sum(p => 4 + 4 + p.Vote.Ballots.Length * 22);
 
         [Test]
         public void OpinionByTopicIsPolledOnTheFirstDayThenMonthlyAndSaved()
@@ -804,60 +857,6 @@ namespace OpenSquare.Tests
             PoliticsWorld loaded = PoliticsWorld.Read(reader, rules, services);
             CollectionAssert.AreEqual(vote.Ballots, loaded.Proposal(p.Id).Vote.Ballots);
             CollectionAssert.AreEqual(saved, Save(loaded));
-        }
-
-        [Test]
-        public void AReferendumSaysWhatMovedTheVotersAndKeepsItThroughASave()
-        {
-            PoliticsWorld w = World(out _);
-            Proposal p = w.Submit(new ProposalRequest { Kind = Decisions.ContestedProject, Title = "Tower by the river", SponsorParty = w.PlayerPartyId, Stance = new Ideology(0, 0, 50, 0) });
-            Assert.IsTrue(w.CallReferendum(p.Id));
-            RunDays(w, 30); // the consultation first
-            Assert.AreEqual(ProposalStage.Referendum, p.Stage);
-            RunDays(w, PoliticsWorld.ReferendumDays + 1);
-
-            VoteRecord vote = p.Vote;
-            Assert.IsNotNull(vote);
-            Assert.IsTrue(vote.Referendum);
-            Assert.IsNotNull(vote.Why, "a referendum records what moved its voters");
-            Assert.AreEqual(vote.Why.Yes.Electors + vote.Why.No.Electors, vote.For + vote.Against, "every elector who voted is in one group");
-            Assert.IsNotEmpty(ReferendumExplanation.Why(vote.Why.Yes, true));
-            Assert.IsNotEmpty(ReferendumExplanation.Why(vote.Why.No, false));
-
-            var services = new PoliticsServices { Voters = new StubVoters { Count = () => 600, Seed = 3 }, City = new Taxes() };
-            byte[] saved = Save(w);
-            using var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(saved));
-            PoliticsWorld loaded = PoliticsWorld.Read(reader, new SimpleRules(), services);
-            ReferendumReasons back = loaded.Proposal(p.Id).Vote.Why;
-            Assert.IsNotNull(back);
-            Assert.AreEqual(vote.Why.Yes, back.Yes);
-            Assert.AreEqual(vote.Why.No, back.No);
-            CollectionAssert.AreEqual(saved, Save(loaded));
-        }
-
-        [Test]
-        public void AReferendumReasonNamesTheHeaviestThingsOnTheSideOfTheVoters()
-        {
-            var yes = new ReferendumGroup { Electors = 100, Outlook = 900, Town = 300, Street = -50 };
-            Assert.AreEqual("It fits their outlook; it does the town good", ReferendumExplanation.Why(yes, true));
-            var no = new ReferendumGroup { Electors = 100, Outlook = 100, Town = -200, Street = -1_500 };
-            Assert.AreEqual("It hurts their street; it does the town harm", ReferendumExplanation.Why(no, false));
-            Assert.AreEqual("Nothing moved them much either way", ReferendumExplanation.Why(default, true));
-        }
-
-        [Test]
-        public void AStanceIsItsThreePartsAddedAndHeld()
-        {
-            PoliticsWorld w = World(out _);
-            Proposal p = w.Submit(new ProposalRequest { Kind = Decisions.ContestedProject, Title = "Tower by the river", SponsorParty = w.PlayerPartyId, Stance = new Ideology(0, 0, 50, 0) });
-            for (int i = 0; i < w.Electorate.Voters.Count && i < 20; i++)
-            {
-                VoterHousehold v = w.Electorate.Voters[i];
-                HouseholdOpinion o = w.Electorate.Opinions[i];
-                StanceParts parts = Electorate.StanceOf(o, v, p);
-                long sum = parts.Outlook + parts.Town + parts.Street;
-                Assert.AreEqual((int)System.Math.Max(-10_000, System.Math.Min(10_000, sum)), Electorate.Stance(o, v, p));
-            }
         }
 
         [Test]
