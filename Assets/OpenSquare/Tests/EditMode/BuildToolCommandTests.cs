@@ -2,10 +2,14 @@ using System.Linq;
 using NUnit.Framework;
 using OpenSquare.Commands;
 using OpenSquare.Core;
+using OpenSquare.Core.Assets;
+using OpenSquare.Core.Networks;
 using OpenSquare.Core.Notifications;
 using OpenSquare.Core.Roads;
 using OpenSquare.Core.Roads.Lanes;
 using OpenSquare.Core.Terrain;
+using OpenSquare.Core.Utilities;
+using OpenSquare.Simulation.Roads;
 using Unity.Entities;
 using Unity.Mathematics;
 
@@ -130,6 +134,101 @@ namespace OpenSquare.Tests
             Assert.That(usual.Validate(), Is.Null);
             usual.Apply(em, 0);
             Assert.That(usual.RoadsChanged, Is.EqualTo(paint.RoadsChanged), "each back to its preset's own");
+        }
+
+        // A landmark's deck, as in LandmarkDeckRoadTests: a motorway 30 m up from z = -300 to 300.
+        const string DeckAsset = @"id = ""bridge""
+name = ""A bridge""
+type = ""landmark""
+model = ""model.glb""
+width_m = 30.0
+depth_m = 600.0
+height_m = 40.0
+
+[structure]
+road_speed_kmh = 70
+road_advisory_speed_kmh = 40
+rail_speed_kmh = 60
+
+[deck-road]
+network = ""road""
+preset = ""core.motorway""
+lanes = [3, 3]
+line = [[0.0, 30.0, -300.0], [0.0, 33.0, 0.0], [0.0, 30.0, 300.0]]
+";
+
+        [Test]
+        public void AreaBulldozeLeavesALandmarksDeckAlone()
+        {
+            using World world = NewWorld("area deck");
+            EntityManager em = world.EntityManager;
+            RoadNetworkEditor.BuildLandmarkDecks(em, 3, AssetDefinition.Parse(DeckAsset), float2.zero, 0f, 0f);
+            int before = Segments(em);
+            Assert.That(before, Is.GreaterThan(0));
+
+            AreaBulldoze.Found found = AreaBulldoze.Find(em, AreaSelection.Drag(-400f, -400f, 400f, 400f));
+            Assert.That(found.Count(DemolitionFilter.Roads), Is.EqualTo(0), "the deck goes only with the landmark");
+            Assert.That(found.Items, Is.Empty);
+            Assert.That(Segments(em), Is.EqualTo(before));
+        }
+
+        [Test]
+        public void AreaBulldozeTakesOverheadLinesAndUtilityFacilitiesAsItsUtilitiesFilter()
+        {
+            using World world = NewWorld("area utilities");
+            EntityManager em = world.EntityManager;
+            new PlaceUtilityFacilityCommand("power.grid_mv", new float3(10f, 0f, 10f), 0f, editor: true).Apply(em, 0);
+            new BuildUtilityLineCommand("power.mv_overhead", new float3(0f, 0f, 30f), new float3(40f, 0f, 30f), editor: true).Apply(em, 0);
+
+            AreaBulldoze.Found found = AreaBulldoze.Find(em, AreaSelection.Drag(-60f, -60f, 60f, 60f));
+            Assert.That(found.Count(DemolitionFilter.Utilities), Is.EqualTo(2), "the facility and the overhead line");
+            Assert.That(found.Count(DemolitionFilter.Underground), Is.EqualTo(0), "nothing buried");
+            Assert.That(DemolitionFilter.All & DemolitionFilter.Utilities, Is.EqualTo(DemolitionFilter.Utilities));
+
+            foreach (AreaBulldoze.Item item in found.Select(DemolitionFilter.Utilities, out int leftOut))
+            {
+                item.Command.Apply(em, 0);
+            }
+
+            using (EntityQuery facilities = em.CreateEntityQuery(typeof(UtilityFacility)))
+            using (EntityQuery lines = em.CreateEntityQuery(typeof(UtilityLine)))
+            {
+                Assert.That(facilities.CalculateEntityCount(), Is.EqualTo(0));
+                Assert.That(lines.CalculateEntityCount(), Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public void AreaBulldozeRefusesARoadWithTheStatesCableUnlessActingAsTheState()
+        {
+            UtilityRules.Current = UtilityRules.FromOwners((network, part) => part == "medium" ? UtilityOwner.State : UtilityOwner.Municipal);
+            try
+            {
+                using World world = NewWorld("area state cable");
+                EntityManager em = world.EntityManager;
+                new BuildRoadGridCommand(float3.zero, 1, 100f).Apply(em, 0);
+                float3 street = new float3(50f, 0f, 0f);
+                new LayRoadUtilityCommand(street, UtilityKind.Power, 150) { AsState = true }.Apply(em, 0);
+
+                Assert.That(AreaBulldoze.StateRefusal(em, new BulldozeRoadCommand(street)), Is.Not.Null, "a normal game cannot take it");
+                Assert.That(AreaBulldoze.StateRefusal(em, new BulldozeRoadCommand(street) { AsState = true }), Is.Null, "the state can");
+                Assert.That(AreaBulldoze.StateRefusal(em, new BulldozeRoadCommand(new float3(0f, 0f, 50f))), Is.Null, "a street without the cable");
+
+                AreaBulldoze.Found found = AreaBulldoze.Find(em, AreaSelection.Drag(-60f, -60f, 60f, 60f));
+                int refused = 0;
+                foreach (AreaBulldoze.Item item in found.Items)
+                {
+                    if (AreaBulldoze.StateRefusal(em, item.Command) == null) continue;
+                    refused++;
+                    Assert.That(item.Command, Is.TypeOf<BulldozeRoadCommand>());
+                }
+
+                Assert.That(refused, Is.GreaterThanOrEqualTo(1), "the state's street is named to be left out");
+            }
+            finally
+            {
+                UtilityRules.Current = null;
+            }
         }
 
         [Test]

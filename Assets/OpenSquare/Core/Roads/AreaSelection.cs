@@ -24,7 +24,10 @@ namespace OpenSquare.Core.Roads
         /// <summary>Road and rail tunnels, buried utility lines, utility galleries and underground malls.</summary>
         Underground = 16,
 
-        All = Roads | Buildings | Props | Trees | Underground,
+        /// <summary>Overhead lines, utility facilities and oil pipelines (issue #828).</summary>
+        Utilities = 32,
+
+        All = Roads | Buildings | Props | Trees | Utilities | Underground,
     }
 
     /// <summary>
