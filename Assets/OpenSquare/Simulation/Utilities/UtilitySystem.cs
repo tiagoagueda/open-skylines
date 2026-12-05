@@ -299,7 +299,7 @@ namespace OpenSquare.Simulation.Utilities
                 int end = along < 0.5f ? edge.NodeA : edge.NodeB;
                 float alongM = (along < 0.5f ? along : 1f - along) * math.max(0f, edge.Length);
                 int node = Graph.AddNode(Millimetres(position));
-                Graph.AddLine(end, node, long.MaxValue / 4, (long)math.max(1f, alongM + bestDistance));
+                Graph.AddLine(end, node, UtilityGraph.Unlimited, (long)math.max(1f, alongM + bestDistance));
                 return node;
             }
         }
