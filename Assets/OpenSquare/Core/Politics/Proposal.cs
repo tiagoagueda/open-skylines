@@ -392,6 +392,111 @@ namespace OpenSquare.Core.Politics
 
         /// <summary>Why each party voted as it did, with its seats that day, by party id; empty for referendums and votes saved before it was recorded.</summary>
         public PartyBallot[] Ballots = Array.Empty<PartyBallot>();
+
+        /// <summary>What moved the voters of a referendum (issue #763); null for the votes of bodies and for referendums saved before it was recorded.</summary>
+        public ReferendumReasons Why;
+    }
+
+    /// <summary>What a household's stance on a proposal is made of, in points (before it is held to -10 000 to 10 000).</summary>
+    public struct StanceParts
+    {
+        /// <summary>How the proposal fits the household's own outlook.</summary>
+        public long Outlook;
+
+        /// <summary>What it does for the whole town, by what the household cares about.</summary>
+        public long Town;
+
+        /// <summary>What it does to the household's street, when it is near.</summary>
+        public long Street;
+    }
+
+    /// <summary>One side of a referendum: how many electors voted that way, and the average of each thing that moved them (points, signed: positive pushes for).</summary>
+    public struct ReferendumGroup
+    {
+        public long Electors;
+        public int Outlook;
+        public int Town;
+        public int Street;
+    }
+
+    /// <summary>What moved the voters of a referendum, for those who voted yes and those who voted no (issue #763).</summary>
+    public sealed class ReferendumReasons
+    {
+        public ReferendumGroup Yes;
+        public ReferendumGroup No;
+
+        /// <summary>Adds up a voter's stance: <paramref name="electors"/> of them, who voted yes or no.</summary>
+        public void Add(StanceParts parts, long electors, bool yes)
+        {
+            if (electors <= 0) return;
+            if (yes)
+            {
+                m_Yes.Add(parts, electors);
+            }
+            else
+            {
+                m_No.Add(parts, electors);
+            }
+        }
+
+        /// <summary>Works the averages out once every voter is added.</summary>
+        public void Close()
+        {
+            Yes = m_Yes.Average();
+            No = m_No.Average();
+        }
+
+        struct Sum
+        {
+            long m_Electors, m_Outlook, m_Town, m_Street;
+
+            public void Add(StanceParts p, long electors)
+            {
+                m_Electors += electors;
+                m_Outlook += p.Outlook * electors;
+                m_Town += p.Town * electors;
+                m_Street += p.Street * electors;
+            }
+
+            public ReferendumGroup Average() => m_Electors == 0
+                ? default
+                : new ReferendumGroup
+                {
+                    Electors = m_Electors,
+                    Outlook = (int)(m_Outlook / m_Electors),
+                    Town = (int)(m_Town / m_Electors),
+                    Street = (int)(m_Street / m_Electors),
+                };
+        }
+
+        Sum m_Yes, m_No;
+    }
+
+    /// <summary>Why the voters of a referendum voted as they did, in words (issue #763).</summary>
+    public static class ReferendumExplanation
+    {
+        /// <summary>
+        /// The two heaviest things that spoke for the side (for yes, what pushed for; for no,
+        /// what pushed against), in the player's language; what moved them little says so.
+        /// </summary>
+        public static string Why(in ReferendumGroup g, bool yes)
+        {
+            var factors = new List<(int points, string text)>();
+            void Add(int points, string text)
+            {
+                if (points != 0 && (points > 0) == yes) factors.Add((points, text));
+            }
+
+            Add(g.Outlook, yes ? Translations.T("it fits their outlook") : Translations.T("it goes against their outlook"));
+            Add(g.Town, yes ? Translations.T("it does the town good") : Translations.T("it does the town harm"));
+            Add(g.Street, yes ? Translations.T("it helps their street") : Translations.T("it hurts their street"));
+            if (factors.Count == 0) return Translations.T("Nothing moved them much either way");
+
+            string[] ordered = factors.Select((f, i) => (f.points, f.text, i)).OrderByDescending(f => Math.Abs(f.points)).ThenBy(f => f.i)
+                .Take(VoteExplanation.MaxReasons).Select(f => f.text).ToArray();
+            string joined = ordered.Length == 1 ? ordered[0] : Translations.T("{0}; {1}", ordered[0], ordered[1]);
+            return joined.Length == 0 ? joined : char.ToUpper(joined[0], System.Globalization.CultureInfo.CurrentCulture) + joined.Substring(1);
+        }
     }
 
     /// <summary>What settled a party's vote.</summary>

@@ -44,12 +44,16 @@ namespace OpenSquare.Core.Politics
     // the next day played and their votes show without reasons. 9 adds,
     // after that, the state's works under way (issue #829): for each
     // lobbying request whose works are, its id and the day they end; older
-    // saves have none, and their granted requests read as built.
+    // saves have none, and their granted requests read as built. 10 adds, after that,
+    // what moved the voters of each referendum that recorded it (issue #763: its
+    // proposal id, then for those who voted yes and those who voted no their
+    // electors and the average points of outlook, town and street); older saves
+    // have none and their referendums show without reasons.
 
     public sealed partial class PoliticsWorld
     {
         /// <summary>The layout version of <see cref="Write"/>; bump it when the layout changes.</summary>
-        public const int SaveVersion = 9;
+        public const int SaveVersion = 10;
 
         readonly List<string> m_LoadWarnings = new List<string>();
 
@@ -131,6 +135,7 @@ namespace OpenSquare.Core.Politics
             WriteTopicPolls(o); // version 8: opinion over time (issue #755)
             WriteBallots(o); // version 8: why the parties voted as they did (issue #763)
             WriteLobbyWorks(o); // version 9: the state's works under way (issue #829)
+            WriteReferendumReasons(o); // version 10: what moved the voters of a referendum (issue #763)
         }
 
         void WriteTopicPolls(BinaryWriter o)
@@ -219,6 +224,56 @@ namespace OpenSquare.Core.Politics
                 }
 
                 p.Vote.Ballots = ballots;
+            }
+        }
+
+        void WriteReferendumReasons(BinaryWriter o)
+        {
+            List<Proposal> explained = m_Proposals.Concat(m_SettledHistory).Where(p => p.Vote != null && p.Vote.Why != null).ToList();
+            o.Write(explained.Count);
+            foreach (Proposal p in explained)
+            {
+                o.Write(p.Id);
+                WriteGroup(o, p.Vote.Why.Yes);
+                WriteGroup(o, p.Vote.Why.No);
+            }
+        }
+
+        static void WriteGroup(BinaryWriter o, in ReferendumGroup g)
+        {
+            o.Write(g.Electors);
+            o.Write(g.Outlook);
+            o.Write(g.Town);
+            o.Write(g.Street);
+        }
+
+        static ReferendumGroup ReadGroup(BinaryReader i) => new ReferendumGroup
+        {
+            Electors = i.ReadInt64(),
+            Outlook = i.ReadInt32(),
+            Town = i.ReadInt32(),
+            Street = i.ReadInt32(),
+        };
+
+        void ReadReferendumReasons(BinaryReader i)
+        {
+            var byId = new Dictionary<int, Proposal>();
+            foreach (Proposal p in m_Proposals.Concat(m_SettledHistory)) byId[p.Id] = p;
+            int count = i.ReadInt32();
+            if (count < 0 || count > byId.Count)
+            {
+                throw new InvalidDataException($"politics save explains {count} referendums of {byId.Count} proposals");
+            }
+
+            for (int k = 0; k < count; k++)
+            {
+                int id = i.ReadInt32();
+                if (!byId.TryGetValue(id, out Proposal p) || p.Vote == null)
+                {
+                    throw new InvalidDataException($"politics save explains a referendum on proposal {id}, which it does not have");
+                }
+
+                p.Vote.Why = new ReferendumReasons { Yes = ReadGroup(i), No = ReadGroup(i) };
             }
         }
 
@@ -393,6 +448,11 @@ namespace OpenSquare.Core.Politics
             if (version >= 9)
             {
                 w.ReadLobbyWorks(i);
+            }
+
+            if (version >= 10)
+            {
+                w.ReadReferendumReasons(i);
             }
 
             // The open index, and (a save from before version 6) proposals settled long ago into the history.

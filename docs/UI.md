@@ -1274,10 +1274,14 @@ one ceremony. Openings waiting are saved with the chronicle. As the
 chronicle, it is this machine's municipality's only, and nothing in the
 simulation reads it. The editor's free builds have none.
 
-Not yet: a ceremony does not wait for tunnels being dug (it waits for road
-works only), only builders of services and transport facilities say what
-they built and where (a utility, an airport, a monorail or a funicular is
-named by its kind, without a place), and nothing gathers at the site.
+A tunnel dug as it was paid for is road works too: the ceremony waits until
+its works are done (`RoadTunnel.UnderConstruction`), and is placed on it.
+Services, transport facilities, utility facilities and lines, airports,
+monorails, funiculars and utility galleries say what they built and where (a
+name that carries a figure is left out, and the layer's words stand in).
+
+Not yet: nothing gathers at the site, and a solar plant, a dam and an
+irrigation scheme are named by their kind, without a place.
 
 ## News ticker
 

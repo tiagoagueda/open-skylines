@@ -48,7 +48,7 @@ namespace OpenSquare.Core.Chronicle
         public string EnglishTitle => Name.Length > 0 ? Name : ChronicleEvent.EnglishProjectName(Tag);
 
         /// <summary>What opens, in the player's language.</summary>
-        public string Title() => Translations.T(EnglishTitle);
+        public string Title() => NameUnits.Shown(EnglishTitle);
     }
 
     /// <summary>One thing worth marking on a chart or telling in the year in review.</summary>
@@ -108,7 +108,7 @@ namespace OpenSquare.Core.Chronicle
             }
         }
 
-        static string ProjectName(string tag) => Translations.T(EnglishProjectName(tag));
+        static string ProjectName(string tag) => NameUnits.Shown(EnglishProjectName(tag));
     }
 
     /// <summary>

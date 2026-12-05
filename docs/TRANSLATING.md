@@ -148,7 +148,10 @@ commands are typed in metric), the debug overlays, and the asset editor with
 its checks (asset files are written in metric). Not checked: names and
 descriptions inside content packages, which are the package's own (the
 European pack's speed limit signs read km/h; some station and block names
-there give a length in metres).
+there give a length in metres). The game converts the lengths in such names
+to the player's units where it shows them (`NameUnits.Shown`, see
+[ASSETS.md](ASSETS.md), "Units in names"), and the package check warns about
+a unit it cannot read.
 
 **Style.** The interface is pictogram-first: most text is tooltips, menus and
 messages. Keep translations about as short as the English; buttons have little

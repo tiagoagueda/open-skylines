@@ -68,7 +68,7 @@ namespace OpenSquare.Commands
             if (budget != null)
             {
                 budget.Pay("construction:utilities", cost);
-                budget.ReportProject(cost, ProjectTags.Utilities);
+                budget.ReportProject(cost, PlaceUtilityFacilityCommand.SiteOf(type?.Name, (a.x + b.x) * 0.5f, (a.z + b.z) * 0.5f), ProjectTags.Utilities);
             }
         }
     }

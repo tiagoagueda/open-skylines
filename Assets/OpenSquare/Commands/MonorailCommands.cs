@@ -75,7 +75,8 @@ namespace OpenSquare.Commands
             if (cost > 0 && budget != null)
             {
                 budget.Pay("construction:transport", cost);
-                budget.ReportProject(cost, ProjectTags.Transport, ProjectTags.Transit);
+                float3 mid = Points.Length > 0 ? Points[Points.Length / 2] : default;
+                budget.ReportProject(cost, PlaceUtilityFacilityCommand.SiteOf(type?.Name, mid.x, mid.z), ProjectTags.Transport, ProjectTags.Transit);
             }
 
             // A monorail is a transit line too, for promises (issue #316).
