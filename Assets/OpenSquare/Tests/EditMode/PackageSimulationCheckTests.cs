@@ -80,10 +80,8 @@ namespace OpenSquare.Tests
                 "return { on_new_month = function(date) error('broken at a new month') end, on_new_year = function(date) error('broken at a new year') end }");
             LogAssert.Expect(LogType.Error, new Regex("broken at a new"));
             List<string> failures = PackageSimulationCheck.Run(p, m_Base, Ticks, new List<string>());
-            Assert.That(failures.Any(f => f.Contains("broken at a new month")), Is.True, string.Join("
-", failures));
-            Assert.That(failures.Any(f => f.Contains("broken at a new year")), Is.True, string.Join("
-", failures));
+            Assert.That(failures.Any(f => f.Contains("broken at a new month")), Is.True, string.Join("\n", failures));
+            Assert.That(failures.Any(f => f.Contains("broken at a new year")), Is.True, string.Join("\n", failures));
         }
 
         [Test]
