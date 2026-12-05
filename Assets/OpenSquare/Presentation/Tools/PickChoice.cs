@@ -5,15 +5,17 @@ namespace OpenSquare.Presentation.Tools
 {
     /// <summary>
     /// What the pick key (issue #694) can find under the cursor, in the order
-    /// it wins: things that stand at a point before the lines and roads that
-    /// run past them, and the painted zone only where nothing is built.
+    /// it wins: things that stand at a point (a transport stop, depot or car
+    /// park) before the lines, dams and roads that run past them, and the painted zone only where nothing is built.
     /// </summary>
     public enum PickKind
     {
         Prop,
         ServiceBuilding,
+        TransportFacility,
         UtilityFacility,
         UtilityLine,
+        Dam,
         Road,
         Zone,
     }

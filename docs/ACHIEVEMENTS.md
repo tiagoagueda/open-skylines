@@ -264,7 +264,11 @@ Locked things are shown greyed, and their tooltip says what unlocks them
   condition must hold); with both locks, both are said.
 - **Props and landmarks** an achievement locks follow the offered ones in
   the props menu.
-- **Vehicles** an achievement locks follow the cards in the lines panel.
+- **Vehicles** an achievement locks follow the cards in the lines panel, and
+  the buttons that add a kind to a line's mixed fleet (issue #828).
+- **Refusals** say "locked: an achievement unlocks it" rather than that the
+  date forbids it: a vehicle ordered for a line (`TransportEditor.NotOrderable`)
+  and a service building type (`ServiceTool.EntryRefusal`).
 - The `prop` console command says the achievement too.
 
 An achievement that does not count in this game ([Which games
@@ -274,9 +278,10 @@ the other side of the road or withheld by another rule is left out as before.
 
 Not yet: an unlocked asset keeps its own dates (to offer it whatever its
 dates, an achievement would also need a date override of the achievement
-source, issue #83), and locked assets are not shown by the pickers that
-choose a model for the player (service buildings, rows of props along a
-parallel road). When the build dock comes (M12), its tiles can show the same
+source, issue #83), and locked assets are not shown by the pickers of
+rows of props along a parallel road. A service building type has no model
+picker: the tool puts up the first model the calendar offers, and the menu
+entry is greyed with the lock as its reason when an achievement keeps them all. When the build dock comes (M12), its tiles can show the same
 text on the tile itself.
 
 ## The list

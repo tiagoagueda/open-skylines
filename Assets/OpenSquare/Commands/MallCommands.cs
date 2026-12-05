@@ -88,6 +88,13 @@ namespace OpenSquare.Commands
             Radius = radius;
         }
 
-        public void Apply(EntityManager entityManager, ulong tick) => Removed = UndergroundMallEditor.Remove(entityManager, Point, Radius);
+        /// <summary>Why nothing was removed (translatable), or null.</summary>
+        public string Reason { get; private set; }
+
+        public void Apply(EntityManager entityManager, ulong tick)
+        {
+            Removed = UndergroundMallEditor.Remove(entityManager, Point, Radius);
+            Reason = Removed == null ? Translations.Mark("There is no mall there.") : null;
+        }
     }
 }

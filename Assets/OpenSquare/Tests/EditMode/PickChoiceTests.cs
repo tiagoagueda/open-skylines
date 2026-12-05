@@ -22,6 +22,19 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void ATransportStopOrDepotBeatsTheLinesDamsAndRoadsPastIt()
+        {
+            var under = new[]
+            {
+                new PickCandidate(PickKind.Road, 0f), new PickCandidate(PickKind.Dam, 0.5f),
+                new PickCandidate(PickKind.UtilityLine, 1f), new PickCandidate(PickKind.TransportFacility, 2f),
+            };
+            Assert.That(PickChoice.Choose(under), Is.EqualTo(3));
+            Assert.That(PickChoice.Choose(new[] { under[0], under[1] }), Is.EqualTo(1), "a dam before the road over it");
+            Assert.That(PickChoice.Choose(new[] { under[2], under[1] }), Is.EqualTo(0), "a utility line before a dam");
+        }
+
+        [Test]
         public void OfOneKindTheNearestWins()
         {
             var props = new[] { new PickCandidate(PickKind.Prop, 1.2f), new PickCandidate(PickKind.Prop, 0.3f), new PickCandidate(PickKind.Prop, 0.9f) };

@@ -336,8 +336,11 @@ slow a fast speed runs slower than asked instead of stalling the picture. How
 many ticks a frame runs never changes what they do. In a multiplayer game the
 speed is the shared pace ([MULTIPLAYER.md](MULTIPLAYER.md), "Pace"); a machine
 that cannot keep up catches up as it can and the others wait for it. For
-running until a notification, see "Pausing". Not yet: showing the speed
-actually reached when the frame budget holds it back.
+running until a notification, see "Pausing". The speed actually reached is
+measured (`SpeedMeter`, `GameSpeed.Meter`: ticks run against real time over
+the last two seconds); when it falls clearly short of the speed asked for,
+the speed button's tooltip adds "Reaching about 5×" (issue #828). It is not
+shown in a multiplayer game, where catching up skews the reading.
 
 ## Grouped notifications and snoozing
 
@@ -390,9 +393,10 @@ single-player game and in multiplayer (read from the copy that applied):
   tells the same text as the timeline entry.
 
 A tool that checks before it sends (a red preview) still says why in its hint.
-A before and after replay says nothing. Not yet: commands that still do nothing
-without a reason (many changes to a thing that is gone, `SetCrossSectionCommand`
-clicked off a road, utility and mall removal that finds nothing).
+A before and after replay says nothing. `SetCrossSectionCommand` clicked off a
+road and utility and mall removal that find nothing now say so (issue #828).
+Not yet: commands that still do nothing without a reason (many changes to a
+thing that is gone).
 
 ## Hidden, greyed or refused
 
@@ -800,9 +804,10 @@ the tool and options for what is under the cursor, as listed in
 [COMMANDS.md](COMMANDS.md). It sends no commands. Locks and co-op roles
 work as for the toolbar: the HUD puts a locked tool down again. The HUD adds
 a line naming the key under the hint of the road, zoning, props, public
-service and utility tools. Not yet: parking, stops and depots, lines,
-cable cars, ferries, walls, canals, dams and the other tools of their own;
-a road's retaining walls, dig method, tunnel bores and end height are left
+service and utility tools. A parking lot, stop or depot (`TransportTool`) and
+a built dam (`DamTool`, its type for the next wall) are picked too (issue
+#828). Not yet: lines, cable cars, ferries, walls, canals and the other tools
+of their own; a road's retaining walls, dig method, tunnel bores and end height are left
 as the road tool had them; a prop's row spacing is not read back.
 
 **Measure** (#705, `Presentation/Tools/MeasureTool.cs`, maths in

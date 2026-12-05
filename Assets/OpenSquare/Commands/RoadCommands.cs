@@ -378,6 +378,7 @@ namespace OpenSquare.Commands
             Entity segment = RoadNetworkEditor.FindSegment(entityManager, Point, RoadSpec.SnapRadius, out _);
             if (segment == Entity.Null || Section == null)
             {
+                Reason = Translations.Mark("There is no road there.");
                 return;
             }
 

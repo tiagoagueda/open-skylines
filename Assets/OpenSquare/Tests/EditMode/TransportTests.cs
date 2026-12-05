@@ -1051,5 +1051,13 @@ namespace OpenSquare.Tests
             Assert.That(transport.Parking.Supply.CapacityOf(ParkingPlaceKind.CarPark), Is.EqualTo(0));
             Assert.That(transport.Parking.Supply.ParkedIn(ParkingPlaceKind.Kerb), Is.EqualTo(kerb).Within(2));
         }
+
+        [Test]
+        public void AVehicleNoAchievementLocksIsRefusedForItsDates()
+        {
+            TransitVehicleType type = TransitVehicleCatalog.Types[0];
+            Assert.That(TransportEditor.NotOrderable(type, GameCalendar.DefaultStartMs), Does.Contain("on this date"));
+            Assert.That(TransportEditor.NotOrderable(type, GameCalendar.DefaultStartMs), Does.Not.Contain("locked"));
+        }
     }
 }
