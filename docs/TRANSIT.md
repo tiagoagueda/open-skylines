@@ -581,11 +581,25 @@ service today, the time service starts again, or no vehicle on the way.
 The card refreshes each second; the board changes nothing in the
 simulation.
 
-Not yet: boards for ferry piers, cable car, funicular and monorail stations
-and helipads (their lines are not on a stop's card); departures from the
-depot before the first vehicle reaches a stop; delays from traffic ahead;
-trains' platforms and destinations by name; boards drawn at the stops in
-the 3D world.
+**Piers, stations and helipads** (issue #829). A click on a ferry pier, a
+monorail, cable car or funicular station or a helipad a shuttle line calls at
+opens a card (`UI/Inspect/LineStationInspector.cs`) with the lines calling
+there in their colours and the next departures, as a stop's card has. These
+lines run a fixed cycle on the movement clock, so the board follows from the
+clock and the line alone (`Core/Transit/StationBoard.cs`): a ferry's or a
+monorail's vessels or trains are spread evenly round the cycle, out through
+the piers, a rest at the far end, back; the two funicular cars leave the two
+ends together after the dwell; a helicopter shuttle leaves each pad at the
+minutes of its timetable (game minutes, from opening to closing). A line
+that does not run says why, as on a stop's card. A cable car's cabins run all
+the time, so its row says one comes by about every so many minutes, not when.
+
+Not yet: when the next cabin of a cable car comes; the ferry board ignores a
+period's longer headway (vessels are spread over the cycle for the busiest
+period); a cable car's closing in wind or snow on the card; departures from
+the depot before the first vehicle reaches a stop; delays from traffic
+ahead; trains' platforms and destinations by name; boards drawn at the
+stops in the 3D world.
 
 ## Lines on the map
 
@@ -621,9 +635,17 @@ the line's chip in the panel (tooltip) and on a vehicle's card. It lives on
 the line's entity (`Simulation/Transport/TransitLineNames.cs`) and is saved
 in `transport.line-names`.
 
-Not yet: monorails, ferries, cable cars, funiculars and helicopter
-shuttles are not drawn by the lines overlay, and their names show in the
-panel only; no names or badges on the vehicles'
+**Other kinds on the map** (issue #829). The overlay also draws monorails
+(along the beam, badge "M"), ferries (over the water along the route as
+built), cable cars (along the rope, over the towers), funiculars and
+helicopter shuttles (straight between the pads), each in its colour with a
+square at each station, pier or pad, the pictogram of its kind over it and
+its name, as the other lines are. A click near one of them opens it in the
+lines panel (`LineMapShapes.Nearest`; the lower kind, then the lower number,
+when two are as near). Their shapes come from `Core/Transit/LineMap.cs`
+(`LineMapShapes`), the drawing from `Presentation/Transport/LineMapView.cs`.
+
+Not yet: no names or badges on the vehicles'
 models or on signs at the stops in the 3D world; what #434 (transit systems
 as data) moves is the list of kinds that take a name (`NamedLineKind`).
 

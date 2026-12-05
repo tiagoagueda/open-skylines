@@ -162,4 +162,123 @@ namespace OpenSquare.Core.Transit
             return found;
         }
     }
+
+    /// <summary>
+    /// A line of the kinds that have no road or rail route (ferry, cable car,
+    /// funicular, monorail, helicopter shuttle) as the lines overlay draws it
+    /// (issue #829): the points it passes, in order, and the ones that are
+    /// stops.
+    /// </summary>
+    public sealed class MapShape
+    {
+        /// <summary>Where the line goes, x, y and z.</summary>
+        public readonly List<(float x, float y, float z)> Path = new List<(float, float, float)>();
+
+        /// <summary>Its stations, piers or pads, in order.</summary>
+        public readonly List<(float x, float y, float z)> Stops = new List<(float, float, float)>();
+    }
+
+    /// <summary>
+    /// The shapes the lines overlay draws for ferries, cable cars, funiculars,
+    /// monorails and helicopter shuttles (issue #829), from the points each
+    /// keeps. Pure.
+    /// </summary>
+    public static class LineMapShapes
+    {
+        /// <summary>
+        /// A line through points of which some are stops (a ferry's route
+        /// with its piers, a cable car's towers and stations, a monorail's
+        /// beam). Points on top of the one before are left out.
+        /// </summary>
+        public static MapShape Chain(IReadOnlyList<(float x, float y, float z, bool stop)> points)
+        {
+            var shape = new MapShape();
+            if (points == null)
+            {
+                return shape;
+            }
+
+            foreach ((float x, float y, float z, bool stop) in points)
+            {
+                if (shape.Path.Count > 0)
+                {
+                    (float lx, float ly, float lz) = shape.Path[shape.Path.Count - 1];
+                    if (Math.Abs(lx - x) < 0.01f && Math.Abs(lz - z) < 0.01f)
+                    {
+                        // The same place again: it can still be a stop.
+                        if (stop && (shape.Stops.Count == 0 || shape.Stops[shape.Stops.Count - 1] != (lx, ly, lz)))
+                        {
+                            shape.Stops.Add((lx, ly, lz));
+                        }
+
+                        continue;
+                    }
+                }
+
+                shape.Path.Add((x, y, z));
+                if (stop)
+                {
+                    shape.Stops.Add((x, y, z));
+                }
+            }
+
+            return shape;
+        }
+
+        /// <summary>A line of two stops joined straight (a funicular's stations, a helicopter shuttle's pads).</summary>
+        public static MapShape Between((float x, float y, float z) from, (float x, float y, float z) to)
+        {
+            var shape = new MapShape();
+            shape.Path.Add(from);
+            shape.Path.Add(to);
+            shape.Stops.Add(from);
+            shape.Stops.Add(to);
+            return shape;
+        }
+
+        /// <summary>The line's points as x and z pairs, for picking it by a click.</summary>
+        public static List<(float x, float z)> Ground(MapShape shape)
+        {
+            var list = new List<(float x, float z)>();
+            if (shape != null)
+            {
+                foreach (var p in shape.Path) list.Add((p.x, p.z));
+            }
+
+            return list;
+        }
+
+        /// <summary>
+        /// The line nearest a point among several kinds' (kind, number, path),
+        /// within reach; ties go to the lower kind, then the lower number.
+        /// Found is false when none is near.
+        /// </summary>
+        public static bool Nearest(IEnumerable<(NamedLineKind kind, int number, IReadOnlyList<(float x, float z)> path)> lines, float px, float pz, float reach,
+            out NamedLineKind kind, out int number)
+        {
+            kind = NamedLineKind.Transit;
+            number = 0;
+            float best = reach;
+            bool found = false;
+            foreach ((NamedLineKind k, int n, IReadOnlyList<(float x, float z)> path) in lines)
+            {
+                float d = LinePicking.DistanceToPath(px, pz, path);
+                if (d > reach)
+                {
+                    continue;
+                }
+
+                bool better = !found || d < best || (d == best && (k < kind || (k == kind && n < number)));
+                if (better)
+                {
+                    best = d;
+                    kind = k;
+                    number = n;
+                    found = true;
+                }
+            }
+
+            return found;
+        }
+    }
 }

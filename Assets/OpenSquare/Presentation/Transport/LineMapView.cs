@@ -13,7 +13,10 @@ namespace OpenSquare.Presentation.Transport
     /// <summary>
     /// The lines overlay: every transit line (bus, trolleybus, tram, train)
     /// drawn over the city in its colour along the streets and track its
-    /// vehicles take, with a disc at each stop; and the fare zones' rings in
+    /// vehicles take, with a disc at each stop; and the monorails, ferries,
+    /// cable cars, funiculars and helicopter shuttles (issue #829), each along
+    /// its beam, route, rope, track or straight between its pads, with a
+    /// square at each station, pier or pad; and the fare zones' rings in
     /// force (#567), whose numbers the HUD writes in each zone (<see cref="ZoneLabels"/>). The HUD puts a pictogram over
     /// each stop and picks a line by clicking near it (<see cref="Pick"/>).
     /// Reads the simulation only; paths are planned again when the lines or
@@ -30,6 +33,9 @@ namespace OpenSquare.Presentation.Transport
             public int Number;
             public int Colour;
             public TransitMode Mode;
+
+            /// <summary>Which kind of line it is: <see cref="NamedLineKind.Transit"/> for bus, tram and rail lines, which have road or rail routes.</summary>
+            public NamedLineKind Kind;
 
             /// <summary>The name the player gave it (issue #721), empty for none.</summary>
             public string Name = string.Empty;
@@ -52,6 +58,7 @@ namespace OpenSquare.Presentation.Transport
 
         Mesh m_Mesh;
         uint m_Version = uint.MaxValue;
+        (uint monorails, uint ferries, uint ropeways, uint funiculars, uint helicopters) m_OtherVersions;
         FareZones m_Zones;
         readonly List<BusService.Line> m_Running = new List<BusService.Line>();
         Material[] m_Materials;
@@ -76,12 +83,24 @@ namespace OpenSquare.Presentation.Transport
             s_Lines.Clear();
         }
 
-        /// <summary>The number of the line drawn nearest a point on the ground, within reach; 0 for none.</summary>
+        /// <summary>The number of the bus, tram or rail line drawn nearest a point on the ground, within reach; 0 for none.</summary>
         public static int Pick(float3 ground, float reach = 12f)
         {
             var candidates = new List<(int, IReadOnlyList<(float x, float z)>)>(s_Lines.Count);
-            foreach (DrawnLine line in s_Lines) candidates.Add((line.Number, line.Ground));
+            foreach (DrawnLine line in s_Lines)
+            {
+                if (line.Kind == NamedLineKind.Transit) candidates.Add((line.Number, line.Ground));
+            }
+
             return LinePicking.Nearest(candidates, ground.x, ground.z, reach);
+        }
+
+        /// <summary>The line of any kind drawn nearest a point on the ground, within reach (issue #829); false for none.</summary>
+        public static bool Pick(float3 ground, out NamedLineKind kind, out int number, float reach = 12f)
+        {
+            var candidates = new List<(NamedLineKind, int, IReadOnlyList<(float x, float z)>)>(s_Lines.Count);
+            foreach (DrawnLine line in s_Lines) candidates.Add((line.Kind, line.Number, line.Ground));
+            return LineMapShapes.Nearest(candidates, ground.x, ground.z, reach, out kind, out number);
         }
 
         void LateUpdate()
@@ -99,9 +118,12 @@ namespace OpenSquare.Presentation.Transport
             BusService service = TransportSystem.Of(world)?.Buses;
             uint version = TransportEditor.Version(em);
             FareZones zones = ZonesInForce(em);
-            if (version != m_Version || Changed(service) || !SameZones(zones, m_Zones))
+            HeliShuttleSystem helicopters = HeliShuttleSystem.Of(world);
+            var others = (MonorailEditor.Version(em), FerryEditor.Version(em), RopewayEditor.Version(em), FunicularLines.Version, helicopters?.Lines.Version ?? 0u);
+            if (version != m_Version || Changed(service) || !SameZones(zones, m_Zones) || !others.Equals(m_OtherVersions))
             {
                 m_Version = version;
+                m_OtherVersions = others;
                 m_Zones = zones?.Clone();
                 Rebuild(em, service);
             }
@@ -190,6 +212,8 @@ namespace OpenSquare.Presentation.Transport
                 s_Lines.Add(drawn);
             }
 
+            AddOtherKinds(em);
+
             // Bucket 0: the white rim of each stop; then each line's colour; last, the fare zones' rings (#567).
             int zoneBucket = 1 + s_Lines.Count;
             var builder = new UtilityMeshBuilder(zoneBucket + 1);
@@ -224,6 +248,26 @@ namespace OpenSquare.Presentation.Transport
 
                 // A little higher for each line, so lines sharing a street do not flicker.
                 float lift = RibbonHeight + 0.03f * i;
+                if (line.Kind != NamedLineKind.Transit)
+                {
+                    // A line with no street under it: along its own heights (the water, the rope, the beam), a square at each station.
+                    for (int k = 0; k + 1 < line.Path.Count; k++)
+                    {
+                        builder.AddSpan(1 + i, line.Path[k] + new float3(0f, lift, 0f), line.Path[k + 1] + new float3(0f, lift, 0f), HalfWidth, false);
+                    }
+
+                    foreach (float3 stop in line.Stops)
+                    {
+                        var west = new float3(stop.x - StopRadius, stop.y + lift + 0.05f, stop.z);
+                        var east = new float3(stop.x + StopRadius, stop.y + lift + 0.05f, stop.z);
+                        builder.AddSpan(0, west, east, StopRadius, false);
+                        var inner = new float3(StopRadius * 0.6f, 0f, 0f);
+                        builder.AddSpan(1 + i, new float3(stop.x, stop.y + lift + 0.1f, stop.z) - inner, new float3(stop.x, stop.y + lift + 0.1f, stop.z) + inner, StopRadius * 0.6f, false);
+                    }
+
+                    continue;
+                }
+
                 for (int k = 0; k + 1 < line.Path.Count; k++)
                 {
                     float3 a = line.Path[k], b2 = line.Path[k + 1];
@@ -247,6 +291,75 @@ namespace OpenSquare.Presentation.Transport
             }
 
             builder.ToMesh(m_Mesh);
+        }
+
+        /// <summary>Adds the monorails, ferries, cable cars, funiculars and helicopter shuttles to the lines drawn (issue #829), by kind, then number.</summary>
+        void AddOtherKinds(EntityManager em)
+        {
+            foreach ((Entity e, MonorailLine l) in MonorailEditor.Lines(em))
+            {
+                var points = new List<(float x, float y, float z, bool stop)>();
+                foreach (MonorailSupport s in MonorailEditor.Supports(em, e)) points.Add((s.X, s.Y, s.Z, s.Station));
+                AddOther(em, NamedLineKind.Monorail, TransitMode.Monorail, l.Number, l.ColourRgb, LineMapShapes.Chain(points));
+            }
+
+            foreach ((Entity e, FerryLine l) in FerryEditor.Lines(em))
+            {
+                FerryRoute route = FerryEditor.Route(em, e);
+                var isPier = new HashSet<int>(route.PierPoints);
+                var points = new List<(float x, float y, float z, bool stop)>();
+                for (int i = 0; i < route.Points.Count; i++)
+                {
+                    (float x, float z) = route.Points[i];
+                    points.Add((x, RopewayEditor.Ground(x, z), z, isPier.Contains(i)));
+                }
+
+                AddOther(em, NamedLineKind.Ferry, TransitMode.Ferry, l.Number, l.ColourRgb, LineMapShapes.Chain(points));
+            }
+
+            foreach ((Entity e, CableCarLine l) in RopewayEditor.Lines(em))
+            {
+                var points = new List<(float x, float y, float z, bool stop)>();
+                foreach (RopewaySupport s in RopewayEditor.Supports(em, e)) points.Add((s.X, s.Y, s.Z, s.Station));
+                AddOther(em, NamedLineKind.CableCar, TransitMode.CableCar, l.Number, l.ColourRgb, LineMapShapes.Chain(points));
+            }
+
+            foreach ((Entity _, Funicular l) in FunicularLines.All(em))
+            {
+                AddOther(em, NamedLineKind.Funicular, TransitMode.Funicular, l.Number, l.ColourRgb,
+                    LineMapShapes.Between((l.Bottom.x, l.Bottom.y, l.Bottom.z), (l.Top.x, l.Top.y, l.Top.z)));
+            }
+
+            HeliShuttleSystem helicopters = HeliShuttleSystem.Of(em.World);
+            if (helicopters != null && helicopters.Lines.Count > 0)
+            {
+                Dictionary<long, HeliPad> pads = helicopters.Pads(em, out _);
+                var lines = new List<HeliLine>(helicopters.Lines.Lines);
+                lines.Sort((a, b) => a.Number.CompareTo(b.Number));
+                foreach (HeliLine l in lines)
+                {
+                    if (pads.TryGetValue(l.FromPad, out HeliPad from) && pads.TryGetValue(l.ToPad, out HeliPad to))
+                    {
+                        AddOther(em, NamedLineKind.Helicopter, TransitMode.Bus, l.Number, l.ColourRgb,
+                            LineMapShapes.Between((from.X, MapSession.GroundHeight(from.X, from.Z) + from.HeightM, from.Z),
+                                (to.X, MapSession.GroundHeight(to.X, to.Z) + to.HeightM, to.Z)), l.Name);
+                    }
+                }
+            }
+        }
+
+        static void AddOther(EntityManager em, NamedLineKind kind, TransitMode mode, int number, int colour, MapShape shape, string name = null)
+        {
+            if (shape.Path.Count < 2)
+            {
+                return;
+            }
+
+            var drawn = new DrawnLine { Number = number, Colour = colour, Mode = mode, Kind = kind, Name = name ?? TransitLineNames.Get(em, kind, number) };
+            foreach ((float x, float y, float z) in shape.Path) drawn.Path.Add(new float3(x, y, z));
+            foreach ((float x, float y, float z) in shape.Stops) drawn.Stops.Add(new float3(x, y, z));
+            foreach (var g in LineMapShapes.Ground(shape)) drawn.Ground.Add(g);
+            s_Lines.Add(drawn);
         }
     }
 }
