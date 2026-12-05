@@ -438,7 +438,7 @@ namespace OpenSquare.Presentation.Tools
         {
             string typeId = type.Id;
             StateAsks.Offer(this, Core.Politics.LobbyKind.Service, type.CategoryId, at,
-                () => new LobbyForServiceCommand(service, at, yaw), () => this != null && IsOn(Mode.Place) && TypeId == typeId);
+                share => new LobbyForServiceCommand(service, at, yaw, share), () => this != null && IsOn(Mode.Place) && TypeId == typeId);
         }
 
         void Send(ISimCommand command)

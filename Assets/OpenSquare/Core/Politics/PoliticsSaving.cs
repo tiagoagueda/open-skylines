@@ -41,12 +41,15 @@ namespace OpenSquare.Core.Politics
     // each topic's satisfaction) and why the parties voted as they did (issue
     // #763: for each proposal that recorded it, its id and each party's seats,
     // basis, loyalty and points); older saves have neither, the polls start on
-    // the next day played and their votes show without reasons.
+    // the next day played and their votes show without reasons. 9 adds,
+    // after that, the state's works under way (issue #829): for each
+    // lobbying request whose works are, its id and the day they end; older
+    // saves have none, and their granted requests read as built.
 
     public sealed partial class PoliticsWorld
     {
         /// <summary>The layout version of <see cref="Write"/>; bump it when the layout changes.</summary>
-        public const int SaveVersion = 8;
+        public const int SaveVersion = 9;
 
         readonly List<string> m_LoadWarnings = new List<string>();
 
@@ -127,6 +130,7 @@ namespace OpenSquare.Core.Politics
             WriteLobbyFlags(o); // version 7: the state's projects, objections and real spending (issue #579)
             WriteTopicPolls(o); // version 8: opinion over time (issue #755)
             WriteBallots(o); // version 8: why the parties voted as they did (issue #763)
+            WriteLobbyWorks(o); // version 9: the state's works under way (issue #829)
         }
 
         void WriteTopicPolls(BinaryWriter o)
@@ -227,6 +231,35 @@ namespace OpenSquare.Core.Politics
                 o.Write(r.Id);
                 o.Write((byte)((r.FromState ? 1 : 0) | (r.Objected ? 2 : 0)));
                 o.Write(r.SpentCents);
+            }
+        }
+
+        void WriteLobbyWorks(BinaryWriter o)
+        {
+            List<LobbyRequest> building = m_Lobbies.Where(r => r.WorksUnderWay).ToList();
+            o.Write(building.Count);
+            foreach (LobbyRequest r in building)
+            {
+                o.Write(r.Id);
+                o.Write(r.WorksEndDay);
+            }
+        }
+
+        void ReadLobbyWorks(BinaryReader i)
+        {
+            int count = i.ReadInt32();
+            if (count < 0 || count > m_Lobbies.Count)
+            {
+                throw new InvalidDataException($"politics save has works under way for {count} of {m_Lobbies.Count} lobbying requests");
+            }
+
+            for (int k = 0; k < count; k++)
+            {
+                int id = i.ReadInt32();
+                long end = i.ReadInt64();
+                LobbyRequest r = m_Lobbies.FirstOrDefault(x => x.Id == id) ?? throw new InvalidDataException($"politics save has works for lobbying request {id}, which it does not have");
+                r.WorksUnderWay = true;
+                r.WorksEndDay = end;
             }
         }
 
@@ -355,6 +388,11 @@ namespace OpenSquare.Core.Politics
             {
                 w.ReadTopicPolls(i);
                 w.ReadBallots(i);
+            }
+
+            if (version >= 9)
+            {
+                w.ReadLobbyWorks(i);
             }
 
             // The open index, and (a save from before version 6) proposals settled long ago into the history.

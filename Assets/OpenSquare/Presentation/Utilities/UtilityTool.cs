@@ -123,11 +123,11 @@ namespace OpenSquare.Presentation.Utilities
 
         void OfferLine(string id, float3 from, float3 to) =>
             StateAsks.Offer(this, Core.Politics.LobbyKind.Grid, id, (from.xz + to.xz) * 0.5f,
-                () => new LobbyForGridCommand(id, from, to), () => this != null && Is(Mode.Line, id));
+                share => new LobbyForGridCommand(id, from, to, share), () => this != null && Is(Mode.Line, id));
 
         void OfferFacility(string id, float3 at, float yaw) =>
             StateAsks.Offer(this, Core.Politics.LobbyKind.Grid, id, at.xz,
-                () => new LobbyForGridFacilityCommand(id, at, yaw), () => this != null && Is(Mode.Facility, id));
+                share => new LobbyForGridFacilityCommand(id, at, yaw, share), () => this != null && Is(Mode.Facility, id));
 
         // ------------------------------------------------------------------ families ([ and ] pick within one)
 

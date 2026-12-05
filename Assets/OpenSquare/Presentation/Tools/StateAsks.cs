@@ -15,7 +15,9 @@ namespace OpenSquare.Presentation.Tools
     /// click does not build but leaves what was drawn here, and the button by
     /// the tool's hint sends the matching lobbying command. The tools (roads,
     /// utilities, public services) offer; the HUD (UI/Hud/StateAskHud.cs)
-    /// shows the button. This machine's only: nothing here changes the world.
+    /// shows the button, and the share of the cost the city offers to pay
+    /// (<see cref="ShareBp"/>, issue #829). This machine's only: nothing here
+    /// changes the world.
     /// </summary>
     public static class StateAsks
     {
@@ -34,14 +36,17 @@ namespace OpenSquare.Presentation.Tools
             /// <summary>Where the request will say it is: the middle of a line, the place of a building.</summary>
             public MapPoint At;
 
-            /// <summary>The lobbying command, made when the button is pressed.</summary>
-            public Func<ISimCommand> Ask;
+            /// <summary>The lobbying command, made when the button is pressed, offering a share of the cost (basis points).</summary>
+            public Func<int, ISimCommand> Ask;
 
             /// <summary>False once the tool no longer holds what this was drawn with.</summary>
             public Func<bool> StillValid;
         }
 
         static Draft s_Draft;
+
+        /// <summary>The share of the cost the city offers to pay with the next request, basis points (one of <see cref="PoliticsWorld.OfferedSharesBp"/>).</summary>
+        public static int ShareBp { get; set; }
 
         /// <summary>What can be asked for now, or null.</summary>
         public static Draft Current
@@ -58,7 +63,7 @@ namespace OpenSquare.Presentation.Tools
             !GameSession.IsScenarioEditor && PoliticsSession.Current != null && GovernanceSession.LocalMay(Permissions.PoliticsLobby);
 
         /// <summary>Leaves something drawn at (<paramref name="at"/>) to be asked for.</summary>
-        public static void Offer(object owner, LobbyKind kind, string target, float2 at, Func<ISimCommand> ask, Func<bool> stillValid) =>
+        public static void Offer(object owner, LobbyKind kind, string target, float2 at, Func<int, ISimCommand> ask, Func<bool> stillValid) =>
             s_Draft = new Draft
             {
                 Owner = owner, Kind = kind, Target = target, At = new MapPoint((int)math.round(at.x), (int)math.round(at.y)),
@@ -84,6 +89,10 @@ namespace OpenSquare.Presentation.Tools
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        static void ResetStatics() => s_Draft = null;
+        static void ResetStatics()
+        {
+            s_Draft = null;
+            ShareBp = 0;
+        }
     }
 }

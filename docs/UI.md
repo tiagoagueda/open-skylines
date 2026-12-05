@@ -687,7 +687,9 @@ the id; accents and case do not matter. Up, Down and Enter choose, Esc
 closes. Choosing a tool takes it in hand (never off), an option opens its
 menu and picks it, a map mode turns on (the others off). What the
 scenario, an achievement or the player's office locks, and map modes still
-to come, are listed greyed with the reason and cannot be chosen. A new
+to come, are listed greyed with the reason and cannot be chosen; but an
+entry of the state's this office may ask the state for is taken up as on
+the toolbar, with the same tooltip (issue #829, `HudSearchEntry.AsksState`). A new
 tool, option or overlay is found without doing anything. The matching is
 `HudSearch` (Unity-free, `HudSearchTests`). Not yet: finding console
 commands, settings, or things in the city (streets, lines, buildings).
