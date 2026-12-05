@@ -42,8 +42,8 @@ namespace OpenSquare.Core.Multiplayer
 
     public sealed partial class LobbyState
     {
-        /// <summary>Layout of <see cref="Write"/>: 2 adds <see cref="NeighbourFallback"/> (1 was never released).</summary>
-        public const int WireVersion = 2;
+        /// <summary>Layout of <see cref="Write"/>: 2 adds <see cref="NeighbourFallback"/> (1 was never released); 3 adds <see cref="CityName"/> (issue #626).</summary>
+        public const int WireVersion = 3;
 
         const uint Magic = 0x424C534F; // "OSLB"
 
@@ -56,6 +56,7 @@ namespace OpenSquare.Core.Multiplayer
             o.Write(ServerPlayer);
             o.Write(Revision);
             o.Write((byte)NeighbourFallback);
+            LobbyWire.WriteString(o, CityName);
 
             o.Write((byte)m_Players.Count);
             foreach (LobbyPlayer p in m_Players.Values)
@@ -119,6 +120,7 @@ namespace OpenSquare.Core.Multiplayer
                 byte neighbours = i.ReadByte();
                 if (neighbours > (byte)MunicipalityRunner.AiMayor) throw new InvalidDataException("bad neighbour fallback");
                 s.NeighbourFallback = (MunicipalityRunner)neighbours;
+                s.CityName = CleanCityName(LobbyWire.ReadString(i, MaxCityNameChars)) ?? throw new InvalidDataException("bad city name");
 
                 int players = i.ReadByte();
                 if (players > MaxPlayers) throw new InvalidDataException("too many players");

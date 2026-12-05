@@ -302,6 +302,25 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void TheCityNameIsKeptOnTheWireAndTheLobbyShowsIt()
+        {
+            LobbyState named = LobbyState.Create(LobbySessionKind.Mesh, "Ana", new[] { (Home, "Lisboa") }, cityName: " Nova Lisboa ");
+            Assert.That(named.CityName, Is.EqualTo("Nova Lisboa"));
+            Assert.That(named.CityLabel, Is.EqualTo("Nova Lisboa"));
+
+            LobbyState back = LobbyState.TryRead(named.ToBytes(), out string error);
+            Assert.That(error, Is.Null);
+            Assert.That(back.CityName, Is.EqualTo("Nova Lisboa"), "a joiner gets the name");
+            Assert.That(back.Clone().CityName, Is.EqualTo("Nova Lisboa"));
+
+            LobbyState unnamed = Mesh();
+            Assert.That(unnamed.CityName, Is.Empty);
+            Assert.That(unnamed.CityLabel, Is.EqualTo("Lisboa"), "the municipality's name when the city has none");
+
+            Assert.That(LobbyState.Create(LobbySessionKind.Mesh, "Ana", new[] { (Home, "") }, cityName: new string('x', 300)).CityName, Is.Empty, "too long: none");
+        }
+
+        [Test]
         public void MalformedBytesAreRefused()
         {
             byte[] good = WithPlayers(3).ToBytes();
@@ -335,6 +354,7 @@ namespace OpenSquare.Tests
                 w.Write(LobbyState.NoCoordinator);
                 w.Write(0u);
                 w.Write((byte)0);
+                w.Write((ushort)0);   // the city's name (version 3): none
                 w.Write((byte)200);
                 Assert.That(LobbyState.TryRead(ms.ToArray(), out string error), Is.Null);
                 Assert.That(error, Does.Contain("too many"));
@@ -350,6 +370,7 @@ namespace OpenSquare.Tests
                 w.Write(LobbyState.NoCoordinator);
                 w.Write(0u);
                 w.Write((byte)0);
+                w.Write((ushort)0);   // the city's name (version 3): none
                 w.Write((byte)1);
                 w.Write((byte)0);
                 w.Write((ushort)60000);
