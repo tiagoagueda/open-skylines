@@ -806,7 +806,7 @@ namespace OpenSquare.UI
         static bool WantsToQuit()
         {
             // Unattended runs (a screenshot from the command line) quit on their own.
-            if (s_QuitConfirmed || Application.isBatchMode || HasSwitch("-osscreenshot") ||
+            if (s_QuitConfirmed || Application.isBatchMode || HasSwitch("-osscreenshot") || HasSwitch("-osuiscript") ||
                 InMenu || AskBeforeLeaving == null || !SaveGames.HasUnsavedChanges)
             {
                 return true;

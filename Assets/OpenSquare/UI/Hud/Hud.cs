@@ -1260,6 +1260,7 @@ namespace OpenSquare.UI
                     {
                         if (!b.ClassListContains("os-locked")) SetOpenMenu(m_OpenMenu == m.Group ? null : m.Group);
                     });
+                    b.name = "menu." + m.Group; // for scripted runs (-osuiscript)
                     b.AddToClassList("os-tool");
                     b.AddToClassList("os-menu-button");
                     var icon = new Icon(m.Icon);
@@ -1315,6 +1316,7 @@ namespace OpenSquare.UI
                 if (!b.ClassListContains("os-locked")) t.Toggle();
             });
             b.AddToClassList("os-tool");
+            b.name = t.Id; // for scripted runs (-osuiscript)
             b.Add(string.IsNullOrEmpty(t.LucideIcon) ? new Icon(t.Icon) : new Icon(t.LucideIcon));
             if (!string.IsNullOrEmpty(t.Key))
             {
@@ -1400,6 +1402,7 @@ namespace OpenSquare.UI
                     if (!b.ClassListContains("os-locked") || TakenUpToAsk(b, o)) o.Select();
                 });
                 b.AddToClassList("os-tool");
+                b.name = o.Id; // for scripted runs (-osuiscript)
                 b.AddToClassList("os-option");
                 Pinnable(b, o.Id);
                 element = b;

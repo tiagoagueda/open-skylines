@@ -1,0 +1,9 @@
+# Writes every HUD tool and option id of a new sandbox city, to write scripts from.
+# OpenSquare.exe -osuipage new -osuitab generated -osuiscript Tools/hudrun/dump.txt
+wait 3
+press mode-creative
+press newgame.start
+waitcity
+dump hud-ids.txt
+shot dump.png
+quit

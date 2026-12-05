@@ -1577,10 +1577,52 @@ closes. `help` lists the commands: `cheats`, `pause`, `speed`,
 | `-osuishot file.png` | Screenshot of the menu after a few seconds, then quit |
 | `-osuitool road.straight` | Turn a toolbar tool on in the city, by its `HudTool.Id` (opens its submenu) |
 | `-osuipanel people\|notifications\|pause` | Open a panel that has no toolbar tool in the city (the others open with `-osuitool`, e.g. `transport.lines.panel`, `politics.panel`, `economy.budget`) |
+| `-osuiscript file [-osuireport file]` | Play a script of HUD actions, the way a person would, and write a report (see UI.md, "Scripted HUD runs") |
 | `-osmap`, `-osnewmap`, `-osrealmap`, `-osdemo` | Skip the menu (see `MapBootstrap`, `DevCommandLine`) |
 
 For example, the whole path from menu to city:
 `OpenSquare.exe -osuipage new -osuitab generated -osuistart -osscreenshot city.png`.
+
+## Scripted HUD runs
+
+`-osuiscript file` (`HudScript`, issue #619) plays a text file of steps in a
+player, using only what a person has: buttons are found by name (a tool's or
+option's id) and clicked with the event a click sends, so their locks and
+"ask the state" rules decide; on the map a virtual mouse and keyboard feed the
+Input System, which the tools read like a real mouse. The console is never
+opened. Each step's outcome goes to a report (the script's path with
+`.report.txt`, or `-osuireport file`): `ok`, `FAIL`, `REFUSED` (with the
+reason shown at the cursor), or `MISSING` (not on screen). The player quits
+at the end, with exit code 1 if any step was not ok. Scripts live in
+`Tools/hudrun/`.
+
+One step a line; `#` starts a comment. A point is `x z`, metres from the
+start point, or `@type` for the newest utility or transport facility of that
+type, and `@type:A` / `@type:B` for its first or second point (a
+transformer's high and low side): what a player clicks on screen.
+
+| Step | Does |
+| --- | --- |
+| `note text` | A heading in the report |
+| `waitcity` | Wait until the city is open and the HUD is up; map points count from its start point |
+| `wait s` | Wait s seconds (real time) |
+| `press name[#n]` | Click the element with that name; `#n` the n-th button inside it (from 0) |
+| `tool id` / `option id` | Turn a HUD tool on, or pick a submenu option, opening its menu first |
+| `camera point [distance] [yaw]` | Frame the point |
+| `click point` / `rclick point` | Left or right click there |
+| `drag point point` | Press at the first, move, release at the second |
+| `key Name` | Press and release a key (Input System `Key` name, e.g. `Escape`) |
+| `expect-works type` | Every built utility or transport facility of that type has all it needs |
+| `expect-count type n` | At least n of that type are built |
+| `expect-tool id` | That tool is in hand |
+| `shot file.png` | A screenshot |
+| `dump file.txt` | Every HUD tool and option now, with its group, row and lock: to write scripts from |
+| `quit` | Stop here |
+
+Named elements: tool buttons by `HudTool.Id`, options by `HudMenuOption.Id`,
+group menus `menu.<group>`, the new-game page's `newgame.start`,
+`cheats.onoff` (`#0` off, `#1` on), `cheat.<Cheats name>` and the mode cards
+`mode-creative`, `mode-sandbox` and so on.
 
 ## Map data for the place picker
 
