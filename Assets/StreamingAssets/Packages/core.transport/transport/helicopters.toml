@@ -10,6 +10,7 @@ catalog = "helicopters"
 # a seven-minute flight); EUR 1 800 a flight hour, EUR 400 000 a year leased.
 ["heli.shuttle"]
 name = "Helicopter shuttle"
+first_year = 1953
 group = "air"
 vehicle_asset = "core.europe-vehicles/helicopter"
 seats = 6
@@ -29,6 +30,7 @@ noise_db = 88.0
 # An electric air taxi: four passengers and a pilot, quieter, a short range.
 ["heli.evtol"]
 name = "Electric air taxi"
+first_year = 2025
 group = "air"
 vehicle_asset = "core.europe-vehicles/evtol-air-taxi"
 seats = 4
@@ -50,6 +52,7 @@ noise_db = 70.0
 # someone books, up to a flight every half hour each way by day.
 ["heli.charter"]
 name = "Helicopter charter"
+first_year = 1950
 group = "air"
 vehicle_asset = "core.europe-vehicles/helicopter"
 seats = 6

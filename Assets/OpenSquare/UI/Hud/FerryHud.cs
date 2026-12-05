@@ -29,6 +29,7 @@ namespace OpenSquare.UI
                 TransportHud.List(TransportGroups.Of(type), new HudTool
                 {
                     Id = "transport." + id, Group = group, Order = 42, Name = type.Name, Icon = IconKind.Water, Feature = FerryEditor.Feature,
+                    Refusal = () => TransportHud.SailingRefusal(type.FirstYear),
                     IsActive = () => tool.Is(FerryTool.Mode.Build, id),
                     Toggle = () =>
                     {

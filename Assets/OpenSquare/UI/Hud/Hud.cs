@@ -2202,11 +2202,14 @@ namespace OpenSquare.UI
 
             foreach ((HudTool tool, Button button) in m_ToolButtons)
             {
-                bool unlocked = Unlocked(tool.Feature) && Allowed(tool.Id);
+                string refusal = tool.Refusal?.Invoke();
+                bool unlocked = Unlocked(tool.Feature) && Allowed(tool.Id) && refusal == null;
                 if (button.ClassListContains("os-locked") == unlocked)
                 {
                     button.EnableInClassList("os-locked", !unlocked);
-                    string tip = LockedTooltip(tool.Name, tool.Feature, tool.Id);
+                    string tip = refusal != null && Unlocked(tool.Feature) && Allowed(tool.Id)
+                        ? Translations.T("{0} ({1})", Translations.T(tool.Name), Translations.T(refusal))
+                        : LockedTooltip(tool.Name, tool.Feature, tool.Id);
                     button.tooltip = unlocked ? Ui.WithKey(tip, tool.Key) : tip;
                 }
 

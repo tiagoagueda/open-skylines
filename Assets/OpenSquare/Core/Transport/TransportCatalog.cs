@@ -35,6 +35,9 @@ namespace OpenSquare.Core.Transport
         /// <summary>English, translated when shown.</summary>
         public string Name;
 
+        /// <summary>The first year it can be built, or 0 for any (the HUD greys the tool before it; see <see cref="TransportEra"/>).</summary>
+        public int FirstYear;
+
         public TransportFacilityKind Kind;
 
         /// <summary>The group its tool is listed in (<see cref="TransportGroups.Of(TransportFacilityType)"/>).</summary>

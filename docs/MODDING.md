@@ -762,6 +762,12 @@ starts (and in tests) the game uses the base game's, read from
 airports keep their type's id, so a save needs nothing more; a type that is
 gone (its mod switched off) is not found, as with any unknown id.
 
+A type may have `first_year` (a whole year, `TransportEra`): its tool is
+greyed in the HUD before it, saying so; left out, it is open in any year. The
+base game's types have theirs (a tram depot 1880, a rail station 1840, a bus
+depot 1920, a funicular 1870, a helicopter service 1950s). Facilities, ferries,
+monorails, cable cars, street lifts, funiculars and helicopter services have it.
+
 Each file names its catalogue (`facilities`, `ferries`, `monorails`,
 `cable-cars`, `air-tours`, `street-lifts`, `funiculars`, `airports`,
 `aircraft`, `tunnel-profiles`, and `mobility` (`MobilityServiceType`:
