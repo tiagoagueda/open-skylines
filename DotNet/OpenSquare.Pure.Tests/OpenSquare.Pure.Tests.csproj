@@ -156,6 +156,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\ModListFilterTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModPreflightTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModVerificationTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\PackageTranslationsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\RepositoryVerificationTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AssetRolesTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\ModRepositoryTests.cs" />

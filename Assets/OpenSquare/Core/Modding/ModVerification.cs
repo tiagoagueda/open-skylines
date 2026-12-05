@@ -55,8 +55,10 @@ namespace OpenSquare.Core.Modding
     /// without Unity: the manifest against this game version and plugin
     /// API, the dependencies (when the installed packages are given), every
     /// listed file being there, road presets and every <c>asset.toml</c>
-    /// parsing (with its model present), and Lua plugins calling only
-    /// <c>game.*</c> functions that exist (<see cref="LuaGameFunctions"/>).
+    /// parsing (with its model present), Lua plugins calling only
+    /// <c>game.*</c> functions that exist (<see cref="LuaGameFunctions"/>),
+    /// and its texts being English with sound language files
+    /// (<see cref="PackageTranslations"/>).
     /// What it cannot check yet is logged as not checked: Lua rulesets and
     /// scenarios (they need the Lua runtime; the game registers that check
     /// with <see cref="ExtraChecks"/>), and the references of C# assemblies.
@@ -208,6 +210,13 @@ namespace OpenSquare.Core.Modding
             {
                 r.Log.Add("not checked: rulesets, scenarios, governance and policies are Lua and need the game's Lua runtime");
             }
+
+            // Its texts are English, and its language files are sound (#821). A broken
+            // translation entry only warns: the game leaves it out and shows the English.
+            PackageTranslationReport languages = PackageTranslations.CheckFiles(package);
+            r.Failures.AddRange(languages.Errors);
+            r.Log.AddRange(languages.Infos);
+            r.Log.AddRange(languages.Warnings.Select(w => "warning: " + w));
 
             // C# assemblies use only game types and members that exist, read from their metadata (never loaded or run).
             int assemblies = 0;

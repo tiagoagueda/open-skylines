@@ -132,6 +132,33 @@ namespace OpenSquare.Core.Modding
         public RepositoryIndex Index;
         public readonly List<RepositoryVersion> Versions = new List<RepositoryVersion>();
 
+        /// <summary>
+        /// Its name and description in other languages, by language code
+        /// (<c>"translations"</c>, #821); English is <see cref="Name"/> and
+        /// <see cref="Description"/>. Either may be empty.
+        /// </summary>
+        public readonly Dictionary<string, (string Name, string Description)> Translations =
+            new Dictionary<string, (string, string)>(StringComparer.Ordinal);
+
+        /// <summary>The name in <paramref name="language"/>: regional, then base language, then English.</summary>
+        public string NameIn(string language) => In(language, t => t.Name) ?? Name;
+
+        /// <summary>The description in <paramref name="language"/>, falling back as <see cref="NameIn"/> does.</summary>
+        public string DescriptionIn(string language) => In(language, t => t.Description) ?? Description;
+
+        string In(string language, Func<(string Name, string Description), string> pick)
+        {
+            foreach (string code in LanguageCode.FallbackChain(language))
+            {
+                if (Translations.TryGetValue(code, out (string Name, string Description) t) && !string.IsNullOrEmpty(pick(t)))
+                {
+                    return pick(t);
+                }
+            }
+
+            return null;
+        }
+
         public RepositoryVersion Newest => Versions.OrderByDescending(v => v.Version).FirstOrDefault();
     }
 
@@ -146,6 +173,10 @@ namespace OpenSquare.Core.Modding
     ///       "sha256": "...", "size": 123456, "game": "&gt;=0.1", "api": "1", "kind": ["assets"],
     ///       "dependencies": { "core.rail": "&gt;=1.0" }, "conflicts": {} } ] } ] }
     /// </code>
+    /// A package may also carry <c>"translations": { "pt-PT": { "name": "...",
+    /// "description": "..." } }</c> (#821): its name and description in other
+    /// languages, at most <see cref="MaxLanguages"/>, clipped like the English,
+    /// which stays required.
     /// Version fields repeat the package's manifest so the game can resolve
     /// and badge it before downloading; once downloaded, the file's own
     /// manifest must agree on id and version. Entries that are not valid are
@@ -165,6 +196,9 @@ namespace OpenSquare.Core.Modding
         /// <summary>Most packages one index may list, and versions per package; the rest are skipped and reported (#516).</summary>
         public const int MaxPackages = 10_000;
         public const int MaxVersionsPerPackage = 500;
+
+        /// <summary>Most languages one package's <c>"translations"</c> may hold; the rest are skipped and reported.</summary>
+        public const int MaxLanguages = 64;
 
         static readonly Regex s_Sha256 = new Regex("^[0-9a-f]{64}$", RegexOptions.CultureInvariant);
 
@@ -237,6 +271,7 @@ namespace OpenSquare.Core.Modding
                     Description = Clip(JsonLite.Str(p, "description") ?? string.Empty, 4000),
                     Author = Clip(JsonLite.Str(p, "author") ?? string.Empty, 200),
                 };
+                ReadTranslations(url, package, JsonLite.Obj(p, "translations"), errors);
                 string homepage = JsonLite.Str(p, "homepage");
                 if (!string.IsNullOrEmpty(homepage) && RepositoryAddress.IsValid(homepage, out _)) package.Homepage = homepage.Trim();
                 List<string> categories = Strings(p, "category");
@@ -270,6 +305,34 @@ namespace OpenSquare.Core.Modding
             }
 
             return index;
+        }
+
+        static void ReadTranslations(string url, RepositoryPackage package, Dictionary<string, object> translations, List<string> errors)
+        {
+            if (translations == null)
+            {
+                return;
+            }
+
+            foreach (KeyValuePair<string, object> t in translations.OrderBy(t => t.Key, StringComparer.Ordinal))
+            {
+                string code = t.Key.Length > 35 ? string.Empty : LanguageCode.Normalise(t.Key);
+                if (code.Length == 0 || LanguageCode.Primary(code) == "en" || !(t.Value is Dictionary<string, object>))
+                {
+                    errors?.Add($"{url}: {package.Id}: translations: '{Clip(t.Key, 40)}' is not another language's name and description; skipped");
+                    continue;
+                }
+
+                if (package.Translations.Count >= MaxLanguages)
+                {
+                    errors?.Add($"{url}: {package.Id}: more than {MaxLanguages} translations; the rest are skipped");
+                    break;
+                }
+
+                package.Translations[code] = (
+                    Clip(JsonLite.Str(t.Value, "name") ?? string.Empty, 200),
+                    Clip(JsonLite.Str(t.Value, "description") ?? string.Empty, 4000));
+            }
         }
 
         static string ReadVersion(RepositoryIndex index, RepositoryPackage package, List<string> categories, object v, List<string> errors, out RepositoryVersion version)
