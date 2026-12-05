@@ -70,6 +70,7 @@ namespace OpenSquare.Tests
 
             Assert.That(BuildingFacts.Water(WaterService.NotConnected, true).English, Does.StartWith("Never connected"));
             Assert.That(BuildingFacts.Water(WaterService.LowPressure, false).Tone, Is.EqualTo(FactTone.Warning));
+            Assert.That(BuildingFacts.Water(WaterService.LowPressure, false).English, Does.Contain("pumping station"), "it says what would help");
             Assert.That(BuildingFacts.Sewage(DrainService.NotConnected, true).English, Does.StartWith("Never connected"));
             Assert.That(BuildingFacts.Sewage(DrainService.BackedUp, false).Tone, Is.EqualTo(FactTone.Bad));
         }
