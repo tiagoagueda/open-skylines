@@ -99,6 +99,61 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void ASecondWayTooSmallToCarryTheLoadIsNoSecondWay()
+        {
+            int grid = Node(), b = Node(), c = Node();
+            m_Graph.AddSource(grid, 1_000_000, tag: 7);
+            int big = m_Graph.AddLine(grid, b, 1_000, 100);
+            m_Kinds[big] = SinglePointKind.Main;
+            int thin = m_Graph.AddLine(grid, c, 10, 100);
+            m_Kinds[thin] = SinglePointKind.Main;
+            m_Graph.AddLine(b, c, 1_000, 100);
+            m_Graph.AddConsumer(b, 500, tag: 0);
+            m_Units.Add(400);
+            m_District.Add(0);
+            m_Graph.AddConsumer(c, 500, tag: 1);
+            m_Units.Add(400);
+            m_District.Add(0);
+
+            SinglePoint p = Find().Single();
+            Assert.That(p.Link, Is.EqualTo(big), "the thin line cannot carry what the big one does");
+            Assert.That(p.Units, Is.EqualTo(800));
+        }
+
+        [Test]
+        public void ASecondWayThatCanCarryTheLoadStillCounts()
+        {
+            int grid = Node(), b = Node(), c = Node();
+            m_Graph.AddSource(grid, 1_000_000, tag: 7);
+            Main(grid, b);
+            Main(grid, c);
+            Main(b, c);
+            m_Graph.AddConsumer(b, 500, tag: 0);
+            m_Units.Add(400);
+            m_District.Add(0);
+            m_Graph.AddConsumer(c, 500, tag: 1);
+            m_Units.Add(400);
+            m_District.Add(0);
+
+            Assert.That(Find(), Is.Empty);
+        }
+
+        [Test]
+        public void ASourceTooSmallIsNoSecondFeed()
+        {
+            int grid = Node(), town = Node(), plant = Node();
+            m_Graph.AddSource(grid, 1_000_000, tag: 7);
+            Main(grid, town);
+            Main(town, plant);
+            m_Graph.AddSource(plant, 1, tag: 8);
+            m_Graph.AddConsumer(town, 5_000, tag: 0);
+            m_Units.Add(800);
+            m_District.Add(0);
+
+            Assert.That(Find().Single().Units, Is.EqualTo(800));
+        }
+
+        [Test]
         public void ANamedDistrictIsWarnedWhenHalfOfItHangsOnOneElement()
         {
             int grid = Node(), ring1 = Node(), ring2 = Node(), spur = Node();
