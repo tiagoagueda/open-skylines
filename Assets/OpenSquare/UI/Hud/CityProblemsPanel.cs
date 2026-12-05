@@ -4,12 +4,16 @@ using OpenSquare.Core;
 using OpenSquare.Core.Economy;
 using OpenSquare.Core.Localization;
 using OpenSquare.Core.People;
+using OpenSquare.Core.Rules;
+using OpenSquare.Core.Services;
 using OpenSquare.Core.Terrain;
 using OpenSquare.Core.Terrain.Layers;
 using OpenSquare.Core.Traffic;
 using OpenSquare.Core.Utilities;
 using OpenSquare.Core.Zoning;
 using OpenSquare.Presentation.Cameras;
+using OpenSquare.Simulation.Air;
+using OpenSquare.Simulation.Services;
 using OpenSquare.Simulation.Traffic;
 using OpenSquare.Simulation.Utilities;
 using Unity.Collections;
@@ -34,6 +38,7 @@ namespace OpenSquare.UI
         const int RefreshMs = 3000;
 
         static PanelFrame s_Frame;
+        static readonly ProblemReader s_Reader = new ProblemReader();
 
         /// <summary>Puts the list on the toolbar of the city that has just opened.</summary>
         public static void Register()
@@ -134,6 +139,10 @@ namespace OpenSquare.UI
             CityProblemKind.Homeless => IconKind.Home,
             CityProblemKind.OutOfWork => IconKind.Jobs,
             CityProblemKind.Gridlock => IconKind.Traffic,
+            CityProblemKind.NoRoadAccess => IconKind.Road,
+            CityProblemKind.Noise => IconKind.Sound,
+            CityProblemKind.Pollution => IconKind.Pollution,
+            CityProblemKind.MissingService => IconKind.Hospital,
             CityProblemKind.Abandoned => IconKind.Vacant,
             _ => IconKind.Warning,
         };
@@ -156,6 +165,8 @@ namespace OpenSquare.UI
             }
 
             NumberLayerSet layers = MapSession.HasMap ? MapSession.Current.NumberLayers : null;
+            NumberLayer air = AirPollutionSession.Layer;
+            s_Reader.FollowRoads(world);
             bool solved = UtilityStatus.SolvedAtMs != 0;
             using (EntityQuery query = em.CreateEntityQuery(new EntityQueryDesc
             {
@@ -170,7 +181,7 @@ namespace OpenSquare.UI
                     Entity e = entities[i];
                     Building b = buildings[i];
                     float x = b.Footprint.Centre.x, y = b.GroundLevel, z = b.Footprint.Centre.y;
-                    var input = new ProblemInput { Abandoned = BuildingCondition.IsAbandoned(em, e) };
+                    ProblemInput input = s_Reader.Read(em, e, b);
                     if (input.Abandoned)
                     {
                         // Nobody lives or works in it, so nothing else about it touches anyone.
@@ -184,12 +195,14 @@ namespace OpenSquare.UI
                         people += employed;
                     }
 
-                    if (layers != null) input.CrimeIndex = Crime.At(layers, x, z);
-                    ProblemReader.ReadUtilities(em, e, ref input);
                     tally.AddBuilding(input, people, x, y, z);
+                    if (layers != null) tally.AddNoise(TrafficNoise.LevelAt(layers, x, z), people, x, y, z);
+                    if (air != null) tally.AddPollution(air.Sample(x, z), people, x, y, z);
                     if (solved && em.HasComponent<UtilityService>(e)) CheckHeatingAndFloods(em, e, tally, people, x, y, z);
                 }
             }
+
+            AddUnserved(em, tally);
 
             TrafficSim traffic = TrafficSystem.Of(world);
             if (traffic != null)
@@ -201,6 +214,35 @@ namespace OpenSquare.UI
             }
 
             return tally;
+        }
+
+        // The homes a service reaches nowhere near, for each service the city has built somewhere (one it has not
+        // built, or the scenario still locks, is not yet a failing).
+        static void AddUnserved(EntityManager em, CityProblemTally tally)
+        {
+            using EntityQuery state = em.CreateEntityQuery(typeof(ServiceCoverageState));
+            if (state.IsEmpty) return;
+            ServiceCoverageMap coverage = ServiceBuildings.Coverage(em);
+            if (coverage == null) return;
+            List<ServiceSite> sites = ServiceMonthSystem.Sites(em);
+            foreach (ServiceCategory category in ServiceRegistry.Current.Categories)
+            {
+                if (!RulesStateAccess.IsUnlocked(em, Features.Service(category.Id))) continue;
+                bool built = false;
+                foreach (ServiceSite site in sites)
+                {
+                    if (coverage.ServedBy(site.X, site.Z, category.Id) == 0) continue;
+                    built = true;
+                    break;
+                }
+
+                if (!built) continue;
+                foreach (ServiceSite site in sites)
+                {
+                    if (coverage.ServedBy(site.X, site.Z, category.Id) != 0) continue;
+                    tally.AddUnserved(category.Name, site.Residents, site.X, MapSession.GroundHeight(site.X, site.Z), site.Z);
+                }
+            }
         }
 
         static void CheckHeatingAndFloods(EntityManager em, Entity e, CityProblemTally tally, int people, float x, float y, float z)

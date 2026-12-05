@@ -656,9 +656,15 @@ advisor's threshold; lens: jobs within 30 minutes), high crime, traffic
 gridlock (vehicles taken off the road in the last hour of play, one person
 each) and abandoned buildings (they affect nobody, so they rank by number,
 under every problem with people). The counting is `CityProblemTally`
-(`UI/Inspect/CityProblems.cs`, Unity-free, `CityProblemsTests`). Not yet:
-pollution and noise, missing public services, road access, and the list
-for one district.
+(`UI/Inspect/CityProblems.cs`, Unity-free, `CityProblemsTests`). Four more
+kinds (issue #828): no road access (the icons' rule; lens: land use); noise,
+for the residents and workers of buildings at 65 dB(A) or more (lens: noise);
+air pollution, for those where fine particles reach 25 µg/m³, "poor" on the
+European index (lens: air pollution); and public services missing, for the
+residents of homes that a service the city has built somewhere does not
+reach, the reason naming the service (lens: services). A service the
+scenario still locks, or that has no building yet, is not counted. Not yet:
+the list for one district.
 
 The **favourites bar** (issue #695) is a short row above the toolbar. Right
 click a tool or a submenu option (a road preset among them), on the toolbar
