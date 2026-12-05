@@ -397,7 +397,7 @@ namespace OpenSquare.Tests
             CitySaves.RenameGroup(m_Folder, Lisbon, "Mar Alto");
             Assert.AreEqual(2, CitySaves.Scan(m_Folder, true).Count(l => l.CityId == Lisbon && !l.Earlier));
 
-            int failed = CitySaves.DeleteCity(m_Folder, Lisbon, File.Delete);
+            int failed = CitySaves.DeleteCity(m_Folder, Lisbon, p => { File.Delete(p); return true; });
             Assert.AreEqual(0, failed);
             List<SaveListing> left = CitySaves.Scan(m_Folder, true);
             CollectionAssert.AreEqual(new[] { Porto }, left.Select(l => l.CityId).Distinct().ToArray(), "Porto's save stays");

@@ -247,7 +247,7 @@ namespace OpenSquare.Tests
             LobbyRequest grid = w.RequestFromState(new LobbySpec { Kind = LobbyKind.Grid, Target = "power.line", CostCents = 1_000_00 }, out _);
             w.SettleStateCost(grid.Id, 1_000_00);
             Assert.AreEqual(LobbyProgress.Built, PoliticsWorld.Progress(grid));
-            Assert.That(w.MarkedRequests(), Does.Not.Contain(grid), "no place, no marker");
+            Assert.That(w.MarkedRequests(), Has.No.Member(grid), "no place, no marker");
             LobbyRequest money = w.RequestFromState(new LobbySpec { Kind = LobbyKind.Funding, Target = ProjectTags.Roads, CostCents = 1_000_00, CityShareBp = 2_000 }, out _);
             Assert.AreEqual(LobbyProgress.Built, PoliticsWorld.Progress(money));
             Assert.That(PoliticsWorld.LobbyStatus(money), Does.Contain("paid"));

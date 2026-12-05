@@ -7,6 +7,7 @@ wait 3
 note God mode, without unlimited resources
 press mode-creative
 set newgame.year 2026
+press newgame.pace.quarter
 press cheat.TakeMunicipalityWithoutElection
 press cheat.GodModeDisasters
 press cheat.GodModeGovernment

@@ -635,6 +635,14 @@ namespace OpenSquare.UI
                     (CalendarPace.QuarterPerHour, "1 quarter per hour"),
                 },
                 () => m_Setup.Pace, v => { m_Setup.Pace = m_SandboxPace = v; m_ShowPace?.Invoke(); });
+            // Named for scripted runs (#619): newgame.pace.day, .week, .month and .quarter.
+            string[] paceNames = { "day", "week", "month", "quarter" };
+            int paceIndex = 0;
+            foreach (VisualElement b in pace.Children())
+            {
+                if (paceIndex < paceNames.Length) b.name = "newgame.pace." + paceNames[paceIndex++];
+            }
+
             side.Add(pace);
             // What the chosen pace means in play terms (#634, #713), shown again when the pace or a scenario changes it.
             Label paceMeaning = Ui.Raw(string.Empty, "os-note");
