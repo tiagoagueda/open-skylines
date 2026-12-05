@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using OpenSquare.Core.Localization;
 
@@ -18,6 +19,20 @@ namespace OpenSquare.Core.Notifications
         /// </summary>
         public static bool Wants(Importance importance, NotificationArea area) =>
             importance >= Importance.Notable || area == NotificationArea.Citizens;
+
+        /// <summary>Whether the ticker leaves this area out (Settings, News ticker: one area at a time, issue #829).</summary>
+        public static bool AreaMuted(NotificationArea area, NotificationArea[] muted) => muted != null && Array.IndexOf(muted, area) >= 0;
+
+        /// <summary>The list of muted areas with <paramref name="area"/> muted or not; the same list when nothing changes.</summary>
+        public static NotificationArea[] WithAreaMuted(NotificationArea[] muted, NotificationArea area, bool mute)
+        {
+            muted ??= Array.Empty<NotificationArea>();
+            if (AreaMuted(area, muted) == mute) return muted;
+            var list = new List<NotificationArea>(muted);
+            if (mute) list.Add(area);
+            else list.Remove(area);
+            return list.ToArray();
+        }
 
         /// <summary>
         /// The lead-in of a line, in the player's language, in the voice of

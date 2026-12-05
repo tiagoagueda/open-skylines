@@ -34,7 +34,7 @@ namespace OpenSquare.UI
             }
 
             return Translations.T("Bridges: {0} segments, {1} m² of deck · the city's upkeep {2} a year · worst at {3} condition · {4} being inspected, {5} due for repair, {6} being repaired, {7} waiting for money · inspections and repairs paid so far {8}",
-                count, DisplayUnits.Number(BridgeUpkeepSession.DeckArea, "0"), DisplayUnits.Money(BridgeUpkeepSession.MunicipalUpkeepPerYearCents / 100.0),
+                count, DisplayUnits.Number(BridgeUpkeepSession.DeckArea, "0"), DisplayUnits.Money(Difficulty.Upkeep(BridgeUpkeepSession.MunicipalUpkeepPerYearCents) / 100.0),
                 DisplayUnits.Number(worst * 100f, "0") + " %", inspecting, due, repairing, BridgeUpkeepSession.WaitingForMoney,
                 DisplayUnits.Money(BridgeUpkeepSession.PaidCents / 100.0));
         }

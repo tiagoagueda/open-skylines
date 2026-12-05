@@ -178,7 +178,7 @@ namespace OpenSquare.UI
 
                 view.Row(IconKind.Jobs, Translations.T("{0} of {1} staff at work", DisplayUnits.Number(b.Staffed), DisplayUnits.Number(type.Staff)),
                     Translations.T("The services budget pays its staff; a cut budget leaves posts empty, and the building serves fewer."));
-                view.Row(IconKind.Expense, Translations.T("{0} a month to run", DisplayUnits.Money(b.Open ? type.UpkeepCentsPerMonth / 100.0 : 0)),
+                view.Row(IconKind.Expense, Translations.T("{0} a month to run", DisplayUnits.Money(b.Open ? Difficulty.Upkeep(type.UpkeepCentsPerMonth) / 100.0 : 0)),
                     Translations.T("Booked to the services department each month while it is open."));
                 view.Row(IconKind.Ruler, Translations.T("Serves homes within {0}", DisplayUnits.Length(type.RangeMetres)),
                     Translations.T("Full strength up to {0}, fading to half at the edge.", DisplayUnits.Length(ServicePlacement.FullStrengthRadius(type))));

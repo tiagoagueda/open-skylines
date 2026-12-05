@@ -63,6 +63,7 @@ namespace OpenSquare.UI
         {
             // An alert snoozed on the timeline (#679) is muted here too.
             if (UserSettings.Current.NewsTicker && TickerRules.Wants(n.Importance, n.Area) && !NotificationFeed.IsSnoozed(n)
+                && !UserSettings.Current.IsTickerAreaMuted(n.Area)
                 && m_Ticker.Add(n, n.Importance))
             {
                 m_Changed = true;

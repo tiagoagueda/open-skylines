@@ -110,7 +110,7 @@ namespace OpenSquare.UI
                    + "\n" + Translations.T("Let to households earning up to {0} a month (one person), {1} more for each further member; rent {2} of income, at least {3}.",
                        MunicipalBudget.Money(rules.IncomeCeilingCents(1, wage)), MunicipalBudget.Money(wage * rules.ExtraMemberPermille / 1000),
                        DisplayUnits.Permille(rules.RentSharePercent * 10), MunicipalBudget.Money(rules.MinimumRentCents))
-                   + "\n" + Translations.T("Upkeep a month: {0}. The municipality pays {1} of costs.", MunicipalBudget.Money(rules.MonthlyUpkeepCents(homes)),
+                   + "\n" + Translations.T("Upkeep a month: {0}. The municipality pays {1} of costs.", MunicipalBudget.Money(Difficulty.Upkeep(rules.MonthlyUpkeepCents(homes))),
                        DisplayUnits.Permille(rules.MunicipalCostShareBp / 10));
         }
 
