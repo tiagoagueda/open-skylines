@@ -295,12 +295,20 @@ holds. A road later built from a preset takes the preset's limit.
 the other roads there has is signed for the traffic turning into it
 (`SpeedZones.NeedsSign`), so a zone is signed where it is entered and left
 and not at the junctions inside it. This holds for every limit change,
-painted or not. Models from `core.europe-signs` (20 to 100 and 120 km/h);
-nothing is drawn for another limit, so none for mph limits.
+painted or not. Which sign is drawn follows the sign style of the player's units
+(`SpeedSignStyles`): in km/h the Vienna Convention's red ring, from 10 to 130 in
+steps of 10, and in mph the United States' white rectangle reading SPEED LIMIT,
+from 5 to 80 in steps of 5. Entering a lower zone of 20, 30, 40 or 50 km/h from
+roads that all have a higher limit is signed with a zone plate ("ZONE 30": the
+ring over the word) instead of the ring; the US style has no plates. Models are
+in `core.europe-signs`, made by `Tools/assets/europe_signs.py`. A limit with no
+whole number in the style's units (45 km/h, or 50 km/h read in mph) has no sign.
+A region's pack adds a style with `SpeedSignStyles.Register`: its units, the
+model prefix, the limits it has signs for and optionally its zone plates.
 
-Not yet: the signs of other regions' packs (one in miles an hour has no
-model), zone entry plates ("ZONE 30"), traffic calming, and a zone that
-streets built later inside it join.
+Not yet: the signs of other regions' packs (only the two styles above), the end
+of a zone sign, traffic calming, and a zone that streets built later inside it
+join.
 
 ## Heights and slopes
 
