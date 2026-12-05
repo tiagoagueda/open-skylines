@@ -1488,8 +1488,8 @@ docs/PERFORMANCE.md for the numbers.
 Not yet (issue #566): a `change:lanes` rule that changes part way along a
 way (OSM splits the way there, so this only matters if a mapper did not);
 lane-change bans shown in the road panel and drawn as solid lines (they act
-on traffic only); the bridge obstacle, rail systems, roundabout and tunnel
-searches of the editor still scan every road.
+on traffic only); the rail systems, roundabout and tunnel searches of the
+editor still scan every road (the bridge obstacle search is indexed, #592).
 
 ## Construction and roadworks
 

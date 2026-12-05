@@ -128,44 +128,61 @@ namespace OpenSquare.Simulation.Roads
                 return obstacles;
             }
 
-            // Roads below.
+            // Roads below: under the spatial index (#566) only the segments whose bounds meet the road's (FindCrossings
+            // finds no others), else every segment; in the order of their entity index either way, so both give the same.
             var found = new List<RoadGeometry.Crossing>();
-            using (var query = em.CreateEntityQuery(typeof(RoadSegment)))
-            using (NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp))
-            using (NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp))
+            var candidates = new List<(Entity entity, RoadSegment data)>();
+            if (Indexed(em))
             {
-                for (int i = 0; i < segments.Length; i++)
+                float4 box = curve.BoundsXZ();
+                var near = new List<int>();
+                s_SegmentGrid.Query(box.x - IndexPad, box.y - IndexPad, box.z + IndexPad, box.w + IndexPad, near);
+                foreach (int key in near)
                 {
-                    if (entities[i] == self || (self != Entity.Null && SameStructure(em, self, entities[i])))
+                    Entity e = s_SegmentOf[key];
+                    if (em.Exists(e) && em.HasComponent<RoadSegment>(e)) candidates.Add((e, em.GetComponentData<RoadSegment>(e)));
+                }
+            }
+            else
+            {
+                using var query = em.CreateEntityQuery(typeof(RoadSegment));
+                using NativeArray<Entity> entities = query.ToEntityArray(Allocator.Temp);
+                using NativeArray<RoadSegment> segments = query.ToComponentDataArray<RoadSegment>(Allocator.Temp);
+                for (int i = 0; i < segments.Length; i++) candidates.Add((entities[i], segments[i]));
+            }
+
+            candidates.Sort((x, y) => x.entity.Index.CompareTo(y.entity.Index));
+            foreach ((Entity other, RoadSegment data) in candidates)
+            {
+                if (other == self || (self != Entity.Null && SameStructure(em, self, other)))
+                {
+                    continue; // Itself, or another deck of its own structure (#34).
+                }
+
+                found.Clear();
+                RoadGeometry.FindCrossings(curve, length, data.Curve, data.Length, found);
+                foreach (RoadGeometry.Crossing c in found)
+                {
+                    float along = path.AlongAt(c.TA);
+                    if (along < RoadSpec.SnapRadius || length - along < RoadSpec.SnapRadius)
                     {
-                        continue; // Itself, or another deck of its own structure (#34).
+                        continue;
                     }
 
-                    found.Clear();
-                    RoadGeometry.FindCrossings(curve, length, segments[i].Curve, segments[i].Length, found);
-                    foreach (RoadGeometry.Crossing c in found)
+                    float below = data.Curve.Position(c.TB).y;
+                    if (path.PositionAt(along).y - below <= RoadEngineering.JoinTolerance)
                     {
-                        float along = path.AlongAt(c.TA);
-                        if (along < RoadSpec.SnapRadius || length - along < RoadSpec.SnapRadius)
-                        {
-                            continue;
-                        }
-
-                        float below = segments[i].Curve.Position(c.TB).y;
-                        if (path.PositionAt(along).y - below <= RoadEngineering.JoinTolerance)
-                        {
-                            continue; // A junction, or this road passes under that one.
-                        }
-
-                        float otherHalf = SegmentCrossSection.HalfWidth(em, entities[i]);
-                        RoadClass otherClass = em.HasComponent<RoadCrossSectionInfo>(entities[i])
-                            ? em.GetComponentData<RoadCrossSectionInfo>(entities[i]).Class
-                            : RoadClass.Local;
-                        float sine = math.abs(math.cross(path.DirectionAt(along), segments[i].Curve.Direction(c.TB)).y);
-                        float half = otherHalf / math.max(0.3f, sine);
-                        obstacles.Add(new BridgeObstacle(ObstacleKind.Road, along - half, along + half,
-                            below + RoadEngineering.MinClearance(otherClass), noPiers: true));
+                        continue; // A junction, or this road passes under that one.
                     }
+
+                    float otherHalf = SegmentCrossSection.HalfWidth(em, other);
+                    RoadClass otherClass = em.HasComponent<RoadCrossSectionInfo>(other)
+                        ? em.GetComponentData<RoadCrossSectionInfo>(other).Class
+                        : RoadClass.Local;
+                    float sine = math.abs(math.cross(path.DirectionAt(along), data.Curve.Direction(c.TB)).y);
+                    float half = otherHalf / math.max(0.3f, sine);
+                    obstacles.Add(new BridgeObstacle(ObstacleKind.Road, along - half, along + half,
+                        below + RoadEngineering.MinClearance(otherClass), noPiers: true));
                 }
             }
 
