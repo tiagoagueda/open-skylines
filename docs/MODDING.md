@@ -161,7 +161,8 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     policies, Lua plugins) with the core packages and its dependencies, makes
     a throwaway entity world with every game system (simulation, commands,
     scripting) on an empty flat 1 km map, and runs N ticks (300 by default)
-    with the clock set so a new day starts half way, collecting exceptions,
+    with the clock set so a new year (so a month and a day too) starts half
+    way, so the day, month and year hooks run (#592), collecting exceptions,
     errors the systems log and plugin hooks that fail. The same run without
     the package goes first, and what fails there too is not counted. It is
     slow next to the load checks, so it runs only from its test
@@ -171,7 +172,7 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     (exit 0 passed, 1 failed), never on install, and refuses in play mode
     (it replaces the content in force; afterwards no game is loaded). Not
     covered: trusted C# plugins (never run by any check), presentation,
-    month and year hooks, and what only a built city reaches (an empty map
+    and what only a built city reaches (an empty map
     has no roads, buildings or people for content to act on); `ossign`
     cannot run it (no Unity). *Repository results*: a repository can
     publish its own signed check per version in the index (see
