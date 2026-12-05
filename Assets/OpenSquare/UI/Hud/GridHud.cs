@@ -41,6 +41,22 @@ namespace OpenSquare.UI
                 Id = "road.grid.larger", Group = "Roads", Row = "grid", Order = 332, Name = "Larger grid blocks (])", Icon = IconKind.Plus,
                 Select = () => { RoadTool.StepGridBlockSize(true); Show(); },
             });
+            // Oblong blocks (issue #828): the depth across the first side, as the length is above.
+            HudRegistry.Register(new HudMenuOption
+            {
+                Id = "road.grid.shallower", Group = "Roads", Row = "grid", Order = 334, Name = "Shallower grid blocks (Shift+[)", Icon = IconKind.Minus,
+                Select = () => { RoadTool.StepGridBlockDepth(false); Show(); },
+            });
+            HudRegistry.Register(new HudMenuOption
+            {
+                Id = "road.grid.depth", Group = "Roads", Row = "grid", Order = 335, Name = "Grid block depth across the street", LucideIcon = "grid-3x3",
+                Value = () => DisplayUnits.Length(RoadTool.GridBlockDepth),
+            });
+            HudRegistry.Register(new HudMenuOption
+            {
+                Id = "road.grid.deeper", Group = "Roads", Row = "grid", Order = 336, Name = "Deeper grid blocks (Shift+])", Icon = IconKind.Plus,
+                Select = () => { RoadTool.StepGridBlockDepth(true); Show(); },
+            });
             // Takes the road chosen now for the ring; the roads menu then chooses the streets inside. Again to drop it.
             HudRegistry.Register(new HudMenuOption
             {

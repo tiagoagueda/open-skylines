@@ -6,7 +6,8 @@ namespace OpenSquare.Core.Roads
     /// <summary>
     /// A rectangular grid of streets on the map (x, z): <see cref="Columns"/>
     /// blocks along its first side, <see cref="Rows"/> across, each
-    /// <see cref="BlockSize"/> square, turned by <see cref="Angle"/>. The grid
+    /// <see cref="BlockSize"/> along and <see cref="BlockDepth"/> across (square
+    /// unless oblong), turned by <see cref="Angle"/>. The grid
     /// tool draws it with three clicks (<see cref="FromCorners"/>) and
     /// <c>BuildRoadGridCommand</c> builds its <see cref="Streets"/> (issue #686).
     /// Pure, so it is tested in .NET.
@@ -28,9 +29,19 @@ namespace OpenSquare.Core.Roads
         public readonly float Angle;
 
         public readonly int Columns, Rows;
+
+        /// <summary>A block's length along the first side, metres.</summary>
         public readonly float BlockSize;
 
+        /// <summary>A block's depth across the first side, metres: equal to <see cref="BlockSize"/> unless the blocks are oblong (issue #686, #828).</summary>
+        public readonly float BlockDepth;
+
         public StreetGrid(float centreX, float centreZ, float angle, int columns, int rows, float blockSize)
+            : this(centreX, centreZ, angle, columns, rows, blockSize, blockSize)
+        {
+        }
+
+        public StreetGrid(float centreX, float centreZ, float angle, int columns, int rows, float blockSize, float blockDepth)
         {
             CentreX = centreX;
             CentreZ = centreZ;
@@ -38,10 +49,11 @@ namespace OpenSquare.Core.Roads
             Columns = columns;
             Rows = rows;
             BlockSize = blockSize;
+            BlockDepth = blockDepth;
         }
 
         public float Width => Columns * BlockSize;
-        public float Depth => Rows * BlockSize;
+        public float Depth => Rows * BlockDepth;
 
         /// <summary>One street, end to end; <see cref="Edge"/> for the four round the rectangle.</summary>
         public readonly struct Street
@@ -70,12 +82,19 @@ namespace OpenSquare.Core.Roads
         /// blocks, the nearest number to what was drawn. False when the first
         /// side is too short to have a direction.
         /// </summary>
-        public static bool FromCorners(float ax, float az, float bx, float bz, float cx, float cz, float blockSize, out StreetGrid grid)
+        public static bool FromCorners(float ax, float az, float bx, float bz, float cx, float cz, float blockSize, out StreetGrid grid) =>
+            FromCorners(ax, az, bx, bz, cx, cz, blockSize, blockSize, out grid);
+
+        /// <summary>
+        /// <see cref="FromCorners(float, float, float, float, float, float, float, out StreetGrid)"/> with
+        /// oblong blocks: <paramref name="blockSize"/> along the first side, <paramref name="blockDepth"/> across it.
+        /// </summary>
+        public static bool FromCorners(float ax, float az, float bx, float bz, float cx, float cz, float blockSize, float blockDepth, out StreetGrid grid)
         {
             grid = default;
             float dx = bx - ax, dz = bz - az;
             float length = (float)Math.Sqrt(dx * dx + dz * dz);
-            if (!(length >= 1f) || !(blockSize >= MinBlockSize))
+            if (!(length >= 1f) || !(blockSize >= MinBlockSize) || !(blockDepth >= MinBlockSize))
             {
                 return false;
             }
@@ -85,10 +104,10 @@ namespace OpenSquare.Core.Roads
             float depth = (cx - ax) * -uz + (cz - az) * ux;
             float side = depth < 0f ? -1f : 1f;
             int columns = BlocksFor(length, blockSize);
-            int rows = BlocksFor(Math.Abs(depth), blockSize);
-            float halfW = columns * blockSize * 0.5f, halfD = rows * blockSize * 0.5f * side;
+            int rows = BlocksFor(Math.Abs(depth), blockDepth);
+            float halfW = columns * blockSize * 0.5f, halfD = rows * blockDepth * 0.5f * side;
             grid = new StreetGrid(ax + ux * halfW - uz * halfD, az + uz * halfW + ux * halfD,
-                (float)Math.Atan2(uz, ux), columns, rows, blockSize);
+                (float)Math.Atan2(uz, ux), columns, rows, blockSize, blockDepth);
             return true;
         }
 
@@ -101,7 +120,7 @@ namespace OpenSquare.Core.Roads
             float halfW = Width * 0.5f, halfD = Depth * 0.5f;
             for (int j = 0; j <= Rows; j++)
             {
-                float v = -halfD + j * BlockSize;
+                float v = -halfD + j * BlockDepth;
                 float x = CentreX + vx * v, z = CentreZ + vz * v;
                 streets.Add(new Street(x - ux * halfW, z - uz * halfW, x + ux * halfW, z + uz * halfW, j == 0 || j == Rows));
             }

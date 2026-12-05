@@ -57,7 +57,7 @@ namespace OpenSquare.Commands
             {
                 for (int j = 0; j <= grid.Rows; j++)
                 {
-                    yield return from + along * (i * grid.BlockSize) + across * (j * grid.BlockSize);
+                    yield return from + along * (i * grid.BlockSize) + across * (j * grid.BlockDepth);
                 }
             }
         }
