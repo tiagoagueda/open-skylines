@@ -101,6 +101,31 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void SewageWasteAndTankersAreListedAsFactors()
+        {
+            NumberLayerSet set = Set();
+            LandValueSources sources = Street();
+            LandValue.Build(set, sources);
+            LandValueExplanation clean = LandValue.Explain(set, sources, 4f, 20f, 0f);
+
+            sources.Penalties = (x, z) =>
+            {
+                LandValuePenalties p = LandValuePenalties.None;
+                p.SewagePermille = 800;
+                p.HazardPermille = 900;
+                return p;
+            };
+            LandValueExplanation here = LandValue.Explain(set, sources, 4f, 20f, 0f);
+            System.Collections.Generic.List<LandValueFactor> main = here.Main();
+            Assert.That(main[0].Kind, Is.EqualTo(LandValueFactorKind.Sewage));
+            Assert.That(main[0].Permille, Is.EqualTo(-200));
+            Assert.That(main[1].Kind, Is.EqualTo(LandValueFactorKind.Hazard));
+            Assert.That(main[1].Permille, Is.EqualTo(-100));
+            Assert.That(main.Exists(f => f.Kind == LandValueFactorKind.Waste || f.Kind == LandValueFactorKind.WasteFacility), Is.False, "none: not listed");
+            Assert.That(here.IndexPermille, Is.EqualTo(clean.IndexPermille * 720 / 1000).Within(2), "the index counts them as the plot's value does");
+        }
+
+        [Test]
         public void IndexStaysInItsRange()
         {
             LandValueInputs x = LandValueInputs.Neutral;
