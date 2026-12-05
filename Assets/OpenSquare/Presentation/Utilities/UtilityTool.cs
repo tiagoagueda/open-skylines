@@ -66,6 +66,9 @@ namespace OpenSquare.Presentation.Utilities
         ISimCommand m_Pending;
         long m_GalleryCost;
 
+        /// <summary>Whether the line's end under the cursor (and its start) joins something there, and whether it stands on a street (#877).</summary>
+        bool m_EndJoins, m_EndOnStreet, m_StartJoins;
+
         /// <summary>Solar plant site: the corners drawn so far, and a point in the plant being redrawn (null for a new one).</summary>
         readonly System.Collections.Generic.List<float3> m_Corners = new System.Collections.Generic.List<float3>();
         float2? m_RedrawAt;
@@ -422,6 +425,7 @@ namespace OpenSquare.Presentation.Utilities
                 {
                     LineType type = UtilityCatalog.Line(TypeId);
                     m_Hover = UtilityEditor.SnapLineEnd(em, ground, type.Kind, type.Rating, out _);
+                    m_EndJoins = UtilityEditor.LineEndJoins(em, type, m_Hover, out m_EndOnStreet);
                     bool asks = Asks(type);
                     // Asked of the state, it is checked as the state will build it (issue #608).
                     m_Reason = m_HasStart ? UtilityEditor.PreviewLine(em, type, m_Start, m_Hover, editor, AsState || asks) : null;
@@ -431,6 +435,7 @@ namespace OpenSquare.Presentation.Utilities
                         if (!m_HasStart)
                         {
                             m_Start = m_Hover;
+                            m_StartJoins = m_EndJoins;
                             m_HasStart = true;
                         }
                         else if (m_Valid)
@@ -438,6 +443,7 @@ namespace OpenSquare.Presentation.Utilities
                             if (asks) OfferLine(TypeId, m_Start, m_Hover);
                             else Send(new BuildUtilityLineCommand(TypeId, m_Start, m_Hover) { AsState = AsState });
                             m_Start = m_Hover;   // keep drawing from here
+                            m_StartJoins = true;   // the next piece joins this one
                         }
                     }
 
@@ -695,10 +701,11 @@ namespace OpenSquare.Presentation.Utilities
                         {
                             m_Builder.AddRibbon(bucket, m_Start, m_Hover, 1.5f, 0.8f);
                         }
-                        m_Builder.AddDisc(2, m_Start, 4f, 0.9f);
+                        m_Builder.AddDisc(m_StartJoins ? 2 : GreyBucket, m_Start, 4f, 0.9f);
                     }
 
-                    m_Builder.AddDisc(2, m_Hover, 4f, 0.9f);
+                    // The snap colour where the end joins a point or the lines under a street, grey where it joins nothing (#877).
+                    m_Builder.AddDisc(m_EndJoins ? 2 : GreyBucket, m_Hover, 4f, 0.9f);
                     break;
                 case Mode.Gallery:
                     if (m_HasStart)
@@ -806,6 +813,13 @@ namespace OpenSquare.Presentation.Utilities
                 case Mode.Line:
                     what = (m_HasStart ? Translations.T("Click where the line goes next. Esc to stop.") : Translations.T("Click where the line starts."))
                            + " " + LineName(UtilityCatalog.Line(TypeId));
+                    if (m_HasHover && m_EndOnStreet)
+                    {
+                        // Whether the end joins what runs under the street (#877).
+                        what += "\n" + (m_EndJoins
+                            ? Translations.T("Here it joins the lines of its kind under the street.")
+                            : Translations.T("Nothing of its kind runs under the street here: it would join nothing. Lay one along the street first."));
+                    }
                     if (TypeId == WindFarms.ArrayCableId)
                     {
                         what += "\n" + WindFarmNeeds() + "\n" + DescribeWindFarms();

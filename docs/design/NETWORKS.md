@@ -565,8 +565,19 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   and `utility.water`. `power_supplied` and `water_supplied` are statistics
   rulesets can read.
 - **Drawn networks and road modules.** Lines run between points (poles,
-  joints, facility sides); a point at a road junction joins the road's
-  underground modules there. Modules come from the road cross-section
+  joints, facility sides); a point within 20 m of a road junction
+  (`UtilityEditor.RoadAnchorRadius`) joins the road's underground modules
+  there. A plain joint (not a facility's side) standing on a street away
+  from its junctions, on it or within 3 m of its edge
+  (`UtilityEditor.StreetJoinMargin`), joins the lines of its kind under
+  that street (power of its voltage, gas at its pressure, any size of the
+  rest; not in a tunnel's bore) at the street's nearer junction, as if it
+  stood there (issue #877, `UtilityEditor.StreetUnder`). Nothing of this is
+  saved: every solve works it out again from where the points and streets
+  are, in persistent-id order. The utility tool shows a line's end in the
+  snap colour where it joins a point or the lines under a street, grey
+  where it joins nothing, and on a street its hint says which.
+  Modules come from the road cross-section
   (`SegmentUndergroundModule` on road segments, written by roads; the
   utilities only read them), and buildings connect to the nearest 400 V
   line or service main (300 mm and below) within 80 m.
