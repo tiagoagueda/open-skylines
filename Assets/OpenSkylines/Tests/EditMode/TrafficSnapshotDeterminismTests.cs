@@ -208,6 +208,7 @@ namespace OpenSkylines.Tests
 
         [TestCase(true, TestName = "TrafficAfterASnapshot_CityWithTraffic")]
         [TestCase(false, TestName = "TrafficAfterASnapshot_EmptyMap")]
+        [Timeout(TestTimeouts.Slow)]
         public void TrafficGoesOnAlikeAfterASnapshot(bool roads)
         {
             // One world runs at a time, as on a machine: the game's static sessions (street water,

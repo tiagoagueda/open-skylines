@@ -158,6 +158,7 @@ namespace OpenSkylines.Tests
         static bool Listed(Dictionary<string, string[]> list, Shipped a) => list.TryGetValue(a.Package, out string[] ids) && ids.Contains(a.Id);
 
         [Test]
+        [Timeout(TestTimeouts.Slow)]
         public void EveryCoreAssetIsUsedOrListed()
         {
             string root = Root();

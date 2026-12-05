@@ -424,6 +424,7 @@ namespace OpenSkylines.Tests
         [TestCase(Scene.City, true, TestName = "EverySection_City_EverySystem")]
         [TestCase(Scene.CityWithUtilities, true, TestName = "EverySection_CityWithUtilities_EverySystem")]
         [TestCase(Scene.CityWithUtilities, false, TestName = "EverySection_CityWithUtilities_SmallSet")]
+        [Timeout(TestTimeouts.Slow)]
         public void EverySectionGoesOnAlikeAfterASnapshot(Scene scene, bool everySystem) => Run(scene, everySystem);
 
         /// <summary>
@@ -463,6 +464,7 @@ namespace OpenSkylines.Tests
         /// the volcano's hourly step after the load goes on as the original's.
         /// </summary>
         [Test]
+        [Timeout(TestTimeouts.Slow)]
         public void AnEruptionGoesOnAlikeAfterASnapshot() => Run(Scene.Eruption, everySystem: true);
 
         /// <summary>
@@ -473,6 +475,7 @@ namespace OpenSkylines.Tests
         /// </summary>
         [TestCase(Scene.EmptyMap, TestName = "EverySection_EmptyMap_RealContent_PastTheFirstHour")]
         [TestCase(Scene.City, TestName = "EverySection_City_RealContent_PastTheFirstHour")]
+        [Timeout(TestTimeouts.Slow)]
         public void EverySectionGoesOnAlikeWithTheGamesContent(Scene scene)
         {
             SnapshotTick = 837;
@@ -499,6 +502,7 @@ namespace OpenSkylines.Tests
         /// </summary>
         [TestCase(Scene.City, TestName = "TwoFreshRuns_City")]
         [TestCase(Scene.CityWithUtilities, TestName = "TwoFreshRuns_CityWithUtilities")]
+        [Timeout(TestTimeouts.Slow)]
         public void TwoFreshRunsMakeTheSameSnapshot(Scene scene)
         {
             LogAssert.ignoreFailingMessages = true;
@@ -526,6 +530,7 @@ namespace OpenSkylines.Tests
         /// </summary>
         [TestCase(60UL, TestName = "EverySection_DemoTown_JoinedAt60")]
         [TestCase(600UL, TestName = "EverySection_DemoTown_JoinedAt600")]
+        [Timeout(TestTimeouts.Slow)]
         public void TheDemoTownGoesOnAlikeAfterASnapshot(ulong joinAt)
         {
             SnapshotTick = joinAt;

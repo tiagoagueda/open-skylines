@@ -195,6 +195,16 @@ build steps run only on `main` and manual runs): the build needs the clone
 the tests just left, and each machine has its own clone and its own copies
 of results and players.
 
+**Slow tests:** frigg takes about three times as long as pegasus (the
+edit-mode run took 50 minutes there on 5 December 2026). Unity's test
+framework stops a test after 180 s unless the test method itself carries
+`[Timeout]`; on a class or the assembly the attribute is ignored. So any test
+that takes more than a minute on pegasus gets
+`[Timeout(TestTimeouts.Slow)]` (15 minutes,
+`Assets/OpenSkylines/Tests/EditMode/TestTimeouts.cs`). Without it, it can
+pass on pegasus and fail on frigg with "Timeout value of 180000 ms was
+exceeded". The run's results list each test's duration.
+
 How the Unity jobs work, and why:
 
 - **Node.js** (LTS, installed with winget on 27 November 2026, on frigg on

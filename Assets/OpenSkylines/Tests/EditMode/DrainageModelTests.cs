@@ -414,6 +414,7 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        [Timeout(TestTimeouts.Slow)]
         public void PumpingDrawsTheTableDownAndItRecoversWhenPumpingStops()
         {
             var geo = new FlatGround();
@@ -543,6 +544,7 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        [Timeout(TestTimeouts.Slow)]
         public void LeakingSewagePollutesWellsUntilTheyClose()
         {
             var geo = new FlatGround();

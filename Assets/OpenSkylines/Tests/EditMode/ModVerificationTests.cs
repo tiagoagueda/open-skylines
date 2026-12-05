@@ -148,6 +148,7 @@ namespace OpenSkylines.Tests
         }
 
         [Test]
+        [Timeout(TestTimeouts.Slow)]
         public void AnAssemblyUsingWhatTheGameLacksFails()
         {
             List<string> missing = AssemblyReferences.Missing(ThisAssembly(), new GameWithout(typeof(ModPackage).FullName, "FromMemory"));
