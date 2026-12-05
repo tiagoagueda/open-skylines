@@ -473,6 +473,92 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void ATownCannotTakeTheStatesCableWithARoundabout()
+        {
+            // #818, tested in #828: a road wholly inside the ring goes, and with it the state's cable; the ring carries the rest.
+            UtilityRules.Current = UtilityRules.FromOwners((network, part) => part == "medium" ? UtilityOwner.State : UtilityOwner.Municipal);
+            Assert.That(RoadNetworkEditor.BuildRoad(Em, Core.Roads.Bezier3.Line(new float3(-200, 0, 0), new float3(200, 0, 0))), Is.GreaterThan(0));
+            Assert.That(RoadNetworkEditor.BuildRoad(Em, Core.Roads.Bezier3.Line(float3.zero, new float3(0, 0, 15))), Is.GreaterThan(0));
+            float3 stub = new float3(0, 0, 8);
+            var cable = new LayRoadUtilityCommand(stub, UtilityKind.Power, 150) { AsState = true };
+            Apply(cable);
+            Assert.That(cable.Changed, Is.True);
+
+            var town = new BuildRoundaboutCommand(float3.zero, Core.Roads.Lanes.RoundaboutSize.TwoLane, Core.Terrain.TerraformContext.Game);
+            Apply(town);
+            Assert.That(town.Built, Is.False);
+            Assert.That(town.Reason, Does.Contain("national"));
+            Assert.That(RoadNetworkEditor.FindSegment(Em, stub, 2f, out _), Is.Not.EqualTo(Entity.Null), "nothing changed");
+
+            var panel = new SetJunctionRoundaboutCommand(new float3(1, 0, 1), Core.Roads.Lanes.RoundaboutSize.TwoLane, Core.Terrain.TerraformContext.Game);
+            Apply(panel);
+            Assert.That(panel.Built, Is.False);
+            Assert.That(panel.Reason, Is.EqualTo(town.Reason), "the junction panel says the same");
+
+            Assert.That(CommandPermissions.AllFor(new BuildRoundaboutCommand(float3.zero, Core.Roads.Lanes.RoundaboutSize.TwoLane, Core.Terrain.TerraformContext.Game) { AsState = true }, Em),
+                Has.Member(Core.Politics.Permissions.StateGrid));
+            Assert.That(CommandPermissions.AllFor(new SetJunctionRoundaboutCommand(new float3(1, 0, 1), Core.Roads.Lanes.RoundaboutSize.TwoLane, Core.Terrain.TerraformContext.Game) { AsState = true }, Em),
+                Has.Member(Core.Politics.Permissions.StateGrid));
+            Assert.That(CommandPermissions.AllFor(new BuildRoundaboutCommand(float3.zero, Core.Roads.Lanes.RoundaboutSize.TwoLane, Core.Terrain.TerraformContext.Game), Em),
+                Has.No.Member(Core.Politics.Permissions.StateGrid), "not asked of the town");
+
+            var editor = new BuildRoundaboutCommand(float3.zero, Core.Roads.Lanes.RoundaboutSize.TwoLane, Core.Terrain.TerraformContext.ScenarioEditor);
+            Apply(editor);
+            Assert.That(editor.Built, Is.True, editor.Reason);
+        }
+
+        [Test]
+        public void AreaBulldozeNamesTheRoadWithTheStatesCableAndOnlyIt()
+        {
+            // #818, tested in #828. With no government the player may act as the state, so the item asks for state.grid.
+            UtilityRules.Current = UtilityRules.FromOwners((network, part) => part == "medium" ? UtilityOwner.State : UtilityOwner.Municipal);
+            Apply(new BuildRoadGridCommand(float3.zero, 2, 100f));
+            float3 street = new float3(50, 0, 0);
+            Apply(new LayRoadUtilityCommand(street, UtilityKind.Power, 150) { AsState = true });
+            Entity carrying = RoadNetworkEditor.FindSegment(Em, street, 4f, out _);
+
+            AreaBulldoze.Found found = AreaBulldoze.Find(Em, Core.Roads.AreaSelection.Drag(-150f, -150f, 150f, 150f));
+            int asking = 0;
+            foreach (AreaBulldoze.Item item in found.Select(Core.Roads.DemolitionFilter.Roads, out _))
+            {
+                var road = (BulldozeRoadCommand)item.Command;
+                bool cable = RoadNetworkEditor.FindSegment(Em, road.Point, road.Radius, out _) == carrying;
+                Assert.That(System.Linq.Enumerable.Contains(CommandPermissions.AllFor(road, Em), Core.Politics.Permissions.StateGrid), Is.EqualTo(cable));
+                if (!cable) continue;
+                asking++;
+
+                // The same road taken by the town: refused, and the tool leaves it out first.
+                var town = new BulldozeRoadCommand(road.Point, road.Radius);
+                Assert.That(AreaBulldoze.StateRefusal(Em, town), Does.Contain("national"));
+                Apply(town);
+                Assert.That(town.Removed, Is.False);
+            }
+
+            Assert.That(asking, Is.EqualTo(1));
+            Assert.That(Em.Exists(carrying), Is.True);
+        }
+
+        [Test]
+        public void RemovalsThatFindNothingSayWhy()
+        {
+            // #632's leftovers, done in #828.
+            var utility = new RemoveUtilityCommand(new float3(900, 0, 900));
+            Apply(utility);
+            Assert.That(utility.Removed, Is.Null);
+            Assert.That(utility.Reason, Is.Not.Null.And.Not.Empty);
+
+            var mall = new RemoveUndergroundMallCommand(new float3(900, 0, 900));
+            Apply(mall);
+            Assert.That(mall.Removed, Is.Null);
+            Assert.That(mall.Reason, Is.Not.Null.And.Not.Empty);
+
+            var section = new SetCrossSectionCommand(new float3(900, 0, 900), Core.Roads.Lanes.RoadPresets.Get(Core.Roads.Lanes.RoadPresets.LocalStreet));
+            Apply(section);
+            Assert.That(section.Applied, Is.False);
+            Assert.That(section.Reason, Is.Not.Null.And.Not.Empty);
+        }
+
+        [Test]
         public void ConcessionsPayForTheLayersTheyRun()
         {
             GameSession.UtilitySpent = 0;
