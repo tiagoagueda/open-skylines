@@ -616,8 +616,11 @@ lens: "noise")`; a `LayerLens` passes its `Id`). A panel that is not a
 `MapLegend` adds `MapLegend.HelpLine(id)` (the districts panel does), and a
 legend's own controls go in with `AddBelow`, so the line stays last.
 `LensHelpTests` fails for a `MapLegend` without a line, or a line no legend
-shows. Map modes with no legend (the utility networks, the transit lines,
-resources, territory, protected areas) have no line. Not yet: a line that
+shows. The overlay menu's buttons end their tooltip with the same line.
+Map modes with no legend (the utility networks, groundwater, never
+connected, the transit lines, resources, territory, protected areas,
+underground) have their line in `LensHelp.NoLegend` and show it in the
+tooltip only; the test checks each is a map mode. Not yet: a line that
 names the biggest cause where the camera looks, or a button to the tool
 that helps.
 

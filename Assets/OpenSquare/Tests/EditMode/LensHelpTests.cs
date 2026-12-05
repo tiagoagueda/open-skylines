@@ -63,6 +63,15 @@ namespace OpenSquare.Tests
                 }
             }
 
+            // Map modes with no legend: their line is in the overlay button's tooltip; each must be a map mode.
+            string all = string.Concat(sources.Values);
+            foreach (string id in LensHelp.NoLegend)
+            {
+                Assert.That(LensHelp.For(id), Is.Not.Null, id);
+                Assert.That(Regex.IsMatch(all, @"Id = """ + Regex.Escape(id) + @"""|\(""" + Regex.Escape(id) + @""","), Is.True, "no map mode \"" + id + "\"");
+                found.Add(id);
+            }
+
             Assert.That(found, Has.Member("noise").And.Member("parking").And.Member("rent").And.Member("districts"));
             Assert.That(LensHelp.Lenses.Except(found), Is.Empty, "lines no legend shows");
         }

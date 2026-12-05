@@ -1635,7 +1635,11 @@ namespace OpenSquare.UI
                 b.EnableInClassList("os-on", o.Available && o.IsShown());
                 b.EnableInClassList("os-coming", !o.Available);
                 // Disabled buttons get no hover, so a coming overlay stays enabled and does nothing.
-                b.tooltip = o.Available ? Translations.T(o.Name) : Translations.T(o.Name) + " · " + Translations.T(o.Coming);
+                // An available map mode's tooltip ends with how to improve what it shows (issue #685).
+                string help = LensHelp.For(o.Id);
+                b.tooltip = !o.Available ? Translations.T(o.Name) + " · " + Translations.T(o.Coming)
+                    : help != null ? Translations.T(o.Name) + "
+" + Translations.T(help) : Translations.T(o.Name);
 
                 m_OverlayPopup.Add(b);
             }
