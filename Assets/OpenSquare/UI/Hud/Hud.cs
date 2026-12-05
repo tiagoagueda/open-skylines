@@ -84,6 +84,8 @@ namespace OpenSquare.UI
         int m_MoneyKindShown = -1;
         string m_LanguageShown;
         VisualElement m_Submenu;
+        ScrollView m_SubmenuRows; // the submenu's option rows, under its tools (#875)
+        float m_SubmenuRowsMax = -1f;
         string m_OpenMenu;
         Button m_OverlayButton;
         VisualElement m_OverlayPopup;
@@ -261,6 +263,31 @@ namespace OpenSquare.UI
         /// <summary>A road's or track's building price a kilometre on open ground (#600); earthworks, bridges and tunnels come on top.</summary>
         internal static HudPrice RoadPrice(CrossSection section) =>
             section == null ? HudPrice.None : HudPrice.PerKm(RoadCosts.Build(section, 1000.0).Total);
+
+        /// <summary>
+        /// Whether a row of the roads submenu applies to the road tool in hand (#875): the chosen road's rows
+        /// for drawing, upgrading, the grid and a second deck; slopes, bridges, height and tunnels for drawing
+        /// as the slope mode uses them (as the tool's hint names them); each tool's own row with it. With no
+        /// tool, the presets only. A row it does not know is always shown.
+        /// </summary>
+        public static bool RoadRowShown(string row, RoadTool.Mode mode, RoadVerticalMode vertical, bool deckInHand)
+        {
+            bool drawing = mode is RoadTool.Mode.StraightRoad or RoadTool.Mode.CurvedRoad;
+            bool section = drawing || mode is RoadTool.Mode.Upgrade or RoadTool.Mode.Grid || deckInHand;
+            return row switch
+            {
+                "presets" => section || mode == RoadTool.Mode.None,
+                "vertical" => drawing,
+                "bridge" => drawing && vertical.Elevates(),
+                "height" => drawing && vertical != RoadVerticalMode.FollowTerrain,
+                "dig" or "bores" or "tunnel-services" => drawing && vertical.Tunnels(),
+                "roundabout" => mode == RoadTool.Mode.Roundabout,
+                "grid" => mode == RoadTool.Mode.Grid,
+                "speedzone" => mode == RoadTool.Mode.SpeedZone,
+                "underground" or "street" or "speed" or "parking" or "chargers" => section,
+                _ => true,
+            };
+        }
 
         /// <summary>The road the tool builds: a pictogram per road preset, the name in the tooltip (tram track of its own is in the Tracks menu).</summary>
         public static void RegisterRoadPresets(RoadTool road)
@@ -540,6 +567,17 @@ namespace OpenSquare.UI
                     Parking("road.charger." + charger, "chargers", 530 + i, KerbParkingChoices.ChargerName(charger), Chargers.Icon(charger),
                         () => HasParking() && RoadTool.Section.Kerb.EvCharging > 0 && RoadTool.Section.Kerb.Charger == charger,
                         s => KerbParkingChoices.SetCharger(s, charger));
+                }
+
+                // Each row only with the mode it applies to, so the submenu leaves the map clear (#875).
+                // Their keys (G, B, M, [ and ]) work whether the row is shown or not.
+                PathTool paths = FindAnyObjectByType<PathTool>();
+                bool DeckInHand() => paths != null && paths.Spec?.Id != null && paths.Spec.Id.StartsWith("road.deck.", System.StringComparison.Ordinal);
+                foreach (HudMenuOption option in HudRegistry.Options)
+                {
+                    if (option.Group != "Roads" || option.Shown != null) continue;
+                    string row = option.Row;
+                    option.Shown = () => RoadRowShown(row, road.CurrentMode, RoadTool.Vertical, DeckInHand());
                 }
             }
 
@@ -1563,19 +1601,25 @@ namespace OpenSquare.UI
 
             if (tools.childCount > 0) m_Submenu.Add(tools);
 
+            // The option rows scroll under the tools' row rather than reach the screen's middle (#875, PlaceSubmenu).
+            m_SubmenuRows = new ScrollView(ScrollViewMode.Vertical) { horizontalScrollerVisibility = ScrollerVisibility.Hidden };
+            m_SubmenuRows.style.flexGrow = 0f;
+            m_SubmenuRows.style.alignSelf = Align.Stretch;
+            m_SubmenuRowsMax = -1f;
             foreach (IGrouping<string, HudMenuOption> row in HudRegistry.Options.Where(o => o.Group == m_OpenMenu && (o.Shown == null || o.Shown()))
                          .GroupBy(o => o.Row ?? string.Empty).OrderBy(g => g.Min(o => o.Order)))
             {
                 var box = Ui.Box("os-submenu-row");
-                if (m_Submenu.childCount > 0) box.AddToClassList("os-submenu-more");
+                if (m_Submenu.childCount > 0 || m_SubmenuRows.contentContainer.childCount > 0) box.AddToClassList("os-submenu-more");
                 foreach (HudMenuOption option in row.OrderBy(o => o.Order))
                 {
                     box.Add(OptionElement(option));
                 }
 
-                m_Submenu.Add(box);
+                m_SubmenuRows.Add(box);
             }
 
+            if (m_SubmenuRows.contentContainer.childCount > 0) m_Submenu.Add(m_SubmenuRows);
             PlaceSubmenu();
         }
 
@@ -1603,7 +1647,20 @@ namespace OpenSquare.UI
                 m_Submenu.style.alignSelf = Align.FlexStart;
                 m_Submenu.style.marginLeft = left;
             }
+
+            // Never up past the screen's middle, where the camera looks and a road starts (#875): the option rows
+            // get the height left between it and the toolbar, and scroll beyond. The submenu's bottom stays put.
+            if (m_SubmenuRows == null || m_SubmenuRows.parent != m_Submenu || m_Submenu.panel == null) return;
+            float middle = m_Submenu.panel.visualTree.layout.height * 0.5f;
+            float above = m_SubmenuRows.worldBound.yMin - m_Submenu.worldBound.yMin; // the tools' row and the padding
+            float most = Mathf.Max(SubmenuRowsMin, m_Submenu.worldBound.yMax - middle - above - 16f);
+            if (float.IsNaN(most) || Mathf.Abs(most - m_SubmenuRowsMax) <= 0.5f) return;
+            m_SubmenuRowsMax = most;
+            m_SubmenuRows.style.maxHeight = most;
         }
+
+        /// <summary>The least height of the submenu's option rows, on a small screen (about two rows).</summary>
+        const float SubmenuRowsMin = 96f;
 
         void ToggleOverlayPopup()
         {
