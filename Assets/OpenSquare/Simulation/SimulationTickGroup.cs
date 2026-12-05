@@ -59,6 +59,9 @@ namespace OpenSquare.Simulation
         /// <summary>The fastest of <see cref="Steps"/>.</summary>
         public static int Fastest => Steps[Steps.Length - 1];
 
+        /// <summary>The speed this machine actually reaches (#828), measured by the tick loop; the HUD shows it when it falls short.</summary>
+        public static readonly Core.Calendar.SpeedMeter Reached = new Core.Calendar.SpeedMeter();
+
         /// <summary>
         /// The player chose a pace (the speed button or keys, <see cref="Set"/>)
         /// or the pace was reset (a new or loaded game): what runs on the old
@@ -275,6 +278,8 @@ namespace OpenSquare.Simulation
         double m_Accumulated;
         long m_TicksRun;
         long m_FrameStarted;
+        double m_FrameDelta;
+        int m_MeteredSpeed;
         int m_TicksThisFrame;
         int m_ExtraThisFrame;
         bool m_InFrame;
@@ -302,6 +307,7 @@ namespace OpenSquare.Simulation
                 m_FrameStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 m_TicksThisFrame = 0;
                 m_ExtraThisFrame = 0;
+                m_FrameDelta = group.World.Time.DeltaTime;
                 if (!GameSpeed.Paused)
                 {
                     double delta = group.World.Time.DeltaTime;
@@ -348,6 +354,7 @@ namespace OpenSquare.Simulation
                     m_DidPushTime = false;
                 }
 
+                MeterFrame();
                 m_InFrame = false;
                 return false;
             }
@@ -366,6 +373,22 @@ namespace OpenSquare.Simulation
             }
 
             return true;
+        }
+
+        // The frame's ticks against its real time (#828); a pause or another speed starts the count again.
+        void MeterFrame()
+        {
+            int speed = GameSpeed.Paused ? 0 : GameSpeed.Multiplier;
+            if (speed != m_MeteredSpeed)
+            {
+                m_MeteredSpeed = speed;
+                GameSpeed.Reached.Reset();
+            }
+
+            if (speed > 0)
+            {
+                GameSpeed.Reached.Frame(m_TicksThisFrame, System.Math.Min(m_FrameDelta, 0.25)); // a long hitch (a load) is not the pace
+            }
         }
     }
 }

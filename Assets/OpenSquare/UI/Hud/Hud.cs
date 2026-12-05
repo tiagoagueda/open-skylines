@@ -53,6 +53,7 @@ namespace OpenSquare.UI
         Button m_SpeedButton;
         Icon m_SpeedIcon;
         int? m_SpeedShown;
+        int? m_BehindShown;
         Label m_SpeedLabel;
         Button m_RunUntilButton;
         (bool running, Importance target)? m_RunUntilShown;
@@ -2438,20 +2439,30 @@ namespace OpenSquare.UI
         {
             RefreshRunUntilButton();
             int? now = GameSpeed.Paused ? (int?)null : GameSpeed.Multiplier;
-            if (now == m_SpeedShown && m_SpeedButton.tooltip != null && m_SpeedButton.tooltip.Length > 0)
+            // The speed reached when the city's ticks cannot keep up (#828).
+            int? behind = now == null ? null : Core.Calendar.SpeedMeter.Behind(GameSpeed.Reached.Multiplier, now.Value);
+            if (now == m_SpeedShown && behind == m_BehindShown && m_SpeedButton.tooltip != null && m_SpeedButton.tooltip.Length > 0)
             {
                 return;
             }
 
             m_SpeedShown = now;
+            m_BehindShown = behind;
             m_SpeedIcon.Kind = now == null ? IconKind.Pause : SpeedIcon(now.Value);
             m_SpeedButton.EnableInClassList("os-paused", now == null);
-            bool figure = now > 4;
-            m_SpeedLabel.text = figure ? SpeedName(now) : string.Empty;
+            bool figure = now > 4 || behind != null;
+            m_SpeedLabel.text = behind != null ? "~" + SpeedName(behind) : figure ? SpeedName(now) : string.Empty;
             m_SpeedLabel.SetShown(figure);
-            m_SpeedButton.tooltip = Translations.T("{0}. Click for {1}, right-click for {2}. Space pauses; comma and period slow down and speed up.",
+            m_SpeedLabel.EnableInClassList("os-speed-behind", behind != null);
+            string tooltip = Translations.T("{0}. Click for {1}, right-click for {2}. Space pauses; comma and period slow down and speed up.",
                 now == null ? Translations.T("Paused") : Translations.T("Speed {0}×", now.Value),
                 SpeedName(GameSpeed.CycleTarget(+1)), SpeedName(GameSpeed.CycleTarget(-1)));
+            if (behind != null)
+            {
+                tooltip += "\n" + Translations.T("The city reaches about {0}×: its ticks take longer than this speed allows.", behind.Value);
+            }
+
+            m_SpeedButton.tooltip = tooltip;
         }
 
         static string SpeedName(int? speed) => speed == null ? Translations.T("pause") : speed.Value + "×";

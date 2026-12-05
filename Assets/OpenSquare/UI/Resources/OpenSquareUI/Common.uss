@@ -1066,6 +1066,8 @@
 }
 /* The speed past 4x, written over the speed button's arrows (#635). */
 .os-speed-figure { position: absolute; left: 0; right: 0; bottom: -2px; font-size: 10px; -unity-font-style: bold; -unity-text-align: middle-center; }
+/* The speed actually reached, when the city cannot keep up (#828). */
+.os-speed-figure.os-speed-behind { color: var(--os-warn); }
 
 /* The top bar's speed button (pause, 1x, 2x, 4x in one): amber while paused, so a stopped city is obvious. */
 .os-root .unity-button.os-speed-cycle.os-paused { border-color: var(--os-accent); color: var(--os-accent); background-color: var(--os-accent-dark); }
