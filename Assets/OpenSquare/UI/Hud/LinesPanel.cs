@@ -671,9 +671,16 @@ namespace OpenSquare.UI
             {
                 foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
                 {
-                    if (t.Id == info.Type.Id || info.Mix.Exists(m => m.type == t.Id) || !TransportEditor.MixFits(info.Type, t) ||
-                        (today.HasValue && !TransitVehicleCatalog.Offered(t, today.Value)))
+                    if (t.Id == info.Type.Id || info.Mix.Exists(m => m.type == t.Id) || !TransportEditor.MixFits(info.Type, t))
                     {
+                        continue;
+                    }
+
+                    if (today.HasValue && !TransitVehicleCatalog.Offered(t, today.Value))
+                    {
+                        // One an achievement alone keeps back is shown greyed, saying what unlocks it (#828).
+                        string locked = TransitVehicleCatalog.LockedAsset(t, today.Value);
+                        if (locked != null) row.Add(LockedMixButton(t, locked));
                         continue;
                     }
 
@@ -689,6 +696,19 @@ namespace OpenSquare.UI
             }
 
             m_Detail.Add(row);
+        }
+
+        /// <summary>A vehicle for the mixed fleet an achievement locks: greyed, its tooltip saying what unlocks it.</summary>
+        static VisualElement LockedMixButton(TransitVehicleType t, string lockedAsset)
+        {
+            var add = new Button();
+            add.AddToClassList("os-row");
+            add.AddToClassList("os-locked");
+            add.Add(new Icon(IconKind.Plus).Classes("os-icon-sm"));
+            add.Add(new Icon(ModeIcon(t)).Classes("os-icon-sm"));
+            add.Add(Ui.Raw(DisplayUnits.Height(t.LengthMetres), "os-vehicle-card-small"));
+            add.tooltip = Hud.LockedBecause(Translations.T(t.Name), Scripting.GameAchievements.WhyAssetLocked(lockedAsset));
+            return add;
         }
 
         /// <summary>The line's mix with one type's count changed (0 drops it; <paramref name="index"/> -1 adds <paramref name="addType"/>).</summary>
