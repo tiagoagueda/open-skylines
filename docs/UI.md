@@ -380,9 +380,9 @@ single-player game and in multiplayer (read from the copy that applied):
   tells the same text as the timeline entry.
 
 A tool that checks before it sends (a red preview) still says why in its hint.
-A before and after replay says nothing. Not yet: commands that still do nothing
-without a reason (many changes to a thing that is gone, `SetCrossSectionCommand`
-clicked off a road, utility and mall removal that finds nothing).
+A before and after replay says nothing. A cross-section change off a road, and a
+utility or mall removal that finds nothing, say so (#828). Not yet: many
+changes to a thing that is gone still do nothing without a reason.
 
 ## Hidden, greyed or refused
 

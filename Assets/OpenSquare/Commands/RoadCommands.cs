@@ -378,6 +378,7 @@ namespace OpenSquare.Commands
             Entity segment = RoadNetworkEditor.FindSegment(entityManager, Point, RoadSpec.SnapRadius, out _);
             if (segment == Entity.Null || Section == null)
             {
+                Reason = Translations.Mark("There is no road there.");
                 return;
             }
 
@@ -402,6 +403,13 @@ namespace OpenSquare.Commands
                 RoadCharges.Pay(owner, cents, becomes);
                 RoadCharges.PayGrading(owner, grading.Cost);
                 RoadCharges.PayStructures(owner, structures.Cost, becomes);
+            }
+            else
+            {
+                // RoadNetworkEditor.SetCrossSection refuses only these two (issue #632).
+                Reason = becomes.Validate().Count > 0
+                    ? Translations.Mark("This cross-section is not valid.")
+                    : Translations.Mark("A railway of another kind cannot join the lines at this road's ends.");
             }
         }
     }
