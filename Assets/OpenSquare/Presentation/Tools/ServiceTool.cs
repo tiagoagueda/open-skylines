@@ -687,7 +687,7 @@ namespace OpenSquare.Presentation.Tools
                     ServiceType type = Type;
                     if (type == null) return Translations.T("No public services in the loaded packages.");
                     string heading = Yaw.ToString("0.#", CultureInfo.InvariantCulture) + "°";
-                    what = Translations.T("{0}: click to place. R turns it, O faces it to the nearest road.", Translations.T(type.Name)) +
+                    what = Translations.T("{0}: click to place. R turns it, O faces it to the nearest road.", NameUnits.Shown(type.Name)) +
                            $" ({heading})";
                     bool editor = GameSession.IsScenarioEditor;
                     what += "\n" + (editor

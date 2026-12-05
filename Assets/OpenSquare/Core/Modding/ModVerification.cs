@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.RegularExpressions;
 using OpenSquare.Core.Assets;
 using OpenSquare.Core.Localization;
+using OpenSquare.Core.Setup;
 
 namespace OpenSquare.Core.Modding
 {
@@ -57,6 +58,9 @@ namespace OpenSquare.Core.Modding
     /// listed file being there, road presets and every <c>asset.toml</c>
     /// parsing (with its model present), and Lua plugins calling only
     /// <c>game.*</c> functions that exist (<see cref="LuaGameFunctions"/>).
+    /// A name or description that writes a unit the game cannot convert
+    /// (<see cref="NameUnits.Unreadable"/>) is logged as a warning; it does
+    /// not fail the check.
     /// What it cannot check yet is logged as not checked: Lua rulesets and
     /// scenarios (they need the Lua runtime; the game registers that check
     /// with <see cref="ExtraChecks"/>), and the references of C# assemblies.
@@ -181,6 +185,12 @@ namespace OpenSquare.Core.Modding
                     if (!string.IsNullOrEmpty(a.Model) && !package.Exists(folder + a.Model))
                     {
                         r.Failures.Add($"{package.Id}: {path}: its model {a.Model} is not in the package");
+                    }
+
+                    // A name or description with a unit the game cannot read is shown as written (issue #776): a warning, not a failure.
+                    foreach (string unit in NameUnits.Unreadable(a.Name).Concat(NameUnits.Unreadable(a.Description)).Distinct())
+                    {
+                        r.Log.Add($"warning: {package.Id}: {path}: \"{unit}\" in its name or description is a unit the game cannot read; it shows as written in every unit system (lengths in m, km, cm, mm, in, ft, yd and mi are converted)");
                     }
                 }
                 catch (ModException e)

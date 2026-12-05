@@ -84,7 +84,7 @@ namespace OpenSquare.Presentation.Transport
             {
                 cannot = depot == null ? null : Core.Transit.LineKinds.DepotReason(kind.Value, depot);
                 var names = new List<string>();
-                foreach (TransportFacilityType t in Core.Transit.DepotYards.DepotsFor(kind.Value, TransportCatalog.Types)) names.Add(Translations.T(t.Name));
+                foreach (TransportFacilityType t in Core.Transit.DepotYards.DepotsFor(kind.Value, TransportCatalog.Types)) names.Add(NameUnits.Shown(t.Name));
                 return names.Count == 0
                     ? Translations.T("No depot runs this kind of line yet.")
                     : Translations.T("Depots for this kind of line: {0}.", string.Join(", ", names));
@@ -635,7 +635,7 @@ namespace OpenSquare.Presentation.Transport
                         : type.IsUndergroundStation
                             ? Translations.T("Click over a railway tunnel to dig a station round it; its entrances go by the streets on the side you point at.")
                             : Translations.T("Click to place; it faces the nearest road. R turns it.");
-                    what += " " + Translations.T(type.Name);
+                    what += " " + NameUnits.Shown(type.Name);
                     if (type.IsUnderground || type.IsUndergroundStation)
                     {
                         what += " " + Translations.T("Below the water table: {0} (M changes it).", Translations.T(Core.Underground.GroundMitigations.Name(Mitigation)));

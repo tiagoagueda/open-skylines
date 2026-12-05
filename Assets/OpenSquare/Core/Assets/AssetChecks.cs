@@ -95,6 +95,12 @@ namespace OpenSquare.Core.Assets
                 Add(CheckSeverity.Warning, "name", T("The asset has no name; players will see its id."));
             }
 
+            // A unit in the name that the game cannot convert shows as written (issue #776).
+            foreach (string unit in NameUnits.Unreadable(asset.Name))
+            {
+                Add(CheckSeverity.Warning, "name_units", T("The name writes \"{0}\", a unit the game cannot read: it shows as written, in every unit system.", unit));
+            }
+
             foreach (string z in asset.Zones.Where(z => !AssetDefinition.ZoneGroups.Contains(z)))
             {
                 Add(CheckSeverity.Error, "zones", T("'{0}' is not a zone the game knows.", z));

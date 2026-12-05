@@ -930,6 +930,7 @@ to pack with errors, and the game can run it when loading packages.
 | `zones` | A growable type with no zone, or an unknown zone | |
 | `underground` | Under 1 m deep (0.3 m for a prop's footing or roots), too shallow for its basement levels, or shallower than the model reaches below ground | |
 | `footprint` | Fewer than 3 corners, or no area (under 1 m², or 0.05 m² for props and utilities such as poles) | Covers under half the building (not judged for props and utilities, which spread wider than their footing), or reaches over 20 m beyond it |
+| `name_units` | | The name writes a figure with a unit the game cannot read (knots, tonnes, areas, acres...). Lengths (m, km, cm, mm, in, ft, yd, mi) are written in the player's units, and speeds stay as written (a sign's face); see "Units in names" below |
 | `extension` | The model needs a glTF extension the game cannot load (Draco, Basis, meshopt compression) | |
 | `files` | A `.gltf` refers to a file that is not next to it | |
 | `triangles` | | Over 500 000 triangles |
@@ -941,6 +942,22 @@ to pack with errors, and the game can run it when loading packages.
 | `vehicle` | A vehicle with no mode (an unreadable file), a top speed outside 1 to 1 200 km/h, or negative passengers, cargo or other figures | |
 | `vehicle-capacity`, `vehicle-performance`, `vehicle-energy`, `vehicle-costs` | Implausible or inconsistent vehicle figures (see "Vehicles" above); a source the mode cannot use or a hybrid without a second source is an error | |
 | `manifest` | The manifest would not load (id, version, ranges), uses the `core.` prefix, conflicts with itself or lists a package twice | |
+
+**Units in names** (issue #776). A name is the package's own text, so a
+figure in it is in the author's units ("Rail station, 160 m platform"). The
+game writes the lengths in a name in the player's units
+(`NameUnits.Convert`: m, km, cm, mm, in, ft, yd and mi; a figure already in
+the player's units is left as written, so nothing is rounded for a metric
+author's metric player). Speeds (km/h, mph) stay as written: a sign's name
+says what its face reads. A unit the game cannot read (knots, tonnes, areas)
+stays as written and is warned about: by the `name_units` check above, and as
+a `warning:` line in the package check's log (`ModVerification`, which does
+not fail for it). The tool hints for props, services and transport
+facilities and the opening ceremonies show names so
+(`NameUnits.Shown`). Not yet: other places that show a package's names (the
+lists, lines panels and the console) write them as they are, and the
+transport facilities file (`facilities.toml`) is not read by the package
+check.
 
 ## The base packs' dates
 
