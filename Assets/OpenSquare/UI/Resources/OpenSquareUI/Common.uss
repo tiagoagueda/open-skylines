@@ -1064,6 +1064,14 @@
     -unity-font-style: bold;
     font-size: 14px;
 }
+/* A street's name along it on the map (#627): plain text with a dark edge, no box. */
+.os-street-label {
+    color: #FFFFFF;
+    font-size: 12px;
+    -unity-text-outline-width: 1px;
+    -unity-text-outline-color: rgba(20, 22, 26, 0.9);
+    white-space: nowrap;
+}
 /* The speed past 4x, written over the speed button's arrows (#635). */
 .os-speed-figure { position: absolute; left: 0; right: 0; bottom: -2px; font-size: 10px; -unity-font-style: bold; -unity-text-align: middle-center; }
 

@@ -92,8 +92,12 @@ namespace OpenSquare.UI
                 storeys = Translations.T("{0}, {1} below ground", storeys, Translations.N(b.BasementLevels, "{0} level", "{0} levels"));
             }
 
-            view.Title(UseIcon(b.MainUse), zone != null ? Translations.T(zone.Name) : Translations.T("Building"),
-                Translations.T("{0} · {1}", Translations.T(BuildingFacts.Use((int)b.MainUse)), storeys));
+            // Its address (issue #627) when it fronts a named street, with what it is under it.
+            string kind = zone != null ? Translations.T(zone.Name) : Translations.T("Building");
+            float2 front = b.Footprint.Point(new float2(0f, b.Footprint.HalfSize.y));
+            string address = Addresses.Of(em, new float3(front.x, b.GroundLevel, front.y), centre);
+            string facts = Translations.T("{0} · {1}", Translations.T(BuildingFacts.Use((int)b.MainUse)), storeys);
+            view.Title(UseIcon(b.MainUse), address ?? kind, address != null ? Translations.T("{0} · {1}", kind, facts) : facts);
 
             // The selected card's actions and tabs (issue #458): its stage and floors on top, the rest a tab each.
             view.GoTo(centre);

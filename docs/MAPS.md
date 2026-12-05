@@ -1255,6 +1255,42 @@ parts are chosen or invented so as not to combine into a real name, which has
 not been checked against an official list. Add one to `taken` when it is in
 the repository.
 
+### Street names
+
+Every street has a name (issue #627; streets themselves are in
+[ROADS.md](ROADS.md), "Streets"). An imported street keeps OpenStreetMap's;
+any other is generated (`Core/Naming/StreetNameStyles.cs`) from the world
+seed and the street's id, with the city name generator, never a name already
+in use in the city while the style has others, so every machine gives the
+same streets the same names.
+
+- **The style** is the ruleset's country's, else the neutral one, as for city
+  names. Each kind of street has its own patterns: `local`, `collector`,
+  `arterial` (avenues), `rural`, `motorway`, `trunk`, `footway` (lanes,
+  passages) and `square` (the ring round a roundabout); a kind a file leaves
+  out takes `local`'s. The kind follows the road's class.
+- **The parts are data:** every package's `street-names/*.toml` is read; a
+  later package's file for a country replaces that country's style
+  (`country = ""` is the neutral one). `core.rules` has the neutral parts, in
+  English. The game ships no country style yet: a Portuguese one (Rua,
+  Avenida, Travessa, Largo) or a French one (Rue, Avenue, Boulevard, Place) is
+  a package's `street-names/portugal.toml` or `france.toml`.
+
+```toml
+country = "PT"
+taken = []                          # names never to give
+
+[patterns]
+local = ["Rua {person}", "Rua {place}"]
+arterial = ["Avenida {person}"]
+footway = ["Travessa {person}"]
+square = ["Largo {person}", "Praça {person}"]
+
+[parts]
+person = ["Dr. António Faria", "Dona Amélia Neves"]
+place = ["do Moinho", "da Fonte"]
+```
+
 The multiplayer lobby shows no city name: it opens before the game (and so the
 city) is chosen. In the game every player's status bar and the snapshot's save
 header carry it.

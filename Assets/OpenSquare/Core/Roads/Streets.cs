@@ -66,6 +66,7 @@ namespace OpenSquare.Core.Roads
         {
             int index = m_Pieces.Count;
             m_Pieces.Add(piece);
+            m_ByStreet = null;
             Arms(piece.Start, create: true).Add(index);
             if (piece.End != piece.Start) Arms(piece.End, create: true).Add(index);
             return index;
@@ -171,6 +172,7 @@ namespace OpenSquare.Core.Roads
         /// </summary>
         public List<int> Assign(Func<uint, Piece, ICollection<string>, string> nameNew)
         {
+            m_ByStreet = null;
             var changed = new List<int>();
             var order = new List<int>();
             uint next = 1;
@@ -268,13 +270,49 @@ namespace OpenSquare.Core.Roads
         /// <summary>The indices of a street's segments.</summary>
         public List<int> Of(uint street)
         {
-            var list = new List<int>();
-            for (int i = 0; i < m_Pieces.Count; i++)
+            if (m_ByStreet == null)
             {
-                if (m_Pieces[i].Street == street) list.Add(i);
+                // Built once and kept until the next Add or Assign: every street's segments in one pass.
+                m_ByStreet = new Dictionary<uint, List<int>>();
+                for (int i = 0; i < m_Pieces.Count; i++)
+                {
+                    if (!m_ByStreet.TryGetValue(m_Pieces[i].Street, out List<int> of)) m_ByStreet[m_Pieces[i].Street] = of = new List<int>();
+                    of.Add(i);
+                }
             }
 
-            return list;
+            return m_ByStreet.TryGetValue(street, out List<int> list) ? new List<int>(list) : new List<int>();
+        }
+
+        Dictionary<uint, List<int>> m_ByStreet;
+
+        /// <summary>Metres between two house numbers on one side of a street (<see cref="HouseNumber"/>).</summary>
+        public const float NumberSpacing = 20f;
+
+        /// <summary>
+        /// A house number (issue #627): by how far along its street the house
+        /// stands from the street's start (<see cref="Ordered"/>), one pair of
+        /// numbers every <see cref="NumberSpacing"/> metres, odd on the left
+        /// going along the street and even on the right, from 1 and 2.
+        /// </summary>
+        public static int HouseNumber(float along, bool left)
+        {
+            int pair = (int)Math.Floor(Math.Max(0f, along) / NumberSpacing);
+            return pair * 2 + (left ? 1 : 2);
+        }
+
+        /// <summary>Each of a street's segments with how far along the street it begins, metres, and whether it runs the street's way.</summary>
+        public Dictionary<int, (float from, bool forward)> Along(uint street)
+        {
+            var along = new Dictionary<int, (float, bool)>();
+            float walked = 0f;
+            foreach ((int piece, bool forward) in Ordered(street))
+            {
+                along[piece] = (walked, forward);
+                walked += m_Pieces[piece].Length;
+            }
+
+            return along;
         }
 
         /// <summary>A street's length, metres.</summary>

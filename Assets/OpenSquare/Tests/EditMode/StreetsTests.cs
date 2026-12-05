@@ -196,6 +196,23 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void HousesAreNumberedAlongTheStreetOddOnTheLeft()
+        {
+            Assert.That(StreetNetwork.HouseNumber(0f, left: true), Is.EqualTo(1));
+            Assert.That(StreetNetwork.HouseNumber(5f, left: false), Is.EqualTo(2));
+            Assert.That(StreetNetwork.HouseNumber(45f, left: true), Is.EqualTo(5));
+            Assert.That(StreetNetwork.HouseNumber(-3f, left: false), Is.EqualTo(2));
+
+            var net = new StreetNetwork();
+            net.Add(Seg(3, 20, 30, street: 1));
+            net.Add(Seg(1, 10, 0, street: 1));
+            net.Add(Seg(2, 10, 20, street: 1));
+            Dictionary<int, (float from, bool forward)> along = net.Along(1);
+            Assert.That(along.Values.Select(a => a.from).OrderBy(f => f), Is.EqualTo(new[] { 0f, 100f, 200f }));
+            Assert.That(along[2].from, Is.EqualTo(100f), "the middle segment begins 100 m along");
+        }
+
+        [Test]
         public void StreetsAreSavedAndReadBack()
         {
             var streets = new Dictionary<uint, string> { [4] = "Rua Augusta", [2] = "Ring\u0001 Road", [0] = "none" };
