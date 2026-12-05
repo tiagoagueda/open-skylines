@@ -543,8 +543,8 @@ namespace OpenSquare.UI
             if (spec.StartsWith("node:", StringComparison.Ordinal))
             {
                 float3 near = Facility(spec.Substring(5));
-                EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
-                using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<Core.Roads.RoadNode>());
+                EntityManager world = World.DefaultGameObjectInjectionWorld.EntityManager;
+                using EntityQuery q = world.CreateEntityQuery(ComponentType.ReadOnly<Core.Roads.RoadNode>());
                 using NativeArray<Core.Roads.RoadNode> nodes = q.ToComponentDataArray<Core.Roads.RoadNode>(Allocator.Temp);
                 if (nodes.Length == 0) throw new InvalidOperationException("no road junction on the map");
                 float3 best = nodes[0].Position;
