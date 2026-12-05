@@ -265,6 +265,9 @@ namespace OpenSquare.UI
                 case "expect-tool":
                     ExpectTool(w[1], outcome);
                     return null;
+                case "expect-served":
+                    ExpectServed(w[1], w.Length > 2 ? int.Parse(w[2], CultureInfo.InvariantCulture) : 1, outcome);
+                    return null;
                 case "dump":
                     Dump(w[1], outcome);
                     return null;
@@ -589,6 +592,14 @@ namespace OpenSquare.UI
             {
                 // As a player would: bring the point to the middle of the screen and look again.
                 yield return Camera(at, m_Distance, m_Yaw);
+                if (!Reachable(at, out screen) && UnityEngine.Camera.main is UnityEngine.Camera cam)
+                {
+                    // Still under a panel (the left-hand submenu): pan so the point sits right of the middle.
+                    Vector3 camRight = cam.transform.right;
+                    float3 across = math.normalizesafe(new float3(camRight.x, 0f, camRight.z));
+                    yield return Camera(at - across * (m_Distance * 0.35f), m_Distance, m_Yaw);
+                }
+
                 if (!Reachable(at, out screen))
                 {
                     outcome.Fail("the point is off screen or under a panel, even with the camera on it");
@@ -733,6 +744,42 @@ namespace OpenSquare.UI
 
             if (count < atLeast) outcome.Fail($"{count} built, expected at least {atLeast}");
             else outcome.Detail = $"{count} built";
+        }
+
+        /// <summary>At least <paramref name="atLeast"/> buildings get the service: power, water, sewage, storm, heat, gas or fibre.</summary>
+        static void ExpectServed(string service, int atLeast, Outcome outcome)
+        {
+            Func<UtilityService, bool> served = service switch
+            {
+                "power" => s => s.HasPower,
+                "water" => s => s.HasWater,
+                "sewage" => s => s.HasSewage && s.HasWater, // one without water has nothing to drain
+                "storm" => s => s.Storm == DrainService.Ok,
+                "heat" => s => s.Heat == PowerService.On,
+                "gas" => s => s.Gas == PowerService.On,
+                "fibre" => s => s.HasFibre,
+                _ => null,
+            };
+            if (served == null)
+            {
+                outcome.Fail("not a service: power, water, sewage, storm, heat, gas or fibre");
+                return;
+            }
+
+            EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
+            int count = 0, total = 0;
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<UtilityService>()))
+            using (NativeArray<UtilityService> all = q.ToComponentDataArray<UtilityService>(Allocator.Temp))
+            {
+                foreach (UtilityService s in all)
+                {
+                    total++;
+                    if (served(s)) count++;
+                }
+            }
+
+            if (count < atLeast) outcome.Fail($"{count} of {total} buildings served, expected at least {atLeast}");
+            else outcome.Detail = $"{count} of {total} buildings served";
         }
 
         static void ExpectTool(string id, Outcome outcome)

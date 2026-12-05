@@ -1615,6 +1615,7 @@ transformer's high and low side): what a player clicks on screen.
 | `expect-works type` | Every built utility or transport facility of that type has all it needs |
 | `expect-count type n` | At least n of that type are built |
 | `expect-tool id` | That tool is in hand |
+| `expect-served service [n]` | At least n buildings (default 1) get the service: `power`, `water`, `sewage`, `storm`, `heat`, `gas` or `fibre` |
 | `shot file.png` | A screenshot |
 | `dump file.txt` | Every HUD tool and option now, with its group, row and lock: to write scripts from |
 | `quit` | Stop here |

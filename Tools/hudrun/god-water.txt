@@ -1,0 +1,158 @@
+# Issue #619, god mode: water from a source to a tap, sewage to treatment,
+# storm drains, district heating and fibre, from the HUD only.
+#   Tools\hudrun\run.ps1 Tools\hudrun\god-water.txt
+# Points: metres from the start point, or @type[:A|B] for what is built.
+wait 3
+note God mode: Creative and every cheat
+press mode-creative
+press cheat.TakeMunicipalityWithoutElection
+press cheat.GodModeDisasters
+press cheat.GodModeGovernment
+press newgame.start
+waitcity
+
+note A local street; it comes with a water main and a low-voltage cable under it
+tool road.straight
+option road.preset.core.local-street
+camera 650 850 1000 0
+click 300 850
+click 1000 850
+rclick 1000 850
+
+note Power for the pumps: a 15 kV grid connection and a transformer beside the street
+camera 650 950 700 0
+tool power.connection
+option utility.variant.electricity.power.grid_mv
+click 650 1000
+expect-count power.grid_mv 1
+tool power.transformer
+option utility.variant.electricity.power.transformer
+click 650 875
+expect-count power.transformer 1
+tool power.overhead
+option utility.variant.electricity.power.mv_overhead
+click @power.grid_mv
+click @power.transformer:A
+rclick @power.transformer:A
+
+note Houses along the street, started at once
+camera 650 850 700 0
+tool zoning.zone.residential_low
+tool zoning.shape.strip
+click 500 850
+click 800 850
+tool zoning.build
+click 450 875
+click 550 875
+click 750 825
+click 850 825
+key Escape
+wait 5
+expect-served power
+
+note Water: a well beside the street, a main to the street, a water tower
+camera 400 900 700 0
+tool water.source
+option utility.variant.water.water.well
+click 400 920
+expect-count water.well 1
+tool water.main
+option utility.variant.water.water.pipe_150
+click @water.well
+click 400 850
+rclick 400 850
+tool water.storage
+option utility.variant.water.water.tower
+click 950 900
+tool water.main
+click @water.tower
+click 950 850
+rclick 950 850
+wait 5
+expect-works water.well
+expect-works water.tower
+expect-served water
+
+note Sewage: sewers under the street, a small treatment works at its end
+camera 650 850 1000 0
+tool sewage.road
+drag 300 850 1000 850
+tool sewage.treatment
+option utility.variant.sewage.sewage.treatment_small
+click 1050 900
+expect-count sewage.treatment_small 1
+tool sewage.pipe
+option utility.variant.sewage.sewage.pipe_300
+click 1000 850
+click @sewage.treatment_small
+rclick @sewage.treatment_small
+wait 5
+expect-works sewage.treatment_small
+expect-served sewage
+
+note Storm drains: drains under the street to a retention basin
+tool storm.road
+drag 300 850 1000 850
+tool storm.outlet
+option utility.variant.storm-drains.storm.basin
+click 1050 780
+expect-count storm.basin 1
+tool storm.pipe
+option utility.variant.storm-drains.storm.pipe_400
+click 1000 850
+click @storm.basin
+rclick @storm.basin
+wait 5
+expect-works storm.basin
+expect-served storm
+
+note District heating: a biomass plant and pipes under the street
+camera 300 800 700 0
+tool heat.plant
+option utility.variant.district-heating.heat.biomass_plant
+click 250 780
+expect-count heat.biomass_plant 1
+tool heat.road
+drag 300 850 1000 850
+tool heat.pipe
+option utility.variant.district-heating.heat.pipe_200
+click @heat.biomass_plant
+click 300 850
+rclick 300 850
+wait 5
+expect-works heat.biomass_plant
+expect-served heat
+
+note Fibre: an exchange and ducts under the street
+camera 650 780 700 0
+tool fibre.exchange
+click 650 790
+expect-count fibre.exchange 1
+tool fibre.road
+drag 300 850 1000 850
+tool fibre.cable
+option utility.variant.telecommunications.fibre.cable_96
+click @fibre.exchange
+click 650 850
+rclick 650 850
+key Escape
+
+note After a while: does each work, and do the houses get each?
+wait 20
+expect-works power.grid_mv
+expect-works power.transformer
+expect-works water.well
+expect-works water.tower
+expect-works sewage.treatment_small
+expect-works storm.basin
+expect-works heat.biomass_plant
+expect-works fibre.exchange
+expect-served power
+expect-served water
+expect-served sewage
+expect-served storm
+expect-served heat
+expect-served fibre
+camera 650 850 1100 0
+shot water.png
+quit
