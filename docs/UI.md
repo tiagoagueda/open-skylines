@@ -765,8 +765,9 @@ the tool and options for what is under the cursor, as listed in
 [COMMANDS.md](COMMANDS.md). It sends no commands. Locks and co-op roles
 work as for the toolbar: the HUD puts a locked tool down again. The HUD adds
 a line naming the key under the hint of the road, zoning, props, public
-service and utility tools. Not yet: parking, stops and depots, lines,
-cable cars, ferries, walls, canals, dams and the other tools of their own;
+service, utility, transport and dam tools. Parking, stops, depots and
+stations, and dams (their type), are picked too (#828). Not yet: lines,
+cable cars, ferries, walls, canals and the other tools of their own;
 a road's retaining walls, dig method, tunnel bores and end height are left
 as the road tool had them; a prop's row spacing is not read back.
 

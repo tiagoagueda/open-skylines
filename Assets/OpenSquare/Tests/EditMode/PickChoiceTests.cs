@@ -19,6 +19,11 @@ namespace OpenSquare.Tests
             Assert.That(PickChoice.Choose(under), Is.EqualTo(3));
             Assert.That(PickChoice.Choose(new[] { under[0], under[1] }), Is.EqualTo(1));
             Assert.That(PickChoice.Choose(new[] { under[0] }), Is.EqualTo(0));
+
+            // #828: a stop by its road and a dam over its river win over the road and the line.
+            var stop = new[] { under[1], under[2], new PickCandidate(PickKind.TransportFacility, 0f), new PickCandidate(PickKind.Dam, 0f) };
+            Assert.That(PickChoice.Choose(stop), Is.EqualTo(2));
+            Assert.That(PickChoice.Choose(new[] { under[1], under[2], stop[3] }), Is.EqualTo(2));
         }
 
         [Test]
