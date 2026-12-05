@@ -34,12 +34,35 @@ namespace OpenSquare.Core.Setup
         /// <summary>How far to the side the grid connection stands: beyond the junction, with a 15 kV line to the transformer.</summary>
         public const double GridSide = 42.0;
 
+        /// <summary>
+        /// The longest crossing of water a bridge is planned for, metres: within
+        /// what a cable-stayed span carries (<c>BridgeRules.MaxSpan</c>). A
+        /// longer crossing would be a ferry, which the plan does not make.
+        /// </summary>
+        public const double MaxBridge = 500.0;
+
+        // A metre over water costs this many metres of dry road in the search.
+        const double WetCost = 25.0;
+
+        // Water gaps shorter than this between two crossings join into one bridge.
+        const double JoinGap = 40.0;
+
         const double MinStep = 100.0;
         const int MaxCells = 256;
         const double GentleSlope = 0.06;
 
         /// <summary>The road's corners, from the town's end to the map's edge; each pair is one straight piece.</summary>
         public readonly List<(double X, double Z)> Points = new List<(double X, double Z)>();
+
+        /// <summary>
+        /// Parallel to <see cref="Points"/>: true where the piece that ends at
+        /// that point crosses water on a bridge (first entry always false). Only
+        /// a map with no dry route out has any (<see cref="IsBridged"/>).
+        /// </summary>
+        public readonly List<bool> Bridged = new List<bool>();
+
+        /// <summary>Whether the piece that ends at <c>Points[i]</c> is a bridge over water.</summary>
+        public bool IsBridged(int i) => i > 0 && i < Bridged.Count && Bridged[i];
 
         /// <summary>Where the grid connection stands, or null when no dry spot was found by the road.</summary>
         public (double X, double Z)? PowerAt { get; private set; }
@@ -83,28 +106,135 @@ namespace OpenSquare.Core.Setup
 
                 var corners = new List<(double X, double Z)>(route.Count);
                 foreach (int node in route) corners.Add(grid.At(node));
-                var kept = new bool[corners.Count];
-                kept[0] = kept[corners.Count - 1] = true;
-                Simplify(corners, kept, 0, corners.Count - 1, step * 0.8, aboveSea);
                 var plan = new OutsideRoadPlan();
-                plan.Points.Add(corners[0]);
-                for (int i = 1; i < corners.Count; i++)
-                {
-                    if (!kept[i]) continue;
-                    (double X, double Z) a = plan.Points[plan.Points.Count - 1], b = corners[i];
-                    int pieces = Math.Max(1, (int)Math.Ceiling(Distance(a, b) / MaxPiece));
-                    for (int k = 1; k <= pieces; k++)
-                    {
-                        double t = k / (double)pieces;
-                        plan.Points.Add(k == pieces ? b : (a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t));
-                    }
-                }
+                plan.AppendDry(corners, step, aboveSea);
+                plan.PlaceConnections(width, length, aboveSea);
+                return plan;
+            }
 
+            return FindBridged(width, length, aboveSea, grid, starts, step);
+        }
+
+        // An island: no dry route leads out. The cheapest route that may cross
+        // water, a metre of it costing WetCost of dry road, from the first dry
+        // start; each wet stretch becomes one bridge piece from the last dry
+        // ground to the next. Null when a crossing would pass MaxBridge.
+        static OutsideRoadPlan FindBridged(double width, double length, Func<double, double, double> aboveSea, Grid grid,
+            List<(double d, int node)> starts, double step)
+        {
+            foreach ((double _, int start) in starts)
+            {
+                if (grid.Height(start) < DryHeight) continue;
+                List<int> route = grid.RouteToEdge(start, new bool[grid.Count], true);
+                if (route == null) continue;
+                var corners = new List<(double X, double Z)>(route.Count);
+                foreach (int node in route) corners.Add(grid.At(node));
+                OutsideRoadPlan plan = BuildBridged(corners, step, aboveSea);
+                if (plan == null) continue;
                 plan.PlaceConnections(width, length, aboveSea);
                 return plan;
             }
 
             return null;
+        }
+
+        // Splits a route that crosses water into dry roads and bridges.
+        static OutsideRoadPlan BuildBridged(List<(double X, double Z)> corners, double step, Func<double, double, double> aboveSea)
+        {
+            const double Every = 6.0;
+            var samples = new List<(double X, double Z)>();
+            var edgeOf = new List<int>(); // the corner each sample follows
+            for (int i = 1; i < corners.Count; i++)
+            {
+                (double X, double Z) a = corners[i - 1], b = corners[i];
+                int n = Math.Max(1, (int)Math.Ceiling(Distance(a, b) / Every));
+                for (int k = 0; k < n; k++)
+                {
+                    double t = k / (double)n;
+                    samples.Add((a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t));
+                    edgeOf.Add(i - 1);
+                }
+            }
+
+            samples.Add(corners[corners.Count - 1]);
+            edgeOf.Add(corners.Count - 1);
+
+            // Wet runs, close ones joined: (first wet sample, last wet sample).
+            var runs = new List<(int From, int To)>();
+            for (int k = 0; k < samples.Count; k++)
+            {
+                if (aboveSea(samples[k].X, samples[k].Z) >= DryHeight) continue;
+                if (runs.Count > 0 && Distance(samples[runs[runs.Count - 1].To], samples[k]) < JoinGap)
+                {
+                    runs[runs.Count - 1] = (runs[runs.Count - 1].From, k);
+                }
+                else
+                {
+                    runs.Add((k, k));
+                }
+            }
+
+            if (runs.Count == 0 || runs[0].From == 0 || runs[runs.Count - 1].To >= samples.Count - 1) return null;
+            var plan = new OutsideRoadPlan();
+            int at = 0; // the sample the next dry stretch starts from
+            foreach ((int from, int to) in runs)
+            {
+                int entry = from - 1, exit = to + 1;
+                if (Distance(samples[entry], samples[exit]) > MaxBridge) return null;
+                plan.AppendDry(DrySection(corners, samples, edgeOf, at, entry), step, aboveSea);
+                plan.Points.Add(samples[exit]);
+                plan.Bridged.Add(true);
+                at = exit;
+            }
+
+            plan.AppendDry(DrySection(corners, samples, edgeOf, at, samples.Count - 1), step, aboveSea);
+            return plan;
+        }
+
+        // The route's corners between two samples, the samples as the ends.
+        static List<(double X, double Z)> DrySection(List<(double X, double Z)> corners, List<(double X, double Z)> samples,
+            List<int> edgeOf, int from, int to)
+        {
+            var section = new List<(double X, double Z)> { samples[from] };
+            for (int c = edgeOf[from] + 1; c <= edgeOf[to] && c < corners.Count; c++)
+            {
+                if (c > edgeOf[from] && Distance(section[section.Count - 1], corners[c]) > 1.0 && Distance(samples[to], corners[c]) > 1.0)
+                {
+                    section.Add(corners[c]);
+                }
+            }
+
+            if (Distance(section[section.Count - 1], samples[to]) > 0.01) section.Add(samples[to]);
+            return section;
+        }
+
+        // Adds a dry stretch of road: straightened where the straight line stays
+        // dry, cut into pieces of at most MaxPiece. Its first corner is where
+        // the road so far ends (or starts the road).
+        void AppendDry(List<(double X, double Z)> corners, double step, Func<double, double, double> aboveSea)
+        {
+            if (Points.Count == 0)
+            {
+                Points.Add(corners[0]);
+                Bridged.Add(false);
+            }
+
+            if (corners.Count < 2) return;
+            var kept = new bool[corners.Count];
+            kept[0] = kept[corners.Count - 1] = true;
+            Simplify(corners, kept, 0, corners.Count - 1, step * 0.8, aboveSea);
+            for (int i = 1; i < corners.Count; i++)
+            {
+                if (!kept[i]) continue;
+                (double X, double Z) a = Points[Points.Count - 1], b = corners[i];
+                int pieces = Math.Max(1, (int)Math.Ceiling(Distance(a, b) / MaxPiece));
+                for (int k = 1; k <= pieces; k++)
+                {
+                    double t = k / (double)pieces;
+                    Points.Add(k == pieces ? b : (a.X + (b.X - a.X) * t, a.Z + (b.Z - a.Z) * t));
+                    Bridged.Add(false);
+                }
+            }
         }
 
         /// <summary>What a patch of the starter area is planned for.</summary>
@@ -324,6 +454,8 @@ namespace OpenSquare.Core.Setup
                 for (int i = 0; i < m_Heights.Length; i++) m_Heights[i] = double.NaN;
             }
 
+            public int Count => m_Nx * m_Nz;
+
             public (double X, double Z) At(int node) => (m_MinX + node % m_Nx * m_StepX, m_MinZ + node / m_Nx * m_StepZ);
 
             public bool IsEdge(int node)
@@ -344,7 +476,7 @@ namespace OpenSquare.Core.Setup
             }
 
             // Dijkstra over dry ground, stopping at the first edge node. Ties go to the lower node number.
-            public List<int> RouteToEdge(int start, bool[] dead)
+            public List<int> RouteToEdge(int start, bool[] dead, bool wet = false)
             {
                 var cost = new Dictionary<int, double> { { start, 0.0 } };
                 var parent = new Dictionary<int, int>();
@@ -355,6 +487,7 @@ namespace OpenSquare.Core.Setup
                     (double reached, int node) = open.Min;
                     open.Remove(open.Min);
                     done.Add(node);
+                    if (IsEdge(node) && wet && Height(node) < DryHeight) continue; // a bridge ends on dry ground
                     if (IsEdge(node))
                     {
                         var route = new List<int> { node };
@@ -370,13 +503,14 @@ namespace OpenSquare.Core.Setup
                         {
                             if (di == 0 && dj == 0) continue;
                             int next = (j + dj) * m_Nx + i + di; // an inner node: every neighbour is on the grid
-                            if (done.Contains(next) || Height(next) < DryHeight) continue;
+                            if (done.Contains(next) || (!wet && Height(next) < DryHeight)) continue;
                             (double X, double Z) a = At(node), b = At(next);
                             double run = Distance(a, b);
-                            double slope = Math.Abs(Height(next) - Height(node)) / run;
-                            double total = reached + run * (1.0 + 10.0 * slope + 200.0 * Math.Max(0.0, slope - GentleSlope));
+                            bool over = wet && (Height(next) < DryHeight || Height(node) < DryHeight || !IsDry(a, b, m_AboveSea, 33.0));
+                            double slope = over ? 0.0 : Math.Abs(Height(next) - Height(node)) / run;
+                            double total = reached + run * (over ? WetCost : 1.0 + 10.0 * slope + 200.0 * Math.Max(0.0, slope - GentleSlope));
                             bool known = cost.TryGetValue(next, out double best);
-                            if ((known && best <= total) || !IsDry(a, b, m_AboveSea, 33.0)) continue;
+                            if ((known && best <= total) || (!wet && !IsDry(a, b, m_AboveSea, 33.0))) continue;
                             if (known) open.Remove((best, next));
                             cost[next] = total;
                             parent[next] = node;
