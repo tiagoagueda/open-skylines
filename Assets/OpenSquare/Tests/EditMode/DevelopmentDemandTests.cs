@@ -194,6 +194,64 @@ namespace OpenSquare.Tests
             Assert.That(DevelopmentDemand.Everything().MainReason(), Is.EqualTo(DemandReason.None));
         }
 
+        [Test]
+        public void TaxesOverTheNeutralRateWeighOnArrivalsAndSpace()
+        {
+            Assert.That(DevelopmentDemand.TaxFactorPermille(0), Is.EqualTo(1000), "not given is neutral");
+            Assert.That(DevelopmentDemand.TaxFactorPermille(1000), Is.EqualTo(1000));
+            Assert.That(DevelopmentDemand.TaxFactorPermille(2000), Is.EqualTo(800));
+            Assert.That(DevelopmentDemand.TaxFactorPermille(5000), Is.EqualTo(800), "capped at twice the neutral rate");
+            Assert.That(DevelopmentDemand.TaxFactorPermille(500), Is.EqualTo(1100), "lighter taxes bring a few more");
+
+            DevelopmentDemand.Inputs input = City(households: 10_000, homes: 1000);
+            Assert.That(DevelopmentDemand.Compute(input).WouldBeArrivals, Is.EqualTo(240));
+            input.ResidentTaxPermille = 2000;
+            Assert.That(DevelopmentDemand.Compute(input).WouldBeArrivals, Is.EqualTo(192));
+
+            input = City();
+            input.PremisesWantedM2[Shops] = 1000;
+            long neutral = DevelopmentDemand.Compute(input).Wanted[Shops];
+            input.BusinessTaxPermille = 2000;
+            Assert.That(DevelopmentDemand.Compute(input).Wanted[Shops], Is.EqualTo(neutral * 8 / 10));
+        }
+
+        [Test]
+        public void TaxesAreNamedWhenTheyAreWhatKeepsDemandDown()
+        {
+            DevelopmentDemand.Inputs input = City(households: 10_000, homes: 1000, vacant: 1000);
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(), Is.EqualTo(DemandReason.EnoughBuilt));
+            input.ResidentTaxPermille = 1200;
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(), Is.EqualTo(DemandReason.EnoughBuilt), "a few percent is not the reason");
+            input.ResidentTaxPermille = 2000;
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(out int use), Is.EqualTo(DemandReason.TaxesOnHouseholds));
+            Assert.That(use, Is.EqualTo(Housing));
+
+            input = City(households: 10_000, homes: 1000);
+            input.ResidentTaxPermille = 2000;
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(), Is.EqualTo(DemandReason.HouseholdsMovingIn), "much is still wanted: taxes are not the reason");
+
+            input = City(vacant: 100);
+            input.PremisesWantedM2[Shops] = 100_000;
+            input.PremisesVacantM2[Shops] = 79_000;
+            input.BusinessTaxPermille = 2000;
+            Assert.That(DevelopmentDemand.Compute(input).MainReason(out use), Is.EqualTo(DemandReason.TaxesOnBusiness));
+            Assert.That(use, Is.EqualTo(Shops));
+        }
+
+        [Test]
+        public void TaxPressureIsTheMeanOfTheRatesAgainstTheirNeutral()
+        {
+            var none = new TaxPressure();
+            Assert.That(none.Permille, Is.EqualTo(1000));
+            var p = new TaxPressure();
+            p.Add(500, 500);
+            p.Add(300, 200);
+            p.Add(900, 0); // no neutral rate to compare with
+            Assert.That(p.Permille, Is.EqualTo(1250));
+            p.Add(10_000, 100);
+            Assert.That(p.Permille, Is.EqualTo((1000 + 1500 + 2000) / 3));
+        }
+
         // ---------------- The economy's side ----------------
 
         /// <summary>A town without any premises: every firm that wants to open finds nowhere.</summary>
