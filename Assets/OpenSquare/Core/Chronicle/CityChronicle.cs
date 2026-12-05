@@ -130,7 +130,10 @@ namespace OpenSquare.Core.Chronicle
         public const long FallbackStartingCashCents = 10_000_000_00;
 
         /// <summary>The layout <see cref="Write"/> writes (the save section's version).</summary>
-        public const int Layout = 2;
+        public const int Layout = 3;
+
+        /// <summary>The most past reviews kept besides the last.</summary>
+        public const int MaxPastReviews = 50;
 
         /// <summary>The most openings that wait at once; the oldest go without a ceremony.</summary>
         public const int MaxWaitingOpenings = 32;
@@ -156,6 +159,36 @@ namespace OpenSquare.Core.Chronicle
         /// <summary>The review of the last year that ended, or null.</summary>
         public YearReview LastReview { get; set; }
 
+        readonly List<YearReview> m_Past = new List<YearReview>();
+
+        /// <summary>The reviews of the years before the last one, oldest first (issue #828).</summary>
+        public IReadOnlyList<YearReview> PastReviews => m_Past;
+
+        /// <summary>Keeps a review that has just been written as the last, the one before it going to the past reviews.</summary>
+        public void RecordReview(YearReview review)
+        {
+            if (review == null) return;
+            if (LastReview != null && LastReview.Year != review.Year)
+            {
+                m_Past.Add(LastReview);
+                if (m_Past.Count > MaxPastReviews) m_Past.RemoveAt(0);
+            }
+
+            LastReview = review;
+        }
+
+        /// <summary>The review of a year, the last or a past one; null when there is none.</summary>
+        public YearReview ReviewOf(int year)
+        {
+            if (LastReview != null && LastReview.Year == year) return LastReview;
+            foreach (YearReview r in m_Past)
+            {
+                if (r.Year == year) return r;
+            }
+
+            return null;
+        }
+
         /// <summary>The municipality this machine's chronicle is of (-1 before the first look).</summary>
         public int Municipality { get; set; } = -1;
 
@@ -177,6 +210,7 @@ namespace OpenSquare.Core.Chronicle
             m_LastElectionDay = long.MinValue;
             YearStart = default;
             LastReview = null;
+            m_Past.Clear();
             Municipality = -1;
             Revision++;
         }
@@ -384,6 +418,15 @@ namespace OpenSquare.Core.Chronicle
                 w.Write(o.X);
                 w.Write(o.Z);
             }
+
+            // Layout 3: the objectives of the last review, and the past reviews (issue #828).
+            if (LastReview != null) LastReview.WriteExtra(w);
+            w.Write(m_Past.Count);
+            foreach (YearReview p in m_Past)
+            {
+                p.Write(w);
+                p.WriteExtra(w);
+            }
         }
 
         public void Read(BinaryReader r, int layout = Layout)
@@ -425,6 +468,16 @@ namespace OpenSquare.Core.Chronicle
                     PaidMs = r.ReadInt64(), Tag = BoundedRead.String(r, 1024), Name = BoundedRead.String(r, 1024),
                     X = r.ReadSingle(), Z = r.ReadSingle(),
                 });
+            }
+
+            if (layout < 3) return;
+            LastReview?.ReadExtra(r);
+            int past = BoundedRead.Count(r, 100, MaxPastReviews, "the chronicle's past reviews");
+            for (int i = 0; i < past; i++)
+            {
+                YearReview p = YearReview.Read(r);
+                p.ReadExtra(r);
+                m_Past.Add(p);
             }
         }
     }

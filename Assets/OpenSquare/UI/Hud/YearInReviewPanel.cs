@@ -102,10 +102,19 @@ namespace OpenSquare.UI
 
         static string Letter(Grade grade) => grade == Grade.None ? "-" : ((char)('A' + (int)grade)).ToString();
 
-        static void Graded(VisualElement body, Grade grade, IconKind icon, string line)
+        // The arrow of this grade against last year's, with last year's on mouse-over; nothing without a year before.
+        static void Graded(VisualElement body, Grade grade, IconKind icon, string line, Grade before = Grade.None, bool hasBefore = false)
         {
             var row = Ui.Box("os-row", "os-econ-section");
             row.Add(Ui.Raw(Letter(grade), "os-year-grade"));
+            if (hasBefore)
+            {
+                int trend = YearReview.Trend(grade, before);
+                Label arrow = Ui.Raw(trend > 0 ? "↑" : trend < 0 ? "↓" : "=", trend > 0 ? "os-econ-good" : trend < 0 ? "os-econ-bad" : "os-note");
+                arrow.tooltip = Translations.T("Last year: {0}", Letter(before));
+                row.Add(arrow);
+            }
+
             row.Add(new Icon(icon).Classes("os-lead"));
             row.Add(Ui.Raw(line, "os-wrap", "os-grow"));
             body.Add(row);
@@ -117,6 +126,28 @@ namespace OpenSquare.UI
 
         static string CashText(long cents) => DisplayUnits.Money(cents / 100.0);
 
+        // The earlier years, newest first, each a year and its grade; a click opens that year's review.
+        void AddPastReviews(VisualElement body, YearReview shown)
+        {
+            CityChronicle chronicle = ChronicleSession.Current;
+            var all = new List<YearReview>(chronicle.PastReviews);
+            if (chronicle.LastReview != null) all.Add(chronicle.LastReview);
+            if (all.Count < 2) return;
+            body.Add(Ui.Text("Past years", "os-h3"));
+            var row = Ui.Box("os-row", "os-wrap-items");
+            for (int i = all.Count - 1; i >= 0; i--)
+            {
+                YearReview review = all[i];
+                YearReview target = review;
+                var button = new Button(() => Open(target)) { text = review.Year + "  " + Letter(review.OverallGrade) };
+                button.AddToClassList(review == shown ? "os-primary" : "os-quiet");
+                button.tooltip = Translations.T("The review of {0}", review.Year);
+                row.Add(button);
+            }
+
+            body.Add(row);
+        }
+
         void Redraw()
         {
             YearReview r = m_Shown;
@@ -126,13 +157,16 @@ namespace OpenSquare.UI
             m_Frame.ClearBody();
             VisualElement body = m_Frame.Body;
 
-            Graded(body, r.OverallGrade, IconKind.Statistics, Translations.T("The year as a whole"));
+            YearReview before = ChronicleSession.Current.ReviewOf(r.Year - 1);
+            bool has = before != null;
+
+            Graded(body, r.OverallGrade, IconKind.Statistics, Translations.T("The year as a whole"), has ? before.OverallGrade : Grade.None, has);
             Graded(body, r.PopulationGrade, IconKind.Residents, Translations.T("Population: {0} residents ({1} over the year)",
-                DisplayUnits.Count(r.EndResidents), Change(r.EndResidents - (long)r.StartResidents)));
+                DisplayUnits.Count(r.EndResidents), Change(r.EndResidents - (long)r.StartResidents)), has ? before.PopulationGrade : Grade.None, has);
 
             Graded(body, r.BudgetGrade, IconKind.Money, r.HasBudget
                 ? Translations.T("Budget: took in {0}, spent {1}, leaving {2}", CashText(r.IncomeCents), CashText(r.SpendingCents), CashText(r.NetCents))
-                : Translations.T("Budget: no month of the year was closed"));
+                : Translations.T("Budget: no month of the year was closed"), has ? before.BudgetGrade : Grade.None, has);
             if (!r.UnlimitedMoney) Line(body, Translations.T("In the bank at the end of the year: {0}", CashText(r.BalanceCents)));
 
             string approval;
@@ -144,7 +178,13 @@ namespace OpenSquare.UI
                     DisplayUnits.Permille(r.StartApprovalBp / 10));
             }
 
-            Graded(body, r.ApprovalGrade, IconKind.Opinion, approval);
+            Graded(body, r.ApprovalGrade, IconKind.Opinion, approval, has ? before.ApprovalGrade : Grade.None, has);
+
+            if (r.ObjectivesMet + r.ObjectivesMissed > 0)
+            {
+                Graded(body, r.ObjectivesGrade, IconKind.CheckCircle, Translations.T("Objectives: {0} met, {1} missed", r.ObjectivesMet, r.ObjectivesMissed),
+                    has ? before.ObjectivesGrade : Grade.None, has);
+            }
 
             if (r.HasBest)
             {
@@ -173,6 +213,8 @@ namespace OpenSquare.UI
             {
                 Line(body, Translations.N(events.Count - MaxEventLines, "and {0} more event", "and {0} more events"));
             }
+
+            AddPastReviews(body, r);
 
             var buttons = Ui.Box("os-row", "os-wrap-items");
             buttons.Add(Ui.Button("Close", m_Frame.Close, "os-primary"));
