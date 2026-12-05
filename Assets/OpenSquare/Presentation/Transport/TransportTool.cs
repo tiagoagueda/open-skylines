@@ -109,6 +109,12 @@ namespace OpenSquare.Presentation.Transport
         float m_SitesTime, m_CatchReach;
         World m_SitesWorld;
 
+        // The walks along the streets (issue #829), made again when the traffic network is.
+        /// <summary>Street pieces of the catchments drawn at most.</summary>
+        const int DrawnStreets = 2000;
+        Core.Transit.StopWalks m_Walks;
+        Core.Traffic.TrafficNetwork m_WalksNetwork;
+
         Mesh m_Mesh;
         readonly UtilityMeshBuilder m_Builder = new UtilityMeshBuilder(4);
         Material m_Ok, m_No, m_Mark, m_Reach;
@@ -167,7 +173,8 @@ namespace OpenSquare.Presentation.Transport
             }
 
             EntityManager em = world.EntityManager;
-            bool old = m_Sites == null || m_SitesWorld != world || Time.unscaledTime >= m_SitesTime + CatchmentSeconds;
+            bool streetsChanged = FollowStreets(world);
+            bool old = streetsChanged || m_Sites == null || m_SitesWorld != world || Time.unscaledTime >= m_SitesTime + CatchmentSeconds;
             float3 first = m_Stops.Count > 0 ? m_Stops[0] : m_Hover;
             float reach = Core.Transit.TransitModes.WalkReachMetres(DrawnKind(em, first));
             bool same = !old && reach == m_CatchReach && m_CatchNext.Count == m_CatchStops.Count;
@@ -195,16 +202,43 @@ namespace OpenSquare.Presentation.Transport
             m_CatchStops.Clear();
             m_CatchStops.AddRange(m_CatchNext);
             m_CatchReach = reach;
-            m_Catchment.Count(m_CatchStops, reach, m_Served, m_Sites);
+            m_Catchment.Count(m_CatchStops, reach, m_Served, m_Sites, m_Walks);
         }
 
-        /// <summary>A ring round each stop's walking catchment, and a dot on each home no open line reaches yet (as the service tool shows reach).</summary>
+        /// <summary>
+        /// Takes up the walking graph of the current traffic network, built
+        /// again only when the network is (as the accessibility layers do);
+        /// none without one, and the catchments fall back to straight lines.
+        /// True when it changed.
+        /// </summary>
+        bool FollowStreets(World world)
+        {
+            Simulation.Traffic.TrafficSystem traffic = world.GetExistingSystemManaged<Simulation.Traffic.TrafficSystem>();
+            Core.Traffic.TrafficNetwork network = traffic != null && !traffic.DemoActive ? traffic.Sim?.Network : null;
+            if (network == m_WalksNetwork) return false;
+            m_WalksNetwork = network;
+            Core.Accessibility.TravelGraph graph = Simulation.Accessibility.AccessGraphBuilder.Build(network, Core.Accessibility.AccessMode.Walk);
+            m_Walks = graph == null ? null : new Core.Transit.StopWalks(graph);
+            return true;
+        }
+
+        /// <summary>
+        /// The streets walked from the stops (issue #829), else a ring round a
+        /// stop's straight-line catchment, and a dot on each home no open line
+        /// reaches yet (as the service tool shows reach).
+        /// </summary>
         void CatchmentPreview()
         {
             if (m_CatchStops.Count == 0) return;
-            foreach ((float x, float z) in m_CatchStops)
+            for (int i = 0; i < m_CatchStops.Count; i++)
             {
-                m_Builder.AddRing(3, new float2(x, z), m_CatchReach, 1f);
+                if (!m_Catchment.AlongStreets(i)) m_Builder.AddRing(3, new float2(m_CatchStops[i].x, m_CatchStops[i].z), m_CatchReach, 1f);
+            }
+
+            for (int i = 0; i < m_Catchment.Streets.Count && i < DrawnStreets; i++)
+            {
+                (float x0, float z0, float x1, float z1) = m_Catchment.Streets[i];
+                m_Builder.AddRibbon(3, new float3(x0, 0f, z0), new float3(x1, 0f, z1), 1.5f, 0.6f);
             }
 
             for (int i = 0; i < m_Catchment.Newly.Count && i < MarkedHomes; i++)

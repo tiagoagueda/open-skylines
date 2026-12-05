@@ -652,20 +652,38 @@ as data) moves is the list of kinds that take a name (`NamedLineKind`).
 ## Catchments while drawing a line (issue #724)
 
 While the line tool has a depot, every stop clicked, and the one under the
-cursor, shows a ring as wide as the walk riders make to a stop of that
-kind of line (`TransitModes.WalkReachMetres`, in a straight line, as the
-journey planner measures it: 500 m to a bus or tram stop, 900 m to a metro
-station, 1.2 km to a railway station). The kind is the one chosen in the
-menu, else the depot's usual one. Homes in a ring that no open bus, tram
-or train line reaches yet are dotted, and the hint counts the households
-within the walk and how many of them are near no line yet (`StopCatchment`;
-drawn in `Presentation/Transport/TransportTool.cs`, rings and dots as the
-service tool's reach preview).
+cursor, shows how far riders walk to a stop of that kind of line. The walk
+is the one the journey planner allows (`TransitModes.WalkReachMetres`, in a
+straight line: 500 m to a bus or tram stop, 900 m to a metro station,
+1.2 km to a railway station; with the streets' detour, that many seconds on
+foot). The kind is the one chosen in the menu, else the depot's usual one.
 
-Not yet: catchments along the streets instead of straight lines; homes
-already served by monorails, ferries and the other people movers (they
-count as not near a line); jobs and visitors; the same preview when a stop
-is placed or an open line's stops are edited in the panel.
+The walk follows the streets and paths (issue #829). From the street nodes
+nearest the stop (within 250 m; a node more than 40 m further than the
+nearest is not a start, so a walk does not begin on the far bank of a
+river) a shortest-path search runs over the walking graph of the traffic
+network, the one the accessibility layers use, and stops when the time is
+up. A home is in the catchment when the walk reaches one of its street
+nodes (within 100 m of it) with time left to walk straight to the door. So
+a house across a river with a far bridge is out, though it is near in a
+straight line. The streets walked are drawn under the stops. Where there
+is no street near the stop, or near the home, or no network at all, the
+straight line stands and the stop shows a ring as before
+(`Core/Transit/StopWalks.cs`).
+
+Homes that no open bus, tram or train line reaches yet, by the same walk,
+are dotted, and the hint counts the households within the walk and how
+many of them are near no line yet (`StopCatchment`; drawn in
+`Presentation/Transport/TransportTool.cs`, dots as the service tool's
+reach preview). Each stop's walk is kept for its place and reach, and each
+home's street nodes for the home, until the traffic network is built again
+(then the walking graph is too); nothing of it is saved.
+
+Not yet: the journey planner and mode choice still measure the walk to a
+stop in a straight line; homes already served by monorails, ferries and the
+other people movers (they count as not near a line); jobs and visitors; the
+same preview when a stop is placed or an open line's stops are edited in
+the panel.
 
 ## Running a line (buses)
 
