@@ -58,7 +58,8 @@ Surfaces: asphalt, concrete, setts, calçada, gravel, dirt, pavers, grass.
 upkeep cost per square metre.
 
 Carriageways, shoulders and other low strips are drawn in their surface's
-colour: asphalt dark grey, concrete (and pavers) light grey, setts (and
+colour: asphalt dark grey, concrete (and pavers) a pale cool grey, lighter
+than the warm pavement grey behind the kerbs, setts (and
 calçada) a warm grey-brown, gravel and dirt in their tones, grass and ballast
 as before (`RoadMeshBuilder.SurfaceSubMesh`, one submesh and material each).
 Raised strips behind kerbs (sidewalks, verges, medians) stay pavement grey. A
@@ -652,7 +653,8 @@ masts: the landmark's model is the bridge).
   hillside; the bridge's railway, which runs into the Pragal tunnel, ends at
   the cliff's face).
 - **Not by the bulldozer.** The road tool's bulldozer leaves a deck: "Part of
-  (the landmark): remove the landmark to remove its road" (`BulldozeRoadCommand.RefusedLandmark`).
+  (the landmark): remove the landmark to remove its road" (`BulldozeRoadCommand.RefusedLandmark`),
+  as the tool's hint over the deck and by the pointer when it is clicked.
 - **Snapping.** A road drawn to a deck's middle node (only the deck's own
   pieces meet there) or onto a deck joins it only at its level, within 2 m
   (`FindJoinableNode`, `FindJoinableSegment`, the road tool's preview alike):
@@ -677,11 +679,8 @@ masts: the landmark's model is the bridge).
   and segments take persistent ids in order, and ties between ends to join
   go to the oldest node.
 
-Not yet: no tool moves a placed asset (only the command, from the console
-or a script); monorail beams on a deck (the monorail is a network of its
-own, `MonorailEditor`, which no deck feeds); the bulldozer's refusal is
-shown as the tool's hint over the deck, not as a message after the click;
-the Third Tagus Crossing
+Not yet: monorail beams on a deck (the monorail is a network of its
+own, `MonorailEditor`, which no deck feeds); the Third Tagus Crossing
 (three sections on one point and heading, road on top and four tracks
 inside, in the private package) is not in this repository.
 
@@ -1532,8 +1531,8 @@ docs/PERFORMANCE.md for the numbers.
 Not yet (issue #566): a `change:lanes` rule that changes part way along a
 way (OSM splits the way there, so this only matters if a mapper did not);
 lane-change bans shown in the road panel and drawn as solid lines (they act
-on traffic only); the bridge obstacle, rail systems, roundabout and tunnel
-searches of the editor still scan every road.
+on traffic only); the rail systems, roundabout and tunnel searches of the
+editor still scan every road (the bridge obstacle search is indexed, #592).
 
 ## Construction and roadworks
 

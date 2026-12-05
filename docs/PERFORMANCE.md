@@ -253,10 +253,12 @@ M1 met.
   10 000 pieces): 0.15 to 0.25 s through the index against about 6 s by plain
   scan (.NET, debug, freyja). `OsmStreetImportTests` checks in Unity that an
   import through the index builds exactly what the plain scan builds, and
-  times a real import of a 24 × 24 town. Not yet indexed: the bridge
-  obstacle search (`RoadNetworkEditor.Bridges`, only for elevated pieces),
-  the rail systems check (#433, only for railways), the roundabout search
-  and the tunnel volumes, which still scan.
+  times a real import of a 24 × 24 town. The bridge obstacle search
+  (`RoadNetworkEditor.Bridges`, only for elevated pieces) goes through the
+  index too (#592): the roads it may pass over are the segments whose bounds
+  meet its own, taken in the order of their entity index with or without the
+  index. Not yet indexed: the rail systems check (#433, only for railways),
+  the roundabout search and the tunnel volumes, which still scan.
 
 ### The first-hour stall (issue #441) and the economy's hot spots (#550 to #557)
 

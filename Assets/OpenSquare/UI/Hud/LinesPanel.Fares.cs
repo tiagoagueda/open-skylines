@@ -45,6 +45,7 @@ namespace OpenSquare.UI
         {
             m_ShowFares = !m_ShowFares;
             m_ShowFleet = false;
+            m_ShowRobotaxi = false;
             m_FaresDraft = null;
             m_FaresSent = null;
             m_ShownVersion = uint.MaxValue;
