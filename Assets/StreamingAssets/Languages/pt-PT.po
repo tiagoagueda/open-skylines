@@ -2838,6 +2838,11 @@ msgstr "O recurso não tem nome; os jogadores verão o seu id."
 
 #: Assets/OpenSquare/Core/Assets/AssetChecks.cs
 #, csharp-format
+msgid "The name writes \"{0}\", a unit the game cannot read: it shows as written, in every unit system."
+msgstr ""
+
+#: Assets/OpenSquare/Core/Assets/AssetChecks.cs
+#, csharp-format
 msgid "'{0}' is not a zone the game knows."
 msgstr "'{0}' não é uma zona que o jogo conheça."
 
@@ -3837,6 +3842,7 @@ msgid "Roads"
 msgstr "Estradas"
 
 #: Assets/OpenSquare/Core/Economy/BudgetDepartments.cs
+#: Assets/OpenSquare/UI/Hud/AreaBulldozeHud.cs
 #: Assets/OpenSquare/UI/Hud/StatisticsWindow.cs
 #: Assets/OpenSquare/UI/Inspect/BuildingInspector.cs
 #: Assets/OpenSquare/UI/Menu/SettingsPage.cs
@@ -6318,12 +6324,28 @@ msgid "Asked: the state decides at a quarterly review."
 msgstr "Pedido: o Estado decide numa revisão trimestral."
 
 #: Assets/OpenSquare/Core/Politics/Lobbying.cs
-msgid "Accepted and built by the state."
-msgstr "Aceite e construído pelo Estado."
+#, fuzzy
+#| msgid "Accepted: the state is building it (the timeline says if it could not)."
+msgid "Accepted: the state starts the works (the timeline says if it could not)."
+msgstr "Aceite: o Estado está a construí-lo (a cronologia diz se não conseguir)."
 
 #: Assets/OpenSquare/Core/Politics/Lobbying.cs
-msgid "Accepted: the state is building it (the timeline says if it could not)."
-msgstr "Aceite: o Estado está a construí-lo (a cronologia diz se não conseguir)."
+#, fuzzy
+#| msgid "Buildings are in the way."
+msgid "Building: the state's works are under way."
+msgstr "Há edifícios no caminho."
+
+#: Assets/OpenSquare/Core/Politics/Lobbying.cs
+#, fuzzy
+#| msgid "A state road: the state pays."
+msgid "Accepted: the state paid its money."
+msgstr "Uma estrada do Estado: paga o Estado."
+
+#: Assets/OpenSquare/Core/Politics/Lobbying.cs
+#, fuzzy
+#| msgid "Refused by the state."
+msgid "Built by the state."
+msgstr "Recusado pelo Estado."
 
 #: Assets/OpenSquare/Core/Politics/Lobbying.cs
 msgid "Refused by the state."
@@ -6600,6 +6622,7 @@ msgstr "Poluição"
 #: Assets/OpenSquare/Core/Politics/PoliticsTypes.cs
 #: Assets/OpenSquare/UI/Hud/LandValueOverlay.cs
 #: Assets/OpenSquare/UI/Hud/NoiseOverlay.cs
+#: Assets/OpenSquare/UI/Inspect/CityProblems.cs
 msgid "Noise"
 msgstr "Ruído"
 
@@ -9272,6 +9295,40 @@ msgstr "Linha de tubo de vácuo"
 msgid "Cable car line"
 msgstr "Linha de teleférico"
 
+#: Assets/OpenSquare/Core/Transit/LineNeeds.cs
+#, fuzzy
+#| msgid "No depot runs this kind of line yet."
+msgid "A depot that runs this kind of line"
+msgstr "Ainda nenhum depósito serve este tipo de linha."
+
+#: Assets/OpenSquare/Core/Transit/LineNeeds.cs
+#, fuzzy
+#| msgid "Two rail stations to run between"
+msgid "Two rail stations to call at"
+msgstr "Duas estações ferroviárias entre as quais circular"
+
+#: Assets/OpenSquare/Core/Transit/LineNeeds.cs
+#, fuzzy
+#| msgid "Two stations are too far apart."
+msgid "Two stops to call at"
+msgstr "Há duas estações demasiado afastadas."
+
+#: Assets/OpenSquare/Core/Transit/LineNeeds.cs
+#: Assets/OpenSquare/Core/Transport/TransportNeeds.cs
+#: Assets/OpenSquare/Core/Utilities/UtilityNeeds.cs
+msgid "To work, this needs:"
+msgstr "Para funcionar, precisa de:"
+
+#: Assets/OpenSquare/Core/Transit/LineNeeds.cs
+#, fuzzy
+#| msgid "A monorail line starts and ends at a station."
+msgid "A train line calls only at rail stations."
+msgstr "Uma linha de monocarril começa e acaba numa estação."
+
+#: Assets/OpenSquare/Core/Transit/LineNeeds.cs
+msgid "A road line or tram calls only at bus stops."
+msgstr ""
+
 #: Assets/OpenSquare/Core/Transit/Monorails.cs
 #: Assets/OpenSquare/Simulation/Transport/MonorailEditor.cs
 msgid "Unknown monorail type."
@@ -9651,6 +9708,16 @@ msgstr "Posto de acostagem {0}: {1} de profundidade na baixa-mar, navios até {2
 msgid "Berth {0}: {1} deep at low tide, too shallow."
 msgstr "Posto de acostagem {0}: {1} de profundidade na baixa-mar, pouco fundo demais."
 
+#: Assets/OpenSquare/Core/Transport/TransportEra.cs
+#: Assets/OpenSquare/Presentation/Tools/ServiceTool.cs
+msgid "Not available on this date."
+msgstr "Não disponível nesta data."
+
+#: Assets/OpenSquare/Core/Transport/TransportEra.cs
+#: Assets/OpenSquare/Simulation/Utilities/UtilityEditor.cs
+msgid "This map has no water."
+msgstr "Este mapa não tem água."
+
 #: Assets/OpenSquare/Core/Transport/TransportNeeds.cs
 msgid "A line calling here"
 msgstr "Uma linha que pare aqui"
@@ -9685,11 +9752,6 @@ msgstr "Um depósito para operar as suas linhas: um depósito de autocarros ou d
 #: Assets/OpenSquare/Core/Utilities/UtilityNeeds.cs
 msgid "Electricity: a power line of 15 kV or below near it, with power on it"
 msgstr "Eletricidade: uma linha elétrica de 15 kV ou menos perto, com tensão"
-
-#: Assets/OpenSquare/Core/Transport/TransportNeeds.cs
-#: Assets/OpenSquare/Core/Utilities/UtilityNeeds.cs
-msgid "To work, this needs:"
-msgstr "Para funcionar, precisa de:"
 
 #: Assets/OpenSquare/Core/Underground/DigPlanner.cs
 msgid "Cannot dig from the surface under open water."
@@ -11225,6 +11287,12 @@ msgid "Blocks of {0}. [ and ] change the size."
 msgstr "Quarteirões de {0}. [ e ] mudam o tamanho."
 
 #: Assets/OpenSquare/Presentation/Tools/RoadTool.Grid.cs
+#, fuzzy, csharp-format
+#| msgid "Blocks of {0}. [ and ] change the size."
+msgid "Blocks of {0} by {1}. [ and ] change the length, Shift with them the depth."
+msgstr "Quarteirões de {0}. [ e ] mudam o tamanho."
+
+#: Assets/OpenSquare/Presentation/Tools/RoadTool.Grid.cs
 msgid "Click a corner of the street grid."
 msgstr "Clique num canto da grelha de ruas."
 
@@ -11717,10 +11785,6 @@ msgid "Locked: {0}."
 msgstr "Desbloqueado: {0}"
 
 #: Assets/OpenSquare/Presentation/Tools/ServiceTool.cs
-msgid "Not available on this date."
-msgstr "Não disponível nesta data."
-
-#: Assets/OpenSquare/Presentation/Tools/ServiceTool.cs
 #: Assets/OpenSquare/Simulation/Transport/AirportSystem.cs
 #: Assets/OpenSquare/Simulation/Transport/FunicularLines.cs
 #: Assets/OpenSquare/Simulation/Transport/MonorailEditor.cs
@@ -12173,6 +12237,7 @@ msgid "Road tunnel"
 msgstr "Túnel rodoviário"
 
 #: Assets/OpenSquare/Presentation/Underground/UndergroundView.cs
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
 msgid "Station"
 msgstr "Estação"
 
@@ -12329,6 +12394,14 @@ msgstr "Clique onde a linha segue. Esc para parar."
 #: Assets/OpenSquare/Presentation/Utilities/UtilityTool.cs
 msgid "Click where the line starts."
 msgstr "Clique onde a linha começa."
+
+#: Assets/OpenSquare/Presentation/Utilities/UtilityTool.cs
+msgid "Here it joins the lines of its kind under the street."
+msgstr ""
+
+#: Assets/OpenSquare/Presentation/Utilities/UtilityTool.cs
+msgid "Nothing of its kind runs under the street here: it would join nothing. Lay one along the street first."
+msgstr ""
 
 #: Assets/OpenSquare/Presentation/Utilities/UtilityTool.cs
 msgid "Click to place. R turns it."
@@ -13906,6 +13979,12 @@ msgid "Transit vehicles: maintenance and insurance"
 msgstr "Veículos de transporte público: manutenção e seguro"
 
 #: Assets/OpenSquare/Simulation/Transport/TransportSystem.cs
+#, fuzzy, csharp-format
+#| msgid "{0} {1} to {2}"
+msgid "{0} {1} does not run: {2}"
+msgstr "{0} {1} para {2}"
+
+#: Assets/OpenSquare/Simulation/Transport/TransportSystem.cs
 #, csharp-format
 msgid "{0} {1} runs from a depot without a yard for its trains; it keeps running, but new lines of its kind need their own depot."
 msgstr "{0} {1} parte de um depósito sem parque de material para os seus comboios; continua a funcionar, mas as novas linhas do mesmo tipo precisam de um depósito próprio."
@@ -14486,10 +14565,6 @@ msgid "This map has no sea."
 msgstr "Este mapa não tem mar."
 
 #: Assets/OpenSquare/Simulation/Utilities/UtilityEditor.cs
-msgid "This map has no water."
-msgstr "Este mapa não tem água."
-
-#: Assets/OpenSquare/Simulation/Utilities/UtilityEditor.cs
 msgid "This map has no river."
 msgstr "Este mapa não tem rio."
 
@@ -14681,6 +14756,42 @@ msgid "A neighbourhood hangs on a single power line"
 msgstr "Um bairro depende de uma única linha elétrica"
 
 #: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
+#, fuzzy, csharp-format
+#| msgid "{0} hangs on a single water main"
+msgid "{0} hangs on a single gas main"
+msgstr "{0} depende de uma única conduta de água"
+
+#: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
+#, fuzzy
+#| msgid "A neighbourhood hangs on a single water main"
+msgid "A neighbourhood hangs on a single gas main"
+msgstr "Um bairro depende de uma única conduta de água"
+
+#: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
+#, fuzzy, csharp-format
+#| msgid "{0} hangs on a single water main"
+msgid "{0} hangs on a single heating main"
+msgstr "{0} depende de uma única conduta de água"
+
+#: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
+#, fuzzy
+#| msgid "A neighbourhood hangs on a single water main"
+msgid "A neighbourhood hangs on a single heating main"
+msgstr "Um bairro depende de uma única conduta de água"
+
+#: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
+#, fuzzy, csharp-format
+#| msgid "{0} hangs on a single power line"
+msgid "{0} hangs on a single telecom cable"
+msgstr "{0} depende de uma única linha elétrica"
+
+#: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
+#, fuzzy
+#| msgid "A neighbourhood hangs on a single power line"
+msgid "A neighbourhood hangs on a single telecom cable"
+msgstr "Um bairro depende de uma única linha elétrica"
+
+#: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
 #, csharp-format
 msgid "{0} hangs on a single water main"
 msgstr "{0} depende de uma única conduta de água"
@@ -14692,6 +14803,24 @@ msgstr "Um bairro depende de uma única conduta de água"
 #: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
 #, csharp-format
 msgid "If it fails, {0} homes and jobs lose electricity. A second way in keeps them on."
+msgstr "Se falhar, {0} casas e empregos ficam sem eletricidade. Uma segunda ligação mantém-nos abastecidos."
+
+#: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
+#, fuzzy, csharp-format
+#| msgid "If it fails, {0} homes and jobs lose water. A second way in keeps them supplied."
+msgid "If it fails, {0} homes and jobs lose gas. A second way in keeps them supplied."
+msgstr "Se falhar, {0} casas e empregos ficam sem água. Uma segunda ligação mantém-nos abastecidos."
+
+#: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
+#, fuzzy, csharp-format
+#| msgid "If it fails, {0} homes and jobs lose electricity. A second way in keeps them on."
+msgid "If it fails, {0} homes and jobs lose district heat. A second way in keeps them warm."
+msgstr "Se falhar, {0} casas e empregos ficam sem eletricidade. Uma segunda ligação mantém-nos abastecidos."
+
+#: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
+#, fuzzy, csharp-format
+#| msgid "If it fails, {0} homes and jobs lose electricity. A second way in keeps them on."
+msgid "If it fails, {0} homes and jobs lose their telecom line. A second way in keeps them connected."
 msgstr "Se falhar, {0} casas e empregos ficam sem eletricidade. Uma segunda ligação mantém-nos abastecidos."
 
 #: Assets/OpenSquare/Simulation/Utilities/UtilitySystem.Redundancy.cs
@@ -15241,8 +15370,24 @@ msgid "H shows the panel again."
 msgstr "H volta a mostrar o painel."
 
 #: Assets/OpenSquare/UI/ChatView.cs
+msgid "Type /mute and a name to hide that player's lines here, /unmute to show them again."
+msgstr ""
+
+#: Assets/OpenSquare/UI/ChatView.cs
 msgid "Send"
 msgstr "Enviar"
+
+#: Assets/OpenSquare/UI/ChatView.cs
+#, fuzzy
+#| msgid "Only players in the lobby can change it."
+msgid "No player in the lobby has that name."
+msgstr "Só os jogadores na sala a podem alterar."
+
+#: Assets/OpenSquare/UI/ChatView.cs
+#, fuzzy
+#| msgid "You cannot delegate what you may not do yourself"
+msgid "You cannot mute yourself."
+msgstr "Não pode delegar o que não pode fazer"
 
 #: Assets/OpenSquare/UI/CityImport.cs
 #, csharp-format
@@ -17053,6 +17198,7 @@ msgid "unlimited"
 msgstr "ilimitada"
 
 #: Assets/OpenSquare/UI/Console/MovableBridgeConsole.cs
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
 msgid "on request"
 msgstr "a pedido"
 
@@ -19871,6 +20017,7 @@ msgstr "Economia"
 #: Assets/OpenSquare/UI/Hud/AccessibilityOverlay.cs
 #: Assets/OpenSquare/UI/Hud/FireRiskOverlay.cs
 #: Assets/OpenSquare/UI/Hud/GreenCoverOverlay.cs
+#: Assets/OpenSquare/UI/Hud/StateAskHud.cs
 #: Assets/OpenSquare/UI/Inspect/DamInspector.cs
 #, csharp-format
 msgid "{0} %"
@@ -20433,6 +20580,14 @@ msgstr "1 mês por hora"
 #: Assets/OpenSquare/UI/GameFlow.cs
 #: Assets/OpenSquare/UI/Hud/ScenarioEditorPanel.cs
 #: Assets/OpenSquare/UI/Menu/NewGamePage.cs
+#, fuzzy
+#| msgid "1 day per hour"
+msgid "1 quarter per hour"
+msgstr "1 dia por hora"
+
+#: Assets/OpenSquare/UI/GameFlow.cs
+#: Assets/OpenSquare/UI/Hud/ScenarioEditorPanel.cs
+#: Assets/OpenSquare/UI/Menu/NewGamePage.cs
 msgid "1 day per hour"
 msgstr "1 dia por hora"
 
@@ -20656,6 +20811,7 @@ msgstr "Cidade, último ano: {0} mudaram-se para uma casa mais barata, {1} saír
 
 #: Assets/OpenSquare/UI/Hud/AirPollutionOverlay.cs
 #: Assets/OpenSquare/UI/Hud/LandValueOverlay.cs
+#: Assets/OpenSquare/UI/Inspect/CityProblems.cs
 msgid "Air pollution"
 msgstr "Poluição do ar"
 
@@ -20860,6 +21016,7 @@ msgstr "Mudar o nome da cidade"
 #: Assets/OpenSquare/UI/Hud/DistrictsHud.cs
 #: Assets/OpenSquare/UI/Hud/LinesPanel.cs
 #: Assets/OpenSquare/UI/Inspect/RoadInspector.cs
+#: Assets/OpenSquare/UI/Menu/LoadPage.cs
 #: Assets/OpenSquare/UI/Menu/LobbyScreen.cs
 msgid "Rename"
 msgstr "Mudar o nome"
@@ -21690,6 +21847,22 @@ msgid "Larger grid blocks (])"
 msgstr "Quarteirões maiores (])"
 
 #: Assets/OpenSquare/UI/Hud/GridHud.cs
+#, fuzzy
+#| msgid "Smaller grid blocks ([)"
+msgid "Shallower grid blocks (Shift+[)"
+msgstr "Quarteirões mais pequenos ([)"
+
+#: Assets/OpenSquare/UI/Hud/GridHud.cs
+msgid "Grid block depth across the street"
+msgstr ""
+
+#: Assets/OpenSquare/UI/Hud/GridHud.cs
+#, fuzzy
+#| msgid "Larger grid blocks (])"
+msgid "Deeper grid blocks (Shift+])"
+msgstr "Quarteirões maiores (])"
+
+#: Assets/OpenSquare/UI/Hud/GridHud.cs
 msgid "Keep the road chosen now for the streets round the grid; then choose the road inside"
 msgstr "Manter a estrada agora escolhida para as ruas à volta da grelha; depois escolha a estrada do interior"
 
@@ -21956,6 +22129,11 @@ msgstr "Os túneis levam energia: 60 kV e média tensão, fibra, gás, aquecimen
 #: Assets/OpenSquare/UI/Hud/Hud.cs
 msgid "Tunnels carry everything: 60 kV and medium voltage, fibre, water, gas, district heating"
 msgstr "Os túneis levam tudo: 60 kV e média tensão, fibra, água, gás, aquecimento urbano"
+
+#: Assets/OpenSquare/UI/Hud/Hud.cs
+#: Assets/OpenSquare/UI/Hud/RailPickerOptions.cs
+msgid "Tram track gauge: a tram only runs on track of its own gauge"
+msgstr "Bitola da via de elétrico: um elétrico só circula em via da sua bitola"
 
 #: Assets/OpenSquare/UI/Hud/Hud.cs
 #, csharp-format
@@ -22243,7 +22421,7 @@ msgstr "Menu principal"
 msgid "{0} (the state's)"
 msgstr "{0} (do Estado)"
 
-#: Assets/OpenSquare/UI/Hud/Hud.cs
+#: Assets/OpenSquare/UI/Hud/Hud.cs Assets/OpenSquare/UI/Hud/ToolSearchBox.cs
 msgid "Click to draw it and ask the state to build it."
 msgstr "Clique para a desenhar e pedir ao Estado que a construa."
 
@@ -22279,6 +22457,10 @@ msgstr "1 sem/h"
 #: Assets/OpenSquare/UI/Hud/Hud.cs
 msgid "1 mo/h"
 msgstr "1 mês/h"
+
+#: Assets/OpenSquare/UI/Hud/Hud.cs
+msgid "1 qtr/h"
+msgstr ""
 
 #: Assets/OpenSquare/UI/Hud/Hud.cs
 msgid "1 d/h"
@@ -22866,6 +23048,10 @@ msgid "To use: give a district its own policies where one place needs different 
 msgstr "Para usar: dê a um bairro as suas próprias políticas quando um sítio precisa de regras diferentes do resto."
 
 #: Assets/OpenSquare/UI/Hud/LensHelp.cs
+msgid "To improve: lay fibre along the streets where homes and firms are not yet on it, and connect the buildings beside it."
+msgstr ""
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
 msgid "To improve: cover the area with fire stations, and break up woods and dense blocks with roads or open ground."
 msgstr "Para melhorar: cubra a área com quartéis de bombeiros e interrompa os bosques e os quarteirões densos com estradas ou terreno aberto."
 
@@ -22874,12 +23060,26 @@ msgid "To improve: build flood walls or levees, add storm drains against rain, a
 msgstr "Para melhorar: construa muros de proteção contra cheias ou diques, acrescente coletores pluviais contra a chuva e mantenha os novos edifícios fora das zonas baixas."
 
 #: Assets/OpenSquare/UI/Hud/LensHelp.cs
+msgid "To improve: extend the gas mains to the homes and firms that are off them, and add regulators or LNG where supply runs short."
+msgstr ""
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
 msgid "To use: the ground stays as it is, so choose where to build and how deep to dig by what lies there."
 msgstr "Para usar: o terreno fica como está, por isso escolha onde construir e a que profundidade escavar consoante o que lá existe."
 
 #: Assets/OpenSquare/UI/Hud/LensHelp.cs
+msgid "To improve: pump less where the water table falls, and keep wells and sources away from pollution and dirty ground."
+msgstr ""
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
 msgid "To improve: plant trees and add parks or water among the buildings that run hot."
 msgstr "Para melhorar: plante árvores e acrescente parques ou água entre os edifícios que aquecem demasiado."
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
+#, fuzzy
+#| msgid "To improve: add mobile masts near weak or busy streets, and move to newer generations as they arrive."
+msgid "To improve: add heat plants near the cold districts, and connect the buildings along the heat mains."
+msgstr "Para melhorar: ponha antenas de rede móvel perto das ruas com sinal fraco ou muito movimento, e passe às novas gerações quando chegarem."
 
 #: Assets/OpenSquare/UI/Hud/LensHelp.cs
 msgid "To use: build lower under these limits, or put tall buildings outside them."
@@ -22914,6 +23114,10 @@ msgid "To improve: add a car park or kerb parking near the doors with long walks
 msgstr "Para melhorar: acrescente um parque de estacionamento ou estacionamento junto ao passeio perto das portas com caminhadas longas ou sem lugar."
 
 #: Assets/OpenSquare/UI/Hud/LensHelp.cs
+msgid "To improve: add power, wind or solar and storage where the grid runs short, and connect the homes that are dark."
+msgstr ""
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
 msgid "To improve: add mobile masts near weak or busy streets, and move to newer generations as they arrive."
 msgstr "Para melhorar: ponha antenas de rede móvel perto das ruas com sinal fraco ou muito movimento, e passe às novas gerações quando chegarem."
 
@@ -22938,12 +23142,26 @@ msgid "To improve: dams can hold floods back and release water in dry spells; ke
 msgstr "Para melhorar: as barragens podem reter as cheias e libertar água nos períodos secos; mantenha os edifícios fora da zona inundável."
 
 #: Assets/OpenSquare/UI/Hud/LensHelp.cs
+#, fuzzy
+#| msgid "To improve: connect sewers to treatment works and keep untreated outfalls away from intakes and shores."
+msgid "To improve: connect homes to the sewers, and add treatment works where the sewage has none nearby."
+msgstr "Para melhorar: ligue os esgotos a ETAR e mantenha as descargas sem tratamento longe das captações e das margens."
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
 msgid "To improve: place service buildings near the homes left out, on roads that reach them, and keep them funded."
 msgstr "Para melhorar: ponha edifícios de serviços perto das casas que ficaram de fora, em estradas que lá cheguem, e mantenha-os financiados."
 
 #: Assets/OpenSquare/UI/Hud/LensHelp.cs
 msgid "To improve: rest worn fields or rotate their crops, and keep contamination away from farmland."
 msgstr "Para melhorar: deixe descansar os campos esgotados ou faça rotação de culturas, e mantenha a contaminação longe dos terrenos agrícolas."
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
+msgid "To improve: add storm drains and outlets where streets flood, and keep them clear of silt."
+msgstr ""
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
+msgid "To improve: add exchanges and masts where internet and television are weak, and connect the homes left out."
+msgstr ""
 
 #: Assets/OpenSquare/UI/Hud/LensHelp.cs
 msgid "To improve: give slow places another route or more room, adjust their junctions, and move trips to public transport, walking and cycling."
@@ -22960,6 +23178,20 @@ msgstr "Para melhorar: ponha comércio, empregos, escolas, saúde e lazer a 15 m
 #: Assets/OpenSquare/UI/Hud/LensHelp.cs
 msgid "To improve: connect sewers to treatment works and keep untreated outfalls away from intakes and shores."
 msgstr "Para melhorar: ligue os esgotos a ETAR e mantenha as descargas sem tratamento longe das captações e das margens."
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
+msgid "To improve: give slow lines priority at junctions, and add stops where homes and jobs are far from a line."
+msgstr ""
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
+#, fuzzy
+#| msgid "To improve: connect sewers to treatment works and keep untreated outfalls away from intakes and shores."
+msgid "To improve: connect the buildings that are on no network, starting with the homes that have no water or power."
+msgstr "Para melhorar: ligue os esgotos a ETAR e mantenha as descargas sem tratamento longe das captações e das margens."
+
+#: Assets/OpenSquare/UI/Hud/LensHelp.cs
+msgid "To improve: add waterworks or storage where pressure is low, and replace the pipes where water is lost."
+msgstr ""
 
 #: Assets/OpenSquare/UI/Hud/LensHelp.cs
 msgid "To improve: look at the weakest part in the breakdown where the camera looks, and put that right first."
@@ -23359,6 +23591,7 @@ msgid "No lines yet. Build a depot and stops, then draw a line with the plus but
 msgstr "Ainda não há linhas. Construa um depósito e paragens, depois desenhe uma linha com o botão de mais."
 
 #: Assets/OpenSquare/UI/Hud/LinesPanel.cs
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
 #: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
 #, csharp-format
 msgid "Line {0}: {1}"
@@ -23417,6 +23650,7 @@ msgstr "O horário precisa de {0} em serviço na ponta; com menos, os veículos 
 #: Assets/OpenSquare/UI/Hud/StatisticsWindow.Compare.cs
 #: Assets/OpenSquare/UI/Hud/StatisticsWindow.Services.cs
 #: Assets/OpenSquare/UI/Hud/StatisticsWindow.cs
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
 #: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
 #, csharp-format
 msgid "{0} min"
@@ -25137,10 +25371,6 @@ msgstr "Bitola"
 msgid "{0} + {1}"
 msgstr "{0} + {1}"
 
-#: Assets/OpenSquare/UI/Hud/RailPickerOptions.cs
-msgid "Tram track gauge: a tram only runs on track of its own gauge"
-msgstr "Bitola da via de elétrico: um elétrico só circula em via da sua bitola"
-
 #: Assets/OpenSquare/UI/Hud/RepairsHud.cs
 msgid "Repairs"
 msgstr "Reparações"
@@ -25354,6 +25584,12 @@ msgstr[1] "e mais {0} eventos"
 #: Assets/OpenSquare/UI/Hud/ScenarioDebriefPage.cs
 msgid "Nothing to report."
 msgstr "Nada a assinalar."
+
+#: Assets/OpenSquare/UI/Hud/ScenarioDebriefPage.cs
+#, fuzzy
+#| msgid "Click to look at this person"
+msgid "Click to look at the place it is about"
+msgstr "Clique para ver esta pessoa"
 
 #: Assets/OpenSquare/UI/Hud/ScenarioDebriefPage.cs
 #, csharp-format
@@ -25707,6 +25943,10 @@ msgstr "As ruas da localidade trazem uma conduta de água e um cabo elétrico po
 #: Assets/OpenSquare/UI/Hud/StateAskHud.cs
 msgid "Ask the state to build this"
 msgstr "Pedir ao Estado que construa isto"
+
+#: Assets/OpenSquare/UI/Hud/StateAskHud.cs
+msgid "The share of the cost the city offers to pay: the more, the likelier the state agrees. The city pays it if the state does. Click for another."
+msgstr ""
 
 #: Assets/OpenSquare/UI/Hud/StatisticsWindow.Compare.cs
 msgid "Mark the city, change it, then compare: the day after the mark is played twice, without and with your changes, and its figures are set side by side."
@@ -26276,6 +26516,7 @@ msgid "Sewers"
 msgstr "Esgotos"
 
 #: Assets/OpenSquare/UI/Hud/StatisticsWindow.cs
+#: Assets/OpenSquare/UI/Hud/UtilityHud.cs
 msgid "Fibre"
 msgstr "Fibra"
 
@@ -26763,6 +27004,12 @@ msgid "Never connected"
 msgstr "Nunca ligados"
 
 #: Assets/OpenSquare/UI/Hud/UtilityHud.cs
+#, fuzzy
+#| msgid "no television"
+msgid "Internet and television"
+msgstr "sem televisão"
+
+#: Assets/OpenSquare/UI/Hud/UtilityHud.cs
 #, csharp-format
 msgid "Never connected: {0} buildings; {1} to electricity, {2} to water, {3} to the sewers."
 msgstr "Nunca ligados: {0} edifícios; {1} à eletricidade, {2} à água, {3} aos esgotos."
@@ -27011,6 +27258,24 @@ msgid "satisfaction {0} of 100"
 msgstr "satisfação {0} em 100"
 
 #: Assets/OpenSquare/UI/Hud/YearInReviewPanel.cs
+#, fuzzy, csharp-format
+#| msgid "This year: {0}"
+msgid "Last year: {0}"
+msgstr "Este ano: {0}"
+
+#: Assets/OpenSquare/UI/Hud/YearInReviewPanel.cs
+#, fuzzy
+#| msgid "Past year"
+msgid "Past years"
+msgstr "Último ano"
+
+#: Assets/OpenSquare/UI/Hud/YearInReviewPanel.cs
+#, fuzzy, csharp-format
+#| msgid "service from {0}"
+msgid "The review of {0}"
+msgstr "serviço a partir das {0}"
+
+#: Assets/OpenSquare/UI/Hud/YearInReviewPanel.cs
 #, csharp-format
 msgid "{0} in review"
 msgstr "Balanço de {0}"
@@ -27050,6 +27315,12 @@ msgstr "Aprovação: não há política neste jogo"
 #, csharp-format
 msgid "Approval of the mayor: {0}"
 msgstr "Aprovação do presidente da câmara: {0}"
+
+#: Assets/OpenSquare/UI/Hud/YearInReviewPanel.cs
+#, fuzzy, csharp-format
+#| msgid "Objective met: {0}"
+msgid "Objectives: {0} met, {1} missed"
+msgstr "Objetivo cumprido: {0}"
 
 #: Assets/OpenSquare/UI/Hud/YearInReviewPanel.cs
 #, csharp-format
@@ -27196,6 +27467,14 @@ msgid "Little demand: what is wanted is empty or being built"
 msgstr "Pouca procura: o que é pedido está vazio ou em construção"
 
 #: Assets/OpenSquare/UI/Hud/ZoningHud.cs
+msgid "Held back by taxes: households pay more than is usual"
+msgstr ""
+
+#: Assets/OpenSquare/UI/Hud/ZoningHud.cs
+msgid "Held back by taxes: firms pay more than is usual"
+msgstr ""
+
+#: Assets/OpenSquare/UI/Hud/ZoningHud.cs
 msgid "Developers look at the city once a day."
 msgstr "Os promotores avaliam a cidade uma vez por dia."
 
@@ -27306,8 +27585,8 @@ msgid "Water at a good pressure"
 msgstr "Água com boa pressão"
 
 #: Assets/OpenSquare/UI/Inspect/BuildingFacts.cs
-msgid "Low water pressure: the upper floors are dry"
-msgstr "Pressão de água baixa: os pisos de cima ficam sem água"
+msgid "Low water pressure: the upper floors are dry. Ground this high needs a pumping station or a water tower on higher ground to raise it"
+msgstr ""
 
 #: Assets/OpenSquare/UI/Inspect/BuildingFacts.cs
 msgid "Water pressure too high: leaks and bursts"
@@ -27843,6 +28122,14 @@ msgid "Quality of life {0} points lower and health {1} points lower than in clea
 msgstr "Qualidade de vida {0} pontos abaixo e saúde {1} pontos abaixo das ruas limpas e secas"
 
 #: Assets/OpenSquare/UI/Inspect/CityProblems.cs
+msgid "Traffic noise over 65 dB(A)"
+msgstr ""
+
+#: Assets/OpenSquare/UI/Inspect/CityProblems.cs
+msgid "Fine particles over 25 µg/m³"
+msgstr ""
+
+#: Assets/OpenSquare/UI/Inspect/CityProblems.cs
 msgid "Electricity problems"
 msgstr "Problemas de eletricidade"
 
@@ -27880,6 +28167,12 @@ msgstr "Bloqueio do trânsito"
 #: Assets/OpenSquare/UI/Inspect/ProblemFacts.cs
 msgid "No road access"
 msgstr "Sem acesso rodoviário"
+
+#: Assets/OpenSquare/UI/Inspect/CityProblems.cs
+#, fuzzy
+#| msgid "Public service building"
+msgid "Public services missing"
+msgstr "Edifício de serviço público"
 
 #: Assets/OpenSquare/UI/Inspect/CityProblems.cs
 msgid "Abandoned buildings"
@@ -28883,6 +29176,75 @@ msgstr "Editar"
 msgid "Earlier"
 msgstr "Anterior"
 
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
+msgid "Lines calling here"
+msgstr "Linhas que param aqui"
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+msgid "Pier"
+msgstr ""
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+msgid "Helipad"
+msgstr ""
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
+msgid "Next departures"
+msgstr "Próximas partidas"
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
+msgid "no vehicle on the way"
+msgstr "nenhum veículo a caminho"
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
+msgid "return"
+msgstr "volta"
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
+msgid "outbound"
+msgstr "ida"
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
+msgid "now"
+msgstr "agora"
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
+msgid "An estimate from where the vehicles are, in the same minutes as the headways and waits"
+msgstr "Uma estimativa a partir da posição dos veículos, nos mesmos minutos que as frequências e as esperas"
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#, fuzzy, csharp-format
+#| msgid "every {0} min now"
+msgid "every {0} min"
+msgstr "agora a cada {0} min"
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+msgid "The cabins are spread evenly round the rope; one comes by about this often"
+msgstr ""
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
+#, csharp-format
+msgid "service from {0}"
+msgstr "serviço a partir das {0}"
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
+msgid "no more service today"
+msgstr "sem mais serviço hoje"
+
+#: Assets/OpenSquare/UI/Inspect/LineStationInspector.cs
+#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
+msgid "not running"
+msgstr "sem circulação"
+
 #: Assets/OpenSquare/UI/Inspect/MovableBridgeInspector.cs
 #, csharp-format
 msgid "Clearance {0} shut, {1} open"
@@ -29820,49 +30182,8 @@ msgid "Withdraw the request"
 msgstr "Retirar o pedido"
 
 #: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
-msgid "Lines calling here"
-msgstr "Linhas que param aqui"
-
-#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
 msgid "No line calls here yet."
 msgstr "Ainda nenhuma linha para aqui."
-
-#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
-msgid "Next departures"
-msgstr "Próximas partidas"
-
-#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
-msgid "not running"
-msgstr "sem circulação"
-
-#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
-msgid "no more service today"
-msgstr "sem mais serviço hoje"
-
-#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
-#, csharp-format
-msgid "service from {0}"
-msgstr "serviço a partir das {0}"
-
-#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
-msgid "no vehicle on the way"
-msgstr "nenhum veículo a caminho"
-
-#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
-msgid "outbound"
-msgstr "ida"
-
-#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
-msgid "return"
-msgstr "volta"
-
-#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
-msgid "now"
-msgstr "agora"
-
-#: Assets/OpenSquare/UI/Inspect/TransitStopInspector.cs
-msgid "An estimate from where the vehicles are, in the same minutes as the headways and waits"
-msgstr "Uma estimativa a partir da posição dos veículos, nos mesmos minutos que as frequências e as esperas"
 
 #: Assets/OpenSquare/UI/Inspect/UtilityFacilityInspector.cs
 #, csharp-format
@@ -29878,6 +30199,24 @@ msgstr "Disparou: passou por ela mais do que consegue transportar."
 #, csharp-format
 msgid "{0} homes and jobs lose electricity if this fails: there is no other way to them."
 msgstr "{0} casas e empregos ficam sem eletricidade se isto falhar: não há outro caminho até eles."
+
+#: Assets/OpenSquare/UI/Inspect/UtilityFacilityInspector.cs
+#, fuzzy, csharp-format
+#| msgid "{0} homes and jobs lose water if this fails: there is no other way to them."
+msgid "{0} homes and jobs lose gas if this fails: there is no other way to them."
+msgstr "{0} casas e empregos ficam sem água se isto falhar: não há outro caminho até eles."
+
+#: Assets/OpenSquare/UI/Inspect/UtilityFacilityInspector.cs
+#, fuzzy, csharp-format
+#| msgid "{0} homes and jobs lose electricity if this fails: there is no other way to them."
+msgid "{0} homes and jobs lose district heat if this fails: there is no other way to them."
+msgstr "{0} casas e empregos ficam sem eletricidade se isto falhar: não há outro caminho até eles."
+
+#: Assets/OpenSquare/UI/Inspect/UtilityFacilityInspector.cs
+#, fuzzy, csharp-format
+#| msgid "{0} homes and jobs lose water if this fails: there is no other way to them."
+msgid "{0} homes and jobs lose their telecom line if this fails: there is no other way to them."
+msgstr "{0} casas e empregos ficam sem água se isto falhar: não há outro caminho até eles."
 
 #: Assets/OpenSquare/UI/Inspect/UtilityFacilityInspector.cs
 #, csharp-format
@@ -30884,6 +31223,10 @@ msgid "Delete all its saves?"
 msgstr ""
 
 #: Assets/OpenSquare/UI/Menu/LoadPage.cs
+msgid "The name this city is listed under. Its saves keep the city's own name."
+msgstr ""
+
+#: Assets/OpenSquare/UI/Menu/LoadPage.cs
 #, csharp-format
 msgid "Earlier versions ({0})"
 msgstr "Versões anteriores ({0})"
@@ -30934,6 +31277,12 @@ msgstr "Jogo com servidor; o anfitrião é {0}."
 #, csharp-format
 msgid "Serverless game. {0} coordinates: the lowest-numbered player connected."
 msgstr "Jogo sem servidor. {0} coordena: o jogador ligado com o número mais baixo."
+
+#: Assets/OpenSquare/UI/Menu/LobbyScreen.cs
+#, fuzzy
+#| msgid "The city's name: click to rename it"
+msgid "The city's name, as the game was set up."
+msgstr "O nome da cidade: clique para o mudar"
 
 #: Assets/OpenSquare/UI/Menu/LobbyScreen.cs
 msgid "Players"
@@ -36266,6 +36615,20 @@ msgstr "Rotunda (circulação pela esquerda)"
 msgid "Three white arrows chasing clockwise on a blue disc: a roundabout where traffic drives on the left, go round clockwise."
 msgstr "Três setas brancas em círculo no sentido dos ponteiros do relógio num disco azul: uma rotunda onde se circula pela esquerda, circule no sentido dos ponteiros do relógio."
 
+#. name of the asset core.europe-signs/speed-limit-10.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-10/asset.toml
+#, fuzzy
+#| msgid "Speed limit 100 km/h"
+msgid "Speed limit 10 km/h"
+msgstr "Limite de velocidade 100 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-10.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-10/asset.toml
+#, fuzzy
+#| msgid "The red ring with 100: no faster than 100 km/h from here."
+msgid "The red ring with 10: no faster than 10 km/h from here."
+msgstr "O anel vermelho com 100: não mais de 100 km/h a partir daqui."
+
 #. name of the asset core.europe-signs/speed-limit-100.
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-100/asset.toml
 msgid "Speed limit 100 km/h"
@@ -36274,6 +36637,20 @@ msgstr "Limite de velocidade 100 km/h"
 #. description of the asset core.europe-signs/speed-limit-100.
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-100/asset.toml
 msgid "The red ring with 100: no faster than 100 km/h from here."
+msgstr "O anel vermelho com 100: não mais de 100 km/h a partir daqui."
+
+#. name of the asset core.europe-signs/speed-limit-110.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-110/asset.toml
+#, fuzzy
+#| msgid "Speed limit 100 km/h"
+msgid "Speed limit 110 km/h"
+msgstr "Limite de velocidade 100 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-110.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-110/asset.toml
+#, fuzzy
+#| msgid "The red ring with 100: no faster than 100 km/h from here."
+msgid "The red ring with 110: no faster than 110 km/h from here."
 msgstr "O anel vermelho com 100: não mais de 100 km/h a partir daqui."
 
 #. name of the asset core.europe-signs/speed-limit-120.
@@ -36285,6 +36662,20 @@ msgstr "Limite de velocidade 120 km/h"
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-120/asset.toml
 msgid "The red ring with 120: no faster than 120 km/h from here."
 msgstr "O anel vermelho com 120: não mais de 120 km/h a partir daqui."
+
+#. name of the asset core.europe-signs/speed-limit-130.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-130/asset.toml
+#, fuzzy
+#| msgid "Speed limit 30 km/h"
+msgid "Speed limit 130 km/h"
+msgstr "Limite de velocidade 30 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-130.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-130/asset.toml
+#, fuzzy
+#| msgid "The red ring with 30: no faster than 30 km/h from here."
+msgid "The red ring with 130: no faster than 130 km/h from here."
+msgstr "O anel vermelho com 30: não mais de 30 km/h a partir daqui."
 
 #. name of the asset core.europe-signs/speed-limit-20.
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-20/asset.toml
@@ -36365,6 +36756,198 @@ msgstr "Limite de velocidade 90 km/h"
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-90/asset.toml
 msgid "The red ring with 90: no faster than 90 km/h from here."
 msgstr "O anel vermelho com 90: não mais de 90 km/h a partir daqui."
+
+#. name of the asset core.europe-signs/speed-limit-mph-10.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-10/asset.toml
+#, fuzzy
+#| msgid "Speed limit 100 km/h"
+msgid "Speed limit 10 mph"
+msgstr "Limite de velocidade 100 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-10.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-10/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 10: no faster than 10 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-15.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-15/asset.toml
+#, fuzzy
+#| msgid "Speed limit 50 km/h"
+msgid "Speed limit 15 mph"
+msgstr "Limite de velocidade 50 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-15.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-15/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 15: no faster than 15 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-20.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-20/asset.toml
+#, fuzzy
+#| msgid "Speed limit 20 km/h"
+msgid "Speed limit 20 mph"
+msgstr "Limite de velocidade 20 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-20.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-20/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 20: no faster than 20 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-25.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-25/asset.toml
+#, fuzzy
+#| msgid "Speed limit 20 km/h"
+msgid "Speed limit 25 mph"
+msgstr "Limite de velocidade 20 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-25.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-25/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 25: no faster than 25 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-30.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-30/asset.toml
+#, fuzzy
+#| msgid "Speed limit 30 km/h"
+msgid "Speed limit 30 mph"
+msgstr "Limite de velocidade 30 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-30.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-30/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 30: no faster than 30 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-35.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-35/asset.toml
+#, fuzzy
+#| msgid "Speed limit 30 km/h"
+msgid "Speed limit 35 mph"
+msgstr "Limite de velocidade 30 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-35.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-35/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 35: no faster than 35 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-40.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-40/asset.toml
+#, fuzzy
+#| msgid "Speed limit 40 km/h"
+msgid "Speed limit 40 mph"
+msgstr "Limite de velocidade 40 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-40.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-40/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 40: no faster than 40 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-45.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-45/asset.toml
+#, fuzzy
+#| msgid "Speed limit 40 km/h"
+msgid "Speed limit 45 mph"
+msgstr "Limite de velocidade 40 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-45.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-45/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 45: no faster than 45 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-5.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-5/asset.toml
+#, fuzzy
+#| msgid "Speed limit 50 km/h"
+msgid "Speed limit 5 mph"
+msgstr "Limite de velocidade 50 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-5.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-5/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 5: no faster than 5 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-50.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-50/asset.toml
+#, fuzzy
+#| msgid "Speed limit 50 km/h"
+msgid "Speed limit 50 mph"
+msgstr "Limite de velocidade 50 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-50.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-50/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 50: no faster than 50 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-55.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-55/asset.toml
+#, fuzzy
+#| msgid "Speed limit 50 km/h"
+msgid "Speed limit 55 mph"
+msgstr "Limite de velocidade 50 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-55.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-55/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 55: no faster than 55 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-60.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-60/asset.toml
+#, fuzzy
+#| msgid "Speed limit 60 km/h"
+msgid "Speed limit 60 mph"
+msgstr "Limite de velocidade 60 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-60.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-60/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 60: no faster than 60 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-65.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-65/asset.toml
+#, fuzzy
+#| msgid "Speed limit 60 km/h"
+msgid "Speed limit 65 mph"
+msgstr "Limite de velocidade 60 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-65.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-65/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 65: no faster than 65 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-70.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-70/asset.toml
+#, fuzzy
+#| msgid "Speed limit 70 km/h"
+msgid "Speed limit 70 mph"
+msgstr "Limite de velocidade 70 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-70.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-70/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 70: no faster than 70 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-75.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-75/asset.toml
+#, fuzzy
+#| msgid "Speed limit 70 km/h"
+msgid "Speed limit 75 mph"
+msgstr "Limite de velocidade 70 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-75.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-75/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 75: no faster than 75 miles an hour from here, as signed in the United States."
+msgstr ""
+
+#. name of the asset core.europe-signs/speed-limit-mph-80.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-80/asset.toml
+#, fuzzy
+#| msgid "Speed limit 80 km/h"
+msgid "Speed limit 80 mph"
+msgstr "Limite de velocidade 80 km/h"
+
+#. description of the asset core.europe-signs/speed-limit-mph-80.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/speed-limit-mph-80/asset.toml
+msgid "A white rectangle reading SPEED LIMIT 80: no faster than 80 miles an hour from here, as signed in the United States."
+msgstr ""
 
 #. description of the asset core.europe-signs/stop.
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/stop/asset.toml
@@ -36460,6 +37043,46 @@ msgstr "Semáforos à frente"
 #: Assets/StreamingAssets/Packages/core.europe-signs/assets/warning-traffic-signals/asset.toml
 msgid "A warning triangle with red, amber and green lights: a signalled junction ahead."
 msgstr "Um triângulo de perigo com luzes vermelha, amarela e verde: cruzamento semaforizado à frente."
+
+#. name of the asset core.europe-signs/zone-20.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/zone-20/asset.toml
+msgid "Zone 20 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/zone-20.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/zone-20/asset.toml
+msgid "A white plate with the red ring 20 over ZONE: 20 km/h in every street of the area you enter."
+msgstr ""
+
+#. name of the asset core.europe-signs/zone-30.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/zone-30/asset.toml
+msgid "Zone 30 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/zone-30.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/zone-30/asset.toml
+msgid "A white plate with the red ring 30 over ZONE: 30 km/h in every street of the area you enter."
+msgstr ""
+
+#. name of the asset core.europe-signs/zone-40.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/zone-40/asset.toml
+msgid "Zone 40 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/zone-40.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/zone-40/asset.toml
+msgid "A white plate with the red ring 40 over ZONE: 40 km/h in every street of the area you enter."
+msgstr ""
+
+#. name of the asset core.europe-signs/zone-50.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/zone-50/asset.toml
+msgid "Zone 50 km/h"
+msgstr ""
+
+#. description of the asset core.europe-signs/zone-50.
+#: Assets/StreamingAssets/Packages/core.europe-signs/assets/zone-50/asset.toml
+msgid "A white plate with the red ring 50 over ZONE: 50 km/h in every street of the area you enter."
+msgstr ""
 
 #. name of the asset core.europe-starter/advertising-column.
 #: Assets/StreamingAssets/Packages/core.europe-starter/assets/advertising-column/asset.toml
@@ -39142,9 +39765,15 @@ msgid "Christmas Day"
 msgstr "Dia de Natal"
 
 #. name of a public holiday.
+#: Assets/StreamingAssets/Packages/core.rules-france/rulesets/france.lua
 #: Assets/StreamingAssets/Packages/core.rules-portugal/rulesets/portugal.lua
 msgid "Good Friday"
 msgstr "Sexta-feira Santa"
+
+#. name of a public holiday.
+#: Assets/StreamingAssets/Packages/core.rules-france/rulesets/france.lua
+msgid "Saint Stephen's Day"
+msgstr ""
 
 #. name of a public holiday.
 #: Assets/StreamingAssets/Packages/core.rules-portugal/rulesets/portugal.lua
@@ -40443,6 +41072,12 @@ msgstr "Carruagem de metro, Estados Unidos"
 #: Assets/StreamingAssets/Packages/core.vehicles-united-states/assets/us-subway-car/asset.toml
 msgid "One 18 m car of an eight-car subway train, 625 V from a third rail."
 msgstr "Uma carruagem de 18 m de um metro de oito carruagens, 625 V por terceiro carril."
+
+#~ msgid "Accepted and built by the state."
+#~ msgstr "Aceite e construído pelo Estado."
+
+#~ msgid "Low water pressure: the upper floors are dry"
+#~ msgstr "Pressão de água baixa: os pisos de cima ficam sem água"
 
 #, csharp-format
 #~ msgid "{0}, {1} m"
