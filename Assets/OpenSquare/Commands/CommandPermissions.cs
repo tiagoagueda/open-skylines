@@ -65,6 +65,8 @@ namespace OpenSquare.Commands
             { typeof(BuildRoadGridCommand), Permissions.RoadsBuild },
             { typeof(SetCrossSectionCommand), Permissions.RoadsBuild },
             { typeof(RenameStreetCommand), Permissions.RoadsBuild }, // issue #566
+            { typeof(JoinStreetsCommand), Permissions.RoadsBuild }, // issue #627
+            { typeof(SplitStreetCommand), Permissions.RoadsBuild }, // issue #627
             { typeof(BuildRoundaboutCommand), Permissions.RoadsBuild },
             { typeof(AddStructureDeckCommand), Permissions.RoadsBuild },
             { typeof(BulldozeRoadCommand), Permissions.RoadsDemolish },

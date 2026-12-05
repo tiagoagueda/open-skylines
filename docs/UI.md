@@ -1235,6 +1235,24 @@ Not yet: icons hidden behind hills or taller buildings (they show through),
 clusters when zoomed far out, and bars over works other than building,
 demolition, road and tunnel works.
 
+### Street names on the map
+
+`UI/Hud/StreetLabels.cs` (issue #627) writes each street's name along it,
+once per 400 m of street (a shorter street once, at its middle), turned to
+the road's way where it stands and never upside down. Only at close zoom:
+the 40 nearest on screen within 700 m of the camera. The window of markers
+over the city has the switch that hides them ("Street names along the
+streets", `UserSettings.ShowStreetNames`, on by default). Where the names go
+is worked out again when the roads change; the names are read each frame.
+
+A building's card is headed with its address (issue #627,
+`UI/Inspect/Addresses.cs`) when it fronts a named street within 40 m: the
+street and the house number ("Rua Direita 12"; translators set the order),
+with its zone, use and storeys under it; the trail of the selected card
+shows the address too. A notice with a place by a named street
+(`Timeline`) shows that place's address under its title
+(`Addresses.Near`).
+
 ## Statistics window
 
 The Statistics button in the City group (`UI/Hud/StatisticsWindow.cs`) opens

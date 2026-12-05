@@ -54,11 +54,11 @@ namespace OpenSquare.Core.Naming
                 return Fail(e.Message);
             }
 
-            var style = new CityNameStyle();
+            string code = string.Empty;
             if (root.TryGetValue("country", out object country))
             {
-                if (!(country is string code)) return Fail("'country' must be a text");
-                style.Country = code.Trim().ToUpperInvariant();
+                if (!(country is string countryText)) return Fail("'country' must be a text");
+                code = countryText;
             }
 
             if (!(root.TryGetValue("patterns", out object p) && Strings(p) is string[] patterns && patterns.Length > 0))
@@ -66,17 +66,60 @@ namespace OpenSquare.Core.Naming
                 return Fail("'patterns' must be a list of texts such as \"{head} {tail}\"");
             }
 
-            var parts = new Dictionary<string, string[]>(StringComparer.Ordinal);
-            if (root.TryGetValue("parts", out object table))
+            Dictionary<string, string[]> parts = Parts(root, out string bad);
+            if (bad != null) return Fail(bad);
+            string[] taken = Array.Empty<string>();
+            if (root.TryGetValue("taken", out object t))
             {
-                if (!(table is Dictionary<string, object> lists)) return Fail("[parts] must be a table of lists");
-                foreach (KeyValuePair<string, object> entry in lists)
-                {
-                    if (!(Strings(entry.Value) is string[] values) || values.Length == 0) return Fail($"part '{entry.Key}' must be a list of texts");
-                    parts[entry.Key] = values;
-                }
+                if (!(Strings(t) is string[] list)) return Fail("'taken' must be a list of names");
+                taken = list;
             }
 
+            return Build(where, code, patterns, parts, taken, realPlaces: true, errors);
+        }
+
+        /// <summary>A file's <c>[parts]</c> table; null with <paramref name="bad"/> set when it is not sound.</summary>
+        internal static Dictionary<string, string[]> Parts(Dictionary<string, object> root, out string bad)
+        {
+            bad = null;
+            var parts = new Dictionary<string, string[]>(StringComparer.Ordinal);
+            if (!root.TryGetValue("parts", out object table)) return parts;
+            if (!(table is Dictionary<string, object> lists))
+            {
+                bad = "[parts] must be a table of lists";
+                return null;
+            }
+
+            foreach (KeyValuePair<string, object> entry in lists)
+            {
+                if (!(Strings(entry.Value) is string[] values) || values.Length == 0)
+                {
+                    bad = $"part '{entry.Key}' must be a list of texts";
+                    return null;
+                }
+
+                parts[entry.Key] = values;
+            }
+
+            return parts;
+        }
+
+        /// <summary>
+        /// A style from its patterns and parts (what <see cref="Parse"/> reads; a
+        /// street name style builds one per kind of street). With
+        /// <paramref name="realPlaces"/> it never gives the name of a
+        /// municipality the game ships figures for.
+        /// </summary>
+        internal static CityNameStyle Build(string where, string country, IEnumerable<string> patterns, Dictionary<string, string[]> parts,
+            IEnumerable<string> taken, bool realPlaces, List<string> errors)
+        {
+            CityNameStyle Fail(string why)
+            {
+                errors?.Add($"{where}: {why}");
+                return null;
+            }
+
+            var style = new CityNameStyle { Country = (country ?? string.Empty).Trim().ToUpperInvariant() };
             foreach (string pattern in patterns)
             {
                 var built = new Pattern();
@@ -104,18 +147,18 @@ namespace OpenSquare.Core.Naming
                 style.Combinations = Math.Min(MaxCombinations, style.Combinations + built.Combinations);
             }
 
-            if (root.TryGetValue("taken", out object t))
-            {
-                if (!(Strings(t) is string[] taken)) return Fail("'taken' must be a list of names");
-                foreach (string name in taken) style.m_Taken.Add(CensusCatalog.Normalise(name));
-            }
+            foreach (string name in taken ?? Array.Empty<string>()) style.m_Taken.Add(CensusCatalog.Normalise(name));
 
             // Never the name of a municipality the game ships figures for.
-            foreach (string name in CensusCatalog.MunicipalityNames) style.m_Taken.Add(CensusCatalog.Normalise(name));
+            if (realPlaces)
+            {
+                foreach (string name in CensusCatalog.MunicipalityNames) style.m_Taken.Add(CensusCatalog.Normalise(name));
+            }
+
             return style;
         }
 
-        static string[] Strings(object value)
+        internal static string[] Strings(object value)
         {
             if (!(value is List<object> list) || !list.All(v => v is string)) return null;
             return list.Cast<string>().ToArray();
@@ -238,6 +281,33 @@ namespace OpenSquare.Core.Naming
             }
 
             return last;
+        }
+
+        /// <summary>
+        /// The name a key (a street's id, issue #627) gets in a style: the key
+        /// picks a place in the seed's order of the style's names, and the
+        /// first name from there that is not taken and not in
+        /// <paramref name="avoid"/> is it. The same seed, key and names in use
+        /// give the same name on every machine. When every name is in use, the
+        /// key's first one, repeated. Empty when there is no style.
+        /// </summary>
+        public static string Pick(CityNameStyle style, uint seed, ulong key, ICollection<string> avoid)
+        {
+            if (style == null || style.Combinations <= 0) return string.Empty;
+            long total = style.Combinations;
+            ulong mixed = Mix(seed);
+            long stride = StrideFor(total, Mix(mixed));
+            long start = (long)(Mix(mixed ^ Mix(key)) % (ulong)total);
+            string first = string.Empty;
+            for (long k = 0; k < total; k++)
+            {
+                string name = style.At((start + k * stride) % total);
+                if (name.Length == 0 || style.IsTaken(name)) continue;
+                if (first.Length == 0) first = name;
+                if (avoid == null || !avoid.Contains(name)) return name;
+            }
+
+            return first;
         }
 
         /// <summary>A step with no common factor with <paramref name="total"/>, so every name is visited once.</summary>

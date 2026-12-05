@@ -1,0 +1,37 @@
+# French street names (issue #627; docs/MAPS.md "Street names"): Rue, Avenue,
+# Boulevard, Place and the rest, each with the place, trade or saint it is named
+# after (article included), or a person. The people are invented first and
+# last names, no one in particular; the rest are the plain words streets all
+# over the country are named with.
+country = "FR"
+
+[patterns]
+local = ["Rue {of}", "Rue {of}", "Rue {given} {family}", "Rue {saint}", "Impasse {of}"]
+collector = ["Rue {of}", "Chemin {of}", "Rue {given} {family}"]
+arterial = ["Avenue {given} {family}", "Avenue {of}", "Boulevard {given} {family}", "Boulevard {of}"]
+rural = ["Route {of}", "Chemin {of}", "Vieux Chemin {of}"]
+motorway = ["Rocade {of}", "Voie rapide {of}"]
+trunk = ["Route nationale {road}", "Route {of}"]
+footway = ["Allée {of}", "Passage {of}", "Sentier {of}", "Ruelle {of}", "Allée {given} {family}"]
+square = ["Place {of}", "Place {given} {family}", "Place {saint}", "Rond-point {of}"]
+
+[parts]
+of = [
+  "du Moulin", "de la Fontaine", "des Écoles", "de l'Église", "du Marché", "de la Gare", "des Tilleuls", "du Château",
+  "de la Mairie", "des Lilas", "du Pont", "de la Poste", "des Vignes", "du Lavoir", "de la Forge", "des Peupliers",
+  "du Stade", "de la Croix", "des Prés", "du Puits", "des Acacias", "du Port", "de la Paix", "des Jardins",
+  "du Four", "de la Source", "des Remparts", "du Calvaire", "de l'Abbaye", "des Tanneurs", "du Verger", "des Halles",
+]
+saint = [
+  "Saint-Martin", "Saint-Pierre", "Sainte-Anne", "Saint-Jacques", "Sainte-Claire", "Saint-Roch",
+  "Saint-Éloi", "Sainte-Agnès", "Saint-Laurent", "Sainte-Marthe", "Saint-Vincent", "Saint-Blaise",
+]
+given = [
+  "Jeanne", "Louis", "Marie", "Henri", "Lucie", "Paul", "Simone", "Émile",
+  "Camille", "Jules", "Hélène", "Victor", "Odette", "Gaston", "Berthe", "Marcel",
+]
+family = [
+  "Aubertin", "Delorme", "Fauconnet", "Garnier", "Lambrecht", "Morvan", "Perrichon", "Vasseur",
+  "Thibault", "Bonnefoy", "Chabrol", "Lemaire", "Roussel", "Fontanet", "Brassac", "Querel",
+]
+road = ["14", "27", "39", "52", "68", "81", "96", "113", "127", "142", "158", "171"]

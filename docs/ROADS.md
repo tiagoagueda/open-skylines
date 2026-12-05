@@ -1474,11 +1474,54 @@ The import gives every segment of a street its OSM `name` (a merged dual
 carriageway the kept way's); both pieces of a split keep it, and so do a
 road's pieces outside a new roundabout. `StreetNames.Clean` keeps a name
 to 60 characters and 120 bytes of UTF-8, with no control or direction
-characters. A click on a road with no tool in hand opens the road
-inspector (`RoadInspector`): its name, class, speed and length, and a
-field to rename it, which sends `RenameStreetCommand` (validated; the
-`roads.build` permission, the state's on a state road; it renames every
-segment joined to it that had the same name).
+characters.
+
+**Streets** (issue #627): a street is a run of segments one after the
+other with one id and one name (`RoadStreet` on each segment; the name in
+each segment's `RoadName`). `StreetNetwork` (`Core/Roads/Streets.cs`,
+Unity-free, `StreetsTests`) decides which segment continues which at a
+node: the arm that runs on straightest, when each is the other's
+straightest, of the same road class, bending at most 45 degrees, and of the
+same name when both have one (imported data). Where only two segments meet
+(a bend, a road drawn on from an end) one goes on into the other whatever
+the angle and class. A roundabout's ring is never the street of the roads
+that meet it. A fork's other branch and a road meeting another at a T are
+streets of their own.
+
+- **New segments** get their street at the start of the next tick, after
+  the commands (`StreetSystem`, `StreetEditor.Assign`): one that continues a
+  street (drawn on from its end, or straight on across a junction) joins it
+  and takes its name, unless the street already goes on through that node;
+  any other starts a new street that runs on through the new segments that
+  continue it. Segments with a name of their own (an import's) also take in
+  the touching segments of their name. A split's pieces and a road's pieces
+  outside a new roundabout stay on its street. Railways and tram track of
+  their own are no street.
+- **Every street has a name**: an import's, or one generated from the world
+  seed and the street's id in the style of the ruleset's country for its kind
+  of street (see "Street names" in [MAPS.md](MAPS.md)), never one already in
+  use while the style has others.
+- **Renaming** acts on the street: a click on a road with no tool in hand
+  opens the road card (`RoadInspector`): the street's name, the road's class
+  and speed, the street's length and the road's own, and a field to rename
+  it, which sends `RenameStreetCommand` with the street's id (validated; the
+  `roads.build` permission, the state's on a state road; an empty name is
+  refused). At each end of the road the card has a button to split the
+  street there, where it goes on past that end (`SplitStreetCommand`: the
+  road and the street beyond it on that side become a new street with a new
+  name), and one to join each other street that meets it there
+  (`JoinStreetsCommand`: that street takes this one's id and name). Both need
+  `roads.build`.
+- **On the map** each street's name is written along it at close zoom (see
+  "Street names on the map" in [UI.md](UI.md)), and buildings have
+  addresses: the street their front faces and a house number counted along
+  it (`StreetNetwork.HouseNumber`: a pair of numbers every 20 m from the
+  street's start, odd on the left going along it, even on the right).
+
+Not yet (issue #627): demolishing the middle of a street leaves its two
+halves one street (rename renames both; split one off by hand); names
+follow a road's tangent where they stand rather than bending letter by
+letter along a curve.
 
 **Building a large city** goes through a spatial index of the road nodes
 and segments (`RoadNetworkEditor.WithSpatialIndex`, a `RoadSpatialGrid`),

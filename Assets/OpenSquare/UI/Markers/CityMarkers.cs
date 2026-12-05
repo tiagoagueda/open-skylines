@@ -193,6 +193,8 @@ namespace OpenSquare.UI
                 () => UserSettings.Current.ShowSiteProgress, on => UserSettings.Current.ShowSiteProgress = on));
             body.Add(FilterRow(IconKind.Info, "Facts about what is under the cursor",
                 () => UserSettings.Current.ShowHoverCard, on => UserSettings.Current.ShowHoverCard = on));
+            body.Add(FilterRow(IconKind.Road, "Street names along the streets",
+                () => UserSettings.Current.ShowStreetNames, on => UserSettings.Current.ShowStreetNames = on));
         }
 
         VisualElement FilterRow(IconKind icon, [Localised] string english, System.Func<bool> get, System.Action<bool> set)

@@ -119,6 +119,8 @@ namespace OpenSquare.UI
         public bool ShowSiteProgress = true;
         /// <summary>A short card on the building or road under the cursor.</summary>
         public bool ShowHoverCard = true;
+        /// <summary>Street names along the streets at close zoom (UI/Hud/StreetLabels.cs, issue #627).</summary>
+        public bool ShowStreetNames = true;
 
         /// <summary>The road menu's switch: streets picked there come bare, without their starter water main and power cable (issue #638).</summary>
         public bool BareStreets;

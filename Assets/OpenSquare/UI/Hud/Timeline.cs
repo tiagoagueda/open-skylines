@@ -382,6 +382,9 @@ namespace OpenSquare.UI
         void Words(VisualElement into, Notification n, HashSet<string> offered)
         {
             into.Add(Ui.Raw(n.Title, "os-note-title"));
+            // Where it happened, as an address, when it is by a named street (issue #627).
+            string address = n.HasLocation ? Addresses.Near(n.Location) : null;
+            if (address != null) into.Add(Ui.Raw(address, "os-note-body"));
             if (!string.IsNullOrEmpty(n.Body))
             {
                 into.Add(Ui.Raw(n.Body, "os-note-body"));
