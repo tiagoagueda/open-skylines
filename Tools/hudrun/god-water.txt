@@ -5,35 +5,44 @@
 wait 3
 note God mode: Creative and every cheat
 press mode-creative
+note A start year with fibre in service
+set newgame.year 2026
 press cheat.TakeMunicipalityWithoutElection
 press cheat.GodModeDisasters
 press cheat.GodModeGovernment
 press newgame.start
 waitcity
 
-note A local street; it comes with a water main and a low-voltage cable under it
+note A local street with a junction half way; it comes with a water main and a low-voltage cable under it.
+note Lines join what is under a street only near a junction, so every line below ends at one: 300, 650 or 1000.
 tool road.straight
 option road.preset.core.local-street
 camera 650 850 1000 0
 click 300 850
+click 650 850
 click 1000 850
 rclick 1000 850
 
-note Power for the pumps: a 15 kV grid connection and a transformer beside the street
-camera 650 950 700 0
+note Power: a 15 kV grid connection, a transformer, 400 V to the middle junction
+camera 650 930 700 0
 tool power.connection
 option utility.variant.electricity.power.grid_mv
-click 650 1000
-expect-count power.grid_mv 1
+click 650 1010
 tool power.transformer
 option utility.variant.electricity.power.transformer
-click 650 875
-expect-count power.transformer 1
+click 650 930
 tool power.overhead
 option utility.variant.electricity.power.mv_overhead
 click @power.grid_mv
 click @power.transformer:A
 rclick @power.transformer:A
+option utility.variant.electricity.power.lv_overhead
+click @power.transformer:B
+click 650 850
+rclick 650 850
+wait 3
+expect-works power.grid_mv
+expect-works power.transformer
 
 note Houses along the street, started at once
 camera 650 850 700 0
@@ -50,52 +59,54 @@ key Escape
 wait 5
 expect-served power
 
-note Water: a well beside the street, a main to the street, a water tower
-camera 400 900 700 0
+note Water: a well and a water tower by the west end
+camera 300 870 600 0
 tool water.source
 option utility.variant.water.water.well
-click 400 920
+click 230 850
 expect-count water.well 1
 tool water.main
 option utility.variant.water.water.pipe_150
 click @water.well
-click 400 850
-rclick 400 850
+click 300 850
+rclick 300 850
 tool water.storage
 option utility.variant.water.water.tower
-click 950 900
+click 300 930
 tool water.main
 click @water.tower
-click 950 850
-rclick 950 850
+click 300 850
+rclick 300 850
 wait 5
 expect-works water.well
 expect-works water.tower
 expect-served water
 
-note Sewage: sewers under the street, a small treatment works at its end
+note Sewage: sewers under the street to an interceptor connection past the east end
 camera 650 850 1000 0
 tool sewage.road
 drag 300 850 1000 850
 tool sewage.treatment
-option utility.variant.sewage.sewage.treatment_small
-click 1050 900
-expect-count sewage.treatment_small 1
+option utility.variant.sewage.sewage.connection
+click 1080 850
+expect-count sewage.connection 1
 tool sewage.pipe
 option utility.variant.sewage.sewage.pipe_300
 click 1000 850
-click @sewage.treatment_small
-rclick @sewage.treatment_small
+click @sewage.connection
+rclick @sewage.connection
 wait 5
-expect-works sewage.treatment_small
+expect-works sewage.connection
 expect-served sewage
 
-note Storm drains: drains under the street to a retention basin
+note Storm drains: drains under the street to a retention basin north of the east end
+camera 1000 780 700 0
 tool storm.road
-drag 300 850 1000 850
+drag 650 850 1000 850
+drag 300 850 650 850
 tool storm.outlet
 option utility.variant.storm-drains.storm.basin
-click 1050 780
+click 1000 700
 expect-count storm.basin 1
 tool storm.pipe
 option utility.variant.storm-drains.storm.pipe_400
@@ -106,35 +117,37 @@ wait 5
 expect-works storm.basin
 expect-served storm
 
-note District heating: a biomass plant and pipes under the street
-camera 300 800 700 0
+note District heating: a biomass plant by the west end, pipes under the street
+camera 300 800 600 0
 tool heat.plant
 option utility.variant.district-heating.heat.biomass_plant
-click 250 780
+click 300 760
 expect-count heat.biomass_plant 1
-tool heat.road
-drag 300 850 1000 850
 tool heat.pipe
 option utility.variant.district-heating.heat.pipe_200
 click @heat.biomass_plant
 click 300 850
 rclick 300 850
+camera 650 850 1000 0
+tool heat.road
+drag 300 850 1000 850
 wait 5
 expect-works heat.biomass_plant
 expect-served heat
 
-note Fibre: an exchange and ducts under the street
-camera 650 780 700 0
+note Fibre: an exchange by the middle junction, ducts under the street
+camera 650 800 600 0
 tool fibre.exchange
-click 650 790
+click 720 780
 expect-count fibre.exchange 1
-tool fibre.road
-drag 300 850 1000 850
 tool fibre.cable
 option utility.variant.telecommunications.fibre.cable_96
 click @fibre.exchange
 click 650 850
 rclick 650 850
+camera 650 850 1000 0
+tool fibre.road
+drag 300 850 1000 850
 key Escape
 
 note After a while: does each work, and do the houses get each?
@@ -143,7 +156,7 @@ expect-works power.grid_mv
 expect-works power.transformer
 expect-works water.well
 expect-works water.tower
-expect-works sewage.treatment_small
+expect-works sewage.connection
 expect-works storm.basin
 expect-works heat.biomass_plant
 expect-works fibre.exchange

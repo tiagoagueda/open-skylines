@@ -732,7 +732,7 @@ namespace OpenSquare.UI
 
             side.Add(Ui.Text("START DATE", "os-h3"));
             long sandboxStart = m_Setup.StartCalendarMs;
-            var year = new IntegerField { value = GameCalendar.ToDate(m_Setup.StartCalendarMs).Year };
+            var year = new IntegerField { value = GameCalendar.ToDate(m_Setup.StartCalendarMs).Year, name = "newgame.year" }; // named for scripted runs (#619)
             year.RegisterValueChangedCallback(e =>
             {
                 if (m_Setup.Mode == GameMode.Sandbox)

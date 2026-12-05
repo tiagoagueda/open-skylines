@@ -1629,6 +1629,7 @@ transformer's high and low side): what a player clicks on screen.
 | `click point` / `rclick point` | Left or right click there |
 | `drag point point` | Press at the first, move, release at the second |
 | `key Name` | Press and release a key (Input System `Key` name, e.g. `Escape`) |
+| `set name value` | Type a value into a named field (whole number, number or text), e.g. `set newgame.year 2026` |
 | `expect-works type` | Every built utility or transport facility of that type has all it needs |
 | `expect-count type n` | At least n of that type are built |
 | `expect-tool id` | That tool is in hand |

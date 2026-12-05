@@ -256,6 +256,9 @@ namespace OpenSquare.UI
                 }
                 case "key":
                     return Key(w[1], outcome);
+                case "set":
+                    Set(w[1], string.Join(" ", w.Skip(2)), outcome);
+                    return null;
                 case "expect-works":
                     ExpectWorks(w[1], outcome);
                     return null;
@@ -298,6 +301,7 @@ namespace OpenSquare.UI
                 {
                     yield return new WaitForSecondsRealtime(2f);
                     m_Origin = MapBootstrap.StartPoint;
+                    s_Origin = m_Origin;
                     outcome.Detail = $"start point {m_Origin.x:0},{m_Origin.z:0}";
                     yield break;
                 }
@@ -324,6 +328,32 @@ namespace OpenSquare.UI
             }
 
             return null;
+        }
+
+        /// <summary>Types a value into a named field, as a player would: a whole number, a number or text.</summary>
+        static void Set(string name, string value, Outcome outcome)
+        {
+            switch (Find(name))
+            {
+                case null:
+                    outcome.Fail("no such field shown");
+                    break;
+                case IntegerField f:
+                    f.value = int.Parse(value, CultureInfo.InvariantCulture);
+                    outcome.Detail = f.value.ToString(CultureInfo.InvariantCulture);
+                    break;
+                case FloatField f:
+                    f.value = float.Parse(value, CultureInfo.InvariantCulture);
+                    outcome.Detail = f.value.ToString(CultureInfo.InvariantCulture);
+                    break;
+                case TextField f:
+                    f.value = value;
+                    outcome.Detail = f.value;
+                    break;
+                default:
+                    outcome.Fail("not a field that takes typing");
+                    break;
+            }
         }
 
         static bool Shown(VisualElement e)
@@ -668,6 +698,11 @@ namespace OpenSquare.UI
         // ---------- Checks ----------
 
         /// <summary>Every standing utility or transport facility of the type has all it needs to work (#609's checklist).</summary>
+        static float3 s_Origin;
+
+        /// <summary>Where a facility stands, in the script's metres from the start point.</summary>
+        static string At(float3 p) => FormattableString.Invariant($" (at {p.x - s_Origin.x:0} {p.z - s_Origin.z:0})");
+
         static void ExpectWorks(string typeId, Outcome outcome)
         {
             EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
@@ -686,7 +721,7 @@ namespace OpenSquare.UI
                     count++;
                     foreach (UtilityNeed need in utility.Needs)
                     {
-                        if (!UtilityNeedsState.Met(em, e, f, utility, need)) missing.Add(UtilityNeeds.Text(utility, need));
+                        if (!UtilityNeedsState.Met(em, e, f, utility, need)) missing.Add(UtilityNeeds.Text(utility, need) + At(f.Position));
                     }
                 }
             }
@@ -703,7 +738,7 @@ namespace OpenSquare.UI
                     count++;
                     foreach (string need in transport.Needs ?? Array.Empty<string>())
                     {
-                        if (!UtilityNeedsState.Met(em, e, f, transport, need)) missing.Add(TransportNeeds.Text(transport, need));
+                        if (!UtilityNeedsState.Met(em, e, f, transport, need)) missing.Add(TransportNeeds.Text(transport, need) + At(f.Position));
                     }
                 }
             }
