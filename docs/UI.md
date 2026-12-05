@@ -401,12 +401,12 @@ after the click only what depends on the spot or the shape.**
 | A scenario's feature lock | greyed, "locked", with what unlocks it | `Feature` |
 | A model an achievement unlocks | greyed, with the achievement | `LockedWhy` |
 | The year: track not built yet, a service with no building today, no vehicle that can be ordered, a utility type | greyed, with the reason | `HudMenuOption.Refusal` |
-| No vehicle for a kind of line in any loaded package; no water of the kind a utility must stand by | greyed, with the reason | `HudMenuOption.Refusal` |
+| No vehicle for a kind of line in any loaded package; no water of the kind a utility must stand by; no water at all for the ferry tools | greyed, with the reason | `HudMenuOption.Refusal`, `HudTool.Refusal` |
 | The state's: trunk roads, main lines, the national grid, a state service | greyed, "(the state's)" or the reason | `Permission` (a `state.` one), or `Refusal` |
 | Another office's (co-op roles) | greyed, "not your office's", naming who holds it | `Permission`, or `ToolPermissions` by the entry's id |
 | The spot or shape: ground, slope, water under it, overlaps, a road at the entrance, the money | refused at the pointer | the tool's check, "Refusals at the pointer" |
 
-An entry that says why has `Refusal` return the reason in English, marked for
+An entry that says why (a submenu option or a toolbar tool) has `Refusal` return the reason in English, marked for
 translation, or null; it is asked each frame while the button shows, so keep
 it cheap. It says only what holds anywhere on the map today, with the check
 the command makes (`ServiceTool.EntryRefusal` is the first part of
@@ -420,10 +420,13 @@ its tooltip adds "Click to draw it and ask the state to build it", and the
 tool it takes up builds nothing: see "From the tools" under "Lobbying the
 state" in [POLITICS.md](POLITICS.md). A lock is never opened this way.
 
+The ferry tools are greyed on a map with no water at all
+(`UtilityEditor.MapWaterRefusal`, the utilities' cached look over the map,
+done again when the terrain changes); where a line may go is still checked
+at the pointer.
+
 Not yet: car parks, depots, stops and stations carry no date, so none is
-greyed for the year; the ferry tools are not greyed on a map without water to
-sail (nothing says cheaply that a map has none; the pointer does); and
-`Refusal` is on submenu options only, not on toolbar tools (`HudTool`).
+greyed for the year.
 
 ### Every type has an entry
 
