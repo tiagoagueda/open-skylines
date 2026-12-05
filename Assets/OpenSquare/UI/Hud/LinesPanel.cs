@@ -127,6 +127,12 @@ namespace OpenSquare.UI
                 Show = shown => LineMapView.Shown = shown,
             });
             HudRegistry.Register(new HudPanel { Id = "transit.lines", Root = m_Root });
+
+            // The lines overlay's key: its title and the line on how to improve it (issue #685).
+            var key = new MapLegend(IconKind.BusLine, "Transit lines", () => LineMapView.Shown = false, lens: "transit-lines");
+            key.Root.SetShown(false);
+            HudRegistry.Register(new HudPanel { Id = "transit.lines.key", Root = key.Root });
+            key.Root.schedule.Execute(() => key.Root.SetShown(LineMapView.Shown)).Every(250);
             HudRegistry.Register(new HudTool
             {
                 Id = "transport.lines.panel", Group = "Buses", Order = 41, Name = Translations.Mark("Lines and timetables"), Icon = IconKind.Calendar, Key = "B",

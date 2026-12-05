@@ -261,6 +261,23 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void APanelsUpkeepFigureTakesTheUpkeepScale()
+        {
+            int saved = GameSetup.Current.UpkeepPercent;
+            try
+            {
+                GameSetup.Current.UpkeepPercent = 125;
+                Assert.That(Difficulty.Upkeep(8_000), Is.EqualTo(10_000), "the figure a panel shows is the one the budget books");
+                GameSetup.Current.UpkeepPercent = Difficulty.Usual;
+                Assert.That(Difficulty.Upkeep(8_000), Is.EqualTo(8_000));
+            }
+            finally
+            {
+                GameSetup.Current.UpkeepPercent = saved;
+            }
+        }
+
+        [Test]
         public void CreativeBringsItsCheatsAndTakesThemAway()
         {
             var setup = new GameSetup();

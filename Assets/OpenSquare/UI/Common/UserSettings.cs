@@ -45,6 +45,9 @@ namespace OpenSquare.UI
         /// <summary>The news ticker above the toolbar (docs/UI.md "News ticker").</summary>
         public bool NewsTicker = true;
 
+        /// <summary>The areas the news ticker leaves out, one at a time; the timeline still lists them (issue #829).</summary>
+        public NotificationArea[] MutedTickerAreas = Array.Empty<NotificationArea>();
+
         /// <summary>Opening a saved city shows what happened while it was last played (docs/UI.md "Since you last played").</summary>
         public bool SinceLastPlayed = true;
 
@@ -178,6 +181,10 @@ namespace OpenSquare.UI
             MutedAdvisors = list.ToArray();
         }
 
+        public bool IsTickerAreaMuted(NotificationArea area) => TickerRules.AreaMuted(area, MutedTickerAreas);
+
+        public void SetTickerAreaMuted(NotificationArea area, bool muted) => MutedTickerAreas = TickerRules.WithAreaMuted(MutedTickerAreas, area, muted);
+
         /// <summary>The advisors (Simulation) ask the current settings which areas are muted.</summary>
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void InstallAdvisorMutes() =>
@@ -220,6 +227,7 @@ namespace OpenSquare.UI
             last.DemandPercent = Difficulty.Clamp(last.DemandPercent, Difficulty.MinDemand, Difficulty.MaxDemand);
             last.UpkeepPercent = Difficulty.Clamp(last.UpkeepPercent, Difficulty.MinUpkeep, Difficulty.MaxUpkeep);
             settings.MutedAdvisors ??= Array.Empty<NotificationArea>();
+            settings.MutedTickerAreas ??= Array.Empty<NotificationArea>();
             settings.ExcludedMusic ??= Array.Empty<string>();
             settings.Favourites = HudFavourites.Clean(settings.Favourites);
             settings.CameraPanSpeed = CameraPreferences.ClampSpeed(settings.CameraPanSpeed);

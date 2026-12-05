@@ -692,9 +692,9 @@ namespace OpenSquare.Presentation.Tools
                     bool editor = GameSession.IsScenarioEditor;
                     what += "\n" + (editor
                         ? Translations.T("Free in the scenario editor. Runs {0} a month, serves within {1}.",
-                            DisplayUnits.Money(type.UpkeepCentsPerMonth / 100.0), DisplayUnits.Length(type.RangeMetres))
+                            DisplayUnits.Money(Difficulty.Upkeep(type.UpkeepCentsPerMonth) / 100.0), DisplayUnits.Length(type.RangeMetres))
                         : Translations.T("Costs {0} to build and {1} a month to run, serves within {2}.",
-                            DisplayUnits.Money(type.BuildCostCents / 100.0), DisplayUnits.Money(type.UpkeepCentsPerMonth / 100.0), DisplayUnits.Length(type.RangeMetres)));
+                            DisplayUnits.Money(type.BuildCostCents / 100.0), DisplayUnits.Money(Difficulty.Upkeep(type.UpkeepCentsPerMonth) / 100.0), DisplayUnits.Length(type.RangeMetres)));
                     if (!editor && !GameSetup.Current.Has(Cheats.GodModeGovernment) &&
                         Core.Politics.ContestedProjects.Listed(Core.Politics.ContestedProjects.OfService(type.Id)))
                     {

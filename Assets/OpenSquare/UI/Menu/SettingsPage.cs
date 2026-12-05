@@ -31,6 +31,20 @@ namespace OpenSquare.UI
             Camera,
         }
 
+        /// <summary>The areas the news ticker can leave out one by one (issue #829).</summary>
+        public static readonly NotificationArea[] TickerAreas =
+        {
+            NotificationArea.General,
+            NotificationArea.Finance,
+            NotificationArea.Planning,
+            NotificationArea.Transport,
+            NotificationArea.Utilities,
+            NotificationArea.Services,
+            NotificationArea.Politics,
+            NotificationArea.Environment,
+            NotificationArea.Citizens,
+        };
+
         /// <summary>The advisor areas the player experience design names.</summary>
         public static readonly NotificationArea[] AdvisorAreas =
         {
@@ -251,6 +265,24 @@ namespace OpenSquare.UI
             scroll.Add(Ui.Text("When a year ends, one screen shows how it went, with grades. The statistics window opens the last one again.", "os-note"));
             scroll.Add(Ui.Field("News ticker", Check(() => settings.NewsTicker, v => settings.NewsTicker = v)));
             scroll.Add(Ui.Text("One line of news at a time above the toolbar. Click it to look at the place it is about.", "os-note"));
+            var tickerAreas = Ui.Box("os-segmented");
+            foreach (NotificationArea area in TickerAreas)
+            {
+                NotificationArea a = area;
+                Button b = null;
+                b = Ui.Button(string.Empty, () =>
+                {
+                    settings.SetTickerAreaMuted(a, !settings.IsTickerAreaMuted(a));
+                    b.EnableInClassList("os-on", !settings.IsTickerAreaMuted(a));
+                    Changed();
+                });
+                b.text = AreaName(area);
+                b.tooltip = Translations.T("Off: news from this area stays off the ticker (the timeline still lists it).");
+                b.EnableInClassList("os-on", !settings.IsTickerAreaMuted(area));
+                tickerAreas.Add(b);
+            }
+
+            scroll.Add(tickerAreas);
             scroll.Add(Ui.Field("Summary on loading", Check(() => settings.SinceLastPlayed, v => settings.SinceLastPlayed = v)));
             scroll.Add(Ui.Text("Opening a saved city shows what happened while you last played it.", "os-note"));
 

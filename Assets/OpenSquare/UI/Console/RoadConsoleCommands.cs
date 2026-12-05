@@ -93,7 +93,7 @@ namespace OpenSquare.UI
                 : Translations.T("The municipality's road.")));
             RoadTotals totals = RoadCosts.Totals;
             text.Append("\n" + Translations.T("Network: the city's {0}, {1} a year; the state's and others' {2}, {3} a year.",
-                DisplayUnits.Length(totals.MunicipalMetres), DisplayUnits.Money(totals.MunicipalUpkeepPerYearCents / 100.0),
+                DisplayUnits.Length(totals.MunicipalMetres), DisplayUnits.Money(Difficulty.Upkeep(totals.MunicipalUpkeepPerYearCents) / 100.0),
                 DisplayUnits.Length(totals.OtherMetres), DisplayUnits.Money(totals.OtherUpkeepPerYearCents / 100.0)));
             return text.ToString();
         }

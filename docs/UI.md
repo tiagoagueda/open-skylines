@@ -132,8 +132,13 @@ the highlighted button while there is no save to continue.
   monthly cost of the municipality as it is booked
   (`MunicipalBudget.SetRecurring`): upkeep, running costs and utilities
   bought in; not one-off costs, loans or what households and firms pay.
-  Panels that work a cost out for themselves, before it reaches the budget,
-  show the full figure. The three percentages are saved with the city
+  Panels that work a cost out for themselves show it at the same scale
+  (`Difficulty.Upkeep`, issue #829): the bridges' and the roads' municipal
+  upkeep, the waterworks, social housing, service buildings (their running
+  cost, and the service tool's price line), and the solar and wind plants'
+  upkeep. Not yet: the road tool's upkeep line, the rail and tunnel figures,
+  which still show the full figure (they mix in shares the city does not
+  pay, or are not booked to the budget). The three percentages are saved with the city
   (`core.game`, so they reach everyone in a shared game) and fixed for the
   game; construction speed and disasters can still be changed during it.
 - **Cheats** (issue #616) have their own section, **Off** on every visit
@@ -224,10 +229,15 @@ The question at a scenario's end has a **Debrief** button (issue #661,
 
 It is worked out when asked for (`Core/Rules/ScenarioDebrief.cs`, Unity-free,
 `ScenarioDebriefTests`) from what the save already keeps, so nothing new is
-saved. The budget's months go back three years and the residents' ten. Not
-yet: replaying the moments on the map (they carry no place), opening the
-debrief again after keeping on playing, and approval at the start to compare
-with.
+saved. The budget's months go back three years and the residents' ten.
+
+A key moment that is a policy in a named district has a place (issue #829):
+its entry in the list is a button, and Replay, Previous moment and Next
+moment move the camera to that district (`ScenarioDebriefPage`,
+`DebriefMoment.District`). Disasters, big builds, openings and unlocks carry
+no place in the chronicle, so they stay list-only. Not yet: places for those
+(the chronicle would have to keep where they were), opening the debrief again
+after keeping on playing, and approval at the start to compare with.
 
 ## Scenario editor
 
@@ -631,10 +641,14 @@ lens: "noise")`; a `LayerLens` passes its `Id`). A panel that is not a
 `MapLegend` adds `MapLegend.HelpLine(id)` (the districts panel does), and a
 legend's own controls go in with `AddBelow`, so the line stays last.
 `LensHelpTests` fails for a `MapLegend` without a line, or a line no legend
-shows. Map modes with no legend (the utility networks, the transit lines,
-resources, territory, protected areas) have no line. Not yet: a line that
-names the biggest cause where the camera looks, or a button to the tool
-that helps.
+shows. The utility map modes (electricity, water, sewage, storm drains,
+groundwater, gas, fibre, internet and television, district heating, never
+connected; `UtilityHud`) and the transit lines overlay (`LinesPanel`) each
+have a key with a title and their line (issue #685). The map modes that the
+HUD paints from `Hud.cs` (natural resources, the municipality, protected
+areas) still have no key or line. Not yet: those three, a line that names
+the biggest cause where the camera looks, or a button to the tool that
+helps.
 
 **Tourism** (City group, `TourismPanel`, issue #752) is a `PanelFrame` in the
 same slot: visitors, cruise ships, hotels, attractions and the seasons (see
@@ -1292,10 +1306,13 @@ Unity-free, `NewsTickerTests`):
 - **Mutable**: the eye on the ticker, or **Settings -> News ticker**, turns it
   off; muted advisors post nothing, and an alert snoozed on the timeline is
   not read out.
+- **One area at a time** (issue #829): under **Settings -> News ticker** a
+  row of areas leaves that area's news off the ticker alone, and the timeline
+  still lists it. The choice is saved with the other ticker settings
+  (`UserSettings.MutedTickerAreas`, `TickerRules.AreaMuted`).
 
-Not yet: muting one area on the ticker only, and lines of its own beyond the
-timeline's (reporters' stories, residents by name). The News manager (#476)
-is separate.
+Not yet: lines of its own beyond the timeline's (reporters' stories, residents
+by name). The News manager (#476) is separate.
 
 ## Year in review
 
