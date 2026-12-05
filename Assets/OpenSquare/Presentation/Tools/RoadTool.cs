@@ -761,7 +761,7 @@ namespace OpenSquare.Presentation.Tools
             string target = section.Id;
             float3 middle = curve.Position(0.5f);
             StateAsks.Offer(this, Core.Politics.LobbyKind.Works, target, middle.xz,
-                () => new LobbyForWorksCommand(command.Curve, command.Section, command.Vertical, command.Shape, command.EstimateCents),
+                share => new LobbyForWorksCommand(command.Curve, command.Section, command.Vertical, command.Shape, command.EstimateCents, share),
                 () => this != null && (m_Mode == Mode.StraightRoad || m_Mode == Mode.CurvedRoad) && BuildSection?.Id == target);
         }
 

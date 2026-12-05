@@ -58,5 +58,22 @@ namespace OpenSquare.Tests
             Assert.That(HudSearch.Find(entries, "RÁPIDA", 5).Single().Id, Is.EqualTo("b"));
             Assert.That(HudSearch.Find(entries, "expressway", 5).Single().Id, Is.EqualTo("b"));
         }
+
+        [Test]
+        public void TheStatesEntriesThisOfficeMayAskForAreChosenLikeTheToolbars()
+        {
+            // Issue #829: greyed as the state's, but taken up to draw and ask the state, so listed with what can be chosen.
+            HudSearchEntry asked = Entry("road.preset.motorway", "Motorway", locked: "Motorway (the state's)");
+            asked.AsksState = true;
+            var entries = new List<HudSearchEntry>
+            {
+                Entry("road.preset.motorway_2", "Motorway", locked: "Motorway (locked by the scenario)"),
+                asked,
+            };
+            Assert.That(asked.Choosable, Is.True);
+            Assert.That(entries[0].Choosable, Is.False);
+            Assert.That(Entry("x", "Free").Choosable, Is.True);
+            Assert.That(HudSearch.Find(entries, "motorway", 5).Select(e => e.Id), Is.EqualTo(new[] { "road.preset.motorway", "road.preset.motorway_2" }));
+        }
     }
 }

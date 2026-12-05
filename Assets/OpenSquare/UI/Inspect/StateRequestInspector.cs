@@ -12,7 +12,7 @@ namespace OpenSquare.UI
 {
     /// <summary>
     /// The selected card of a request to the state, or of a project the state
-    /// announced (issue #608): what it is, how it stands (asked, accepted and
+    /// announced (issue #608): what it is, how it stands (asked, accepted,
     /// building, built, refused), its price and the city's share, and what the
     /// city can still do about it: meet the government or take the request
     /// back, or object to the state's own project. It opens when the request

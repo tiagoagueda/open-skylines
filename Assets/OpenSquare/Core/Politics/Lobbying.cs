@@ -59,6 +59,35 @@ namespace OpenSquare.Core.Politics
         Announced,
     }
 
+    /// <summary>
+    /// How a request stands, as the interface shows it (issue #829): the
+    /// stage, with a granted request's works told apart (not started yet,
+    /// under way, done) and a state project's objection.
+    /// </summary>
+    public enum LobbyProgress : byte
+    {
+        /// <summary>Waiting for the state's review.</summary>
+        Asked,
+
+        /// <summary>Granted; the state's works have not started (or could not: the timeline says why).</summary>
+        Accepted,
+
+        /// <summary>Granted, and the state's works are under way.</summary>
+        Building,
+
+        /// <summary>Granted and built (co-funding: paid).</summary>
+        Built,
+
+        Refused,
+        Withdrawn,
+
+        /// <summary>A project of the state's own, announced.</summary>
+        Planned,
+
+        /// <summary>A project of the state's own the city objected to.</summary>
+        Objected,
+    }
+
     /// <summary>What a lobbying request asks for, before it is made.</summary>
     public sealed class LobbySpec
     {
@@ -124,6 +153,12 @@ namespace OpenSquare.Core.Politics
 
         /// <summary>What the state really spent on it once built, cents, or 0 (issue #579).</summary>
         public long SpentCents { get; internal set; }
+
+        /// <summary>The state's works for it are under way (issue #829): from when they start until <see cref="WorksEndDay"/>.</summary>
+        public bool WorksUnderWay { get; internal set; }
+
+        /// <summary>The day the state's works for it end, while <see cref="WorksUnderWay"/>.</summary>
+        public long WorksEndDay { get; internal set; }
 
         /// <summary>What the city pays itself when the state grants it: its offered share of works; nothing up front for co-funding.</summary>
         public long CityShareCents => Kind == LobbyKind.Funding ? 0 : CostCents * CityShareBp / 10_000;
@@ -458,6 +493,12 @@ namespace OpenSquare.Core.Politics
                 ReviewLobbies();
             }
 
+            // The state's works that end today are done (issue #829).
+            foreach (LobbyRequest r in m_Lobbies)
+            {
+                if (r.WorksUnderWay && Day >= r.WorksEndDay) r.WorksUnderWay = false;
+            }
+
             DecideStateProjects();
         }
 
@@ -492,9 +533,7 @@ namespace OpenSquare.Core.Politics
             long bestSq = long.MaxValue;
             foreach (LobbyRequest r in m_Lobbies)
             {
-                bool shown = r.Stage == LobbyStage.Waiting || r.Stage == LobbyStage.Announced
-                    || (r.Stage != LobbyStage.Withdrawn && Day - r.DecidedDay <= LobbyShownDays);
-                if (!shown || !Within(r, at, withinM)) continue;
+                if (!IsShown(r) || !Within(r, at, withinM)) continue;
                 long dx = (long)at.X - r.Location.X, dz = (long)at.Z - r.Location.Z, sq = dx * dx + dz * dz;
                 if (sq > bestSq) continue;
                 best = r;
@@ -504,6 +543,31 @@ namespace OpenSquare.Core.Politics
             return best;
         }
 
+        /// <summary>
+        /// Whether a request is still of interest where it was asked for: waiting, announced, its works under way,
+        /// or decided in the past <see cref="LobbyShownDays"/> days; never one withdrawn.
+        /// </summary>
+        public bool IsShown(LobbyRequest r) =>
+            r != null && (r.Stage == LobbyStage.Waiting || r.Stage == LobbyStage.Announced || r.WorksUnderWay
+                || (r.Stage != LobbyStage.Withdrawn && Day - r.DecidedDay <= LobbyShownDays));
+
+        /// <summary>The requests with a place that the map marks (issue #829): those <see cref="IsShown"/>, oldest first.</summary>
+        public IEnumerable<LobbyRequest> MarkedRequests() => m_Lobbies.Where(r => r.HasLocation && IsShown(r));
+
+        /// <summary>The shares of the cost a tool offers the city to pay, in basis points, in the order a click goes through them (issue #829).</summary>
+        public static readonly IReadOnlyList<int> OfferedSharesBp = new[] { 0, 1_000, 2_500, 5_000 };
+
+        /// <summary>The offered share after <paramref name="bp"/>, round to none after the last; none for a share not in the list.</summary>
+        public static int NextOfferedShareBp(int bp)
+        {
+            for (int k = 0; k < OfferedSharesBp.Count; k++)
+            {
+                if (OfferedSharesBp[k] == bp) return OfferedSharesBp[(k + 1) % OfferedSharesBp.Count];
+            }
+
+            return OfferedSharesBp[0];
+        }
+
         static bool Within(LobbyRequest r, MapPoint at, int withinM)
         {
             if (!r.HasLocation) return false;
@@ -511,21 +575,40 @@ namespace OpenSquare.Core.Politics
             return dx * dx + dz * dz <= (long)withinM * withinM;
         }
 
-        /// <summary>How a request stands, in English (translate with <see cref="Translations.T(string, object[])"/>): asked, accepted and building, built, refused.</summary>
-        public static string LobbyStatus(LobbyRequest r)
+        /// <summary>
+        /// How a request stands (issue #829): asked, accepted (granted, the works not started), building (the works
+        /// under way), built, refused, withdrawn; a state project planned or objected to.
+        /// </summary>
+        public static LobbyProgress Progress(LobbyRequest r)
         {
             switch (r.Stage)
             {
-                case LobbyStage.Waiting: return Translations.Mark("Asked: the state decides at a quarterly review.");
+                case LobbyStage.Waiting: return LobbyProgress.Asked;
                 case LobbyStage.Granted:
-                    return r.SpentCents > 0 || r.Kind == LobbyKind.Funding
-                        ? Translations.Mark("Accepted and built by the state.")
-                        : Translations.Mark("Accepted: the state is building it (the timeline says if it could not).");
-                case LobbyStage.Refused: return Translations.Mark("Refused by the state.");
-                case LobbyStage.Announced:
-                    return r.Objected
-                        ? Translations.Mark("The city objected: the state decides when its notice runs out.")
-                        : Translations.Mark("Planned by the state: the city may object before its notice runs out.");
+                    if (r.Kind == LobbyKind.Funding) return LobbyProgress.Built;
+                    if (r.WorksUnderWay) return LobbyProgress.Building;
+                    return r.SpentCents > 0 ? LobbyProgress.Built : LobbyProgress.Accepted;
+                case LobbyStage.Refused: return LobbyProgress.Refused;
+                case LobbyStage.Announced: return r.Objected ? LobbyProgress.Objected : LobbyProgress.Planned;
+                default: return LobbyProgress.Withdrawn;
+            }
+        }
+
+        /// <summary>How a request stands, in English (translate with <see cref="Translations.T(string, object[])"/>): see <see cref="Progress"/>.</summary>
+        public static string LobbyStatus(LobbyRequest r)
+        {
+            switch (Progress(r))
+            {
+                case LobbyProgress.Asked: return Translations.Mark("Asked: the state decides at a quarterly review.");
+                case LobbyProgress.Accepted: return Translations.Mark("Accepted: the state starts the works (the timeline says if it could not).");
+                case LobbyProgress.Building: return Translations.Mark("Building: the state's works are under way.");
+                case LobbyProgress.Built:
+                    return r.Kind == LobbyKind.Funding
+                        ? Translations.Mark("Accepted: the state paid its money.")
+                        : Translations.Mark("Built by the state.");
+                case LobbyProgress.Refused: return Translations.Mark("Refused by the state.");
+                case LobbyProgress.Objected: return Translations.Mark("The city objected: the state decides when its notice runs out.");
+                case LobbyProgress.Planned: return Translations.Mark("Planned by the state: the city may object before its notice runs out.");
                 default: return Translations.Mark("Withdrawn.");
             }
         }
@@ -655,11 +738,13 @@ namespace OpenSquare.Core.Politics
 
         /// <summary>
         /// What the state really spent on a request it granted once the works
-        /// are built (issue #579): its share of the difference from the
+        /// are laid (issue #579): its share of the difference from the
         /// estimate comes off (or back onto) this year's money. Returns the
         /// city's share of the difference, which the caller pays (or gets back).
+        /// Works that take <paramref name="worksDays"/> (issue #829) are under
+        /// way until then; with none, they are built at once.
         /// </summary>
-        public long SettleStateCost(int requestId, long spentCents)
+        public long SettleStateCost(int requestId, long spentCents, int worksDays = 0)
         {
             LobbyRequest r = m_Lobbies.FirstOrDefault(x => x.Id == requestId);
             if (r == null || r.Stage != LobbyStage.Granted || r.SpentCents != 0 || spentCents <= 0 || r.Kind == LobbyKind.Funding)
@@ -668,6 +753,12 @@ namespace OpenSquare.Core.Politics
             }
 
             r.SpentCents = spentCents;
+            if (worksDays > 0)
+            {
+                r.WorksUnderWay = true;
+                r.WorksEndDay = Day + worksDays;
+            }
+
             long difference = spentCents - r.CostCents;
             long city = difference * r.CityShareBp / 10_000;
             long state = difference - city;
