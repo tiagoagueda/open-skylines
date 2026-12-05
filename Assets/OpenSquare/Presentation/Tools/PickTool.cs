@@ -68,6 +68,8 @@ namespace OpenSquare.Presentation.Tools
         static ServiceTool s_Service;
         static PropTool s_Prop;
         static UtilityTool s_Utility;
+        static OpenSquare.Presentation.Transport.TransportTool s_Transport;
+        static DamTool s_Dam;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         static void ResetStatics()
@@ -77,6 +79,8 @@ namespace OpenSquare.Presentation.Tools
             s_Service = null;
             s_Prop = null;
             s_Utility = null;
+            s_Transport = null;
+            s_Dam = null;
         }
 
         static T Tool<T>(ref T kept) where T : MonoBehaviour
@@ -93,7 +97,9 @@ namespace OpenSquare.Presentation.Tools
             ServiceTool service = Tool(ref s_Service);
             PropTool prop = Tool(ref s_Prop);
             UtilityTool utility = Tool(ref s_Utility);
-            bool on = road != null && road.CurrentMode != RoadTool.Mode.None || zoning != null && zoning.CurrentMode != ZoningTool.Mode.None ||
+            OpenSquare.Presentation.Transport.TransportTool transport = Tool(ref s_Transport);
+            DamTool dam = Tool(ref s_Dam);
+            bool on = transport != null && transport.IsActive || dam != null && dam.IsActive || road != null && road.CurrentMode != RoadTool.Mode.None || zoning != null && zoning.CurrentMode != ZoningTool.Mode.None ||
                       service != null && service.CurrentMode != ServiceTool.Mode.None || prop != null && prop.CurrentMode != PropTool.Mode.None ||
                       utility != null && utility.IsActive;
             return on ? Translations.T("{0} picks the tool for what is under the cursor.", KeyName) : null;
@@ -121,6 +127,8 @@ namespace OpenSquare.Presentation.Tools
             m_Takes.Clear();
             AddProps(em, ground.xz);
             AddService(em, ground.xz);
+            AddTransport(em, ground);
+            AddDam(ground.xz);
             AddUtilities(em, ground);
             AddRoad(em, ground);
             AddZone(ground.xz);
@@ -172,6 +180,37 @@ namespace OpenSquare.Presentation.Tools
             ServiceType type = ServiceRegistry.Current.Find(building.TypeKey);
             if (type == null) return;
             Add(PickKind.ServiceBuilding, math.distance(point, building.Position), () => tool.Pick(type.Id));
+        }
+
+        /// <summary>A car park, depot or stop: takes up the transport tool placing that type (issue #828).</summary>
+        void AddTransport(EntityManager em, float3 ground)
+        {
+            OpenSquare.Presentation.Transport.TransportTool tool = FindAnyObjectByType<OpenSquare.Presentation.Transport.TransportTool>();
+            if (tool == null) return;
+            Entity found = OpenSquare.Simulation.Transport.TransportEditor.FindFacility(em, ground, 1f);
+            if (found == Entity.Null) return;
+            OpenSquare.Simulation.Transport.TransportFacility facility = em.GetComponentData<OpenSquare.Simulation.Transport.TransportFacility>(found);
+            string id = facility.Type.ToString();
+            OpenSquare.Core.Transport.TransportFacilityType type = OpenSquare.Core.Transport.TransportCatalog.Type(id);
+            if (type == null) return;
+            float distance = OpenSquare.Simulation.Transport.TransportEditor.DistanceToRect(facility.Footprint(type), ground.xz);
+            Add(PickKind.TransportFacility, distance, () => tool.SelectPlace(id));
+        }
+
+        /// <summary>A built dam: takes up the dam tool, a new wall starting as its type (issue #828).</summary>
+        void AddDam(float2 point)
+        {
+            DamTool tool = FindAnyObjectByType<DamTool>();
+            Dam dam = tool != null ? DamSession.At(point, LineReach) : null;
+            if (dam == null || !dam.Built || dam.Xs == null || dam.Zs == null) return;
+            float distance = float.MaxValue;
+            for (int i = 0; i < dam.Xs.Length && i < dam.Zs.Length; i++)
+            {
+                distance = math.min(distance, math.distance(point, new float2(dam.Xs[i], dam.Zs[i])));
+            }
+
+            DamType type = dam.Type;
+            Add(PickKind.Dam, distance, () => tool.PickType(type));
         }
 
         void AddUtilities(EntityManager em, float3 ground)

@@ -53,6 +53,7 @@ namespace OpenSquare.UI
         Button m_SpeedButton;
         Icon m_SpeedIcon;
         int? m_SpeedShown;
+        int m_SpeedReachedShown; // the speed reached when held back, rounded, 0 when not (#828)
         Label m_SpeedLabel;
         Button m_RunUntilButton;
         (bool running, Importance target)? m_RunUntilShown;
@@ -2499,12 +2500,15 @@ namespace OpenSquare.UI
         {
             RefreshRunUntilButton();
             int? now = GameSpeed.Paused ? (int?)null : GameSpeed.Multiplier;
-            if (now == m_SpeedShown && m_SpeedButton.tooltip != null && m_SpeedButton.tooltip.Length > 0)
+            double? heldBack = now == null || GameSpeed.Shared ? null : GameSpeed.Meter.HeldBack(now.Value);
+            int reached = heldBack.HasValue ? System.Math.Max(1, (int)System.Math.Round(heldBack.Value)) : 0;
+            if (now == m_SpeedShown && reached == m_SpeedReachedShown && m_SpeedButton.tooltip != null && m_SpeedButton.tooltip.Length > 0)
             {
                 return;
             }
 
             m_SpeedShown = now;
+            m_SpeedReachedShown = reached;
             m_SpeedIcon.Kind = now == null ? IconKind.Pause : SpeedIcon(now.Value);
             m_SpeedButton.EnableInClassList("os-paused", now == null);
             bool figure = now > 4;
@@ -2512,7 +2516,8 @@ namespace OpenSquare.UI
             m_SpeedLabel.SetShown(figure);
             m_SpeedButton.tooltip = Translations.T("{0}. Click for {1}, right-click for {2}. Space pauses; comma and period slow down and speed up.",
                 now == null ? Translations.T("Paused") : Translations.T("Speed {0}×", now.Value),
-                SpeedName(GameSpeed.CycleTarget(+1)), SpeedName(GameSpeed.CycleTarget(-1)));
+                SpeedName(GameSpeed.CycleTarget(+1)), SpeedName(GameSpeed.CycleTarget(-1)))
+                + (reached > 0 ? "\n" + Translations.T("Reaching about {0}×: the city is too busy for more.", reached) : string.Empty);
         }
 
         static string SpeedName(int? speed) => speed == null ? Translations.T("pause") : speed.Value + "×";

@@ -154,6 +154,9 @@ namespace OpenSquare.Simulation
             s_Multiplier = Clamp(multiplier);
         }
 
+        /// <summary>The speed the game reaches, measured over the last seconds (issue #828); the speed button shows it when the frame budget holds it back.</summary>
+        public static readonly Core.Calendar.SpeedMeter Meter = new Core.Calendar.SpeedMeter();
+
         /// <summary>Ticks per real second right now, 0 when paused.</summary>
         public static int TicksPerRealSecond => Paused ? 0 : SimConstants.TicksPerSecond * Multiplier;
 
@@ -275,6 +278,7 @@ namespace OpenSquare.Simulation
         double m_Accumulated;
         long m_TicksRun;
         long m_FrameStarted;
+        double m_FrameDelta;
         int m_TicksThisFrame;
         int m_ExtraThisFrame;
         bool m_InFrame;
@@ -302,9 +306,15 @@ namespace OpenSquare.Simulation
                 m_FrameStarted = System.Diagnostics.Stopwatch.GetTimestamp();
                 m_TicksThisFrame = 0;
                 m_ExtraThisFrame = 0;
-                if (!GameSpeed.Paused)
+                m_FrameDelta = 0;
+                if (GameSpeed.Paused)
+                {
+                    GameSpeed.Meter.Reset();
+                }
+                else
                 {
                     double delta = group.World.Time.DeltaTime;
+                    m_FrameDelta = delta;
                     if (delta > 0.25)
                     {
                         delta = 0.25;
@@ -346,6 +356,11 @@ namespace OpenSquare.Simulation
                 {
                     group.World.RestoreGroupAllocator(m_OldGroupAllocators);
                     m_DidPushTime = false;
+                }
+
+                if (m_InFrame && !GameSpeed.Paused && !gateRefused && !GameSpeed.Shared)
+                {
+                    GameSpeed.Meter.Record(m_FrameDelta, m_TicksThisFrame, GameSpeed.Multiplier);
                 }
 
                 m_InFrame = false;

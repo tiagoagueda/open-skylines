@@ -234,7 +234,25 @@ namespace OpenSquare.Presentation.Tools
             ServiceOwnership.PlayerRuns(type.CategoryId) ? null : Translations.Mark("The state runs this service.");
 
         static string DateRefusal(ServiceType type, CatalogAsset asset) =>
-            asset == null && HasAnyAsset(type) ? Translations.Mark("Not available on this date.") : null;
+            asset != null || !HasAnyAsset(type) ? null
+            : LockedByAchievement(type) ? Translations.Mark("Locked: an achievement unlocks it.")
+            : Translations.Mark("Not available on this date.");
+
+        /// <summary>Whether an achievement alone keeps every model of the type that the calendar would offer from being put up (issue #828).</summary>
+        static bool LockedByAchievement(ServiceType type)
+        {
+            AssetCatalog catalog = AssetCatalog.Current;
+            long? now = AssetCalendar.Now();
+            if (catalog == null || !now.HasValue) return false;
+            OpenSquare.Core.Calendar.CalendarDate today = OpenSquare.Core.Calendar.GameCalendar.ToDate(now.Value);
+            foreach (string id in type.AssetIds)
+            {
+                CatalogAsset a = catalog.Find(id) ?? catalog.FindLoose(id);
+                if (a != null && OpenSquare.Core.Achievements.AchievementAssetRule.HidesOnly(a, today)) return true;
+            }
+
+            return false;
+        }
 
         /// <summary>
         /// Why a building of a type may not go up at a spot (English, marked

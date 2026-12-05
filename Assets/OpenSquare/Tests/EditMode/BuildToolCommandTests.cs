@@ -142,6 +142,27 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void ARebuildOffARoadAndARemovalThatFindsNothingSayWhy()
+        {
+            using World world = NewWorld("refusals-2");
+            EntityManager em = world.EntityManager;
+            var section = new SetCrossSectionCommand(new float3(9000f, 0f, 9000f), RoadPresets.Get(RoadPresets.LocalStreet));
+            section.Apply(em, 0);
+            Assert.That(section.Applied, Is.False);
+            Assert.That(CommandRefusalText.Of(section), Is.EqualTo("There is no road there."));
+
+            var mall = new RemoveUndergroundMallCommand(new float3(9000f, 0f, 9000f));
+            mall.Apply(em, 0);
+            Assert.That(mall.Removed, Is.Null);
+            Assert.That(CommandRefusalText.Of(mall), Is.EqualTo("There is no mall there."));
+
+            var utility = new RemoveUtilityCommand(new float3(9000f, 0f, 9000f));
+            utility.Apply(em, 0);
+            Assert.That(utility.Removed, Is.Null);
+            Assert.That(CommandRefusalText.Of(utility), Is.EqualTo("There is no utility line or facility there."));
+        }
+
+        [Test]
         public void TheRefusalOfThePlayersOwnCommandReachesThePointer()
         {
             var told = new System.Collections.Generic.List<string>();

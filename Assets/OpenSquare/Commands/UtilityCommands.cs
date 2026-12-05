@@ -306,6 +306,10 @@ namespace OpenSquare.Commands
             if (Reason == null)
             {
                 Removed = UtilityEditor.Remove(entityManager, Point, Radius, takeStateLines: Editor || AsState);
+                if (Removed == null)
+                {
+                    Reason = Translations.Mark("There is no utility line or facility there.");
+                }
             }
         }
     }

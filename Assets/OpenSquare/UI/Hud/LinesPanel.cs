@@ -671,9 +671,27 @@ namespace OpenSquare.UI
             {
                 foreach (TransitVehicleType t in TransitVehicleCatalog.Types)
                 {
-                    if (t.Id == info.Type.Id || info.Mix.Exists(m => m.type == t.Id) || !TransportEditor.MixFits(info.Type, t) ||
-                        (today.HasValue && !TransitVehicleCatalog.Offered(t, today.Value)))
+                    if (t.Id == info.Type.Id || info.Mix.Exists(m => m.type == t.Id) || !TransportEditor.MixFits(info.Type, t))
                     {
+                        continue;
+                    }
+
+                    if (today.HasValue && !TransitVehicleCatalog.Offered(t, today.Value))
+                    {
+                        // One an achievement alone keeps back stays in the list, greyed (#828).
+                        string lockedAsset = TransitVehicleCatalog.LockedAsset(t, today.Value);
+                        if (lockedAsset != null)
+                        {
+                            var locked = new Button();
+                            locked.AddToClassList("os-row");
+                            locked.AddToClassList("os-locked");
+                            locked.Add(new Icon(IconKind.Plus).Classes("os-icon-sm"));
+                            locked.Add(new Icon(ModeIcon(t)).Classes("os-icon-sm"));
+                            locked.Add(Ui.Raw(DisplayUnits.Height(t.LengthMetres), "os-vehicle-card-small"));
+                            locked.tooltip = Hud.LockedBecause(Translations.T(t.Name), Scripting.GameAchievements.WhyAssetLocked(lockedAsset));
+                            row.Add(locked);
+                        }
+
                         continue;
                     }
 
