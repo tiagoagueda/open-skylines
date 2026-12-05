@@ -1272,9 +1272,10 @@ same streets the same names.
 - **The parts are data:** every package's `street-names/*.toml` is read; a
   later package's file for a country replaces that country's style
   (`country = ""` is the neutral one). `core.rules` has the neutral parts, in
-  English. The game ships no country style yet: a Portuguese one (Rua,
-  Avenida, Travessa, Largo) or a French one (Rue, Avenue, Boulevard, Place) is
-  a package's `street-names/portugal.toml` or `france.toml`.
+  English; `core.rules-portugal` has Portugal's (Rua, Avenida, Travessa,
+  Largo, Praça...) and `core.rules-france` France's (Rue, Avenue, Boulevard,
+  Allée, Place...). Their people are invented first and last names. Any other
+  country takes the neutral style until a package gives it its own.
 
 ```toml
 country = "PT"

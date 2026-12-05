@@ -45,6 +45,14 @@ namespace OpenSquare.UI
             return Translations.TC("address", "{0} {1}", name, StreetNetwork.HouseNumber(metres, left));
         }
 
+        /// <summary>The address nearest a point in the running game (a notice's place); null when no named street is near or no game runs.</summary>
+        public static string Near(float3 at)
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated || math.any(math.isnan(at))) return null;
+            return Of(world.EntityManager, at, at);
+        }
+
         static void Refresh(EntityManager em)
         {
             using EntityQuery networkQuery = em.CreateEntityQuery(ComponentType.ReadOnly<RoadNetwork>());

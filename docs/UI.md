@@ -1195,7 +1195,9 @@ A building's card is headed with its address (issue #627,
 `UI/Inspect/Addresses.cs`) when it fronts a named street within 40 m: the
 street and the house number ("Rua Direita 12"; translators set the order),
 with its zone, use and storeys under it; the trail of the selected card
-shows the address too.
+shows the address too. A notice with a place by a named street
+(`Timeline`) shows that place's address under its title
+(`Addresses.Near`).
 
 ## Statistics window
 

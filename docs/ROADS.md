@@ -1521,8 +1521,7 @@ streets of their own.
 Not yet (issue #627): demolishing the middle of a street leaves its two
 halves one street (rename renames both; split one off by hand); names
 follow a road's tangent where they stand rather than bending letter by
-letter along a curve; notices do not yet give addresses; country styles
-other than the neutral one (see MAPS.md).
+letter along a curve.
 
 **Building a large city** goes through a spatial index of the road nodes
 and segments (`RoadNetworkEditor.WithSpatialIndex`, a `RoadSpatialGrid`),

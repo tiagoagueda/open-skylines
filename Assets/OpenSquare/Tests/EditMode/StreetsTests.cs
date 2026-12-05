@@ -279,6 +279,36 @@ namespace OpenSquare.Tests
             Assert.That(catalog.Generate("JP", "no-such-kind", 7u, 1u, null), Is.Not.Empty, "an unknown kind takes local's patterns");
         }
 
+        [TestCase("core.rules-portugal", "portugal.toml", "PT", "Rua ", "Avenida ", "Largo |Praça |Rotunda ")]
+        [TestCase("core.rules-france", "france.toml", "FR", "Rue |Impasse ", "Avenue |Boulevard ", "Place |Rond-point ")]
+        public void ACountryStyleNamesEveryKindInItsWords(string package, string file, string country, string local, string arterial, string square)
+        {
+            string path = Path.Combine(CityNamesTestsPackages(), package, "street-names", file);
+            var errors = new List<string>();
+            StreetNameStyle style = StreetNameStyle.Parse(file, File.ReadAllText(path), errors);
+            Assert.That(errors, Is.Empty);
+            Assert.That(style.Country, Is.EqualTo(country));
+            StreetNameCatalog catalog = Neutral();
+            catalog.Add(style);
+            foreach (string kind in new[] { StreetNameCatalog.Local, StreetNameCatalog.Collector, StreetNameCatalog.Arterial, StreetNameCatalog.Rural,
+                         StreetNameCatalog.Motorway, StreetNameCatalog.Trunk, StreetNameCatalog.Footway, StreetNameCatalog.Square })
+            {
+                Assert.That(style.Kinds, Does.Contain(kind), "the style has its own words for every kind");
+                for (uint id = 1; id <= 20; id++)
+                {
+                    string name = catalog.Generate(country, kind, 5u, id, null);
+                    Assert.That(StreetNames.Clean(name), Is.EqualTo(name).And.Not.Empty, kind);
+                    if (kind == StreetNameCatalog.Local) Assert.That(name, Does.Match("^(" + local + ")"), name);
+                    if (kind == StreetNameCatalog.Arterial) Assert.That(name, Does.Match("^(" + arterial + ")"), name);
+                    if (kind == StreetNameCatalog.Square) Assert.That(name, Does.Match("^(" + square + ")"), name);
+                }
+            }
+
+            var inUse = new HashSet<string>();
+            for (uint id = 1; id <= 200; id++) Assert.That(inUse.Add(catalog.Generate(country, StreetNameCatalog.Local, 5u, id, inUse)), Is.True);
+            Assert.That(catalog.Generate("JP", StreetNameCatalog.Local, 5u, 1u, null), Does.Not.StartWith(local.Split('|')[0]), "other countries keep the neutral style");
+        }
+
         [Test]
         public void NamesAreDeterministicAndNotRepeatedInACity()
         {
