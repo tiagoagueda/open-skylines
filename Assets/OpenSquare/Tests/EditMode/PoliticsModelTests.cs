@@ -424,6 +424,50 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void AReferendumSaysWhatMovedItsVoters()
+        {
+            var rules = new SimpleRules();
+            PoliticsWorld w = World(out _, rules: rules);
+            var request = new ProposalRequest
+            {
+                Kind = Decisions.ContestedProject, Title = "Incinerator by the river", SponsorParty = w.PlayerPartyId, Stance = new Ideology(0, 0, 0, 0),
+                HasLocation = true, Location = new MapPoint(0, 0), RadiusM = 100_000,
+                CityImpactBp = new int[Topics.Count], LocalImpactBp = new int[Topics.Count],
+            };
+            request.CityImpactBp[(int)Topic.Pollution] = -8_000;
+            request.LocalImpactBp[(int)Topic.Noise] = -6_000;
+            Proposal p = w.Submit(request);
+            Assert.IsTrue(w.CallReferendum(p.Id));
+            // A petition against it may hold the consultation up first.
+            for (int day = 0; day < 400 && p.Vote == null; day++) RunDays(w, 1);
+            Assert.IsNotNull(p.Vote, "voted on within 400 days");
+            Assert.IsTrue(p.Vote.Referendum);
+            Assert.IsFalse(p.Vote.Passed, "everyone near it and the whole town are against it");
+
+            ReferendumReasons r = p.Vote.Reasons;
+            Assert.IsNotNull(r);
+            Assert.Less(r.Town, 0);
+            Assert.Less(r.Street, 0);
+            Assert.That(r.Topic, Is.EqualTo((int)Topic.Pollution).Or.EqualTo((int)Topic.Noise));
+            Assert.AreEqual(p.Vote.For + p.Vote.Against, r.NearVoted, "the whole town lives within its reach");
+            Assert.AreEqual(p.Vote.For, r.NearFor);
+            StringAssert.StartsWith("What weighed most: ", ReferendumExplanation.Why(p.Vote));
+            Assert.IsNotNull(ReferendumExplanation.Near(p.Vote));
+
+            // Saved with it (version 9); a body's vote has none.
+            var services = new PoliticsServices { Voters = new StubVoters { Count = () => 600, Seed = 3 }, City = new Taxes() };
+            using var reader = new System.IO.BinaryReader(new System.IO.MemoryStream(Save(w)));
+            ReferendumReasons back = PoliticsWorld.Read(reader, rules, services).Proposal(p.Id).Vote.Reasons;
+            Assert.AreEqual(r.Views, back.Views);
+            Assert.AreEqual(r.Town, back.Town);
+            Assert.AreEqual(r.Street, back.Street);
+            Assert.AreEqual(r.Topic, back.Topic);
+            Assert.AreEqual(r.NearVoted, back.NearVoted);
+            Assert.AreEqual(r.NearFor, back.NearFor);
+            Assert.IsNull(ReferendumExplanation.Why(new VoteRecord()));
+        }
+
+        [Test]
         public void ElectionsAreHeldOnTimeAndFillTheSeats()
         {
             PoliticsWorld w = World(out _);
@@ -697,10 +741,13 @@ namespace OpenSquare.Tests
             // Version 6 adds the settled proposals' history at the very end (issue #560): a version 5 save is a current one without its count.
             // Version 7 then adds the state's projects and spending (issue #579): a version 6 save is a current one without that count.
             // Version 8 then adds the monthly polls and the votes' reasons (issues #755 and #763): a version 7 save is a current one without them.
+            // Version 9 then adds what moved a referendum's voters (#829): a version 8 save is a current one without its count.
             byte[] settled = Save(b);
-            byte[] version7 = settled.Take(settled.Length - PollAndReasonBytes(b)).ToArray();
+            byte[] version8 = settled.Take(settled.Length - ReferendumBytes(b)).ToArray();
+            CollectionAssert.AreEqual(settled, Save(Load(version8.Concat(new byte[4]).ToArray())), "no referendum: an empty count");
+            byte[] version7 = version8.Take(version8.Length - PollAndReasonBytes(b)).ToArray();
             CollectionAssert.AreEqual(new byte[8], version7.Skip(version7.Length - 8).ToArray(), "nothing settled long enough for the history, no state projects");
-            byte[] emptied = version7.Concat(new byte[8]).ToArray(); // what a version 7 save reads as: no polls, no reasons
+            byte[] emptied = version7.Concat(new byte[12]).ToArray(); // what a version 7 save reads as: no polls, no reasons, no referendums
             CollectionAssert.AreEqual(emptied, Save(Load(version7, 7)));
             byte[] version6 = version7.Take(version7.Length - 4).ToArray();
             CollectionAssert.AreEqual(emptied, Save(Load(version6, 6)));
@@ -719,6 +766,10 @@ namespace OpenSquare.Tests
             byte[] version1 = version2.Take(version2.Length - 4).ToArray();
             CollectionAssert.AreEqual(expected, Save(Load(version1, 1)));
         }
+
+        /// <summary>The version 9 block at the end of a save: each referendum's reasons (#829).</summary>
+        static int ReferendumBytes(PoliticsWorld w) =>
+            4 + w.Proposals.Concat(w.SettledHistory).Count(p => p.Vote != null && p.Vote.Reasons != null) * (4 + 3 * 8 + 4 + 2 * 8);
 
         /// <summary>The version 8 blocks at the end of a save: each monthly poll, then each explained vote's reasons.</summary>
         static int PollAndReasonBytes(PoliticsWorld w) =>

@@ -77,12 +77,14 @@ namespace OpenSquare.Scripting
             });
 
             // The bytes are read as the newest layout (PoliticsSession.Start), so every
-            // version needs its step. Versions 6 (issue #560), 7 (issue #579) and 8
-            // (issues #755 and #763) each added counted lists at the very end: an older
-            // save has them empty, zero counts (one, one and two).
+            // version needs its step. Versions 6 (issue #560), 7 (issue #579), 8
+            // (issues #755 and #763) and 9 (#829) each added counted lists at the very
+            // end: an older save has them empty, zero counts (one, one, two and one).
             SaveMigrations.RegisterSection("politics", 5, bytes => AppendEmptyCounts(bytes, 1));
             SaveMigrations.RegisterSection("politics", 6, bytes => AppendEmptyCounts(bytes, 1));
             SaveMigrations.RegisterSection("politics", 7, bytes => AppendEmptyCounts(bytes, 2));
+            // Version 9 (#829) adds what moved a referendum's voters, one counted list.
+            SaveMigrations.RegisterSection("politics", 8, bytes => AppendEmptyCounts(bytes, 1));
         }
 
         static byte[] AppendEmptyCounts(byte[] bytes, int counts)

@@ -392,6 +392,65 @@ namespace OpenSquare.Core.Politics
 
         /// <summary>Why each party voted as it did, with its seats that day, by party id; empty for referendums and votes saved before it was recorded.</summary>
         public PartyBallot[] Ballots = Array.Empty<PartyBallot>();
+
+        /// <summary>What moved the voters of a referendum (#829); null for a body's vote and a referendum saved before it was recorded.</summary>
+        public ReferendumReasons Reasons;
+    }
+
+    /// <summary>
+    /// What moved the voters of a referendum (issue #763, #829): the parts of
+    /// their stances (<see cref="StanceParts"/>), summed over those who voted,
+    /// each weighed by its electors, and how those near the proposal voted.
+    /// </summary>
+    public sealed class ReferendumReasons
+    {
+        /// <summary>Their views against the proposal's stance.</summary>
+        public long Views;
+
+        /// <summary>What it does for the whole town.</summary>
+        public long Town;
+
+        /// <summary>What it does to the streets near it.</summary>
+        public long Street;
+
+        /// <summary>The topic (<see cref="Topics.All"/> index) that weighed most for the side that won, or -1.</summary>
+        public int Topic = -1;
+
+        /// <summary>Electors near the proposal who voted, and those of them for it.</summary>
+        public long NearVoted, NearFor;
+    }
+
+    /// <summary>A referendum's result in words (#829, <see cref="ReferendumReasons"/>).</summary>
+    public static class ReferendumExplanation
+    {
+        /// <summary>What weighed most for the side that won, in the player's language; null when nothing is recorded.</summary>
+        public static string Why(VoteRecord v)
+        {
+            ReferendumReasons r = v?.Reasons;
+            if (r == null) return null;
+            int sign = v.Passed ? 1 : -1;
+            string topic = r.Topic >= 0 && r.Topic < Topics.Count ? Translations.T(Topics.Name(Topics.All[r.Topic])) : null;
+            var parts = new List<(long points, string text)>
+            {
+                (r.Views, v.Passed ? Translations.T("the proposal suits most voters' views") : Translations.T("the proposal goes against most voters' views")),
+                (r.Town, topic == null
+                    ? (v.Passed ? Translations.T("what it does for the whole town") : Translations.T("what it would do to the whole town"))
+                    : (v.Passed ? Translations.T("what it does for the whole town, above all for {0}", topic) : Translations.T("what it would do to the whole town, above all to {0}", topic))),
+                (r.Street, v.Passed ? Translations.T("those living near it wanted it") : Translations.T("those living near it were against it")),
+            };
+            string[] reasons = parts.Where(x => x.points * sign > 0).OrderByDescending(x => Math.Abs(x.points)).Take(2).Select(x => x.text).ToArray();
+            if (reasons.Length == 0) return Translations.T("Nothing moved the voters much either way.");
+            string joined = reasons.Length == 1 ? reasons[0] : Translations.T("{0}; {1}", reasons[0], reasons[1]);
+            return Translations.T("What weighed most: {0}.", joined);
+        }
+
+        /// <summary>How those living near the proposal voted, in the player's language; null when none did or nothing is recorded.</summary>
+        public static string Near(VoteRecord v)
+        {
+            ReferendumReasons r = v?.Reasons;
+            if (r == null || r.NearVoted <= 0) return null;
+            return Translations.T("Near it, {0} % voted for it ({1} voters).", r.NearFor * 100 / r.NearVoted, r.NearVoted);
+        }
     }
 
     /// <summary>What settled a party's vote.</summary>
