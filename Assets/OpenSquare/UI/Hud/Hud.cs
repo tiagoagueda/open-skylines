@@ -194,6 +194,7 @@ namespace OpenSquare.UI
         {
             ToolCoordinator.GameUiShowsToolbar = false;
             ToolCoordinator.PointerOverUi = null;
+            ToolCoordinator.ToolInHand = false;
             AudioSystem.CoveredByMenu = false;
             if (GameFlow.AskBeforeLeaving == (System.Action<System.Action>)AskToSave) GameFlow.AskBeforeLeaving = null;
             HudRegistry.Changed -= MarkToolbarDirty;
@@ -2334,7 +2335,20 @@ namespace OpenSquare.UI
             // Nor does the open problems list (#665) hold Esc, which closes it like any frame in a slot.
             for (int i = 0; i < tools.Count && !any; i++) any = (tools[i].Group != "Planning" || tools[i].Id == "planning.measure") && tools[i].Id != CityProblemsPanel.ToolId && tools[i].Id != TourismPanel.ToolId && tools[i].Id != RepairsHud.ToolId && tools[i].IsActive();
             m_AnyToolWasActive = any;
+
+            // A tool in hand that works on the map: at night the view is lit for building (#596).
+            bool inHand = false;
+            for (int i = 0; i < tools.Count && !inHand; i++) inHand = WorksOnTheMap(tools[i]) && tools[i].IsActive();
+            ToolCoordinator.ToolInHand = inHand;
         }
+
+        /// <summary>
+        /// Whether a tool works on the map, not a panel or a camera kept as a
+        /// tool: the City, Camera and Politics menus hold panels, but for the
+        /// disasters and the evacuation zones, drawn on the map.
+        /// </summary>
+        static bool WorksOnTheMap(HudTool tool) =>
+            tool.Group is not ("City" or "Camera" or "Politics") || tool.Id is "god.disasters" or EvacuationHud.ToolId;
 
         void UpdateClock()
         {
