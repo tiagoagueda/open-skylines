@@ -1249,8 +1249,9 @@ its sound and camera glance ([ACHIEVEMENTS.md](ACHIEVEMENTS.md),
 "Celebration"; the same **Look at achievements** setting turns the glance
 off). Service buildings and transport facilities open at once, within a
 second of play. Roads and tracks (the `roads` and `transport` tags) open
-when the road works that started as they were paid for are done
-(`ChronicleSystem.StillBuilding`), at a place on them; pulled down before
+when the road works that started as they were paid for are done, and the
+tunnels dug with them too (`ChronicleSystem.StillBuilding`, `RoadTunnel`'s
+works), at a place on them; pulled down before
 then, they get no ceremony. One that took a day or more is also marked in the
 chronicle on the day it opens. The payments of one project at one moment get
 one ceremony. Openings waiting are saved with the chronicle. As the
@@ -1262,8 +1263,7 @@ transport facilities, utility facilities and lines (at the middle of the
 line), airports, monorails (at the first station), funiculars and utility
 galleries. A utility pipe or cable laid under a road is named by its kind.
 
-Not yet: a ceremony does not wait for tunnels being dug (it waits for road
-works only), and nothing gathers at the site.
+Not yet: nothing gathers at the site.
 
 ## News ticker
 
