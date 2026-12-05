@@ -64,6 +64,20 @@ namespace OpenSquare.Core.Localization
         /// </summary>
         public static string TC(string context, string english) => Shown(s_Catalog.Get(context, english), english);
 
+        /// <summary>
+        /// A package's own text (a name, a description, a tutorial step): the
+        /// package's own translation first, then the shared one, then the
+        /// English. Another package's files cannot change it (#821).
+        /// </summary>
+        public static string TP(string packageId, string english)
+        {
+            Catalog own = s_Catalog.Package(packageId);
+            return own != null && own.TryGet(null, english, out string found) ? Shown(found, english) : T(english);
+        }
+
+        /// <summary><see cref="TP(string, string)"/> with values filled in.</summary>
+        public static string TP(string packageId, string englishFormat, params object[] args) => Format(TP(packageId, englishFormat), args);
+
         /// <summary><see cref="TC(string, string)"/> with values filled in.</summary>
         public static string TC(string context, string englishFormat, params object[] args) => Format(TC(context, englishFormat), args);
 
@@ -165,18 +179,50 @@ namespace OpenSquare.Core.Localization
         /// <summary>
         /// Builds <paramref name="language"/> from every source that has it,
         /// in order (later sources win entry by entry). For <c>pt-BR</c>, a
-        /// <c>pt.po</c> is read first and <c>pt-BR.po</c> over it. Falls back
-        /// to English when no source has the language. A file that cannot be
-        /// read is skipped, and a broken entry is left out
-        /// (<see cref="Catalog.Merge(PoFile, List{string})"/>); both are added
-        /// to <paramref name="warnings"/>.
+        /// <c>pt.po</c> is read first and <c>pt-BR.po</c> over it, so each
+        /// text falls back on its own: regional, then base language, then
+        /// English. Falls back to English when no source has the language. A
+        /// file that cannot be read is skipped, and a broken entry is left
+        /// out (<see cref="Catalog.Merge(PoFile, List{string})"/>); both are
+        /// added to <paramref name="warnings"/>.
+        ///
+        /// A package's files (<see cref="TranslationSource.Package"/>, #821)
+        /// are untrusted and bounded (<see cref="CatalogCheck.UntrustedProblems"/>,
+        /// <see cref="CatalogCheck.MaxPackageEntries"/>). They fill the
+        /// package's own catalog (<see cref="Catalog.Package"/>, read by
+        /// <see cref="TP(string, string)"/>), and add to the shared one only
+        /// where no other source has translated the text yet; an entry flagged
+        /// <c>#, override</c> replaces another's when the package is part of
+        /// the game (<see cref="TranslationSource.MayOverride"/>). In English,
+        /// a package's <c>en.po</c> corrects only its own text.
         /// </summary>
         public static Catalog Build(string language, IEnumerable<TranslationSource> sources, List<string> warnings = null)
         {
             string code = LanguageCode.Normalise(language);
+            var list = new List<TranslationSource>(sources ?? Array.Empty<TranslationSource>());
             if (code.Length == 0 || code == English)
             {
-                return new Catalog(English, PluralRule.OneOther);
+                var english = new Catalog(English, PluralRule.OneOther);
+                var englishChain = new List<string>(LanguageCode.FallbackChain(English));
+                englishChain.Reverse();
+                foreach (string candidate in englishChain)
+                {
+                    foreach (TranslationSource source in list)
+                    {
+                        if (source.Package == null)
+                        {
+                            continue;
+                        }
+
+                        PoFile file = ReadFile(source, candidate, warnings);
+                        if (file != null)
+                        {
+                            english.PackageOrNew(source.Package).Merge(file, warnings);
+                        }
+                    }
+                }
+
+                return english;
             }
 
             if (code == Pseudo)
@@ -188,39 +234,113 @@ namespace OpenSquare.Core.Localization
             chain.Reverse(); // least specific first, so the regional file wins
             var catalog = new Catalog(code);
             bool found = false;
-            var list = new List<TranslationSource>(sources ?? Array.Empty<TranslationSource>());
+            var owners = new Dictionary<string, TranslationSource>(StringComparer.Ordinal);
             foreach (string candidate in chain)
             {
                 foreach (TranslationSource source in list)
                 {
-                    string text;
-                    try
-                    {
-                        text = source.Read(candidate);
-                    }
-                    catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
-                    {
-                        warnings?.Add($"{source.Name}: could not read {candidate}.po ({e.Message})");
-                        continue;
-                    }
-
-                    if (text == null)
+                    PoFile file = ReadFile(source, candidate, warnings);
+                    if (file == null)
                     {
                         continue;
                     }
 
                     found = true;
                     var broken = new List<string>();
-                    catalog.Merge(PoFile.Parse(TranslationSource.StripBom(text)), broken);
+                    List<string> set;
+                    if (source.Package == null)
+                    {
+                        set = catalog.Merge(file, broken, null);
+                    }
+                    else
+                    {
+                        catalog.PackageOrNew(source.Package).Merge(file, null, null);
+                        TranslationSource self = source;
+                        set = catalog.Merge(file, broken, e =>
+                            !catalog.Has(e.Context, e.Id)
+                            || (owners.TryGetValue(e.Key, out TranslationSource owner) && owner == self)
+                            || (self.MayOverride && e.Flags.Contains(OverrideFlag)),
+                            useHeaders: false);
+                    }
+
+                    foreach (string key in set)
+                    {
+                        owners[key] = source;
+                    }
+
                     foreach (string problem in broken)
                     {
                         warnings?.Add($"{source.Name}: {candidate}.po: left out: {problem}");
                     }
-
                 }
             }
 
             return found ? catalog : new Catalog(English, PluralRule.OneOther);
+        }
+
+        /// <summary>The flag (<c>#, override</c>) with which a package's entry may replace the game's or another package's translation.</summary>
+        public const string OverrideFlag = "override";
+
+        // One source's file for exactly one code, parsed; a package's bounded. Null when it has none or it cannot be read.
+        static PoFile ReadFile(TranslationSource source, string candidate, List<string> warnings)
+        {
+            string text;
+            try
+            {
+                text = source.Read(candidate);
+            }
+            catch (Exception e) when (e is System.IO.IOException || e is UnauthorizedAccessException)
+            {
+                warnings?.Add($"{source.Name}: could not read {candidate}.po ({e.Message})");
+                return null;
+            }
+
+            if (text == null)
+            {
+                return null;
+            }
+
+            PoFile file = PoFile.Parse(TranslationSource.StripBom(text));
+            return source.Package == null ? file : Bounded(file, $"{source.Name}: {candidate}.po", warnings);
+        }
+
+        /// <summary>
+        /// A package's file with what an untrusted file may not have left out:
+        /// entries past <see cref="CatalogCheck.MaxPackageEntries"/>, and those
+        /// <see cref="CatalogCheck.UntrustedProblems"/> finds wrong.
+        /// </summary>
+        public static PoFile Bounded(PoFile file, string where, List<string> warnings)
+        {
+            var kept = new PoFile();
+            foreach (KeyValuePair<string, string> h in file.Headers)
+            {
+                kept.Headers[h.Key] = h.Value;
+            }
+
+            int count = 0;
+            foreach (PoEntry e in file.Messages)
+            {
+                if (++count > CatalogCheck.MaxPackageEntries)
+                {
+                    warnings?.Add($"{where}: more than {CatalogCheck.MaxPackageEntries} entries; the rest are left out");
+                    break;
+                }
+
+                List<string> problems = CatalogCheck.UntrustedProblems(e);
+                if (problems.Count > 0)
+                {
+                    foreach (string p in problems)
+                    {
+                        warnings?.Add($"{where}: left out: {p}");
+                    }
+
+                    continue;
+                }
+
+                kept.Add(e);
+            }
+
+            return kept;
         }
 
         /// <summary>Loads and uses <paramref name="language"/> from <paramref name="sources"/>; see <see cref="Build"/>.</summary>

@@ -137,6 +137,58 @@ namespace OpenSquare.Core.Localization
             }
         }
 
+        // ---------- Untrusted files: a package's languages/ (#821) ----------
+
+        /// <summary>Most entries the game reads from one package language file; the rest are left out.</summary>
+        public const int MaxPackageEntries = 20_000;
+
+        /// <summary>Longest English or translated text, in characters, the game takes from a package language file.</summary>
+        public const int MaxPackageTextLength = 4_000;
+
+        static readonly Regex s_Markup = new Regex(@"<\s*/?\s*[A-Za-z#][^<>]*>", RegexOptions.CultureInvariant);
+
+        /// <summary>
+        /// What else is wrong with an entry from a package's file, which
+        /// anyone may have written: text too long, or rich-text markup
+        /// (<c>&lt;color=red&gt;</c>, <c>&lt;size=500&gt;</c>) that its English
+        /// does not have. Empty when the game can use it. Placeholders and
+        /// braces are <see cref="EntryProblems"/>'s.
+        /// </summary>
+        public static List<string> UntrustedProblems(PoEntry e)
+        {
+            var problems = new List<string>();
+            string where = e.Context == null ? $"\"{Clip(e.Id)}\"" : $"\"{Clip(e.Id)}\" ({Clip(e.Context)})";
+            if (e.Id.Length > MaxPackageTextLength || (e.IdPlural?.Length ?? 0) > MaxPackageTextLength || (e.Context?.Length ?? 0) > MaxPackageTextLength)
+            {
+                problems.Add($"{where}: the English is longer than {MaxPackageTextLength} characters");
+                return problems;
+            }
+
+            var allowed = new HashSet<string>(StringComparer.Ordinal);
+            foreach (Match m in s_Markup.Matches(e.Id)) allowed.Add(m.Value);
+            foreach (Match m in s_Markup.Matches(e.IdPlural ?? string.Empty)) allowed.Add(m.Value);
+            foreach (string s in e.Strings)
+            {
+                if (s.Length > MaxPackageTextLength)
+                {
+                    problems.Add($"{where}: the translation is longer than {MaxPackageTextLength} characters");
+                    continue;
+                }
+
+                foreach (Match m in s_Markup.Matches(s))
+                {
+                    if (!allowed.Contains(m.Value))
+                    {
+                        problems.Add($"{where}: the translation adds the markup {m.Value}, which the English does not have");
+                    }
+                }
+            }
+
+            return problems;
+        }
+
+        static string Clip(string s) => s.Length <= 60 ? s : s.Substring(0, 57) + "...";
+
         static string Show(SortedSet<int> set) => set.Count == 0 ? "none" : string.Join(" ", set.Select(i => "{" + i + "}"));
     }
 }
