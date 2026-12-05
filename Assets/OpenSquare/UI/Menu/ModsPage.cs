@@ -377,7 +377,7 @@ namespace OpenSquare.UI
 
                 var item = new PackageListItem(group.ToList(), categories, badge);
                 ModManifest m = item.Newest.Manifest;
-                var toggle = new Toggle { value = m.IsCore || enabled.Contains(m.Id) };
+                var toggle = Ui.Checkbox(value: m.IsCore || enabled.Contains(m.Id));
                 toggle.SetEnabled(!m.IsCore);
                 string id = m.Id;
                 toggle.RegisterValueChangedCallback(e =>

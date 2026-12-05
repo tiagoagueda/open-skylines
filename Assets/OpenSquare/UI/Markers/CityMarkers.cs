@@ -200,7 +200,7 @@ namespace OpenSquare.UI
             var row = Ui.Box("os-row", "os-markers-row");
             row.Add(new Icon(icon).Classes("os-lead-sm"));
             row.Add(Ui.Text(english, "os-grow", "os-wrap"));
-            var toggle = new Toggle { value = get() };
+            var toggle = Ui.Checkbox(value: get());
             toggle.RegisterValueChangedCallback(e =>
             {
                 set(e.newValue);

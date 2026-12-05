@@ -449,11 +449,36 @@ namespace OpenSquare.UI
             }
         }
 
-        /// <summary>A label and a control on one line.</summary>
+        /// <summary>A native checkbox with a wrapping label, translated again on language change.</summary>
+        public static Toggle Checkbox([Localised] string english = null, bool value = false)
+        {
+            Toggle toggle = CheckboxRaw(english, value);
+            if (!string.IsNullOrEmpty(english)) Localise(toggle.Q<Label>(className: "unity-toggle__text"), english);
+            return toggle;
+        }
+
+        /// <summary>A checkbox for text already translated by the caller, such as a plugin's own text.</summary>
+        public static Toggle CheckboxRaw(string text = null, bool value = false)
+        {
+            var toggle = new Toggle { text = text, value = value };
+            toggle.AddToClassList("os-checkbox");
+            return toggle;
+        }
+
+        /// <summary>A label and control on one line; checkboxes own their clickable label.</summary>
         public static VisualElement Field([Localised] string englishLabel, VisualElement control)
         {
             var row = Box("os-row");
             row.AddToClassList("os-field");
+            // A checkbox owns its label so clicking the words also changes it.
+            if (control is Toggle toggle && string.IsNullOrEmpty(toggle.text))
+            {
+                toggle.text = englishLabel;
+                Localise(toggle.Q<Label>(className: "unity-toggle__text"), englishLabel);
+                toggle.AddToClassList("os-grow");
+                row.Add(toggle);
+                return row;
+            }
             Label label = Text(englishLabel, "os-dim");
             label.AddToClassList("os-field-label");
             row.Add(label);

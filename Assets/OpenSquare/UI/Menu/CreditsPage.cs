@@ -35,7 +35,7 @@ namespace OpenSquare.UI
         public const string SourceCodeUrl = "https://source.tiagoagueda.com/tiagoagueda/opensquare";
         public const string ReportIssueUrl = SourceCodeUrl + "/issues/new/choose";
 
-        /// <summary>Screen pixels per QR module, and the light margin around the code in modules.</summary>
+        /// <summary>Screen pixels per QR module, and the clear margin around the code in modules.</summary>
         const int QrModulePixels = 6;
         const int QrQuietModules = 4;
 
@@ -156,8 +156,13 @@ namespace OpenSquare.UI
         }
 
         /// <summary>
-        /// The QR code as a small texture, one pixel per module with the light
+        /// The QR code as a small texture, one pixel per module with the clear
         /// margin, drawn with point filtering so it stays sharp when scaled.
+        /// Dark modules are white and light ones and the margin transparent, so
+        /// the code sits on the dark content panel instead of a white square
+        /// (issue #865). That makes it an inverted code (light on dark): most
+        /// wallets read it, some readers do not, so the address is shown as text
+        /// too.
         /// </summary>
         static Texture2D QrTexture()
         {
@@ -166,11 +171,27 @@ namespace OpenSquare.UI
                 return s_QrTexture;
             }
 
+            int size = Donations.BitcoinQr.Length + 2 * QrQuietModules;
+            s_QrTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
+            {
+                filterMode = FilterMode.Point,
+                wrapMode = TextureWrapMode.Clamp,
+                name = "Donation QR code",
+                hideFlags = HideFlags.DontSave,
+            };
+            s_QrTexture.SetPixels32(QrPixels());
+            s_QrTexture.Apply(false, true);
+            return s_QrTexture;
+        }
+
+        /// <summary>The texture's pixels, bottom row first, as Texture2D wants them.</summary>
+        static Color32[] QrPixels()
+        {
             int n = Donations.BitcoinQr.Length;
             int size = n + 2 * QrQuietModules;
             var pixels = new Color32[size * size];
-            var light = new Color32(255, 255, 255, 255);
-            var dark = new Color32(0, 0, 0, 255);
+            var light = new Color32(255, 255, 255, 0);   // transparent: the panel shows through
+            var dark = new Color32(255, 255, 255, 255);  // white on the dark panel
             for (int y = 0; y < size; y++)
             {
                 for (int x = 0; x < size; x++)
@@ -182,16 +203,7 @@ namespace OpenSquare.UI
                 }
             }
 
-            s_QrTexture = new Texture2D(size, size, TextureFormat.RGBA32, false)
-            {
-                filterMode = FilterMode.Point,
-                wrapMode = TextureWrapMode.Clamp,
-                name = "Donation QR code",
-                hideFlags = HideFlags.DontSave,
-            };
-            s_QrTexture.SetPixels32(pixels);
-            s_QrTexture.Apply(false, true);
-            return s_QrTexture;
+            return pixels;
         }
 
         /// <summary>A file's text, one label per paragraph, without rich text so a '&lt;' in it shows as written.</summary>

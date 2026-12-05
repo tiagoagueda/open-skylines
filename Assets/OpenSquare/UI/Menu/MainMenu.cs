@@ -141,7 +141,21 @@ namespace OpenSquare.UI
             m_Root.Add(new Backdrop().Classes("os-fill"));
 
             var menu = Ui.Box("os-fill", "os-menu");
-            var sidebar = Ui.Box("os-sidebar", "os-col");
+            menu.Add(BuildSidebar());
+
+            m_Content = Ui.Box("os-content", "os-col");
+            menu.Add(m_Content);
+            m_Root.Add(menu);
+            Tooltips.Enable(m_Root);
+            Show(m_Page);
+        }
+
+        VisualElement BuildSidebar()
+        {
+            var frame = Ui.Box("os-sidebar", "os-col");
+            var sidebar = new ScrollView(ScrollViewMode.Vertical);
+            sidebar.AddToClassList("os-sidebar-scroll");
+            frame.Add(sidebar);
             sidebar.Add(Ui.Raw("Open<color=#F2B544>Square</color>", "os-title")); // i18n-ignore: the name
             sidebar.Add(Ui.Text("A city builder at real scale, on real places.", "os-subtitle"));
             sidebar.Add(BuildContinue());
@@ -158,13 +172,7 @@ namespace OpenSquare.UI
             sidebar.Add(Ui.Box("os-grow"));
             sidebar.Add(Ui.Button("Quit", GameFlow.Quit, "os-nav", "os-quiet"));
             sidebar.Add(Ui.Raw($"v{GameVersion.Current} · MIT · {Application.unityVersion}", "os-version")); // i18n-ignore: version and licence names
-            menu.Add(sidebar);
-
-            m_Content = Ui.Box("os-content", "os-col");
-            menu.Add(m_Content);
-            m_Root.Add(menu);
-            Tooltips.Enable(m_Root);
-            Show(m_Page);
+            return frame;
         }
 
         VisualElement m_Continue;
