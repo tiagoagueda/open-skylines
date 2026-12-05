@@ -1617,7 +1617,9 @@ One step a line; `#` starts a comment. A point is `x z`, metres from the
 start point, or `@type` for the newest utility or transport facility of that
 type, and `@type:A` / `@type:B` for its first or second point (a
 transformer's high and low side), or `@node:type` for the road junction
-nearest it (where a street is started off it): what a player clicks on screen.
+nearest it (where a street is started off it), or `@deposit:resource` for the
+nearest rich ground of that resource within 2.5 km (where a player reading the
+resources map would look): what a player clicks on screen.
 
 | Step | Does |
 | --- | --- |
@@ -1630,11 +1632,14 @@ nearest it (where a street is started off it): what a player clicks on screen.
 | `click point` / `rclick point` | Left or right click there |
 | `drag point point` | Press at the first, move, release at the second |
 | `key Name` | Press and release a key (Input System `Key` name, e.g. `Escape`) |
-| `set name value` | Type a value into a named field (whole number, number or text), e.g. `set newgame.year 2026` |
+| `set name value` | Type a value into a named field (whole number, number or text), e.g. `set newgame.year 2026`; for a drop-down, the row's place (0 is the first) |
 | `expect-works type` | Every built utility or transport facility of that type has all it needs |
 | `expect-count type n` | At least n of that type are built |
 | `expect-tool id` | That tool is in hand |
 | `expect-served service [n]` | At least n buildings (default 1) get the service: `power`, `water`, `sewage`, `storm`, `heat`, `gas` or `fibre` |
+| `expect-evacuations n` | Exactly n evacuation orders are in force (0: all lifted) |
+| `expect-permits resource n` | Exactly n environmental permits for the resource are granted |
+| `expect-firms industry n` | At least n firms of the industry (e.g. `quarry`) are open with workers |
 | `shot file.png` | A screenshot |
 | `dump file.txt` | Every HUD tool and option now, with its group, row and lock: to write scripts from |
 | `quit` | Stop here |

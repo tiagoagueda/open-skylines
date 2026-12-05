@@ -4,6 +4,7 @@ using OpenSquare.Core.Geology;
 using OpenSquare.Core.Localization;
 using OpenSquare.Core.Notifications;
 using OpenSquare.Core.Politics;
+using OpenSquare.Core.Setup;
 using OpenSquare.Core.Terrain;
 using OpenSquare.Simulation.Economy;
 using Unity.Entities;
@@ -87,7 +88,7 @@ namespace OpenSquare.Commands
                 return;
             }
 
-            if (!Editor && !Approved)
+            if (!Editor && !Approved && !GameSetup.Current.Has(Cheats.GodModeGovernment))
             {
                 ProposalRequest request = ExtractionPermits.Request(CommandSponsor.Of(this), Resource, At, RadiusM, AsApproved());
                 if (!PoliticsSession.Gate(request, out _))

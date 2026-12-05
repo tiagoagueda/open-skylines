@@ -677,8 +677,8 @@ masts: the landmark's model is the bridge).
   and segments take persistent ids in order, and ties between ends to join
   go to the oldest node.
 
-Not yet: no tool moves a placed asset (only the command, from the console
-or a script); monorail beams on a deck (the monorail is a network of its
+Moving a structure: the props menu's move tool (docs/ASSETS.md). Not yet:
+monorail beams on a deck (the monorail is a network of its
 own, `MonorailEditor`, which no deck feeds); the bulldozer's refusal is
 shown as the tool's hint over the deck, not as a message after the click;
 the Third Tagus Crossing

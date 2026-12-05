@@ -1333,7 +1333,7 @@ namespace OpenSquare.UI
 
             // Overlays (map modes).
             var overlays = Ui.Box("os-tool-group");
-            m_OverlayButton = new Button(ToggleOverlayPopup);
+            m_OverlayButton = new Button(ToggleOverlayPopup) { name = "overlays" };
             m_OverlayButton.AddToClassList("os-tool");
             m_OverlayButton.Add(new Icon(IconKind.Layers));
             Ui.LocaliseTooltip(m_OverlayButton, "Overlays");
@@ -1692,6 +1692,7 @@ namespace OpenSquare.UI
                     o.Show(now);
                     ToggleOverlayPopup();
                 }, "os-tool");
+                b.name = "overlay." + o.Id;
                 b.EnableInClassList("os-on", o.Available && o.IsShown());
                 b.EnableInClassList("os-coming", !o.Available);
                 // Disabled buttons get no hover, so a coming overlay stays enabled and does nothing.

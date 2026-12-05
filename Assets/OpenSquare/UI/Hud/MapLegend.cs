@@ -22,6 +22,9 @@ namespace OpenSquare.UI
             public Color Colour;
             public string Name;
 
+            /// <summary>The row's element name, for scripts (issue #619); null for none.</summary>
+            public string Id;
+
             /// <summary>Whether the row is the one picked; null for a plain row.</summary>
             public Func<bool> IsPicked;
 
@@ -98,6 +101,7 @@ namespace OpenSquare.UI
                 {
                     Entry e = entry;
                     row = new Button(() => { e.Pick(); Refresh(); });
+                    if (e.Id != null) row.name = e.Id;
                     row.AddToClassList("os-legend-row");
                     row.AddToClassList("os-legend-pickable");
                 }

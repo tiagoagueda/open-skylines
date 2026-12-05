@@ -134,6 +134,7 @@ namespace OpenSquare.UI
                     Name = m == SurveyMethod.Boreholes
                         ? Translations.T("Survey by boreholes where the camera looks ({0} around)", DisplayUnits.Length(ResourceSurveys.DefaultRadius(m)))
                         : Translations.T("Survey by geophysics where the camera looks ({0} around)", DisplayUnits.Length(ResourceSurveys.DefaultRadius(m))),
+                    Id = m == SurveyMethod.Boreholes ? "survey.boreholes" : "survey.geophysics",
                     IsPicked = () => false,
                     Pick = () => SurveyHere(m),
                 };

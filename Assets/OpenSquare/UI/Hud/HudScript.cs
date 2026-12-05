@@ -268,6 +268,15 @@ namespace OpenSquare.UI
                 case "expect-tool":
                     ExpectTool(w[1], outcome);
                     return null;
+                case "expect-permits":
+                    ExpectPermits(w[1], int.Parse(w[2], CultureInfo.InvariantCulture), outcome);
+                    return null;
+                case "expect-firms":
+                    ExpectFirms(w[1], int.Parse(w[2], CultureInfo.InvariantCulture), outcome);
+                    return null;
+                case "expect-evacuations":
+                    ExpectEvacuations(int.Parse(w[1], CultureInfo.InvariantCulture), outcome);
+                    return null;
                 case "expect-served":
                     ExpectServed(w[1], w.Length > 2 ? int.Parse(w[2], CultureInfo.InvariantCulture) : 1, outcome);
                     return null;
@@ -351,6 +360,11 @@ namespace OpenSquare.UI
                     break;
                 case TextField f:
                     f.value = value;
+                    outcome.Detail = f.value;
+                    break;
+                case DropdownField f:
+                    // A choice by its place in the list (0 is the first), as a player picks a row.
+                    f.index = int.Parse(value, CultureInfo.InvariantCulture);
                     outcome.Detail = f.value;
                     break;
                 default:
@@ -566,6 +580,10 @@ namespace OpenSquare.UI
 
         static float3 Facility(string spec)
         {
+            // @deposit:resource, the nearest rich ground for that industry resource (aggregates, clay...):
+            // where a player who read the resources map would look.
+            if (spec.StartsWith("deposit:", StringComparison.Ordinal)) return Deposit(spec.Substring(8));
+
             // @node:type, the road junction or end nearest that facility: where a player starts a street off it.
             if (spec.StartsWith("node:", StringComparison.Ordinal))
             {
@@ -805,6 +823,51 @@ namespace OpenSquare.UI
             }
         }
 
+        /// <summary>The centre of the nearest 32 m cell, within 2.5 km of the start, holding at least 20 000 t of a resource (the truth, not what is surveyed).</summary>
+        static float3 Deposit(string resource)
+        {
+            Core.Geology.ResourceDeposits deposits = Simulation.Economy.ResourceSurveySession.Deposits ??
+                throw new InvalidOperationException("no geology on this map");
+            Core.Geology.ResourceKind[] kinds = Core.Geology.ResourceDeposits.ForIndustryResource(resource);
+            float best = float.MaxValue;
+            float2 at = default;
+            foreach ((int i, int j) in deposits.CellsAround(s_Origin.x, s_Origin.z, 2500f))
+            {
+                float tonnes = 0f;
+                foreach (Core.Geology.ResourceKind k in kinds) tonnes += deposits.Remaining(k, i, j);
+                if (tonnes < 20000f) continue;
+                var c = new float2(deposits.Grid.CellX(i), deposits.Grid.CellZ(j));
+                float d = math.distancesq(c, s_Origin.xz);
+                if (d < best)
+                {
+                    best = d;
+                    at = c;
+                }
+            }
+
+            if (best == float.MaxValue) throw new InvalidOperationException($"no {resource} within 2.5 km of the start");
+            return new float3(at.x, MapSession.GroundHeight(at.x, at.y), at.y);
+        }
+
+        /// <summary>Exactly <paramref name="n"/> environmental permits for the resource are granted.</summary>
+        static void ExpectPermits(string resource, int n, Outcome outcome)
+        {
+            int count = Simulation.Economy.ExtractionPermitSession.Current.All.Count(p => p.Resource == resource);
+            int waiting = Core.Politics.PoliticsSession.Current?.OpenProposals.Count(p => p.Kind == Core.Politics.Decisions.EnvironmentalPermit) ?? 0;
+            if (count != n) outcome.Fail($"{count} granted, expected {n}; {waiting} waiting for politics");
+            else outcome.Detail = $"{count} granted";
+        }
+
+        /// <summary>At least <paramref name="atLeast"/> firms of the industry are open and have workers.</summary>
+        static void ExpectFirms(string industry, int atLeast, Outcome outcome)
+        {
+            var firms = Core.Economy.EconomySession.Current?.ActiveFirms.Where(f => f.Industry.Id == industry).ToList() ??
+                new List<Core.Economy.Firm>();
+            int working = firms.Count(f => f.Workers > 0);
+            if (working < atLeast) outcome.Fail($"{working} working, expected at least {atLeast} ({firms.Count} open)");
+            else outcome.Detail = $"{working} working";
+        }
+
         static void ExpectCount(string typeId, int atLeast, Outcome outcome)
         {
             EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
@@ -819,6 +882,13 @@ namespace OpenSquare.UI
             using (NativeArray<TransportFacility> all = q.ToComponentDataArray<TransportFacility>(Allocator.Temp))
             {
                 foreach (TransportFacility f in all) if (f.Type.ToString() == typeId) count++;
+            }
+
+            // Funiculars run by themselves between their stations (no depot, no line): counted by type too.
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<Funicular>()))
+            using (NativeArray<Funicular> all = q.ToComponentDataArray<Funicular>(Allocator.Temp))
+            {
+                foreach (Funicular f in all) if (f.Type.ToString() == typeId) count++;
             }
 
             if (count < atLeast) outcome.Fail($"{count} built, expected at least {atLeast}");
@@ -874,6 +944,16 @@ namespace OpenSquare.UI
                 : "; the others: " + string.Join(", ", others.GroupBy(o => o).Select(g => $"{g.Count()} {g.Key}"));
             if (count < atLeast) outcome.Fail($"{count} of {total} buildings served, expected at least {atLeast}{why}");
             else outcome.Detail = $"{count} of {total} buildings served";
+        }
+
+        /// <summary>Exactly <paramref name="n"/> evacuation orders in force, and how many people they moved.</summary>
+        static void ExpectEvacuations(int n, Outcome outcome)
+        {
+            Core.People.EvacuationLedger ledger = Simulation.People.EvacuationSystem.Of(World.DefaultGameObjectInjectionWorld);
+            int inForce = 0;
+            if (ledger != null) foreach (Core.People.EvacuationZone z in ledger.Zones) if (z.InForce) inForce++;
+            if (inForce != n) outcome.Fail($"{inForce} in force, expected {n}");
+            else outcome.Detail = $"{inForce} in force";
         }
 
         static void ExpectTool(string id, Outcome outcome)

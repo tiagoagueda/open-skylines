@@ -131,6 +131,24 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void InGodModeTheStatesRailDepotsAndStationsAreThePlayersToBuild()
+        {
+            try
+            {
+                TransportRules.GodMode = false;
+                Assert.That(Simulation.Transport.TransportEditor.OwnerReason(TransportOwner.State), Is.Not.Null);
+                TransportRules.GodMode = true;
+                Assert.That(Simulation.Transport.TransportEditor.OwnerReason(TransportOwner.State), Is.Null, "the player acts as the state (issue #619)");
+                Assert.That(Simulation.Transport.TransportEditor.OwnerReason(TransportOwner.Regional), Is.Not.Null, "the metropolitan authority's stays negotiated");
+                Assert.That(Simulation.Transport.TransportEditor.OwnerReason(TransportOwner.Private), Is.Not.Null);
+            }
+            finally
+            {
+                TransportRules.GodMode = false;
+            }
+        }
+
+        [Test]
         public void CopiedRulesKeepWhatTheKindsAre()
         {
             RailRules copy = RailRules.Default().Clone();

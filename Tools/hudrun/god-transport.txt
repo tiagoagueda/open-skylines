@@ -63,6 +63,11 @@ rclick 650 850
 tool transport.tram.depot
 click 820 600
 expect-count tram.depot 1
+tool power.overhead
+option utility.variant.electricity.power.lv_overhead
+click 650 850
+click 790 615
+rclick 790 615
 tool transport.bus.stop
 click 400 662
 click 900 662
@@ -74,56 +79,64 @@ key Enter
 wait 10
 expect-works tram.depot
 
-note Rail, standard gauge (1435 mm), not electrified: track, a depot and two stations beside it, a line
+note Rail on this hilly map: commuter rail (2.5 % at most), routes from the heights probe. Standard gauge first (1435 mm), not electrified
 tool track.straight
-option track.preset.core.rail.heavy-double-overhead-25kv-50hz-standard
+option track.preset.core.rail.commuter-double-overhead-25kv-50hz-standard
 option track.rail.electrification.0
 option track.rail.gauge.1435.0
-camera 650 1250 1200 0
-click 100 1250
-click 1300 1250
-rclick 1300 1250
+camera -200 1500 1000 0
+click -200 1200
+click -200 1800
+rclick -200 1800
 tool transport.rail.depot
-click 300 1285
+click -175 1260
 expect-count rail.depot 1
 tool transport.rail.station
-click 700 1215
-click 1150 1215
+click -225 1450
+click -225 1700
 expect-count rail.station 2
 tool transport.bus.line
 click @rail.depot
-click 700 1215
-click 1150 1215
+click -225 1450
+click -225 1700
 key Enter
 wait 10
 expect-works rail.depot
 expect-works rail.station
 
-note Rail, Iberian gauge (1668 mm): its own track, depot and stations, a line
+note Iberian gauge (1668 mm): its own track, depot and stations, a line
 tool track.straight
-option track.preset.core.rail.heavy-double-overhead-25kv-50hz-standard
+option track.preset.core.rail.commuter-double-overhead-25kv-50hz-standard
 option track.rail.electrification.0
 option track.rail.gauge.1668.0
-camera 650 1550 1200 0
-click 100 1550
-click 1300 1550
-rclick 1300 1550
+camera -600 1800 1000 0
+click -600 1500
+click -600 2100
+rclick -600 2100
 tool transport.rail.depot
-click 300 1585
+click -575 1560
 expect-count rail.depot 2
 tool transport.rail.station
-click 700 1515
-click 1150 1515
+click -625 1750
+click -625 2000
 expect-count rail.station 4
 tool transport.bus.line
 click @rail.depot
-click 700 1515
-click 1150 1515
+click -625 1750
+click -625 2000
 key Enter
 key Escape
 wait 15
 expect-works rail.depot
 expect-works rail.station
+
+note A funicular up the western slope (8 % over 200 m, from the heights probe): click one station, then the other
+tool transport.funicular.street
+camera -300 600 700 0
+click -400 600
+click -200 600
+key Escape
+expect-count funicular.street 1
 
 note After a while: does every line run?
 wait 20
@@ -132,6 +145,7 @@ expect-works bus.stop
 expect-works tram.depot
 expect-works rail.depot
 expect-works rail.station
+expect-count funicular.street 1
 camera 650 1150 1800 0
 shot transport.png
 quit
