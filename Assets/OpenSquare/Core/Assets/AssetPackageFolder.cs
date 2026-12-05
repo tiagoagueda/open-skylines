@@ -182,6 +182,19 @@ namespace OpenSquare.Core.Assets
                 manifestProblems.Add(new CheckResult(CheckSeverity.Error, "assets", Translations.T("The package has no assets yet.")));
             }
 
+            // Its texts are English; its translations are checked (#821). Not English stops packing.
+            try
+            {
+                using ModPackage package = ModPackage.Open(folder);
+                PackageTranslationReport languages = PackageTranslations.CheckFiles(package);
+                manifestProblems.AddRange(languages.Errors.Select(e => new CheckResult(CheckSeverity.Error, "languages", e)));
+                manifestProblems.AddRange(languages.Warnings.Select(w => new CheckResult(CheckSeverity.Warning, "languages", w)));
+            }
+            catch (ModException)
+            {
+                // the manifest check above reports a package that cannot be opened
+            }
+
             foreach (AssetDefinition asset in assets)
             {
                 var missing = new List<string>();

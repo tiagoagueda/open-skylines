@@ -11,7 +11,8 @@ Every <id>-<version>.osmod in <folder> becomes a version of its package. The
 fields the game needs before downloading (game range, api, kind, category,
 dependencies, conflicts) are copied from each file's manifest.toml; the
 SHA-256 and size are computed here. Package name, description and author come
-from the newest version. Without --base-url the download addresses are the
+from the newest version, with the name and description in other languages
+("translations", #821) from its languages/<code>.po files. Without --base-url the download addresses are the
 file names, relative to wherever index.json is served, so the folder can be
 uploaded as it is. --pin-keys records the fingerprint of each signed
 package's key (signature.toml), so the game refuses a file signed otherwise.
@@ -33,6 +34,7 @@ import argparse
 import hashlib
 import json
 import pathlib
+import re
 import shlex
 import subprocess
 import sys
@@ -40,9 +42,81 @@ import tomllib
 import zipfile
 
 
+def po_entries(text):
+    """The translated, non-fuzzy msgid -> msgstr pairs of a gettext file (singular entries without context)."""
+    entries, cur, field = {}, {}, None
+
+    def finish():
+        if "fuzzy" not in cur.get("flags", "") and cur.get("msgid") and cur.get("msgstr") and "msgctxt" not in cur and "msgid_plural" not in cur:
+            entries[cur["msgid"]] = cur["msgstr"]
+
+    def unquote(s):
+        s = s.strip()
+        if len(s) < 2 or s[0] != '"' or s[-1] != '"':
+            return ""
+        out, i, body = [], 0, s[1:-1]
+        while i < len(body):
+            c = body[i]
+            if c == "\\" and i + 1 < len(body):
+                i += 1
+                out.append({"n": "\n", "t": "\t"}.get(body[i], body[i]))
+            else:
+                out.append(c)
+            i += 1
+        return "".join(out)
+
+    for raw in text.splitlines():
+        line = raw.strip()
+        word, _, rest = line.partition(" ")
+        if line.startswith("#,") or word in ("msgctxt", "msgid"):
+            if "msgstr" in cur:
+                finish()
+                cur = {}
+            if line.startswith("#,"):
+                cur["flags"] = cur.get("flags", "") + line
+                field = None
+                continue
+        if not line or line.startswith("#"):
+            continue
+        if word in ("msgctxt", "msgid", "msgid_plural", "msgstr", "msgstr[0]"):
+            field = "msgstr" if word == "msgstr[0]" else word
+            cur[field] = unquote(rest)
+        elif line.startswith('"') and field:
+            cur[field] = cur.get(field, "") + unquote(line)
+    finish()
+    return entries
+
+
+LANGUAGE_CODE = re.compile(r"^[A-Za-z]{2,3}([-_][A-Za-z0-9]{2,8})*$")
+
+
+def read_translations(z, manifest):
+    """The manifest's name and description in each languages/<code>.po of the package (#821), English left out."""
+    out = {}
+    for name in sorted(z.namelist()):
+        if not (name.startswith("languages/") and name.endswith(".po")) or name.count("/") != 1:
+            continue
+        code = name[len("languages/"):-3].replace("_", "-")
+        if not LANGUAGE_CODE.match(code) or code.split("-")[0].lower() == "en" or len(out) >= 64:
+            continue
+        info = z.getinfo(name)
+        if info.file_size > 2 * 1024 * 1024:
+            continue
+        entries = po_entries(z.read(name).decode("utf-8-sig", errors="replace"))
+        shown = {}
+        if manifest.get("name") in entries:
+            shown["name"] = entries[manifest["name"]][:200]
+        if manifest.get("description") in entries:
+            shown["description"] = entries[manifest["description"]][:4000]
+        if shown:
+            out[code] = shown
+    return out
+
+
 def read_package(path):
     with zipfile.ZipFile(path) as z:
         manifest = tomllib.loads(z.read("manifest.toml").decode("utf-8-sig"))
+        manifest["__translations"] = read_translations(z, manifest)
         key = None
         if "signature.toml" in z.namelist():
             signature = tomllib.loads(z.read("signature.toml").decode("utf-8-sig"))
@@ -215,6 +289,8 @@ def main():
                 package[field] = newest[field]
         if newest.get("category"):
             package["category"] = as_list(newest["category"])
+        if newest.get("__translations"):
+            package["translations"] = newest["__translations"]
         if pid in homepages:
             package["homepage"] = homepages[pid]
         package["versions"] = [v[1] for v in versions]

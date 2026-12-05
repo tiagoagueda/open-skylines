@@ -257,7 +257,8 @@ namespace OpenSquare.UI
 
         /// <summary>
         /// Where translations come from, weakest first: the game's own files,
-        /// the loaded packages' <c>languages/</c> files, the player's community files.
+        /// the packages' <c>languages/</c> files (the game's, then the other
+        /// installed ones, <see cref="PackageLanguages.Sources"/>), the player's community files.
         /// </summary>
         public static List<TranslationSource> LanguageSources
         {
@@ -352,6 +353,8 @@ namespace OpenSquare.UI
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
         static void ApplyAtStart()
         {
+            // Installed packages bring their own translations (#821): load the language again when they change.
+            PackageLanguages.Changed += () => s_Current?.ReloadLanguage();
             Current.Apply();
             _ = MusicPlayer.Instance;
         }

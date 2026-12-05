@@ -984,7 +984,7 @@ namespace OpenSquare.UI
 
             side.Add(Ui.Text("TUTORIAL", "os-h3"));
             var choices = new List<(string id, string name)> { (null, Translations.T("None")) };
-            choices.AddRange(m_Tutorials.All.Select(t => (t.FullId, Translations.T(t.Name))));
+            choices.AddRange(m_Tutorials.All.Select(t => (t.FullId, Translations.TP(t.PackageId, t.Name))));
             int chosen = Math.Max(0, choices.FindIndex(c => c.id == m_TutorialId));
             m_TutorialId = choices[chosen].id;
             var dropdown = new DropdownField(choices.Select(c => c.name).ToList(), chosen) { name = "tutorial" };
@@ -1012,10 +1012,10 @@ namespace OpenSquare.UI
                 ScenarioInfo s = info;
                 var card = Ui.Box("os-list-item", "os-col");
                 card.AddToClassList("os-stretch");
-                card.Add(Ui.Raw(s.Name, "os-list-item-title"));
+                card.Add(Ui.Raw(Translations.TP(s.PackageId, s.Name), "os-list-item-title")); // its own translations first (#821)
                 if (!string.IsNullOrEmpty(s.Description))
                 {
-                    card.Add(Ui.Raw(s.Description, "os-note"));
+                    card.Add(Ui.Raw(Translations.TP(s.PackageId, s.Description), "os-note"));
                 }
 
                 var facts = Ui.Box("os-row");
@@ -1053,7 +1053,7 @@ namespace OpenSquare.UI
                 {
                     var row = Ui.Box("os-row");
                     row.Add(new Icon(optional ? IconKind.Info : IconKind.Notable).Classes("os-icon-sm", "os-lead"));
-                    Label label = Ui.Raw(text, "os-note");
+                    Label label = Ui.Raw(Translations.TP(s.PackageId, text), "os-note");
                     label.AddToClassList("os-shrink");
                     row.Add(label);
                     objectives.Add(row);

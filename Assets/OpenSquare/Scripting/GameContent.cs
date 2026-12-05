@@ -32,7 +32,9 @@ namespace OpenSquare.Scripting
         {
             var all = ModPackage.OpenFolder(ModPaths.BasePackagesFolder, errors);
             all.AddRange(ModPackage.OpenFolder(ModPaths.UserModsFolder, errors));
-            return ModSigning.DropInvalid(all, ModTrust.Current, errors);
+            List<ModPackage> valid = ModSigning.DropInvalid(all, ModTrust.Current, errors);
+            PackageLanguages.SeeInstalled(valid); // their text is translated before they are part of a game (#821)
+            return valid;
         }
 
         /// <summary>

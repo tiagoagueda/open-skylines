@@ -52,11 +52,21 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
 - **Tutorials**: one TOML file per tutorial, listed under
   `tutorials = ["tutorials/first-town.toml"]`: its steps, what each lights
   up on the HUD and when it is done. See [TUTORIALS.md](TUTORIALS.md).
-- **Translations**: a package may carry gettext PO files in `languages/`
-  (`languages/pt-PT.po`). Once the package is part of a game they translate
-  its own text and may add to the game's, after the game's own files and
-  before the player's community files (`PackageLanguages`). How to write one:
-  [TRANSLATING.md](TRANSLATING.md).
+- **Translations**: every text a package shows is written in **English** in
+  its content; other languages are optional gettext PO files in `languages/`
+  (`languages/pt-PT.po`), and `languages/en.po` may only correct the English
+  wording. A text with no translation falls back on its own: regional file,
+  base language, English. They count from the moment the package is
+  installed (Content page, new-game screen, pre-flight) and in the game,
+  after the game's own files and before the player's community files; a
+  package's own text is looked up in its own files first, and its entries
+  never replace the game's or another package's translation unless flagged
+  `#, override` (`PackageTranslations`, `PackageLanguages`). The manifest may
+  state `language = "en"`; a package that is not in English (another
+  `language`, or texts with no Latin letters) fails `ossign check`,
+  verification and the asset editor's pack. Template, update and check
+  tools (`osi18n package-template`, `package-update`, `package-check`) and
+  the limits: "Translating a package" in [TRANSLATING.md](TRANSLATING.md).
 - **Where packages are found**: the game's own in
   `StreamingAssets/Packages` (folders in the editor, packed into `.osmod`
   files by every player build), community packages in
@@ -551,7 +561,13 @@ assemblies = ["bin/Heavy.dll"]        # trusted C# plugin code; implies kind csh
     most 1 GB), and the manifest's `game`, `api`, `kind`, `dependencies`
     and `conflicts`, so the game can resolve and badge a version before
     downloading it; optional `key`, the fingerprint of the signing key the
-    file must carry. Entries that are not valid are skipped and listed, not
+    file must carry. Optional `translations` (#821): the package's name and
+    description in other languages, `{ "pt-PT": { "name": "…",
+    "description": "…" } }`, at most 64 languages, clipped like the English
+    ones, which stay required; the browser shows the player's language,
+    falling back text by text to the base language and then the English.
+    `build_index.py` fills it from the package's `languages/<code>.po`.
+    Entries that are not valid are skipped and listed, not
     the whole index; an index of another format is refused with a hint to
     update the game. At most 16 MB.
   - *Verification results* (#409, `RepositoryVerification` in

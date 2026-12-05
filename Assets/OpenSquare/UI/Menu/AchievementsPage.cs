@@ -76,12 +76,12 @@ namespace OpenSquare.UI
 
             item.Add(tile);
             var text = Ui.Box("os-col", "os-grow");
-            var title = Ui.Box("os-row", "os-achievement-title").With(Ui.Raw(Translations.T(a.Name), "os-list-item-title"));
+            var title = Ui.Box("os-row", "os-achievement-title").With(Ui.Raw(Translations.TP(a.PackageId, a.Name), "os-list-item-title"));
             title.Add(unlocked ? Ui.Text("unlocked", "os-badge", "os-badge--core") : Ui.Text("locked", "os-badge"));
             text.Add(title);
             if (!string.IsNullOrEmpty(a.Description))
             {
-                text.Add(Ui.Raw(Translations.T(a.Description), "os-note"));
+                text.Add(Ui.Raw(Translations.TP(a.PackageId, a.Description), "os-note"));
             }
 
             if (unlocked)

@@ -246,9 +246,10 @@ namespace OpenSquare.UI
             }
 
             TutorialStep step = m_Run.Current;
-            m_Title.text = string.IsNullOrEmpty(step.Title) ? Translations.T(m_Run.Tutorial.Name) : Translations.T(step.Title);
+            string package = m_Run.Tutorial.PackageId; // its own translations first (#821)
+            m_Title.text = Translations.TP(package, string.IsNullOrEmpty(step.Title) ? m_Run.Tutorial.Name : step.Title);
             m_Count.text = Translations.T("{0} of {1}", m_Run.StepIndex + 1, total);
-            m_Text.text = Translations.T(step.Text);
+            m_Text.text = Translations.TP(package, step.Text);
             m_Waiting.SetShown(!step.Manual);
             m_Next.SetShown(step.Manual);
             m_Skip.SetShown(!step.Manual);

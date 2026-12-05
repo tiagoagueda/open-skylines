@@ -175,7 +175,9 @@ namespace OpenSquare.UI
                 {
                     RepositoryVersion newest = versions[0];
                     ModCompatibilityReport badge = ModCompatibility.Best(versions.Select(v => v.Stub), everything);
-                    var item = new PackageListItem(versions.Select(v => v.Stub).ToList(), ModCategories.Of(newest.Stub), badge);
+                    // The index's own translation of the name and description, when it has one (#821).
+                    var item = new PackageListItem(versions.Select(v => v.Stub).ToList(), ModCategories.Of(newest.Stub), badge,
+                        newest.Package.NameIn(Translations.Language), newest.Package.DescriptionIn(Translations.Language));
 
                     // A stand-in has no files, so the item's signature badge (added last) would always say
                     // "Unsigned": replace it with what the index promises. The file itself is checked once downloaded.
@@ -418,7 +420,8 @@ namespace OpenSquare.UI
             v.Id.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
             || v.Package.Name.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
             || v.Package.Author.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
-            || v.Package.Description.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
+            || v.Package.Description.IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0
+            || v.Package.NameIn(Translations.Language).IndexOf(q, StringComparison.OrdinalIgnoreCase) >= 0;
 
         /// <summary>The installed packages, read on the main thread (the folders come from Unity).</summary>
         static List<ModPackage> Installed() => GameContent.FindInstalled(new List<string>());
