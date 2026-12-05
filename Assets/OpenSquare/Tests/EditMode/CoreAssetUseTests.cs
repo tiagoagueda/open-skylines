@@ -38,7 +38,11 @@ namespace OpenSquare.Tests
                 "ahead-only", "cycle-path", "dead-end", "end-of-priority-road", "footpath", "give-way", "keep-left", "keep-right", "no-entry",
                 "no-left-turn", "no-parking", "no-right-turn", "no-stopping", "pedestrian-crossing", "priority-road", "road-closed", "roundabout-lh",
                 "speed-limit-20", "speed-limit-30", "speed-limit-40", "speed-limit-50", "speed-limit-60", "speed-limit-70", "speed-limit-80",
-                "speed-limit-90", "speed-limit-100", "speed-limit-120", "turn-left-ahead", "turn-right-ahead", "warning-bend-right", "warning-danger",
+                "speed-limit-90", "speed-limit-100", "speed-limit-120", "speed-limit-10", "speed-limit-110", "speed-limit-130",
+                "speed-limit-mph-5", "speed-limit-mph-10", "speed-limit-mph-15", "speed-limit-mph-20", "speed-limit-mph-25", "speed-limit-mph-30",
+                "speed-limit-mph-35", "speed-limit-mph-40", "speed-limit-mph-45", "speed-limit-mph-50", "speed-limit-mph-55", "speed-limit-mph-60",
+                "speed-limit-mph-65", "speed-limit-mph-70", "speed-limit-mph-75", "speed-limit-mph-80", "zone-20", "zone-30", "zone-40", "zone-50",
+                "turn-left-ahead", "turn-right-ahead", "warning-bend-right", "warning-danger",
                 "warning-pedestrian-crossing", "warning-roundabout", "warning-roundabout-lh", "warning-traffic-signals",
             },
             ["core.europe-starter"] = new[]
