@@ -120,6 +120,10 @@ namespace OpenSquare.Core.Utilities
 
         public static bool IsWeekend(long calendarMs) => DayOfWeek(calendarMs) >= 5;
 
+        /// <summary>A weekend, or a public holiday, which has a Sunday's shape (issue #829).</summary>
+        public static bool IsRestDay(long calendarMs) =>
+            IsWeekend(calendarMs) || Core.People.PublicHolidayCalendar.Current.IsHoliday((int)GameCalendar.DayNumber(calendarMs));
+
         /// <summary>
         /// Demand of <paramref name="units"/> households or jobs at a moment:
         /// watts for <see cref="UtilityKind.Power"/>, millilitres per second
@@ -135,7 +139,7 @@ namespace OpenSquare.Core.Utilities
             Profile p = s_Profiles[(int)category * 2 + (kind == UtilityKind.Power ? 0 : 1)];
             long msOfDay = calendarMs - GameCalendar.DayNumber(calendarMs) * GameCalendar.MsPerDay;
             int minute = (int)(msOfDay / GameCalendar.MsPerMinute);
-            int[] shape = IsWeekend(calendarMs) ? p.Weekend : p.Weekday;
+            int[] shape = IsRestDay(calendarMs) ? p.Weekend : p.Weekday;
 
             // Straight lines between the hourly values (each value is the middle of its hour).
             int pos = minute - 30;

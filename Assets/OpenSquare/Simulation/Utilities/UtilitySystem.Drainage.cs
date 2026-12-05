@@ -101,11 +101,17 @@ namespace OpenSquare.Simulation.Utilities
             public readonly List<DrainEdge> Edges = new List<DrainEdge>();
             readonly Dictionary<(Entity, bool), int> m_Nodes = new Dictionary<(Entity, bool), int>();
             readonly EntityManager m_Em;
+            readonly Entity[] m_Streets;
+            readonly RoadSegment[] m_StreetData;
+            readonly Dictionary<Entity, Entity> m_StreetJunctions = new Dictionary<Entity, Entity>();
 
-            public DrainBuilder(UtilityKind kind, EntityManager em)
+            /// <summary>Builds a drain graph; <paramref name="streets"/> as for <see cref="Builder"/> (#877).</summary>
+            public DrainBuilder(UtilityKind kind, EntityManager em, Entity[] streets = null, RoadSegment[] streetData = null)
             {
                 Graph = new DrainageGraph(kind);
                 m_Em = em;
+                m_Streets = streets;
+                m_StreetData = streetData;
             }
 
             public int NodeOf(Entity pointEntity, in UtilityPoint point)
@@ -113,6 +119,23 @@ namespace OpenSquare.Simulation.Utilities
                 if (point.RoadNode != Entity.Null && m_Em.Exists(point.RoadNode) && m_Em.HasComponent<RoadNode>(point.RoadNode))
                 {
                     return RoadNodeOf(point.RoadNode);
+                }
+
+                // A joint standing on a street away from its junctions falls into the street's sewer or drain
+                // at its nearer manhole, the junction (#877).
+                if (m_Streets != null && point.Facility == Entity.Null)
+                {
+                    if (!m_StreetJunctions.TryGetValue(pointEntity, out Entity junction))
+                    {
+                        UtilityKind kind = Graph.Kind;
+                        UtilityEditor.StreetUnder(m_Em, point.Position, m => UtilityEditor.ModuleJoins(m, kind, 0), out junction, m_Streets, m_StreetData);
+                        m_StreetJunctions[pointEntity] = junction;
+                    }
+
+                    if (junction != Entity.Null)
+                    {
+                        return RoadNodeOf(junction);
+                    }
                 }
 
                 if (!m_Nodes.TryGetValue((pointEntity, false), out int n))
@@ -245,8 +268,10 @@ namespace OpenSquare.Simulation.Utilities
             NativeArray<Entity> segmentEntities, NativeArray<RoadSegment> segments, NativeArray<UtilityConsumer> consumers,
             long[] wastewater, WeatherSample weather, long elapsedMs, Func<Entity, bool> powered)
         {
-            var sewer = new DrainBuilder(UtilityKind.Sewage, em);
-            var storm = new DrainBuilder(UtilityKind.Storm, em);
+            Entity[] streets = segmentEntities.ToArray();   // for joints standing on a street (#877)
+            RoadSegment[] streetData = segments.ToArray();
+            var sewer = new DrainBuilder(UtilityKind.Sewage, em, streets, streetData);
+            var storm = new DrainBuilder(UtilityKind.Storm, em, streets, streetData);
             DrainBuilder Of(UtilityKind kind) => kind == UtilityKind.Sewage ? sewer : storm;
             var outcome = new DrainageOutcome
             {

@@ -1374,9 +1374,19 @@ namespace OpenSquare.Scripting
 
                 string name = p.String("name");
                 bool festival = p.Bool("festival", false);
+                Core.People.PublicHoliday holiday;
                 if (p.Has("easter"))
                 {
-                    days.Add(Core.People.PublicHoliday.FromEaster(name, (int)p.Integer("easter", 0, -120, 120), festival));
+                    holiday = Core.People.PublicHoliday.FromEaster(name, (int)p.Integer("easter", 0, -120, 120), festival);
+                }
+                else if (p.Has("chinese_new_year"))
+                {
+                    holiday = Core.People.PublicHoliday.FromChineseNewYear(name, (int)p.Integer("chinese_new_year", 0, -20, 60), festival);
+                }
+                else if (p.Has("islamic"))
+                {
+                    (int imonth, int iday) = IslamicMonthDay(p, "islamic");
+                    holiday = Core.People.PublicHoliday.OnIslamicDate(name, imonth, iday, festival);
                 }
                 else if (p.Has("weekday"))
                 {
@@ -1384,16 +1394,46 @@ namespace OpenSquare.Scripting
                     int week = (int)p.Integer("week", 0, -1, 4);
                     if (week == 0) throw p.Error("'week' must be 1 to 4, or -1 for the last");
                     int month = (int)p.Integer("month", 0, 1, 12);
-                    days.Add(Core.People.PublicHoliday.OnWeekday(name, month, ((int)weekday + 6) % 7, week, festival));
+                    holiday = Core.People.PublicHoliday.OnWeekday(name, month, ((int)weekday + 6) % 7, week, festival);
                 }
                 else
                 {
                     (int month, int day) = MonthDay(p, "date");
-                    days.Add(Core.People.PublicHoliday.OnDate(name, month, day, festival));
+                    holiday = Core.People.PublicHoliday.OnDate(name, month, day, festival);
                 }
+
+                if (p.Has("substitute"))
+                {
+                    string rule = p.String("substitute");
+                    if (rule == "next_monday") holiday = holiday.WithSubstitute(Core.People.SubstituteRule.NextMonday);
+                    else if (rule == "nearest_weekday") holiday = holiday.WithSubstitute(Core.People.SubstituteRule.NearestWeekday);
+                    else if (rule != "none") throw p.Error("'substitute' must be \"none\", \"next_monday\" or \"nearest_weekday\"");
+                }
+
+                if (p.Has("region"))
+                {
+                    holiday = holiday.InRegion(p.String("region"));
+                }
+
+                days.Add(holiday);
             }
 
-            return new Core.People.PublicHolidayCalendar(days);
+            List<string> regions = root.Has("holiday_regions") ? root.Strings("holiday_regions") : null;
+            return new Core.People.PublicHolidayCalendar(days, regions);
+        }
+
+        /// <summary>An Islamic "MM-DD" date of a holiday: month 1 to 12, day 1 to 30.</summary>
+        static (int month, int day) IslamicMonthDay(LuaTableReader p, string key)
+        {
+            string text = p.String(key);
+            string[] parts = text.Split('-');
+            if (parts.Length != 2 || !int.TryParse(parts[0], out int month) || !int.TryParse(parts[1], out int day)
+                || month < 1 || month > 12 || day < 1 || day > 30)
+            {
+                throw p.Error($"'{key}' must be an Islamic date \"MM-DD\" (month 1 to 12, day 1 to 30), not \"{text}\"");
+            }
+
+            return (month, day);
         }
 
         /// <summary>A "MM-DD" date of a holiday period.</summary>

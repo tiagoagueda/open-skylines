@@ -212,7 +212,7 @@ namespace OpenSquare.Presentation.Tools
         public string Hint()
         {
             CatalogAsset asset = Asset;
-            string name = asset != null ? Translations.T(asset.Definition.Name) : Translations.T("No props in the loaded packages");
+            string name = asset != null ? NameUnits.Shown(asset.Definition.Name) : Translations.T("No props in the loaded packages");
             string grid = Grid > 0f ? Translations.T("grid {0}", DisplayUnits.Length(Grid)) : Translations.T("no grid");
             string at = HasHover ? $"x {DisplayUnits.StripWidth(Hover.x)}, z {DisplayUnits.StripWidth(Hover.y)}" : string.Empty;
             string heading = Yaw.ToString("0.#", CultureInfo.InvariantCulture) + "°";
@@ -231,7 +231,7 @@ namespace OpenSquare.Presentation.Tools
                     if (MovingId != 0)
                     {
                         return Translations.T("{0}: click where it goes. R turns 15°, Shift+R 1°, G changes the grid; right-click leaves it where it was.",
-                                   Translations.T(m_Moving.Definition.Name)) + $"\n{at}, {heading}, {grid}" + PortHint(m_Moving);
+                                   NameUnits.Shown(m_Moving.Definition.Name)) + $"\n{at}, {heading}, {grid}" + PortHint(m_Moving);
                     }
 
                     string moved = Translations.T("Click a prop, a tree or a placed building to pick it up.");

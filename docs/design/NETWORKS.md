@@ -432,12 +432,17 @@ other utilities' outlook.
 Code: `Core/Utilities/Redundancy.cs` (pure, `RedundancyTests`),
 `Simulation/Utilities/UtilitySystem.Redundancy.cs`.
 
-- After each solve, the electricity and water graphs are searched for the
-  elements a district hangs on alone: a **substation or transformer, a
-  pump, a water treatment works, or a line or main** (drawn or under a
-  road) whose loss leaves no path from any firm source to the buildings
-  behind it (a bridge of the graph, found in one pass). Capacity does not
-  count, and a pump counts as a way through either way. Firm sources are
+- After each solve, the electricity, water, gas, district heating and
+  telecom (fibre, copper, coax) graphs are searched for the elements a
+  district hangs on alone: a **substation or transformer, a pump, a water
+  treatment works, or a line or main** (drawn or under a road) whose loss
+  leaves no way from any firm source to the buildings behind it (a bridge
+  of the graph, found in one pass for each capacity class). A second way
+  counts only if every link on it, and its source, can carry as much as
+  the element itself, or all the network's demand when that is less
+  (issue #829); a thinner way is no redundancy. A pump counts as a way
+  through either way. Gas, heat and telecom name mains and cables only
+  (their facilities are not yet checked). Firm sources are
   grid connections, plants that do not hang on the sun or wind, and water
   sources; not solar, wind, batteries, rooftop panels or water towers.
 - **A district:** a named district is warned about when at least 100 of
@@ -451,8 +456,8 @@ Code: `Core/Utilities/Redundancy.cs` (pure, `RedundancyTests`),
   behind it, and on the element's selected card while it lasts. It is not
   saved: a loaded game's repeat of the last solve takes up what was
   already warned about and posts nothing.
-- Not yet: gas, heat and telecom; a second path too small to carry the
-  load counts as one; no map mode marks the elements, and a drawn line or
+- Not yet: a second path is judged by the element's capacity, not by the
+  load actually behind it; no map mode marks the elements, and a drawn line or
   a road module says nothing on its own card.
 
 ### Utility types as package data (issue #78, 28 November 2026)
@@ -514,9 +519,16 @@ Code: `Core/Utilities/UtilityContentReader.cs` (format, `UtilityTypeSet`),
   farm, which cities that have one keep. The menus are listed again when the
   catalogue changes. Battery and pumped storage have their own button
   ("Battery or pumped storage"); the compact substation and transformer are
-  with the transformers and the small pump with the pumping stations. Not
-  yet: the sizes laid under roads are a list in the code
-  (`UtilityTool.ModuleSizes`), and so are the utility galleries.
+  with the transformers and the small pump with the pumping stations. The
+  sizes a kind is laid under roads in (`module_sizes`, the road module menu,
+  the usual size first) and the utility galleries (`galleries`: inner size,
+  room, cost a metre, gas cell, menu `order`) are package data too, in
+  `utilities/underground.lua` of `core.utilities` (issue #829;
+  `UtilityCatalog.ModuleSizes`, `UtilityGalleries.Types`). A mod's file adds
+  sizes to a kind after those it has, and a gallery with a new id is a new
+  menu choice, with a known id it retunes that gallery. Both are copied
+  into the code (`BuiltInModuleSizes`, `UtilityGalleries.BuiltInTypes`) for
+  runs without packages; `UtilityContentTests` checks they agree.
 - **What a type needs is data too** (issue #609,
   `Core/Utilities/UtilityNeeds.cs`, `NeedsTests`). A file's `needs` table
   gives, by facility type id, what must be around it before it works:
@@ -565,8 +577,19 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   and `utility.water`. `power_supplied` and `water_supplied` are statistics
   rulesets can read.
 - **Drawn networks and road modules.** Lines run between points (poles,
-  joints, facility sides); a point at a road junction joins the road's
-  underground modules there. Modules come from the road cross-section
+  joints, facility sides); a point within 20 m of a road junction
+  (`UtilityEditor.RoadAnchorRadius`) joins the road's underground modules
+  there. A plain joint (not a facility's side) standing on a street away
+  from its junctions, on it or within 3 m of its edge
+  (`UtilityEditor.StreetJoinMargin`), joins the lines of its kind under
+  that street (power of its voltage, gas at its pressure, any size of the
+  rest; not in a tunnel's bore) at the street's nearer junction, as if it
+  stood there (issue #877, `UtilityEditor.StreetUnder`). Nothing of this is
+  saved: every solve works it out again from where the points and streets
+  are, in persistent-id order. The utility tool shows a line's end in the
+  snap colour where it joins a point or the lines under a street, grey
+  where it joins nothing, and on a street its hint says which.
+  Modules come from the road cross-section
   (`SegmentUndergroundModule` on road segments, written by roads; the
   utilities only read them), and buildings connect to the nearest 400 V
   line or service main (300 mm and below) within 80 m.
@@ -584,6 +607,12 @@ views), `UI/Hud/UtilityHud.cs` and `UI/Console/UtilityConsole.cs`.
   tank level or pump outlet, less Hazen-Williams friction) minus the ground:
   high ground needs a pump or a high tank. Buildings need 100 kPa plus 40
   kPa per floor (DR 23/95) and take at most 600 kPa.
+  A home about 35 m or more above the water connection (which holds 50 m of
+  head) is low on pressure by design, not a bug (issue #828). A pumping
+  station or water tower raises it: they hold their head above their own
+  ground, so they belong on higher ground, and the house's panel says so
+  ("Low water pressure ... needs a pumping station or a water tower on
+  higher ground"). Tested in `UtilityModelTests`.
 - **Pressure solved over the network** (issue #238,
   `Core/Utilities/WaterPressure.cs`). Once the routing has decided what each
   building gets and what each reservoir gives or takes, the heads and pipe

@@ -109,7 +109,8 @@ namespace OpenSquare.Core.Utilities
             for (int i = 0; i < links; i++)
             {
                 UtilityGraphLink l = heating.Links[i];
-                if (l.Kind != UtilityLinkKind.Line)
+                // Only laid pipes: a service connection (UtilityGraph.Unlimited) has no bore to lose heat by.
+                if (l.Kind != UtilityLinkKind.Line || l.Capacity >= UtilityGraph.Unlimited)
                 {
                     continue;
                 }

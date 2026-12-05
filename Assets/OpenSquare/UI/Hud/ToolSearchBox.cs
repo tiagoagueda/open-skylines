@@ -17,8 +17,9 @@ namespace OpenSquare.UI
     /// presets among them), map mode, or a panel with no button of its own,
     /// all read from <see cref="HudRegistry"/>. Up, Down and Enter choose, Esc
     /// closes. What a scenario, an achievement or the player's office locks is
-    /// listed greyed with the reason and cannot be chosen. The matching is
-    /// <see cref="HudSearch"/>.
+    /// listed greyed with the reason and cannot be chosen, but for the state's
+    /// own entries that this office may ask the state for (issue #829): they
+    /// are taken up as on the toolbar. The matching is <see cref="HudSearch"/>.
     /// </summary>
     public sealed class ToolSearchBox
     {
@@ -160,6 +161,7 @@ namespace OpenSquare.UI
                 string side = entry.Locked ?? entry.Group;
                 if (!string.IsNullOrEmpty(side)) row.Add(Ui.Raw(side, "os-note", "os-search-side"));
                 row.tooltip = entry.Locked ?? entry.Name;
+                if (entry.AsksState) row.tooltip += "\n" + Translations.T("Click to draw it and ask the state to build it.");
                 m_Results.Add(row);
                 m_Rows.Add((entry, row));
             }
@@ -169,7 +171,7 @@ namespace OpenSquare.UI
 
         void Choose(HudSearchEntry entry)
         {
-            if (entry.Locked != null) return;
+            if (!entry.Choosable) return;
             Close();
             switch (entry.Target)
             {
@@ -240,12 +242,15 @@ namespace OpenSquare.UI
             foreach (HudMenuOption option in HudRegistry.Options.Where(o => o.Select != null))
             {
                 string name = option.Title(); // a named variant's, its numbers filled in (#601)
+                string locked = option.LockedWhy != null
+                    ? Hud.LockedBecause(name, option.LockedWhy())
+                    : Why(name, option.Feature, option.Id, option.Permission?.Invoke(), option.Refusal?.Invoke());
                 entries.Add(new HudSearchEntry
                 {
                     Kind = HudSearchKind.Option, Id = option.Id, Name = name, EnglishName = option.Name, Group = GroupName(option.Group),
-                    Locked = option.LockedWhy != null
-                        ? Hud.LockedBecause(name, option.LockedWhy())
-                        : Why(name, option.Feature, option.Id, option.Permission?.Invoke(), option.Refusal?.Invoke()),
+                    Locked = locked,
+                    // The toolbar's rule (#608): the state's entry is still taken up to ask for it, never one a lock holds.
+                    AsksState = locked != null && option.LockedWhy == null && Unlocked(option.Feature) && option.AsksState != null && option.AsksState(),
                     Target = option,
                 });
             }

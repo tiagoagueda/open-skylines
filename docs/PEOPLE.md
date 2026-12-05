@@ -298,13 +298,40 @@ list there is New Year's Day only. On a holiday:
 They follow from the ruleset and the date, so nothing about them is saved. A
 save played on with this version takes the holidays from its next planned day.
 
-Not yet: shops, firms and services keep their opening hours and shifts on a
-holiday; power and water demand keep the weekday's shape; a line's yearly
-costs still count a fixed number of weekdays
-([TRANSIT.md](TRANSIT.md)); a weekend holiday is not moved to a weekday (as
-the United Kingdom and the United States do); holidays set by a lunar or
-lunisolar calendar cannot be written; regional and municipal holidays are
-left out; and no holiday brings parades or other events of its own.
+Also on a holiday (issue #829): the opening hours of shops, firms and
+services are a Sunday's (`OpeningHours.EffectiveDayOfWeek`), power and water
+demand have the weekend's daily shape (`DemandModel.IsRestDay`), and a
+line's or ferry's yearly running cost counts the days of each timetable as the
+ruleset's holidays make them (`PublicHolidayCalendar.ServiceDaysPerYear`,
+the average of 28 years, so Easter and the moving holidays are counted as
+they come).
+
+A holiday can also be:
+
+- **moved off the weekend** (`substitute`): `"next_monday"` keeps a Saturday
+  or Sunday holiday on the Monday after too (the United Kingdom);
+  `"nearest_weekday"` a Saturday one on the Friday before and a Sunday one on
+  the Monday after (the United States). The day itself stays a holiday, and
+  two holidays moved to one Monday are not pushed to the Tuesday;
+- **regional or municipal** (`region`): kept only when the ruleset's
+  `holiday_regions` names that region or municipality, so one ruleset lists
+  Alsace-Moselle's extra days or a town's own day and the city takes the ones it
+  lies in. The city does not choose its region in the game yet;
+- **lunar or lunisolar**: `islamic = "MM-DD"` follows the Islamic calendar
+  (Eid al-Fitr is `"10-01"`, Eid al-Adha `"12-10"`, the Islamic New Year
+  `"01-01"`), `chinese_new_year = days` follows the Chinese New Year (the
+  Lantern Festival is `14`). The Islamic dates are those of the tabular
+  calendar (`LunarCalendars.IslamicFromDays`), which can be a day or two off the
+  day a country announces by sighting the moon, and an Islamic holiday falls
+  eleven days earlier each year. The Chinese New Year is a table for 1900 to
+  2100, computed from Meeus, "Astronomical Algorithms", with months by the
+  traditional rules in China Standard Time; there is none outside those years.
+
+Not yet: Hindu (Diwali and others), Hebrew, Buddhist and Orthodox Easter
+holidays, and Chinese festivals other than those a fixed number of days from
+the New Year (the Mid-Autumn Festival); a city choosing its own region or a
+municipal day in the game; and no holiday brings parades or other events of
+its own.
 
 **School holidays.** Schools and universities close on weekends and in the
 holidays of the ruleset's `school_calendar` (`SchoolCalendar.Current`, see

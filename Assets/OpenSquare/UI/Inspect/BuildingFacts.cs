@@ -51,7 +51,7 @@ namespace OpenSquare.UI
         public static Fact Water(WaterService service, bool neverConnected) => service switch
         {
             WaterService.Ok => new Fact(Translations.Mark("Water at a good pressure"), FactTone.Good),
-            WaterService.LowPressure => new Fact(Translations.Mark("Low water pressure: the upper floors are dry"), FactTone.Warning),
+            WaterService.LowPressure => new Fact(Translations.Mark("Low water pressure: the upper floors are dry. Ground this high needs a pumping station or a water tower on higher ground to raise it"), FactTone.Warning),
             WaterService.HighPressure => new Fact(Translations.Mark("Water pressure too high: leaks and bursts"), FactTone.Warning),
             WaterService.Short => new Fact(Translations.Mark("Short of water: the pipes or sources are too small"), FactTone.Warning),
             WaterService.Dry => new Fact(Translations.Mark("No water arrives: the ground is higher than the water can rise"), FactTone.Bad),

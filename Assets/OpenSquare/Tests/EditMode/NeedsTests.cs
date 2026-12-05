@@ -43,7 +43,7 @@ namespace OpenSquare.Tests
                 foreach (UtilityNeed need in type.Needs)
                 {
                     string tool = UtilityNeeds.Tool(type, need, Lines, Facilities);
-                    if (need.Kind == FacilityNeed.LngJetty) Assert.That(tool, Is.Null);
+                    if (need.Kind == FacilityNeed.LngJetty) Assert.That(tool, Is.EqualTo(Regasification.JettyAssetId));
                     else Assert.That(tool == UtilityNeeds.DamToolId || Lines.Any(l => l.Id == tool) || Facilities.Any(f => f.Id == tool), Is.True, $"{type.Id}: {need} gives '{tool}'");
                     Assert.That(UtilityNeeds.Text(type, need), Is.Not.Empty);
                 }
@@ -164,7 +164,7 @@ namespace OpenSquare.Tests
             L("`needs` list of a transport type (`core.transport/transport/facilities.toml`).");
             L("The tool lists them before placing; the selected card ticks each one from the");
             L("networks and, for a missing one, offers the tool that builds it (an LNG jetty");
-            L("has none there). What is only checked when placing (water by an intake, a");
+            L("is picked in the props tool). What is only checked when placing (water by an intake, a");
             L("road by a stop) is not listed.");
             foreach ((UtilityKind kind, string heading) in new[]
                      {
@@ -198,7 +198,38 @@ namespace OpenSquare.Tests
                 L($"| {t.Name} (`{t.Id}`) | {string.Join("; ", t.Needs.Select(n => TransportNeeds.Text(t, n)))} |");
             }
 
+            L();
+            L("## Lines");
+            L();
+            L("A line needs a depot that runs its kind and two stops to call at");
+            L("(`LineNeeds`); the line tool lists them for the kind chosen. A line whose depot");
+            L("or stops its kind cannot use does not run.");
+            L();
+            L("| Kind | To work, it needs |");
+            L("| --- | --- |");
+            foreach (OpenSquare.Core.Transit.TransitMode mode in OpenSquare.Core.Transit.LineKinds.All)
+            {
+                L($"| {OpenSquare.Core.Transit.LineKinds.Name(mode)} | {string.Join("; ", OpenSquare.Core.Transit.LineNeeds.Of(mode).Select(n => OpenSquare.Core.Transit.LineNeeds.Text(mode, n)))} |");
+            }
+
             return b.ToString();
+        }
+
+        [Test]
+        public void ACombinedDepotWithATramYardIsContentWithTwoBusStops()
+        {
+            TransportFacilityType combined = TransportContent.LoadBase(new List<string>()).Facilities.Find("metro.tram.depot");
+            TransportFacilityType metro = TransportContent.LoadBase(new List<string>()).Facilities.Find("metro.depot");
+            Assert.That(TransportNeeds.HasTramYard(combined), Is.True);
+            Assert.That(TransportNeeds.StopsMet(combined, 0, 2), Is.True, "its tram lines call at bus stops");
+            Assert.That(TransportNeeds.StopsMet(combined, 2, 0), Is.True, "its metro lines at stations");
+            Assert.That(TransportNeeds.StopsMet(combined, 1, 1), Is.False);
+            Assert.That(TransportNeeds.StopsMet(metro, 0, 2), Is.False, "a metro depot has no trams");
+            Assert.That(TransportNeeds.StopsMet(metro, 2, 0), Is.True);
+            TransportFacilityType bus = TransportContent.LoadBase(new List<string>()).Facilities.Find("bus.depot");
+            Assert.That(TransportNeeds.StopsMet(bus, 5, 1), Is.False);
+            Assert.That(TransportNeeds.StopsMet(bus, 0, 2), Is.True);
+            Assert.That(TransportNeeds.Text(combined, TransportNeeds.Stops), Does.Contain("tram stops"));
         }
     }
 }

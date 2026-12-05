@@ -83,10 +83,17 @@ namespace OpenSquare.Tests
                 Assert.That(a.ContainsKey(id), Is.True, id);
             }
 
-            foreach (int limit in new[] { 20, 30, 50, 70, 90, 120 })
+            foreach (int limit in new[] { 10, 20, 30, 50, 70, 90, 110, 120, 130 })
             {
                 Assert.That(a.ContainsKey($"speed-limit-{limit}"), Is.True, $"speed limit {limit}");
             }
+
+            foreach (int limit in new[] { 5, 25, 55, 80 })
+            {
+                Assert.That(a.ContainsKey($"speed-limit-mph-{limit}"), Is.True, $"speed limit {limit} mph");
+            }
+
+            Assert.That(a.ContainsKey("zone-30"), Is.True, "zone 30 plate");
         }
 
         [Test]

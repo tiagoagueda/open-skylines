@@ -31,6 +31,8 @@ namespace OpenSquare.UI
                 TransportHud.List(TransportGroups.Of(type), new HudTool
                 {
                     Id = "transport." + id, Group = group, Order = 42, Name = type.Name, Icon = IconKind.Water, Feature = FerryEditor.Feature,
+                    // Greyed before ferries sail, or on a map with no water (#602); where it goes is still checked at the pointer.
+                    Refusal = () => TransportHud.SailingRefusal(type.FirstYear),
                     IsActive = () => tool.Is(FerryTool.Mode.Build, id),
                     Toggle = () =>
                     {
@@ -38,8 +40,6 @@ namespace OpenSquare.UI
                         else tool.SelectBuild(id);
                     },
                     Hint = () => tool.Hint(),
-                    // Greyed on a map with no water to sail (#602); where it goes is still checked at the pointer.
-                    Refusal = () => UtilityEditor.MapWaterRefusal(SiteRequirement.AnyWater),
                 });
             }
 

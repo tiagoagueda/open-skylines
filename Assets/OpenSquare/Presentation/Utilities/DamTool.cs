@@ -44,6 +44,7 @@ namespace OpenSquare.Presentation.Utilities
         bool m_Fixed;
         float m_Crest;
         DamType? m_Type;
+        DamType? m_Picked;              // the type picked from a dam in the world (#694): what a new wall starts as
         int m_ReturnYears;              // the spillway's design flood (#584): 0 the type's default
         bool m_Gated;
         DamGateMode m_GateMode;
@@ -104,6 +105,7 @@ namespace OpenSquare.Presentation.Utilities
         public void Leave()
         {
             CurrentMode = Mode.None;
+            m_Picked = null;
             Restart();
         }
 
@@ -227,7 +229,7 @@ namespace OpenSquare.Presentation.Utilities
                 if (keyboard.enterKey.wasPressedThisFrame && m_Points.Count >= 2)
                 {
                     m_Fixed = true;
-                    m_Type = null;
+                    m_Type = m_Picked;
                     m_ReturnYears = 0;
                     m_Gated = false;
                     m_GateMode = DamGateMode.RuleCurve;

@@ -208,7 +208,7 @@ namespace OpenSquare.UI
 
             Register(new ConsoleCommand
             {
-                Name = "pace", Usage = "day|week|month", Help = "Sets how much calendar time passes in an hour of play.",
+                Name = "pace", Usage = "day|week|month|quarter", Help = "Sets how much calendar time passes in an hour of play.",
                 Run = args =>
                 {
                     CalendarPace? pace = args.Length == 0 ? null : args[0].ToLowerInvariant() switch
@@ -216,6 +216,7 @@ namespace OpenSquare.UI
                         "day" or "1" => CalendarPace.DayPerHour,
                         "week" or "7" => CalendarPace.WeekPerHour,
                         "month" or "30" => CalendarPace.MonthPerHour,
+                        "quarter" or "90" => CalendarPace.QuarterPerHour,
                         _ => (CalendarPace?)null,
                     };
                     if (pace == null)

@@ -36,7 +36,7 @@ namespace OpenSquare.Presentation.Roads
         public const string NoTurnOnRedModel = "core.europe-signs/no-turn-on-red", BusGateModel = "core.europe-signs/bus-gate";
         public const string RoadClosedModel = "core.europe-signs/road-closed", BollardModel = "core.europe-starter/bollard";
 
-        /// <summary>Speed limit signs, followed by the limit in km/h.</summary>
+        /// <summary>Speed limit signs, followed by the limit in km/h (the first style of <see cref="SpeedSignStyles"/>).</summary>
         public const string SpeedLimitModel = "core.europe-signs/speed-limit-";
 
         /// <summary>How far back from the junction's mouth signs and filters stand, metres, and how far outside the carriageway a sign's post is.</summary>
@@ -146,11 +146,12 @@ namespace OpenSquare.Presentation.Roads
         /// Speed limit signs (issue #734), from the roads as they are: at a
         /// junction, a road whose limit none of the others there has is signed
         /// for the traffic turning into it (<see cref="SpeedZones.NeedsSign"/>).
-        /// Nothing is drawn for a limit the signs pack has no model of.
+        /// The look of the signs follows the player's units (<see cref="SpeedSignStyles"/>); nothing is drawn for a limit the style has no model of.
         /// </summary>
         void PlaceSpeedSigns(EntityManager em, bool leftHand)
         {
-            var keys = new Dictionary<int, uint>();
+            var keys = new Dictionary<string, uint>();
+            SpeedSignStyle style = SpeedSignStyles.For(Core.Setup.DisplayUnits.System);
             var arms = new List<(Entity segment, CrossSection section)>();
             var others = new List<float>();
             using EntityQuery query = em.CreateEntityQuery(ComponentType.ReadOnly<RoadNode>(), ComponentType.ReadOnly<NodeSegment>());
@@ -178,10 +179,10 @@ namespace OpenSquare.Presentation.Roads
 
                     float limit = arms[i].section.SpeedLimit;
                     if (!SpeedZones.NeedsSign(limit, others)) continue;
-                    float kmh = limit * 3.6f;
-                    int whole = (int)math.round(kmh);
-                    if (math.abs(kmh - whole) > 0.2f) continue;
-                    if (!keys.TryGetValue(whole, out uint key)) keys[whole] = key = Key(SpeedLimitModel + whole);
+                    // Entering a zone with a plate of its own is signed with it; any other limit with the style's round or rectangular sign.
+                    string model = style.ZoneModelFor(limit, others) ?? style.ModelFor(limit);
+                    if (model == null) continue;
+                    if (!keys.TryGetValue(model, out uint key)) keys[model] = key = Key(model);
                     if (key == 0 || !Mouth(em, node, arms[i].segment, out Approach ap) || !MayEnter(em, node, arms[i].segment, arms[i].section)) continue;
                     // Traffic turning in heads away from the junction on its right (left, where it keeps left): the sign stands there, facing it.
                     float offset = leftHand ? ap.Carriageway.x - SignAside : ap.Carriageway.y + SignAside;

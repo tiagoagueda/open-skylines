@@ -66,6 +66,9 @@ namespace OpenSquare.Presentation.Utilities
         ISimCommand m_Pending;
         long m_GalleryCost;
 
+        /// <summary>Whether the line's end under the cursor (and its start) joins something there, and whether it stands on a street (#877).</summary>
+        bool m_EndJoins, m_EndOnStreet, m_StartJoins;
+
         /// <summary>Solar plant site: the corners drawn so far, and a point in the plant being redrawn (null for a new one).</summary>
         readonly System.Collections.Generic.List<float3> m_Corners = new System.Collections.Generic.List<float3>();
         float2? m_RedrawAt;
@@ -120,11 +123,11 @@ namespace OpenSquare.Presentation.Utilities
 
         void OfferLine(string id, float3 from, float3 to) =>
             StateAsks.Offer(this, Core.Politics.LobbyKind.Grid, id, (from.xz + to.xz) * 0.5f,
-                () => new LobbyForGridCommand(id, from, to), () => this != null && Is(Mode.Line, id));
+                share => new LobbyForGridCommand(id, from, to, share), () => this != null && Is(Mode.Line, id));
 
         void OfferFacility(string id, float3 at, float yaw) =>
             StateAsks.Offer(this, Core.Politics.LobbyKind.Grid, id, at.xz,
-                () => new LobbyForGridFacilityCommand(id, at, yaw), () => this != null && Is(Mode.Facility, id));
+                share => new LobbyForGridFacilityCommand(id, at, yaw, share), () => this != null && Is(Mode.Facility, id));
 
         // ------------------------------------------------------------------ families ([ and ] pick within one)
 
@@ -133,11 +136,10 @@ namespace OpenSquare.Presentation.Utilities
         /// <summary>The family of the utility galleries (<see cref="UtilityGalleries"/>).</summary>
         public const string GalleryFamily = "gallery";
 
-        static readonly string[] s_Galleries = { "gallery.standard", "gallery.compact", "gallery.twin" };
 
         /// <summary>The type ids of a family, its variants in order.</summary>
         public static System.Collections.Generic.IReadOnlyList<string> VariantsOf(string family) =>
-            family == GalleryFamily ? s_Galleries : UtilityFamilies.Members(family);
+            family == GalleryFamily ? (System.Collections.Generic.IReadOnlyList<string>)UtilityGalleries.MenuOrder() : UtilityFamilies.Members(family);
 
         /// <summary>The family listing a type id, or null when no menu offers it.</summary>
         public static string FamilyOf(string typeId) =>
@@ -146,29 +148,8 @@ namespace OpenSquare.Presentation.Utilities
         /// <summary>The key of the family of sizes a utility is laid under roads in (<see cref="ModuleSizes"/>).</summary>
         public static string ModuleFamily(UtilityKind kind) => "module." + kind.ToString().ToLowerInvariant();
 
-        public static readonly ushort[] PowerModules = { 4, 150 };
-        public static readonly ushort[] WaterModules = { 100, 150, 200, 300 };
-        public static readonly ushort[] GasModules = { 110, 63, 200 };
-        public static readonly ushort[] FibreModules = { 1, 288 };
-        public static readonly ushort[] CopperModules = { 100, 600 };
-        public static readonly ushort[] CoaxModules = { 500, 5_000 };
-        public static readonly ushort[] HeatModules = { 200, 100 };
-        public static readonly ushort[] SewerModules = { 300, 200, 400, 600 };
-        public static readonly ushort[] StormModules = { 400, 300, 600, 800 };
-
-        /// <summary>The sizes a utility can be laid under roads in, first the usual one.</summary>
-        public static ushort[] ModuleSizes(UtilityKind kind) => kind switch
-        {
-            UtilityKind.Power => PowerModules,
-            UtilityKind.Sewage => SewerModules,
-            UtilityKind.Storm => StormModules,
-            UtilityKind.Gas => GasModules,
-            UtilityKind.Fibre => FibreModules,
-            UtilityKind.Copper => CopperModules,
-            UtilityKind.Coax => CoaxModules,
-            UtilityKind.Heating => HeatModules,
-            _ => WaterModules,
-        };
+        /// <summary>The sizes a utility can be laid under roads in, first the usual one (package data, <see cref="UtilityCatalog.ModuleSizes"/>).</summary>
+        public static ushort[] ModuleSizes(UtilityKind kind) => UtilityCatalog.ModuleSizes(kind);
 
         /// <summary>The map mode that goes with a utility.</summary>
         public static UtilityOverlay OverlayOf(UtilityKind kind) => kind switch
@@ -422,6 +403,7 @@ namespace OpenSquare.Presentation.Utilities
                 {
                     LineType type = UtilityCatalog.Line(TypeId);
                     m_Hover = UtilityEditor.SnapLineEnd(em, ground, type.Kind, type.Rating, out _);
+                    m_EndJoins = UtilityEditor.LineEndJoins(em, type, m_Hover, out m_EndOnStreet);
                     bool asks = Asks(type);
                     // Asked of the state, it is checked as the state will build it (issue #608).
                     m_Reason = m_HasStart ? UtilityEditor.PreviewLine(em, type, m_Start, m_Hover, editor, AsState || asks) : null;
@@ -431,6 +413,7 @@ namespace OpenSquare.Presentation.Utilities
                         if (!m_HasStart)
                         {
                             m_Start = m_Hover;
+                            m_StartJoins = m_EndJoins;
                             m_HasStart = true;
                         }
                         else if (m_Valid)
@@ -438,6 +421,7 @@ namespace OpenSquare.Presentation.Utilities
                             if (asks) OfferLine(TypeId, m_Start, m_Hover);
                             else Send(new BuildUtilityLineCommand(TypeId, m_Start, m_Hover) { AsState = AsState });
                             m_Start = m_Hover;   // keep drawing from here
+                            m_StartJoins = true;   // the next piece joins this one
                         }
                     }
 
@@ -695,10 +679,11 @@ namespace OpenSquare.Presentation.Utilities
                         {
                             m_Builder.AddRibbon(bucket, m_Start, m_Hover, 1.5f, 0.8f);
                         }
-                        m_Builder.AddDisc(2, m_Start, 4f, 0.9f);
+                        m_Builder.AddDisc(m_StartJoins ? 2 : GreyBucket, m_Start, 4f, 0.9f);
                     }
 
-                    m_Builder.AddDisc(2, m_Hover, 4f, 0.9f);
+                    // The snap colour where the end joins a point or the lines under a street, grey where it joins nothing (#877).
+                    m_Builder.AddDisc(m_EndJoins ? 2 : GreyBucket, m_Hover, 4f, 0.9f);
                     break;
                 case Mode.Gallery:
                     if (m_HasStart)
@@ -806,6 +791,13 @@ namespace OpenSquare.Presentation.Utilities
                 case Mode.Line:
                     what = (m_HasStart ? Translations.T("Click where the line goes next. Esc to stop.") : Translations.T("Click where the line starts."))
                            + " " + LineName(UtilityCatalog.Line(TypeId));
+                    if (m_HasHover && m_EndOnStreet)
+                    {
+                        // Whether the end joins what runs under the street (#877).
+                        what += "\n" + (m_EndJoins
+                            ? Translations.T("Here it joins the lines of its kind under the street.")
+                            : Translations.T("Nothing of its kind runs under the street here: it would join nothing. Lay one along the street first."));
+                    }
                     if (TypeId == WindFarms.ArrayCableId)
                     {
                         what += "\n" + WindFarmNeeds() + "\n" + DescribeWindFarms();

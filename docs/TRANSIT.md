@@ -42,11 +42,21 @@ hint lists them before placing; the selected card of a stop or station
 (`TransitStopInspector`) and of a depot (`TransportDepotInspector`) ticks
 them, and "Pick tool" on a missing one takes its tool. The words, texts and
 tools are `Core/Transport/TransportNeeds.cs`; the list is in
-[NEEDS.md](NEEDS.md). Not yet: ferries, monorails, cable cars,
-funiculars, lifts and air services (their own tools build them whole), and
-checking that the depot or the stops are the ones a line could actually
-use (the right kind of track, reachable). When transit system definitions
-become data (#434, M12), the `needs` lists move into them.
+[NEEDS.md](NEEDS.md). The same list seen from a line's side is
+`Core/Transit/LineNeeds.cs`: a depot that runs its kind and two stops to call
+at, shown by the line tool for the kind chosen. The transport tick checks
+that a line's depot and stops are ones its kind can use (`LineNeeds.Problem`:
+a tram line from a bus depot, a train line calling at a bus stop, a road line
+at a rail station), and a line that fails does not run; the player is told
+once. A line from a depot without a yard of its kind, made before depots were
+per system, still runs. A combined metro and tram depot is content with two
+bus stops for its trams, as well as with two rail stations for its trains. An
+LNG jetty missing from a regasification terminal's list is picked in the props
+tool (the ports package's tanker jetty). Not yet: ferries, monorails, cable
+cars, funiculars, lifts and air services have no needs list (their own tools
+build them whole), and whether the stops are reachable by track or street is
+not checked. When transit system definitions become data (#434, M12), the
+`needs` lists move into them.
 
 ## Choosing a line's vehicle
 
@@ -94,7 +104,9 @@ before any has run) and timetable, what each vehicle would take: the round
 with its dwells and rests, vehicles at the busiest headway, vehicles the
 range needs (a weekday's kilometres over 85 % of a charge), the fleet with
 one spare in ten, comfortable places an hour at peak, a year's running and
-fixed costs (251 weekdays, 52 Saturdays, 62 Sundays and holidays), what
+fixed costs (the weekdays, Saturdays, and Sundays with public holidays of a
+year as the ruleset's holidays make them, 261, 52 and 52 without any but New
+Year's Day; `PublicHolidayCalendar.ServiceDaysPerYear`), what
 buying the fleet costs, CO₂, and the cost per place-km. The lines panel
 shows one card per vehicle; `bus vehicles <line>` lists them.
 
@@ -572,11 +584,25 @@ service today, the time service starts again, or no vehicle on the way.
 The card refreshes each second; the board changes nothing in the
 simulation.
 
-Not yet: boards for ferry piers, cable car, funicular and monorail stations
-and helipads (their lines are not on a stop's card); departures from the
-depot before the first vehicle reaches a stop; delays from traffic ahead;
-trains' platforms and destinations by name; boards drawn at the stops in
-the 3D world.
+**Piers, stations and helipads** (issue #829). A click on a ferry pier, a
+monorail, cable car or funicular station or a helipad a shuttle line calls at
+opens a card (`UI/Inspect/LineStationInspector.cs`) with the lines calling
+there in their colours and the next departures, as a stop's card has. These
+lines run a fixed cycle on the movement clock, so the board follows from the
+clock and the line alone (`Core/Transit/StationBoard.cs`): a ferry's or a
+monorail's vessels or trains are spread evenly round the cycle, out through
+the piers, a rest at the far end, back; the two funicular cars leave the two
+ends together after the dwell; a helicopter shuttle leaves each pad at the
+minutes of its timetable (game minutes, from opening to closing). A line
+that does not run says why, as on a stop's card. A cable car's cabins run all
+the time, so its row says one comes by about every so many minutes, not when.
+
+Not yet: when the next cabin of a cable car comes; the ferry board ignores a
+period's longer headway (vessels are spread over the cycle for the busiest
+period); a cable car's closing in wind or snow on the card; departures from
+the depot before the first vehicle reaches a stop; delays from traffic
+ahead; trains' platforms and destinations by name; boards drawn at the
+stops in the 3D world.
 
 ## Lines on the map
 
@@ -612,29 +638,55 @@ the line's chip in the panel (tooltip) and on a vehicle's card. It lives on
 the line's entity (`Simulation/Transport/TransitLineNames.cs`) and is saved
 in `transport.line-names`.
 
-Not yet: monorails, ferries, cable cars, funiculars and helicopter
-shuttles are not drawn by the lines overlay, and their names show in the
-panel only; no names or badges on the vehicles'
+**Other kinds on the map** (issue #829). The overlay also draws monorails
+(along the beam, badge "M"), ferries (over the water along the route as
+built), cable cars (along the rope, over the towers), funiculars and
+helicopter shuttles (straight between the pads), each in its colour with a
+square at each station, pier or pad, the pictogram of its kind over it and
+its name, as the other lines are. A click near one of them opens it in the
+lines panel (`LineMapShapes.Nearest`; the lower kind, then the lower number,
+when two are as near). Their shapes come from `Core/Transit/LineMap.cs`
+(`LineMapShapes`), the drawing from `Presentation/Transport/LineMapView.cs`.
+
+Not yet: no names or badges on the vehicles'
 models or on signs at the stops in the 3D world; what #434 (transit systems
 as data) moves is the list of kinds that take a name (`NamedLineKind`).
 
 ## Catchments while drawing a line (issue #724)
 
 While the line tool has a depot, every stop clicked, and the one under the
-cursor, shows a ring as wide as the walk riders make to a stop of that
-kind of line (`TransitModes.WalkReachMetres`, in a straight line, as the
-journey planner measures it: 500 m to a bus or tram stop, 900 m to a metro
-station, 1.2 km to a railway station). The kind is the one chosen in the
-menu, else the depot's usual one. Homes in a ring that no open bus, tram
-or train line reaches yet are dotted, and the hint counts the households
-within the walk and how many of them are near no line yet (`StopCatchment`;
-drawn in `Presentation/Transport/TransportTool.cs`, rings and dots as the
-service tool's reach preview).
+cursor, shows how far riders walk to a stop of that kind of line. The walk
+is the one the journey planner allows (`TransitModes.WalkReachMetres`, in a
+straight line: 500 m to a bus or tram stop, 900 m to a metro station,
+1.2 km to a railway station; with the streets' detour, that many seconds on
+foot). The kind is the one chosen in the menu, else the depot's usual one.
 
-Not yet: catchments along the streets instead of straight lines; homes
-already served by monorails, ferries and the other people movers (they
-count as not near a line); jobs and visitors; the same preview when a stop
-is placed or an open line's stops are edited in the panel.
+The walk follows the streets and paths (issue #829). From the street nodes
+nearest the stop (within 250 m; a node more than 40 m further than the
+nearest is not a start, so a walk does not begin on the far bank of a
+river) a shortest-path search runs over the walking graph of the traffic
+network, the one the accessibility layers use, and stops when the time is
+up. A home is in the catchment when the walk reaches one of its street
+nodes (within 100 m of it) with time left to walk straight to the door. So
+a house across a river with a far bridge is out, though it is near in a
+straight line. The streets walked are drawn under the stops. Where there
+is no street near the stop, or near the home, or no network at all, the
+straight line stands and the stop shows a ring as before
+(`Core/Transit/StopWalks.cs`).
+
+Homes that no open bus, tram or train line reaches yet, by the same walk,
+are dotted, and the hint counts the households within the walk and how
+many of them are near no line yet (`StopCatchment`; drawn in
+`Presentation/Transport/TransportTool.cs`, dots as the service tool's
+reach preview). Each stop's walk is kept for its place and reach, and each
+home's street nodes for the home, until the traffic network is built again
+(then the walking graph is too); nothing of it is saved.
+
+Not yet: the journey planner and mode choice still measure the walk to a
+stop in a straight line; homes already served by monorails, ferries and the
+other people movers (they count as not near a line); jobs and visitors; the
+same preview when a stop is placed or an open line's stops are edited in
+the panel.
 
 ## Running a line (buses)
 

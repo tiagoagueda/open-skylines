@@ -147,7 +147,7 @@ namespace OpenSquare.Tests
             float3 far = end - side * 160f;
             Apply(new BuildRoadCommand(Bezier3.Line(end, far)));
             float3 middle = math.lerp(end, far, 0.5f);
-            ushort cable = Presentation.Utilities.UtilityTool.PowerModules[0], main = Presentation.Utilities.UtilityTool.WaterModules[0];
+            ushort cable = Presentation.Utilities.UtilityTool.ModuleSizes(UtilityKind.Power)[0], main = Presentation.Utilities.UtilityTool.ModuleSizes(UtilityKind.Water)[0];
             Apply(new LayRoadUtilityCommand(middle, UtilityKind.Power, cable));
             Apply(new LayRoadUtilityCommand(middle, UtilityKind.Water, main));
             Entity homes = Homes(middle + along * 25f);
@@ -632,6 +632,38 @@ namespace OpenSquare.Tests
             m_System.SolveNow();
             Assert.That(Em.GetComponentData<UtilityService>(homes).Water, Is.EqualTo(WaterService.Ok));
             Assert.That(Em.GetComponentData<UtilityFacility>(tower.Placed).StoredLitres, Is.LessThan(before));
+        }
+
+        /// <summary>
+        /// A water main ended in the middle of a street, far from its junctions,
+        /// joins the main under the street there (#877): homes along the street are
+        /// fed through it, and the tool's preview says the end joins. Before, only an
+        /// end within 20 m of a junction joined, and this one fed nothing.
+        /// </summary>
+        [TestCase(true)]
+        [TestCase(false)]
+        public void AMainEndedMidStreetFeedsTheHomesAlongIt(bool mainUnderTheStreet)
+        {
+            Apply(new BuildRoadCommand(Bezier3.Line(new float3(0, 0, 0), new float3(400, 0, 0))));
+            if (mainUnderTheStreet) Apply(new LayRoadUtilityCommand(new float3(200, 0, 0), UtilityKind.Water, 150));
+            Apply(new PlaceUtilityFacilityCommand("water.bulk_connection", new float3(170, 0, -200), 0f, editor: true));
+            LineType pipe = UtilityCatalog.Line("water.pipe_300");
+            float3 end = new float3(170, 0, 2);   // on the carriageway, 170 m and 230 m from the street's junctions
+
+            Assert.That(UtilityEditor.LineEndJoins(Em, pipe, end, out bool onStreet), Is.EqualTo(mainUnderTheStreet), "the preview's colour");
+            Assert.That(onStreet, Is.True);
+            Assert.That(UtilityEditor.LineEndJoins(Em, pipe, new float3(170, 0, -60), out bool offStreet), Is.False, "open ground joins nothing");
+            Assert.That(offStreet, Is.False);
+
+            var line = new BuildUtilityLineCommand("water.pipe_300", new float3(170, 0, -200), end, editor: true);
+            Apply(line);
+            Assert.That(line.Built, Is.Not.EqualTo(Entity.Null), line.Reason);
+            Entity joint = Em.GetComponentData<UtilityLine>(line.Built).B;
+            Assert.That(Em.GetComponentData<UtilityPoint>(joint).RoadNode, Is.EqualTo(Entity.Null), "no junction within reach of the end");
+
+            Entity homes = Homes(new float3(330, 0, 30));   // along the street's far half, beyond where the main ends
+            m_System.SolveNow();
+            Assert.That(Em.GetComponentData<UtilityService>(homes).Water, mainUnderTheStreet ? Is.EqualTo(WaterService.Ok) : Is.Not.EqualTo(WaterService.Ok));
         }
 
         [Test]

@@ -231,8 +231,14 @@ ground's heights alone, so the same map gets the same road: a cheapest-path
 search on a coarse grid (100 m, coarser past 25 km a side) that stays 1.5 m
 above the sea and avoids steep ground, straightened where the straight line
 stays dry and cut into pieces of at most 250 m. A start is looked for within
-a third of the shorter side of the middle; a map where no dry route leads out
-from there gets no road. Where the ground at the end is wet, the
+a third of the shorter side of the middle. A map where no dry route leads out
+from there (an island) gets a road that bridges water: the search is run again
+with water allowed at 25 times the price of dry ground, so the road crosses at
+the shortest place, and each wet stretch becomes one straight bridge piece
+(`OutsideRoadPlan.Bridged`, built as a constant-slope road, on a viaduct
+where it runs high) from dry ground to dry ground. Crossings within 40 m of
+each other join into one. A crossing longer than 500 m gets no road, and no
+ferry is planned. Where the ground at the end is wet, the
 connections stand at one of the next few corners; one with no dry spot is
 left out.
 
@@ -250,7 +256,7 @@ are the player's to lay. Patches over water are left out. The changes are
 `ChangeLandUsePlanCommand`s issued as the rules, saved in the map's layers,
 and a notification leads there; L shows the plan.
 
-Not yet: a road that bridges water to leave an island.
+Not yet: a ferry link to leave an island whose crossing is too long for a bridge.
 
 ## Real places
 

@@ -54,6 +54,13 @@ namespace OpenSquare.Core.Transport
             set => s_Current = value;
         }
 
+        /// <summary>
+        /// God mode (the <c>GodModeGovernment</c> cheat): the player acts as the
+        /// state too, so what the state owns (heavy and commuter rail's depots and
+        /// stations) is theirs to build. Set with the game's rules.
+        /// </summary>
+        public static bool GodMode;
+
         /// <summary>Who owns public off-street car parks (network <c>parking</c>, part <c>off_street</c>).</summary>
         public TransportOwner ParkingOwner = TransportOwner.Municipal;
 

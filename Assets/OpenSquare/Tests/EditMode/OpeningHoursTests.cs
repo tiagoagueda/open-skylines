@@ -9,7 +9,8 @@ namespace OpenSquare.Tests
     public class OpeningHoursTests
     {
         // 1 January 2026 was a Thursday, so the 2nd is a Friday and the 5th a Monday.
-        static long At(int day, int hour, int minute = 0) => GameCalendar.ToMilliseconds(2026, 1, day, hour, minute);
+        // Day 1 is a Thursday, 4 a Sunday: the second week of January 2026, clear of New Year's Day, which counts as a Sunday (#829).
+        static long At(int day, int hour, int minute = 0) => GameCalendar.ToMilliseconds(2026, 1, day + 7, hour, minute);
 
         static OpeningHours Bar => new OpeningHours(21 * 60, 4 * 60, 0x38); // Thursday to Saturday nights
 

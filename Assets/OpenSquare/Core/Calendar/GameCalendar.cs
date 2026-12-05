@@ -18,6 +18,13 @@ namespace OpenSquare.Core.Calendar
 
         /// <summary>1 hour of play = 30 simulated days (a month, counted as 30 days so every tick advances the same amount). A new game's default.</summary>
         MonthPerHour = 30,
+
+        /// <summary>
+        /// 1 hour of play = 90 simulated days (a quarter of 3 months of 30), for
+        /// stories of many years (issue #653). Chosen on the new-game screen, by a
+        /// scenario or on the console; the clock button's cycle skips it.
+        /// </summary>
+        QuarterPerHour = 90,
     }
 
     /// <summary>Seasons of the temperate year, by meteorological months.</summary>
@@ -100,7 +107,7 @@ namespace OpenSquare.Core.Calendar
         {
             CalendarPace.DayPerHour => CalendarPace.WeekPerHour,
             CalendarPace.WeekPerHour => CalendarPace.MonthPerHour,
-            _ => CalendarPace.DayPerHour,
+            _ => CalendarPace.DayPerHour, // after a month, and after a quarter, which the cycle never goes to
         };
 
         /// <summary>
@@ -113,7 +120,7 @@ namespace OpenSquare.Core.Calendar
         public static int MsPerTick(CalendarPace pace) => MsPerTickPerDayOfPace * (int)pace;
 
         public static bool IsValid(CalendarPace pace) =>
-            pace == CalendarPace.DayPerHour || pace == CalendarPace.WeekPerHour || pace == CalendarPace.MonthPerHour;
+            pace == CalendarPace.DayPerHour || pace == CalendarPace.WeekPerHour || pace == CalendarPace.MonthPerHour || pace == CalendarPace.QuarterPerHour;
 
         /// <summary>Floor division, so dates before 1970 decode correctly.</summary>
         public static long FloorDiv(long a, long b)

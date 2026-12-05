@@ -18,6 +18,9 @@ namespace OpenSquare.UI
         Crime,
         Gridlock,
         RoadAccess,
+        Noise,
+        Pollution,
+        MissingService,
         Abandoned,
     }
 
@@ -54,6 +57,12 @@ namespace OpenSquare.UI
     {
         /// <summary>How many problems the list shows.</summary>
         public const int Shown = 5;
+
+        /// <summary>Homes and workplaces with noise at or over this, dB(A), are counted: the level the EU's noise maps call a health risk to those living with it.</summary>
+        public const float NoisyDb = 65f;
+
+        /// <summary>Homes and workplaces with fine particles at or over this, µg/m³, are counted: "poor" on the European air quality index.</summary>
+        public const float PollutedUgm3 = 25f;
 
         sealed class Reason
         {
@@ -120,6 +129,29 @@ namespace OpenSquare.UI
                         break;
                 }
             }
+        }
+
+        /// <summary>Counts a place where people live or work in noise (<see cref="NoisyDb"/> and over); false when it is quieter.</summary>
+        public bool AddNoise(float db, int people, float x, float y, float z)
+        {
+            if (people <= 0 || !(db >= NoisyDb)) return false;
+            AddAt(CityProblemKind.Noise, people, x, y, z, Translations.Mark("Traffic noise over 65 dB(A)"));
+            return true;
+        }
+
+        /// <summary>Counts a place where people live or work in polluted air (<see cref="PollutedUgm3"/> and over); false when it is cleaner.</summary>
+        public bool AddPollution(float ugm3, int people, float x, float y, float z)
+        {
+            if (people <= 0 || !(ugm3 >= PollutedUgm3)) return false;
+            AddAt(CityProblemKind.Pollution, people, x, y, z, Translations.Mark("Fine particles over 25 µg/m³"));
+            return true;
+        }
+
+        /// <summary>Counts the residents of a home site that a service built somewhere in the city does not reach; the reason is the service's name.</summary>
+        public void AddUnserved(string serviceName, int residents, float x, float y, float z)
+        {
+            if (residents <= 0) return;
+            AddAt(CityProblemKind.MissingService, residents, x, y, z, serviceName, "services");
         }
 
         /// <summary>
@@ -220,6 +252,9 @@ namespace OpenSquare.UI
             CityProblemKind.Crime => "crime",
             CityProblemKind.Gridlock => "traffic",
             CityProblemKind.RoadAccess => "zoning",
+            CityProblemKind.Noise => "noise",
+            CityProblemKind.Pollution => "pollution",
+            CityProblemKind.MissingService => "services",
             _ => "landvalue",
         };
 
@@ -236,6 +271,9 @@ namespace OpenSquare.UI
             CityProblemKind.Crime => Translations.Mark("High crime"),
             CityProblemKind.Gridlock => Translations.Mark("Traffic gridlock"),
             CityProblemKind.RoadAccess => Translations.Mark("No road access"),
+            CityProblemKind.Noise => Translations.Mark("Noise"),
+            CityProblemKind.Pollution => Translations.Mark("Air pollution"),
+            CityProblemKind.MissingService => Translations.Mark("Public services missing"),
             _ => Translations.Mark("Abandoned buildings"),
         };
     }

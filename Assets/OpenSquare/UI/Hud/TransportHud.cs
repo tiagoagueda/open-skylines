@@ -75,7 +75,7 @@ namespace OpenSquare.UI
                 List(TransportGroups.Of(type), new HudTool
                 {
                     Id = "transport." + id, Group = menu, Order = type.IsParking ? 40 : 41, Name = type.Name,
-                    Icon = IconOf(type), Feature = FeatureOf(type),
+                    Icon = IconOf(type), Feature = FeatureOf(type), Refusal = () => EraRefusal(type.FirstYear),
                     // As placed by default, on ordinary ground (#600).
                     Price = () => HudPrice.Each(Core.Transport.TransportRules.Current.BuildCostCents(type, type.DefaultLevels)),
                     IsActive = () => tool.Is(TransportTool.Mode.Place, id),
@@ -165,6 +165,32 @@ namespace OpenSquare.UI
             HudRegistry.Register(new HudMenu { Group = parking, Name = "Parking", Icon = IconKind.SurfaceParking });
             HudRegistry.Register(new HudMenu { Group = buses, Name = "Buses", Icon = IconKind.Transport });
         }
+
+        static int s_EraFrame = -1;
+        static int? s_EraYear;
+
+        /// <summary>
+        /// Why a type that opens in <paramref name="firstYear"/> cannot be built on the game's date (marked English), or null: its
+        /// tool is greyed with it (issue #829, <see cref="TransportEra"/>). The scenario editor and a game with no clock refuse nothing.
+        /// </summary>
+        internal static string EraRefusal(int firstYear)
+        {
+            if (firstYear <= 0 || Core.GameSession.IsScenarioEditor) return null;
+            // Asked each frame for every tool: the year is looked up once a frame.
+            int frame = UnityEngine.Time.frameCount;
+            if (frame != s_EraFrame)
+            {
+                s_EraFrame = frame;
+                long? now = OpenSquare.Commands.AssetCalendar.Now();
+                s_EraYear = now.HasValue ? Core.Calendar.GameCalendar.YearOf(now.Value) : (int?)null;
+            }
+
+            return TransportEra.Refusal(firstYear, s_EraYear);
+        }
+
+        /// <summary>The date's reason, then a map with no water to sail (marked English), or null: for the ferries.</summary>
+        internal static string SailingRefusal(int firstYear) =>
+            EraRefusal(firstYear) ?? TransportEra.WaterRefusal(Simulation.Utilities.UtilityEditor.MapHasWater());
 
         /// <summary>Why no line of a kind can be opened today for want of a vehicle (marked English), or null.</summary>
         static string MissingVehicle(TransitMode kind)

@@ -165,12 +165,14 @@ namespace OpenSquare.Commands
                 return;
             }
 
+            long startMs = Now(entityManager);
             var build = new BuildRoadCommand(Curve, GameSession.TerraformContext, Section, Vertical, shape: Shape) { Issuer = GovernanceActors.Rules };
             build.Apply(entityManager, tick);
             Reason = build.SegmentsCreated > 0 ? null : build.Reason ?? Translations.Mark("The works could not be built there.");
             if (Reason == null)
             {
-                StateWorks.Settle(RequestId, build.CostCents);   // the state pays what the works really cost (issue #579)
+                // The state pays what the works really cost (issue #579); they are under way for their days (issue #829).
+                StateWorks.Settle(RequestId, build.CostCents, WorksDays(entityManager, startMs));
             }
 
             if (Reason != null)
@@ -180,6 +182,30 @@ namespace OpenSquare.Commands
                 NotificationFeed.Post(now, NotificationArea.Politics, Importance.Warning, Translations.T("The state could not build {0}", Translations.T(Section.Name ?? Section.Id ?? "road")),
                     Translations.T(Reason), source: "politics");
             }
+        }
+
+        static long Now(EntityManager em)
+        {
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<SimClock>());
+            return q.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
+        }
+
+        /// <summary>
+        /// The days until the construction works started at <paramref name="startMs"/> (the road just laid) end, or 0
+        /// when none were started (built at once: the scenario editor, instant construction).
+        /// </summary>
+        static int WorksDays(EntityManager em, long startMs)
+        {
+            using EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<RoadSegment>(), ComponentType.ReadOnly<OpenSquare.Simulation.Roads.RoadWorks>());
+            using Unity.Collections.NativeArray<OpenSquare.Simulation.Roads.RoadWorks> works =
+                q.ToComponentDataArray<OpenSquare.Simulation.Roads.RoadWorks>(Unity.Collections.Allocator.Temp);
+            long end = startMs;
+            foreach (OpenSquare.Simulation.Roads.RoadWorks w in works)
+            {
+                if (w.Kind == RoadWorksKind.Construction && w.StartMs == startMs && w.EndMs > end) end = w.EndMs;
+            }
+
+            return end <= startMs ? 0 : (int)((end - startMs + OpenSquare.Core.Calendar.GameCalendar.MsPerDay - 1) / OpenSquare.Core.Calendar.GameCalendar.MsPerDay);
         }
 
         public string PayloadId => "state.works";

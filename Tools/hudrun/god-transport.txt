@@ -1,0 +1,151 @@
+# Issue #619, god mode: each transport mode from depot to a running line,
+# rail in two gauges, from the HUD only.
+#   Tools\hudrun\run.ps1 Tools\hudrun\god-transport.txt
+# Points: metres from the start point, @type[:A|B] for what is built, @node:type for the junction nearest it.
+wait 3
+note God mode: Creative and every cheat, today's year
+press mode-creative
+set newgame.year 2026
+press cheat.TakeMunicipalityWithoutElection
+press cheat.GodModeDisasters
+press cheat.GodModeGovernment
+press newgame.start
+waitcity
+
+note A local street with junctions at 300, 650 and 1000, and power from the map's starter kiosk
+tool road.straight
+option road.preset.core.local-street
+camera 650 850 1000 0
+click 300 850
+click 650 850
+click 1000 850
+rclick 1000 850
+click @node:power.transformer
+click 300 850
+rclick 300 850
+
+note Homes along it, so the lines have riders
+camera 650 850 700 0
+tool zoning.zone.residential_low
+tool zoning.shape.strip
+click 500 850
+click 800 850
+key Escape
+
+note Buses: a depot, two stops, a line between them
+tool transport.bus.depot
+click 650 900
+expect-count bus.depot 1
+tool transport.bus.stop
+click 400 862
+click 900 862
+expect-count bus.stop 2
+tool transport.bus.line
+click @bus.depot
+click 400 862
+click 900 862
+key Enter
+wait 10
+expect-works bus.depot
+expect-works bus.stop
+
+note Trams: a street with tram track, a tram depot facing it, two stops, a line
+tool road.straight
+option road.preset.core.tram-street
+camera 650 650 1000 0
+click 300 650
+click 650 650
+click 1000 650
+rclick 1000 650
+click 650 650
+click 650 850
+rclick 650 850
+tool transport.tram.depot
+click 820 600
+expect-count tram.depot 1
+tool power.overhead
+option utility.variant.electricity.power.lv_overhead
+click 650 850
+click 790 615
+rclick 790 615
+tool transport.bus.stop
+click 400 662
+click 900 662
+tool transport.bus.line
+click @tram.depot
+click 400 662
+click 900 662
+key Enter
+wait 10
+expect-works tram.depot
+
+note Rail on this hilly map: commuter rail (2.5 % at most), routes from the heights probe. Single track (the depot and both stations on it), standard gauge first (1435 mm), overhead 25 kV
+tool track.straight
+option track.preset.core.rail.commuter-double-overhead-25kv-50hz-standard
+option track.rail.tracks.1
+option track.rail.gauge.1435.0
+camera -200 1500 1000 0
+click -200 1200
+click -200 1800
+rclick -200 1800
+tool transport.rail.depot
+click -175 1260
+expect-count rail.depot 1
+tool transport.rail.station
+click -225 1450
+click -225 1700
+expect-count rail.station 2
+tool transport.bus.line
+click @rail.depot
+click -225 1450
+click -225 1700
+key Enter
+wait 10
+expect-works rail.depot
+expect-works rail.station
+
+note Iberian gauge (1668 mm): its own track, depot and stations, a line
+tool track.straight
+option track.preset.core.rail.commuter-double-overhead-25kv-50hz-standard
+option track.rail.tracks.1
+option track.rail.gauge.1668.0
+camera -600 1800 1000 0
+click -600 1500
+click -600 2100
+rclick -600 2100
+tool transport.rail.depot
+click -575 1560
+expect-count rail.depot 2
+tool transport.rail.station
+click -625 1750
+click -625 2000
+expect-count rail.station 4
+tool transport.bus.line
+click @rail.depot
+click -625 1750
+click -625 2000
+key Enter
+key Escape
+wait 15
+expect-works rail.depot
+expect-works rail.station
+
+note A funicular up the western slope (8 % over 200 m, from the heights probe): click one station, then the other
+tool transport.funicular.street
+camera -300 600 700 0
+click -400 600
+click -200 600
+key Escape
+expect-count funicular.street 1
+
+note After a while: does every line run?
+wait 20
+expect-works bus.depot
+expect-works bus.stop
+expect-works tram.depot
+expect-works rail.depot
+expect-works rail.station
+expect-count funicular.street 1
+camera 650 1150 1800 0
+shot transport.png
+quit

@@ -418,10 +418,11 @@ namespace OpenSquare.Simulation.Transport
         public static bool IsRailway(EntityManager em, Entity segment) =>
             segment != Entity.Null && SegmentCrossSection.Read(em, segment).Network == TrackNetwork.Rail;
 
-        /// <summary>Why the municipality may not build what another level owns (English, marked for translation), or null.</summary>
+        /// <summary>Why the municipality may not build what another level owns (English, marked for translation), or null. In god mode the state's is the player's.</summary>
         public static string OwnerReason(TransportOwner owner) => owner switch
         {
             TransportOwner.Municipal => null,
+            TransportOwner.State when TransportRules.GodMode => null,
             TransportOwner.Regional => Translations.Mark("The metropolitan transport authority builds and runs this, not the municipality."),
             TransportOwner.State => Translations.Mark("The state builds and runs this, not the municipality."),
             _ => Translations.Mark("Private operators build and run this, not the municipality."),
@@ -1026,18 +1027,39 @@ namespace OpenSquare.Simulation.Transport
                     continue;
                 }
 
-                TransitVehicleType candidate = dated ? TransitVehicleCatalog.DefaultFor(m, now) : TransitVehicleCatalog.DefaultFor(m);
-                string why = candidate == null
-                    ? Translations.Mark("No vehicle for this kind of line is made yet.")
-                    : PlatformsTooShort(em, stops, candidate.Id) ?? AirlocksMissing(em, stops, m) ?? CannotReach(em, depot, stops, candidate.Id, LineShape.Loop);
-                if (why == null)
+                // Every vehicle on order today, the default first: a model built to one gauge runs only on that
+                // gauge's track, so another may suit the line (#619).
+                List<TransitVehicleType> candidates = TransitVehicleCatalog.ChoicesFor(m);
+                if (dated) candidates.RemoveAll(t => !TransitVehicleCatalog.Offered(t, now));
+                if (candidates.Count == 0)
                 {
-                    first = candidate;
+                    reason ??= Translations.Mark("No vehicle for this kind of line is made yet.");
+                    continue;
+                }
+
+                foreach (TransitVehicleType candidate in candidates)
+                {
+                    // A train with no gauge of its own is built to the track's (#619): Iberian-gauge commuter trains for Iberian track.
+                    foreach (TransitVehicleType built in TransitVehicleCatalog.AtEveryGauge(candidate))
+                    {
+                        string why = PlatformsTooShort(em, stops, built.Id) ?? AirlocksMissing(em, stops, m) ?? CannotReach(em, depot, stops, built.Id, LineShape.Loop);
+                        if (why == null)
+                        {
+                            first = built;
+                            break;
+                        }
+
+                        reason ??= why;
+                    }
+
+                    if (first != null) break;
+                }
+
+                if (first != null)
+                {
                     mode = m;
                     break;
                 }
-
-                reason ??= why;
             }
 
             if (first == null)

@@ -280,10 +280,15 @@ The question at a scenario's end has a **Debrief** button (issue #661,
 
 It is worked out when asked for (`Core/Rules/ScenarioDebrief.cs`, Unity-free,
 `ScenarioDebriefTests`) from what the save already keeps, so nothing new is
-saved. The budget's months go back three years and the residents' ten. Not
-yet: replaying the moments on the map (they carry no place), opening the
-debrief again after keeping on playing, and approval at the start to compare
-with.
+saved. The budget's months go back three years and the residents' ten.
+
+A key moment that is a policy in a named district has a place (issue #829):
+its entry in the list is a button, and Replay, Previous moment and Next
+moment move the camera to that district (`ScenarioDebriefPage`,
+`DebriefMoment.District`). Disasters, big builds, openings and unlocks carry
+no place in the chronicle, so they stay list-only. Not yet: places for those
+(the chronicle would have to keep where they were), opening the debrief again
+after keeping on playing, and approval at the start to compare with.
 
 ## Scenario editor
 
@@ -629,11 +634,28 @@ HudRegistry.Register(new HudMenuOption
 });
 ```
 
+The option rows sit under the tools' row and never reach past the middle of
+the screen, where the camera looks: when there are more, they scroll (issue
+#875). The roads submenu shows only the rows of the tool in hand
+(`Hud.RoadRowShown`, given to every "Roads" option with no `Shown` of its
+own); their keys work either way:
+
+| Road tool in hand | Rows shown |
+|---|---|
+| none | presets |
+| road, curved road | presets, slope mode and walls; bridge types when the slope mode elevates; height of the ends unless it follows the terrain; dig method, bores and tunnel services in tunnel mode; bare streets and utilities, street supplements and lane editor, speed limit, parking, chargers |
+| upgrade, street grid, a second deck | presets, bare streets and utilities, street supplements and lane editor, speed limit, parking, chargers; the grid's block size and ring with the grid |
+| roundabout | roundabout sizes |
+| speed zone | the speed zone's limit |
+| bulldoze, junctions | none |
+
+A row the table does not name (a package's) is always shown.
+
 An option with no `Select` is a read-out (the brush size); `Value` adds a
 short text beside its pictogram. Roads and terraforming are folded this way:
 roads offer straight, curved, bulldoze and roundabout, then a pictogram per road preset
-(`Hud.RoadPresetIcon`, by preset id or road class), then the three vertical
-modes, then the three roundabout sizes; terraforming offers its
+(`Hud.RoadPresetIcon`, by preset id or road class), then the vertical
+modes, then the roundabout sizes and the rest; terraforming offers its
 five brush tools, the even slope and the level tool (see "Terraforming" in
 [MAPS.md](MAPS.md)), then smaller brush, brush size and larger brush. Electricity,
 water, sewage and storm drains (`UtilityHud`) are folded too, one menu each
@@ -731,7 +753,9 @@ the id; accents and case do not matter. Up, Down and Enter choose, Esc
 closes. Choosing a tool takes it in hand (never off), an option opens its
 menu and picks it, a map mode turns on (the others off). What the
 scenario, an achievement or the player's office locks, and map modes still
-to come, are listed greyed with the reason and cannot be chosen. A new
+to come, are listed greyed with the reason and cannot be chosen; but an
+entry of the state's this office may ask the state for is taken up as on
+the toolbar, with the same tooltip (issue #829, `HudSearchEntry.AsksState`). A new
 tool, option or overlay is found without doing anything. The matching is
 `HudSearch` (Unity-free, `HudSearchTests`). Not yet: finding console
 commands, settings, or things in the city (streets, lines, buildings).
@@ -1245,9 +1269,16 @@ from pools, move each frame. The streets grid is rebuilt only when the road
 network changes. The hover card searches the city once each time the pointer
 comes to rest.
 
-Not yet: icons hidden behind hills or taller buildings (they show through),
-clusters when zoomed far out, and bars over works other than building,
-demolition, road and tunnel works.
+An icon is not drawn when the ground rises between the camera and it
+(`TerrainOcclusion`: the line of sight is sampled every 24 m, leaving out the
+last 20 m so the hill a building stands on does not hide it). With the camera
+higher than 350 m over the ground, icons are seen from 3.5 km and those within
+70 screen units of each other become one warning with the number of buildings
+(`MarkerClusters`), red when any of them has an urgent problem; a lone icon
+stays itself.
+
+Not yet: icons hidden behind taller buildings (only hills hide them), and
+bars over works other than building, demolition, road and tunnel works.
 
 ### Street names on the map
 
@@ -1401,9 +1432,17 @@ The year as a whole is the average of the grades there are, a half going to
 the worse. The budget is not graded with unlimited money or when no month of
 the year closed, nor approval without politics.
 
-Not yet: grading what the city was aiming for (a scenario's objectives),
-comparing with earlier years, and a list of past reviews (only the last is
-kept).
+A scenario's objectives are graded too, once any is settled: the share met
+of those met or missed by the year's end (A all, B from 75 %, C from 50 %, D
+some, E none; those still open count for nothing), and they take part in the
+year as a whole. Each grade has an arrow against the year before (up, down or
+equal, with last year's grade on mouse-over) when that review is kept. The
+chronicle keeps the last 50 reviews (a save from before has none of the past
+ones), and the panel lists them as buttons, a year and its grade, to open each.
+
+Not yet: objectives that were not reached by the year's end and have no
+deadline are not told apart from those still open (the review cannot see the
+scenario's list), and the arrows compare only the grades, not the figures.
 
 ## Since you last played
 
@@ -1697,7 +1736,12 @@ at the end, with exit code 1 if any step was not ok. Scripts live in
 One step a line; `#` starts a comment. A point is `x z`, metres from the
 start point, or `@type` for the newest utility or transport facility of that
 type, and `@type:A` / `@type:B` for its first or second point (a
-transformer's high and low side): what a player clicks on screen.
+transformer's high and low side), or `@node:type` for the road junction
+nearest it (where a street is started off it), or `@deposit:resource` for the
+nearest rich ground of that resource within 2.5 km, dry and not across water
+from the start (where a player reading the resources map would look), or
+`@mid:first~second` for halfway between two such points (the middle of a
+street drawn between them): what a player clicks on screen.
 
 | Step | Does |
 | --- | --- |
@@ -1710,9 +1754,14 @@ transformer's high and low side): what a player clicks on screen.
 | `click point` / `rclick point` | Left or right click there |
 | `drag point point` | Press at the first, move, release at the second |
 | `key Name` | Press and release a key (Input System `Key` name, e.g. `Escape`) |
+| `set name value` | Type a value into a named field (whole number, number or text), e.g. `set newgame.year 2026`; for a drop-down, the row's place (0 is the first) |
 | `expect-works type` | Every built utility or transport facility of that type has all it needs |
-| `expect-count type n` | At least n of that type are built |
+| `expect-count type n` | At least n of that type are built: utility and transport facilities, funiculars, cable car, ferry and monorail lines by type, airports |
 | `expect-tool id` | That tool is in hand |
+| `expect-served service [n]` | At least n buildings (default 1) get the service: `power`, `water`, `sewage`, `storm`, `heat`, `gas` or `fibre` |
+| `expect-evacuations n` | Exactly n evacuation orders are in force (0: all lifted) |
+| `expect-permits resource n` | Exactly n environmental permits for the resource are granted |
+| `expect-firms industry n` | At least n firms of the industry (e.g. `quarry`) are open with workers |
 | `shot file.png` | A screenshot |
 | `dump file.txt` | Every HUD tool and option now, with its group, row and lock: to write scripts from |
 | `quit` | Stop here |

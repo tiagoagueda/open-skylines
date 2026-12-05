@@ -127,6 +127,7 @@ namespace OpenSquare.UI
                 text = sure ? Translations.T("Click again to give it up") : Translations.T("Give up"),
                 tooltip = refusal ?? CommonTerms(),
             };
+            button.name = "permit.giveup." + permitId;
             button.SetEnabled(refusal == null);
             return button;
         }
@@ -140,17 +141,22 @@ namespace OpenSquare.UI
             section.Add(why);
 
             string[] resources = ExtractionPermits.Resources.ToArray();
-            var choice = new DropdownField(resources.Select(r => Translations.T(ExtractionPermits.Label(r))).ToList(), 0);
+            var choice = new DropdownField(resources.Select(r => Translations.T(ExtractionPermits.Label(r))).ToList(), 0) { name = "permit.resource" };
             section.Add(choice);
 
             var row = Ui.Box("os-row");
             Button ask = Ui.Button("Ask for a permit on the map", () =>
                 tool.PickPermit(tool.PermitResource == null ? resources[math.max(0, choice.index)] : null), "os-quiet", "os-grow");
+            ask.name = "permit.ask";
             row.Add(ask);
-            row.Add(Ui.IconButton(IconKind.Minus, "Smaller area ([)", () => tool.ResizePermit(false), "os-quiet"));
+            Button smaller = Ui.IconButton(IconKind.Minus, "Smaller area ([)", () => tool.ResizePermit(false), "os-quiet");
+            smaller.name = "permit.smaller";
+            row.Add(smaller);
             Label radius = Ui.Raw(string.Empty, "os-legend-name");
             row.Add(radius);
-            row.Add(Ui.IconButton(IconKind.Plus, "Larger area (])", () => tool.ResizePermit(true), "os-quiet"));
+            Button larger = Ui.IconButton(IconKind.Plus, "Larger area (])", () => tool.ResizePermit(true), "os-quiet");
+            larger.name = "permit.larger";
+            row.Add(larger);
             section.Add(row);
 
             var scroll = new ScrollView(ScrollViewMode.Vertical);

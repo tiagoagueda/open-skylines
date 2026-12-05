@@ -45,9 +45,10 @@ namespace OpenSquare.UI
                 return;
             }
 
-            HudTool PathHudTool(PathToolSpec spec, string group, int order, [Localised] string name, IconKind icon, string feature) => new HudTool
+            HudTool PathHudTool(PathToolSpec spec, string group, int order, [Localised] string name, IconKind icon, string feature, int firstYear = 0) => new HudTool
             {
                 Id = spec.Id, Group = group, Order = order, Name = name, Icon = icon, Feature = feature,
+                Refusal = firstYear > 0 ? () => TransportHud.EraRefusal(firstYear) : (System.Func<string>)null,
                 IsActive = () => tool.Is(spec.Id),
                 Toggle = () =>
                 {
@@ -65,17 +66,17 @@ namespace OpenSquare.UI
             // street lifts, airports and, from pad to pad, helicopter lines (#425).
             foreach (FunicularType t in Funiculars.Types)
             {
-                TransportHud.List(TransportGroups.Of(t), PathHudTool(Funicular(t.Id), buses, 41, t.Name, IconKind.Mountain, null));
+                TransportHud.List(TransportGroups.Of(t), PathHudTool(Funicular(t.Id), buses, 41, t.Name, IconKind.Mountain, null, t.FirstYear));
             }
 
             foreach (MonorailType t in MonorailCatalog.Types)
             {
-                TransportHud.List(TransportGroups.Of(t), PathHudTool(Monorail(t.Id), buses, 42, t.Name, IconKind.Train, MonorailEditor.Feature));
+                TransportHud.List(TransportGroups.Of(t), PathHudTool(Monorail(t.Id), buses, 42, t.Name, IconKind.Train, MonorailEditor.Feature, t.FirstYear));
             }
 
             foreach (StreetLiftType t in StreetLifts.Types)
             {
-                TransportHud.List(TransportGroups.Of(t), PathHudTool(Lift(t.Id), buses, 43, t.Name, IconKind.Raise, null));
+                TransportHud.List(TransportGroups.Of(t), PathHudTool(Lift(t.Id), buses, 43, t.Name, IconKind.Raise, null, t.FirstYear));
             }
 
             foreach (AirportType t in Airports.Types)
@@ -85,7 +86,7 @@ namespace OpenSquare.UI
 
             foreach (HelicopterServiceType t in TransportContent.Current.Helicopters.All)
             {
-                TransportHud.List(TransportGroups.Of(t), PathHudTool(HeliLine(t.Id), buses, 45, t.Name, IconKind.Departures, null));
+                TransportHud.List(TransportGroups.Of(t), PathHudTool(HeliLine(t.Id), buses, 45, t.Name, IconKind.Departures, null, t.FirstYear));
             }
 
             AddPathTool(RemoveFunicular(), buses, 41, "Take up a funicular", IconKind.Remove);

@@ -16,6 +16,7 @@ tool road.straight
 option road.preset.core.rural-road
 camera 600 850 1000 0
 click 300 850
+click 650 850
 click 1000 850
 rclick 1000 850
 

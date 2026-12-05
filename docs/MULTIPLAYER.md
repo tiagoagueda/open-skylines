@@ -1090,6 +1090,11 @@ mayor's, or left static.
 - **The players**, numbered 0 to 15 (the number is their actor id in the
   government): name (at most 32 characters, no control characters),
   connected, ready, and which one created the session.
+- **The city's name** (#626): the city's own name as the new game set it
+  (`LobbyState.CityName`, at most 100 letters, empty for the map's). The lobby
+  screen shows it under the title, or the governed municipality's name when
+  the city has none (`CityLabel`). A joiner gets it in the lobby's bytes
+  (wire version 3, which added it).
 - **The municipalities**: the governed one (number 1 on the territory
   layer) and the neighbours that could be governed (2 to 254, with their
   names), and who runs each one nobody is seated in: `Static` (summed, as in
@@ -1398,8 +1403,15 @@ Esc leaves the field, and game keys stay quiet while typing). With the panel
 closed, the latest line another player wrote shows for 8 seconds in the
 multiplayer notice line.
 
-**Not yet:** muting a player, private or per-municipality messages, a key
-that opens the chat, and M12's HUD layout for it.
+**Muting** (#805). In the chat field, `/mute Name` hides that player's lines on
+this machine and `/unmute Name` shows them again (`ChatMute`, `ChatLog.SetMuted`;
+the name as the lobby shows it, without case; the lines are not kept while
+hidden). Nothing is sent to anyone, and a mute lasts for the session.
+
+**Not yet:** private messages (the lobby link sends every line to every peer,
+so a private one needs a directed send in `ILobbyLink` first),
+per-municipality messages, a key that opens the chat, and M12's HUD layout for
+it.
 
 Code: `Core/Multiplayer/Chat.cs`, `LobbyController.cs`. Tests: `ChatTests`
 (cleaning, the bytes, roles) and `LobbySessionTests` (a mesh and a dedicated

@@ -15,10 +15,11 @@ return {
 
   start = { year = 2026, month = 1, day = 1, money = 2000000 },
 
-  -- Ten years at a month per hour, building brisk: a house takes about a
-  -- month on the calendar, so the village visibly grows as the years pass.
-  -- The player can change both during the game.
-  pace = "month",
+  -- Ten years at a quarter (three months) per hour, building brisk: a house
+  -- takes about a month on the calendar, so the village visibly grows as the
+  -- years pass, and the story takes about 10 hours at 4x. The player can
+  -- change both during the game.
+  pace = "quarter",
   construction_speed = "brisk",
 
   -- Each feature listed here starts locked and unlocks when every part of

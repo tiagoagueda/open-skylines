@@ -76,7 +76,7 @@ namespace OpenSquare.Core.Rules
     /// </summary>
     public static class ScenarioTimes
     {
-        public const string PaceWords = "\"day\", \"week\" or \"month\"";
+        public const string PaceWords = "\"day\", \"week\", \"month\" or \"quarter\"";
         public const string SpeedWords = "\"realistic\", \"brisk\" or \"fast\"";
 
         public static CalendarPace? ParsePace(string word) => word switch
@@ -84,6 +84,7 @@ namespace OpenSquare.Core.Rules
             "day" => CalendarPace.DayPerHour,
             "week" => CalendarPace.WeekPerHour,
             "month" => CalendarPace.MonthPerHour,
+            "quarter" => CalendarPace.QuarterPerHour,
             _ => null,
         };
 
@@ -91,6 +92,7 @@ namespace OpenSquare.Core.Rules
         {
             CalendarPace.WeekPerHour => "week",
             CalendarPace.MonthPerHour => "month",
+            CalendarPace.QuarterPerHour => "quarter",
             _ => "day",
         };
 

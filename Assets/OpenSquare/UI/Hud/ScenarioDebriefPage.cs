@@ -1,16 +1,21 @@
 using System;
 using System.Collections.Generic;
 using OpenSquare.Core;
+using OpenSquare.Core.Districts;
 using OpenSquare.Core.Economy;
 using OpenSquare.Core.Localization;
 using OpenSquare.Core.People;
 using OpenSquare.Core.Politics;
 using OpenSquare.Core.Rules;
 using OpenSquare.Core.Setup;
+using OpenSquare.Core.Terrain;
+using OpenSquare.Core.Terrain.Layers;
+using OpenSquare.Presentation.Cameras;
 using OpenSquare.Scripting;
 using OpenSquare.Simulation.Chronicle;
 using Unity.Collections;
 using Unity.Entities;
+using Unity.Mathematics;
 using UnityEngine.UIElements;
 
 namespace OpenSquare.UI
@@ -106,12 +111,42 @@ namespace OpenSquare.UI
             scroll.AddToClassList("os-grow");
             panel.Add(scroll);
             DebriefInput input = Read(em);
-            if (input != null) Fill(scroll.contentContainer, ScenarioDebrief.Build(input));
+            if (input != null) Fill(scroll.contentContainer, ScenarioDebrief.Build(input), new Places());
             panel.Add(Ui.Box("os-footer").With(Ui.Button("Back", back, "os-primary")));
             return panel;
         }
 
-        static void Fill(VisualElement body, ScenarioDebrief debrief)
+        /// <summary>Where the map's districts are, by name, read once when the page is built (a policy moment's place).</summary>
+        sealed class Places
+        {
+            readonly Dictionary<string, float3> m_ByName = new Dictionary<string, float3>(StringComparer.OrdinalIgnoreCase);
+
+            public Places()
+            {
+                TerrainMap map = MapSession.Current;
+                if (map == null) return;
+                Dictionary<byte, DistrictLayer.Shape> shapes = DistrictLayer.Shapes(map.DistrictCells);
+                foreach (District d in map.Districts.All)
+                {
+                    if (d.Name != null && shapes.TryGetValue(d.Id, out DistrictLayer.Shape shape))
+                    {
+                        // The district's cell nearest its middle: inside it, even when it is not convex.
+                        m_ByName[d.Name] = new float3(shape.LabelAt.x, 0f, shape.LabelAt.y);
+                    }
+                }
+            }
+
+            public bool TryGet(string district, out float3 at)
+            {
+                at = default;
+                return !string.IsNullOrEmpty(district) && m_ByName.TryGetValue(district, out at);
+            }
+        }
+
+        /// <summary>Moves the camera to a place on the map (the debrief stays open over it).</summary>
+        static void LookAt(float3 at) => UnityEngine.Object.FindAnyObjectByType<RtsCameraController>()?.JumpTo(at);
+
+        static void Fill(VisualElement body, ScenarioDebrief debrief, Places places)
         {
             body.Add(Ui.Text("What went well", "os-h3"));
             Lines(body, debrief.WentWell, IconKind.CheckCircle);
@@ -119,8 +154,8 @@ namespace OpenSquare.UI
             Lines(body, debrief.Failed, IconKind.Warning);
 
             body.Add(Ui.Text("Key moments", "os-h3"));
-            AddReplay(body, debrief.Moments);
-            foreach (DebriefMoment m in debrief.Moments) body.Add(Ui.Raw(Line(m), "os-wrap"));
+            AddReplay(body, debrief.Moments, places);
+            foreach (DebriefMoment m in debrief.Moments) body.Add(MomentRow(m, places));
             if (debrief.Omitted > 0) body.Add(Ui.Raw(Translations.N(debrief.Omitted, "and {0} more event", "and {0} more events"), "os-note"));
         }
 
@@ -135,8 +170,18 @@ namespace OpenSquare.UI
 
         static string Line(in DebriefMoment m) => Translations.T("{0}: {1}", GameDates.Day(m.CalendarMs), m.Text);
 
+        /// <summary>A moment in the list; one with a place is a button that moves the camera there.</summary>
+        static VisualElement MomentRow(DebriefMoment m, Places places)
+        {
+            if (!places.TryGet(m.District, out float3 at)) return Ui.Raw(Line(m), "os-wrap");
+            var row = new Button(() => LookAt(at)) { text = Line(m) };
+            row.AddToClassList("os-wrap");
+            row.tooltip = Translations.T("Click to look at the place it is about");
+            return row;
+        }
+
         /// <summary>The replay: one moment at a time, by itself or by hand.</summary>
-        static void AddReplay(VisualElement body, List<DebriefMoment> moments)
+        static void AddReplay(VisualElement body, List<DebriefMoment> moments, Places places)
         {
             if (moments.Count == 0) return;
             var box = Ui.Box("os-col", "os-debrief-now");
@@ -155,6 +200,7 @@ namespace OpenSquare.UI
                 DebriefMoment m = moments[at];
                 box.SetShown(true);
                 text.text = Translations.T("{0} of {1} · {2}", at + 1, moments.Count, Line(m));
+                if (places.TryGet(m.District, out float3 spot)) LookAt(spot);
                 figures.text = m.Residents < 0 ? string.Empty : Translations.N(m.Residents, "{0} resident that month", "{0} residents that month");
             }
 

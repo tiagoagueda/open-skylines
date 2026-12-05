@@ -108,5 +108,47 @@ namespace OpenSquare.Tests
             Assert.That(CityProblemTally.UnemploymentIsHigh(901, 99), Is.False);
             Assert.That(CityProblemTally.UnemploymentIsHigh(10, 50), Is.False, "too few to be a trend");
         }
+
+        [Test]
+        public void NoiseAndPollutionCountOnlyWherePeopleAreAndTheLevelIsHigh()
+        {
+            var tally = new CityProblemTally();
+            Assert.That(tally.AddNoise(64.9f, 10, 0, 0, 0), Is.False);
+            Assert.That(tally.AddNoise(70f, 0, 0, 0, 0), Is.False, "nobody there");
+            Assert.That(tally.AddNoise(65f, 10, 1, 2, 3), Is.True);
+            Assert.That(tally.AddPollution(24f, 10, 0, 0, 0), Is.False);
+            Assert.That(tally.AddPollution(40f, 7, 4, 5, 6), Is.True);
+            var worst = tally.Worst();
+            Assert.That(worst.Select(p => p.Kind), Is.EqualTo(new[] { CityProblemKind.Noise, CityProblemKind.Pollution }));
+            Assert.That(worst[0].LensId, Is.EqualTo("noise"));
+            Assert.That(worst[1].LensId, Is.EqualTo("pollution"));
+            Assert.That(worst[1].HasPlace, Is.True);
+        }
+
+        [Test]
+        public void MissingServicesAreNamedByTheService()
+        {
+            var tally = new CityProblemTally();
+            tally.AddUnserved("Fire", 30, 1, 0, 1);
+            tally.AddUnserved("Police", 10, 1, 0, 1);
+            tally.AddUnserved("Fire", 20, 5, 0, 5);
+            tally.AddUnserved("Fire", 0, 9, 0, 9);
+            CityProblem p = tally.Worst().Single();
+            Assert.That(p.Kind, Is.EqualTo(CityProblemKind.MissingService));
+            Assert.That(p.People, Is.EqualTo(60));
+            Assert.That(p.Reason, Is.EqualTo("Fire"), "the commonest by people");
+            Assert.That(p.LensId, Is.EqualTo("services"));
+        }
+
+        [Test]
+        public void ABuildingWithoutRoadAccessIsCounted()
+        {
+            var tally = new CityProblemTally();
+            var input = new ProblemInput { RoadChecked = true, ReachesRoad = false };
+            tally.AddBuilding(input, 12, 1, 2, 3);
+            CityProblem p = tally.Worst().Single();
+            Assert.That(p.Kind, Is.EqualTo(CityProblemKind.RoadAccess));
+            Assert.That(p.People, Is.EqualTo(12));
+        }
     }
 }

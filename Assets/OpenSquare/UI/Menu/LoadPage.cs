@@ -82,6 +82,9 @@ namespace OpenSquare.UI
 
         /// <summary>Deletes all of a city's saves and earlier versions, by its id; null when they cannot be deleted.</summary>
         public static System.Func<string, bool> DeleteCity;
+
+        /// <summary>Gives a city's group a name in the load page, by its id (empty takes it back); null when it cannot be renamed.</summary>
+        public static System.Func<string, string, bool> RenameCity;
     }
 
     public static class LoadPage
@@ -200,6 +203,20 @@ namespace OpenSquare.UI
                 }
 
                 box.Add(head);
+
+                // The city's group renamed in the list only: its saves keep the city's name (issue #797).
+                if (GameCatalog.RenameCity != null && !string.IsNullOrEmpty(city.CityId))
+                {
+                    var row = Ui.Box("os-row");
+                    var nameField = new TextField { value = city.Name, maxLength = CitySaves.MaxGroupNameChars };
+                    Ui.LocaliseTooltip(nameField, "The name this city is listed under. Its saves keep the city's own name.");
+                    row.Add(nameField);
+                    row.Add(Ui.Button("Rename", () =>
+                    {
+                        if (GameCatalog.RenameCity(city.CityId, nameField.value)) Show(true);
+                    }, "os-quiet"));
+                    box.Add(row);
+                }
 
                 foreach (GameEntry e in city.Saves)
                 {

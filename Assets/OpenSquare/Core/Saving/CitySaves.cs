@@ -442,15 +442,102 @@ namespace OpenSquare.Core.Saving
             .OrderByDescending(l => l.Header.SavedUtcTicks)
             .FirstOrDefault();
 
+        /// <summary>
+        /// The file of the groups' names (issue #797): one line a city, the id,
+        /// a tab, the name. A group's name in the load page is this one when it
+        /// has been renamed, else the city's name in its newest save.
+        /// </summary>
+        public const string NamesFileName = "city-names.txt";
+
+        /// <summary>The longest name a group can be given, in letters.</summary>
+        public const int MaxGroupNameChars = 100;
+
+        /// <summary>A group's name as typed: trimmed, without control characters, at most <see cref="MaxGroupNameChars"/>; null when that leaves none.</summary>
+        public static string CleanGroupName(string name)
+        {
+            name = (name ?? string.Empty).Trim();
+            if (name.Length == 0 || name.Any(char.IsControl)) return null;
+            return name.Length <= MaxGroupNameChars ? name : name.Substring(0, MaxGroupNameChars).TrimEnd();
+        }
+
+        /// <summary>The renamed groups by city id (an unreadable file counts as none).</summary>
+        public static Dictionary<string, string> ReadNames(string savesFolder)
+        {
+            var names = new Dictionary<string, string>(StringComparer.Ordinal);
+            string path = System.IO.Path.Combine(savesFolder, NamesFileName);
+            if (!File.Exists(path)) return names;
+            try
+            {
+                foreach (string line in File.ReadAllLines(path, Encoding.UTF8))
+                {
+                    int tab = line.IndexOf('\t');
+                    if (tab < 0 || !IsCityId(line.Substring(0, tab))) continue;
+                    string name = CleanGroupName(line.Substring(tab + 1));
+                    if (name != null) names[line.Substring(0, tab)] = name;
+                }
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException)
+            {
+                return new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+
+            return names;
+        }
+
+        /// <summary>
+        /// Gives a city's group a name (issue #797), or takes its name back
+        /// with null or an empty name (the city's own again). Returns the name
+        /// kept, or null when it was taken back. The saves themselves do not change.
+        /// </summary>
+        public static string RenameGroup(string savesFolder, string cityId, string name)
+        {
+            if (!IsCityId(cityId)) throw new ArgumentException("not a city id", nameof(cityId));
+            string kept = CleanGroupName(name);
+            Directory.CreateDirectory(savesFolder);
+            Dictionary<string, string> names = ReadNames(savesFolder);
+            if (kept == null) names.Remove(cityId);
+            else names[cityId] = kept;
+
+            string path = System.IO.Path.Combine(savesFolder, NamesFileName);
+            string temp = path + ".tmp";
+            File.WriteAllLines(temp, names.Select(p => p.Key + "\t" + p.Value), Encoding.UTF8);
+            SaveFile.ReplaceAtomically(temp, path);
+            return kept;
+        }
+
+        /// <summary>
+        /// Deletes every save of a city in the folder: its saves and its earlier
+        /// versions, then its history folder when that is empty, and its name.
+        /// <paramref name="delete"/> removes one file and says whether it did;
+        /// returns how many could not be removed (the rest are gone).
+        /// </summary>
+        public static int DeleteCity(string savesFolder, string cityId, Func<string, bool> delete)
+        {
+            int failed = 0;
+            foreach (SaveListing listing in Scan(savesFolder, withEarlier: true).Where(l => l.CityId == cityId).ToList())
+            {
+                if (!delete(listing.Path)) failed++;
+            }
+
+            string history = HistoryFolder(savesFolder, cityId);
+            if (Directory.Exists(history) && Directory.GetFileSystemEntries(history).Length == 0)
+            {
+                Directory.Delete(history);
+            }
+
+            if (failed == 0) RenameGroup(savesFolder, cityId, null);
+            return failed;
+        }
+
         /// <summary>The saves by city, the city saved last first, each city's saves newest first.</summary>
-        public static List<CitySaveGroup> Group(IEnumerable<SaveListing> listings)
+        public static List<CitySaveGroup> Group(IEnumerable<SaveListing> listings, IReadOnlyDictionary<string, string> names = null)
         {
             var byCity = new Dictionary<string, CitySaveGroup>();
             foreach (SaveListing l in listings.OrderByDescending(x => x.Header.SavedUtcTicks))
             {
                 if (!byCity.TryGetValue(l.CityId, out CitySaveGroup group))
                 {
-                    group = new CitySaveGroup { CityId = l.CityId, Name = l.Header.CityOrMapName };
+                    group = new CitySaveGroup { CityId = l.CityId, Name = names != null && names.TryGetValue(l.CityId, out string renamed) ? renamed : l.Header.CityOrMapName };
                     byCity.Add(l.CityId, group);
                 }
 

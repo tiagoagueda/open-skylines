@@ -456,7 +456,7 @@ namespace OpenSquare.Presentation.Tools
         {
             string typeId = type.Id;
             StateAsks.Offer(this, Core.Politics.LobbyKind.Service, type.CategoryId, at,
-                () => new LobbyForServiceCommand(service, at, yaw), () => this != null && IsOn(Mode.Place) && TypeId == typeId);
+                share => new LobbyForServiceCommand(service, at, yaw, share), () => this != null && IsOn(Mode.Place) && TypeId == typeId);
         }
 
         void Send(ISimCommand command)
@@ -705,14 +705,14 @@ namespace OpenSquare.Presentation.Tools
                     ServiceType type = Type;
                     if (type == null) return Translations.T("No public services in the loaded packages.");
                     string heading = Yaw.ToString("0.#", CultureInfo.InvariantCulture) + "°";
-                    what = Translations.T("{0}: click to place. R turns it, O faces it to the nearest road.", Translations.T(type.Name)) +
+                    what = Translations.T("{0}: click to place. R turns it, O faces it to the nearest road.", NameUnits.Shown(type.Name)) +
                            $" ({heading})";
                     bool editor = GameSession.IsScenarioEditor;
                     what += "\n" + (editor
                         ? Translations.T("Free in the scenario editor. Runs {0} a month, serves within {1}.",
-                            DisplayUnits.Money(type.UpkeepCentsPerMonth / 100.0), DisplayUnits.Length(type.RangeMetres))
+                            DisplayUnits.Money(Difficulty.Upkeep(type.UpkeepCentsPerMonth) / 100.0), DisplayUnits.Length(type.RangeMetres))
                         : Translations.T("Costs {0} to build and {1} a month to run, serves within {2}.",
-                            DisplayUnits.Money(type.BuildCostCents / 100.0), DisplayUnits.Money(type.UpkeepCentsPerMonth / 100.0), DisplayUnits.Length(type.RangeMetres)));
+                            DisplayUnits.Money(type.BuildCostCents / 100.0), DisplayUnits.Money(Difficulty.Upkeep(type.UpkeepCentsPerMonth) / 100.0), DisplayUnits.Length(type.RangeMetres)));
                     if (!editor && !GameSetup.Current.Has(Cheats.GodModeGovernment) &&
                         Core.Politics.ContestedProjects.Listed(Core.Politics.ContestedProjects.OfService(type.Id)))
                     {

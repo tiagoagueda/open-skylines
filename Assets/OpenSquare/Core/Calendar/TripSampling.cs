@@ -19,11 +19,12 @@ namespace OpenSquare.Core.Calendar
     /// </summary>
     public static class TripSampling
     {
-        /// <summary>One trip in this many is handed out: 1, 7 or 30 by pace.</summary>
+        /// <summary>One trip in this many is handed out: 1, 7, 30 or 90 by pace.</summary>
         public static int SampleEvery(CalendarPace pace) => pace switch
         {
             CalendarPace.WeekPerHour => 7,
             CalendarPace.MonthPerHour => 30,
+            CalendarPace.QuarterPerHour => 90,
             _ => 1,
         };
 

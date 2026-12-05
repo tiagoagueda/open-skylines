@@ -283,7 +283,7 @@ namespace OpenSquare.UI
         public static List<CityEntry> Cities()
         {
             var cities = new List<CityEntry>();
-            foreach (CitySaveGroup group in CitySaves.Group(Scan(withEarlier: true)))
+            foreach (CitySaveGroup group in CitySaves.Group(Scan(withEarlier: true), CitySaves.ReadNames(Folder)))
             {
                 var city = new CityEntry
                 {
@@ -372,6 +372,21 @@ namespace OpenSquare.UI
             }
         }
 
+        /// <summary>Gives a city's group a name in the load page (issue #797); empty takes it back. False when the names file cannot be written.</summary>
+        public static bool RenameCity(string cityId, string name)
+        {
+            try
+            {
+                CitySaves.RenameGroup(Folder, cityId, name);
+                return true;
+            }
+            catch (Exception e) when (e is IOException || e is UnauthorizedAccessException || e is ArgumentException)
+            {
+                Debug.LogWarning($"OpenSquare: could not rename the city's saves ({e.Message})");
+                return false;
+            }
+        }
+
         /// <summary>Deletes all of a city's saves and earlier versions (#828); false when none could be deleted.</summary>
         public static bool DeleteCity(string cityId)
         {
@@ -429,6 +444,7 @@ namespace OpenSquare.UI
             GameCatalog.Open = (entry, errors) => GameFlow.AskThenLoadGame(entry.Path, entry.Title, errors);
             GameCatalog.Delete = Delete;
             GameCatalog.DeleteCity = DeleteCity;
+            GameCatalog.RenameCity = RenameCity;
         }
     }
 }

@@ -141,6 +141,12 @@ namespace OpenSquare.Core.Utilities
         public readonly List<UtilityConsumerPoint> Consumers = new List<UtilityConsumerPoint>();
         public readonly List<UtilityReservoir> Reservoirs = new List<UtilityReservoir>();
 
+        /// <summary>
+        /// Capacity of a link with no limit of its own: a building's service
+        /// connection, or a join inside one site. Not a pipe or cable that was laid.
+        /// </summary>
+        public const long Unlimited = long.MaxValue / 4;
+
         public UtilityGraph(UtilityKind kind)
         {
             Kind = kind;

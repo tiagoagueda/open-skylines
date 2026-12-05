@@ -12,6 +12,7 @@ using OpenSquare.Core.People;
 using OpenSquare.Core.Politics;
 using OpenSquare.Core.Politics.Policies;
 using OpenSquare.Core.Roads;
+using OpenSquare.Core.Rules;
 using OpenSquare.Core.Saving;
 using OpenSquare.Core.Terrain;
 using OpenSquare.Core.Terrain.Layers;
@@ -279,8 +280,24 @@ namespace OpenSquare.Simulation.Chronicle
 
             MunicipalBudget budget = economy.Budget;
             YearReview review = YearReview.Build(start, now, budget.History, budget.BalanceCents, budget.UnlimitedMoney, Districts());
-            chronicle.LastReview = review;
+            CountObjectives(out int met, out int missed);
+            review.SetObjectives(met, missed);
+            chronicle.RecordReview(review);
             return review;
+        }
+
+        // The scenario's objectives settled so far, met and missed (none in a sandbox game).
+        void CountObjectives(out int met, out int missed)
+        {
+            met = 0;
+            missed = 0;
+            EntityManager em = EntityManager;
+            if (!RulesStateAccess.TryGet(em, out Entity rules)) return;
+            foreach (ObjectiveResult o in em.GetBuffer<ObjectiveResult>(rules, true))
+            {
+                if (o.Failed) missed++;
+                else met++;
+            }
         }
 
         // Each district's households and their average satisfaction. A pass over every household, once a year.

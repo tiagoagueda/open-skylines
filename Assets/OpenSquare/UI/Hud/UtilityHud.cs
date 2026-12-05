@@ -369,6 +369,31 @@ namespace OpenSquare.UI
                 IsShown = () => UtilityView.Overlay == UtilityOverlay.Unconnected,
                 Show = shown => UtilityView.Overlay = shown ? UtilityOverlay.Unconnected : UtilityOverlay.Off,
             });
+
+            // Each utility map mode has its key: a title and the line on how to improve it (issue #685).
+            Key(new MapLegend(IconKind.Utilities, "Electricity", () => Off(UtilityOverlay.Power), lens: "power"), UtilityOverlay.Power);
+            Key(new MapLegend(IconKind.Water, "Water", () => Off(UtilityOverlay.Water), lens: "water"), UtilityOverlay.Water);
+            Key(new MapLegend(IconKind.Sewage, "Sewage", () => Off(UtilityOverlay.Sewage), lens: "sewage"), UtilityOverlay.Sewage);
+            Key(new MapLegend(IconKind.StormDrain, "Storm drains", () => Off(UtilityOverlay.Storm), lens: "storm"), UtilityOverlay.Storm);
+            Key(new MapLegend(IconKind.Groundwater, "Groundwater", () => Off(UtilityOverlay.Groundwater), lens: "groundwater"), UtilityOverlay.Groundwater);
+            Key(new MapLegend(IconKind.Gas, "Gas", () => Off(UtilityOverlay.Gas), lens: "gas"), UtilityOverlay.Gas);
+            Key(new MapLegend(IconKind.Fibre, "Fibre", () => Off(UtilityOverlay.Fibre), lens: "fibre"), UtilityOverlay.Fibre);
+            Key(new MapLegend(IconKind.Display, "Internet and television", () => Off(UtilityOverlay.Telecom), lens: "telecom"), UtilityOverlay.Telecom);
+            Key(new MapLegend(IconKind.DistrictHeat, "District heating", () => Off(UtilityOverlay.Heating), lens: "heating"), UtilityOverlay.Heating);
+            Key(new MapLegend(IconKind.Warning, "Never connected", () => Off(UtilityOverlay.Unconnected), lens: "unconnected"), UtilityOverlay.Unconnected);
+        }
+
+        static void Off(UtilityOverlay overlay)
+        {
+            if (UtilityView.Overlay == overlay) UtilityView.Overlay = UtilityOverlay.Off;
+        }
+
+        /// <summary>Puts a utility map mode's key up while the mode is on (it has no rows: the title and the line on how to improve it).</summary>
+        static void Key(MapLegend legend, UtilityOverlay overlay)
+        {
+            legend.Root.SetShown(false);
+            HudRegistry.Register(new HudPanel { Id = "utility-key-" + overlay, Root = legend.Root });
+            legend.Root.schedule.Execute(() => legend.Root.SetShown(UtilityView.Overlay == overlay)).Every(250);
         }
 
         /// <summary>Buildings never connected to a network the city has, in a line (<see cref="UnconnectedBuildingSystem"/>).</summary>

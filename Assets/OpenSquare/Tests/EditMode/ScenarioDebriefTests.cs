@@ -91,6 +91,21 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void OnlyAPolicyMomentHasAPlaceToShow()
+        {
+            DebriefInput i = Input();
+            i.Events = new[]
+            {
+                new ChronicleEvent { CalendarMs = At(2030, 3), Kind = ChronicleKind.PolicyEnacted, Name = "Speed limit 30", Place = "Alfama" },
+                new ChronicleEvent { CalendarMs = At(2030, 4), Kind = ChronicleKind.Disaster, Name = "Flood" },
+            };
+            ScenarioDebrief d = ScenarioDebrief.Build(i);
+            Assert.That(d.Moments.Single(m => m.Kind == DebriefMomentKind.Policy).District, Is.EqualTo("Alfama"));
+            Assert.That(d.Moments.Single(m => m.Kind == DebriefMomentKind.Disaster).District, Is.Null, "a disaster has no place in the chronicle");
+            Assert.That(d.Moments.Single(m => m.Kind == DebriefMomentKind.Start).District, Is.Null);
+        }
+
+        [Test]
         public void TooManyMomentsKeepTheWeightiest()
         {
             DebriefInput i = Input();

@@ -637,8 +637,17 @@ namespace OpenSquare.UI
                     (CalendarPace.DayPerHour, "1 day per hour"),
                     (CalendarPace.WeekPerHour, "1 week per hour"),
                     (CalendarPace.MonthPerHour, "1 month per hour"),
+                    (CalendarPace.QuarterPerHour, "1 quarter per hour"),
                 },
                 () => m_Setup.Pace, v => { m_Setup.Pace = m_SandboxPace = v; m_ShowPace?.Invoke(); });
+            // Named for scripted runs (#619): newgame.pace.day, .week, .month and .quarter.
+            string[] paceNames = { "day", "week", "month", "quarter" };
+            int paceIndex = 0;
+            foreach (VisualElement b in pace.Children())
+            {
+                if (paceIndex < paceNames.Length) b.name = "newgame.pace." + paceNames[paceIndex++];
+            }
+
             side.Add(pace);
             // What the chosen pace means in play terms (#634, #713), shown again when the pace or a scenario changes it.
             Label paceMeaning = Ui.Raw(string.Empty, "os-note");
@@ -737,7 +746,7 @@ namespace OpenSquare.UI
 
             side.Add(Ui.Text("START DATE", "os-h3"));
             long sandboxStart = m_Setup.StartCalendarMs;
-            var year = new IntegerField { value = GameCalendar.ToDate(m_Setup.StartCalendarMs).Year };
+            var year = new IntegerField { value = GameCalendar.ToDate(m_Setup.StartCalendarMs).Year, name = "newgame.year" }; // named for scripted runs (#619)
             year.RegisterValueChangedCallback(e =>
             {
                 if (m_Setup.Mode == GameMode.Sandbox)

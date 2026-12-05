@@ -230,6 +230,8 @@ namespace OpenSquare.UI
                     return Wait(F(w[1]));
                 case "waitcity":
                     return WaitCity(outcome);
+                case "wait-people":
+                    return WaitPeople(int.Parse(w[1], CultureInfo.InvariantCulture), w.Length > 2 ? F(w[2]) : 300f, outcome);
                 case "press":
                     return Press(w[1], outcome);
                 case "tool":
@@ -256,6 +258,9 @@ namespace OpenSquare.UI
                 }
                 case "key":
                     return Key(w[1], outcome);
+                case "set":
+                    Set(w[1], string.Join(" ", w.Skip(2)), outcome);
+                    return null;
                 case "expect-works":
                     ExpectWorks(w[1], outcome);
                     return null;
@@ -264,6 +269,21 @@ namespace OpenSquare.UI
                     return null;
                 case "expect-tool":
                     ExpectTool(w[1], outcome);
+                    return null;
+                case "expect-permits":
+                    ExpectPermits(w[1], int.Parse(w[2], CultureInfo.InvariantCulture), outcome);
+                    return null;
+                case "expect-firms":
+                    ExpectFirms(w[1], int.Parse(w[2], CultureInfo.InvariantCulture), outcome);
+                    return null;
+                case "expect-evacuations":
+                    ExpectEvacuations(int.Parse(w[1], CultureInfo.InvariantCulture), outcome);
+                    return null;
+                case "expect-served":
+                    ExpectServed(w[1], w.Length > 2 ? int.Parse(w[2], CultureInfo.InvariantCulture) : 1, outcome);
+                    return null;
+                case "heights":
+                    Heights(F(w[1]), F(w[2]), F(w[3]), F(w[4]), F(w[5]), w[6], outcome);
                     return null;
                 case "dump":
                     Dump(w[1], outcome);
@@ -284,6 +304,36 @@ namespace OpenSquare.UI
             yield return new WaitForSecondsRealtime(seconds);
         }
 
+        /// <summary>Waits (real time, up to <paramref name="seconds"/>) until the city has at least <paramref name="n"/> residents.</summary>
+        static IEnumerator WaitPeople(int n, float seconds, Outcome outcome)
+        {
+            float until = Time.realtimeSinceStartup + seconds;
+            int residents = 0;
+            while (Time.realtimeSinceStartup < until)
+            {
+                residents = Residents();
+                if (residents >= n)
+                {
+                    outcome.Detail = $"{residents} residents";
+                    yield break;
+                }
+
+                yield return new WaitForSecondsRealtime(1f);
+            }
+
+            outcome.Fail($"{residents} residents after {seconds:0} s, expected at least {n}");
+        }
+
+        static int Residents()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated) return 0;
+            using EntityQuery q = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Simulation.People.PeopleSingleton>());
+            return q.TryGetSingletonEntity<Simulation.People.PeopleSingleton>(out Entity e)
+                ? world.EntityManager.GetComponentData<Core.People.PopulationStats>(e).Residents
+                : 0;
+        }
+
         IEnumerator WaitCity(Outcome outcome)
         {
             float until = Time.realtimeSinceStartup + 600f;
@@ -295,6 +345,7 @@ namespace OpenSquare.UI
                 {
                     yield return new WaitForSecondsRealtime(2f);
                     m_Origin = MapBootstrap.StartPoint;
+                    s_Origin = m_Origin;
                     outcome.Detail = $"start point {m_Origin.x:0},{m_Origin.z:0}";
                     yield break;
                 }
@@ -321,6 +372,37 @@ namespace OpenSquare.UI
             }
 
             return null;
+        }
+
+        /// <summary>Types a value into a named field, as a player would: a whole number, a number or text.</summary>
+        static void Set(string name, string value, Outcome outcome)
+        {
+            switch (Find(name))
+            {
+                case null:
+                    outcome.Fail("no such field shown");
+                    break;
+                case IntegerField f:
+                    f.value = int.Parse(value, CultureInfo.InvariantCulture);
+                    outcome.Detail = f.value.ToString(CultureInfo.InvariantCulture);
+                    break;
+                case FloatField f:
+                    f.value = float.Parse(value, CultureInfo.InvariantCulture);
+                    outcome.Detail = f.value.ToString(CultureInfo.InvariantCulture);
+                    break;
+                case TextField f:
+                    f.value = value;
+                    outcome.Detail = f.value;
+                    break;
+                case DropdownField f:
+                    // A choice by its place in the list (0 is the first), as a player picks a row.
+                    f.index = int.Parse(value, CultureInfo.InvariantCulture);
+                    outcome.Detail = f.value;
+                    break;
+                default:
+                    outcome.Fail("not a field that takes typing");
+                    break;
+            }
         }
 
         static bool Shown(VisualElement e)
@@ -481,6 +563,30 @@ namespace OpenSquare.UI
 
         // ---------- The map ----------
 
+        /// <summary>
+        /// Ground heights above sea level over a rectangle, every <paramref name="step"/> metres, to a file:
+        /// for writing scripts (where a slope or water is), not a player's action.
+        /// </summary>
+        void Heights(float x0, float z0, float x1, float z1, float step, string file, Outcome outcome)
+        {
+            float sea = MapSession.Current?.Definition.SeaLevel ?? 0f;
+            var text = new StringBuilder("# x z height-above-sea, metres from the start point\n");
+            int rows = 0;
+            for (float z = z0; z <= z1 + 0.01f; z += step)
+            {
+                for (float x = x0; x <= x1 + 0.01f; x += step)
+                {
+                    float h = Ground(new float2(x, z)).y - sea;
+                    text.Append(FormattableString.Invariant($"{x:0} {z:0} {h:0.0}\n"));
+                }
+
+                rows++;
+            }
+
+            File.WriteAllText(file, text.ToString());
+            outcome.Detail = $"{rows} rows to {file}";
+        }
+
         float3 Ground(float2 offset)
         {
             float x = m_Origin.x + offset.x, z = m_Origin.z + offset.y;
@@ -506,6 +612,35 @@ namespace OpenSquare.UI
 
         static float3 Facility(string spec)
         {
+            // @mid:first~second, halfway between two points: the middle of the street a script drew between them.
+            if (spec.StartsWith("mid:", StringComparison.Ordinal))
+            {
+                string[] ends = spec.Substring(4).Split('~');
+                if (ends.Length != 2) throw new InvalidOperationException("@mid needs two points: @mid:first~second");
+                return (Facility(ends[0]) + Facility(ends[1])) * 0.5f;
+            }
+
+            // @deposit:resource, the nearest rich ground for that industry resource (aggregates, clay...):
+            // where a player who read the resources map would look.
+            if (spec.StartsWith("deposit:", StringComparison.Ordinal)) return Deposit(spec.Substring(8));
+
+            // @node:type, the road junction or end nearest that facility: where a player starts a street off it.
+            if (spec.StartsWith("node:", StringComparison.Ordinal))
+            {
+                float3 near = Facility(spec.Substring(5));
+                EntityManager world = World.DefaultGameObjectInjectionWorld.EntityManager;
+                using EntityQuery q = world.CreateEntityQuery(ComponentType.ReadOnly<Core.Roads.RoadNode>());
+                using NativeArray<Core.Roads.RoadNode> nodes = q.ToComponentDataArray<Core.Roads.RoadNode>(Allocator.Temp);
+                if (nodes.Length == 0) throw new InvalidOperationException("no road junction on the map");
+                float3 best = nodes[0].Position;
+                foreach (Core.Roads.RoadNode n in nodes)
+                {
+                    if (math.distancesq(n.Position.xz, near.xz) < math.distancesq(best.xz, near.xz)) best = n.Position;
+                }
+
+                return best;
+            }
+
             string side = null;
             int colon = spec.LastIndexOf(':');
             if (colon > 0)
@@ -589,6 +724,14 @@ namespace OpenSquare.UI
             {
                 // As a player would: bring the point to the middle of the screen and look again.
                 yield return Camera(at, m_Distance, m_Yaw);
+                if (!Reachable(at, out screen) && UnityEngine.Camera.main is UnityEngine.Camera cam)
+                {
+                    // Still under a panel (the left-hand submenu): pan so the point sits right of the middle.
+                    Vector3 camRight = cam.transform.right;
+                    float3 across = math.normalizesafe(new float3(camRight.x, 0f, camRight.z));
+                    yield return Camera(at - across * (m_Distance * 0.35f), m_Distance, m_Yaw);
+                }
+
                 if (!Reachable(at, out screen))
                 {
                     outcome.Fail("the point is off screen or under a panel, even with the camera on it");
@@ -612,10 +755,25 @@ namespace OpenSquare.UI
 
         IEnumerator Drag(float3 from, float3 to, Outcome outcome)
         {
-            if (!ToScreen(from, out Vector2 a) || !ToScreen(to, out Vector2 b))
+            if (!Reachable(from, out Vector2 a) || !Reachable(to, out Vector2 b))
             {
-                outcome.Fail("an end is off screen: move the camera first");
-                yield break;
+                // As a player would: look at the middle of the stretch, clear of the left-hand panel.
+                float3 middle = (from + to) * 0.5f;
+                yield return Camera(middle, m_Distance, m_Yaw);
+                if ((!Reachable(from, out a) || !Reachable(to, out b)) && UnityEngine.Camera.main is UnityEngine.Camera cam)
+                {
+                    Vector3 camRight = cam.transform.right;
+                    float3 across = math.normalizesafe(new float3(camRight.x, 0f, camRight.z));
+                    yield return Camera(middle - across * (m_Distance * 0.2f), m_Distance, m_Yaw);
+                }
+
+                if (!Reachable(from, out a) || !Reachable(to, out b))
+                {
+                    outcome.Fail("an end is off screen or under a panel, even with the camera on the middle: move the camera first");
+                    yield break;
+                }
+
+                outcome.Detail = "camera moved to it";
             }
 
             Pointer(a, false, false);
@@ -633,7 +791,7 @@ namespace OpenSquare.UI
             Pointer(b, false, false);
             yield return null;
             yield return null;
-            outcome.Detail = Hint();
+            outcome.Detail = outcome.Detail != null ? outcome.Detail + "; " + Hint() : Hint();
         }
 
         IEnumerator Key(string name, Outcome outcome)
@@ -657,6 +815,11 @@ namespace OpenSquare.UI
         // ---------- Checks ----------
 
         /// <summary>Every standing utility or transport facility of the type has all it needs to work (#609's checklist).</summary>
+        static float3 s_Origin;
+
+        /// <summary>Where a facility stands, in the script's metres from the start point.</summary>
+        static string At(float3 p) => FormattableString.Invariant($" (at {p.x - s_Origin.x:0} {p.z - s_Origin.z:0})");
+
         static void ExpectWorks(string typeId, Outcome outcome)
         {
             EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
@@ -675,7 +838,7 @@ namespace OpenSquare.UI
                     count++;
                     foreach (UtilityNeed need in utility.Needs)
                     {
-                        if (!UtilityNeedsState.Met(em, e, f, utility, need)) missing.Add(UtilityNeeds.Text(utility, need));
+                        if (!UtilityNeedsState.Met(em, e, f, utility, need)) missing.Add(UtilityNeeds.Text(utility, need) + At(f.Position));
                     }
                 }
             }
@@ -692,7 +855,7 @@ namespace OpenSquare.UI
                     count++;
                     foreach (string need in transport.Needs ?? Array.Empty<string>())
                     {
-                        if (!UtilityNeedsState.Met(em, e, f, transport, need)) missing.Add(TransportNeeds.Text(transport, need));
+                        if (!UtilityNeedsState.Met(em, e, f, transport, need)) missing.Add(TransportNeeds.Text(transport, need) + At(f.Position));
                     }
                 }
             }
@@ -715,6 +878,79 @@ namespace OpenSquare.UI
             }
         }
 
+        /// <summary>The centre of the nearest 32 m cell, within 2.5 km of the start, holding at least 20 000 t of a resource (the truth, not what is surveyed).</summary>
+        static float3 Deposit(string resource)
+        {
+            Core.Geology.ResourceDeposits deposits = Simulation.Economy.ResourceSurveySession.Deposits ??
+                throw new InvalidOperationException("no geology on this map");
+            Core.Geology.ResourceKind[] kinds = Core.Geology.ResourceDeposits.ForIndustryResource(resource);
+            float best = float.MaxValue;
+            float2 at = default;
+            foreach ((int i, int j) in deposits.CellsAround(s_Origin.x, s_Origin.z, 2500f))
+            {
+                float tonnes = 0f;
+                foreach (Core.Geology.ResourceKind k in kinds) tonnes += deposits.Remaining(k, i, j);
+                if (tonnes < 20000f) continue;
+                var c = new float2(deposits.Grid.CellX(i), deposits.Grid.CellZ(j));
+                if (!DryWayTo(c)) continue; // a quarry by a river is reached by a street that does not cross it
+                float d = math.distancesq(c, s_Origin.xz);
+                if (d < best)
+                {
+                    best = d;
+                    at = c;
+                }
+            }
+
+            if (best == float.MaxValue) throw new InvalidOperationException($"no {resource} rich enough near the start, on dry ground"); // searched within 2.5 km
+            return new float3(at.x, MapSession.GroundHeight(at.x, at.y), at.y);
+        }
+
+        /// <summary>Whether the ground around a point, and a straight line to it from the start, is out of the water.</summary>
+        static bool DryWayTo(float2 c)
+        {
+            if (!MapSession.HasMap) return true;
+            Core.Terrain.TerrainMap map = MapSession.Current;
+            foreach (float2 d in new[] { float2.zero, new float2(80f, 0f), new float2(-80f, 0f), new float2(0f, 80f), new float2(0f, -80f) })
+            {
+                if (map.WaterDepthAt(c + d) > 0f) return false;
+            }
+
+            float2 from = s_Origin.xz;
+            int steps = (int)math.ceil(math.distance(from, c) / 20f);
+            for (int k = 1; k < steps; k++)
+            {
+                if (map.WaterDepthAt(math.lerp(from, c, k / (float)steps)) > 0f) return false;
+            }
+
+            return true;
+        }
+
+        /// <summary>Exactly <paramref name="n"/> environmental permits for the resource are granted.</summary>
+        static void ExpectPermits(string resource, int n, Outcome outcome)
+        {
+            int count = Simulation.Economy.ExtractionPermitSession.Current.All.Count(p => p.Resource == resource);
+            int waiting = Core.Politics.PoliticsSession.Current?.OpenProposals.Count(p => p.Kind == Core.Politics.Decisions.EnvironmentalPermit) ?? 0;
+            if (count != n) outcome.Fail($"{count} granted, expected {n}; {waiting} waiting for politics");
+            else outcome.Detail = $"{count} granted";
+        }
+
+        /// <summary>At least <paramref name="atLeast"/> firms of the industry are open and have workers.</summary>
+        static void ExpectFirms(string industry, int atLeast, Outcome outcome)
+        {
+            var firms = Core.Economy.EconomySession.Current?.ActiveFirms.Where(f => f.Industry.Id == industry).ToList() ??
+                new List<Core.Economy.Firm>();
+            int working = firms.Count(f => f.Workers > 0);
+            if (working < atLeast)
+            {
+                // Where a firm of it could open, to tell a city with no premises from one that never wanted it.
+                Core.Economy.IndustryDef def = Core.Economy.EconomySession.Catalog?.Industry(industry);
+                string sites = def == null || !(Core.Economy.EconomySession.Services.Sites is Simulation.Zoning.FirmSites s) ? "" :
+                    "; " + s.Explain(def.LandUse, def.PollutionClass, def.StartWorkers * def.FloorAreaPerWorkerM2, Core.Economy.EconomySession.Current?.ResourceNeeded(def));
+                outcome.Fail($"{working} working, expected at least {atLeast} ({firms.Count} open{sites})");
+            }
+            else outcome.Detail = $"{working} working";
+        }
+
         static void ExpectCount(string typeId, int atLeast, Outcome outcome)
         {
             EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
@@ -731,8 +967,97 @@ namespace OpenSquare.UI
                 foreach (TransportFacility f in all) if (f.Type.ToString() == typeId) count++;
             }
 
+            // Funiculars run by themselves between their stations (no depot, no line): counted by type too.
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<Funicular>()))
+            using (NativeArray<Funicular> all = q.ToComponentDataArray<Funicular>(Allocator.Temp))
+            {
+                foreach (Funicular f in all) if (f.Type.ToString() == typeId) count++;
+            }
+
+            // So are cable cars, ferries and monorails, by their line's type, and airports.
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<CableCarLine>()))
+            using (NativeArray<CableCarLine> all = q.ToComponentDataArray<CableCarLine>(Allocator.Temp))
+            {
+                foreach (CableCarLine l in all) if (l.Type.ToString() == typeId) count++;
+            }
+
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<FerryLine>()))
+            using (NativeArray<FerryLine> all = q.ToComponentDataArray<FerryLine>(Allocator.Temp))
+            {
+                foreach (FerryLine l in all) if (l.Type.ToString() == typeId) count++;
+            }
+
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<MonorailLine>()))
+            using (NativeArray<MonorailLine> all = q.ToComponentDataArray<MonorailLine>(Allocator.Temp))
+            {
+                foreach (MonorailLine l in all) if (l.Type.ToString() == typeId) count++;
+            }
+
+            foreach (Core.Air.Airport a in AirportEditor.Book(em).All) if (a.TypeId == typeId) count++;
+
             if (count < atLeast) outcome.Fail($"{count} built, expected at least {atLeast}");
             else outcome.Detail = $"{count} built";
+        }
+
+        /// <summary>At least <paramref name="atLeast"/> buildings get the service: power, water, sewage, storm, heat, gas or fibre.</summary>
+        static void ExpectServed(string service, int atLeast, Outcome outcome)
+        {
+            Func<UtilityService, bool> served = service switch
+            {
+                "power" => s => s.HasPower,
+                "water" => s => s.HasWater,
+                "sewage" => s => s.HasSewage && s.HasWater, // one without water has nothing to drain
+                "storm" => s => s.Storm == DrainService.Ok,
+                "heat" => s => s.Heat == PowerService.On,
+                "gas" => s => s.Gas == PowerService.On,
+                "fibre" => s => s.HasFibre,
+                _ => null,
+            };
+            if (served == null)
+            {
+                outcome.Fail("not a service: power, water, sewage, storm, heat, gas or fibre");
+                return;
+            }
+
+            // The state of those not served, to say why.
+            Func<UtilityService, string> state = service switch
+            {
+                "power" => s => s.Power.ToString(),
+                "water" => s => s.Water.ToString(),
+                "sewage" => s => s.Sewage + (s.HasWater ? string.Empty : " (no water)"),
+                "storm" => s => s.Storm.ToString(),
+                "heat" => s => s.Heat + ", heated by " + s.HeatedBy,
+                "gas" => s => s.Gas.ToString(),
+                _ => s => s.Fibre.ToString(),
+            };
+            EntityManager em = World.DefaultGameObjectInjectionWorld.EntityManager;
+            int count = 0, total = 0;
+            var others = new List<string>();
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<UtilityService>()))
+            using (NativeArray<UtilityService> all = q.ToComponentDataArray<UtilityService>(Allocator.Temp))
+            {
+                foreach (UtilityService s in all)
+                {
+                    total++;
+                    if (served(s)) count++;
+                    else others.Add(state(s));
+                }
+            }
+
+            string why = others.Count == 0 ? string.Empty
+                : "; the others: " + string.Join(", ", others.GroupBy(o => o).Select(g => $"{g.Count()} {g.Key}"));
+            if (count < atLeast) outcome.Fail($"{count} of {total} buildings served, expected at least {atLeast}{why}");
+            else outcome.Detail = $"{count} of {total} buildings served";
+        }
+
+        /// <summary>Exactly <paramref name="n"/> evacuation orders in force, and how many people they moved.</summary>
+        static void ExpectEvacuations(int n, Outcome outcome)
+        {
+            Core.People.EvacuationLedger ledger = Simulation.People.EvacuationSystem.Of(World.DefaultGameObjectInjectionWorld);
+            int inForce = 0;
+            if (ledger != null) foreach (Core.People.EvacuationZone z in ledger.Zones) if (z.InForce) inForce++;
+            if (inForce != n) outcome.Fail($"{inForce} in force, expected {n}");
+            else outcome.Detail = $"{inForce} in force";
         }
 
         static void ExpectTool(string id, Outcome outcome)

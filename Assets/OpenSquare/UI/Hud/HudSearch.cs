@@ -34,6 +34,15 @@ namespace OpenSquare.UI
         /// <summary>Why it cannot be chosen (locked by the scenario, another office's, not built yet), translated; null when it can.</summary>
         public string Locked;
 
+        /// <summary>
+        /// Greyed as the state's, but still taken up to draw what to ask the state for (issue #829, as on the
+        /// toolbar: <c>HudMenuOption.AsksState</c>). Never for what a lock holds.
+        /// </summary>
+        public bool AsksState;
+
+        /// <summary>Whether choosing it does anything: not greyed, or greyed but asked of the state.</summary>
+        public bool Choosable => Locked == null || AsksState;
+
         /// <summary>The caller's own object: the tool, option or overlay.</summary>
         public object Target;
     }
@@ -44,7 +53,7 @@ namespace OpenSquare.UI
     /// name, the English name, the group or the id; case and accents do not
     /// matter. Names that match from their start come first, then words that
     /// do, then matches inside words, then those found only by group or id.
-    /// Among equals, what can be chosen comes before what is locked.
+    /// Among equals, what can be chosen (or asked of the state) comes before what is locked.
     /// </summary>
     public static class HudSearch
     {
@@ -82,7 +91,7 @@ namespace OpenSquare.UI
             found.Sort((a, b) =>
             {
                 int c = a.score.CompareTo(b.score);
-                if (c == 0) c = (a.entry.Locked != null).CompareTo(b.entry.Locked != null);
+                if (c == 0) c = (!a.entry.Choosable).CompareTo(!b.entry.Choosable);
                 if (c == 0) c = a.name.Length.CompareTo(b.name.Length);
                 return c != 0 ? c : a.index.CompareTo(b.index);
             });

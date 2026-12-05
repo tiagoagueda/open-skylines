@@ -158,6 +158,7 @@ namespace OpenSquare.UI
                         DisplayUnits.Length(ExtractionPermits.DefaultRadiusM)),
                     tooltip = refusal,
                 };
+                ask.name = "permit.ask." + r;
                 ask.SetEnabled(refusal == null);
                 view.Add(ask);
             }

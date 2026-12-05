@@ -213,6 +213,83 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void AcceptedBuildingAndBuiltAreToldApartAndSaved()
+        {
+            // Issue #829: granted, the works not started; then under way for their days; then built.
+            PoliticsWorld w = World(out _);
+            w.PlayerActsAsState = true;
+            var at = new MapPoint(500, 500);
+            LobbyRequest r = w.RequestFromState(new LobbySpec { Kind = LobbyKind.Works, Target = "motorway", CostCents = 1_000_000_00, HasLocation = true, Location = at }, out _);
+            Assert.AreEqual(LobbyProgress.Accepted, PoliticsWorld.Progress(r));
+            Assert.That(PoliticsWorld.LobbyStatus(r), Does.StartWith("Accepted"));
+
+            Assert.AreEqual(0, w.SettleStateCost(r.Id, 1_000_000_00, worksDays: 10));
+            Assert.AreEqual(LobbyProgress.Building, PoliticsWorld.Progress(r));
+            Assert.That(PoliticsWorld.LobbyStatus(r), Does.StartWith("Building"));
+            Assert.AreEqual(w.Day + 10, r.WorksEndDay);
+
+            // Saved and read back under way; a save from before (version 8) has none, and reads as built.
+            byte[] saved = Save(w);
+            PoliticsWorld b = Load(saved, PoliticsWorld.SaveVersion);
+            CollectionAssert.AreEqual(saved, Save(b), "a loaded game saves to the same bytes");
+            Assert.AreEqual(LobbyProgress.Building, PoliticsWorld.Progress(b.Lobby(r.Id)));
+            Assert.AreEqual(r.WorksEndDay, b.Lobby(r.Id).WorksEndDay);
+            Assert.AreEqual(LobbyProgress.Built, PoliticsWorld.Progress(Load(saved, 8).Lobby(r.Id)));
+
+            RunUntil(w, r.WorksEndDay - 1);
+            Assert.AreEqual(LobbyProgress.Building, PoliticsWorld.Progress(r), "the day before they end");
+            Assert.That(w.MarkedRequests(), Does.Contain(r));
+            RunUntil(w, r.WorksEndDay);
+            Assert.AreEqual(LobbyProgress.Built, PoliticsWorld.Progress(r));
+            Assert.That(PoliticsWorld.LobbyStatus(r), Does.StartWith("Built"));
+
+            // Works laid at once (no days) are built at once; co-funding granted is paid, not built.
+            LobbyRequest grid = w.RequestFromState(new LobbySpec { Kind = LobbyKind.Grid, Target = "power.line", CostCents = 1_000_00 }, out _);
+            w.SettleStateCost(grid.Id, 1_000_00);
+            Assert.AreEqual(LobbyProgress.Built, PoliticsWorld.Progress(grid));
+            Assert.That(w.MarkedRequests(), Has.No.Member(grid), "no place, no marker");
+            LobbyRequest money = w.RequestFromState(new LobbySpec { Kind = LobbyKind.Funding, Target = ProjectTags.Roads, CostCents = 1_000_00, CityShareBp = 2_000 }, out _);
+            Assert.AreEqual(LobbyProgress.Built, PoliticsWorld.Progress(money));
+            Assert.That(PoliticsWorld.LobbyStatus(money), Does.Contain("paid"));
+        }
+
+        [Test]
+        public void MarkersShowWhatIsStillOfInterestAndTheToolOffersShares()
+        {
+            // Issue #829: the map marks waiting requests and recent answers, never withdrawn ones.
+            PoliticsWorld w = World(out _);
+            LobbyRequest waiting = w.RequestFromState(new LobbySpec
+            {
+                Kind = LobbyKind.Service, Target = "health", CostCents = 1_000_00, HasLocation = true, Location = new MapPoint(10, 10),
+            }, out _);
+            LobbyRequest withdrawn = w.RequestFromState(new LobbySpec
+            {
+                Kind = LobbyKind.Service, Target = "police", CostCents = 1_000_00, HasLocation = true, Location = new MapPoint(20, 20),
+            }, out _);
+            Assert.IsTrue(w.WithdrawLobby(withdrawn.Id));
+            CollectionAssert.AreEqual(new[] { waiting }, w.MarkedRequests().ToList());
+            Assert.AreEqual(LobbyProgress.Asked, PoliticsWorld.Progress(waiting));
+
+            // A share offered from the tool counts in the request: the city pays it if granted.
+            LobbyRequest shared = w.RequestFromState(new LobbySpec { Kind = LobbyKind.Works, Target = "trunk", CostCents = 1_000_00, CityShareBp = 2_500 }, out _);
+            Assert.AreEqual(250_00, shared.CityShareCents);
+
+            // The tool's coin goes none, 10, 25, 50 % and round again.
+            Assert.AreEqual(0, PoliticsWorld.OfferedSharesBp[0]);
+            int bp = 0;
+            var seen = new List<int>();
+            for (int k = 0; k < PoliticsWorld.OfferedSharesBp.Count; k++)
+            {
+                bp = PoliticsWorld.NextOfferedShareBp(bp);
+                seen.Add(bp);
+            }
+
+            CollectionAssert.AreEqual(new[] { 1_000, 2_500, 5_000, 0 }, seen);
+            Assert.AreEqual(0, PoliticsWorld.NextOfferedShareBp(1_234), "an unknown share starts again from none");
+            Assert.That(PoliticsWorld.OfferedSharesBp, Has.All.InRange(0, 9_000), "within what the state takes");
+        }
+
+        [Test]
         public void RequestsHaveLimits()
         {
             PoliticsWorld w = World(out _);

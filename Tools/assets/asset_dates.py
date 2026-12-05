@@ -503,9 +503,11 @@ DATES = {
         "no-stopping", "one-way", "parking", "pedestrian-crossing", "priority-road", "road-closed",
         "roundabout", "roundabout-lh", "speed-limit-100", "speed-limit-120", "speed-limit-20",
         "speed-limit-30", "speed-limit-40", "speed-limit-50", "speed-limit-60", "speed-limit-70",
-        "speed-limit-80", "speed-limit-90", "stop", "turn-left-ahead", "turn-right-ahead",
+        "speed-limit-80", "speed-limit-90", "speed-limit-10", "speed-limit-110", "speed-limit-130", "stop", "turn-left-ahead", "turn-right-ahead",
         "warning-bend-right", "warning-danger", "warning-pedestrian-crossing", "warning-roundabout",
         "warning-roundabout-lh", "warning-traffic-signals")},
+    **{f"speed-limit-mph-{mph}": ("1935", None) for mph in range(5, 85, 5)},     # the US MUTCD's first white speed signs
+    **{f"zone-{kmh}": ("1983", None) for kmh in (20, 30, 40, 50)},               # the first 30 km/h zones, Netherlands 1983
 }
 
 

@@ -1,0 +1,127 @@
+# Issue #619, god mode: the transport modes god-transport.txt leaves out,
+# each from the HUD to a running line: coach, metro, monorail, cable car,
+# ferry and an airport.
+#   Tools\hudrun\run.ps1 Tools\hudrun\god-transport-more.txt
+# Places come from the heights probe (probe-heights.txt): the sea lies east of
+# x 1000-1550 between z 200 and 1300, the ground rises west of x 600 at z 950.
+# Points: metres from the start point, @type[:A|B] for what is built.
+wait 3
+note God mode: Creative and every cheat, today's year
+press mode-creative
+set newgame.year 2026
+press cheat.TakeMunicipalityWithoutElection
+press cheat.GodModeDisasters
+press cheat.GodModeGovernment
+press newgame.start
+waitcity
+
+note A local street with power from the map's starter kiosk, homes along it
+tool road.straight
+option road.preset.core.local-street
+camera 650 850 1000 0
+click 300 850
+click 650 850
+click 1000 850
+rclick 1000 850
+click @node:power.transformer
+click 300 850
+rclick 300 850
+camera 650 850 700 0
+tool zoning.zone.residential_low
+tool zoning.shape.strip
+click 500 850
+click 800 850
+key Escape
+
+note Coaches: a terminal at each end of the street, a line from the west one calling at both
+camera 650 880 900 0
+tool transport.coach.terminal
+click 380 878
+click 950 878
+expect-count coach.terminal 2
+tool transport.bus.line
+click 380 878
+click 380 878
+click 950 878
+key Enter
+key Escape
+wait 10
+expect-works coach.terminal
+
+note Metro: single track, 1.5 kV overhead, along x 800 (2.8 % at most), a metro depot with a 15 kV line from the starter kiosk, and two stations
+tool track.straight
+option track.preset.core.rail.metro-double-overhead-1.5kv-dc-standard
+option track.rail.tracks.1
+camera 800 1550 900 0
+click 800 1250
+click 800 1850
+rclick 800 1850
+tool transport.metro.depot
+click 860 1310
+expect-count metro.depot 1
+tool power.overhead
+option utility.variant.electricity.power.mv_overhead
+click @power.transformer:A
+click 900 1310
+rclick 900 1310
+key Escape
+tool transport.rail.station
+click 775 1500
+click 775 1750
+expect-count rail.station 2
+tool transport.bus.line
+click @metro.depot
+click 775 1500
+click 775 1750
+key Enter
+key Escape
+wait 10
+expect-works metro.depot
+expect-works rail.station
+
+note Monorail: three stations 400 m apart (its least) along z 400, Enter builds it
+tool transport.monorail.straddle
+camera 550 400 1200 0
+click 150 400
+click 550 400
+click 950 400
+key Enter
+key Escape
+expect-count monorail.straddle 1
+
+note Cable car: from the valley at x 650 up the hill to x 100 (about 26 m higher)
+tool transport.cable.gondola
+camera 375 950 900 0
+click 650 950
+click 100 950
+key Enter
+key Escape
+expect-count cable.gondola 1
+
+note Ferry: two piers on the east shore, across the bay
+tool transport.ferry.passenger
+camera 1300 650 1400 0
+click 1080 300
+click 1520 1000
+key Enter
+key Escape
+expect-count ferry.passenger 1
+
+note Airport: a 1 400 m runway north-south at x -200, the one stretch the heights probe finds even enough (22 m to 33 m, within 3 m of a straight grade)
+tool transport.airport.regional
+camera -200 1300 2200 0
+click -200 600
+click -200 2000
+key Escape
+expect-count airport.regional 1
+
+note After a while: does each run?
+wait 20
+expect-works coach.terminal
+expect-works metro.depot
+expect-count monorail.straddle 1
+expect-count cable.gondola 1
+expect-count ferry.passenger 1
+camera 650 1100 2600 0
+shot transport-more.png
+quit

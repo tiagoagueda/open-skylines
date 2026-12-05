@@ -465,17 +465,29 @@ of office the player cannot lobby) and the national government decides.
   the state runs stay greyed but can still be taken up. The tool draws and
   checks them as the state would build them; a click builds nothing and
   leaves the line or place drawn, and the button by the hint, "Ask the state
-  to build this" (`UI/Hud/StateAskHud.cs`), sends the matching command with
-  no share offered by the city. The hint, the button and the request's card
+  to build this" (`UI/Hud/StateAskHud.cs`), sends the matching command. The
+  coin beside it is the share of the cost the city offers (issue #829,
+  `StateAsks.ShareBp`): each click the next of none, 10, 25 and 50 %
+  (`PoliticsWorld.OfferedSharesBp`), said on mouse-over; it is the request's
+  `CityShareBp`, so it raises the state's rating and the city pays it if
+  granted. The hint, the button and the request's card
   (`UI/Inspect/StateRequestInspector.cs`, which opens once asked and on a
   click on the ground within 40 m of where it was asked for) say how it
-  stands (`PoliticsWorld.LobbyStatus`: asked, accepted and building, built,
-  refused); the card meets the government, withdraws or objects. The notice
-  that announces a project of the state's has "Object to it" in the
-  timeline (`AnnouncedByNotice`). Not yet: offering a share of the cost from
-  the tool; asking for cables and pipes laid under roads, roundabouts, road
-  grids or rebuilding a state road; a marker on the map where something was
-  asked for; the tool search greys these entries without offering to ask.
+  stands (`PoliticsWorld.Progress` and `LobbyStatus`, issue #829: asked;
+  accepted, the works not started or not possible; building, while the
+  state's road works run, `WorksUnderWay` until `WorksEndDay`, from the
+  days its construction takes; built; refused); the card meets the
+  government, withdraws or objects. A marker over each place asked for and
+  each project the state announced (`UI/Markers/StateRequestMarkers.cs`,
+  `PoliticsWorld.MarkedRequests`: waiting, announced, building, or answered
+  in the past year; the 24 nearest within 4 km) shows how it stands by its
+  icon, its name and standing on mouse-over, and opens its card on a click.
+  The tool search takes these entries up too, as the toolbar does
+  (`HudSearchEntry.AsksState`). The notice that announces a project of the
+  state's has "Object to it" in the timeline (`AnnouncedByNotice`). Not
+  yet: asking for cables and pipes laid under roads, roundabouts, road
+  grids or rebuilding a state road; a service, a grid line or a station
+  goes from accepted to built at once (only road works have days).
 - *What the works really cost* (issue #579): once a granted request's
   works are built (`StateWorksCommand`, `StateServiceCommand`,
   `StateGridCommand`, told their request by `PoliticsSystem`), the

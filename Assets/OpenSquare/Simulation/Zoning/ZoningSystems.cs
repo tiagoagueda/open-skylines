@@ -1002,9 +1002,37 @@ namespace OpenSquare.Simulation.Zoning
             if (economy != null)
             {
                 for (int u = DevelopmentDemand.Shops; u < DevelopmentDemand.UseCount; u++) input.PremisesWantedM2[u] = economy.PremisesWantedM2(u);
+                TaxPressures(economy.Budget, out input.ResidentTaxPermille, out input.BusinessTaxPermille);
             }
 
             return DevelopmentDemand.Compute(input);
+        }
+
+        /// <summary>
+        /// How heavy the taxes are on households and on business against the
+        /// ruleset's own rates, taken as neutral (issue #828, <see cref="TaxPressure"/>).
+        /// Income, sales and home property taxes weigh on households; profit
+        /// and business property taxes on firms; whole-property taxes on both.
+        /// </summary>
+        public static void TaxPressures(MunicipalBudget budget, out int residentPermille, out int businessPermille)
+        {
+            residentPermille = businessPermille = 1000;
+            if (budget == null) return;
+            var residents = new TaxPressure();
+            var business = new TaxPressure();
+            foreach (TaxRate neutral in budget.Rules.Taxes)
+            {
+                int rate = budget.TaxRateBp(neutral.Id);
+                bool homes = neutral.Base == TaxBase.Income || neutral.Base == TaxBase.IncomeTaxCollected || neutral.Base == TaxBase.Sales
+                    || (neutral.Base == TaxBase.Property && neutral.Scope != PropertyScope.Business && neutral.Scope != PropertyScope.Rural);
+                bool firms = neutral.Base == TaxBase.BusinessProfit
+                    || (neutral.Base == TaxBase.Property && neutral.Scope != PropertyScope.Homes && neutral.Scope != PropertyScope.Rural);
+                if (homes) residents.Add(rate, neutral.RateBp);
+                if (firms) business.Add(rate, neutral.RateBp);
+            }
+
+            residentPermille = residents.Permille;
+            businessPermille = business.Permille;
         }
 
         /// <summary>Takes what a building started supplies off the day's demand.</summary>

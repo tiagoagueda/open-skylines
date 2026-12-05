@@ -20,6 +20,9 @@ namespace OpenSquare.Core.Utilities
         /// <summary>The terminal's facility type in <see cref="UtilityCatalog"/>.</summary>
         public const string TypeId = "gas.regasification";
 
+        /// <summary>The placed asset that is an LNG jetty (the ports package's tanker jetty), which the needs list offers to pick (#829).</summary>
+        public const string JettyAssetId = "core.europe-ports/tanker-jetty";
+
         /// <summary>Furthest the terminal stands from the LNG jetty it takes its cargoes from (the pipes between them), metres.</summary>
         public const float JettyReachMetres = 2_000f;
 

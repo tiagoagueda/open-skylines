@@ -128,6 +128,12 @@ namespace OpenSquare.UI
                 Show = shown => LineMapView.Shown = shown,
             });
             HudRegistry.Register(new HudPanel { Id = "transit.lines", Root = m_Root });
+
+            // The lines overlay's key: its title and the line on how to improve it (issue #685).
+            var key = new MapLegend(IconKind.BusLine, "Transit lines", () => LineMapView.Shown = false, lens: "transit-lines");
+            key.Root.SetShown(false);
+            HudRegistry.Register(new HudPanel { Id = "transit.lines.key", Root = key.Root });
+            key.Root.schedule.Execute(() => key.Root.SetShown(LineMapView.Shown)).Every(250);
             HudRegistry.Register(new HudTool
             {
                 Id = "transport.lines.panel", Group = "Buses", Order = 41, Name = Translations.Mark("Lines and timetables"), Icon = IconKind.Calendar, Key = "B",
@@ -1051,11 +1057,14 @@ namespace OpenSquare.UI
                 return;
             }
 
-            int picked = LineMapView.Pick(ground);
-            if (picked > 0)
+            if (LineMapView.Pick(ground, out NamedLineKind pickedKind, out int picked))
             {
-                m_Selected = picked;
+                // A bus, tram or rail line, a monorail, or a ferry, cable car, funicular or helicopter shuttle (issue #829).
                 m_Other = null;
+                m_SelectedMonorail = 0;
+                if (pickedKind == NamedLineKind.Transit) m_Selected = picked;
+                else if (pickedKind == NamedLineKind.Monorail) m_SelectedMonorail = picked;
+                else m_Other = (pickedKind, picked);
                 if (!m_Open) SetOpen(true);
             }
         }
@@ -1073,7 +1082,7 @@ namespace OpenSquare.UI
             column.style.alignItems = Align.FlexStart;
             for (int i = 0; i < lines.Count && i < StopTagsShown; i++)
             {
-                column.Add(MapTag(LineLabels.Of(lines[i].Number.ToString(Translations.Culture), lines[i].Name), lines[i].Colour));
+                column.Add(MapTag(LineLabels.Of(MapBadge(lines[i]), lines[i].Name), lines[i].Colour));
             }
 
             if (lines.Count > StopTagsShown)
@@ -1083,6 +1092,16 @@ namespace OpenSquare.UI
 
             return column;
         }
+
+        /// <summary>A line's badge on the map: its number, with M before a monorail's as on its chip.</summary>
+        static string MapBadge(LineMapView.DrawnLine line) =>
+            (line.Kind == NamedLineKind.Monorail ? "M" : string.Empty) + line.Number.ToString(Translations.Culture);
+
+        /// <summary>A stop's pictogram on the map for a line of any kind (issue #829): the pictogram of its chip for a ferry, cable car, funicular, helicopter or monorail.</summary>
+        static Icon MapIcon(LineMapView.DrawnLine line) =>
+            line.Kind == NamedLineKind.Transit ? new Icon(ModeIcon(line.Mode))
+            : line.Kind == NamedLineKind.Monorail ? new Icon(IconKind.Train)
+            : OtherIcon(line.Kind);
 
         static Label MapTag(string text, int colour)
         {
@@ -1107,6 +1126,7 @@ namespace OpenSquare.UI
             foreach (LineMapView.DrawnLine line in LineMapView.Lines)
             {
                 key = key * 31 + line.Number;
+                key = key * 31 + (int)line.Kind;
                 key = key * 31 + line.Colour;
                 key = key * 31 + line.Name.GetHashCode();
                 foreach (float3 s in line.Stops) key = key * 31 + (int)math.round(s.x) * 7 + (int)math.round(s.z);
@@ -1152,7 +1172,7 @@ namespace OpenSquare.UI
                         pictogram.style.backgroundColor = ToColor(line.Colour);
                         pictogram.style.alignItems = Align.Center;
                         pictogram.style.justifyContent = Justify.Center;
-                        var icon = new Icon(ModeIcon(line.Mode));
+                        Icon icon = MapIcon(line);
                         icon.style.width = icon.style.height = 12;
                         pictogram.Add(icon);
                         pictogram.Add(StopTags(calling[((int)math.round(s.x), (int)math.round(s.z))]));
@@ -1168,7 +1188,7 @@ namespace OpenSquare.UI
                     var holder = Ui.Box("os-lines-map-name");
                     holder.pickingMode = PickingMode.Ignore;
                     holder.style.position = Position.Absolute;
-                    holder.Add(MapTag(LineLabels.Of(line.Number.ToString(Translations.Culture), line.Name), line.Colour));
+                    holder.Add(MapTag(LineLabels.Of(MapBadge(line), line.Name), line.Colour));
                     m_MapLayer.Add(holder);
                     float3 a = line.Path[(line.Path.Count - 1) / 2], b = line.Path[(line.Path.Count - 1) / 2 + 1];
                     m_MapStops.Add((holder, (a + b) * 0.5f));

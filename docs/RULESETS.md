@@ -896,15 +896,26 @@ public_holidays = {
   { name = "Good Friday", easter = -2 },              -- days from Easter Sunday
   { name = "Bastille Day", date = "07-14", festival = true },
   { name = "Memorial Day", month = 5, weekday = "monday", week = -1 },  -- week 1 to 4, or -1 for the last
+  { name = "Christmas Day", date = "12-25", substitute = "next_monday" },  -- or "nearest_weekday"
+  { name = "Eid al-Fitr", islamic = "10-01" },        -- Islamic "MM-DD": month 1 to 12, day 1 to 30
+  { name = "Chinese New Year", chinese_new_year = 0 },  -- days from it, -20 to 60
+  { name = "Saint Stephen's Day", date = "12-26", region = "Alsace-Moselle" },
 }
+holiday_regions = { "Alsace-Moselle" }  -- the regions and municipalities the city lies in
 ```
 
 At most 64. Each needs a `name` (in English; the shipped rulesets' names are
 translated with the game) and one of `date`, `easter`, or `month`, `weekday`
-and `week`. `festival = true` marks a day of celebrations. Left out, the
-game's default is New Year's Day only; an empty list means none. Easter is
-the Gregorian one. Dates are the same every year: there are no substitute
-days and no years from which a holiday counts. What a holiday does is in
+and `week`, or `islamic`, or `chinese_new_year`. `festival = true` marks a
+day of celebrations. Left out, the game's default is New Year's Day only; an
+empty list means none. Easter is the Gregorian one. `substitute` (`"none"`,
+`"next_monday"` or `"nearest_weekday"`) also keeps a holiday that falls on a
+weekend on a weekday. `region` ties a holiday to a region or municipality
+(a municipality's own day is one such); it counts only when `holiday_regions`
+lists it, and `holiday_regions` is empty when left out. `islamic` uses the
+tabular Islamic calendar, so a date can be a day or two off the announced one;
+`chinese_new_year` is known for 1900 to 2100. There are no years from which a
+holiday counts. What a holiday does is in
 [PEOPLE.md](PEOPLE.md), "Public holidays". School closures stay in
 `school_calendar`.
 
@@ -912,8 +923,9 @@ The game's lists: **Portugal** has the thirteen compulsory holidays of the
 Código do Trabalho, art. 234.º (Lei 7/2009, with the four Lei 8/2016 brought
 back), without the optional Carnival Tuesday and municipal days (art. 235.º);
 **France** has the eleven of the Code du travail, art. L3133-1 (as
-service-public.gouv.fr, F2405, lists them), without those of Alsace-Moselle
-and overseas. 25 April and 14 July are festivals.
+service-public.gouv.fr, F2405, lists them), and the two of Alsace-Moselle
+(art. L3134-13) for `holiday_regions = { "Alsace-Moselle" }`, without those
+overseas. 25 April and 14 July are festivals.
 
 ### Calendar hooks
 
@@ -1086,11 +1098,17 @@ return {
 `pace` and `construction_speed` (issue #653) set how fast the story plays:
 the new game starts with them, whatever the player had chosen, and the player
 can still change both during the game. Left out, the player's choice on the
-new-game screen stands. Any other word stops the scenario loading. River town
-runs at a month an hour, building brisk (a house in about a month of
-calendar): its ten years take about 30 hours of play at 4× and under 8 at
-16×. See [design/LAND.md](design/LAND.md) "Construction speed". Not yet: a
-pace faster than a month an hour, for stories longer than an evening at it.
+new-game screen stands. Any other word stops the scenario loading. The
+words are `"day"`, `"week"`, `"month"` and `"quarter"` (3 months, 90 days, an
+hour; `CalendarPace.QuarterPerHour`). River town runs at a quarter an hour,
+building brisk (a house in about a month of calendar): its ten years take
+about 10 hours of play at 4× and under 3 at 16× (30 and 8 hours at a month an
+hour). At a quarter an hour one trip in 90 is made on the streets, as
+`TripSampling` does at the other paces. The clock button and F6 cycle day,
+week and month only; the quarter is chosen on the new-game screen, by a
+scenario, with the console's `pace quarter` or the script command
+`set_calendar_pace`. See [design/LAND.md](design/LAND.md) "Construction
+speed".
 
 A saved scenario game names its scenario (#443, save section
 `scripting.scenario`), and opening it starts the scenario's script again from its package,

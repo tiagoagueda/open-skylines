@@ -144,10 +144,13 @@ namespace OpenSquare.Commands
         int RequestId { get; set; }
     }
 
-    /// <summary>The state's real spending on granted works (issue #579): its share comes off its budget, the city pays (or gets back) its share of the difference.</summary>
+    /// <summary>
+    /// The state's real spending on granted works (issue #579): its share comes off its budget, the city pays (or gets
+    /// back) its share of the difference. Works that take <paramref name="worksDays"/> show as under way until then (issue #829).
+    /// </summary>
     public static class StateWorks
     {
-        public static void Settle(int requestId, long spentCents)
+        public static void Settle(int requestId, long spentCents, int worksDays = 0)
         {
             PoliticsWorld w = PoliticsSession.Current;
             if (requestId <= 0 || w == null)
@@ -155,7 +158,7 @@ namespace OpenSquare.Commands
                 return;
             }
 
-            long city = w.SettleStateCost(requestId, spentCents);
+            long city = w.SettleStateCost(requestId, spentCents, worksDays);
             MunicipalBudget budget = EconomySession.Current?.Budget;
             if (budget == null || city == 0) return;
             if (city > 0) budget.Pay("cofunding:state_works", city);

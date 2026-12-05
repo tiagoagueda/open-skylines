@@ -742,12 +742,15 @@ namespace OpenSquare.Tests
             // Version 7 then adds the state's projects and spending (issue #579): a version 6 save is a current one without that count.
             // Version 8 then adds the monthly polls and the votes' reasons (issues #755 and #763): a version 7 save is a current one without them.
             // Version 9 then adds what moved a referendum's voters (#829): a version 8 save is a current one without its count.
+            // Version 10 then adds the state's works under way (#829): a version 9 save is a current one without its count.
             byte[] settled = Save(b);
-            byte[] version8 = settled.Take(settled.Length - ReferendumBytes(b)).ToArray();
-            CollectionAssert.AreEqual(settled, Save(Load(version8.Concat(new byte[4]).ToArray())), "no referendum: an empty count");
+            byte[] version9 = settled.Take(settled.Length - LobbyWorksBytes(b)).ToArray();
+            CollectionAssert.AreEqual(settled, Save(Load(version9, 9)), "no works under way: an empty count");
+            byte[] version8 = version9.Take(version9.Length - ReferendumBytes(b)).ToArray();
+            CollectionAssert.AreEqual(settled, Save(Load(version8.Concat(new byte[4]).ToArray(), 9)), "no referendum: an empty count");
             byte[] version7 = version8.Take(version8.Length - PollAndReasonBytes(b)).ToArray();
             CollectionAssert.AreEqual(new byte[8], version7.Skip(version7.Length - 8).ToArray(), "nothing settled long enough for the history, no state projects");
-            byte[] emptied = version7.Concat(new byte[12]).ToArray(); // what a version 7 save reads as: no polls, no reasons, no referendums
+            byte[] emptied = version7.Concat(new byte[16]).ToArray(); // what a version 7 save reads as: no polls, no reasons, no referendums, no works
             CollectionAssert.AreEqual(emptied, Save(Load(version7, 7)));
             byte[] version6 = version7.Take(version7.Length - 4).ToArray();
             CollectionAssert.AreEqual(emptied, Save(Load(version6, 6)));
@@ -766,6 +769,9 @@ namespace OpenSquare.Tests
             byte[] version1 = version2.Take(version2.Length - 4).ToArray();
             CollectionAssert.AreEqual(expected, Save(Load(version1, 1)));
         }
+
+        /// <summary>The version 10 block at the end of a save: each lobbying request whose works are under way (#829).</summary>
+        static int LobbyWorksBytes(PoliticsWorld w) => 4 + w.Lobbies.Count(r => r.WorksUnderWay) * (4 + 8);
 
         /// <summary>The version 9 block at the end of a save: each referendum's reasons (#829).</summary>
         static int ReferendumBytes(PoliticsWorld w) =>

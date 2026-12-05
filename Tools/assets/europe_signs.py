@@ -38,7 +38,7 @@ PACK = dict(
     description="Vertical traffic signs after the Vienna Convention: warnings, priority, prohibitions, mandatory directions and information, each on its own post, at true size.",
     comment="Vertical traffic signs after the Vienna Convention, each on its own post.",
     assets=[])
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 SCRIPT = "Tools/assets/europe_signs.py"
 
 # Dimensions, metres.
@@ -181,6 +181,7 @@ def traffic_side(side):
 SEGMENTS = {
     "0": "abcdef", "1": "bc", "2": "abged", "3": "abgcd", "4": "fgbc", "5": "afgcd", "6": "afgedc",
     "7": "abc", "8": "abcdefg", "9": "abcdfg", "S": "afgcd", "O": "abcdef", "P": "abfge",
+    "E": "afged", "L": "fed", " ": "",
 }
 
 
@@ -194,6 +195,34 @@ def glyph(face, mat, ch, x, y, w, h, t, layer):
     if ch == "1":
         face.plate(mat, rect(x - t / 2 + w * 0.12, bottom, x + t / 2 + w * 0.12, top), layer)
         face.plate(mat, bar(x - w * 0.25, top - h * 0.22, x + w * 0.12, top - t * 0.3, t * 0.9), layer)
+        return
+    if ch == "I":
+        face.plate(mat, rect(x - t / 2, bottom, x + t / 2, top), layer)
+        return
+    if ch == "N":
+        face.plate(mat, rect(l, bottom, l + t, top), layer)
+        face.plate(mat, rect(r - t, bottom, r, top), layer)
+        face.plate(mat, bar(l + t / 2, top - t * 0.4, r - t / 2, bottom + t * 0.4, t * 0.9), layer)
+        return
+    if ch == "M":
+        face.plate(mat, rect(l, bottom, l + t, top), layer)
+        face.plate(mat, rect(r - t, bottom, r, top), layer)
+        face.plate(mat, bar(l + t / 2, top - t * 0.4, x, mid - h * 0.1, t * 0.9), layer)
+        face.plate(mat, bar(r - t / 2, top - t * 0.4, x, mid - h * 0.1, t * 0.9), layer)
+        return
+    if ch == "Z":
+        face.plate(mat, rect(l, top - t, r, top), layer)
+        face.plate(mat, rect(l, bottom, r, bottom + t), layer)
+        face.plate(mat, bar(r - t * 0.4, top - t * 0.6, l + t * 0.4, bottom + t * 0.6, t * 0.9), layer)
+        return
+    if ch == "D":
+        c = t * 1.6
+        face.plate(mat, rect(l, bottom, l + t, top), layer)
+        face.plate(mat, rect(l, top - t, r - c, top), layer)
+        face.plate(mat, rect(l, bottom, r - c, bottom + t), layer)
+        face.plate(mat, rect(r - t, bottom + c, r, top - c), layer)
+        face.plate(mat, bar(r - c - t * 0.2, top - t / 2, r - t / 2, top - c, t), layer)
+        face.plate(mat, bar(r - c - t * 0.2, bottom + t / 2, r - t / 2, bottom + c, t), layer)
         return
     pieces = {
         "a": rect(l, top - t, r, top), "d": rect(l, bottom, r, bottom + t), "g": rect(l, mid - t / 2, r, mid + t / 2),
@@ -417,8 +446,67 @@ def speed_limit(limit):
     return build
 
 
-for _limit in (20, 30, 40, 50, 60, 70, 80, 90, 100, 120):
+# The kilometres-an-hour limits, 10 to 130; the red ring sign of the Vienna Convention.
+KMH_LIMITS = (10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120, 130)
+for _limit in KMH_LIMITS:
     speed_limit(_limit)
+
+
+def rect_sign(m, w, h):
+    """A rectangular plate on a post, w wide and h tall, its lower edge CLEARANCE up."""
+    cy = CLEARANCE + h / 2
+    mount(m, CLEARANCE + h)
+    clamps(m, cy - h * 0.3, cy + h * 0.3)
+    f = Face(m, cy)
+    f.back(rect(-w / 2, -h / 2, w / 2, h / 2))
+    return f
+
+
+# The miles-an-hour limits, 5 to 80: the white rectangle of the United States
+# (MUTCD R2-1), SPEED LIMIT over the number, in black on white with a black border.
+MPH_LIMITS = tuple(range(5, 85, 5))
+
+
+def speed_limit_mph(limit):
+    @sign(f"speed-limit-mph-{limit}", f"Speed limit {limit} mph",
+          f"A white rectangle reading SPEED LIMIT {limit}: no faster than {limit} miles an hour from here, as signed in the United States.")
+    def build(m):
+        w, h = 0.61, 0.76
+        f = rect_sign(m, w, h)
+        f.plate("sign_black", rect(-w / 2, -h / 2, w / 2, h / 2), 1)
+        f.plate("sign_white", rect(-w / 2 + 0.025, -h / 2 + 0.025, w / 2 - 0.025, h / 2 - 0.025), 2)
+        f.text("sign_black", "SPEED", 0.095, 3, y=0.27, stroke=0.02, gap=0.3)
+        f.text("sign_black", "LIMIT", 0.095, 3, y=0.14, stroke=0.02, gap=0.3)
+        digits = str(limit)
+        f.text("sign_black", digits, 0.26 if len(digits) > 1 else 0.28, 3, y=-0.12, stroke=0.05, gap=0.3)
+    return build
+
+
+for _limit in MPH_LIMITS:
+    speed_limit_mph(_limit)
+
+
+# Zone entry plates: a speed limit that holds for every street of an area, from
+# here to its end sign (Germany's Tempo 30-Zone, the Netherlands' 30 km/h zone).
+ZONE_LIMITS = (20, 30, 40, 50)
+
+
+def speed_zone(limit):
+    @sign(f"zone-{limit}", f"Zone {limit} km/h", f"A white plate with the red ring {limit} over ZONE: {limit} km/h in every street of the area you enter.")
+    def build(m):
+        w, h = 0.6, 0.8
+        f = rect_sign(m, w, h)
+        f.plate("sign_black", rect(-w / 2, -h / 2, w / 2, h / 2), 1)
+        f.plate("sign_white", rect(-w / 2 + 0.02, -h / 2 + 0.02, w / 2 - 0.02, h / 2 - 0.02), 2)
+        f.plate("sign_red", shift(circle(0.25), 0.0, 0.1), 3)
+        f.plate("sign_white", shift(circle(0.2), 0.0, 0.1), 4)
+        f.text("sign_black", str(limit), 0.22, 5, y=0.1, stroke=0.04, gap=0.32)
+        f.text("sign_black", "ZONE", 0.12, 3, y=-0.28, stroke=0.026, gap=0.3)
+    return build
+
+
+for _limit in ZONE_LIMITS:
+    speed_zone(_limit)
 
 
 @sign("no-entry", "No entry", "The red disc with a white bar: no vehicles may enter, usually the far end of a one-way street.")

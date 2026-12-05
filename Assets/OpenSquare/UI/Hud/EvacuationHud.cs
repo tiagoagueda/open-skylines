@@ -60,8 +60,11 @@ namespace OpenSquare.UI
             frame.Body.Add(hours);
             var buttons = Ui.Box("os-row");
             Button order = Ui.Button("Evacuate", tool.Confirm, "os-primary");
+            order.name = "evacuation.order"; // named for scripted runs (#619)
             buttons.Add(order);
-            buttons.Add(Ui.Button("Cancel", tool.Clear));
+            Button cancel = Ui.Button("Cancel", tool.Clear);
+            cancel.name = "evacuation.cancel";
+            buttons.Add(cancel);
             frame.Body.Add(buttons);
 
             frame.Body.Add(Ui.Text("ORDERS IN FORCE", "os-h3"));
@@ -178,9 +181,13 @@ namespace OpenSquare.UI
                 DisplayUnits.Count(zone.People), DisplayUnits.Count(zone.Stayed)), "os-note", "os-wrap"));
             var actions = Ui.Box("os-row", "os-wrap-items");
             (float x, float z) = zone.Centre;
-            actions.Add(Ui.Button("Go to", () => Object.FindAnyObjectByType<RtsCameraController>()?.JumpTo(new float3(x, MapSession.GroundHeight(x, z), z)), "os-frame-action"));
+            Button goTo = Ui.Button("Go to", () => Object.FindAnyObjectByType<RtsCameraController>()?.JumpTo(new float3(x, MapSession.GroundHeight(x, z), z)), "os-frame-action");
+            goTo.name = "evacuation.goto";
+            actions.Add(goTo);
             int id = zone.Id;
-            actions.Add(Ui.Button("Lift", () => CommandQueue.Enqueue(new LiftEvacuationCommand(id)), "os-frame-action"));
+            Button lift = Ui.Button("Lift", () => CommandQueue.Enqueue(new LiftEvacuationCommand(id)), "os-frame-action");
+            lift.name = "evacuation.lift";
+            actions.Add(lift);
             row.Add(actions);
             return row;
         }

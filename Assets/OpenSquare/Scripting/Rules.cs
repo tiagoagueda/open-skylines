@@ -39,6 +39,7 @@ namespace OpenSquare.Scripting
             Core.People.SocialHousingRules.GodMode = on;
             Core.Services.ServiceOwnership.GodMode = on;
             Core.Economy.MunicipalBudget.GodMode = on; // the state's taxes (issue #329)
+            Core.Transport.TransportRules.GodMode = on; // the state's rail depots and stations (issue #619)
         }
 
         /// <summary>
@@ -358,6 +359,7 @@ namespace OpenSquare.Scripting
             Core.People.SocialHousingRules.Current = null;
             Core.People.SocialHousingRules.GodMode = false;
             Core.Economy.MunicipalBudget.GodMode = false;
+            Core.Transport.TransportRules.GodMode = false;
             Core.Rail.RailRules.Current = null;
             Core.Roads.RoadCostRules.Current = null;
             Core.Underground.TunnelRules.Current = null;

@@ -83,6 +83,13 @@ namespace OpenSquare.Core.Rules
 
         /// <summary>The residents that month; -1 when the history does not reach it.</summary>
         public int Residents;
+
+        /// <summary>
+        /// Where it is, as far as its source says: the district a policy was
+        /// in (the players' own name, not translated). Null for a moment with
+        /// no place (a disaster, a big build, an unlock), which stays list-only.
+        /// </summary>
+        public string District;
     }
 
     /// <summary>
@@ -187,8 +194,8 @@ namespace OpenSquare.Core.Rules
         void Gather(DebriefInput i)
         {
             var all = new List<DebriefMoment>();
-            void Add(long ms, DebriefMomentKind kind, string text) =>
-                all.Add(new DebriefMoment { CalendarMs = ms, Kind = kind, Text = text, Residents = ResidentsAt(i, ms) });
+            void Add(long ms, DebriefMomentKind kind, string text, string district = null) =>
+                all.Add(new DebriefMoment { CalendarMs = ms, Kind = kind, Text = text, Residents = ResidentsAt(i, ms), District = district });
 
             Add(i.StartMs, DebriefMomentKind.Start, Translations.T("The scenario began."));
             foreach (DebriefObjective o in i.Objectives)
@@ -205,7 +212,8 @@ namespace OpenSquare.Core.Rules
                     : e.Kind == ChronicleKind.Election ? DebriefMomentKind.Election
                     : e.Kind == ChronicleKind.BigBuild || e.Kind == ChronicleKind.Opening ? DebriefMomentKind.BigBuild
                     : DebriefMomentKind.Policy;
-                Add(e.CalendarMs, kind, e.Describe());
+                string place = kind == DebriefMomentKind.Policy && !string.IsNullOrEmpty(e.Place) ? e.Place : null;
+                Add(e.CalendarMs, kind, e.Describe(), place);
             }
 
             foreach (DebriefUnlock u in i.Unlocks) Add(u.CalendarMs, DebriefMomentKind.Unlock, u.Text);

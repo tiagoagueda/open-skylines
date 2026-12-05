@@ -45,11 +45,14 @@ namespace OpenSquare.Core.Politics
     // that, what moved the voters of each referendum (#829: its proposal's id,
     // the parts of the stances summed by electors, the topic that weighed most
     // and how those near it voted); older saves' referendums show without them.
+    // 10 adds, after that, the state's works under way (issue #829): for each
+    // lobbying request whose works are, its id and the day they end; older
+    // saves have none, and their granted requests read as built.
 
     public sealed partial class PoliticsWorld
     {
         /// <summary>The layout version of <see cref="Write"/>; bump it when the layout changes.</summary>
-        public const int SaveVersion = 9;
+        public const int SaveVersion = 10;
 
         readonly List<string> m_LoadWarnings = new List<string>();
 
@@ -131,6 +134,7 @@ namespace OpenSquare.Core.Politics
             WriteTopicPolls(o); // version 8: opinion over time (issue #755)
             WriteBallots(o); // version 8: why the parties voted as they did (issue #763)
             WriteReferendumReasons(o); // version 9: what moved the voters of a referendum (#829)
+            WriteLobbyWorks(o); // version 10: the state's works under way (#829)
         }
 
         void WriteReferendumReasons(BinaryWriter o)
@@ -281,6 +285,35 @@ namespace OpenSquare.Core.Politics
             }
         }
 
+        void WriteLobbyWorks(BinaryWriter o)
+        {
+            List<LobbyRequest> building = m_Lobbies.Where(r => r.WorksUnderWay).ToList();
+            o.Write(building.Count);
+            foreach (LobbyRequest r in building)
+            {
+                o.Write(r.Id);
+                o.Write(r.WorksEndDay);
+            }
+        }
+
+        void ReadLobbyWorks(BinaryReader i)
+        {
+            int count = i.ReadInt32();
+            if (count < 0 || count > m_Lobbies.Count)
+            {
+                throw new InvalidDataException($"politics save has works under way for {count} of {m_Lobbies.Count} lobbying requests");
+            }
+
+            for (int k = 0; k < count; k++)
+            {
+                int id = i.ReadInt32();
+                long end = i.ReadInt64();
+                LobbyRequest r = m_Lobbies.FirstOrDefault(x => x.Id == id) ?? throw new InvalidDataException($"politics save has works for lobbying request {id}, which it does not have");
+                r.WorksUnderWay = true;
+                r.WorksEndDay = end;
+            }
+        }
+
         void ReadLobbyFlags(BinaryReader i)
         {
             int count = i.ReadInt32();
@@ -411,6 +444,11 @@ namespace OpenSquare.Core.Politics
             if (version >= 9)
             {
                 w.ReadReferendumReasons(i);
+            }
+
+            if (version >= 10)
+            {
+                w.ReadLobbyWorks(i);
             }
 
             // The open index, and (a save from before version 6) proposals settled long ago into the history.

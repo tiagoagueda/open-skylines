@@ -98,8 +98,12 @@ namespace OpenSquare.Core.Transit
         /// <summary>Share of a full charge or tank a vehicle may use in a day, leaving a reserve.</summary>
         public const double UsableRangeShare = 0.85;
 
-        /// <summary>Days of each kind in a year: weekdays, Saturdays, Sundays and public holidays (a European year has about 10 weekday holidays).</summary>
-        public static readonly int[] DaysPerYear = { 251, 52, 62 };
+        /// <summary>
+        /// Days of each kind in a year (weekdays, Saturdays, and Sundays with
+        /// the public holidays), from the holidays in force
+        /// (<c>PublicHolidayCalendar.ServiceDaysPerYear</c>, issue #829).
+        /// </summary>
+        public static int[] DaysPerYear => Core.People.PublicHolidayCalendar.Current.ServiceDaysPerYear();
 
         public static FleetEstimate For(TransitVehicleType type, in LineGeometry line, Timetable timetable)
         {
@@ -110,6 +114,7 @@ namespace OpenSquare.Core.Transit
             e.PeakVehicles = plan.VehiclesFor(peak);
             e.PeakPlacesPerHour = peak > 0 ? (int)(3600L * type.ComfortCapacity / peak) : 0;
 
+            int[] daysPerYear = DaysPerYear;
             long yearlyRunning = 0;
             double yearlyKm = 0, placeKm = 0;
             for (int d = 0; d < 3; d++)
@@ -126,9 +131,9 @@ namespace OpenSquare.Core.Transit
                     e.WeekdayRunningCents = running;
                 }
 
-                yearlyRunning += running * DaysPerYear[d];
-                yearlyKm += km * DaysPerYear[d];
-                placeKm += km * type.Capacity * DaysPerYear[d];
+                yearlyRunning += running * daysPerYear[d];
+                yearlyKm += km * daysPerYear[d];
+                placeKm += km * type.Capacity * daysPerYear[d];
             }
 
             if (type.RangeLimited && e.WeekdayVehicleKm > 0)

@@ -91,5 +91,20 @@ namespace OpenSquare.Tests
             Assert.That(ticker.Showing, Is.False);
             Assert.That(ticker.Waiting, Is.EqualTo(0));
         }
+
+        [Test]
+        public void AnAreaCanBeMutedOnTheTickerAlone()
+        {
+            NotificationArea[] none = null;
+            NotificationArea[] transport = TickerRules.WithAreaMuted(none, NotificationArea.Transport, true);
+            Assert.That(TickerRules.AreaMuted(NotificationArea.Transport, transport), Is.True);
+            Assert.That(TickerRules.AreaMuted(NotificationArea.Finance, transport), Is.False, "the other areas still read out");
+            Assert.That(TickerRules.AreaMuted(NotificationArea.Transport, none), Is.False, "nothing muted by default");
+            Assert.That(TickerRules.WithAreaMuted(transport, NotificationArea.Transport, true), Is.SameAs(transport), "muting twice changes nothing");
+
+            NotificationArea[] back = TickerRules.WithAreaMuted(transport, NotificationArea.Transport, false);
+            Assert.That(TickerRules.AreaMuted(NotificationArea.Transport, back), Is.False);
+            Assert.That(back, Is.Empty);
+        }
     }
 }

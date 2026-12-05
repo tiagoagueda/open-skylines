@@ -263,6 +263,8 @@ namespace OpenSquare.UI
             DemandReason.NoIndustry => Translations.T("Mostly no industrial space: firms found none"),
             DemandReason.NoFarmBuildings => Translations.T("Mostly no farm space: farms found none"),
             DemandReason.EnoughBuilt => Translations.T("Little demand: what is wanted is empty or being built"),
+            DemandReason.TaxesOnHouseholds => Translations.T("Held back by taxes: households pay more than is usual"),
+            DemandReason.TaxesOnBusiness => Translations.T("Held back by taxes: firms pay more than is usual"),
             _ => null,
         };
 

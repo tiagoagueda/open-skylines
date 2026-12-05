@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using OpenSquare.Core.Networks;
+using OpenSquare.Core.Underground;
 
 namespace OpenSquare.Core.Utilities
 {
@@ -21,6 +22,31 @@ namespace OpenSquare.Core.Utilities
         public IReadOnlyList<FacilityType> Facilities => m_Facilities;
 
         public bool IsEmpty => m_Lines.Count == 0 && m_Facilities.Count == 0;
+
+        readonly List<GalleryType> m_Galleries = new List<GalleryType>();
+        readonly Dictionary<UtilityKind, List<ushort>> m_ModuleSizes = new Dictionary<UtilityKind, List<ushort>>();
+
+        /// <summary>The utility galleries (issue #829), in the order read.</summary>
+        public IReadOnlyList<GalleryType> Galleries => m_Galleries;
+
+        /// <summary>The sizes each kind of utility can be laid under roads in, the usual one first; a kind with none keeps the built-in sizes.</summary>
+        public IReadOnlyDictionary<UtilityKind, List<ushort>> ModuleSizes => m_ModuleSizes;
+
+        /// <summary>A gallery whose id is already there is replaced where it stands; a new one is added at the end.</summary>
+        public void Add(GalleryType type)
+        {
+            if (type == null) throw new ArgumentNullException(nameof(type));
+            int at = m_Galleries.FindIndex(g => g.Id == type.Id);
+            if (at >= 0) m_Galleries[at] = type;
+            else m_Galleries.Add(type);
+        }
+
+        /// <summary>Adds a size under roads for a kind, after those it has; a size it has already is left where it is.</summary>
+        public void AddModuleSize(UtilityKind kind, ushort size)
+        {
+            if (!m_ModuleSizes.TryGetValue(kind, out List<ushort> sizes)) m_ModuleSizes[kind] = sizes = new List<ushort>();
+            if (!sizes.Contains(size)) sizes.Add(size);
+        }
 
         public void Add(LineType type)
         {
@@ -90,6 +116,14 @@ namespace OpenSquare.Core.Utilities
     ///   -- types in this file or in a package loaded before: line, second_line, supply, electricity, gas_pipeline,
     ///   -- gas_mains, treatment, wind_substation, turbines, dam, lng_jetty; "supply:power.grid_hv" names the part.
     ///   needs = { ["power.substation"] = { "line", "second_line", "supply" } },
+    ///   -- optional (issue #829): the sizes a kind of utility can be laid under roads in (the road module menu), the usual
+    ///   -- one first: a rating for power (units of 100 V), a diameter in mm for pipes. A file after this adds to the list.
+    ///   module_sizes = { power = { 4, 150 }, water = { 100, 150, 200, 300 } },
+    ///   -- optional (issue #829): utility galleries, walk-through boxes under a street. A new id adds one, a known id retunes it.
+    ///   galleries = {
+    ///     { id = "gallery.standard", name = "Utility gallery", inner_width = 2.4, inner_height = 2.5, space = 14,
+    ///       large_pipes = true, gas_cell = false, cost_per_metre = 5500, wall = 0.3, order = 10 },
+    ///   },
     /// }
     /// </code>
     /// </summary>
@@ -112,16 +146,73 @@ namespace OpenSquare.Core.Utilities
             if (root == null) throw new ContentException($"{where}: a utilities file returns a table");
             foreach (string key in root.Keys)
             {
-                if (key != "lines" && key != "facilities" && key != "needs") throw new ContentException($"{where}: '{key}' is not known here (lines, facilities, needs)");
+                if (key != "lines" && key != "facilities" && key != "needs" && key != "module_sizes" && key != "galleries")
+                    throw new ContentException($"{where}: '{key}' is not known here (lines, facilities, needs, module_sizes, galleries)");
             }
 
             // Read the whole file first, so a broken one adds nothing.
             List<LineType> lines = List(root, "lines", where).Select(l => ReadLine(l, where)).ToList();
             List<FacilityType> facilities = List(root, "facilities", where).Select(f => ReadFacility(f, where)).ToList();
             List<(string type, UtilityNeed[] needs)> needs = ReadNeeds(root, set, facilities, where);
+            List<(UtilityKind kind, ushort size)> sizes = ReadModuleSizes(root, where);
+            List<GalleryType> galleries = List(root, "galleries", where).Select(g => ReadGallery(g, where)).ToList();
             foreach (LineType l in lines) set.Add(l);
             foreach (FacilityType f in facilities) set.Add(f);
+            foreach ((UtilityKind kind, ushort size) in sizes) set.AddModuleSize(kind, size);
+            foreach (GalleryType g in galleries) set.Add(g);
             foreach ((string type, UtilityNeed[] of) in needs) set.Facilities.First(f => f.Id == type).Needs = of;
+        }
+
+        /// <summary>The <c>module_sizes</c> table (issue #829): for each kind, the sizes it is laid under roads in.</summary>
+        static List<(UtilityKind, ushort)> ReadModuleSizes(IDictionary<string, object> root, string where)
+        {
+            var result = new List<(UtilityKind, ushort)>();
+            if (!Has(root, "module_sizes")) return result;
+            if (!(root["module_sizes"] is IDictionary<string, object> table))
+                throw new ContentException($"{where}: 'module_sizes' must be a table of kinds, each with a list of sizes");
+            foreach (KeyValuePair<string, object> entry in table.OrderBy(e => e.Key, StringComparer.Ordinal))
+            {
+                string at = $"{where}: module_sizes of '{entry.Key}'";
+                if (!TryEnum(entry.Key, out UtilityKind kind) || kind == UtilityKind.None || kind == UtilityKind.Radio)
+                    throw new ContentException($"{at}: not a kind of line ({Names<UtilityKind>()})");
+                if (entry.Value is IDictionary<string, object> empty && empty.Count == 0) continue;
+                if (!(entry.Value is IList<object> list)) throw new ContentException($"{at}: must be a list of sizes");
+                foreach (object item in list)
+                {
+                    if (!(item is double d) || double.IsNaN(d) || d < 1 || d > ushort.MaxValue || d != Math.Floor(d))
+                        throw new ContentException($"{at}: '{item}' is not a size (a whole number from 1 to {ushort.MaxValue})");
+                    result.Add((kind, (ushort)d));
+                }
+            }
+
+            return result;
+        }
+
+        static readonly HashSet<string> s_GalleryKeys = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "id", "name", "inner_width", "inner_height", "wall", "space", "gas_cell", "large_pipes", "cost_per_metre", "order",
+        };
+
+        /// <summary>One utility gallery (issue #829); money is in euros, sizes in metres.</summary>
+        public static GalleryType ReadGallery(IDictionary<string, object> t, string where)
+        {
+            string id = Id(t, where);
+            string at = $"{where}: gallery '{id}'";
+            Known(t, s_GalleryKeys, at);
+            if (!Has(t, "inner_width") || !Has(t, "inner_height")) throw new ContentException($"{at}: 'inner_width' and 'inner_height' are needed (metres)");
+            return new GalleryType
+            {
+                Id = id,
+                Name = String(t, "name", at),
+                InnerWidth = (float)Exact(t, "inner_width", at, 0, 0.5, 30),
+                InnerHeight = (float)Exact(t, "inner_height", at, 0, 0.5, 30),
+                Wall = (float)Exact(t, "wall", at, 0.3, 0.05, 5),
+                Space = (int)Number(t, "space", at, 0, 1, 1000),
+                GasCell = Bool(t, "gas_cell", at, false),
+                LargePipes = Bool(t, "large_pipes", at, false),
+                CostCentsPerMetre = Cents(t, "cost_per_metre", at),
+                Order = (int)Number(t, "order", at, 1000, 0, 1_000_000),
+            };
         }
 
         /// <summary>The <c>needs</c> table (issue #609): what each facility type, of this file or an earlier one, needs to work.</summary>

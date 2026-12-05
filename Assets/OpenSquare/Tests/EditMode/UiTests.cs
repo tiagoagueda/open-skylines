@@ -723,6 +723,34 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void TheRoadsSubmenuShowsOnlyTheRowsOfTheToolInHand()
+        {
+            // #875: the straight road's submenu covered the middle of the screen with every row.
+            const Presentation.Tools.RoadTool.Mode straight = Presentation.Tools.RoadTool.Mode.StraightRoad;
+            const Core.Roads.RoadVerticalMode terrain = Core.Roads.RoadVerticalMode.FollowTerrain;
+            const Core.Roads.RoadVerticalMode tunnel = Core.Roads.RoadVerticalMode.ConstantSlopeTunnel;
+
+            Assert.That(Hud.RoadRowShown("presets", straight, terrain, false), Is.True);
+            Assert.That(Hud.RoadRowShown("street", straight, terrain, false), Is.True);
+            Assert.That(Hud.RoadRowShown("tram-gauge", straight, terrain, false), Is.True, "the tram gauge with the road being drawn");
+            Assert.That(Hud.RoadRowShown("tram-gauge", Presentation.Tools.RoadTool.Mode.Bulldoze, terrain, false), Is.False);
+            Assert.That(Hud.RoadRowShown("roundabout", straight, terrain, false), Is.False, "roundabout sizes with the roundabout only");
+            Assert.That(Hud.RoadRowShown("roundabout", Presentation.Tools.RoadTool.Mode.Roundabout, terrain, false), Is.True);
+            Assert.That(Hud.RoadRowShown("grid", straight, terrain, false), Is.False);
+            Assert.That(Hud.RoadRowShown("grid", Presentation.Tools.RoadTool.Mode.Grid, terrain, false), Is.True);
+            Assert.That(Hud.RoadRowShown("dig", straight, terrain, false), Is.False, "the dig method in tunnel mode only");
+            Assert.That(Hud.RoadRowShown("dig", straight, tunnel, false), Is.True);
+            Assert.That(Hud.RoadRowShown("bridge", straight, terrain, false), Is.False, "following the terrain builds no viaduct");
+            Assert.That(Hud.RoadRowShown("bridge", Presentation.Tools.RoadTool.Mode.CurvedRoad, tunnel, false), Is.True);
+            Assert.That(Hud.RoadRowShown("speed", Presentation.Tools.RoadTool.Mode.Upgrade, terrain, false), Is.True, "the upgrade tool signs roads at it");
+            Assert.That(Hud.RoadRowShown("vertical", Presentation.Tools.RoadTool.Mode.Upgrade, terrain, false), Is.False);
+            Assert.That(Hud.RoadRowShown("street", Presentation.Tools.RoadTool.Mode.Bulldoze, terrain, false), Is.False);
+            Assert.That(Hud.RoadRowShown("street", Presentation.Tools.RoadTool.Mode.None, terrain, true), Is.True, "a second deck takes the chosen road");
+            Assert.That(Hud.RoadRowShown("presets", Presentation.Tools.RoadTool.Mode.None, terrain, false), Is.True);
+            Assert.That(Hud.RoadRowShown("a-package-row", Presentation.Tools.RoadTool.Mode.Junction, terrain, false), Is.True, "rows it does not know stay");
+        }
+
+        [Test]
         public void EveryRoadPresetHasAPictogramOfItsOwn()
         {
             var icons = Core.Roads.Lanes.RoadPresets.BuiltIn().Select(Hud.RoadPresetIcon).ToList();

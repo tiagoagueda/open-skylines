@@ -9,7 +9,7 @@ A type's needs are package data: the `needs` table of a utilities file
 `needs` list of a transport type (`core.transport/transport/facilities.toml`).
 The tool lists them before placing; the selected card ticks each one from the
 networks and, for a missing one, offers the tool that builds it (an LNG jetty
-has none there). What is only checked when placing (water by an intake, a
+is picked in the props tool). What is only checked when placing (water by an intake, a
 road by a stop) is not listed.
 
 ## Electricity
@@ -158,3 +158,24 @@ checklist ([TRANSIT.md](TRANSIT.md)).
 | Maglev depot, 6 trains (`maglev.depot`) | Electricity: a power line of 15 kV or below near it, with power on it; Two rail stations to run between; A line running from it |
 | Vacuum tube depot, 12 pods (`tube.depot`) | Electricity: a power line of 15 kV or below near it, with power on it; Two rail stations to run between; A line running from it |
 | Vacuum tube station, 4 airlocks (`tube.station`) | A train depot to run its lines; A line calling here; Electricity: a power line of 15 kV or below near it, with power on it |
+
+## Lines
+
+A line needs a depot that runs its kind and two stops to call at
+(`LineNeeds`); the line tool lists them for the kind chosen. A line whose depot
+or stops its kind cannot use does not run.
+
+| Kind | To work, it needs |
+| --- | --- |
+| Bus line | A depot that runs this kind of line; Two stops to call at |
+| Trolleybus line | A depot that runs this kind of line; Two stops to call at |
+| Coach line | A depot that runs this kind of line; Two stops to call at |
+| Tram line | A depot that runs this kind of line; Two stops to call at |
+| Light rail line | A depot that runs this kind of line; Two rail stations to call at |
+| Metro line | A depot that runs this kind of line; Two rail stations to call at |
+| Commuter rail line | A depot that runs this kind of line; Two rail stations to call at |
+| Intercity line | A depot that runs this kind of line; Two rail stations to call at |
+| High-speed line | A depot that runs this kind of line; Two rail stations to call at |
+| Rack railway line | A depot that runs this kind of line; Two rail stations to call at |
+| Maglev line | A depot that runs this kind of line; Two rail stations to call at |
+| Vacuum tube line | A depot that runs this kind of line; Two rail stations to call at |

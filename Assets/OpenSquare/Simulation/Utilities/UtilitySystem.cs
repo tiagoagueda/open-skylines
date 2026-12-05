@@ -217,11 +217,19 @@ namespace OpenSquare.Simulation.Utilities
             public readonly List<Edge> Edges = new List<Edge>();
             readonly Dictionary<(Entity, ushort, bool), int> m_Nodes = new Dictionary<(Entity, ushort, bool), int>();
             readonly EntityManager m_Em;
+            readonly Entity[] m_Streets;
+            readonly RoadSegment[] m_StreetData;
 
-            public Builder(UtilityKind kind, EntityManager em)
+            /// <summary>
+            /// Builds a network's graph. <paramref name="streets"/> are the roads with lines under them, in
+            /// persistent-id order, for line ends standing on one away from its junctions (#877).
+            /// </summary>
+            public Builder(UtilityKind kind, EntityManager em, Entity[] streets = null, RoadSegment[] streetData = null)
             {
                 Graph = new UtilityGraph(kind);
                 m_Em = em;
+                m_Streets = streets;
+                m_StreetData = streetData;
             }
 
             /// <summary>
@@ -239,6 +247,14 @@ namespace OpenSquare.Simulation.Utilities
                 if (point.RoadNode != Entity.Null && m_Em.Exists(point.RoadNode) && m_Em.HasComponent<RoadNode>(point.RoadNode))
                 {
                     return RoadNodeOf(point.RoadNode, key);
+                }
+
+                // A joint standing on a street away from its junctions joins the street's lines of its kind
+                // at the street's nearer junction, as if it stood there (#877).
+                Entity junction = StreetJunction(pointEntity, point, key);
+                if (junction != Entity.Null)
+                {
+                    return RoadNodeOf(junction, key);
                 }
 
                 if (!m_Nodes.TryGetValue((pointEntity, key, false), out int n))
@@ -262,6 +278,29 @@ namespace OpenSquare.Simulation.Utilities
                 }
 
                 return n;
+            }
+
+            readonly Dictionary<(Entity, ushort), Entity> m_StreetJunctions = new Dictionary<(Entity, ushort), Entity>();
+
+            /// <summary>
+            /// The junction a plain joint (no facility's) standing on a street joins its lines through
+            /// (<see cref="UtilityEditor.StreetUnder"/>, #877), or Entity.Null.
+            /// </summary>
+            Entity StreetJunction(Entity pointEntity, in UtilityPoint point, ushort key)
+            {
+                if (m_Streets == null || point.Facility != Entity.Null)
+                {
+                    return Entity.Null;
+                }
+
+                if (!m_StreetJunctions.TryGetValue((pointEntity, key), out Entity junction))
+                {
+                    UtilityKind kind = Graph.Kind;
+                    UtilityEditor.StreetUnder(m_Em, point.Position, m => UtilityEditor.ModuleJoins(m, kind, key), out junction, m_Streets, m_StreetData);
+                    m_StreetJunctions[(pointEntity, key)] = junction;
+                }
+
+                return junction;
             }
 
             /// <summary>Connects a point to the nearest suitable edge within reach: a new node there, linked to the edge's nearer end.</summary>
@@ -299,7 +338,7 @@ namespace OpenSquare.Simulation.Utilities
                 int end = along < 0.5f ? edge.NodeA : edge.NodeB;
                 float alongM = (along < 0.5f ? along : 1f - along) * math.max(0f, edge.Length);
                 int node = Graph.AddNode(Millimetres(position));
-                Graph.AddLine(end, node, long.MaxValue / 4, (long)math.max(1f, alongM + bestDistance));
+                Graph.AddLine(end, node, UtilityGraph.Unlimited, (long)math.max(1f, alongM + bestDistance));
                 return node;
             }
         }
@@ -464,16 +503,19 @@ namespace OpenSquare.Simulation.Utilities
                 pointIndex[pointEntities[i]] = i;
             }
 
-            var power = new Builder(UtilityKind.Power, em);
-            var water = new Builder(UtilityKind.Water, em);
+            // The roads with lines under them, for line ends standing on one away from its junctions (#877).
+            Entity[] streets = segmentEntities.ToArray();
+            RoadSegment[] streetData = segments.ToArray();
+            var power = new Builder(UtilityKind.Power, em, streets, streetData);
+            var water = new Builder(UtilityKind.Water, em, streets, streetData);
             // Gas, district heating, fibre and telephone lines: each its own network, routed like electricity.
             var flows = new Dictionary<UtilityKind, Builder>
             {
-                [UtilityKind.Gas] = new Builder(UtilityKind.Gas, em),
-                [UtilityKind.Heating] = new Builder(UtilityKind.Heating, em),
-                [UtilityKind.Fibre] = new Builder(UtilityKind.Fibre, em),
-                [UtilityKind.Copper] = new Builder(UtilityKind.Copper, em),
-                [UtilityKind.Coax] = new Builder(UtilityKind.Coax, em),
+                [UtilityKind.Gas] = new Builder(UtilityKind.Gas, em, streets, streetData),
+                [UtilityKind.Heating] = new Builder(UtilityKind.Heating, em, streets, streetData),
+                [UtilityKind.Fibre] = new Builder(UtilityKind.Fibre, em, streets, streetData),
+                [UtilityKind.Copper] = new Builder(UtilityKind.Copper, em, streets, streetData),
+                [UtilityKind.Coax] = new Builder(UtilityKind.Coax, em, streets, streetData),
             };
             Builder BuilderOf(UtilityKind k) => k == UtilityKind.Power ? power : k == UtilityKind.Water ? water : flows[k];
             var lineLink = new Dictionary<Entity, (UtilityKind kind, int link)>();
@@ -1350,7 +1392,15 @@ namespace OpenSquare.Simulation.Utilities
             UtilityStatus.Revision++;
             // The graphs for the cards' checklists (#609), and what a district hangs on alone (#738).
             KeepGraphsAndWarn(now, facilities, consumers, power, pr, powerConsumer, transformerLink, water, waterConsumer, pumpLink,
-                flows, flowResult, lineLink, moduleLink);
+                flows, flowResult, lineLink, moduleLink,
+                new Dictionary<UtilityKind, int[]>
+                {
+                    [UtilityKind.Gas] = gasConsumer,
+                    [UtilityKind.Heating] = heatConsumer,
+                    [UtilityKind.Fibre] = fibreConsumer,
+                    [UtilityKind.Copper] = copperConsumer,
+                    [UtilityKind.Coax] = coaxConsumer,
+                });
 
             Notify(now, tripped, shed, dry + shortWater, firstDark, firstDry);
             ReportOutages(tripped + shed, dry + shortWater, consumers.Length);

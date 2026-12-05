@@ -264,8 +264,10 @@ namespace OpenSquare.UI
             static float3 At((double X, double Z) p) => new float3((float)p.X, 0f, (float)p.Z);
             for (int i = 1; i < plan.Points.Count; i++)
             {
+                // A piece over water is a bridge: one even grade between its dry ends, on a viaduct where it runs high.
                 commands.Add(new BuildRoadCommand(Bezier3.Line(At(plan.Points[i - 1]), At(plan.Points[i])),
-                    TerraformContext.ScenarioEditor, section));
+                    TerraformContext.ScenarioEditor, section,
+                    plan.IsBridged(i) ? RoadVerticalMode.ConstantSlopeElevated : RoadVerticalMode.FollowTerrain));
             }
 
             if (plan.PowerAt.HasValue)

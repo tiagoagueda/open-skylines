@@ -58,6 +58,29 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void ServiceConnectionsAreNotPipesThatLoseHeat()
+        {
+            // A biomass plant, a 90 m pipe to the street, 350 m of 200 mm under it, and a house's
+            // service connection as UtilitySystem.Builder.Attach makes it: a line without a limit.
+            var g = new UtilityGraph(UtilityKind.Heating);
+            int plantNode = g.AddNode(0);
+            int junction = g.AddNode(0);
+            int next = g.AddNode(0);
+            int house = g.AddNode(0);
+            g.AddLine(plantNode, junction, UtilityCatalog.Line("heat.pipe_200").Capacity, 90);
+            g.AddLine(junction, next, UtilityCatalog.Line("heat.pipe_200").Capacity, 350);
+            g.AddLine(next, house, UtilityGraph.Unlimited, 15);
+            g.AddSource(plantNode, UtilityCatalog.Facility("heat.biomass_plant").Capacity);
+            int home = g.AddConsumer(house, 12_000);
+            List<int> losses = DistrictHeating.AddPipeLosses(g, 90);
+
+            PowerResult r = PowerSolver.Solve(g, 0);
+            Assert.That(r.Consumer[home], Is.EqualTo(PowerService.On), "a 10 MW plant heats one house on a mild January day");
+            Assert.That(losses.Count, Is.EqualTo(4), "the two pipes lose heat, the service connection does not");
+            Assert.That(DistrictHeating.ServedLosses(g, r, losses), Is.EqualTo(DistrictHeating.LossWatts(200, 90, 90) + DistrictHeating.LossWatts(200, 350, 90)));
+        }
+
+        [Test]
         public void OnlyTheGasBoilerBurnsNetworkGas()
         {
             FacilityType boiler = UtilityCatalog.Facility("heat.boiler_plant");

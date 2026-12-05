@@ -1,0 +1,152 @@
+# Issue #619, a normal game (Sandbox, no cheats), electricity: wind farm to the grid, solar, a gas plant
+# Made from god-power.txt with the cheats taken out: what a normal game refuses is a finding.
+# on 20 bar gas, a 400 kV link and storage, from the HUD only.
+#   Tools\hudrun\run.ps1 Tools\hudrun\normal-power.txt
+# Points: metres from the start point, or @type[:A|B] for what is built.
+wait 3
+note A normal game: Sandbox, on a budget, no cheats
+press mode-sandbox
+press newgame.start
+waitcity
+
+note A rural road for the plants that need one
+tool road.straight
+option road.preset.core.rural-road
+camera 600 850 1000 0
+click 300 850
+click 650 850
+click 1000 850
+rclick 1000 850
+
+note 400 kV: a national grid connection, a 400/60 kV substation, the line between
+camera 700 1350 700 0
+tool power.connection
+option utility.variant.electricity.power.grid_400
+click 700 1350
+expect-count power.grid_400 1
+camera 700 1100 700 0
+tool power.transformer
+option utility.variant.electricity.power.substation_400
+click 700 1100
+expect-count power.substation_400 1
+camera 700 1220 700 0
+tool power.overhead
+option utility.variant.electricity.power.vhv_400_overhead
+click @power.grid_400
+click @power.substation_400:A
+rclick @power.substation_400:A
+expect-works power.grid_400
+
+note Wind farm: two turbines, array cables, the wind substation, 60 kV to the 400 kV substation
+camera 700 500 900 0
+tool power.wind
+option utility.variant.electricity.power.wind_turbine
+click 450 400
+click 950 400
+tool power.wind.substation
+click 700 550
+expect-count power.wind_turbine 2
+expect-count power.wind_substation 1
+tool power.wind.cable
+click 450 400
+click @power.wind_substation:B
+rclick @power.wind_substation:B
+click 950 400
+click @power.wind_substation:B
+rclick @power.wind_substation:B
+camera 700 830 1000 0
+tool power.overhead
+option utility.variant.electricity.power.hv_overhead
+click @power.wind_substation:A
+click @power.substation_400:B
+rclick @power.substation_400:B
+wait 3
+expect-works power.wind_turbine
+expect-works power.wind_substation
+expect-works power.substation_400
+
+note Distribution: a 60/15 kV substation off the 400 kV one
+camera 950 1100 700 0
+tool power.transformer
+option utility.variant.electricity.power.substation
+click 1000 1100
+expect-count power.substation 1
+tool power.overhead
+option utility.variant.electricity.power.hv_overhead
+click @power.substation_400:B
+click @power.substation:A
+rclick @power.substation:A
+
+note Solar plant: its site beside the road, 15 kV to the substation
+camera 850 930 600 0
+tool power.plant
+option utility.variant.electricity.power.solar_plant
+click 750 865
+click 950 865
+click 950 990
+click 750 990
+click 750 865
+expect-count power.solar_plant 1
+camera 950 1000 700 0
+tool power.overhead
+option utility.variant.electricity.power.mv_overhead
+click @power.solar_plant
+click @power.substation:B
+rclick @power.substation:B
+
+note Storage: a battery on 15 kV
+camera 1000 1230 600 0
+tool power.storage
+option utility.variant.electricity.power.battery
+click 1000 1250
+expect-count power.battery 1
+tool power.overhead
+option utility.variant.electricity.power.mv_overhead
+click @power.battery
+click @power.substation:B
+rclick @power.substation:B
+
+note Gas plant on 20 bar gas: city gate, high-pressure pipeline, CCGT, 60 kV out
+camera 300 1300 600 0
+tool gas.connection
+click 250 1400
+expect-count gas.city_gate 1
+camera 400 1150 600 0
+tool power.plant
+option utility.variant.electricity.power.gas_ccgt
+click 400 1100
+expect-count power.gas_ccgt 1
+camera 330 1250 800 0
+tool gas.main
+option utility.variant.gas.gas.steel_300
+click @gas.city_gate
+click 400 1170
+rclick 400 1170
+camera 550 1100 800 0
+tool power.overhead
+option utility.variant.electricity.power.hv_overhead
+click @power.gas_ccgt
+click @power.substation_400:B
+rclick @power.substation_400:B
+key Escape
+
+note Building takes time in a normal game: a fortnight at full speed
+key Period
+key Period
+key Period
+key Period
+wait 60
+note After a while: does each work?
+wait 20
+expect-works power.grid_400
+expect-works power.substation_400
+expect-works power.wind_turbine
+expect-works power.wind_substation
+expect-works power.substation
+expect-works power.solar_plant
+expect-works power.battery
+expect-works gas.city_gate
+expect-works power.gas_ccgt
+camera 650 900 1600 0
+shot power.png
+quit

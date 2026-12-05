@@ -120,5 +120,55 @@ namespace OpenSquare.Tests
             Assert.That(OutsideRoadPlan.Find(8000.0, 8000.0, (x, z) => x * x + z * z < 1000.0 * 1000.0 ? 10.0 : -5.0), Is.Null);
             Assert.That(OutsideRoadPlan.Find(8000.0, 8000.0, (x, z) => -5.0), Is.Null);
         }
+
+        // An island 1000 m across the middle, a strait 300 m wide, then the mainland to the edge.
+        static double Strait(double x, double z)
+        {
+            double r = Math.Sqrt(x * x + z * z);
+            return r < 1000.0 || r > 1300.0 ? 10.0 : -5.0;
+        }
+
+        [Test]
+        public void AnIslandBeyondANarrowStraitGetsABridge()
+        {
+            OutsideRoadPlan plan = OutsideRoadPlan.Find(8000.0, 8000.0, Strait);
+            Assert.That(plan, Is.Not.Null);
+            int bridges = 0;
+            for (int i = 1; i < plan.Points.Count; i++)
+            {
+                (double X, double Z) a = plan.Points[i - 1], b = plan.Points[i];
+                double piece = Math.Sqrt((b.X - a.X) * (b.X - a.X) + (b.Z - a.Z) * (b.Z - a.Z));
+                if (plan.IsBridged(i))
+                {
+                    bridges++;
+                    Assert.That(piece, Is.LessThanOrEqualTo(OutsideRoadPlan.MaxBridge));
+                    Assert.That(Strait(a.X, a.Z), Is.GreaterThan(0.0), "a bridge starts on dry ground");
+                    Assert.That(Strait(b.X, b.Z), Is.GreaterThan(0.0), "and ends on dry ground");
+                }
+                else
+                {
+                    Assert.That(piece, Is.LessThanOrEqualTo(OutsideRoadPlan.MaxPiece + 0.001));
+                    Assert.That(OutsideRoadPlan.IsDry(a, b, Strait, 33.0), Is.True, "the rest stays dry");
+                }
+            }
+
+            Assert.That(bridges, Is.EqualTo(1), "one crossing, at the narrowest place");
+            (double X, double Z) end = plan.Points[plan.Points.Count - 1];
+            Assert.That(Math.Min(4000.0 - Math.Abs(end.X), 4000.0 - Math.Abs(end.Z)), Is.InRange(0.0, 40.0));
+        }
+
+        [Test]
+        public void AStraitTooWideForABridgeStillGetsNoRoad()
+        {
+            Assert.That(OutsideRoadPlan.Find(8000.0, 8000.0,
+                (x, z) => Math.Sqrt(x * x + z * z) is double r && (r < 1000.0 || r > 1800.0) ? 10.0 : -5.0), Is.Null);
+        }
+
+        [Test]
+        public void ADryMapHasNoBridges()
+        {
+            OutsideRoadPlan plan = OutsideRoadPlan.Find(8000.0, 6000.0, Flat);
+            for (int i = 0; i < plan.Points.Count; i++) Assert.That(plan.IsBridged(i), Is.False);
+        }
     }
 }

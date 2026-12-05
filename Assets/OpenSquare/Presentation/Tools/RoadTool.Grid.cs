@@ -23,19 +23,25 @@ namespace OpenSquare.Presentation.Tools
     /// streets round it of another if <see cref="GridEdge"/> is set. Before
     /// the last click the preview shows every street, red where it cannot be
     /// built, and the price. The grid is one <see cref="BuildRoadGridCommand"/>.
-    /// [ and ] change the block size.
+    /// [ and ] change the block's length along the first side, Shift with them
+    /// its depth across it (issue #828: oblong blocks).
     /// </summary>
     public sealed partial class RoadTool
     {
         const float DefaultGridBlockSize = 100f;
 
-        /// <summary>The side of the grid's blocks, metres (one of <see cref="StreetGrid.BlockSizes"/>).</summary>
+        /// <summary>The length of the grid's blocks along the first side, metres (one of <see cref="StreetGrid.BlockSizes"/>).</summary>
         public static float GridBlockSize { get; set; } = DefaultGridBlockSize;
+
+        /// <summary>The depth of the grid's blocks across the first side, metres: the same as <see cref="GridBlockSize"/> for square blocks.</summary>
+        public static float GridBlockDepth { get; set; } = DefaultGridBlockSize;
 
         /// <summary>The road of the four streets round the grid, or null for the same as the rest.</summary>
         public static CrossSection GridEdge { get; set; }
 
         public static void StepGridBlockSize(bool larger) => GridBlockSize = StreetGrid.StepBlockSize(GridBlockSize, larger);
+
+        public static void StepGridBlockDepth(bool deeper) => GridBlockDepth = StreetGrid.StepBlockSize(GridBlockDepth, deeper);
 
         float3 m_GridSide; // the second click: the end of the first side
 
@@ -57,13 +63,16 @@ namespace OpenSquare.Presentation.Tools
         static void ResetGridStatics()
         {
             GridBlockSize = DefaultGridBlockSize;
+            GridBlockDepth = DefaultGridBlockSize;
             GridEdge = null;
         }
 
         void UpdateGrid(EntityManager em, float3 ground, Mouse mouse, Keyboard keyboard)
         {
-            if (keyboard.leftBracketKey.wasPressedThisFrame) StepGridBlockSize(false);
-            if (keyboard.rightBracketKey.wasPressedThisFrame) StepGridBlockSize(true);
+            // [ and ] for the length of a block, with Shift for its depth.
+            bool depth = keyboard.leftShiftKey.isPressed || keyboard.rightShiftKey.isPressed;
+            if (keyboard.leftBracketKey.wasPressedThisFrame) { if (depth) StepGridBlockDepth(false); else StepGridBlockSize(false); }
+            if (keyboard.rightBracketKey.wasPressedThisFrame) { if (depth) StepGridBlockDepth(true); else StepGridBlockSize(true); }
 
             // The corner and the first side snap to roads, so a grid starts on the road it adjoins.
             m_HasGrid = false;
@@ -71,7 +80,7 @@ namespace OpenSquare.Presentation.Tools
             m_Hover = m_PointCount < 2 ? RoadNetworkEditor.SnapPoint(em, ground, out m_HoverSnapped) : ground;
             if (m_PointCount == 2)
             {
-                m_HasGrid = StreetGrid.FromCorners(m_Start.x, m_Start.z, m_GridSide.x, m_GridSide.z, m_Hover.x, m_Hover.z, GridBlockSize, out m_Grid);
+                m_HasGrid = StreetGrid.FromCorners(m_Start.x, m_Start.z, m_GridSide.x, m_GridSide.z, m_Hover.x, m_Hover.z, GridBlockSize, GridBlockDepth, out m_Grid);
                 if (m_HasGrid) PlanGrid(em);
             }
 
@@ -145,7 +154,7 @@ namespace OpenSquare.Presentation.Tools
         }
 
         static bool Same(in StreetGrid a, in StreetGrid b) =>
-            a.Columns == b.Columns && a.Rows == b.Rows && a.BlockSize == b.BlockSize &&
+            a.Columns == b.Columns && a.Rows == b.Rows && a.BlockSize == b.BlockSize && a.BlockDepth == b.BlockDepth &&
             math.abs(a.Angle - b.Angle) < 1e-4f && math.abs(a.CentreX - b.CentreX) < 0.01f && math.abs(a.CentreZ - b.CentreZ) < 0.01f;
 
         void DrawGrid()
@@ -187,7 +196,9 @@ namespace OpenSquare.Presentation.Tools
 
         string GridHint()
         {
-            string size = Translations.T("Blocks of {0}. [ and ] change the size.", DisplayUnits.Length(GridBlockSize));
+            string size = GridBlockDepth == GridBlockSize
+                ? Translations.T("Blocks of {0}. [ and ] change the size.", DisplayUnits.Length(GridBlockSize))
+                : Translations.T("Blocks of {0} by {1}. [ and ] change the length, Shift with them the depth.", DisplayUnits.Length(GridBlockSize), DisplayUnits.Length(GridBlockDepth));
             if (m_PointCount == 0) return Translations.T("Click a corner of the street grid.") + "\n" + size;
             if (m_PointCount == 1) return Translations.T("Click along the grid's first side. Esc to stop.") + "\n" + size;
             if (!m_HasGrid) return size;

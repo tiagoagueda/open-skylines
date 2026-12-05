@@ -31,6 +31,20 @@ namespace OpenSquare.UI
             Camera,
         }
 
+        /// <summary>The areas the news ticker can leave out one by one (issue #829).</summary>
+        public static readonly NotificationArea[] TickerAreas =
+        {
+            NotificationArea.General,
+            NotificationArea.Finance,
+            NotificationArea.Planning,
+            NotificationArea.Transport,
+            NotificationArea.Utilities,
+            NotificationArea.Services,
+            NotificationArea.Politics,
+            NotificationArea.Environment,
+            NotificationArea.Citizens,
+        };
+
         /// <summary>The advisor areas the player experience design names.</summary>
         public static readonly NotificationArea[] AdvisorAreas =
         {

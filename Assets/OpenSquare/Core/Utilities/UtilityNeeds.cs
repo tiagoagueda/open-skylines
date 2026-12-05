@@ -276,6 +276,8 @@ namespace OpenSquare.Core.Utilities
                     return Facility(WindFarms.IsTurbine);
                 case FacilityNeed.Dam:
                     return DamToolId;
+                case FacilityNeed.LngJetty:
+                    return Regasification.JettyAssetId;
                 default:
                     return null;
             }

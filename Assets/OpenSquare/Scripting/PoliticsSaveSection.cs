@@ -85,6 +85,8 @@ namespace OpenSquare.Scripting
             SaveMigrations.RegisterSection("politics", 7, bytes => AppendEmptyCounts(bytes, 2));
             // Version 9 (#829) adds what moved a referendum's voters, one counted list.
             SaveMigrations.RegisterSection("politics", 8, bytes => AppendEmptyCounts(bytes, 1));
+            // Version 10 (#829) adds the state's works under way, one counted list.
+            SaveMigrations.RegisterSection("politics", 9, bytes => AppendEmptyCounts(bytes, 1));
         }
 
         static byte[] AppendEmptyCounts(byte[] bytes, int counts)
