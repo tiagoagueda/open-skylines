@@ -75,7 +75,7 @@ namespace OpenSquare.Simulation.Utilities
                 case TransportNeeds.Stops:
                 case TransportNeeds.Depot:
                     bool trains = type.Kind == TransportFacilityKind.RailDepot || type.Kind == TransportFacilityKind.RailStation;
-                    int stops = 0;
+                    int railStops = 0, roadStops = 0;
                     foreach ((Entity _, TransportFacility other) in TransportEditor.Facilities(em))
                     {
                         TransportFacilityType t = TransportCatalog.Type(other.Type.ToString());
@@ -84,13 +84,17 @@ namespace OpenSquare.Simulation.Utilities
                         {
                             if (trains ? t.Kind == TransportFacilityKind.RailDepot : t.IsDepot && t.Kind != TransportFacilityKind.RailDepot) return true;
                         }
-                        else if (trains ? t.Kind == TransportFacilityKind.RailStation : t.Kind == TransportFacilityKind.BusStop || t.Kind == TransportFacilityKind.CoachTerminal)
+                        else if (t.Kind == TransportFacilityKind.RailStation)
                         {
-                            stops++;
+                            railStops++;
+                        }
+                        else if (t.Kind == TransportFacilityKind.BusStop || t.Kind == TransportFacilityKind.CoachTerminal)
+                        {
+                            roadStops++;
                         }
                     }
 
-                    return need == TransportNeeds.Stops && stops >= 2;
+                    return need == TransportNeeds.Stops && TransportNeeds.StopsMet(type, railStops, roadStops);
                 case TransportNeeds.Power:
                     // What draws now says whether it is fed; before any line runs, whether a line is near enough to feed it.
                     return TractionPower.Draws(entity) ? TractionPower.IsPowered(entity) : PowerLineNear(em, facility.Position, TractionPower.Reach);

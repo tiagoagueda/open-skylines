@@ -259,6 +259,13 @@ namespace OpenSquare.Simulation.Transport
                     continue;
                 }
 
+                // A line whose depot or stops its kind cannot use (a tram line from a bus depot, a train line calling at a bus stop) does not run (#829).
+                if (UnusableFacilities(em, e, line, depotType) is string unusable)
+                {
+                    NoticeUnusable(em, line, depot.Position, unusable);
+                    continue;
+                }
+
                 var input = new BusLineInput
                 {
                     Powered = DepotPowered(em, line.Depot),
@@ -1141,6 +1148,34 @@ namespace OpenSquare.Simulation.Transport
             }
         }
 
+        /// <summary>Why a line cannot use its depot or its stops (<see cref="LineNeeds.Problem"/>), or null when it can. Untranslated.</summary>
+        static string UnusableFacilities(EntityManager em, Entity lineEntity, BusLine line, TransportFacilityType depotType)
+        {
+            var stops = new List<TransportFacilityType>();
+            foreach (BusLineStop s in em.GetBuffer<BusLineStop>(lineEntity, true))
+            {
+                if (em.Exists(s.Stop) && em.HasComponent<TransportFacility>(s.Stop))
+                {
+                    stops.Add(TransportCatalog.Type(em.GetComponentData<TransportFacility>(s.Stop).Type.ToString()));
+                }
+            }
+
+            return LineNeeds.Problem(line.Mode, depotType, stops);
+        }
+
+        /// <summary>Lines already told about, so a rebuild does not tell again.</summary>
+        readonly HashSet<int> m_Unusable = new HashSet<int>();
+
+        void NoticeUnusable(EntityManager em, BusLine line, float3 at, string reason)
+        {
+            if (!m_Unusable.Add(line.Number)) return;
+            using EntityQuery clockQuery = em.CreateEntityQuery(typeof(SimClock));
+            long now = clockQuery.TryGetSingleton(out SimClock clock) ? clock.CalendarMs : 0;
+            NotificationFeed.Post(now, NotificationArea.Transport, Importance.Warning,
+                new Core.Politics.LocalText("{0} {1} does not run: {2}", new Core.Politics.LocalText(LineKinds.Name(line.Mode)), line.Number, new Core.Politics.LocalText(reason)),
+                location: at, source: "transport");
+        }
+
         /// <summary>Whether the lines have been checked against their depots' yards since the game was loaded (#433).</summary>
         bool m_DepotsChecked;
 
@@ -1177,6 +1212,7 @@ namespace OpenSquare.Simulation.Transport
         internal void ReadState(SaveReader r)
         {
             m_DepotsChecked = false;
+            m_Unusable.Clear();
             m_Cut.Clear();
             int count = r.In.ReadInt32();
             for (int i = 0; i < count; i++)

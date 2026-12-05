@@ -679,6 +679,7 @@ namespace OpenSquare.Presentation.Transport
                             "Click the stops in order ({0} so far); Enter opens the line. Right click takes a stop back.", m_Stops.Count);
                     what += " " + Translations.N(Buses, "{0} bus ([ and ] change it).", "{0} buses ([ and ] change it).", Buses);
                     what += " " + (LineKind.HasValue ? Translations.T(Core.Transit.LineKinds.Name(LineKind.Value)) : Translations.T("Kind of line: automatic, from the depot and the track."));
+                    if (LineKind.HasValue && Core.Transit.LineNeeds.Hint(LineKind.Value) is string lineNeeds) what += "\n" + lineNeeds; // issue #829
                     string note = m_Depot.HasValue ? m_ChosenDepotNote : m_DepotNote;
                     if (!string.IsNullOrEmpty(note)) what += "\n" + note;
                     if (m_Depot.HasValue && m_CatchStops.Count > 0)

@@ -42,11 +42,21 @@ hint lists them before placing; the selected card of a stop or station
 (`TransitStopInspector`) and of a depot (`TransportDepotInspector`) ticks
 them, and "Pick tool" on a missing one takes its tool. The words, texts and
 tools are `Core/Transport/TransportNeeds.cs`; the list is in
-[NEEDS.md](NEEDS.md). Not yet: ferries, monorails, cable cars,
-funiculars, lifts and air services (their own tools build them whole), and
-checking that the depot or the stops are the ones a line could actually
-use (the right kind of track, reachable). When transit system definitions
-become data (#434, M12), the `needs` lists move into them.
+[NEEDS.md](NEEDS.md). The same list seen from a line's side is
+`Core/Transit/LineNeeds.cs`: a depot that runs its kind and two stops to call
+at, shown by the line tool for the kind chosen. The transport tick checks
+that a line's depot and stops are ones its kind can use (`LineNeeds.Problem`:
+a tram line from a bus depot, a train line calling at a bus stop, a road line
+at a rail station), and a line that fails does not run; the player is told
+once. A line from a depot without a yard of its kind, made before depots were
+per system, still runs. A combined metro and tram depot is content with two
+bus stops for its trams, as well as with two rail stations for its trains. An
+LNG jetty missing from a regasification terminal's list is picked in the props
+tool (the ports package's tanker jetty). Not yet: ferries, monorails, cable
+cars, funiculars, lifts and air services have no needs list (their own tools
+build them whole), and whether the stops are reachable by track or street is
+not checked. When transit system definitions become data (#434, M12), the
+`needs` lists move into them.
 
 ## Choosing a line's vehicle
 
