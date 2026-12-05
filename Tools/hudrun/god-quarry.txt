@@ -44,10 +44,28 @@ click @node:power.transformer
 click @deposit:aggregates
 key Escape
 
+note Homes on the main street, so the quarry finds workers
+camera 650 850 1000 0
+tool road.straight
+option road.preset.core.local-street
+click 300 850
+click 1000 850
+rclick 1000 850
+click @node:power.transformer
+click 300 850
+rclick 300 850
+tool zoning.zone.residential_low
+tool zoning.shape.strip
+click 400 850
+click 900 850
+key Escape
+
 note Time passes, fast: the economy opens a quarry when the city needs aggregates
 key Period
 key Period
 key Period
+key Period
+wait-people 1 300
 wait 240
 expect-firms quarry 1
 camera @deposit:aggregates 700 0

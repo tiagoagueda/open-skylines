@@ -230,6 +230,8 @@ namespace OpenSquare.UI
                     return Wait(F(w[1]));
                 case "waitcity":
                     return WaitCity(outcome);
+                case "wait-people":
+                    return WaitPeople(int.Parse(w[1], CultureInfo.InvariantCulture), w.Length > 2 ? F(w[2]) : 300f, outcome);
                 case "press":
                     return Press(w[1], outcome);
                 case "tool":
@@ -300,6 +302,36 @@ namespace OpenSquare.UI
         static IEnumerator Wait(float seconds)
         {
             yield return new WaitForSecondsRealtime(seconds);
+        }
+
+        /// <summary>Waits (real time, up to <paramref name="seconds"/>) until the city has at least <paramref name="n"/> residents.</summary>
+        static IEnumerator WaitPeople(int n, float seconds, Outcome outcome)
+        {
+            float until = Time.realtimeSinceStartup + seconds;
+            int residents = 0;
+            while (Time.realtimeSinceStartup < until)
+            {
+                residents = Residents();
+                if (residents >= n)
+                {
+                    outcome.Detail = $"{residents} residents";
+                    yield break;
+                }
+
+                yield return new WaitForSecondsRealtime(1f);
+            }
+
+            outcome.Fail($"{residents} residents after {seconds:0} s, expected at least {n}");
+        }
+
+        static int Residents()
+        {
+            World world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated) return 0;
+            using EntityQuery q = world.EntityManager.CreateEntityQuery(ComponentType.ReadOnly<Simulation.People.PeopleSingleton>());
+            return q.TryGetSingletonEntity<Simulation.People.PeopleSingleton>(out Entity e)
+                ? world.EntityManager.GetComponentData<Core.People.PopulationStats>(e).Residents
+                : 0;
         }
 
         IEnumerator WaitCity(Outcome outcome)
@@ -715,10 +747,25 @@ namespace OpenSquare.UI
 
         IEnumerator Drag(float3 from, float3 to, Outcome outcome)
         {
-            if (!ToScreen(from, out Vector2 a) || !ToScreen(to, out Vector2 b))
+            if (!Reachable(from, out Vector2 a) || !Reachable(to, out Vector2 b))
             {
-                outcome.Fail("an end is off screen: move the camera first");
-                yield break;
+                // As a player would: look at the middle of the stretch, clear of the left-hand panel.
+                float3 middle = (from + to) * 0.5f;
+                yield return Camera(middle, m_Distance, m_Yaw);
+                if ((!Reachable(from, out a) || !Reachable(to, out b)) && UnityEngine.Camera.main is UnityEngine.Camera cam)
+                {
+                    Vector3 camRight = cam.transform.right;
+                    float3 across = math.normalizesafe(new float3(camRight.x, 0f, camRight.z));
+                    yield return Camera(middle - across * (m_Distance * 0.2f), m_Distance, m_Yaw);
+                }
+
+                if (!Reachable(from, out a) || !Reachable(to, out b))
+                {
+                    outcome.Fail("an end is off screen or under a panel, even with the camera on the middle: move the camera first");
+                    yield break;
+                }
+
+                outcome.Detail = "camera moved to it";
             }
 
             Pointer(a, false, false);
@@ -736,7 +783,7 @@ namespace OpenSquare.UI
             Pointer(b, false, false);
             yield return null;
             yield return null;
-            outcome.Detail = Hint();
+            outcome.Detail = outcome.Detail != null ? outcome.Detail + "; " + Hint() : Hint();
         }
 
         IEnumerator Key(string name, Outcome outcome)
@@ -837,6 +884,7 @@ namespace OpenSquare.UI
                 foreach (Core.Geology.ResourceKind k in kinds) tonnes += deposits.Remaining(k, i, j);
                 if (tonnes < 20000f) continue;
                 var c = new float2(deposits.Grid.CellX(i), deposits.Grid.CellZ(j));
+                if (!DryWayTo(c)) continue; // a quarry by a river is reached by a street that does not cross it
                 float d = math.distancesq(c, s_Origin.xz);
                 if (d < best)
                 {
@@ -847,6 +895,26 @@ namespace OpenSquare.UI
 
             if (best == float.MaxValue) throw new InvalidOperationException($"no {resource} within 2.5 km of the start");
             return new float3(at.x, MapSession.GroundHeight(at.x, at.y), at.y);
+        }
+
+        /// <summary>Whether the ground around a point, and a straight line to it from the start, is out of the water.</summary>
+        static bool DryWayTo(float2 c)
+        {
+            if (!MapSession.HasMap) return true;
+            Core.Terrain.TerrainMap map = MapSession.Current;
+            foreach (float2 d in new[] { float2.zero, new float2(80f, 0f), new float2(-80f, 0f), new float2(0f, 80f), new float2(0f, -80f) })
+            {
+                if (map.WaterDepthAt(c + d) > 0f) return false;
+            }
+
+            float2 from = s_Origin.xz;
+            int steps = (int)math.ceil(math.distance(from, c) / 20f);
+            for (int k = 1; k < steps; k++)
+            {
+                if (map.WaterDepthAt(math.lerp(from, c, k / (float)steps)) > 0f) return false;
+            }
+
+            return true;
         }
 
         /// <summary>Exactly <paramref name="n"/> environmental permits for the resource are granted.</summary>

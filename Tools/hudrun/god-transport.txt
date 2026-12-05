@@ -79,10 +79,10 @@ key Enter
 wait 10
 expect-works tram.depot
 
-note Rail on this hilly map: commuter rail (2.5 % at most), routes from the heights probe. Standard gauge first (1435 mm), not electrified
+note Rail on this hilly map: commuter rail (2.5 % at most), routes from the heights probe. Single track (the depot and both stations on it), standard gauge first (1435 mm), overhead 25 kV
 tool track.straight
 option track.preset.core.rail.commuter-double-overhead-25kv-50hz-standard
-option track.rail.electrification.0
+option track.rail.tracks.1
 option track.rail.gauge.1435.0
 camera -200 1500 1000 0
 click -200 1200
@@ -107,7 +107,7 @@ expect-works rail.station
 note Iberian gauge (1668 mm): its own track, depot and stations, a line
 tool track.straight
 option track.preset.core.rail.commuter-double-overhead-25kv-50hz-standard
-option track.rail.electrification.0
+option track.rail.tracks.1
 option track.rail.gauge.1668.0
 camera -600 1800 1000 0
 click -600 1500

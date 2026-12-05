@@ -1618,8 +1618,8 @@ start point, or `@type` for the newest utility or transport facility of that
 type, and `@type:A` / `@type:B` for its first or second point (a
 transformer's high and low side), or `@node:type` for the road junction
 nearest it (where a street is started off it), or `@deposit:resource` for the
-nearest rich ground of that resource within 2.5 km (where a player reading the
-resources map would look): what a player clicks on screen.
+nearest rich ground of that resource within 2.5 km, dry and not across water
+from the start (where a player reading the resources map would look): what a player clicks on screen.
 
 | Step | Does |
 | --- | --- |

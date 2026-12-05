@@ -160,9 +160,15 @@ camera 650 850 1100 0
 shot water.png
 
 note An evacuation of the houses, ordered from the City menu, then lifted from its panel
+key Period
+key Period
+key Period
+key Period
+wait-people 1 300
 tool city.evacuation
 camera 650 850 1000 0
 drag 650 850 950 850
+wait 2
 press evacuation.order
 wait 10
 expect-evacuations 1
