@@ -632,6 +632,7 @@ namespace OpenSquare.UI
                     (CalendarPace.DayPerHour, "1 day per hour"),
                     (CalendarPace.WeekPerHour, "1 week per hour"),
                     (CalendarPace.MonthPerHour, "1 month per hour"),
+                    (CalendarPace.QuarterPerHour, "1 quarter per hour"),
                 },
                 () => m_Setup.Pace, v => { m_Setup.Pace = m_SandboxPace = v; m_ShowPace?.Invoke(); });
             side.Add(pace);

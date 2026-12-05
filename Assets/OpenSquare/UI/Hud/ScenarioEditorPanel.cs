@@ -250,6 +250,7 @@ namespace OpenSquare.UI
                 (CalendarPace.DayPerHour, "1 day per hour"),
                 (CalendarPace.WeekPerHour, "1 week per hour"),
                 (CalendarPace.MonthPerHour, "1 month per hour"),
+                (CalendarPace.QuarterPerHour, "1 quarter per hour"),
             }, () => d.Pace, v => d.Pace = v)));
             m_Body.Add(Ui.Field("Construction speed", Ui.Segmented(new List<(ConstructionSpeed?, string)>
             {

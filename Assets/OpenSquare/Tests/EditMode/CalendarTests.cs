@@ -16,6 +16,19 @@ namespace OpenSquare.Tests
             Assert.That(GameCalendar.MsPerTick(CalendarPace.DayPerHour) * ticksPerHour, Is.EqualTo(GameCalendar.MsPerDay));
             Assert.That(GameCalendar.MsPerTick(CalendarPace.WeekPerHour) * ticksPerHour, Is.EqualTo(7 * GameCalendar.MsPerDay));
             Assert.That(GameCalendar.MsPerTick(CalendarPace.MonthPerHour) * ticksPerHour, Is.EqualTo(30 * GameCalendar.MsPerDay));
+            Assert.That(GameCalendar.MsPerTick(CalendarPace.QuarterPerHour) * ticksPerHour, Is.EqualTo(90 * GameCalendar.MsPerDay));
+        }
+
+        [Test]
+        public void AQuarterAnHourIsAValidPaceThatTheCycleSkips()
+        {
+            Assert.That(GameCalendar.IsValid(CalendarPace.QuarterPerHour), Is.True);
+            Assert.That(GameCalendar.NextPace(CalendarPace.MonthPerHour), Is.EqualTo(CalendarPace.DayPerHour));
+            Assert.That(OpenSquare.Core.Rules.ScenarioTimes.ParsePace("quarter"), Is.EqualTo(CalendarPace.QuarterPerHour));
+            Assert.That(OpenSquare.Core.Rules.ScenarioTimes.Word(CalendarPace.QuarterPerHour), Is.EqualTo("quarter"));
+            Assert.That(OpenSquare.Core.Calendar.TripSampling.SampleEvery(CalendarPace.QuarterPerHour), Is.EqualTo(90));
+            // Ten years of a scenario: 3650 days take about 10 hours of play at 4x.
+            Assert.That(OpenSquare.Core.Calendar.PaceExplanation.RealSeconds(3650, CalendarPace.QuarterPerHour, 4) / 3600.0, Is.InRange(10.0, 10.2));
         }
 
         [Test]

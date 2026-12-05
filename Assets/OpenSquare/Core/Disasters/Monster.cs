@@ -528,7 +528,7 @@ namespace OpenSquare.Core.Disasters
         /// <see cref="MonsterWalk.MaxAgeS"/> of walking at the slowest pace.
         /// </summary>
         public override long ImpactMs(double severity) =>
-            (long)(MonsterWalk.MaxAgeS * SimConstants.TicksPerSecond * Calendar.GameCalendar.MsPerTick(Calendar.CalendarPace.MonthPerHour)) + DisasterTime.Minute;
+            (long)(MonsterWalk.MaxAgeS * SimConstants.TicksPerSecond * Calendar.GameCalendar.MsPerTick(Calendar.CalendarPace.QuarterPerHour)) + DisasterTime.Minute;
 
         public override long AftermathMs(double severity) => 3 * DisasterTime.Day;
 

@@ -1086,11 +1086,17 @@ return {
 `pace` and `construction_speed` (issue #653) set how fast the story plays:
 the new game starts with them, whatever the player had chosen, and the player
 can still change both during the game. Left out, the player's choice on the
-new-game screen stands. Any other word stops the scenario loading. River town
-runs at a month an hour, building brisk (a house in about a month of
-calendar): its ten years take about 30 hours of play at 4× and under 8 at
-16×. See [design/LAND.md](design/LAND.md) "Construction speed". Not yet: a
-pace faster than a month an hour, for stories longer than an evening at it.
+new-game screen stands. Any other word stops the scenario loading. The
+words are `"day"`, `"week"`, `"month"` and `"quarter"` (3 months, 90 days, an
+hour; `CalendarPace.QuarterPerHour`). River town runs at a quarter an hour,
+building brisk (a house in about a month of calendar): its ten years take
+about 10 hours of play at 4× and under 3 at 16× (30 and 8 hours at a month an
+hour). At a quarter an hour one trip in 90 is made on the streets, as
+`TripSampling` does at the other paces. The clock button and F6 cycle day,
+week and month only; the quarter is chosen on the new-game screen, by a
+scenario, with the console's `pace quarter` or the script command
+`set_calendar_pace`. See [design/LAND.md](design/LAND.md) "Construction
+speed".
 
 A saved scenario game names its scenario (#443, save section
 `scripting.scenario`), and opening it starts the scenario's script again from its package,

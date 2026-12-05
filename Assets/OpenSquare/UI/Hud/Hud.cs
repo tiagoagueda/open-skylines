@@ -2417,6 +2417,7 @@ namespace OpenSquare.UI
             {
                 CalendarPace.WeekPerHour => Translations.T("1 wk/h"),
                 CalendarPace.MonthPerHour => Translations.T("1 mo/h"),
+                CalendarPace.QuarterPerHour => Translations.T("1 qtr/h"),
                 _ => Translations.T("1 d/h"),
             };
 
