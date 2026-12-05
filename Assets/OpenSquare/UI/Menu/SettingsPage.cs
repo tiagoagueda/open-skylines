@@ -178,7 +178,7 @@ namespace OpenSquare.UI
 
         static Toggle Check(Func<bool> get, Action<bool> set, Action after = null)
         {
-            var toggle = new Toggle { value = get() };
+            var toggle = Ui.Checkbox(value: get());
             toggle.RegisterValueChangedCallback(e =>
             {
                 set(e.newValue);
@@ -507,7 +507,7 @@ namespace OpenSquare.UI
                 foreach (MusicTrack track in player.Tracks)
                 {
                     var item = Ui.Box("os-list-item");
-                    var include = new Toggle { value = MusicPlayer.IsIncluded(track) };
+                    var include = Ui.Checkbox(value: MusicPlayer.IsIncluded(track));
                     Ui.LocaliseTooltip(include, "In the playlist");
                     include.RegisterValueChangedCallback(e =>
                     {

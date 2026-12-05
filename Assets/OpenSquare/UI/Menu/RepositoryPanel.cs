@@ -136,7 +136,9 @@ namespace OpenSquare.UI
                         : index.FromCache ? Translations.T("{0} ({1} packages, offline copy)", index.Name, index.Packages.Count)
                         : Translations.T("{0} ({1} packages)", index.Name, index.Packages.Count);
                     var row = Ui.Box("os-row");
-                    var text = Ui.Raw(label, "os-grow");
+                    var text = Ui.Raw(label, "os-grow", "os-wrap");
+                    text.style.minWidth = 0;
+                    text.style.flexShrink = 1;
                     text.tooltip = url;
                     row.Add(text);
                     row.Add(Ui.Button("Remove", () =>
@@ -258,7 +260,7 @@ namespace OpenSquare.UI
             });
             updateAll.SetShown(false);
 
-            var auto = new Toggle { value = SafeCheckOnStart() };
+            var auto = Ui.Checkbox(value: SafeCheckOnStart());
             auto.RegisterValueChangedCallback(e =>
             {
                 try

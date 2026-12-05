@@ -290,7 +290,7 @@ namespace OpenSquare.UI
                 });
             });
 
-            var auto = new Toggle { value = SafeAutoUpdate() };
+            var auto = Ui.Checkbox(value: SafeAutoUpdate());
             auto.RegisterValueChangedCallback(e =>
             {
                 try
@@ -396,9 +396,9 @@ namespace OpenSquare.UI
                 item.Details.Add(Ui.Raw(last.Message, "os-tiny", last.Outcome == GitUpdateOutcome.Updated ? "os-faint" : "os-package-reason"));
             }
 
-            var pin = new Toggle { value = source.Pinned, tooltip = Translations.T("Pinned: not updated when the game starts.") };
+            var pin = Ui.Checkbox("Pin", value: source.Pinned);
             pin.RegisterValueChangedCallback(e => Installer.SetPinned(source, e.newValue));
-            item.Actions.Add(Ui.Text("Pin", "os-dim"));
+            Ui.LocaliseTooltip(pin, "Pinned: not updated when the game starts.");
             item.Actions.Add(pin);
 
             item.Actions.Add(Ui.Button("Update now", () =>

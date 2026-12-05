@@ -70,6 +70,51 @@ panels, no IMGUI). The design they follow is in
 Screens are built in C# and styled only by `Common.uss`, so the look can be
 changed without touching code.
 
+### Checkboxes and field layout
+
+Build checkboxes with `Ui.Checkbox(english, value: initialValue)`. The label
+wraps beside a fixed-size box with an 8 px gap. It remains part of the native
+toggle, so clicking the words or submitting from the keyboard changes the
+value. For text already translated by a plugin or another caller, use
+`Ui.CheckboxRaw(text, value: initialValue)`. Attach value callbacks after
+construction as usual. Do not construct `Toggle` directly outside `Ui`.
+
+`Ui.Field(englishLabel, Ui.Checkbox(...))` gives an unlabelled checkbox its
+own clickable, translated label. Other controls retain a separate 150 px
+label column, with wrapping and a gap before the control.
+
+`UiLayoutTests` renders to a 1366×768 texture using the game's theme and
+scaling at 100% and 160%, in English and the shipped pt-PT translation.
+It checks checkbox input/text separation, field bounds, sibling overlap,
+application children against their parent's content box, text clipping,
+and positive sizes for text, fields, buttons and images. Empty decorative
+containers may have zero size. Deliberately broken controls verify overlap,
+padding containment, clipping and zero-size detection; hidden trees are ignored.
+Failures name the screen, language, scale, elements and rectangles.
+
+In the test, the menu sidebar is built without starting network update checks and tested
+with no save and with a fixed long saved-city description and error. It scrolls
+when navigation exceeds the available height, including at 160% scale.
+The 21 page/tab cases cover all Settings tabs, Multiplayer, standalone Git
+and repository forms, all Content sections, generated and existing New game
+maps, generated Scenario editor setup, Load, Achievements, Tutorials, and
+all Credits tabs. Listings currently use installed packages and local data;
+deterministic populated/empty/error fixtures remain to be added.
+
+`UiLayoutAudit` walks application content inside scroll views even below the
+viewport. It audits active tab and expanded foldout content. Tab and foldout
+header labels are checked for positive size, containment and clipping, even
+on closed foldouts; adjacent tab headers must not overlap. Deliberately clipped
+headers verify detection. Native field internals, scroller tracks and foldout
+arrows are not recursively audited: their theme geometry needs separate checks.
+Checkbox internals are checked explicitly. Tab headers may extend outside their
+scroll viewport but their labels must fit inside the headers. There are no
+ignored application-element failures.
+
+#625 remains incomplete: real-place maps, remaining native control geometry,
+live HUD panels and dialogs still need coverage and a complete screen catalogue.
+`CheckboxTests` guards shared-builder use and translation behavior.
+
 ## Scenes
 
 `Assets/Scenes/Menu.unity` is the first scene of a build: just a camera; the

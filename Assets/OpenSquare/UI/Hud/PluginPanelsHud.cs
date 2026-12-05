@@ -200,7 +200,7 @@ namespace OpenSquare.UI
                 case PanelItemKind.Toggle:
                 {
                     // Inputs (#587): the plugin keeps the value in its UI state; a button acts on it.
-                    var toggle = new Toggle(Text(item.Text, item.Args)) { value = e.Plugin.PanelInputValue(e.Panel, item) is bool on && on };
+                    var toggle = Ui.CheckboxRaw(Text(item.Text, item.Args), value: e.Plugin.PanelInputValue(e.Panel, item) is bool on && on);
                     toggle.AddToClassList("os-plugin-panel-input");
                     toggle.SetEnabled(item.Enabled);
                     toggle.RegisterValueChangedCallback(ev => Changed(e, item, ev.newValue));

@@ -45,6 +45,8 @@ namespace OpenSquare.UI
         public PackageListItem(IReadOnlyCollection<ModPackage> versions, IReadOnlyList<ModCategory> categories, ModCompatibilityReport compatibility)
         {
             AddToClassList("os-list-item");
+            AddToClassList("os-package-item");
+            RegisterCallback<GeometryChangedEvent>(e => EnableInClassList("os-package-item--narrow", e.newRect.width < 900));
             Newest = versions.OrderByDescending(p => p.Version).First();
             Compatibility = compatibility;
             ModManifest m = Newest.Manifest;
@@ -52,7 +54,7 @@ namespace OpenSquare.UI
             Add(Thumbnail(Newest, categories != null && categories.Count > 0 ? categories[0] : ModCategory.Other));
 
             Details = Ui.Box("os-col", "os-grow");
-            Badges = Ui.Box("os-row");
+            Badges = Ui.Box("os-row", "os-wrap-items");
             Badges.Add(Ui.Raw(string.IsNullOrEmpty(m.Name) ? m.Id : m.Name, "os-list-item-title"));
             Badges.Add(Ui.Raw(string.Join(", ", versions.OrderBy(p => p.Version).Select(p => p.Version.ToString())), "os-badge"));
             if (compatibility != null) Badges.Add(CompatibilityBadge(compatibility, versions.Count > 1));
@@ -83,7 +85,7 @@ namespace OpenSquare.UI
             }
 
             Add(Details);
-            Actions = Ui.Box("os-row");
+            Actions = Ui.Box("os-row", "os-wrap-items", "os-package-actions");
             Add(Actions);
         }
 

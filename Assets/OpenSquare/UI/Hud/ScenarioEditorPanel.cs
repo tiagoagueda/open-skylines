@@ -292,7 +292,7 @@ namespace OpenSquare.UI
                 card.Add(Ui.Field("Text", Input(o.Text, v => o.Text = v)));
                 AddCondition(card, o.Condition);
                 card.Add(Ui.Field("Deadline", DateInput(o.By, v => o.By = v)));
-                var optional = new Toggle { value = o.Optional, text = Translations.T("Optional: does not decide a win or a loss") };
+                var optional = Ui.Checkbox("Optional: does not decide a win or a loss", value: o.Optional);
                 optional.RegisterValueChangedCallback(e =>
                 {
                     o.Optional = e.newValue;
