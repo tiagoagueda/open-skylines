@@ -30,6 +30,7 @@
     <Compile Include="$(OsDir)Tests\EditMode\RailFreightTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\TrackEndsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\CoreAssetUseTests.cs" />
+    <Compile Include="$(OsDir)Tests\EditMode\TestTimeouts.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\AirportWorksTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\HeliFlightsTests.cs" />
     <Compile Include="$(OsDir)Tests\EditMode\HeliCorridorsTests.cs" />
