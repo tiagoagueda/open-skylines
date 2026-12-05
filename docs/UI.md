@@ -1739,7 +1739,9 @@ type, and `@type:A` / `@type:B` for its first or second point (a
 transformer's high and low side), or `@node:type` for the road junction
 nearest it (where a street is started off it), or `@deposit:resource` for the
 nearest rich ground of that resource within 2.5 km, dry and not across water
-from the start (where a player reading the resources map would look): what a player clicks on screen.
+from the start (where a player reading the resources map would look), or
+`@mid:first~second` for halfway between two such points (the middle of a
+street drawn between them): what a player clicks on screen.
 
 | Step | Does |
 | --- | --- |
@@ -1754,7 +1756,7 @@ from the start (where a player reading the resources map would look): what a pla
 | `key Name` | Press and release a key (Input System `Key` name, e.g. `Escape`) |
 | `set name value` | Type a value into a named field (whole number, number or text), e.g. `set newgame.year 2026`; for a drop-down, the row's place (0 is the first) |
 | `expect-works type` | Every built utility or transport facility of that type has all it needs |
-| `expect-count type n` | At least n of that type are built |
+| `expect-count type n` | At least n of that type are built: utility and transport facilities, funiculars, cable car, ferry and monorail lines by type, airports |
 | `expect-tool id` | That tool is in hand |
 | `expect-served service [n]` | At least n buildings (default 1) get the service: `power`, `water`, `sewage`, `storm`, `heat`, `gas` or `fibre` |
 | `expect-evacuations n` | Exactly n evacuation orders are in force (0: all lifted) |

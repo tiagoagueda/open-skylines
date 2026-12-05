@@ -87,6 +87,33 @@ namespace OpenSquare.Simulation.Zoning
             return true;
         }
 
+        /// <summary>
+        /// Why a firm of an industry may find no premises, for scripted checks (#619): how many
+        /// buildings of its land use stand, how many of those fit its pollution and size, are
+        /// vacant, and reach its resource (deposit surveyed, inside a permit).
+        /// </summary>
+        public string Explain(string landUse, int pollutionClass, int minFloorAreaM2, string resource)
+        {
+            INaturalResources resources = m_Services?.Resources;
+            using EntityQuery query = Query();
+            using NativeArray<Building> buildings = query.ToComponentDataArray<Building>(Allocator.Temp);
+            using NativeArray<FirmSiteSlot> slots = query.ToComponentDataArray<FirmSiteSlot>(Allocator.Temp);
+            int ofUse = 0, fit = 0, vacant = 0, reach = 0;
+            for (int i = 0; i < buildings.Length; i++)
+            {
+                ZoneRules zone = ZoneCatalog.FromValue(buildings[i].Zone);
+                if (zone == null || !GroupFits(landUse, zone.Group)) continue;
+                ofUse++;
+                if (zone.MaxPollutionClass < pollutionClass || BusinessArea(buildings[i]) < minFloorAreaM2) continue;
+                fit++;
+                if (slots[i].FirmId >= 0) continue;
+                vacant++;
+                if (resource == null || (resources != null && resources.Reaches(resource, Position(buildings[i]), (int)math.round(BusinessArea(buildings[i]))))) reach++;
+            }
+
+            return $"{ofUse} {landUse} premises, {fit} fit, {vacant} vacant, {reach} reach {resource ?? "-"}";
+        }
+
         public bool TryGetSite(int siteId, out FirmSite site)
         {
             site = default;

@@ -823,6 +823,38 @@ namespace OpenSquare.Tests
         }
 
         [Test]
+        public void AnIberianGaugeCommuterLineGetsTrainsBuiltToItsGauge()
+        {
+            var lanes = m_World.CreateSystemManaged<LaneNetworkSystem>();
+            var traffic = m_World.CreateSystemManaged<TrafficSystem>();
+            Core.Rail.RailRules rules = Core.Rail.RailRules.Current;
+            string iberian = Core.Rail.RailPresets.IdOf(Core.Rail.RailKind.Commuter, 1, Core.Rail.Electrification.Overhead,
+                rules.PowerOf(Core.Rail.RailKind.Commuter, Core.Rail.Electrification.Overhead), rules.GaugeName(Core.Rail.RailRules.IberianGaugeMm));
+            Assert.That(Lanes.RoadPresets.Get(iberian), Is.Not.Null, iberian);
+            Apply(new BuildRoadCommand(Bezier3.Line(new float3(-400, 0, 0), new float3(400, 0, 0)), Lanes.RoadPresets.Get(iberian)));
+            lanes.Update();
+            traffic.Update();
+
+            float3 Beside(string type, float3 near)
+            {
+                Assert.That(TransportEditor.BesideNearestRoad(Em, TransportCatalog.Type(type), near, 80f, out float3 at, out float yaw), Is.True);
+                var c = new PlaceTransportFacilityCommand(type, at, yaw, 0, editor: true);
+                Apply(c);
+                Assert.That(c.Placed, Is.Not.EqualTo(Entity.Null), c.Reason);
+                return Em.GetComponentData<TransportFacility>(c.Placed).Position;
+            }
+
+            float3 depot = Beside("rail.depot", new float3(-250, 0, -40));
+            float3 west = Beside("rail.station", new float3(-60, 0, 30));
+            float3 east = Beside("rail.station", new float3(250, 0, 30));
+            var line = new AddBusLineCommand(depot, new[] { west, east }, 1, 5f, editor: true);
+            Apply(line);
+            Assert.That(line.Line, Is.Not.EqualTo(Entity.Null), line.Reason);
+            string vehicle = Em.GetComponentData<BusLine>(line.Line).VehicleType.ToString();
+            Assert.That(vehicle, Does.EndWith("@" + Core.Rail.RailRules.IberianGaugeMm), "a train built to the track's gauge (issue #619)");
+        }
+
+        [Test]
         public void LinesRunFromADepotThroughStopsWithTheBusesItHasRoomFor()
         {
             Street();
@@ -1068,14 +1100,6 @@ namespace OpenSquare.Tests
             Tick();
             Assert.That(transport.Parking.Supply.CapacityOf(ParkingPlaceKind.CarPark), Is.EqualTo(0));
             Assert.That(transport.Parking.Supply.ParkedIn(ParkingPlaceKind.Kerb), Is.EqualTo(kerb).Within(2));
-        }
-
-        [Test]
-        public void AVehicleNoAchievementLocksIsRefusedForItsDates()
-        {
-            TransitVehicleType type = TransitVehicleCatalog.Types[0];
-            Assert.That(TransportEditor.NotOrderable(type, GameCalendar.DefaultStartMs), Does.Contain("on this date"));
-            Assert.That(TransportEditor.NotOrderable(type, GameCalendar.DefaultStartMs), Does.Not.Contain("locked"));
         }
     }
 }

@@ -1027,24 +1027,32 @@ namespace OpenSquare.Simulation.Transport
                     continue;
                 }
 
-                TransitVehicleType candidate = dated ? TransitVehicleCatalog.DefaultFor(m, now) : TransitVehicleCatalog.DefaultFor(m);
-                if (candidate == null)
+                // Every vehicle on order today, the default first: a model built to one gauge runs only on that
+                // gauge's track, so another may suit the line (#619).
+                List<TransitVehicleType> candidates = TransitVehicleCatalog.ChoicesFor(m);
+                if (dated) candidates.RemoveAll(t => !TransitVehicleCatalog.Offered(t, now));
+                if (candidates.Count == 0)
                 {
                     reason ??= Translations.Mark("No vehicle for this kind of line is made yet.");
                     continue;
                 }
 
-                // A train with no gauge of its own is built to the track's (#619): Iberian-gauge commuter trains for Iberian track.
-                foreach (TransitVehicleType built in TransitVehicleCatalog.AtEveryGauge(candidate))
+                foreach (TransitVehicleType candidate in candidates)
                 {
-                    string why = PlatformsTooShort(em, stops, built.Id) ?? AirlocksMissing(em, stops, m) ?? CannotReach(em, depot, stops, built.Id, LineShape.Loop);
-                    if (why == null)
+                    // A train with no gauge of its own is built to the track's (#619): Iberian-gauge commuter trains for Iberian track.
+                    foreach (TransitVehicleType built in TransitVehicleCatalog.AtEveryGauge(candidate))
                     {
-                        first = built;
-                        break;
+                        string why = PlatformsTooShort(em, stops, built.Id) ?? AirlocksMissing(em, stops, m) ?? CannotReach(em, depot, stops, built.Id, LineShape.Loop);
+                        if (why == null)
+                        {
+                            first = built;
+                            break;
+                        }
+
+                        reason ??= why;
                     }
 
-                    reason ??= why;
+                    if (first != null) break;
                 }
 
                 if (first != null)

@@ -612,6 +612,14 @@ namespace OpenSquare.UI
 
         static float3 Facility(string spec)
         {
+            // @mid:first~second, halfway between two points: the middle of the street a script drew between them.
+            if (spec.StartsWith("mid:", StringComparison.Ordinal))
+            {
+                string[] ends = spec.Substring(4).Split('~');
+                if (ends.Length != 2) throw new InvalidOperationException("@mid needs two points: @mid:first~second");
+                return (Facility(ends[0]) + Facility(ends[1])) * 0.5f;
+            }
+
             // @deposit:resource, the nearest rich ground for that industry resource (aggregates, clay...):
             // where a player who read the resources map would look.
             if (spec.StartsWith("deposit:", StringComparison.Ordinal)) return Deposit(spec.Substring(8));
@@ -932,7 +940,14 @@ namespace OpenSquare.UI
             var firms = Core.Economy.EconomySession.Current?.ActiveFirms.Where(f => f.Industry.Id == industry).ToList() ??
                 new List<Core.Economy.Firm>();
             int working = firms.Count(f => f.Workers > 0);
-            if (working < atLeast) outcome.Fail($"{working} working, expected at least {atLeast} ({firms.Count} open)");
+            if (working < atLeast)
+            {
+                // Where a firm of it could open, to tell a city with no premises from one that never wanted it.
+                Core.Economy.IndustryDef def = Core.Economy.EconomySession.Catalog?.Industry(industry);
+                string sites = def == null || !(Core.Economy.EconomySession.Services.Sites is Simulation.Zoning.FirmSites s) ? "" :
+                    "; " + s.Explain(def.LandUse, def.PollutionClass, def.StartWorkers * def.FloorAreaPerWorkerM2, Core.Economy.EconomySession.Current?.ResourceNeeded(def));
+                outcome.Fail($"{working} working, expected at least {atLeast} ({firms.Count} open{sites})");
+            }
             else outcome.Detail = $"{working} working";
         }
 
@@ -958,6 +973,27 @@ namespace OpenSquare.UI
             {
                 foreach (Funicular f in all) if (f.Type.ToString() == typeId) count++;
             }
+
+            // So are cable cars, ferries and monorails, by their line's type, and airports.
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<CableCarLine>()))
+            using (NativeArray<CableCarLine> all = q.ToComponentDataArray<CableCarLine>(Allocator.Temp))
+            {
+                foreach (CableCarLine l in all) if (l.Type.ToString() == typeId) count++;
+            }
+
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<FerryLine>()))
+            using (NativeArray<FerryLine> all = q.ToComponentDataArray<FerryLine>(Allocator.Temp))
+            {
+                foreach (FerryLine l in all) if (l.Type.ToString() == typeId) count++;
+            }
+
+            using (EntityQuery q = em.CreateEntityQuery(ComponentType.ReadOnly<MonorailLine>()))
+            using (NativeArray<MonorailLine> all = q.ToComponentDataArray<MonorailLine>(Allocator.Temp))
+            {
+                foreach (MonorailLine l in all) if (l.Type.ToString() == typeId) count++;
+            }
+
+            foreach (Core.Air.Airport a in AirportEditor.Book(em).All) if (a.TypeId == typeId) count++;
 
             if (count < atLeast) outcome.Fail($"{count} built, expected at least {atLeast}");
             else outcome.Detail = $"{count} built";

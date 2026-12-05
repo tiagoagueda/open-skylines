@@ -2,10 +2,11 @@
 # Unlimited resources stays off: with it a quarry needs no permit.
 #   Tools\hudrun\run.ps1 Tools\hudrun\god-quarry.txt
 # Points: metres from the start point, @type for what is built, @node:type for the junction nearest it,
-# @deposit:resource for the nearest rich ground of that resource.
+# @deposit:resource for the nearest rich ground of that resource, @mid:first~second for halfway between two points.
 wait 3
-note God mode, without unlimited resources
+note God mode, without unlimited resources (Creative turns it on: off again)
 press mode-creative
+press cheat.UnlimitedResources
 set newgame.year 2026
 press newgame.pace.quarter
 press cheat.TakeMunicipalityWithoutElection
@@ -41,8 +42,7 @@ click @deposit:aggregates
 rclick @deposit:aggregates
 tool zoning.zone.industrial_heavy
 tool zoning.shape.strip
-click @node:power.transformer
-click @deposit:aggregates
+click @mid:node:power.transformer~deposit:aggregates
 key Escape
 
 note Homes on the main street, so the quarry finds workers
