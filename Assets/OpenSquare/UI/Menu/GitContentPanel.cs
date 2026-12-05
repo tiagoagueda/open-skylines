@@ -396,9 +396,10 @@ namespace OpenSquare.UI
                 item.Details.Add(Ui.Raw(last.Message, "os-tiny", last.Outcome == GitUpdateOutcome.Updated ? "os-faint" : "os-package-reason"));
             }
 
+            string pinned = Translations.Mark("Pinned: not updated when the game starts.");
             var pin = Ui.Checkbox("Pin", value: source.Pinned);
             pin.RegisterValueChangedCallback(e => Installer.SetPinned(source, e.newValue));
-            Ui.LocaliseTooltip(pin, "Pinned: not updated when the game starts.");
+            Ui.LocaliseTooltip(pin, pinned);
             item.Actions.Add(pin);
 
             item.Actions.Add(Ui.Button("Update now", () =>
