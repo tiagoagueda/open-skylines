@@ -95,21 +95,24 @@ namespace OpenSquare.UI
             input.Ever = hookup.State.Ever;
         }
 
+        /// <summary>Puts whether a street reaches a building into <paramref name="input"/>, once <see cref="FollowRoads"/> has run (the icons and the city problems list both).</summary>
+        public void ReadRoad(in Building b, ref ProblemInput input)
+        {
+            if (!m_Built) return;
+            // The plot's front edge touches the street (BuildingConsumers); an imported building may be reached from its middle.
+            Rect2 lot = b.Plot.Area > 0f ? b.Plot : b.Footprint;
+            float2 front = lot.Point(new float2(0f, lot.HalfSize.y));
+            input.RoadChecked = true;
+            input.ReachesRoad = m_Grid.Reaches(front.x, front.y) || m_Grid.Reaches(b.Footprint.Centre.x, b.Footprint.Centre.y);
+        }
+
         /// <summary>What is known about a finished building.</summary>
         public ProblemInput Read(EntityManager em, Entity e, in Building b)
         {
             var input = new ProblemInput { Abandoned = BuildingCondition.IsAbandoned(em, e) };
             if (input.Abandoned) return input;
 
-            if (m_Built)
-            {
-                // The plot's front edge touches the street (BuildingConsumers); an imported building may be reached from its middle.
-                Rect2 lot = b.Plot.Area > 0f ? b.Plot : b.Footprint;
-                float2 front = lot.Point(new float2(0f, lot.HalfSize.y));
-                input.RoadChecked = true;
-                input.ReachesRoad = m_Grid.Reaches(front.x, front.y) || m_Grid.Reaches(b.Footprint.Centre.x, b.Footprint.Centre.y);
-            }
-
+            ReadRoad(b, ref input);
             ReadUtilities(em, e, ref input);
 
             EconomyWorld economy = EconomySession.Current;

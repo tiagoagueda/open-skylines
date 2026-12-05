@@ -641,11 +641,12 @@ mode), heating cut off, flood damage, households without a home,
 residents looking for work (once unemployment passes the planning
 advisor's threshold; lens: jobs within 30 minutes), high crime, traffic
 gridlock (vehicles taken off the road in the last hour of play, one person
-each) and abandoned buildings (they affect nobody, so they rank by number,
-under every problem with people). The counting is `CityProblemTally`
+each), buildings no street reaches (#828; the same check as their icon,
+lens: zoning) and abandoned buildings (they affect nobody, so they rank by
+number, under every problem with people). The counting is `CityProblemTally`
 (`UI/Inspect/CityProblems.cs`, Unity-free, `CityProblemsTests`). Not yet:
-pollution and noise, missing public services, road access, and the list
-for one district.
+pollution and noise, missing public services, and the list for one
+district.
 
 The **favourites bar** (issue #695) is a short row above the toolbar. Right
 click a tool or a submenu option (a road preset among them), on the toolbar

@@ -134,9 +134,13 @@ namespace OpenSquare.UI
             CityProblemKind.Homeless => IconKind.Home,
             CityProblemKind.OutOfWork => IconKind.Jobs,
             CityProblemKind.Gridlock => IconKind.Traffic,
+            CityProblemKind.RoadAccess => IconKind.Warning,
             CityProblemKind.Abandoned => IconKind.Vacant,
             _ => IconKind.Warning,
         };
+
+        /// <summary>Which buildings a street reaches, kept between counts (rebuilt when the roads change).</summary>
+        static readonly ProblemReader s_Roads = new ProblemReader();
 
         /// <summary>
         /// Counts the city's troubles now. A building's people are those living
@@ -157,6 +161,7 @@ namespace OpenSquare.UI
 
             NumberLayerSet layers = MapSession.HasMap ? MapSession.Current.NumberLayers : null;
             bool solved = UtilityStatus.SolvedAtMs != 0;
+            s_Roads.FollowRoads(world);   // road access (#828), as the icons read it
             using (EntityQuery query = em.CreateEntityQuery(new EntityQueryDesc
             {
                 All = new[] { ComponentType.ReadOnly<Building>() },
@@ -185,6 +190,7 @@ namespace OpenSquare.UI
                     }
 
                     if (layers != null) input.CrimeIndex = Crime.At(layers, x, z);
+                    s_Roads.ReadRoad(b, ref input);
                     ProblemReader.ReadUtilities(em, e, ref input);
                     tally.AddBuilding(input, people, x, y, z);
                     if (solved && em.HasComponent<UtilityService>(e)) CheckHeatingAndFloods(em, e, tally, people, x, y, z);
