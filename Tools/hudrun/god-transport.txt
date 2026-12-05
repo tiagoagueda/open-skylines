@@ -1,0 +1,137 @@
+# Issue #619, god mode: each transport mode from depot to a running line,
+# rail in two gauges, from the HUD only.
+#   Tools\hudrun\run.ps1 Tools\hudrun\god-transport.txt
+# Points: metres from the start point, @type[:A|B] for what is built, @node:type for the junction nearest it.
+wait 3
+note God mode: Creative and every cheat, today's year
+press mode-creative
+set newgame.year 2026
+press cheat.TakeMunicipalityWithoutElection
+press cheat.GodModeDisasters
+press cheat.GodModeGovernment
+press newgame.start
+waitcity
+
+note A local street with junctions at 300, 650 and 1000, and power from the map's starter kiosk
+tool road.straight
+option road.preset.core.local-street
+camera 650 850 1000 0
+click 300 850
+click 650 850
+click 1000 850
+rclick 1000 850
+click @node:power.transformer
+click 300 850
+rclick 300 850
+
+note Homes along it, so the lines have riders
+camera 650 850 700 0
+tool zoning.zone.residential_low
+tool zoning.shape.strip
+click 500 850
+click 800 850
+key Escape
+
+note Buses: a depot, two stops, a line between them
+tool transport.bus.depot
+click 650 900
+expect-count bus.depot 1
+tool transport.bus.stop
+click 400 862
+click 900 862
+expect-count bus.stop 2
+tool transport.bus.line
+click @bus.depot
+click 400 862
+click 900 862
+key Enter
+wait 10
+expect-works bus.depot
+expect-works bus.stop
+
+note Trams: a street with tram track, a tram depot facing it, two stops, a line
+tool road.straight
+option road.preset.core.tram-street
+camera 650 650 1000 0
+click 300 650
+click 650 650
+click 1000 650
+rclick 1000 650
+click 650 650
+click 650 850
+rclick 650 850
+tool transport.tram.depot
+click 820 600
+expect-count tram.depot 1
+tool transport.bus.stop
+click 400 662
+click 900 662
+tool transport.bus.line
+click @tram.depot
+click 400 662
+click 900 662
+key Enter
+wait 10
+expect-works tram.depot
+
+note Rail, standard gauge (1435 mm), not electrified: track, a depot and two stations beside it, a line
+tool track.straight
+option track.preset.core.rail.heavy-double-overhead-25kv-50hz-standard
+option track.rail.electrification.0
+option track.rail.gauge.1435.0
+camera 650 1250 1200 0
+click 100 1250
+click 1300 1250
+rclick 1300 1250
+tool transport.rail.depot
+click 300 1285
+expect-count rail.depot 1
+tool transport.rail.station
+click 700 1215
+click 1150 1215
+expect-count rail.station 2
+tool transport.bus.line
+click @rail.depot
+click 700 1215
+click 1150 1215
+key Enter
+wait 10
+expect-works rail.depot
+expect-works rail.station
+
+note Rail, Iberian gauge (1668 mm): its own track, depot and stations, a line
+tool track.straight
+option track.preset.core.rail.heavy-double-overhead-25kv-50hz-standard
+option track.rail.electrification.0
+option track.rail.gauge.1668.0
+camera 650 1550 1200 0
+click 100 1550
+click 1300 1550
+rclick 1300 1550
+tool transport.rail.depot
+click 300 1585
+expect-count rail.depot 2
+tool transport.rail.station
+click 700 1515
+click 1150 1515
+expect-count rail.station 4
+tool transport.bus.line
+click @rail.depot
+click 700 1515
+click 1150 1515
+key Enter
+key Escape
+wait 15
+expect-works rail.depot
+expect-works rail.station
+
+note After a while: does every line run?
+wait 20
+expect-works bus.depot
+expect-works bus.stop
+expect-works tram.depot
+expect-works rail.depot
+expect-works rail.station
+camera 650 1150 1800 0
+shot transport.png
+quit

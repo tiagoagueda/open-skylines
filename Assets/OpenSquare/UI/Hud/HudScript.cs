@@ -271,6 +271,9 @@ namespace OpenSquare.UI
                 case "expect-served":
                     ExpectServed(w[1], w.Length > 2 ? int.Parse(w[2], CultureInfo.InvariantCulture) : 1, outcome);
                     return null;
+                case "heights":
+                    Heights(F(w[1]), F(w[2]), F(w[3]), F(w[4]), F(w[5]), w[6], outcome);
+                    return null;
                 case "dump":
                     Dump(w[1], outcome);
                     return null;
@@ -513,6 +516,30 @@ namespace OpenSquare.UI
         }
 
         // ---------- The map ----------
+
+        /// <summary>
+        /// Ground heights above sea level over a rectangle, every <paramref name="step"/> metres, to a file:
+        /// for writing scripts (where a slope or water is), not a player's action.
+        /// </summary>
+        void Heights(float x0, float z0, float x1, float z1, float step, string file, Outcome outcome)
+        {
+            float sea = MapSession.Current?.Definition.SeaLevel ?? 0f;
+            var text = new StringBuilder("# x z height-above-sea, metres from the start point\n");
+            int rows = 0;
+            for (float z = z0; z <= z1 + 0.01f; z += step)
+            {
+                for (float x = x0; x <= x1 + 0.01f; x += step)
+                {
+                    float h = Ground(new float2(x, z)).y - sea;
+                    text.Append(FormattableString.Invariant($"{x:0} {z:0} {h:0.0}\n"));
+                }
+
+                rows++;
+            }
+
+            File.WriteAllText(file, text.ToString());
+            outcome.Detail = $"{rows} rows to {file}";
+        }
 
         float3 Ground(float2 offset)
         {

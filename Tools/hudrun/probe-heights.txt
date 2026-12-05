@@ -1,0 +1,9 @@
+# Ground heights around the start point, to place scripts (slopes for a
+# funicular, water for ferries). Not a player's run.
+#   Tools\hudrun\run.ps1 Tools\hudrun\probe-heights.txt
+wait 3
+press mode-creative
+press newgame.start
+waitcity
+heights -2500 -2500 2500 2500 100 heights.txt
+quit
