@@ -566,11 +566,28 @@ HudRegistry.Register(new HudMenuOption
 });
 ```
 
+The option rows sit under the tools' row and never reach past the middle of
+the screen, where the camera looks: when there are more, they scroll (issue
+#875). The roads submenu shows only the rows of the tool in hand
+(`Hud.RoadRowShown`, given to every "Roads" option with no `Shown` of its
+own); their keys work either way:
+
+| Road tool in hand | Rows shown |
+|---|---|
+| none | presets |
+| road, curved road | presets, slope mode and walls; bridge types when the slope mode elevates; height of the ends unless it follows the terrain; dig method, bores and tunnel services in tunnel mode; bare streets and utilities, street supplements and lane editor, speed limit, parking, chargers |
+| upgrade, street grid, a second deck | presets, bare streets and utilities, street supplements and lane editor, speed limit, parking, chargers; the grid's block size and ring with the grid |
+| roundabout | roundabout sizes |
+| speed zone | the speed zone's limit |
+| bulldoze, junctions | none |
+
+A row the table does not name (a package's) is always shown.
+
 An option with no `Select` is a read-out (the brush size); `Value` adds a
 short text beside its pictogram. Roads and terraforming are folded this way:
 roads offer straight, curved, bulldoze and roundabout, then a pictogram per road preset
-(`Hud.RoadPresetIcon`, by preset id or road class), then the three vertical
-modes, then the three roundabout sizes; terraforming offers its
+(`Hud.RoadPresetIcon`, by preset id or road class), then the vertical
+modes, then the roundabout sizes and the rest; terraforming offers its
 five brush tools, the even slope and the level tool (see "Terraforming" in
 [MAPS.md](MAPS.md)), then smaller brush, brush size and larger brush. Electricity,
 water, sewage and storm drains (`UtilityHud`) are folded too, one menu each
